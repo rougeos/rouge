@@ -6,13 +6,20 @@
 # file access (both of which the system's global override must take
 # away). Signed with a throwaway key made here.
 #
-#   flatpak-repo.sh DIR
+#   flatpak-repo.sh DIR [wayland]
+#
+# With "wayland" (the session test, integrity G3; spec 34), the runtime also
+# holds our Wayland test client (rouge-gfx-client, TEST image), the
+# libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
+# Wayland socket and nothing else.
 #
 # Leaves DIR/repo (the repository, world-readable), DIR/key.gpg (the public
 # key) and DIR/gnupg (the throwaway key's home, root's only). Prints the
 # key's fingerprint.
 set -euo pipefail
 dir=$1
+with_wayland=${2:-}
+gfx=/usr/libexec/rouge-test/graphics/rouge-gfx-client
 arch=$(flatpak --default-arch)
 rm -rf "$dir"
 mkdir -p "$dir"
@@ -46,6 +53,25 @@ for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl; do
     done
   done
 done
+if [ "$with_wayland" = wayland ]; then
+  [ -x "$gfx" ] || { echo "no $gfx" >&2; exit 1; }
+  cp -L "$gfx" "$rt/usr/bin/rouge-gfx-client"
+  # The client loads libwayland-client at run time (dlopen, so ld.so's list
+  # does not show it): that library and what it links come too.
+  # (a glob, not ls: under pipefail an ls that misses one pattern ends the script)
+  wl=""
+  for c in /usr/lib/*-linux-gnu/libwayland-client.so.0 /usr/lib64/libwayland-client.so.0 /usr/lib/libwayland-client.so.0; do
+    [ -e "$c" ] && { wl=$c; break; }
+  done
+  [ -n "$wl" ] || { echo "no libwayland-client.so.0" >&2; exit 1; }
+  for p in $({ "$loader" --list "$gfx"; echo "$wl"; "$loader" --list "$wl"; } | grep -o '/[^ ]*'); do
+    for q in "$p" "$(readlink -f "$p")"; do
+      rel=${q#/usr}
+      mkdir -p "$rt/usr$(dirname "$rel")"
+      cp -L "$q" "$rt/usr$rel"
+    done
+  done
+fi
 ln -s bash "$rt/usr/bin/sh"
 cat > "$rt/metadata" <<EOF
 [Runtime]
@@ -53,6 +79,12 @@ name=org.rouge.Test.Platform
 runtime=org.rouge.Test.Platform/$arch/1
 sdk=org.rouge.Test.Platform/$arch/1
 EOF
+flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
+  "$dir/repo" "$rt" 1 >/dev/null
+# The same files under a second name: the runtime that `flatpak run
+# --runtime=` asks for in the ceiling's checks (F9; ostree stores the
+# files once).
+sed -i 's/org\.rouge\.Test\.Platform\b/org.rouge.Test.Platform2/g' "$rt/metadata"
 flatpak build-export --runtime --files=usr --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" \
   "$dir/repo" "$rt" 1 >/dev/null
 
@@ -116,6 +148,35 @@ ask X11 '[Context]\nsockets=x11;\n'
 ask SshAuth '[Context]\nsockets=ssh-auth;\n'
 ask GpgAgent '[Context]\nsockets=gpg-agent;\n'
 ask PipeWire '[Context]\nfilesystems=xdg-run/pipewire-0;\n'
+# The permission ceiling's checks (F9; os/docs/flatpak-ceiling.md): an app
+# that asks for nothing (widened from outside), and one whose manifest asks
+# for every org.freedesktop name, to own a portal's name, and the network.
+ceil() {
+  local name=$1 context=$2 d="$dir/ceil-$1"
+  mkdir -p "$d/files" "$d/export"
+  printf '[Application]\nname=org.rouge.Test.Ceil.%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n\n%b' \
+    "$name" "$arch" "$arch" "$context" > "$d/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+}
+ceil None ''
+ceil Cond '[Context]\ndevices=if:all:has-wayland;if:dri:has-input-device;\n'
+# An app whose id falls under the portals' names (it must not own it).
+d="$dir/ceil-portalid"
+mkdir -p "$d/files" "$d/export"
+printf '[Application]\nname=org.freedesktop.portal.CeilOwn\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n' \
+  "$arch" "$arch" > "$d/metadata"
+flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+rm -rf "$d"
+ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*=talk\norg.freedesktop.portal.CeilFake=own\norg.mpris.MediaPlayer2.CeilTest=own\norg.rouge.Test.CeilWild.Name=own\n'
+if [ "$with_wayland" = wayland ]; then
+  wl="$dir/wayland"
+  mkdir -p "$wl/files" "$wl/export"
+  printf '[Application]\nname=org.rouge.Test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
+    "$arch" "$arch" > "$wl/metadata"
+  flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
+  rm -rf "$wl"
+fi
 flatpak build-update-repo --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" >/dev/null
 
 gpgconf --kill all 2>/dev/null || true

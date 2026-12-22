@@ -33,4 +33,8 @@ Lean: 2
 
 ## Result
 
-The owner (2026-12-17): keep both, and document the pros and cons so that an app reaches for one or the other depending on the situation (a simple dropdown: React rows; a list of emails: the template list); the template list may later gain rows of different heights. Recorded as D81; the comparison table and when to reach for which are in kit/docs/lists.md, 'Choosing a list'.
+The owner (2026-12-17):
+- keep both, and document the pros and cons so that an app reaches for one or the other depending on the situation (a simple dropdown: React rows; a list of emails: the template list);
+- the template list may later gain rows of different heights.
+
+Recorded as D81; the comparison table and when to reach for which are in kit/docs/lists.md, 'Choosing a list'.

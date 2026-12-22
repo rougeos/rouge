@@ -5,7 +5,12 @@
 # folder or the Library. The main checkout is the one git worktrees share (`git rev-parse
 # --git-common-dir`), so every worktree uses the same toolchain and build output.
 #   build/macos-rune/{rustup,cargo}   the Rust toolchain and Cargo's home (shared with the macOS proof)
-#   build/kit-mac/target              the framework's target directory on macOS
+#   build/kit-mac/target-main         the framework's target directory on macOS for the main checkout
+#   build/kit-mac/target              the same for every other worktree (shared between them; its
+#                                     addon-<worktree>/ holds each worktree's module)
+#   build/kit-mac/target-<worktree>   a worktree's own, cloned from target-main by build-mac on its
+#                                     first build (T295); removed by the main checkout's next build
+#                                     once the worktree is gone
 #   build/kit-mac/{tmp,npm-cache,node-gyp,state,home}     temporary files, npm, the canvas's state, the renderer's cache (HOME)
 # Override the root with KIT_MAC_BUILD=/some/folder.
 
@@ -30,6 +35,12 @@ if [[ -z ${KIT_MAC_BUILD:-} ]]; then
   # module, or stops the canvas, that the main checkout has open.
   top=$(git -C "$KIT" rev-parse --path-format=absolute --show-toplevel)
   [[ $top == "$REPO_MAIN" ]] || MAC_KEY=-$(basename "$top")
+  # The main checkout has a target folder to itself (target-main): the worktrees share one
+  # (target), and a build from a worktree replaced the workspace's own compiled crates under
+  # the main checkout's canvas, which then failed to build or started on a module linked from
+  # two checkouts (seen twice on 2026-12-21; build-mac's check of who built last does not see
+  # a worktree whose scripts predate it). It costs one more copy of the built dependencies.
+  [[ $top == "$REPO_MAIN" ]] && MAC_TARGET=target-main
   MAC_TOOLS=${MAC_TOOLS:-$REPO_MAIN/build/macos-rune}
 else
   MAC_TOOLS=${MAC_TOOLS:-$KIT_MAC_BUILD}
@@ -37,11 +48,14 @@ fi
 # Exported, so the scripts these call (build-mac from open-mac) resolve the same folders.
 MAC_KEY=${MAC_KEY:-}
 export KIT_MAC_BUILD MAC_TOOLS MAC_KEY
-mkdir -p "$KIT_MAC_BUILD"/{target,tmp,npm-cache,node-gyp,home} "$KIT_MAC_BUILD/state$MAC_KEY" "$KIT_MAC_BUILD/run$MAC_KEY" "$MAC_TOOLS"/{rustup,cargo}
+# Exported with the rest: build-mac, started by open-mac, must build into the same folder.
+MAC_TARGET=${MAC_TARGET:-target}
+export MAC_TARGET
+mkdir -p "$KIT_MAC_BUILD"/{$MAC_TARGET,tmp,npm-cache,node-gyp,home} "$KIT_MAC_BUILD/state$MAC_KEY" "$KIT_MAC_BUILD/run$MAC_KEY" "$MAC_TOOLS"/{rustup,cargo}
 
 export RUSTUP_HOME=$MAC_TOOLS/rustup
 export CARGO_HOME=$MAC_TOOLS/cargo
-export CARGO_TARGET_DIR=$KIT_MAC_BUILD/target
+export CARGO_TARGET_DIR=$KIT_MAC_BUILD/$MAC_TARGET
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4}
 export TMPDIR=$KIT_MAC_BUILD/tmp/
 export npm_config_cache=$KIT_MAC_BUILD/npm-cache

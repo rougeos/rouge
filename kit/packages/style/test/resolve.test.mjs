@@ -85,6 +85,16 @@ test("motion: transitions become springs, our utilities map", () => {
   assert.deepEqual(resolve("transition-none").style.motion, { d: 0, b: 0 });
   assert.deepEqual(resolve("spring-bouncy").style.motion, { d: 0.55, b: 0.45 });
   assert.equal(resolve("enter-slide-up exit-fade").style.enter, "slide-up");
+  assert.deepEqual(
+    (({ enter, exit, child_exit }) => ({ enter, exit, child_exit }))(resolve("enter-roll-up exit-roll-down exit-children-roll-up").style),
+    { enter: "roll-up", exit: "roll-down", child_exit: "roll-up" },
+  );
+  assert.equal(resolve("enter-fade blur-fade").style.blur_fade, "auto");
+  assert.equal(resolve("enter-blur blur-fade-none").style.blur_fade, "none");
+  assert.equal(resolve("enter-roll-up blur-fade-6").style.blur_fade, 6);
+  assert.equal(resolve("enter-roll-up blur-fade-text").style.blur_fade, "text");
+  assert.equal(resolve("exit-fade blur-fade blur-trail-3").style.blur_trail, 3);
+  assert.equal(resolve("exit-fade blur-fade").style.blur_trail, undefined);
   assert.deepEqual(resolve("loop-drift").style.loop, { k: "slide", p: 4, to: [1.2, 0.25] });
   assert.deepEqual(resolve("loop-pulse").style.loop, { k: "pulse", p: 2 });
   assert.deepEqual(resolve("animate-spin").style.loop, { k: "spin", p: 1 });

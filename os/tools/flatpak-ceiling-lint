@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""The lint of an image's Flatpak ceiling (os/docs/flatpak-ceiling.md; task T277).
+
+    os/tools/flatpak-ceiling-lint test|product FILE
+    os/tools/flatpak-ceiling-lint test|product --absent
+    os/tools/flatpak-ceiling-lint folders ROOT
+    os/tools/flatpak-ceiling-lint self-test
+
+Reads the ceiling as our Flatpak reads it (the same header, kinds and line
+form; a file our Flatpak would refuse is refused here too). Three things
+are allowed on a TEST image and refused on a product image, and each line
+of them is reported:
+  - an OPEN-ANY value, which keeps a whole kind as broad as Flatpak's own
+    behaviour: "open, awaiting D184's rulings";
+  - a line inside an "#open" ... "#end" block: asked again, not ruled;
+  - a line inside a "#yes" ... "#end" block: given only on the person's
+    yes, which on a product image comes through a grant file.
+The block markers are comments to Flatpak. An image with no ceiling file
+grants nothing to any app: that passes on a product image and fails on a
+TEST image, which must carry its file.
+
+Beyond the form: a product image may not list the session or system bus
+socket (the raw socket passes every name and portal rule); fallback-x11
+is X11 (an app that does not ask for Wayland gets X11 through it even in
+a Wayland session), so it may only be listed with x11. "folders ROOT"
+checks, in an image unpacked at ROOT, that the folders holding the
+ceiling are root's and not writable by others, and that tmpfiles makes
+the grants' folders root's, 0755.
+"""
+import os
+import re
+import stat
+import sys
+
+HEADER = "rouge-flatpak-ceiling 1"
+OPEN = "OPEN-ANY"
+KINDS = ["shared", "socket", "device", "feature", "filesystem", "see", "talk", "own",
+         "system-see", "system-talk", "system-own", "a11y-own", "policy", "usb",
+         "portal", "portal-service", "run"]
+NAMES = {
+    "shared": {"network", "ipc"},
+    "socket": {"x11", "wayland", "pulseaudio", "session-bus", "system-bus", "fallback-x11",
+               "ssh-auth", "pcsc", "cups", "gpg-agent", "inherit-wayland-socket"},
+    "device": {"dri", "all", "kvm", "shm", "input", "usb"},
+    "feature": {"devel", "multiarch", "bluetooth", "canbus", "per-app-dev-shm"},
+    "run": {"devel", "runtime"},
+}
+
+
+USER_DIRS = ["xdg-desktop", "xdg-documents", "xdg-download", "xdg-music", "xdg-pictures",
+             "xdg-public-share", "xdg-templates", "xdg-videos"]
+IFACE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$")
+BLOCKS = {"#open": "open, asked again (D190), not ruled", "#yes": "given only on the person's yes"}
+
+
+def parse(data):
+    """Returns (marked lines, errors): (line number, text, why) for each line
+    a product image may not carry. Mirrors ceiling_parse in our Flatpak
+    patch 0003 for the form; the values of the free-form kinds are checked
+    there."""
+    errors, opens = [], []
+    block = None
+    if not data.endswith(b"\n"):
+        return opens, ["does not end with a newline"]
+    if b"\0" in data:
+        return opens, ["holds a NUL byte"]
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError:
+        return opens, ["a character other than printable ASCII"]
+    lines = text.split("\n")[:-1]
+    if not lines or lines[0] != HEADER:
+        return opens, [f'line 1 is not "{HEADER}"']
+    for n, line in enumerate(lines[1:], start=2):
+        if line in BLOCKS or line == "#end":
+            if (line == "#end") == (block is None):
+                errors.append(f"line {n}: {line} {'without a block' if block is None else 'inside a block'}")
+            block = None if line == "#end" else line
+            continue
+        if line.startswith("#") and line.lstrip("#").strip() in ("open", "yes", "end"):
+            errors.append(f'line {n}: "{line}" looks like a block marker but is not one')
+            continue
+        if line == "" or line.startswith("#"):
+            continue
+        if any(not 0x20 <= ord(c) <= 0x7e for c in line):
+            errors.append(f"line {n}: a character other than printable ASCII")
+            continue
+        parts = line.split(" ")
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            errors.append(f'line {n}: not "KIND VALUE"')
+            continue
+        kind, value = parts
+        if kind not in KINDS:
+            errors.append(f'line {n}: unknown kind "{kind}"')
+        elif kind in NAMES and value != OPEN and value not in NAMES[kind]:
+            errors.append(f'line {n}: unknown {kind} "{value}"')
+        elif kind == "portal-service" and value == OPEN:
+            errors.append(f"line {n}: portal-service takes no {OPEN}: list each")
+        elif kind.startswith("portal") and value != OPEN and (not value.startswith("org.freedesktop.portal.")
+                                                             or value == "org.freedesktop.portal.Desktop"
+                                                             or (kind == "portal" and not IFACE.match(value))):
+            errors.append(f'line {n}: {kind} "{value}" is not a name under org.freedesktop.portal.')
+        elif kind == "filesystem" and any(value.split(":")[0] == d or value.startswith(d + "/") for d in USER_DIRS):
+            errors.append(f'line {n}: "{value}" follows user-dirs.dirs, which the person\'s programs may point '
+                          "anywhere: write the folder as a ~/ path")
+        else:
+            if value == OPEN:
+                opens.append((n, line, "open, awaiting D184's rulings"))
+            elif block:
+                opens.append((n, line, BLOCKS[block]))
+    if block is not None:
+        errors.append(f"{block} block not closed by #end")
+    return opens, errors
+
+
+def lint(image, data):
+    """Prints the findings; returns the exit status."""
+    if data is None:
+        if image == "product":
+            print("flatpak-ceiling: no ceiling file: nothing is granted to any app")
+            return 0
+        print("flatpak-ceiling: the TEST image carries no ceiling file", file=sys.stderr)
+        return 1
+    opens, errors = parse(data)
+    listed = {tuple(l.split(" ", 1)) for l in data.decode("ascii", "replace").split("\n")[1:] if " " in l and not l.startswith("#")}
+    if ("socket", "fallback-x11") in listed and ("socket", "x11") not in listed:
+        errors.append("socket fallback-x11 gives X11 to an app that does not ask for Wayland: list x11 too, or neither")
+    if image == "product":
+        for bus in ("session-bus", "system-bus"):
+            if ("socket", bus) in listed:
+                errors.append(f"socket {bus}: the raw bus passes every name and portal rule; not on a product image")
+    for e in errors:
+        print(f"flatpak-ceiling: {e}", file=sys.stderr)
+    if errors:
+        print("flatpak-ceiling: our Flatpak would grant nothing with this file", file=sys.stderr)
+        return 1
+    for n, line, why in opens:
+        print(f"flatpak-ceiling: line {n}: {line}: {why}", file=sys.stderr if image == "product" else sys.stdout)
+    if opens and image == "product":
+        print(f"flatpak-ceiling: refused: a product image may carry no {OPEN}, #open or #yes line "
+              f"({len(opens)} here)", file=sys.stderr)
+        return 1
+    print(f"flatpak-ceiling: {image}: {len(opens)} line(s) open or on a yes")
+    return 0
+
+
+def folders(root):
+    """The folders above the ceiling, and the grants' folders as tmpfiles
+    makes them. Returns the exit status."""
+    bad = []
+    for d in ("/usr", "/usr/share", "/usr/share/rouge", "/usr/share/rouge/flatpak"):
+        try:
+            st = os.lstat(root + d)
+        except OSError as e:
+            bad.append(f"{d}: {e.strerror}")
+            continue
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+            bad.append(f"{d}: not a folder of root's that only root may write ({st.st_uid} {oct(st.st_mode)})")
+    want = {"/var/lib/rouge/flatpak", "/var/lib/rouge/flatpak/grants"}
+    seen = set()
+    tdir = root + "/usr/lib/tmpfiles.d"
+    for name in sorted(os.listdir(tdir)) if os.path.isdir(tdir) else []:
+        for line in open(os.path.join(tdir, name), errors="replace"):
+            f = line.split()
+            if f and f[0].startswith("#"):
+                continue
+            if len(f) >= 5 and f[1] in want | {"/var/lib/rouge"}:
+                if f[0].rstrip("!-+") in ("d", "z", "D", "v", "q", "Q") and f[2:5] == ["0755", "root", "root"]:
+                    seen.add(f[1])
+                else:
+                    bad.append(f"{name}: {line.strip()}: not a folder of root's, 0755")
+    for d in sorted(want - seen):
+        bad.append(f"{d}: no tmpfiles line makes it root's, 0755")
+    for b in bad:
+        print(f"flatpak-ceiling: {b}", file=sys.stderr)
+    print(f"flatpak-ceiling: folders: {'refused' if bad else 'root' + chr(39) + 's, not writable by others'}")
+    return 1 if bad else 0
+
+
+def self_test():
+    good = (HEADER + "\n# a comment\nshared network\nsocket wayland\nportal org.freedesktop.portal.FileChooser\n").encode()
+    opened = good + b"talk OPEN-ANY\n"
+    asked = good + b"#open\ntalk org.freedesktop.FileManager1\n#end\n"
+    yes = good + b"#yes\nfilesystem ~/user\n#end\n"
+    cases = [
+        ("test, #open block reported", "test", asked, 0),
+        ("product, #open block refused", "product", asked, 1),
+        ("test, #yes block reported", "test", yes, 0),
+        ("product, #yes block refused", "product", yes, 1),
+        ("unclosed block", "test", good + b"#open\nshared ipc\n", 1),
+        ("#end without a block", "test", good + b"#end\n", 1),
+        ("nested block", "test", good + b"#open\n#yes\n#end\n", 1),
+        ("a marker misspelt", "test", good + b"# open\nshared ipc\n", 1),
+        ("portal-service", "product", good + b"portal-service org.freedesktop.portal.Flatpak\n", 0),
+        ("portal Desktop refused", "test", good + b"portal org.freedesktop.portal.Desktop\n", 1),
+        ("portal-service OPEN-ANY refused", "test", good + b"portal-service OPEN-ANY\n", 1),
+        ("portal not an interface name", "test", good + b"portal org.freedesktop.portal.File-Chooser\n", 1),
+        ("a user-dirs name refused", "test", good + b"filesystem xdg-download:ro\n", 1),
+        ("a ~/ path", "product", good + b"filesystem ~/Downloads:ro\n", 0),
+        ("product, session bus refused", "product", good + b"socket session-bus\n", 1),
+        ("product, system bus refused", "product", good + b"socket system-bus\n", 1),
+        ("test, session bus allowed", "test", good + b"socket session-bus\n", 0),
+        ("fallback-x11 alone refused", "test", good + b"socket fallback-x11\n", 1),
+        ("fallback-x11 with x11", "product", good + b"socket x11\nsocket fallback-x11\n", 0),
+        ("product, explicit lists", "product", good, 0),
+        ("test, explicit lists", "test", good, 0),
+        ("test, OPEN-ANY reported", "test", opened, 0),
+        ("product, OPEN-ANY refused", "product", opened, 1),
+        ("product, no file", "product", None, 0),
+        ("test, no file", "test", None, 1),
+        ("unknown kind", "test", good + b"sockets wayland\n", 1),
+        ("unknown name", "test", good + b"socket nonsense\n", 1),
+        ("two spaces", "test", good + b"shared  network\n", 1),
+        ("no final newline", "test", good + b"shared network", 1),
+        ("wrong header", "test", good.replace(b" 1\n", b" 2\n", 1), 1),
+        ("tab", "test", good + b"shared\tnetwork\n", 1),
+    ]
+    bad = 0
+    for name, image, data, want in cases:
+        got = lint(image, data)
+        ok = got == want
+        bad += not ok
+        print(f"self-test: {'ok  ' if ok else 'FAIL'} {name}: exit {got}, want {want}", file=sys.stderr)
+    return 1 if bad else 0
+
+
+def main(argv):
+    if argv[1:] == ["self-test"]:
+        return self_test()
+    if len(argv) == 3 and argv[1] == "folders":
+        return folders(argv[2].rstrip("/"))
+    if len(argv) != 3 or argv[1] not in ("test", "product"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    if argv[2] == "--absent":
+        return lint(argv[1], None)
+    with open(argv[2], "rb") as f:
+        return lint(argv[1], f.read())
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

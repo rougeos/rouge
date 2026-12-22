@@ -12,25 +12,30 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Row, Column, Text | `row.tsx`, `column.tsx`, `text.tsx` | Row and Column are `flex`, a direction and `min-w-0`, extended with `tiwi(Row)`; Text is 13 / 18 primary ink by default; the ladder, ink roles, truncation |
 | Link | `link.tsx` | A pressable run inside a sentence: a text element inside a text element is a run of one paragraph, which wraps and truncates as one text (`kit/docs/proposals/inline-text.md`); primary, underlined, no change under the pointer, the focus ring from the keyboard around each line |
 | Icon | `icon.tsx` | Draws an icon of `@rouge-kit/icons` at the size and stroke its control sets (`IconContext`); `isFilled` only for icons with a twin (a type error otherwise) |
-| Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons | `button.tsx`, `iconButton.tsx`, `buttonGroup.tsx`, `toolbarGroup.tsx`, `joinedButtons.tsx` (a joined member: `joinedMember.tsx`) | The shared pressable behavior is `pressable()` (`pressable.ts`) |
+| Button, IconButton, ButtonGroup, ToolbarGroup, JoinedButtons | `button.tsx`, `iconButton.tsx`, `buttonGroup.tsx`, `toolbarGroup.tsx`, `joinedButtons.tsx` (a joined member: `joinedMember.tsx`) | The shared pressable behavior is `usePressable` (`usePressable.ts`), which every pressable control calls: it merges what a parent gives through `PressableContext` (a menu, for its trigger) with the control's own props (D212) |
+| Pressable | `pressable.tsx` | An element that presses in a look of its own (`tiwi(Pressable)`), for app code: it takes what a parent gives as every control does (D212); `isPressed` makes it a toggle that reports pressed when on (its look from a `$` variant) |
 | Switch, Checkbox, RadioGroup, SegmentedControl | `switch.tsx`, `checkbox.tsx`, `radioGroup.tsx`, `segmentedControl.tsx` | The checkbox, radio group and segmented control are ours (the reference has none) |
-| TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field |
+| TextInput, TextArea | `textInput.tsx`, `textArea.tsx` | Focus shown by the border; Escape stops at the field; spelling `off`, `check` or `correct` (D216; correct marks as check does until its rule exists): a text area corrects by default, a text input checks, a search field is off, a secure field always off (T317) |
 | SearchField | `searchField.tsx` | A text input with the magnifier and a clear button; Escape clears |
-| Menu, MenuBar, ContextMenu, Select | `menu.tsx`, `menuBar.tsx`, `contextMenu.tsx`, `select.tsx` (their list: `menuList.tsx`) | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select |
-| Tooltip, Popover, Dialog | `tooltip.tsx`, `popover.tsx`, `dialog.tsx` | On the core's overlay layer (`kit/docs/overlays.md`) |
+| Menu, MenuBar, ContextMenu, Select | `menu.tsx`, `menuBar.tsx`, `contextMenu.tsx`, `select.tsx` (their list: `menuList.tsx`) | One popup list for all three: items, separators, group labels, checked items, submenus with the pointer's safe triangle, typing to select. A menu's trigger is a pressable control given as an element (`trigger={<Button>Edit</Button>}`), and a menu bar's title one returned by `title={(m) => …}`, which takes the press that opens the menu, its open state and its key from the menu by itself (`PressableContext`, `usePressable.ts`) |
+| Tooltip, Popover, Dialog | `tooltip.tsx`, `popover.tsx`, `dialog.tsx` | On the core's overlay layer (`kit/docs/overlays.md`). Controls in a dialog are large, in a popover regular; a dialog's title is a fixed phrase on one line, the variable part in its description (T286) |
 | Slider | `slider.tsx` | A range control: the core's adjust and track events |
+| AnimatedNumber | `animatedNumber.tsx` (its formatting and cells: `number-cells.ts`) | A number whose changed digits roll when its value changes (D201: the one lively piece agreed): `value`, a `format` (a number with fixed decimals, a prefix or suffix; a currency; a clock in seconds, `m:ss` to `hh:mm:ss`), the `locale`, the roll's `direction` (by the value, or always up or down), `hasSteadyWidth` (tabular figures, for a clock), `blurFade` (how much a digit blurs as it fades: by the text's size, the default, two thirds of the font size within 2 and 12 pt; by the digit's box; a radius in points; or none), `isClipped` (the roll seen only inside the line; off: digits roll and blur beyond it, over what is around it), `whileRolling` (a place whose digit changes again while it rolls: `queue`, the default, rolls on to the latest digit 120 ms into the roll before it, so every change shown rolls; `retarget` shows the new digit on the one rolling in), `isLive` (announced as a status; off), and Text's size, tone and weight (inherited when absent). Digits are text elements keyed by their place from the end and a count of rolls, in a row: a changed digit leaves on the core's roll (`exit-children-roll-*` on the row, since only the change knows its direction) and the new one enters on it (`enter-roll-*`), each blurring as it fades (`blur-fade-text`), the blur trailing the fade (`blur-trail-3`); the leaving digit is gone at three quarters of its way, the entering one shows from 30% of its own. Each place rolls on its own; places and the row's width move on `spring-settle`, so neighbors slide. The queue's wait is the app's time, counted from the commit, while the renderer starts a roll on its next frame: where frames come slower than about every 20 ms, a burst of changes faster than the wait shows digits that are mostly mid-roll. The first render draws the value at rest; reduced motion keeps a short fade, with no travel and no blur. Read by assistive technology as one element named by the text |
+| CrossFade | `crossFade.tsx` | Content that changes in place with a blur cross-fade (T318, in a design round): the old leaves where it stood, blurring as it fades, while the new arrives sharpening. A text is keyed by itself, an element by `contentKey`. `align` (start, center, end in a box wider than the content), `resize` (the box takes the new size on `spring-settle`, the default, or at once), `duration` (200, 250 or 300 ms), `blurFade` (by size, a radius in points, or none), `whileChanging` (a change during a cross-fade waits and then goes to the latest, the default, or interrupts), `isLive`, `label`. The first render draws the content at rest; reduced motion keeps a short fade with no blur |
 | Toolbar, ToolbarTitle, ToolbarSpace | `toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
 | Sidebar | `sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
 | Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
 | List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFrame, WindowContent | `windowFrame.tsx`, `windowContent.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
-| Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (`shortcut-notation.ts`) |
+| Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (the one notation, `@rouge-kit/commands`) |
+| CommandButton, CommandIconButton | `commandButton.tsx`, `commandIconButton.tsx` | A button that runs a command: its title, its shortcut, disabled while it cannot run ([commands](../../docs/commands.md)) |
+| CommandMenu, CommandContextMenu, CommandMenuBar | `commandMenu.tsx`, `commandContextMenu.tsx`, `commandMenuBar.tsx` | Menu, ContextMenu and MenuBar drawn from a tree of commands (`command-menu.ts`); an item that cannot run is disabled, never hidden |
 | CodeView | `codeView.tsx` | Source text in the monospace font, colored by our own tokenizer for TSX and Rust (`syntax.ts`) with the `syntax-*` tokens; a header with a badge, a note and a Copy button when the caller gives `onCopy`; long lines scroll sideways. Its text is not selectable (a colored line is several text elements) |
 
-Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes and
-their metrics), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
-keys and type-select a list and a table share), `strings.ts` (the library's text, for
-localization, D75). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
+Shared parts: `preview.tsx` (`<Preview>` and forced states, below), `scale.ts` (control sizes,
+their metrics, and the size a control takes where it is given none), `focus.ts` (the one focus ring), `selection.ts` and `selectable.ts` (the selection,
+keys and type-select a list and a table share). The library's own words are messages, each a `t`
+at its use (D75, D95; `kit/docs/component-style.md`, "Text"). `icon-fit.ts` and `icon-fit-cases.ts` serve the "Icons at 1x" entries only
 (T041), not a control.
 
 Some entry files measure or compare rather than show a component: `Contrast`, `Focus`,
@@ -41,6 +46,15 @@ Some entry files measure or compare rather than show a component: `Contrast`, `F
 No control changes on hover (D63). A press changes the fill (and the ink where the design says
 so), never the size or the position. Keyboard focus shows a 2 px ring that follows the control's
 corners; open looks pressed; disabled fades to 40%.
+
+## A part of a window in the other appearance
+
+Every component follows the window's light or dark appearance. A part of a window can take the
+other one: `appearance="dark"` (or `"light"`) on any element draws it and everything in it, the
+popovers and menus opened from inside included, as in that appearance (`kit/docs/protocol.md`,
+the `appearance` prop; the innermost that says wins). It is for content on a surface that does
+not change with the appearance, such as the desktop's column on black, where switches, sliders
+and buttons keep their dark look in a light window (T225).
 
 ## Forced states, for previews
 
@@ -57,19 +71,26 @@ Run from `kit/`. The workflow runs all but the last group (`kit/docs/ci.md`).
   notation), `test/selection.test.mjs` (the selection against sequences measured on AppKit),
   `test/spelling.test.mjs` (American spelling in every exported name), `test/style-rules.test.mjs`
   (static rules over the components' and apps' styles), `test/syntax.test.mjs` (the code view's
-  tokenizer).
+  tokenizer), `test/number-cells.test.mjs` (the animated number's formatting, cells and roll).
 - **Behaviour** (`test/behaviour.sh`, Linux, headless; `--list` names its parts, `--only` picks
   some): real pointer and keyboard input, read back through the inspect interface. The parts:
   `main`, `menus24`, `desktop`, `tables` (`test/behaviour.py`, with `interrupted.py`,
   `rings.py`, `chevron.py`, `spacepress.py`), `settled` (`settled.py`: popups open and close with
   no frame between), `lists` (`lists.py`: lists change in one frame), `caret`
   (`caret_height.py`), `inline-text` (`inline_text.py`: links pressed and focused, the
-  accessibility tree of a paragraph, a refused run's warning), `blur` (`blur.py`), and the prototypes' `prototypes` and
+  accessibility tree of a paragraph, a refused run's warning), `animated-number`
+  (`animated_number.py`: rolls frame by frame, clipping, the settled picture against one drawn
+  from nothing, steady width, bursts that leave nothing behind, reduced motion), `blur` (`blur.py`), and the prototypes' `prototypes` and
   `prototypes-settled` (`kit/apps/prototypes/test`). The test apps are in `test/app/`. In the
   workflow the parts are spread over shards (`kit/tests/ci/behaviour-shards`).
 - **Pictures** (`test/snapshots.sh`, in a session): every entry of this package, the prototypes
   and the Tasks app at scales 1 and 2, then the checks on the pictures: `checks.mjs` (optical
-  centering of labels and icons, focus rings; its library is `picture.mjs`),
+  centering of labels and icons, focus rings, and nothing reaching outside the stage except what
+  a scroll view or a declared viewport holds beyond its edges: a node whose test id starts with
+  `viewport-`, `VIEWPORT_PREFIX`, which only the desktop prototypes' `ScreenMask` declares, for a
+  strip of a taller screen; a control such a viewport hides wholly is not measured either, and
+  the count of those is printed in the summary line; its library is `picture.mjs`;
+  `overflow.test.mjs` holds the rule),
   `window-corner.mjs`, `toolbar-size.mjs`, `window-layout.mjs`, `blur.mjs`, `code-view.mjs` (the
   code view's syntax colors, at scale 2), and
   `blur-scroll.mjs` (a blur follows what scrolls under it). `cap-centring.mjs` (labels centered

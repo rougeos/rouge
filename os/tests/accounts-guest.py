@@ -1361,7 +1361,8 @@ def _stuckwrite(path, release):
     src = os.open(f"{mnt}/f", os.O_RDONLY)
     libc.mmap.restype = ctypes.c_void_p
     libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
-    addr = libc.mmap(None, 4096, mmap.PROT_READ, mmap.MAP_SHARED, src, 0)
+    # A whole page (16 KiB on Apple Silicon kernels, spec 36), not 4096.
+    addr = libc.mmap(None, mmap.PAGESIZE, mmap.PROT_READ, mmap.MAP_SHARED, src, 0)
     if addr in (None, ctypes.c_void_p(-1).value):
         print("mmap failed", ctypes.get_errno(), flush=True)
         return 2
@@ -1369,7 +1370,7 @@ def _stuckwrite(path, release):
     res = {}
 
     def w():
-        res["n"] = libc.write(fd, ctypes.c_void_p(addr), 4096)
+        res["n"] = libc.write(fd, ctypes.c_void_p(addr), mmap.PAGESIZE)
         res["errno"] = ctypes.get_errno()
     t = threading.Thread(target=w, daemon=True)
     t.start()
@@ -1717,7 +1718,7 @@ def cmd_diskuse(user):
         event("harness-diskuse-signin-failed", user=user, reply=p.get("reply"))
         return res
     res["allocated_signed_in"] = allocated(img)
-    res["space_signed_in"] = (svc_space().get("open") or {}).get(user)
+    res["space_signed_in"] = (settled_space().get("open") or {}).get(user)
     path = f"/home/{user}/user/ag-diskuse"
     with open(path, "wb") as f:
         for _ in range(256):
@@ -1898,7 +1899,7 @@ def cmd_signoutfail(user):
         ok, reply, _ = signout(user)
         res["a_signout"] = {"ok": ok, "error": reply.get("error"), "shrink": reply.get("shrink")}
         res["a_open"] = is_open(user)
-        res["a_space"] = (svc_space().get("open") or {}).get(user)
+        res["a_space"] = (settled_space().get("open") or {}).get(user)
         _churn_free(user)
         with open(PAUSE, "w") as f:
             f.write(f"fail signout-space {user} 1\nfail signout-space {user} 2\n")
@@ -1912,7 +1913,7 @@ def cmd_signoutfail(user):
     ok, which, reply = signin(user, passwords_of(user))
     res["b_signin"] = {"ok": ok, "already": reply.get("already"), "adopted_bytes": reply.get("adopted_bytes"),
                        "error": reply.get("error")}
-    res["b_space_after"] = (svc_space().get("open") or {}).get(user)
+    res["b_space_after"] = (settled_space().get("open") or {}).get(user)
     ok, reply, _ = signout(user)
     res["final_signout"] = {"ok": ok, "error": reply.get("error"), "data_may_be_lost": reply.get("data_may_be_lost")}
     res["final_open"] = is_open(user)
@@ -2539,11 +2540,26 @@ def svc_space():
     return reply if ok else {"error": reply.get("error")}
 
 
-def rule_holds(ctx):
-    """Every open folder's file system is allocated in its image (D155)."""
+def settled_space(tries=3):
+    """The service's space report once nothing is pending: what was written
+    through the page cache and not yet written back (rule_pending, T227)
+    cannot be judged, so the machine is synced and the report read again,
+    at most `tries` times; the last report is returned either way."""
     sp = svc_space()
-    gaps = {u: v.get("rule_gap") for u, v in (sp.get("open") or {}).items()}
-    bad = {u: g for u, g in gaps.items() if g != 0}
+    for _ in range(tries):
+        if not any((v.get("rule_pending") or 0) != 0 for v in (sp.get("open") or {}).values()):
+            break
+        os.sync()
+        sp = svc_space()
+    return sp
+
+
+def rule_holds(ctx):
+    """Every open folder's file system is allocated in its image (D155):
+    no hole, and nothing pending once settled (T227)."""
+    sp = settled_space()
+    gaps = {u: [v.get("rule_gap"), v.get("rule_pending")] for u, v in (sp.get("open") or {}).items()}
+    bad = {u: g for u, g in gaps.items() if g != [0, 0]}
     if bad or "error" in sp:
         event("fail-d155-rule-broken", ctx=ctx, gaps=gaps, space=sp.get("error"))
     return not bad

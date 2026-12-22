@@ -25,8 +25,21 @@ pub enum Kind {
     Raw,
     /// Pictures from outside the tree (`source` names them): [`crate::surface`].
     Surface,
+    /// A moving picture drawn on the GPU by one of the framework's built-in scenes, chosen by
+    /// name (`scene`) with numeric `params`: a lock screen's or a wallpaper's background. It
+    /// takes no input and is not in the accessibility tree unless given a role.
+    Scene,
     /// A glyph drawn from path data ([`crate::props::Glyph`]), sized and coloured by its style.
     Icon,
+    /// A surface of an app with no window, attached to the display rather than placed by the
+    /// user (the desktop's background, a bar, a dock): its `shell` prop
+    /// ([`crate::shell::ShellSurface`]) says where. Only at the top of the tree; laid out as a
+    /// view inside it (`docs/shell-surfaces.md`).
+    ShellSurface,
+    /// A picture from a file or from bytes, fitted to its box: its `image` prop
+    /// ([`crate::image::Image`]). Laid out as a view; its children are drawn over the picture
+    /// (`docs/images.md`).
+    Image,
 }
 
 impl Kind {
@@ -40,7 +53,10 @@ impl Kind {
             "tlist" => Kind::TList,
             "raw" => Kind::Raw,
             "surface" => Kind::Surface,
+            "scene" => Kind::Scene,
             "icon" => Kind::Icon,
+            "shell_surface" => Kind::ShellSurface,
+            "image" => Kind::Image,
             _ => return None,
         })
     }
@@ -55,7 +71,10 @@ impl Kind {
             Kind::TList => "tlist",
             Kind::Raw => "raw",
             Kind::Surface => "surface",
+            Kind::Scene => "scene",
             Kind::Icon => "icon",
+            Kind::ShellSurface => "shell_surface",
+            Kind::Image => "image",
         }
     }
 }
@@ -91,6 +110,10 @@ pub enum Op {
     /// follows in the frame that draws this batch, with no element rebuilt (a table's column
     /// widths, bound by every row).
     SetValue { name: String, value: f32 },
+    /// Publish the app's commands as this window has them now: their state, their shortcuts and
+    /// its menus (`docs/commands.md`, "What the core holds"). The core keeps the last one whole,
+    /// for the inspect interface (`commands`) and, later, for the shell's menu bar.
+    Commands { doc: Value },
 }
 
 /// One commit: the operations an interface sends together, applied before the next frame.
@@ -157,6 +180,12 @@ pub mod listen {
     pub const TRACK: u32 = 8192;
     /// The pointer moving over the node ([`super::Event::Pointer`]).
     pub const POINTER: u32 = 16384;
+    /// An image element's picture is on screen ([`super::Event::Load`]).
+    pub const LOAD: u32 = 32768;
+    /// An image element's picture cannot be drawn ([`super::Event::LoadFailed`]).
+    pub const LOAD_FAILED: u32 = 65536;
+    /// The focus entering or leaving the node's subtree ([`super::Event::FocusWithin`]).
+    pub const FOCUS_WITHIN: u32 = 131072;
 }
 
 fn id_at(a: &[Value], i: usize) -> Result<NodeId, String> {
@@ -251,6 +280,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 },
             },
             "sv" => Op::SetValue { name: str_at(a, 1), value: f32_at(a, 2) },
+            "cm" => Op::Commands { doc: a.get(1).cloned().unwrap_or(Value::Null) },
             t => return Err(format!("unknown op {t}")),
         });
     }
@@ -277,6 +307,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Show { id, place } => json!(["sh", id, place]),
             Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
+            Op::Commands { doc } => json!(["cm", doc]),
         })
         .collect();
     let mut v = json!({"seq": b.seq, "notify": b.notify, "animate": b.animate, "ops": ops});
@@ -334,6 +365,12 @@ pub enum Event {
     Submit { id: NodeId, v: String, seq: u64 },
     #[serde(rename = "focus")]
     Focus { id: NodeId, on: bool },
+    /// The focus entered the node or one of its descendants (`on`), or left the subtree: moved
+    /// elsewhere in the window, or the focused descendant was removed. A move between two
+    /// descendants sends nothing, nor does the window losing the keyboard (the focus stays where
+    /// it is in the window) ([`listen::FOCUS_WITHIN`]).
+    #[serde(rename = "focuswithin")]
+    FocusWithin { id: NodeId, on: bool },
     #[serde(rename = "hover")]
     Hover { id: NodeId, on: bool },
     #[serde(rename = "scroll")]
@@ -393,6 +430,14 @@ pub enum Event {
     /// removing it; nothing closes by itself.
     #[serde(rename = "dismiss")]
     Dismiss { id: NodeId },
+    /// An image element's picture is on screen: its own size in pixels (`docs/images.md`).
+    #[serde(rename = "load")]
+    Load { id: NodeId, width: u32, height: u32 },
+    /// An image element's picture cannot be drawn: its kind (`notFound`, `unreadable`,
+    /// `unsupported`, `corrupt`, `tooLarge`) and the text for a log. The element draws its style
+    /// alone.
+    #[serde(rename = "loadfailed")]
+    LoadFailed { id: NodeId, kind: crate::image::FailKind, detail: String },
     /// A secondary press over a node listening for it, at `x`, `y` in window points: where a
     /// context menu opens.
     #[serde(rename = "context")]
@@ -449,14 +494,14 @@ pub enum Request {
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
     Appearance { dark: Option<bool> },
-    /// The line scale text is drawn with, for the whole window, live (T212): `{"op":"lines",
-    /// "scale":"ours"|"macos"}` sets it; without `scale` it is only read. Answers the scale.
-    Lines { scale: Option<crate::style::LineScale> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
     /// `{"op":"launch","launch":"chosen"|"native"}`.
     Launch { launch: crate::backend::GlideLaunch },
+    /// How much of the fingers' speed a lift past an end carries into the return, for the whole
+    /// process (T331; the default is `native`): `{"op":"lift-return","lift":"native"|"earlier"}`.
+    LiftReturn { lift: crate::backend::LiftReturn },
     /// The delay of the recent drags, from each pointer input to the frame that showed it, with
     /// its stages, and the frame intervals meanwhile (docs/protocol.md, "Drag delay").
     Drags,
@@ -472,15 +517,15 @@ impl Request {
             "scroll" => Request::Scroll { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
-            "lines" => match v.get("scale").and_then(Value::as_str) {
-                None => Request::Lines { scale: None },
-                Some(s) => Request::Lines { scale: Some(crate::style::LineScale::parse(s).ok_or_else(|| format!("unknown line scale {s}"))?) },
-            },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
                 Request::Launch { launch: crate::backend::GlideLaunch::parse(l).ok_or_else(|| format!("unknown launch {l}"))? }
+            }
+            "lift-return" => {
+                let l = v.get("lift").and_then(Value::as_str).unwrap_or("");
+                Request::LiftReturn { lift: crate::backend::LiftReturn::parse(l).ok_or_else(|| format!("unknown lift return {l}"))? }
             }
             o => return Err(format!("unknown request {o}")),
         })

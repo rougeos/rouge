@@ -1,0 +1,83 @@
+#!/bin/bash
+# The names of the workflows' GitHub cache entries that hash our tree
+# (base.yml, kernel.yml), computed in one place.
+#
+#   os/tools/ci-keys ARCH [VARIANT]
+#
+# Prints, one per line, for $GITHUB_ENV:
+#   KERNEL_KEY     our kernel: its elements and files, the junction,
+#                  project.conf and os/include
+#   FDSDK_KEY      freedesktop-sdk's artifacts that its public cache lacks:
+#   FDSDK_ALL_KEY  every freedesktop-sdk artifact used; both depend only on
+#                  the junction, its plugins and project.conf
+#   KERNEL_YML_KEY kernel.yml's name for the same entry, which has never
+#                  read os/files/kernel, so it differs from KERNEL_KEY and
+#                  the two workflows do not share an entry by exact name (a
+#                  restore by prefix may still take either). Kept as it
+#                  was, so that this change moves nothing; to be aligned
+#                  apart (T243).
+#   NODE_KEY       Node (rouge/nodejs.bst, T231): its own file, the source
+#                  aliases and the freedesktop-sdk hash above; not the
+#                  kernel or accounts options, which it does not read, nor
+#                  the rest of os/
+#   KIT_KEY        the framework's native module (kit/node-host.bst, T257):
+#                  its element, its files, our cargo-vendor source plugin,
+#                  the source aliases and the freedesktop-sdk hash; like
+#                  Node, not the rest of os/
+#   KIT_TOOLS_KEY  the framework's build tools (kit/tools/*.bst, T257: the
+#                  parser's binding, esbuild, the npm packages as text): their
+#                  elements and files, the cargo-vendor plugin, the plugin
+#                  junctions, the aliases and the freedesktop-sdk hash. Its
+#                  prefix, own-ARCH-kitbuild-, does not begin like the
+#                  module's (own-ARCH-kit-), so a restore or a prune of one
+#                  never takes the other
+#   VARIANT_KERNEL_KEY  with VARIANT (not generic): the hardware variant's
+#                  kernel, keyed on what KERNEL_KEY reads and the variant's
+#                  two folders (os/docs/hardware-variant.md). Its prefix,
+#                  own-ARCH-vkernel-, does not begin like our kernel's
+#                  (own-ARCH-kernel-), so a restore or a prune of one never
+#                  takes the other.
+#
+# Two parts of os/project.conf are left out, because they change no cache
+# key of ours or freedesktop-sdk's (measured with bst show):
+#   - the declaration of our local plugins, for the freedesktop-sdk keys
+#     (from its comment "# Our own:" to the first junction origin; until
+#     2026-12-19 the range ended at the one plugin then declared, adding a
+#     second moved the key, and four runs built freedesktop-sdk's 71
+#     unserved elements again, about an hour each: T228);
+#   - the option `variant`, between its markers "# >>> variant" and
+#     "# <<< variant", for every key here: adding a variant must not send
+#     every later run to an empty entry (T243).
+# With both cut, the hashes are those of the file before the variants were
+# added (T243 checked: FDSDK d80a511ccf6fdd8594ed, KERNEL 3e4c9befaf8f796816eb,
+# kernel.yml's 96623e5842632739eba9).
+set -euo pipefail
+arch="$1"; variant="${2:-generic}"
+cd "$(git rev-parse --show-toplevel)"
+
+no_variant() { sed '/^  # >>> variant/,/^  # <<< variant$/d' os/project.conf; }
+no_plugins() { sed '/^# Our own:/,/^- origin: junction$/{/^- origin: junction$/!d;}'; }
+conf_line() { printf '100644 %s 0\tos/project.conf\n' "$(git hash-object --stdin)"; }
+# The same lines `git ls-files -s` gives, in its order (bytewise by path),
+# with project.conf's blob replaced by that of the cut text.
+hash_with_conf() {
+  local conf="$1"; shift
+  { git ls-files -s "$@"; printf '%s' "${conf}"; } | LC_ALL=C sort -t "$(printf '\t')" -k2,2 | sha256sum | cut -c1-20
+}
+
+kconf=$(no_variant | conf_line)
+fconf=$(no_variant | no_plugins | conf_line)
+kernel_inputs=(os/elements/kernel os/files/kernel os/elements/freedesktop-sdk.bst os/include)
+
+echo "KERNEL_KEY=own-${arch}-kernel-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}")"
+echo "KERNEL_YML_KEY=own-${arch}-kernel-$(hash_with_conf "${kconf}" os/elements/kernel os/elements/freedesktop-sdk.bst os/include)"
+f=$(hash_with_conf "${fconf}" os/elements/freedesktop-sdk.bst os/elements/plugins)
+echo "FDSDK_KEY=fdsdk-${arch}-${f}"
+echo "FDSDK_ALL_KEY=fdsdk-all-${arch}-${f}"
+echo "NODE_KEY=own-${arch}-node-$({ git ls-files -s os/elements/rouge/nodejs.bst os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+echo "KIT_KEY=own-${arch}-kit-$({ git ls-files -s os/elements/kit/node-host.bst os/files/kit os/plugins/cargo-vendor.py os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+echo "KIT_TOOLS_KEY=own-${arch}-kitbuild-$({ git ls-files -s os/elements/kit/tools os/files/kit-tools os/plugins/cargo-vendor.py os/elements/plugins os/include/aliases.yml; echo "${f}"; } | sha256sum | cut -c1-20)"
+if [ "${variant}" != generic ]; then
+  [ -d "os/elements/variants/${variant}" ] || { echo "ci-keys: no variant ${variant}" >&2; exit 1; }
+  echo "VARIANT_KERNEL_KEY=own-${arch}-vkernel-${variant}-$(hash_with_conf "${kconf}" "${kernel_inputs[@]}" "os/elements/variants/${variant}" "os/files/variants/${variant}")"
+fi

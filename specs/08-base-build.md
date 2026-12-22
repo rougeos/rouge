@@ -90,7 +90,7 @@ sudo SEAL_OUT=build/out/seal os/tools/seal-image os/.seal-tools localhost/rouge-
 sudo os/tools/make-disk-subvol localhost/rouge-test:sealed build/out/disk.raw 12G 1G
 ```
 
-Booting with Secure Boot needs firmware variables with the test keys enrolled (`virt-fw-vars`, from the `virt-firmware` Python package); `os/tools/vmtest.py` does this for x86_64, and section 9.3 shows the aarch64 equivalent. Week one's `boot-qemu` still boots an unsealed aarch64 disk on the Mac.
+Booting with Secure Boot needs firmware variables with the test keys enrolled (`virt-fw-vars`, from the `virt-firmware` Python package); `os/tools/vmtest.py` does this for x86_64, and section 9.3 shows the aarch64 equivalent. Week one's `boot-qemu` (it boots an unsealed disk, under HVF on a Mac) is still in `os/tools/`; no workflow or script calls it.
 
 ## 4. Cache coverage and our own cache
 
@@ -369,6 +369,8 @@ fdsdk's kernel trusts fdsdk's public **test** module-signing certificate ("Freed
 
 A refusal proves nothing if the untouched disk does not boot either. The harness therefore marks every tamper pass "inconclusive" unless B0 passed in the same run.
 
+Since 2026-12-22 (task T320) a test that expects no login ends on the evidence of the refusal, not on the end of a fixed wait: the firmware's "Access Denied" followed by its move to the next boot entry, the first process's "Freezing execution", or two failed root set-ups each followed by a restart. It then waits 20 seconds more for a login that must not come, and a login in that time fails the test. Where no such evidence is seen, the full wait is kept. A control run that booted an untampered image made every such test fail on a login (integrity run 50928979378), so the shorter wait does not pass what the longer one refused.
+
 **Results, week three**: base run [48935850271](https://github.com/rougeos/rouge/actions/runs/48935850271) (commit 4d46695, our kernel 7.3.8, the current sealing step), its integrity job on x86_64: every test passes except U2, which failed on a harness bug (below), and V1 and T10, which are recorded. Read from `results/results.md` and the seal logs of that job; the job's colour is red because of U2. The four sealings of the job (test, test again, test with the second key set, product) each put back 1 to 3 directory times (section 7.1.1), passed the signed-against-imported digest check, and logged no dracut error line. Sealing the test image twice gave the same digest and signed files. Times: sealing 126 s, installing 232 s, tests 2,076 s, job 3,718 s. U2 asked `findmnt` for two paths in one call, which `findmnt` reads as a source and a target, so it printed nothing and U2 could not see the mounts (B0's `[data mounts]` record was empty for the same reason; E1, which calls `findmnt` once per path, showed both mounted). Fixed in commit f003bf9: one path per call, and U2 now requires both `/home` from `@homes` and `/var/lib/rouge/machine` from `@machine`, where before it only looked for the string `/home` (a stricter criterion, not a weaker one). **The integrity workflow run on the same images again, integrity run [48952491405](https://github.com/rougeos/rouge/actions/runs/48952491405)** (dispatched with `run-id` 48935850271, commit f003bf9, new throwaway keys): **every test passes**, V1 and T10 recorded; U2 shows both subvolumes mounted after the reset and `running`. B0 again: 48,318 objects, 0 unreadable, 0 fs-verity messages; V1 again 0 in all 7 cases. Its four sealings put back 3, 1, 3 and 2 directory times, all passed the digest check, no dracut error line; sealing twice deterministic. This is the first run of week three in which every test passes on x86_64. Again on the newest image, base run [48971560043](https://github.com/rougeos/rouge/actions/runs/48971560043) (commit 50e7f58, the relink kit in dependency order): every test passes, V1 and T10 recorded, B0 with 48,318 objects and 0 fs-verity messages; there no directory time moved in any of the four sealings (0, 0, 0, 0), so the race is intermittent, as the by-hand runs showed.
 
 | Test | Change | Pass criterion | Result | What happened |
@@ -424,7 +426,7 @@ In the same 7.3.7 run, B0 (now strict) counted 210 messages on the system's own 
 - Rollback to an older, validly signed image (section 7.4).
 - Physical attacks and DMA.
 - Tampering while the system runs (the disk changed under a mounted root).
-- The product image is checked only to boot to a prompt; the tamper tests run on the test image, which differs by one drop-in file.
+- The product image is checked only to boot to a prompt; the tamper tests run on the test image, which differs from it by the test image's own elements (`os/elements/oci/test/stack.bst`).
 - aarch64 is tested by hand only (section 9.3).
 
 ### 9.3 aarch64 by hand on the Mac
@@ -469,6 +471,8 @@ Evidence (scratch, not tracked): `build/week3/w3-aa64/boot/` (`results-run1.json
 Not run on aarch64: T8, T10, U1, U2, E1, P0, P1, the fs-verity reproduction matrix. B0 under HVF with Homebrew's firmware (no Secure Boot) gave 58 mismatch messages on 7.3.7; under TCG with Fedora's firmware 11 and 17. seatd failed on this image for the reason in section 5 (no `seat` group), fixed in week three but not booted on aarch64.
 
 ## 10. Update and factory reset
+
+**Decided since (D185, the owner, 2026-12-21); rules 1 and 4 built on 2026-12-22 in `rouge-update` (`back`, `--again`, `status`; tests B1 to B6 of `updates.py`; the guide is `os/docs/install.md`, section 7), Settings' warning and the report not built:** after a rollback the machine never updates by itself to the version it left; Settings still offers that version with a warning and without prompting; what went wrong is reported with the exact version (D138, Q129); when a later version is published, automatic updates resume and the last version known to work is kept as the way back. People are never shown the updater's own commands: one update command of ours decides, for people, Settings and the timer (task T265). The owner's further direction, with its open points in Q172: a reported error signature, and automatic updates only to an image whose list of fixes includes it.
 
 Run by `integrity.py` (U1, U2) on the sealed test image, x86_64, Secure Boot on, our kernel. Image B is the same image sealed again with a stamp file (`/usr/lib/rouge/stamp`, "image B"), so its composefs digest and UKI differ. It is served to the VM as an OCI layout on a second, read-only disk: a local transport, no registry.
 

@@ -1,4 +1,4 @@
-// Foundations: text and the type scale, rows and columns, icons, corners and the radius ladder.
+// Foundations: text and the type scale, fade truncation, rows and columns, icons, corners and the radius ladder.
 import type { FC, ReactNode } from "react";
 import { entry, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
@@ -66,6 +66,67 @@ const TruncateBox = tiwi.view`
   h-6.5
   flex
   items-center
+`;
+
+const FadeBox = tiwi(Row)`
+  w-40
+  border
+  border-line-1
+  px-1.75
+  h-6.5
+  items-center
+`;
+
+const ClampBox = tiwi(Row)`
+  w-40
+  border
+  border-line-1
+  px-1.75
+  py-1
+`;
+
+const Glass = tiwi(Row)`
+  p-3
+  bg-linear-to-r
+  from-[#e04040]
+  to-[#4060e0]
+`;
+
+const Pane = tiwi(Column)`
+  gap-2
+  p-2
+  bg-white/40
+  dark:bg-black/40
+`;
+
+const FadedText = tiwi(Text)`
+  truncate-fade
+`;
+
+const ClampedText = tiwi(Text)`
+  whitespace-normal
+  line-clamp-2
+  truncate-fade
+`;
+
+const EdgeBox = tiwi(Column)`
+  w-40
+  edge-fade-e-6
+`;
+
+const NoteBox = tiwi(Column)`
+  w-40
+  edge-fade-e-6
+  edge-fade-inset-e-10
+  edge-fade-band-e-b-5
+`;
+
+const EdgeBar = tiwi.view`
+  w-full
+  h-5
+  shrink-0
+  bg-black
+  dark:bg-white
 `;
 
 const Stack1 = tiwi(Column)`
@@ -307,6 +368,28 @@ const Radius: FC<RadiusProps> = props => {
   return <RadiusBox>{children}<Text $size="xs" $tone="secondary">{name}</Text></RadiusBox>;
 };
 
+// Fade truncation (packages/style/README.md, "Fade truncation"; T315): a title cut by its row
+// fades at its end in place of an ellipsis, one that fits does not, a Hebrew one fades at its
+// left; over the page and over a translucent pane, where the fade must show the pane, not a
+// lighter patch. The two-line clamp fades its second line's end in place of the ellipsis. Then the
+// edge fade of any element (packages/style/README.md, "Edge fade"): a bar faded toward its end,
+// and the notification case, three lines of which the last fades out 40 pt before the end.
+const FadeSet: FC = () => (
+  <Stack1>
+    <FadeBox><FadedText>A title much too long for the box it is in</FadedText></FadeBox>
+    <FadeBox><FadedText>Fits</FadedText></FadeBox>
+    <FadeBox><FadedText>כותרת ארוכה מדי בשביל השורה שלה</FadedText></FadeBox>
+    <FadeBox><Text $truncate>A title much too long for the box it is in</Text></FadeBox>
+    <ClampBox><ClampedText>A title much too long for the box it is in, wrapped onto a second line and cut</ClampedText></ClampBox>
+    <EdgeBox><EdgeBar /></EdgeBox>
+    <NoteBox>
+      <Text>Your build finished.</Text>
+      <Text>All the checks passed on both machines.</Text>
+      <Text>Open it to see what changed in the build</Text>
+    </NoteBox>
+  </Stack1>
+);
+
 //
 // Entries.
 //
@@ -342,6 +425,13 @@ export const TextLadder = entry("Text", () => (
       <Text $tone="tertiary">Digits: the font's own widths, then tabular-nums (equal widths, for counts and columns).</Text>
     </Line6>
   </Stack4>
+), { group: "Foundations/Type", size: "content" });
+
+export const FadeTruncation = entry("Fade truncation", () => (
+  <Line4>
+    <FadeSet />
+    <Glass><Pane><FadeSet /></Pane></Glass>
+  </Line4>
 ), { group: "Foundations/Type", size: "content" });
 
 export const RowsAndColumns = entry("Row and Column", () => (

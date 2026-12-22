@@ -23,6 +23,9 @@ import emailFieldRs from "./rust-proposed/email_field.rs.txt?raw";
 import { SizeSelect } from "./tsx/sizeSelect.tsx";
 import sizeSelectTsx from "./tsx/sizeSelect.tsx?raw";
 import sizeSelectRs from "./rust-proposed/size_select.rs.txt?raw";
+import { NoteCommands } from "./tsx/noteCommands.tsx";
+import commandsTsx from "./tsx/noteCommands.tsx?raw";
+import commandsRs from "./rust-proposed/commands.rs.txt?raw";
 import { EditMenus } from "./tsx/editMenus.tsx";
 import editMenusTsx from "./tsx/editMenus.tsx?raw";
 import editMenusRs from "./rust-proposed/edit_menus.rs.txt?raw";
@@ -60,6 +63,9 @@ import { NOTES_FIXTURE, NotesApp } from "./tsx/notesApp.tsx";
 import notesAppTsx from "./tsx/notesApp.tsx?raw";
 import notesAppRs from "./rust-proposed/notes_app.rs.txt?raw";
 import { SettingRowPreview } from "./tsx/settingRow.tsx";
+import { CountdownPreview } from "./tsx/countdown.tsx";
+import countdownTsx from "./tsx/countdown.tsx?raw";
+import countdownRs from "./rust-proposed/countdown.rs.txt?raw";
 import settingRowTsx from "./tsx/settingRow.tsx?raw";
 import settingRowRs from "./rust-proposed/setting_row.rs.txt?raw";
 
@@ -73,6 +79,7 @@ const SOURCES: Record<string, ExampleSources> = {
   "text-field": { live: () => <EmailField />, tsx: emailFieldTsx, rust: emailFieldRs },
   "select": { live: () => <SizeSelect />, tsx: sizeSelectTsx, rust: sizeSelectRs },
   "menus": { live: () => <EditMenus />, tsx: editMenusTsx, rust: editMenusRs },
+  "commands": { live: () => <NoteCommands />, tsx: commandsTsx, rust: commandsRs },
   "toggles": { live: () => <Notifications />, tsx: notificationsTsx, rust: notificationsRs },
   "segmented": { live: () => <LayoutPicker />, tsx: layoutPickerTsx, rust: layoutPickerRs },
   "table": { live: () => <Documents />, tsx: documentsTsx, rust: documentsRs },
@@ -81,6 +88,7 @@ const SOURCES: Record<string, ExampleSources> = {
   "window": { live: () => <FilesWindow />, tsx: filesWindowTsx, rust: filesWindowRs },
   "dialog": { live: () => <DeleteConfirmation />, tsx: deleteConfirmationTsx, rust: deleteConfirmationRs },
   "tooltip": { live: () => <Tooltips />, tsx: tooltipsTsx, rust: tooltipsRs },
+  "animated-number": { live: () => <CountdownPreview />, tsx: countdownTsx, rust: countdownRs },
   "styling": { live: () => <Cards />, tsx: cardsTsx, rust: cardsRs },
   "icon": { live: () => <Icons />, tsx: iconsTsx, rust: iconsRs },
   "app": { live: () => <NotesApp />, tsx: notesAppTsx, rust: notesAppRs },
@@ -232,7 +240,7 @@ const OverviewPage: FC = () => {
       <List>
         <Point>{'Select takes its width as a number: `<Select label="Size" options={SIZES} width={160} />`. Should it take a className, so that `const SizeChoice = tiwi(Select)`w-40`` works like every other look? The same holds for every control built on the pressable (Button, Switch, SegmentedControl): none takes a className.'}</Point>
         <Point>{'A table, a sidebar, a search field and a template list take their size from a wrapper: `const Frame = tiwi.view`w-96 h-44`` around `<Table … />`. Should they be extendable instead, `const DocumentsTable = tiwi(Table)`w-96 h-44``? The template list takes a className but only one class is allowed at a call site, so its rounded frame is a wrapper too.'}</Point>
-        <Point>{'The menu button is a render prop whose props are spread: `trigger={(props) => <Button {...props}>Edit</Button>}`, and spreading props is against the rules. Should the menu take its trigger as a child and give it the press and the popup itself: `<Menu label="Edit" entries={EDIT} onAction={setChosen}><Button>Edit</Button></Menu>`?'}</Point>
+        <Point>{'Answered (the owner, 2026-12-21, D212): the menu takes its trigger as an element, `trigger={<Button>Edit</Button>}`, and the button takes the press and the popup from the menu by itself, through a pressable context that every library control reads. Nothing is spread.'}</Point>
         <Point>{'Small text: with the library\'s Text and its $tone variant gone from the examples, six of them declare the same `tiwi.text`text-xs text-secondary`` under their own name (Status, Caption, Placeholder). Should the library offer named text components for the common roles (a caption, a label), or is a file\'s own declaration the point?'}</Point>
         <Point>{'Row arranges its children centred unless told otherwise (its default alignment), so `tiwi(Row)`gap-2`` would centre them; the examples write `items-center` or `items-start` every time. The conversion (T161) removes the default, which makes the written one necessary.'}</Point>
         <Point>{'Rust: tiwi! can extend only a component declared in the same crate (its extension is a macro_rules! macro), so an app could not write `Layout = Column "…"` against kit\'s Column unless kit exports those macros; and it cannot extend a component that is not a tiwi! one (Select, Table). A variant option must be an identifier: a group option such as `"1.5"` has no Rust spelling.'}</Point>
@@ -261,6 +269,7 @@ export const Button = entry("Button", () => <Page id="button" />, settings);
 export const TextField = entry("Text field", () => <Page id="text-field" />, settings);
 export const Select = entry("Select", () => <Page id="select" />, settings);
 export const Menus = entry("Menus", () => <Page id="menus" />, settings);
+export const Commands = entry("Commands", () => <Page id="commands" />, settings);
 export const SwitchAndCheckbox = entry("Switch and checkbox", () => <Page id="toggles" />, settings);
 export const SegmentedControl = entry("Segmented control", () => <Page id="segmented" />, settings);
 export const Table = entry("Table", () => <Page id="table" />, settings);
@@ -269,6 +278,7 @@ export const Sidebar = entry("Sidebar", () => <Page id="sidebar" />, settings);
 export const WindowAndToolbar = entry("Window and toolbar", () => <Page id="window" />, settings);
 export const Dialog = entry("Dialog", () => <Page id="dialog" />, settings);
 export const Tooltip = entry("Tooltip", () => <Page id="tooltip" />, settings);
+export const AnimatedNumber = entry("Animated number", () => <Page id="animated-number" />, settings);
 export const Styling = entry("Styling", () => <Page id="styling" />, settings);
 export const HowAComponentIsWritten = entry("How a component is written", () => <Page id="component" />, settings);
 export const Icon = entry("Icon", () => <Page id="icon" />, settings);

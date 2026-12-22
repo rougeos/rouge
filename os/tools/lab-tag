@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Move the lab's moving tag, ghcr.io/rougeos/rouge-lab:lab, to the image
+that this run of main pushed and tested, or say why not (task T214).
+
+  os/tools/lab-tag move SHA DIGEST    move, hold, or stop (reads GITHUB_EVENT_NAME,
+                                      GITHUB_REF and NEEDS, the jobs' results as JSON)
+  os/tools/lab-tag check SHA DIGEST   anywhere: print the decision, change nothing
+  os/tools/lab-tag self-test          the decisions on each case, no registry
+  os/tools/lab-tag --profile dev move|check SHA DIGEST
+                                      the same for the dev image's tag,
+                                      ghcr.io/rougeos/rouge-dev:latest (D189)
+  LAB_TAG_REF=localhost:5000/NAME os/tools/lab-tag [--profile P] rehearse SHA DIGEST
+                                      the decision and the copy against a
+                                      registry on this machine (only), with
+                                      this checkout's head standing for main's
+
+Run by base.yml's jobs lab-tag and dev-tag, each one at a time
+across runs (a concurrency group that cancels nothing in progress). DIGEST is
+the manifest digest that lab.yml pushed as rouge-lab:SHA in this run, taken
+from that job's output: the tag is pointed at that digest, never at whatever
+the commit's tag holds when this runs (a rerun of the commit could have
+replaced it).
+
+The rule. Only a run of main in which every image (the x86_64 product
+images' job too, task T320), lint, integrity (both of its calls), updates,
+accounts and lab job passed (skipped or cancelled is not passed),
+started by a push, or by hand at main's head, may move it. The commits that hold the tag now are found by listing the
+package's tags (each commit's image is tagged with its commit). The tag
+moves only when the run's commit is on main and every commit holding the tag
+is an ancestor of it in the commit graph (the full history of main is
+fetched). So a run that finishes after a newer commit's run finds the newer
+one holding the tag and holds. Any fact that cannot be read for certain (a
+registry error other than "no such tag", the tag holding an image that no
+commit tag names, a commit missing from the history, two commits that are
+not in line) stops the job with an error and moves nothing: a wrong move is
+worse than a late one, and the next green run of main moves it.
+
+The dev profile (D189): the tag `latest` of ghcr.io/rougeos/rouge-dev,
+DIGEST being the index of both architectures that base.yml's dev-tag job
+pushed as rouge-dev:SHA. It needs every job above and base.yml's jobs
+dev-x86_64 and dev-aarch64 (dev.yml: both installer disks, the arm64 start
+and its Release file); the move copies the whole index. The rule is the same.
+
+What it does not cover: a push to the commit's own tag happens in lab.yml
+before the tests (that tag names a commit, not a verdict); and the job can
+fail after the copy (its check that the tag holds the digest), which leaves
+the tag moved by a run that then shows red.
+
+Needs git (a checkout of this repository), skopeo; for `move`, a token that
+may write packages in GH_TOKEN. Reading needs no login: the package is public.
+"""
+import hashlib
+import os
+import re
+import subprocess
+import sys
+
+LAB_REQUIRED = ("image-x86_64", "image-products-x86_64", "image-aarch64", "lint-x86_64", "lint-aarch64",
+                "integrity", "integrity-product", "updates", "accounts", "lab")
+
+
+class Profile:
+    def __init__(self, ref, tag, required, copy_all):
+        self.ref, self.tag, self.required, self.copy_all = ref, tag, required, copy_all
+
+
+# lab: the lab's image, one x86_64 manifest. dev: the TEST/dev image (D189),
+# an index of both architectures whose x86_64 half is the lab job's image, so
+# it needs every job the lab tag needs and base.yml's jobs dev-x86_64 and
+# dev-aarch64 (dev.yml: each disk, the arm64 start and Release file), and
+# its move copies the index.
+PROFILES = {
+    "lab": Profile("ghcr.io/rougeos/rouge-lab", "lab", LAB_REQUIRED, False),
+    "dev": Profile("ghcr.io/rougeos/rouge-dev", "latest", LAB_REQUIRED + ("dev-x86_64", "dev-aarch64"), True),
+}
+PROFILE = PROFILES["lab"]
+REF = PROFILE.ref
+TAG = PROFILE.tag
+
+
+def use_profile(name):
+    """Select the profile; LAB_TAG_REF replaces its image (a rehearsal)."""
+    global PROFILE, REF, TAG
+    PROFILE = PROFILES[name]
+    REF = os.environ.get("LAB_TAG_REF", PROFILE.ref)
+    TAG = PROFILE.tag
+
+
+def tls(ref=None):
+    """skopeo's TLS option: off only for a registry on this machine."""
+    return ["--tls-verify=false"] if rehearsal_ref(ref or REF) else []
+
+
+class Unknown(Exception):
+    """A fact that could not be read for certain: the job stops."""
+
+
+# -- decisions: facts in, verdict out ------------------------------------------
+
+def relation(is_ancestor, a, b):
+    """How commit a stands to commit b: 'same', 'older' (a is an ancestor of
+    b), 'newer' (b is an ancestor of a) or 'apart'. is_ancestor(x, y) returns
+    True, False, or raises Unknown."""
+    if a == b:
+        return "same"
+    if is_ancestor(a, b):
+        return "older"
+    if is_ancestor(b, a):
+        return "newer"
+    return "apart"
+
+
+REQUIRED = LAB_REQUIRED
+
+
+def decide_run(*, event, ref, sha, main_tip, results, required=None):
+    """Whether this run may move the tag at all: ('go' | 'hold', reason).
+
+    event, ref  the run's trigger and ref; sha its commit; main_tip main's
+    head now; results {job: result} of the jobs it needs. Every required job
+    must have passed: skipped or cancelled is not passed."""
+    if ref != "refs/heads/main":
+        return "hold", f"not a run of main ({ref})"
+    missing = [j for j in (required or REQUIRED) if results.get(j) != "success"]
+    if missing:
+        return "hold", "not every test job passed: " + ", ".join(f"{j} {results.get(j, 'absent')}" for j in missing)
+    if event == "push":
+        return "go", "a push to main with every job passed"
+    if event == "workflow_dispatch" and sha == main_tip:
+        return "go", "a full run of main's head, started by hand"
+    if event == "workflow_dispatch":
+        return "hold", f"a run started by hand at {sha[:10]}, not main's head ({main_tip[:10]})"
+    return "hold", f"a run started by {event}"
+
+
+def decide(*, digest, on_main, lab, holders):
+    """The verdict: ('move' | 'hold' | 'stop', reason).
+
+    digest   the manifest digest this run pushed and tested ('' if none)
+    on_main  whether the run's commit is in main's history (True/False)
+    lab      the tag's digest now, or None when the registry says it does not exist
+    holders  {commit: relation of that commit to the run's commit} for every
+             commit whose tag holds the same digest as `lab`
+    """
+    if not digest.startswith("sha256:") or len(digest) != 71:
+        return "stop", f"no digest of this run's lab image ({digest or 'none'})"
+    if not on_main:
+        return "hold", "this commit is not in main's history"
+    if lab is None:
+        return "move", "the tag does not exist yet"
+    if lab == digest:
+        return "hold", "the tag already holds this run's image"
+    if not holders:
+        return "stop", f"the tag holds {lab}, which no commit's tag names: its order cannot be told"
+    for c, rel in sorted(holders.items()):
+        if rel == "newer":
+            return "hold", f"a newer commit of main holds the tag ({c})"
+        if rel == "same":
+            return "hold", f"another image of this same commit holds the tag ({c}, another run)"
+        if rel != "older":
+            return "stop", f"the commit holding the tag ({c}) is not in line with this one ({rel})"
+    return "move", "every commit holding the tag is older: " + ", ".join(sorted(holders))
+
+
+# -- facts ---------------------------------------------------------------------
+
+def run(*cmd, inp=None):
+    return subprocess.run(cmd, input=inp, text=True, capture_output=True)
+
+
+def absent(stderr):
+    """Whether skopeo's error says the tag does not exist, and nothing else."""
+    s = stderr.lower()
+    return "manifest unknown" in s or "name unknown" in s
+
+
+def manifest_digest(tag):
+    """The tag's manifest digest, None if the registry says it does not
+    exist; any other failure raises Unknown."""
+    r = subprocess.run(["skopeo", "inspect", "--raw", "--retry-times", "3", *tls(), f"docker://{REF}:{tag}"],
+                       capture_output=True)
+    if r.returncode == 0:
+        return "sha256:" + hashlib.sha256(r.stdout).hexdigest()
+    err = r.stderr.decode("utf-8", "replace")
+    if absent(err):
+        return None
+    raise Unknown(f"reading {REF}:{tag}: {err.strip()[-300:]}")
+
+
+def commit_tags():
+    r = run("skopeo", "list-tags", "--retry-times", "3", *tls(), f"docker://{REF}")
+    if r.returncode:
+        raise Unknown(f"listing the tags of {REF}: {r.stderr.strip()[-300:]}")
+    import json
+    tags = json.loads(r.stdout)["Tags"]
+    return [t for t in tags if len(t) == 40 and all(ch in "0123456789abcdef" for ch in t)]
+
+
+def git_is_ancestor(a, b):
+    for c in (a, b):
+        if run("git", "cat-file", "-e", f"{c}^{{commit}}").returncode:
+            raise Unknown(f"commit {c} is not in the fetched history")
+    r = run("git", "merge-base", "--is-ancestor", a, b)
+    if r.returncode in (0, 1):
+        return r.returncode == 0
+    raise Unknown(f"git merge-base {a} {b}: {r.stderr.strip()}")
+
+
+def fetch_main():
+    r = run("git", "fetch", "-q", "--unshallow", "origin", "main")
+    if r.returncode:
+        r = run("git", "fetch", "-q", "origin", "main")
+        if r.returncode:
+            raise Unknown(f"fetching main: {r.stderr.strip()}")
+    r = run("git", "rev-parse", "FETCH_HEAD")
+    if r.returncode:
+        raise Unknown("main's head is not known")
+    return r.stdout.strip()
+
+
+def facts(sha, digest, main="FETCH_HEAD"):
+    on_main = git_is_ancestor(sha, main)
+    lab = manifest_digest(TAG)
+    holders = {}
+    if lab is not None and lab != digest:
+        for t in commit_tags():
+            if manifest_digest(t) == lab:
+                holders[t] = relation(git_is_ancestor, t, sha)
+    return dict(digest=digest, on_main=on_main, lab=lab, holders=holders)
+
+
+def copy_args(profile, ref, digest):
+    """The skopeo copy that points the moving tag at DIGEST."""
+    return ["skopeo", "copy", "--retry-times", "3", "--preserve-digests", *(["--all"] if profile.copy_all else []),
+            *[f"--{side}-{o[2:]}" for o in tls(ref) for side in ("src", "dest")],
+            f"docker://{ref}@{digest}", f"docker://{ref}:{profile.tag}"]
+
+
+def move(digest):
+    if rehearsal_ref(REF):
+        r = run(*copy_args(PROFILE, REF, digest))
+        if r.returncode:
+            raise Unknown(f"copy: {r.stderr.strip()[-300:]}")
+        now = manifest_digest(TAG)
+        if now != digest:
+            raise Unknown(f"after the copy the tag holds {now}, not {digest}")
+        return
+    token = os.environ.get("GH_TOKEN")
+    if not token:
+        raise Unknown("GH_TOKEN is empty")
+    r = run("skopeo", "login", "ghcr.io", "-u", os.environ.get("GITHUB_ACTOR", "github-actions"),
+            "--password-stdin", inp=token + "\n")
+    if r.returncode:
+        raise Unknown(f"login: {r.stderr.strip()}")
+    try:
+        r = run(*copy_args(PROFILE, REF, digest))
+        if r.returncode:
+            raise Unknown(f"copy: {r.stderr.strip()[-300:]}")
+    finally:
+        run("skopeo", "logout", "ghcr.io")
+    now = manifest_digest(TAG)
+    if now != digest:
+        raise Unknown(f"after the copy the tag holds {now}, not {digest}")
+
+
+def rehearsal_ref(ref):
+    """Whether a rehearsal may write to REF: a registry on this machine only."""
+    host = ref.split("/", 1)[0]
+    return host.split(":", 1)[0] in ("localhost", "127.0.0.1") and "/" in ref
+
+
+# -- self-test -----------------------------------------------------------------
+
+def self_test():
+    import tempfile
+    D = lambda n: "sha256:" + f"{n:064x}"
+    fails = 0
+
+    def expect(name, got, want):
+        nonlocal fails
+        ok = got[0] == want
+        fails += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: {got[0]} ({got[1]})")
+
+    # A small history: c1 - c2 - c3 on main, b1 off c1 on a branch.
+    with tempfile.TemporaryDirectory() as d:
+        g = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True, text=True).stdout.strip()
+        env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        os.environ.update(env)
+        g("init", "-q", "-b", "main")
+        c = {}
+        for n in ("c1", "c2", "c3"):
+            g("-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", n)
+            c[n] = g("rev-parse", "HEAD")
+        g("checkout", "-q", "-b", "side", c["c1"])
+        g("-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "b1")
+        c["b1"] = g("rev-parse", "HEAD")
+        cwd = os.getcwd()
+        os.chdir(d)
+        try:
+            rel = lambda a, b: relation(git_is_ancestor, c[a], c[b])
+            for a, b, want in (("c1", "c3", "older"), ("c3", "c2", "newer"), ("b1", "c3", "apart"), ("c2", "c2", "same")):
+                got = rel(a, b)
+                fails += got != want
+                print(f"{'ok  ' if got == want else 'FAIL'} graph: {a} is {got} than {b} (want {want})")
+            try:
+                git_is_ancestor("0" * 40, c["c3"])
+                fails += 1
+                print("FAIL graph: a commit missing from the history was not an error")
+            except Unknown as e:
+                print(f"ok   graph: a commit missing from the history stops ({e})")
+            on_main = lambda x: git_is_ancestor(c[x], "main")
+            # The order of two green runs: c3's run moved the tag, then c2's ends.
+            expect("an older run finishing last holds", decide(digest=D(2), on_main=on_main("c2"), lab=D(3),
+                   holders={c["c3"]: rel("c3", "c2")}), "hold")
+            expect("a newer run after an older one moves", decide(digest=D(3), on_main=on_main("c3"), lab=D(2),
+                   holders={c["c2"]: rel("c2", "c3")}), "move")
+            expect("a branch's commit never moves it", decide(digest=D(9), on_main=on_main("b1"), lab=D(2),
+                   holders={c["c2"]: rel("c2", "b1")}), "hold")
+            expect("a holder off main's line stops", decide(digest=D(3), on_main=True, lab=D(9),
+                   holders={c["b1"]: rel("b1", "c3")}), "stop")
+        finally:
+            os.chdir(cwd)
+    ok_all = {j: "success" for j in REQUIRED}
+    tip = "c" * 40
+    expect("a push to main with every job passed goes", decide_run(event="push", ref="refs/heads/main", sha="a" * 40,
+           main_tip=tip, results=ok_all), "go")
+    expect("test jobs skipped (a variant dispatch) hold", decide_run(event="workflow_dispatch", ref="refs/heads/main",
+           sha=tip, main_tip=tip, results=dict(ok_all, updates="skipped", accounts="skipped", integrity="skipped")), "hold")
+    expect("a test job cancelled holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results=dict(ok_all, accounts="cancelled")), "hold")
+    expect("a job missing from the results holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results={k: v for k, v in ok_all.items() if k != "integrity"}), "hold")
+    # The product images' own job and the integrity half that boots them
+    # (task T320): either failed, or skipped, holds the tag.
+    for job, result in (("image-products-x86_64", "failure"), ("image-products-x86_64", "skipped"),
+                        ("integrity-product", "failure"), ("integrity-product", "skipped")):
+        expect(f"{job} {result} holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+               results=dict(ok_all, **{job: result})), "hold")
+    expect("a dispatch at an older commit holds, every job passed", decide_run(event="workflow_dispatch",
+           ref="refs/heads/main", sha="b" * 40, main_tip=tip, results=ok_all), "hold")
+    expect("a full dispatch at main's head goes", decide_run(event="workflow_dispatch", ref="refs/heads/main", sha=tip,
+           main_tip=tip, results=ok_all), "go")
+    expect("a branch's run holds", decide_run(event="push", ref="refs/heads/base/x", sha=tip, main_tip=tip,
+           results=ok_all), "hold")
+    expect("the tag holding what no commit tag names stops", decide(digest=D(3), on_main=True, lab=D(7), holders={}), "stop")
+    expect("no digest from the run stops", decide(digest="", on_main=True, lab=D(1), holders={}), "stop")
+    expect("the tag not there yet moves", decide(digest=D(3), on_main=True, lab=None, holders={}), "move")
+    expect("the tag already on this image holds", decide(digest=D(3), on_main=True, lab=D(3), holders={}), "hold")
+    expect("a rerun of the same commit holds", decide(digest=D(4), on_main=True, lab=D(3), holders={"x": "same"}), "hold")
+    # The dev image's moving tag (D189): rouge-dev:latest, an index of both
+    # architectures, which needs every lab job and the dev jobs.
+    dev, lab = PROFILES["dev"], PROFILES["lab"]
+    for name, got, want in (("dev's image", dev.ref, "ghcr.io/rougeos/rouge-dev"), ("dev's tag", dev.tag, "latest"),
+                            ("lab's image", lab.ref, "ghcr.io/rougeos/rouge-lab"), ("lab's tag", lab.tag, "lab")):
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} profile: {name} is {got} (want {want})")
+    ok_dev = dict(ok_all, **{"dev-x86_64": "success", "dev-aarch64": "success"})
+    expect("dev: every job passed goes", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results=ok_dev, required=dev.required), "go")
+    expect("dev: the dev jobs failed holds, every lab job passed", decide_run(event="push", ref="refs/heads/main",
+           sha=tip, main_tip=tip, results=dict(ok_all, **{"dev-x86_64": "failure", "dev-aarch64": "failure"}),
+           required=dev.required), "hold")
+    expect("dev: the arm64 half failed holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results=dict(ok_dev, **{"dev-aarch64": "failure"}), required=dev.required), "hold")
+    expect("dev: the x86_64 half skipped holds", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results=dict(ok_dev, **{"dev-x86_64": "skipped"}), required=dev.required), "hold")
+    expect("dev: the dev jobs absent hold", decide_run(event="push", ref="refs/heads/main", sha=tip, main_tip=tip,
+           results=ok_all, required=dev.required), "hold")
+    expect("dev: the lab job skipped holds (its image is the x86_64 half)", decide_run(event="push",
+           ref="refs/heads/main", sha=tip, main_tip=tip, results=dict(ok_dev, lab="skipped"), required=dev.required),
+           "hold")
+    expect("lab: a failed dev job does not hold the lab tag", decide_run(event="push", ref="refs/heads/main", sha=tip,
+           main_tip=tip, results=dict(ok_all, **{"dev-x86_64": "failure", "dev-aarch64": "failure"}),
+           required=lab.required), "go")
+    # base.yml's lab-tag and dev-tag jobs need every job their rule
+    # requires: a job left out of `needs` is absent from NEEDS and holds the
+    # tag for ever, but one added to the rule and not to `needs` must be
+    # seen here, not on main.
+    wf = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                      ".github", "workflows", "base.yml")
+    if os.path.exists(wf):
+        text = open(wf).read()
+        for job, prof in (("lab-tag", lab), ("dev-tag", dev)):
+            m = re.search(rf"^  {job}:\n(?:    .*\n)*?    needs: \[([^\]]*)\]", text, re.M)
+            needs = {n.strip() for n in m.group(1).split(",")} if m else set()
+            missing = [j for j in prof.required if j not in needs]
+            fails += bool(missing) or not m
+            print(f"{'ok  ' if m and not missing else 'FAIL'} base.yml's {job} needs every job of its rule"
+                  + (f": missing {', '.join(missing)}" if missing else "" if m else ": its needs not found"))
+    for name, prof, want in (("dev copies the whole index", dev, True), ("lab copies its one manifest", lab, False)):
+        got = "--all" in copy_args(prof, prof.ref, D(1))
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} copy: {name} (--all {got}, want {want})")
+    for ref, want in ((["--src-tls-verify=false", "--dest-tls-verify=false"], True), ([], False)):
+        got = all(o in copy_args(dev, "localhost:5000/rouge-dev" if want else dev.ref, D(1)) for o in ref) and \
+            ("--src-tls-verify=false" in copy_args(dev, "localhost:5000/rouge-dev" if want else dev.ref, D(1))) == want
+        fails += not got
+        print(f"{'ok  ' if got else 'FAIL'} copy: TLS checked {'off on this machine' if want else 'on for ghcr.io'}")
+    for ref, want in (("ghcr.io/rougeos/rouge-dev", False), ("localhost:5000/rouge-dev", True),
+                      ("127.0.0.1:5000/rouge-dev", True), ("ghcr.io/other", False), ("localhost.example/x", False)):
+        got = rehearsal_ref(ref)
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} rehearsal: {ref} {'allowed' if got else 'refused'} (want {'allowed' if want else 'refused'})")
+    # Registry errors: only "no such tag" means absent.
+    for err, want in (("manifest unknown: manifest unknown", True), ("name unknown: repository not found", True),
+                      ("pinging container registry ghcr.io: Get ...: dial tcp: i/o timeout", False),
+                      ("reading manifest lab: toomanyrequests: retry later", False),
+                      ("unauthorized: authentication required", False), ("", False)):
+        got = absent(err)
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} registry error {err[:50]!r}: {'absent' if got else 'unknown, stops'}")
+    print(f"{fails} failed")
+    return 1 if fails else 0
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] == ["self-test"]:
+        return self_test()
+    name = "lab"
+    if args[:1] == ["--profile"] and len(args) > 1 and args[1] in PROFILES:
+        name, args = args[1], args[2:]
+    if len(args) != 3 or args[0] not in ("move", "check", "rehearse"):
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    use_profile(name)
+    mode, sha, digest = args
+    if mode == "rehearse" and not rehearsal_ref(REF):
+        print(f"rehearse writes only to a registry on this machine (LAB_TAG_REF), not {REF}", file=sys.stderr)
+        return 2
+    import json
+    tag = TAG if name == "lab" else f"{name} tag ({TAG})"
+    print(f"this run: {REF}:{sha} @ {digest or '(no digest)'}")
+    try:
+        if mode == "rehearse":
+            # This checkout's head stands for main's, and this machine's
+            # registry for the real one: the decision and the copy are the
+            # real ones, the run's own trigger is not judged.
+            go, why = "go", "a rehearsal: this checkout's head stands for main's"
+            main_ref = "HEAD"
+        else:
+            tip = fetch_main()
+            main_ref = "FETCH_HEAD"
+            results = {k: v.get("result") for k, v in json.loads(os.environ.get("NEEDS") or "{}").items()}
+            go, why = decide_run(event=os.environ.get("GITHUB_EVENT_NAME", ""), ref=os.environ.get("GITHUB_REF", ""),
+                                 sha=sha, main_tip=tip, results=results, required=PROFILE.required)
+        print(f"this run may move the tag: {go} ({why})")
+        if go != "go":
+            mode = "check"
+        f = facts(sha, digest, main_ref)
+        print(f"{TAG} now: {f['lab'] or '(no tag)'}")
+        for h, r in sorted(f["holders"].items()):
+            print(f"held by: {h} ({r} than this commit)")
+        verdict, why2 = decide(**f)
+        if go != "go" and verdict == "move":
+            verdict = "hold"
+        else:
+            why = why2
+    except Unknown as e:
+        verdict, why = "stop", str(e)
+    print(f"decision: {verdict} ({why})")
+    if verdict == "stop":
+        print(f"::error title={tag}::{why}")
+        return 1
+    if mode in ("move", "rehearse") and verdict == "move":
+        try:
+            move(digest)
+        except Unknown as e:
+            print(f"::error title={tag}::{e}")
+            return 1
+        print(f"{name}_tag=moved to {sha} ({digest})")
+    else:
+        print(f"{name}_tag=not moved ({why})")
+        if mode == "move":
+            print(f"::notice title={tag} not moved::{why}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

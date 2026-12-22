@@ -12,7 +12,7 @@ snapshot` renders each one to images in light and dark.
 ## Open it (on the Mac)
 
 ```sh
-kit/apps/canvas/dev/open                    # shows every entry under kit/
+kit/apps/canvas/dev/open                    # shows every entry under kit/ and apps/
 kit/apps/canvas/dev/open ~/code/my-app/src  # or the entries under these folders (kit/ is still copied)
 kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `open` started it
 ```
@@ -20,10 +20,14 @@ kit/apps/canvas/dev/stop                    # stops the canvas, and the VM if `o
 `open` uses the UTM VM of `desktop/dev/gpu-vm/` (create it once with the scripts there). It:
 
 1. starts the VM if it is not running, and puts the UTM window back to its last size (or fills the main display);
-2. copies `kit/` and the folders you name onto the guest's own disk (the shared folder is about 100 times slower);
+2. copies the workspace (the repository's `package.json` and lock, `kit/` and `apps/`) and the folders you name onto the guest's own disk, under `~/rouge` (the shared folder is about 100 times slower);
 3. builds what is stale there (`npm ci` when the lock file changed, the fonts, the native module);
 4. starts sway on the VM's display with the canvas full screen, natural scrolling, and the display following the UTM window (below);
 5. keeps copying every file you save on the Mac into the guest (`dev/sync-watch.mjs`, one SSH connection), so the canvas reloads it.
+
+Not run since the workspace moved to the repository's root (T244, 2026-12-22): the guest's copy
+moved from `~/kit/src` to `~/rouge/kit`, which `open` does once by itself, keeping the build
+(`dev/lib.sh`, `guest_move_old_copy`; it refuses, touching nothing, when both folders exist).
 
 The first run builds the native module, which takes about 6 minutes. After that `open` takes 3 to 90 s, depending on what changed. Use the canvas in the UTM window: the pointer and keyboard go to it.
 
@@ -92,14 +96,13 @@ The CPU painter repaints only what changed, so these are not full-screen repaint
 
 ### Using the canvas
 
-- **Sidebar:** the entries by group, with a filter field. ↑ and ↓ move through the entries shown. Hidden entries (fixtures for checks) are listed only while **Show hidden**, at the sidebar's foot, is on; it shows when there are any.
+- **Sidebar:** the entries by group, with a filter field (it matches a group, a title or an entry's keywords). ↑ and ↓ move through the entries shown. Hidden entries (fixtures for checks) are listed only while **Show hidden**, at the sidebar's foot, is on; it shows when there are any.
 - **Toolbar:** the selected entry's title, group, file, stage size and zoom.
 - **D:** switches between light and dark.
 
 Stage controls:
 
 - appearance (light or dark);
-- line heights: ours, or macOS's for the same size, for all text in the canvas, its entries, the prototypes and the examples, live like the appearance (T212; `design/tokens.md`, "macOS's line heights"); controls keep their heights;
 - stage size: the entry's own, free (fills the stage), content (the entry's own size, centred across the stage; one larger than the stage is panned like a sized one), popup 320×240, phone 390×780, 800×600, 1280×800 or 1920×1080;
 - background: the entry's own, the window surface, the sunken surface, a checker for translucent things, or an image stand-in for frosted surfaces;
 - scale: 50, 100, 150, 200 or 400%, and the current zoom in the control's label.
@@ -114,6 +117,7 @@ Hot reload is the framework's own:
 
 - An edit to a component, an entry file or a shared file is shown in place, and the stage's state is kept (for example, rows added to an entry's fake database stay).
 - New and deleted entry files appear and disappear without a restart.
+- An edit that no module accepts (one of the canvas's own `.ts` modules, the renderer, or a landing that changes many files at once) reloads the program: the canvas is mounted again from nothing, with its selection and settings, and the log says `{"event":"program-reload"}` then `{"event":"remount"}` ([docs/threads.md](../../docs/threads.md), "A program reload in dev mode"). `test/reload.py` (part `canvas-reload` of the components' behaviour suite) puts the canvas through each kind of reload (T278).
 
 ## Write an entry
 
@@ -147,6 +151,7 @@ export const States = entry("Button", () =>
 | `now` | The fixed "now" the entry reads through `useNow()` | `2026-01-15T09:30:00Z` |
 | `moving` | What moves on purpose while the entry is otherwise still (ids, or `true`): the first-frame check leaves it out | nothing |
 | `hidden` | A fixture that a check opens, not a page: left out of the sidebar and its filter unless **Show hidden** (at the sidebar's foot) is on. The control API lists and opens it, and `snapshot` draws it | off |
+| `keywords` | Other words the sidebar's filter finds the entry by, besides its group and title: `["dropdown"]` on the menus and selects (T337) | none |
 
 Entries keep the order in which they are declared. Groups are sorted by where they first appear.
 The top-level groups are the exception: they always come in the order below (`TOP_GROUPS` in
@@ -165,6 +170,7 @@ An entry goes in the first top-level group that fits, as `Group/Subgroup`:
 | `Code examples` | The pages that show a component's code beside what it draws | |
 | `Patterns` | Components put together the way apps put them: a toolbar, windows on a desktop | `Patterns/Toolbar` |
 | `Prototypes` | Whole apps and screens | `Prototypes/Files` |
+| `Apps` | Our apps made with `kit-react create` (`kit/docs/making-an-app.md`), one subgroup per app, named after it; the template app's is `Apps/Template` | `Apps/Template` |
 | `Lab` | Measurements, trials, and the fixtures that checks open (those are `hidden`) | `Lab/Fixtures` |
 
 Titles are in sentence case. An entry that sets choices side by side for the owner to pick from
@@ -179,7 +185,12 @@ The variants grid has two forms:
 
 Rows and columns are objects whose keys become the labels.
 
-Style entries with `className`, as in an app. The classes are compiled at build time (`packages/style`).
+Style entries as in an app, with Tiwi components (`kit/docs/component-style.md`); the classes are compiled at build time (`packages/style`).
+
+An entry is a preview, so its fields do not take the focus at start. A field that asks for it
+(`shouldAutoFocus`) does not take it in the canvas, because the stage ignores focus at start
+(`ignoresAutoFocus`, T353). The canvas keeps its keys: D, and the arrows through the entries. A
+check that needs a field's focused state presses the field, or focuses it through the inspect.
 
 ### Fake data
 
@@ -192,6 +203,7 @@ Style entries with `className`, as in an app. The classes are compiled at build 
 | `fakeRequest(value, opts)` | The same as a promise |
 | `useTicker(ms)` | A counter that goes up every `ms`, to drive live updates (frozen at 0 in snapshots) |
 | `isSnapshot()` | Whether the entry is being rendered by `kit-canvas snapshot` |
+| `<Fakes fakes={[fake(useX, …)]}>`, `realOf(useX)` (from `@rouge-kit/react`) | An app's controller hooks replaced by fakes for what it wraps, every component kept as it is: a whole screen in a state its data cannot reach (an operation in flight, a failure, an extreme). How controllers are written and faked: [docs/app-structure.md](../../docs/app-structure.md) |
 
 In snapshots, fake requests with a finite delay settle at once, so they show their "done" or "error" state.
 
@@ -232,6 +244,7 @@ Tests:
 - `npm run test:canvas` runs the unit tests: entry discovery and the fake data helpers.
 - `tests/conformance/run.sh --only canvas` runs the snapshot over these entries (none may fail), and over a fixture that throws (it must fail).
 - `apps/canvas/test/worker.sh` (Linux, the build machine): the canvas keeps answering through a hot update of the stage and switches between entries with fixture databases, and a built app whose worker ends or is stuck says so in its log and is drawn busy (docs/threads.md, "Busy state"). `restart.sh` and `switches.sh` beside it check the kept state and the switch recorder.
+- `apps/canvas/test/display-scale.mjs` (in the picture suite, `packages/components/test/snapshots.sh`): in a snapshot at scale 2 of the "Lab/Display scale" entries, every picture is drawn on whole device pixels at half its pixel size in points, and its region equals the picture byte for byte, light and dark (T289). The pictures are made by `tests/tools/display-scale-pictures.mjs` from the entries' hidden fixtures.
 - `apps/canvas/test/pan.py` (part `canvas-pan` of the components' behaviour suite): on a code example page in a window of 1567 by 935 points, two fingers move the page from over a margin, the live result and a code view, both ways; a long line scrolls inside its code view, and a swipe toward a code view's start while it is at its start moves the page; the whole page can be reached (T159).
 
 ## On the Mac, natively (pure renderer mode)
@@ -279,11 +292,41 @@ kit/apps/canvas/dev/snapshot-mac [options]     # kit-canvas snapshot, headless, 
 
 Snapshots on the Mac use the renderer's own offscreen host (no window appears). They are written to `build/kit-mac/snapshots` (from a worktree, `snapshots-<name>`) unless `--out` is given.
 
+### The focused canvas (a design round)
+
+A window that shows only the entries a task names, from the worktree of the branch they are made
+on, with hot reload and the task's thread at its right: the window of a design round
+([docs/design-rounds.md](../../docs/design-rounds.md)). The Tasks app's Open Preview opens it; by hand:
+
+```sh
+kit/apps/canvas/dev/preview-mac --task T232            # opens it
+kit/apps/canvas/dev/preview-mac --task T232 --close
+```
+
+- `preview-mac` reads the task's `preview` field (`tools/task preview T232 --branch kit/<name>
+  --entry "<title>"`), finds the worktree that has the branch checked out, and runs that
+  worktree's `dev/focus-mac`. Its state, for the Tasks app, is in `build/preview/<ID>/status.json`
+  of the main checkout, the native module's build log beside it; the window's log is
+  `build/kit-mac/preview-<ID>-<worktree>.log`.
+- The window is the canvas in focus mode (`KIT_CANVAS_MODE=focus`, `src/focusCanvas.tsx`): no
+  sidebar, no size or background (the entries' own), light or dark, the zoom, a switch between the
+  entries when there are several. Its state, inspect socket and control session are its own
+  (`preview-<ID>` in the worktree's run and state folders), so it runs beside that worktree's
+  canvas and the main checkout's.
+- **The native module.** The build stamps beside each module the files it was built from
+  (`dev/addon-inputs`, from Cargo's dep-info). A preview (`KIT_ADDON_REUSE=1`) uses the worktree's
+  own module when those files are unchanged, or clones another checkout's (the main checkout's
+  first) when the worktree has the same files, and builds only when the branch changed Rust,
+  in a target folder of the worktree's own (`build/kit-mac/target-<worktree>`, cloned from the
+  main checkout's on the first build; see docs/design-rounds.md).
+
 ### Glide and stretch
 
 The entry "Scrolling / Glide and stretch" shows our scrolling, the one every scrolling element has on every platform, beside what it is: a long list (60 rows, to flick, glide and reach its ends) and a short one (12 rows in a view 7 rows tall, which a flick takes to its end at once and which stretches less than the long one, as a native list does). It was chosen in this canvas against a native list (T020; kit/docs/scrolling.md, "As a native Mac list", which also says what the earlier four-list comparison held).
 
 The entry's "Launch" switch sets how fast a flick's glide starts, for the whole window: "as a native list" (the default, the owner's choice in T080: fitted on recordings of a native list under a real trackpad) or "as first chosen (longer)" (what was felt when list D was chosen), with which the same flick carries about 2.5 times as far. `kit-canvas knobs launch=chosen` sets it from a tool; opening another entry puts the default back.
+
+Its "Lift past an edge" switch sets how far a list springs on after fingers lift while it is stretched past an end, for the whole window: "as a native list" (the default since T331: fitted on a native list's returns under a real trackpad) or "as before (deeper)", whose return after the same flick goes about 9% deeper. `kit-canvas knobs lift=earlier` sets it from a tool; opening another entry puts the default back (kit/docs/scrolling.md, "A lift past an end").
 
 `kit/apps/canvas/dev/open-appkit-ref` opens a native AppKit list in a small window of its own, the size of the long list, to scroll beside it; it records its events and frames to `build/scroll/appkit-ref-*.jsonl`.
 
@@ -294,14 +337,16 @@ KIT_SCROLL_RECORD=$PWD/build/scroll.jsonl kit/apps/canvas/dev/open-mac
 python3 kit/tests/bench/scroll_analyze.py build/scroll.jsonl
 ```
 
-The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. The script reports each gesture:
+The recording holds every scroll event as the window received it, with macOS's own timestamp, phase and momentum phase, and the offset of both lists in every drawn frame. Other scrolling elements are recorded by their testIDs in `KIT_SCROLL_RECORD_KEYS` (comma-separated testIDs; the default, `scroll-long,scroll-short,canvas-list`, is the two lists and the sidebar's list; adding `canvas-stage` records the stage as well).
+
+The script reports each gesture:
 
 - the delay from the event to the window and to the drawn frame;
 - the finger's travel and its speed at lift;
 - the glide after lift, as drawn and as the system's momentum would have made it;
 - the stretch past an end.
 
-With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics headless. `kit/tests/bench/scroll_native_flicks.py` reads the native list's recordings.
+With `--replay PATH` (the `scroll_trace` example, `cargo build --release -p kit-backend-rune --example scroll_trace`), it also replays each gesture's finger events through our physics headless. `kit/tests/bench/scroll_native_flicks.py` reads the native list's recordings; `kit/tests/bench/scroll_lift_fixture.py` makes a fixture of the lifts in such recordings, with whether macOS sent momentum after each (kit/docs/scrolling.md, "When a lift glides").
 
 ## Fonts
 

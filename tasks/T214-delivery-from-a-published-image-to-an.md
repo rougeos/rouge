@@ -1,19 +1,364 @@
 ---
 id: T214
 title: Delivery: from a published image to an installed, updating machine, for people who are not us
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T22:43Z
+updated: 2026-12-22T03:51Z
 ---
 
 ## Goal
 
-Brick 6 of the plan (specs/os-plan.md), part of the delivery mechanism: today a machine gets our OS because we write a prepared disk to it ourselves (the lab), and a VM because a tool makes its disk. People building on top need to put an image on a machine of theirs: a documented way from a published image to an installed, updating machine (x86_64 PC first; what a Mac would need is brick 4's), and the published names an update follows (which tag is the newest good build of main, which is a release). Real signing keys are not part of this task: they need the owner and are made when a first release is near.
+Brick 6 of the plan (specs/os-plan.md), part of the delivery mechanism: today a machine gets our OS because we write a prepared disk to it ourselves (the lab), and a VM because a tool makes its disk.
+
+People building on top need to put an image on a machine of theirs:
+- a documented way from a published image to an installed,
+- updating machine (x86_64 PC first; what a Mac would need is brick 4's),
+- and the published names an update follows (which tag is the newest good build of main, which is a release).
+
+Real signing keys are not part of this task: they need the owner and are made when a first release is near.
 
 ## Done when
 
-- [ ] From a published image to an installed machine in written steps that someone outside the OS part followed
+- [x] From a published image to an installed machine in written steps that someone outside the OS part followed
 - [ ] The tags a machine follows for updates are written and kept by CI: newest good build, and how a release will be named
 - [ ] The same for a work branch's image, for a team that needs to try a change of the image itself
+
+## Log
+
+- 2026-12-19T09:15Z started
+- 2026-12-19T09:15Z Coordinator: started as brick 6, now that brick 4's first answer is in and bricks 3 and 5 are in other hands.
+  - Stage one is a proposal with trials, nothing merged, as for the services and variants bricks: the ways from a published image to an installed machine measured against each other, the tags a machine follows, and what is the owner's to decide.
+  - I choose the form from it before anything is built
+- 2026-12-19T09:15Z started
+- 2026-12-19T09:16Z Read the tree at origin/main 760e0e7f: base.yml publishes nothing to a registry (images pass as workflow artifacts kept 5 days);
+  - only lab.yml pushes, to ghcr.io/rougeos/rouge-lab (public), a tag per commit plus the moving tag lab. lab.yml runs after image and lint only, not after the integrity, updates or accounts tests, so lab can move on a run that later goes red.
+  - GHCR holds 36 versions of rouge-lab since 2026-12-15, none deleted. Trial A started: mac-vm make from green run 50457118931 at 12G, in build/mac-vm-delivery
+- 2026-12-19T09:27Z Trial A disk made: mac-vm make of run 50457118931 (a5799213) at 12G took 628 s (download 445 s, load 31, seal 67, install 78).
+  - Second image, run 50463871555 (99de4399), sealed with throwaway keys and pushed to a local registry in the OrbStack machine (localhost:5296) in 134 s, for switch and tag trials
+- 2026-12-19T09:30Z Trials in the aarch64 VM (run 50457118931 disk, 12G image on a 40G virtual disk): first start 20.7 s to graphical, machine area made, dev signed in;
+  - the disk is NOT grown (root 11G of 40G, 1.45 GB free) and bootc switch then refuses (needs 2.0 GB): a prepared 12G image cannot update until grown. systemd-repart (in the image) grew the partition online;
+  - btrfs grown by hand. bootc status follows localhost/mac-vm-...:sealed (transport registry, unpullable) after install. bootc switch to a second sealed image in a local registry staged it, restart ran it, previous kept as rollback;
+  - bootc rollback brought A back. bootc refuses a switch to another tag of the image it runs (same fs-verity digest), and --mutate-in-place fails on the composefs backend.
+  - A follow tag deleted: bootc upgrade fails with manifest unknown, machine unchanged. /etc is a transient overlay: a registries.conf.d drop-in is gone after a restart
+- 2026-12-19T09:36Z Trial B (our image started from a USB disk, installing onto another disk):
+  - with a script of 40 lines (partition, the D101 subvolumes, image pulled into a temporary subvolume of the target because the live /var is a 972 MB tmpfs, bootc install to-filesystem --target-imgref --skip-finalize) the install took 44 s from a local registry.
+  - The new machine (new TPM, new variable store) started from the fallback path, root 39G of 40G, running, follows 10.0.2.2:5296/rouge-test:main, upgrade --check works.
+  - Three faults on the way: no space in /var (tmpfs), a containers-storage path mismatch, and bootc's finalize refusing while the target fs was mounted twice
+- 2026-12-19T09:38Z Stage one proposal written (build/delivery/proposal.md, not tracked):
+  - recommends one public multi-arch TEST/dev package (rouge-dev) whose tag main is moved only by a last job after every test passed, commit and branch tags,
+  - and one disk image that is both a live dev system and the installer (rouge-install naming the disk to wipe, bootc install to-filesystem with --target-imgref);
+  - grow at first start in every image first. Six owner questions, six coordinator questions, stage two in six steps of about four to five days.
+  - Not tried: x86_64, Secure Boot on, GHCR as the source of an install, installing from another Linux onto a real disk. Trial files in build/mac-vm-delivery (15 GB)
+- 2026-12-19T09:39Z Coordinator: proposal read in full (build/delivery/proposal.md, 126 lines, trials in an aarch64 VM). Form chosen: its recommendation.
+  - One published TEST/dev package for both architectures, a tag per commit that never moves and a tag 'main' moved only by a last job that needs every test job;
+  - one disk image that is both a live dev system and the installer (start it from a USB stick, one command that names the disk to wipe and asks for its name typed back);
+  - a machine is given the tag it follows at install. My answers to its six: one multi-arch package, yes;
+  - 'main' and the lab's tag moved by a last job after every test, yes, and first, since today's lab tag can move on a run that later fails; the install command in the TEST/dev image only, yes;
+  - grow at first start in every image, yes, with systemd's own tools if they do it; no firmware boot entry for now;
+  - cleaning of old published versions with the weekly performance review.
+  - Built in two pieces: first what needs nobody (grow at first start, the tag rule, the install command, an x86_64 test in CI, the written steps), then publishing under a new public name and the installer disk for people without a GitHub login, which wait for the owner (asked in the inbox).
+  - The install command wipes disks: both outside reviewers read it before it merges
+- 2026-12-19T09:53Z Piece one, local trial in the aarch64 VM with a rebuilt initramfs started through a type #1 entry:
+  - the dracut module 90rouge-grow (systemd-repart with one root definition, systemd-growfs@sysroot, both on an ExecCondition that accepts only our two-partition layout) grew a 40G root on a 50G disk to 49G and btrfs to 48.9G in the initrd, before bootc's root setup;
+  - system running. Two faults found and fixed on the way: in the initrd systemd-repart reads its definitions under /sysroot unless given --definitions (it said No changes), and a non-executable check skips both units and the start goes on unchanged
+- 2026-12-19T09:58Z Piece one committed locally on base/delivery (fe2b61ad, not pushed: waiting for the coordinator's word that main's Node cache entry is saved).
+  - Grow at start: dracut module 90rouge-grow (systemd-repart with one root definition and systemd-growfs@sysroot in the initrd, ordered after sysroot.mount and before bootc-root-setup, on an ExecCondition that accepts only two partitions EFI-SYSTEM and root);
+  - the GPT growfs flag of systemd-gpt-auto-generator does not fit (honoured only on the booted root, which is our composefs image). Local second start: no changes, primary and backup GPT identical.
+  - Tests: updates.py G1-G3 (own size two starts byte for byte; 12 GiB larger grown, unchanged at start 2, then bootc upgrade by the name it was installed to follow; a third partition: nothing grown), integrity.py PG (product).
+  - Tag rule: lab.yml pushes only the sha tag;
+  - base.yml job lab-tag (os/tools/lab-tag) moves rouge-lab:lab after every image, lint, integrity, updates, accounts and lab job passed and no newer main commit holds it;
+  - on branches it prints the decision only (checked locally against the real package: three cases right). lab.yml installs its disk with --target-imgref ghcr.io/rougeos/rouge-lab:lab. lab/install-nvme.sh read:
+  - it grows partition and btrfs itself before the first start from the NVMe, so the start then finds nothing to grow;
+  - the two do not fight
+- 2026-12-19T10:05Z Piece two, local: rouge-install (os/files/test-install/rouge-install) tried in the aarch64 VM.
+  - Refusals, each leaving the target's first 2 MiB unchanged: the running disk, a partition, a 8 GiB disk, no terminal without the test flag, the test flag naming another disk, a wrong name typed on a terminal, no pullable name to follow, a localhost name, a private key file.
+  - Installed offline (--from-self with the network card down, through bootc image copy-to-storage) onto a 40 GiB USB disk in 96 s (image 66 s, install 30 s);
+  - that disk started as a new machine (new TPM and variable store): follows the name given, root 39 of 40 GiB, dev signed in from the key put on its ESP, machine area active, running
+- 2026-12-19T10:09Z Piece two written and committed locally on base/delivery-install (6702c076, on top of piece one; not pushed):
+  - element test/install.bst with os/files/test-install/rouge-install, product lint in base.yml, own-elements updated,
+  - updates tests I1-I3 as a part of their own (two blank NVMe targets; refusals with targets checked blank; install from the registry and offline; disk 1 with Secure Boot on: follows its name, fills its disk, machine area, dev from the ESP key, upgrade and rollback; disk 2 with Secure Boot off), os/docs/install.md.
+  - Diff over piece one: 9 files, +511 -7. Waiting on the coordinator's word to push piece one (main's Node cache entry)
+- 2026-12-19T10:10Z Coordinator: both pieces are committed locally by the agent and tried in an aarch64 VM, not yet pushed (held until main's Node cache entry exists; its x86_64 compile is at 105 minutes against 82 the first time).
+  - To use the wait: the whole diff (18 and 9 files, about 1,050 lines) sent to both outside reviewers at 10:12 UTC before any run, since both pieces can destroy data; I read it myself meanwhile
+- 2026-12-19T10:16Z Coordinator's decision, after the first outside reading of both pieces (build/delivery/reviews/astra.txt: 8 findings on growth, 16 on the install command, 8 on the tag rule, 16 on tests, 8 on the guide): growing the root at start is dropped from this brick.
+  - It would run in every image at every start on every machine, the product included; the reading lists eight ways it can go wrong;
+  - and only one path needs it, a prepared disk written raw to a larger disk.
+  - The installer makes the root the size of the disk, so the installer is the way onto a machine, a VM's disk is made at its size by its tool, and the lab keeps its own script.
+  - If growth is needed later it comes as a command a person runs once.
+  - The tag rule and the install command stay and take the reading's findings: the tag job serialised and ordered from the commit graph, a lookup error never moves the tag, the tag points at the digest the run itself pushed;
+  - the install command holds the disk it was given by the kernel's disk sequence number and an exclusive lock, refuses on any inspection that fails, has no unattended flag, and its decisions are unit-tested functions
+- 2026-12-19T10:16Z Coordinator's decision: growth of the root at start is dropped from this brick.
+  - The outside reading listed eight ways it can go wrong (guard and writer naming their disks independently, a guard that knows names only, a definition that does not say grow-only, interrupted states);
+  - each is fixable, but it would run at every start on every machine, product included, for one path only (a prepared disk written raw to a larger disk).
+  - The installer makes the root the size of the disk, a VM disk is made at its size by its tool, the lab grows its disk in its own script.
+  - A raw-written disk is not a supported install; growth, if needed later, is a command run once. The module, tests G1-G3 and PG, and their docs are taken out of the branch
+- 2026-12-19T10:18Z Coordinator: the second outside reading is in (build/delivery/reviews/neon.txt); it read security too and agrees with the first.
+  - Added to the round: in-use detection by an exclusive open of the disk and each partition (a listing misses a member of a mounted multi-device btrfs, a loop device's backing partition, mounts elsewhere),
+  - the kernel name from the device number, a private mount namespace, SSH keys read once, and the trust in the pulled image:
+  - the live system's own bootc installs it as data, if bootc allows.
+  - Order: piece one (the tag rule and the pullable name, small) runs and merges first; the install command after its fixes, one run, then a last reading by both
+- 2026-12-19T10:20Z Piece one reduced to the tag rule and the pullable name, after both outside readings (Astra T01-T08, C04; the second reader agrees):
+  - os/tools/lab-tag rewritten in Python with its decisions as a function of facts
+  - and a self-test run by the lint jobs (older run finishing last holds, newer moves, a branch commit never moves, a holder off main's line stops, a tag holding what no commit tag names stops, registry errors other than 'manifest unknown' stop; the self-test caught both mutations tried: a newer holder taken as moving, every registry error taken as absent).
+  - The tag points at the digest lab.yml pushed in this run (job output), not at the commit's tag;
+  - one job at a time (concurrency group that cancels nothing), full history fetched, ancestry from the commit graph; moves only on a push to main;
+  - pipefail. A branch's lab disk follows its own commit's tag. Read-only check against the live package for a5799213: held, two newer commits hold the tag.
+  - Pushed base/delivery at d503f2a5 on origin/main 4e4231d0: run 50475542739.
+  - The branch run skips the lab and lab-tag jobs (lab runs on main or by input only), so lab-tag is exercised there by its self-test only
+- 2026-12-19T10:22Z Coordinator's case added to the tag rule:
+  - run 50464075195 (a dispatch with variant=pages16k at 9b8c8b53, updates/accounts/integrity skipped) moved rouge-lab:lab on main as the workflow is today (its lab job log: 'lab_tag=moved to 9b8c8b53'),
+  - because lab.yml moves it on any run of main where no newer commit had published. lab-tag now also requires every required job to have passed (skipped or cancelled is not passed) and a run started by hand to be at main's head;
+  - both cases in its self-test, which failed on both with the rule removed. Pushed 41099a91 to base/delivery: run 50475787841 (replaces 50475542739, cancelled by the push)
+- 2026-12-19T12:11Z Coordinator: the agent was stopped and restarted at 12:11 UTC after 108 minutes without a log entry and more than half an hour with no file changed;
+  - its last words were about a VM trial of the install command.
+  - Restarted with: log where it stands, push the tag rule alone first (a fault on main today), a time limit on every command that talks to a VM
+- 2026-12-19T12:12Z Status. Piece one (tag rule and pullable name, base/delivery at 41099a91, on origin/main 4e4231d0): run 50475787841 green in 51 min, every image, lint (with lab-tag self-test), integrity, updates and accounts job passed;
+  - lab and lab tag skipped on a branch push as designed. Ready for the coordinator to read and merge (base/delivery is in base.yml's push branches on the branch only).
+  - Nothing hung on my side: the 108 minutes were the run's wait plus the install command's rewrite and VM trials, which I failed to log as I went;
+  - my own waits all ended (ci-wait finished, every VM command returned).
+- 2026-12-19T12:12Z Piece two in progress (local branch base/delivery-install, not pushed): rouge-install rewritten in Python.
+  - Disk named by device number through /sys/dev/block, held by its disk sequence number (every write through /dev/disk/by-diskseq/N, the disk re-checked before each), partitions verified against the table just written;
+  - refusal when the running disk cannot be told; exclusive open of the disk and each partition;
+  - mounts in both namespaces, swap by device number, loop backing, mounted btrfs members, storage-set signatures (LVM, RAID, LUKS, btrfs of several devices);
+  - image checked (exists, architecture) before the prompt; keys read once; no unattended flag;
+  - private mount namespace; the live system's own bootc installs the image as data (tried: bootc install to-filesystem from the host with --source-imgref containers-storage works).
+  - Unit tests (os/tests/rouge-install-unit.py, 80 cases) pass, and mutations of five rules each fail them.
+  - VM trial: refusals seen for the running disk, its mknod alias, a partition, no terminal, the old test flag, a local name, a missing image, a private key, mounted, swap,
+  - loop over a partition, a btrfs device mounted from another disk, a mount in another namespace only, an inactive two-device btrfs, device mapper, a wrong typed name, EOF.
+  - A typed install onto a 16 GiB disk with the image copied offline: 90 s, peak btrfs use 8.9 of 16 GB;
+  - first try found the image storage still mounted after bootc (fixed with recursive unmount), host mounts unchanged both times.
+  - Left: start that disk as a new machine, the CI test I1-I3 rewritten to the readings, the guide, then push
+- 2026-12-19T12:16Z Piece two pushed on its own branch base/delivery-install (818e3d6f, on origin/main 4d31e93f, carrying piece one's two commits): run 50486205808.
+  - Since the last entry: the 16 GiB disk installed offline in the VM started as a new machine (follows its name, root 15 GiB of 16, dev signed in, the key from the ESP accepted over SSH, machine area active);
+  - CI test I1-I3 rewritten to the readings (refusals by status and reason, whole-disk hashes of targets seeded at both ends, typed at the console including a wrong name and end of input, offline with the VM's link cut and the registry checked unreachable, three images told apart so the registry, self and update installs cannot stand for each other, the key checked on the ESP and over SSH, upgrade and rollback by digest, Verdicts from integrity.py);
+  - product lint fails when its check cannot run;
+  - install.md rewritten (placeholders, finding the disk by serial, the stick step with checks, GiB, what an interrupted run leaves, only what the tests show).
+  - Waiting on the run with ci-wait, at most 70 min
+- 2026-12-19T12:58Z Coordinator: piece one read (the workflow's new last job with its needs and its one-at-a-time group, lab.yml's digest output, os/tools/lab-tag's decisions and its reads of the registry; its self-test run locally: 0 failed) and merged into main as 961b8077 after run 50475787841 (green, 51 min).
+  - Spec 25 section 2.1 and the plan say the new rule.
+  - One thing to watch, not a fault: the tool reads every commit tag of the package to find who holds the moving tag, which grows with the package until old versions are cleaned (the weekly review).
+  - The branch base/delivery is deleted with its cache entries; base/delivery-install carries on
+- 2026-12-19T12:58Z Piece one merged on main by the coordinator (961b8077).
+  - For the coordinator's check of lab-tag's time: the read-only check against the live package (36 tags) took 29 s here (one skopeo inspect per commit tag).
+  - Run 50486205808 of base/delivery-install still in progress; merging origin/main into the branch after it ends
+- 2026-12-19T13:00Z Run 50486205808 of base/delivery-install: failure.
+  - I1 to I3 failed on the harness: I1 did not find its target disks because NVMe serials are padded with spaces to 20 characters, so nothing was installed and I2/I3 had no disk to start (the firmware found no boot option).
+  - Fixed (regex), checked on the run's own console output.
+  - Every other job green except integrity memory, test PE (product sysext/confext, T218): 'TEST start 2, rouge-it-sx-uki: its marker written when let in by hand: False';
+  - that test and its files are not touched by this branch. Merged origin/main (961b8077 and later) into the branch; its diff against main is now the install command alone: 10 files, +1326 -10.
+  - Pushed 153e058a: run 50490326885, waited with ci-wait, at most 70 min
+- 2026-12-19T13:19Z Coordinator's request taken: measuring where the bytes go on the 16 GiB disk installed in the VM, and what bootc asks and writes for an update (an hour at most).
+  - Run 50490326885 still in progress meanwhile
+- 2026-12-19T13:20Z Measured on the 16 GiB disk installed by rouge-install in the VM (partition 16.10 GB), freshly started, dev signed in. btrfs: data single 15.00 GB allocated, 12.95 GB used;
+  - metadata DUP 0.54 GB allocated (1.07 GB on disk), 0.29 GB used;
+  - free 2.06 GB. Per subvolume: @os 4.12 GB (composefs object store 4.0 GB, ostree 1 MB, state 8 MB: the image is stored once, no containers-storage copy and no temporary subvolume left by the install), @machine 153 MB (machine.area 128 MiB, preallocated, fixed size), @homes 8.66 GB:
+  - dev.home, apparent size 16.10 GB (the partition's), 8.66 GB allocated for a nearly empty folder (inner btrfs 8.6 GB, 7.8 MB used).
+  - No swap. So the bytes are the account service's D155 rule: at sign-in the open folder is given all the free space above the system reserve (journal: 'dev is now ok (8571961344 bytes)', 'the machine is now ok (2064023552 bytes)').
+  - The reserve is min(ROUGE_ACCOUNTS_RESERVE=4G, partition/8) (os/accounts/src/space.rs reserve()): 2.0 GB on a 16 GiB disk.
+  - What bootc asks: CI M-ours (same run family) shows an update that fetches 45 MB of a 1.99 GB (1896 MiB) image;
+  - bootc's 'required: 2.0 GB' matches the whole image's compressed size, not what it fetches.
+  - So any disk where partition/8 < compressed image size fails every update once a folder is open; the 49 MB image growth tipped exactly that on the update test's 16G disk.
+  - Not measured here: the peak write of an update (the stage-one registry is gone; CI's M tests give bytes fetched only). Nothing stored twice and nothing left by rouge-install.
+  - Smallest disk: with the rule as is, partition/8 must exceed the compressed image plus a margin: about 20 GiB today (reserve 2.5 GB, 0.5 GB margin), 32 GiB for the full 4 GB reserve;
+  - two updates and a rollback keep two deployments whose objects are shared, adding roughly the changed files per update (not measured).
+  - Fixes to choose from, not made: a floor on the reserve (at least the image's compressed size plus a margin, or a fixed 4 GiB whatever the disk); raise rouge-install's minimum to 32 GiB;
+  - ask bootc upstream to require only the bytes it will fetch. bootc's figure is its own behaviour: reported, not changed
+- 2026-12-19T13:24Z Coordinator's decision applied locally (ea9094dc, not pushed while run 50490326885 runs): rouge-install's minimum is 24 GiB (refusal names T262);
+  - the test's disks are 24 GiB and 24 GiB less 1 MiB, and I2 updates the 24 GiB disk after dev has signed in, so the minimum is tested; the guide says the update limit until T262
+- 2026-12-19T13:24Z Coordinator: the agent's measurement explains the update test's red on another team's branch: nothing is stored twice;
+  - an open folder is given all the free space above the reserve (D155), the reserve is min(4 GiB, an eighth of the partition), and bootc requires the whole compressed image free (2.0 GB) to stage an update that fetches 45 MB.
+  - So on 16 GiB every update is refused once someone is signed in. The fix is T262. For this task: the install command's minimum becomes 24 GiB, tested with an update after sign-in on that size
+- 2026-12-19T13:43Z Coordinator: main's first run under the tag rule, 50490206019 (961b8077): green in 43.8 min, every job.
+  - The new last job took 12 s and decided 'go (a push to main with every job passed)', then 'hold: the tag already holds this run's image': the merge changed nothing in the image, and sealing gave the same digest as the run before it (sha256:80e437fb...).
+  - The path that moves the tag and reads the commit tags is first exercised by main's run at 36895eed, which changes the image; read then
+- 2026-12-19T13:45Z Run 50490326885 (153e058a): failure, only in updates I; everything else green, PE green this time.
+  - I3 passed (the offline-installed disk, Secure Boot off: the installer's own image by digest, follows its name, fills its disk, machine area).
+  - I2 passed every check but one: image ours, follows, Secure Boot on, fills disk, area, SSH as root with the key given, upgrade to two and rollback to ours by digest;
+  - the key-file check failed on the harness (the ESP is already mounted on /boot).
+  - I1 passed every refusal but one and both installs: 'no terminal' printed the disk before refusing, so its reason fell outside the lines read (the command now refuses before showing anything), and the mount count went down by one (the check now compares mount points and the targets' mounts).
+  - Pushed 240bb8e4 with these and the 24 GiB minimum: run 50494698740
+- 2026-12-19T14:21Z Coordinator: the tag rule's moving path seen on main: run 50494352526 (36895eed) decided 'move (every commit holding the tag is older: four commits named)' and moved the tag to its own digest sha256:765691bb...;
+  - the job took 37 s with the package's commit tags read. The lab machine then updated from the tag to exactly that digest
+- 2026-12-21T00:47Z Coordinator: seen on the lab machine while checking a rollback: after 'bootc rollback' and a restart, lab/update.sh to the same tag stages nothing ('No changes': bootc refuses an image the machine holds as its rollback);
+  - the way forward again is a second 'bootc rollback'. Right for bootc, but a person following the guide after a rollback will think the update is broken: the guide says it
+- 2026-12-21T00:49Z Coordinator: the install command's last outside readings are in (at 240bb8e4, run 50494698740 green). Both would still block.
+  - Agreed by both: a device-mapper, RAID or loop device passes as a whole disk; the image installed is not pinned to the digest shown;
+  - a disk with 4096-byte sectors is wiped and then rejected;
+  - checks taken before the confirmation are not taken again before the write, and the old partitions are wiped through /dev/NAME against the tool's own rule;
+  - tests that pass without testing (dev never asserted signed in before the 24 GiB update, a refusal counted when the installer never ran, a confirmation never seen).
+  - The second reader adds the subprocess environment (PATH, TMPDIR) and what an interrupted run leaves. The first declined the search for ways in.
+  - Ruled as one list (10 for the tool, 8 for the tests, 4 for the guide, 2 written as not covered) and sent to the agent, resumed after the usage-limit stop.
+  - 4096-byte sectors: refused before any write for now, not supported
+- 2026-12-21T00:49Z Resumed after the usage-limit stop. Run 50494698740 (240bb8e4) was green.
+  - Taking the coordinator's ruled list from the last outside reading (M1-M10, T1-T8, G1-G4): merging main (a1566b22) first, then each item with its check seen failing, one push at the end
+- 2026-12-21T00:51Z Merged main a1566b22 into base/delivery-install (d6403a02; one conflict, base.yml's push trigger: kept the work branch and main's updates.yml path). Starting the ruled list M1-M10, T1-T8, G1-G4.
+- 2026-12-21T00:52Z Coordinator change noted: the rollback quirk stays out of the guide (T265); at most one 'not covered yet' line saying going back and forward by hand is being redone.
+- 2026-12-21T00:54Z Unit tests written first and run against the current rouge-install (missing functions stubbed, the old whole-disk rule emulated):
+  - they fail as expected: dm-0, md127, loop0, zram0, nbd0, sr0, mmcblk0boot0/rpmb, an sd name with no parent device, a vd stacked on another disk and xvda all 'may be erased' from real-shaped sysfs trees;
+  - 4096-byte sectors accepted; a *_member type accepted;
+  - a cut RSA key, an ed25519 key under ssh-rsa and 'AAAA' accepted as keys; a name with a trailing newline accepted;
+  - a root one sector short of the disk's end accepted as the table written. Now the fixes.
+- 2026-12-21T01:07Z VM trial (aarch64, mac-vm) of the new rouge-install: refused by kind a loop device, a device-mapper device (as dm-2 and as /dev/mapper/NAME), zram0;
+  - a non-UTF-8 key file and a FIFO key file refused without blocking; the USB disk's first 4 MiB unchanged.
+  - First typed --from-self install onto a 24 GiB USB disk refused itself after writing the table: sfdisk ends the last partition at the last whole MiB, so the fill-the-disk check now expects that end (unit tests adjusted).
+  - Second run on the same, half-written disk: installed in 148 s, composefs digest after the install equal to the booted one (checked by the tool), mount table unchanged, no work folder left.
+  - Measured: bootc image copy-to-storage exports the image anew, so its digest in the store (57cdf6...) differs from the booted one (a06b5c...): for --from-self the tool checks architecture and bootc label before the install and the composefs digest after it;
+  - the registry path is checked by digest.
+- 2026-12-21T01:12Z Tests (T1-T8) rewritten in os/tests/updates.py's I1-I3: refusal set-ups checked apart, a case passes only on rouge-install's own message; typed() returns None when the question never came;
+  - I2 judged by the layout's manifest digests for ours and follow (read on the host) and I3 by the installer's composefs digest, a missing marker or digest failing;
+  - key file compared whole, SSH with only that identity and no agent, judged by exit status, the report shows the fingerprint;
+  - dev signed in (integrity's DEV_USER_CHECK) and the root's free space recorded before the upgrade; full mount table and loop devices before and after;
+  - new cases: a vfat mounted in another namespace (only the exclusive open sees it), a loop device and a dm device as the target, a FIFO key file.
+  - Lint: test/install.bst added to os/files/product-absent and the product path grep removed.
+  - Guide rewritten for G1-G4 (no glob, a variable checked as a removable block device and conv=nocreat; 2.87 GiB; what is not verified; not supported; the window; key limits; M10; one T265 line).
+  - VM trial of the registry path running.
+- 2026-12-21T01:15Z Committed 735df9c7 (6 files, +901 -260 on the branch; the branch against main: 11 files, +1989 -10) and pushed to base/delivery-install: base run 50706230047.
+  - VM trial of the registry path (aarch64): an ordinary container image refused before the question ('not a bootc image');
+  - install by digest (shown at the question, pulled as name@sha256, the store's digest equal) in 133 s; a SIGINT 25 s in was held, the install finished, then exit 130;
+  - a vfat partition mounted only in another mount namespace refused by the exclusive open. Waiting on the run (limit 70 min).
+- 2026-12-21T01:29Z Run 50706230047 in progress (about 20 min in); waiting with ci-wait, limit 70 min.
+- 2026-12-21T01:39Z Run 50706230047: images built (product-absent check passed with test/install.bst listed); lint and the integrity, accounts and updates parts (MS, F, I) running.
+- 2026-12-21T01:59Z Run 50706230047 (735df9c7): failed on one check only.
+  - Everything else green: all integrity and accounts parts, updates F and MS, lint with the unit tests on both architectures, and the product-absent check.
+  - I1: all 17 refusals came from rouge-install's own message, including the vfat mounted in another namespace (refused only by the exclusive open), and the loop and dm devices as targets.
+  - Hashes unchanged. Registry install showed the layout's digest (79 s); the offline install showed and matched the installer's composefs digest (165 s).
+  - I2 and I3 pass: the layout digests for ours and follow; exactly the key given and SSH with that key only; dev signed in.
+  - The free space before the update was 2.87 GiB on the 24 GiB disk, the reserve exactly.
+  - The one failure is I1 'nothing left': /boot (the installer's own ESP, vda1, a systemd automount) was mounted after the installs and not before.
+  - The automount point is in both tables; bootc reading /boot triggers it in the host namespace, and it expires on idle.
+  - Fix in the test: a mount stacked on an autofs point of the same target is listed in the evidence and not counted as left behind; everything else is still compared in full.
+- 2026-12-21T02:00Z Pushed 6a6ed5a2 (the automount fix in I1's comparison, and its line in the guide): run 50711155166, waiting (limit 70 min).
+- 2026-12-21T02:04Z Run 50711155166 about 22 min in; still waiting.
+- 2026-12-21T02:28Z Run 50711155166: images and lint done green; test parts running (I about 20 min).
+- 2026-12-21T02:48Z Run 50711155166 (6a6ed5a2): updates I passed. I1 'nothing left': no differences; the installer's /boot automount was set aside as designed.
+  - I2 and I3 passed; free space before the update was 2.87 GiB again. Every other part passed except integrity machine: U3 (update from main's image, then rollback) stopped after 'bootc rollback'.
+  - The machine powered off on the restart and the evidence ends there (serial-U3.log ends at 'reboot: Power down').
+  - This branch changes nothing U3 runs except the presence of rouge-install in the TEST image, and the same job passed on 735df9c7 an hour earlier.
+  - Rerunning the failed job once to tell a flake from a fault.
+- 2026-12-21T03:09Z Coordinator: the one red job of run 50711155166's first attempt (U3 after the rollback) was the test's own fault, read by the T270 agent in the log and the code:
+  - after a restart, four tests quiet the guest's shell again without clearing systemd's prompt command, so a terminal sequence can land on the line that holds a command's status, and the check for that line then fails and the test powers the machine off.
+  - Not the updater's power-cut fault: the machine was never restarted. I add the clearing in those four places at this branch's merge
+- 2026-12-21T03:10Z Run 50711155166 attempt 2 (only the failed job rerun): integrity machine passed, U3 included (18.5 min); the run is green.
+  - U3's first-attempt stop after the rollback restart looks like a flake: same code passed on 735df9c7, and passed on the rerun. Done with the ruled list; reporting to the coordinator.
+  - Not deleted yet: VM A's disk (build/mac-vm-delivery/disk.qcow2, 5.9 GB, stopped); the trial disks and the trial registry container are deleted.
+- 2026-12-21T03:12Z Coordinator: read rouge-install whole at 6a6ed5a2 (1101 lines) and ran its unit tests (0 failed).
+  - Sound on what the two outside readings found: a non-plain device, a 4096-byte-sector disk and an unreadable signature are refused before any write;
+  - the image is resolved once to a digest, shown, pulled by that digest and checked in the store before bootc reads it; every write goes through the disk's sequence number.
+  - One real fault found: a lost terminal aborts the install mid-write (measured on Linux: after a hangup SIGHUP arrives and a write to the terminal raises EIO; the held-signal note is such a write).
+  - Sent back as one commit with two small items and the U3 harness fix; merge after its run, no further outside round
+- 2026-12-21T03:12Z Coordinator's last round taken: F1 (a lost terminal aborts a held install), F2 (catch Exception after the first write), F3 (integrity.py's re-quieting after restarts), plus one guide line for a closed LUKS volume.
+  - Checks first on 6a6ed5a2.
+- 2026-12-21T03:15Z Seen failing on 6a6ed5a2. Unit check: say(), the held-signal note and the result's lines each raise OSError(EIO) when the terminal is gone.
+  - VM trial (aarch64): a --from-self install over a pty whose master was closed 25 s after the answer. The tool ended 25 s after the answer, mid-copy, exit 120.
+  - The disk was left with a 1 GiB vfat ESP and an empty btrfs: no system. No process left, nothing mounted, no line in the journal.
+  - Now the fix.
+- 2026-12-21T03:20Z Fix seen working in the VM (aarch64): the same install over a pty whose master was closed 25 s after the answer kept going.
+  - SIGHUP was held, the install finished in 200 s, and the tool then exited 129. journalctl -t rouge-install holds each phase and 'Installed on /dev/sda ...'.
+  - The disk then started alone as a new machine: it follows its name, the root fills 23 of 24 GiB, the machine area is active, /home/dev is open, SSH with the key works.
+  - Unit check passes. Moving the lost terminal into CI on I1's offline install (I3's disk), with no extra install.
+- 2026-12-21T03:22Z Committed 534f39ec (5 files, +164 -32): F1, F2, F3 and the LUKS line. Pushed: run 50720606520. Waiting (limit 70 min).
+- 2026-12-21T03:43Z Run 50720606520 about 20 min in; waiting.
+- 2026-12-21T04:06Z Run 50720606520 (534f39ec) green on its first attempt, 42.2 min, every part. Updates I: the offline install ran on a pty closed 25 s after the answer.
+  - It went on to the end (223 s) and exited 129, the held SIGHUP. No process was left, and the journal holds 'Installed on /dev/nvme1n1 ... Composefs digest' equal to the installer's.
+  - I3 then started that disk with Secure Boot off and passed. Integrity machine (U3, re-quieted after each restart) passed.
+  - Done; reporting to the coordinator. Kept: VM A's disk (5.9 GB, stopped); the trial disk of this round is deleted.
+- 2026-12-21T04:16Z Coordinator: publishing is decided by the owner (D189, T254): the TEST/dev image as ghcr.io/rougeos/rouge-dev for both architectures and the installer disk in a rolling Release.
+  - It is this task's third piece, after the install command's merge
+- 2026-12-21T04:17Z Next piece taken: publishing rouge-dev and the installer disk (D189). Reading first, plan in this log; no branch until the coordinator says main has the merge.
+- 2026-12-21T04:23Z Reading for the publishing piece:
+  - x86_64's TEST image is sealed and pushed only by lab.yml (lab key, lab-signing environment);
+  - aarch64's TEST image is uploaded unsealed and sealed only by its users with throwaway keys (mac-vm, tests), so no arm64 image exists that could be published. rouge-kit-box was created public by the workflow's own token (T136), rouge-lab is public.
+  - The lab's compressed disk is 2,143 MB, 4 MB under a Release's 2 GiB a file: measuring stronger compression now.
+- 2026-12-21T04:26Z Plan facts so far:
+  - arm64 has no boot test in CI (lint and the initramfs check only; integrity, updates and accounts are x86_64), so on arm64 'every test passed' means those checks;
+  - the x86_64 image under test is sealed with throwaway keys and the published one with the lab key, the same as rouge-lab today. rouge-lab holds 44 versions, about 1.9 GiB of layers an image, 65 to 74 MiB new per commit (measured between three consecutive commits).
+- 2026-12-21T04:40Z Coordinator: the install command merged into main (base/delivery-install at 534f39ec):
+  - its last round read line by line, run 50720606520 green with I1 to I3 passing, unit tests 0 failed on the merged tree;
+  - the guide's two sentences on machines without a TPM corrected at the merge.
+  - With it: a fallback restore-key for the freedesktop-sdk entry in base.yml (T259)
+- 2026-12-21T04:42Z Plan for publishing rouge-dev (sent to the coordinator, waiting for its answer before any branch):
+  - x86_64 rouge-dev is the lab-sealed image copied under a second name (no key, no environment);
+  - arm64 has no sealed image today, proposed: seal it in a new job with throwaway TEST keys made in the job and deleted (no secret, no environment), which works with Secure Boot off and makes every arm64 commit re-sign its modules.
+  - One index a commit plus a moving tag (proposed name latest) moved by the lab tag's rule, generalized.
+  - Installer disks per architecture, 12 GB, zstd -19 --long=27: the lab disk measured 2,143 MB at -3 (4 MB under the 2 GiB a Release file allows) and 1,692 MB at -19 (16 min on 4 threads).
+  - Visibility:
+  - expected public at the first push (rouge-kit-box was created public by a workflow token, T136; GitHub's page on publishing with GITHUB_TOKEN says the package inherits the repository's visibility);
+  - checked by an anonymous read after the first push.
+  - Pruning: commit versions older than 30 days that the moving tag does not hold, after each move, at most 20 a run. Branch runs push to a registry on the runner only. VM A's disk deleted (5.9 GB freed).
+- 2026-12-21T04:43Z Coordinator: the publishing plan is accepted and the agent builds it on base/delivery-publish
+  - x86_64: rouge-dev is the image the lab job already seals, copied registry to registry under the second name; arm64: sealed in its own job with throwaway TEST keys, no secret (a long-lived key is a secret to hold for an image nobody should trust). Its cost is to be measured: each arm64 commit then carries its own signed kernel modules
+  - one name per commit that resolves per architecture (an index); the moving tag is latest and follows the lab tag's rule; the installer disks go to a Release named rouge-dev, pre-release, whose git tag moves with the commit, replaced only when latest moves
+  - a Release file must stay under 2 GiB: the x86_64 disk is 1,692 MB at the strongest compression (16 minutes), so the job fails above 1.9 GiB and the guide says what is done then
+  - commit versions are kept 30 days
+  - asked in addition: a start of the sealed arm64 disk in CI as a job the tag requires, if it fits in 15 minutes: today 'every test passed' on arm64 means lint and the initramfs check only
+  - nothing is pushed under the new name and no Release is made from a branch: the branch rehearses against a registry on the runner
+- 2026-12-21T04:43Z Plan accepted with the coordinator's answers (arm64 throwaway keys with their cost measured; moving tag latest; Release rouge-dev whose git tag moves with the commit; prune 30 days, 20 a run; an arm64 start job if one start fits in 15 minutes).
+  - Branch base/delivery-publish cut from main; building.
+- 2026-12-21T04:48Z lab-tag gets profiles (lab unchanged; dev: rouge-dev, tag latest, every lab job plus the dev workflow, the move copies the whole index) and a rehearse mode that writes only to a registry on the runner.
+  - Seven new self-test cases seen failing on a placeholder profile first (7 failed), then passing (0 failed).
+  - New os/tools/dev-publish: push, index, Release, prune; writes to ghcr.io or the Release only in a run of main. Its self-test (22 cases) was seen failing under five mutations (writing from a branch, pruning latest's images, ignoring the 30 days, no limit of 20, index order).
+- 2026-12-21T04:58Z Coordinator: the owner on the Release's 2 GiB limit per file: 'we'll host on cloudflare probably, so release size limit is not something I'd optimize for.'
+  - So nothing is built to split files; the job still fails plainly above the limit, and the day it does the disk moves to other hosting (Q177). Recorded in D189
+- 2026-12-21T05:00Z Branch base/delivery-publish pushed at 632fcdee with [dev] (the rehearsal); run 50731904226.
+  - New: .github/workflows/dev.yml (disks of both architectures, arm64 start), base.yml jobs dev and dev-tag, os/tools/dev-publish, os/tests/dev-start.py, the guide's published names.
+  - Tried on a registry in a build machine first: pushes by digest (registry to registry keeps the lab digest; an OCI archive keeps its digest), the index read back and resolved per architecture, the tag moved by the rehearsal then held, refusals to write to ghcr.io from a branch.
+  - Compression measured on the lab's disk: level 9 1,835 MB in 1 min, 12 1,806 MB in 2 min, 15 1,793 MB in 6 min, 19 1,692 MB in 16 min. Level 12 chosen: 19 would sit on main's critical path (the x86_64 disk starts only after the lab job, at minute 46 of 57).
+  - Moving the Release's tag starts no workflow: every push trigger of base, kernel, kit, desktop and repro names branches only, so tags start none, and a tag written with the job's token starts no run anyway.
+- 2026-12-21T05:13Z Measuring the cost of throwaway arm64 keys on a VM (as the coordinator asked): a VM disk made from main's run 50729738121 (key set 1), and the same image sealed with key set 2 in the build machine, to be staged in the VM as a second deployment. Run 50731904226 is building.
+- 2026-12-21T05:20Z The cost of throwaway arm64 keys, measured in a VM (QEMU on the Mac, the image of main's run 50729738121 installed with key set 1, then the same image sealed with key set 2 staged with bootc switch from a registry in the build machine):
+  - composefs store: +422,955,396 bytes apparent (403 MiB), 3,009 new objects of 53,448; btrfs data allocated +204,410,880 bytes (195 MiB).
+  - ESP: +109,887,488 bytes (105 MiB, the second UKI).
+  - The same image sealed with the same key would be no update at all (same digest). So each arm64 update carries at least these bytes even when nothing else changed, above the coordinator's 150 MiB mark; the download side (compressed layers that differ) comes from the branch run's rehearsal.
+  - VM stopped; its disk kept until the report (5.2 GB, build/mac-vm-publish).
+- 2026-12-21T05:33Z Coordinator: main's run on the install command's merge (50729738121) ended red on two jobs, neither from the merge; the three install tests' job (updates I) passed
+  - the lab image's push: the registry answered one blob upload with HTTP 500 for a minute and skopeo's three retries ended inside it. So the lab tag did not move. Fixed: four tries a minute apart
+  - integrity memory, test D3 (no TPM): its limit of 2 s on the area's unit failed a first start that took 2.55 s because that start also makes the area; nothing waited for a TPM. Fixed: 8 s for the start that makes the area (the old wait was 10 s on top), 2 s for the others, with unit tests of the limit
+  - both pushed to main as one commit; its run tags the lab image
+- 2026-12-21T05:44Z Run 50731904226, first results:
+  - Both disk jobs passed in 10 and 9 minutes: seal 2 min, install 1 to 2 min, compression at level 12 in 72 s (x86_64, 1,797,978,949 bytes) and 33 s (aarch64, 1,999,351,527 bytes: only 40 MB under the job's 1.9 GiB).
+  - The x86_64 copy registry to registry kept the stand-in's digest (sha256:236e4743...).
+  - The cost of two arm64 key sets, compressed: 2 of 103 layers differ, 205,388,245 bytes (195.9 MiB) that every arm64 update downloads.
+  - The arm64 runner has no /dev/kvm: emulated, the disk reached the root login in 114 s, so a start fits in 15 minutes and the job is kept and required.
+  - It failed on my own fault: bootc's JSON has no newline at the end, the prompt followed it; fixed (self-test case seen failing first). The arm64 disk now uses level 19 (its job ends long before the tests); x86_64 stays at 12 (its job starts after the lab job).
+  - Fix committed locally; pushed once this run's tests end (a push would cancel them).
+- 2026-12-21T05:47Z Run 50731904226 ended 44.6 min: every image, lint, integrity, updates and accounts job passed; dev start (aarch64) failed on the JSON fault above, so dev-tag was skipped. Fix pushed as 1003754a; run 50737808176.
+- 2026-12-21T06:37Z Run 50737808176 green, 46.7 min, every job; the rehearsal's page read:
+  - Pushed to the runner's registry: rouge-lab stand-in and rouge-dev:SHA-x86_64 with the same digest (sha256:8f8f3995...), rouge-dev:SHA-aarch64 (sha256:3c47cd3b...), the index sha256:41d95fd0... resolving to amd64 and arm64.
+  - The tag: rehearsal moved latest (no tag yet), then held (already holds); the read-only check against ghcr.io stopped on a 403, as the package does not exist yet.
+  - Release plan: rouge-dev-x86_64.raw.zst 1,802,234,640 bytes, rouge-dev-aarch64.raw.zst 1,874,783,853 bytes, with their .sha256 and the notes naming the commit and the digests. Prune: no package yet, nothing to prune.
+  - arm64 start: emulated (no /dev/kvm), root login after 148 s, bootc status clean (latest, the pushed digest, nothing staged, no rollback), system running, no failed unit.
+  - Level 19 on the arm64 disk took 8 min (497 s) and put the arm64 start 3.5 min after the last test. As the coordinator ruled: the start now takes a level-12 file and the Release's aarch64 file is made at 19 by a job beside it (release-aarch64), checked to decompress to the same bytes. Pushed as 9fb0605e; run 50744333408.
+- 2026-12-21T07:32Z Run 50744333408 green, 49.4 min. But the arm64 Release file finished 7.7 min after the last test: the dev jobs had waited for the lab job's slot (all of dev.yml needed it) and 5 min for runners, then 11 + 9 min.
+  - Release plan of that run: aarch64 1,878,370,300 bytes (level 19), x86_64 1,797,591,103 bytes (level 12).
+  - Fix: dev.yml is called once an architecture (base.yml jobs dev-x86_64 after the lab job, dev-aarch64 after its own image and lint); lab-tag's dev profile requires both (three new self-test cases, the first seen failing). Pushed as f1545022; run 50751939974.
+- 2026-12-21T08:22Z Run 50751939974 green, 47.8 min, every job, on f1545022.
+  - The arm64 half started after its own lint; its Release file ended 27 s after the last test (it was 7.7 min after, the run before). On main the x86_64 half waits for the lab job, as it must.
+  - The rehearsal's page: rouge-lab stand-in and rouge-dev:SHA-x86_64 both sha256:11a6eddebd20..., rouge-dev:SHA-aarch64 sha256:e621b0033f78..., index sha256:911bf0045c02... resolving to amd64 and arm64; latest moved in the runner's registry, then held; the read-only check against ghcr.io stopped on 403 (no package yet); Release plan and prune plan printed; arm64 start clean.
+  - The branch is ready for the coordinator's review. Nothing was pushed to ghcr.io/rougeos/rouge-dev and no Release was made.
+- 2026-12-21T08:24Z Coordinator: piece three read: the publishing tool whole, dev.yml whole, the dev-tag job and the tag tool's dev profile. What I checked for
+  - nothing writes to ghcr.io or the Release outside a run of main (the tool refuses; its self-test covers it)
+  - the throwaway arm64 keys are deleted before the push, and the image is searched for them first
+  - the Release is replaced only after latest moved, new files under a temporary name first
+  - pruning: commit tags older than 30 days only, never what latest holds, never untagged, 20 a run
+  - at the merge: the branch line out of base.yml; four plain package-list updates routed through os/tools/ci-apt-update (the fourth cause of random red runs)
+  - not provable before main: the real pushes, the Release's uploads, pruning's rights, and the package's visibility. If the package is created private, the dev tag job fails red on its anonymous read: that is the signal, and the owner gets the exact click
+  - branch run 50751939974 green, 47.8 min
+- 2026-12-21T09:44Z Coordinator: the published dev disk installed on the lab machine (x86_64, RTX 5080, Secure Boot off) by following os/docs/install.md as written, from the public download with no login
+  - the disk downloaded by the machine itself (47 s), its checksum OK, written to the stick (the KVM's virtual USB disk) in 6 minutes; the lab's public key put on the stick's ESP as step 5 says; started from the stick; SSH by key on first start
+  - rouge-install --follow ghcr.io/rougeos/rouge-dev:latest --ssh-key FILE /dev/nvme0n1 on a terminal: it showed the disk's model, serial and names, what is on it, and the image's digest, sha256:e533813438a6…, the one run 50759663884 published; an empty answer wrote nothing ("not confirmed; nothing written"); the disk's name installed it in 32 s (image 25 s, install 5 s)
+  - started from the internal disk with the stick removed: booted rouge-dev:latest at that digest, nothing staged, state running, no failed unit, 15.8 s to start of which 9.6 s firmware; machine ID derived from the TPM; account dev present and signed in; the three power settings as required
+  - one thing of that firmware: after the wipe it put the stick first in its order, so a restart with the stick in starts the stick again; the guide already says to remove the stick and names this case under what can go wrong
+  - the services skeleton on hardware: rouge-example answered Count to root and to dev with their class, refused dev's Reset and nobody's Count, each with its log line; the service runs as its own user, started by its socket
+  - NOT done: the steps followed by someone outside the OS part (the first Done-when item asks for that; I followed them myself); arm64 on real hardware (no such machine in the lab)
+- 2026-12-21T09:57Z Coordinator: the guide followed by someone outside the OS part: the desktop's image agent, in an aarch64 VM on the Mac, from the Release's download (its report; its picture of our session with the background read by me). Download 66 s, checksum OK, the stick up in about 60 s, the install in 116 s (image 67, install 47), a start from the disk with dev signed in, rouge-session start dev
+  - four places it found unclear or wrong: the VM section gives no command; how a key gets onto the stick, and what leaving --ssh-key out gives; the digest at the question against the Release's notes read earlier (latest had moved between the two); nothing says how to reach the desktop after the first start
+  - the last three fixed in os/docs/install.md; the first when I have its exact command, since I write no command I have not seen run
+- 2026-12-21T09:57Z checked: From a published image to an installed machine in written steps that someone outside the OS part followed
+- 2026-12-21T09:59Z Coordinator: the installed lab machine updated from the name it follows: bootc upgrade staged main's next image (d3345665, sha256:31d89717…) in 4 s with the dev account signed in and 4.1 GiB free; after the restart it runs that digest with the install's image (e5338134…) kept as the way back, state running, no failed unit, 16.1 s to start
+  - there, rouge-session start dev shows the desktop's first installed piece: our compositor on the RTX 5080 started the background by itself (kit-react with the framework's native module), and the picture through the KVM is its gradient across the whole 2560x1440 screen with the pointer
+  - the VM section of the guide now holds the command the outside reader ran (aarch64, HVF), under its evidence
+- 2026-12-21T10:16Z Coordinator: the owner, 2026-12-21, in the session: 'Also, let's re-use the [reference app's] versioning scheme.' (the app is named in the owner's sentence; it is another project of the owner's and is not named in this repository) It bears on this task's second item (how a release will be named). The scheme is not in this repository and neither coordinator knows it; asked of the owner in the session: its format, and what makes each part move. Nothing is named or numbered until then
+- 2026-12-21T10:18Z Coordinator: the scheme reached me through the desktop's coordinator, who read it at the owner's word; recorded as D194 (1.<UTC date>.<run number>), with how it applies to our images marked as mine: the version in the image's label, a registry tag and the Release's title, not in the image's files. Building it is T325, queued behind T262
+- 2026-12-22T03:51Z Coordinator: main's run on 5b85fe66 (50959883138) passed every job but the last, the dev tag: the index of the two architectures was written to the registry (no error on the write) and the read-back that follows at once got 404 'manifest unknown'. The registry had not yet made the new name readable; the tool retries on 429 and 5xx but not on a 404 after its own write. The tool was not changed by tonight's merge. The failed job alone is run again (the write is the same bytes); the read-back gets a short retry in the tool, with a check, in the next push to main

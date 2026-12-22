@@ -1,5 +1,8 @@
-// The text screen: scripts and directions, an emoji line, a right-to-left field and an input-method field.
+// The text screen: scripts and directions, an emoji line, a right-to-left field, an input-method field and a
+// field of Japanese words with no space between them (a double-click selects one: the image's check that the
+// system's word dictionaries are found, T299).
 import { useState, type FC } from "react";
+import { t, Tr } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column";
 import { Field } from "./field";
@@ -22,6 +25,9 @@ const SAMPLES: [string, string][] = [
   ["Thai", "สวัสดีชาวโลก นี่คือข้อความภาษาไทย"],
   ["Emoji", "Emoji: 😀 👍🏽 👩‍👩‍👧 🇫🇷 ❤️"],
 ];
+
+// The word 東京 five times: with ICU a double-click selects 東京, without it one ideograph.
+const JAPANESE_WORDS = "東京東京東京東京東京";
 
 //
 // Style.
@@ -63,6 +69,7 @@ const Caption = tiwi.text`
 export const TextScreen: FC = () => {
   const [rtl, setRtl] = useState("مرحبا بالعالم");
   const [ime, setIme] = useState("");
+  const [japanese, setJapanese] = useState(JAPANESE_WORDS);
   return (
     <Screen>
       {SAMPLES.map(([name, sample]) => (
@@ -75,6 +82,10 @@ export const TextScreen: FC = () => {
       <Field testID="rtl-field" label="Arabic text" value={rtl} onChangeText={setRtl} className="w-[460px]" />
       <Caption>Input-method field</Caption>
       <Field testID="ime-field" label="Input method text" placeholder="Type with an input method" value={ime} onChangeText={setIme} className="w-[460px]" />
+      <Caption>
+        <Tr>Japanese words</Tr>
+      </Caption>
+      <Field testID="ja-field" label={t`Japanese words`} value={japanese} onChangeText={setJapanese} className="w-[460px]" />
     </Screen>
   );
 };

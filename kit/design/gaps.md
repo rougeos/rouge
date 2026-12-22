@@ -304,7 +304,7 @@ Class as written with our names; group; the components that use it (our names); 
 | `hover:text-secondary` | C | icon-button, text-link | colour cannot change in a hover paint state (only fill, border colour, scale); needs colour in paint states, or a view run on hover |
 | `hover:text-white` | C | icon-button | colour cannot change in a hover paint state (only fill, border colour, scale); needs colour in paint states, or a view run on hover |
 | `inset-x-0` | C | drop-zone | the right inset is dropped silently; needs right and bottom insets |
-| `mask-[linear-gradient(to_right,black_calc(100%-(--spacing(3))),transparent)]` | C | overflow-label | a fade at the end of truncated text: a mask, or a text-overflow fade property |
+| `mask-[linear-gradient(to_right,black_calc(100%-(--spacing(3))),transparent)]` | C | overflow-label | a fade at the end of truncated text: a mask, or a text-overflow fade property (built for one line: `truncate-fade`, T315) |
 | `max-h-[90vh]` | C | image | window-relative units (vh, vw) |
 | `max-w-[90vw]` | C | image | window-relative units (vh, vw) |
 | `max-w-[calc(100vw-2rem)]` | C | dialog | silently wrong today: `100vw` is read as 100 px (68 px result); needs window-relative units |

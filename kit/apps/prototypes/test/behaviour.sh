@@ -13,10 +13,21 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry desktop.tsx --cs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry materials.tsx --css app.css --out dist/materials.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry corners.tsx --css app.css --out dist/corners.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry overlay.tsx --css app.css --out dist/overlay.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry liquidOverlay.tsx --css app.css --out dist/liquidOverlay.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry nowPlaying.tsx --css app.css --out dist/nowPlaying.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry grownOverlay.tsx --css app.css --out dist/grownOverlay.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appGrid.tsx --css app.css --out dist/appGrid.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry launcher.tsx --css app.css --out dist/launcher.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notifications.tsx --css app.css --out dist/notifications.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notificationsOnBlack.tsx --css app.css --out dist/notificationsOnBlack.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appearance.tsx --css app.css --out dist/appearance.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusWithin.tsx --css app.css --out dist/focusWithin.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lock.tsx --css app.css --out dist/lock.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lockBar.tsx --css app.css --out dist/lockBar.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry combined.tsx --css app.css --out dist/combined.mjs
+# The Files and Messages prototypes as windows of their own (T304), from their own folders.
+(cd "$kit/apps/prototypes/files" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css ../app.css --out dist/app.mjs)
+(cd "$kit/apps/prototypes/messages" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css ../app.css --out dist/app.mjs)
 if [ "${1:-}" = "--build-only" ]; then exit 0; fi
 cd "$kit"
 eval "$(tests/lib/session.sh start 1)"

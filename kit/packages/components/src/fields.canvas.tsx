@@ -1,14 +1,17 @@
 // Text fields and key shortcuts.
-import { entry, variants } from "@rouge-kit/canvas";
+import { entry, setKnobs, useKnobs, variants } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { search } from "@rouge-kit/icons";
 import { TextInput, type TextInputProps } from "./textInput.tsx";
 import { TextArea } from "./textArea.tsx";
+import { SearchField } from "./searchField.tsx";
+import { Switch } from "./switch.tsx";
 import { Button } from "./button.tsx";
 import { Shortcut, type ShortcutProps } from "./shortcut.tsx";
 import { Column } from "./column.tsx";
 import { Text } from "./text.tsx";
 import { Preview } from "./preview.tsx";
+import { CONTROL_SIZES, SCALE } from "./scale.ts";
 
 
 //
@@ -39,6 +42,18 @@ const FORMS: Record<string, Pick<ShortcutProps, "form" | "platform">> = {
 
 const GROWN = ["Two lines,", "the second after Shift+Return."].join("\n");
 const FULL = ["One", "Two", "Three", "Four", "Five", "Six, past the fifth: it scrolls inside"].join("\n");
+// Four lines, the third blank, for a selection over several lines.
+const COMPARED = ["Click, then Command-A:", "a selection over lines", "", "and a last line"].join("\n");
+// The cases of a selection over several lines (T207), each with what to do to see it.
+const SELECTIONS: { readonly title: string; readonly hint: string; readonly text: string }[] = [
+  { title: "Three Lines", hint: "Click the first line, Shift-click the last", text: "Click in this line, then\nShift-click in the line\nbelow, before its end" },
+  { title: "A Blank Line", hint: "Command-A", text: "A first line,\n\nand a third line" },
+  { title: "Within One Line", hint: "Double-click a word", text: "A word in one line" },
+  { title: "Right to Left", hint: "Command-A", text: "\u05e9\u05d5\u05e8\u05d4 \u05e8\u05d0\u05e9\u05d5\u05e0\u05d4 \u05d0\u05e8\u05d5\u05db\u05d4\n\u05e9\u05e0\u05d9\u05d9\u05d4\n\u05d5\u05e9\u05dc\u05d9\u05e9\u05d9\u05ea" },
+  { title: "One Paragraph That Wraps", hint: "Command-A", text: "One paragraph with no line break, long enough to wrap onto three rows" },
+  { title: "Ending in a Line Break", hint: "Command-A", text: "Two lines, and a line\nbreak after the second\n" },
+  { title: "Two Lines That Do Not Meet: Two Shapes", hint: "Click before \u201cend\u201d, Shift-click the end below", text: "Click before the word end\nShift-click here" },
+];
 
 //
 // Style.
@@ -57,11 +72,12 @@ const SizeRow = tiwi.view`
 `;
 
 // The text caret (kit/docs/caret.md). A caret needs the field's own focus: a forced focus paints
-// the ring only, and `shouldAutoFocus` applies in a dialog only, so the entry asks for a click; then the
-// caret blinks as it does in an app. The first entry has a field of each size and a text area, so
-// the caret's height against each text size can be compared; the second draws a field magnified
-// eight times, where the round ends and the caret's reach above and below the text can be seen;
-// the canvas's light and dark switch shows both appearances.
+// the ring only, and an entry is not a window that opens (`shouldAutoFocus` takes the focus only
+// when nothing in the window has it), so the entry asks for a click; then the caret blinks as it
+// does in an app. The first entry has a field of each size and a text area, so the caret's height
+// against each text size can be compared; the second draws a field magnified eight times, where the
+// round ends and the caret's reach above and below the text can be seen; the canvas's light and
+// dark switch shows both appearances.
 const CaretStage = tiwi.view`
   flex
   flex-col
@@ -136,6 +152,94 @@ const GrowCell = tiwi(Column)`
   gap-2
 `;
 
+// The text area as it was before T207, for the comparison only: the same look, on the control's
+// line (13 pt text on 18) instead of a field's (13 on 16). Its size comes from the entry.
+const AreaBefore = tiwi.input`
+  w-full
+  min-w-0
+  corner-continuous
+  border
+
+  bg-surface-2
+  border-line-0
+  text-primary-solid
+  focus:ring-2
+  ring-focus-ring
+  selection:bg-selection
+`;
+
+const CompareRow = tiwi.view`
+  flex
+  flex-row
+  items-start
+  gap-4
+`;
+
+const CompareCell = tiwi(Column)`
+  w-[240px]
+  gap-2
+`;
+
+// Three cases a row.
+const SelectionRow = tiwi.view`
+  flex
+  flex-row
+  flex-wrap
+  gap-4
+  w-[752px]
+`;
+
+const SelectionCell = tiwi(Column)`
+  w-[240px]
+  gap-1
+`;
+
+const SelectionHint = tiwi.text`
+  text-xs
+  text-tertiary
+  whitespace-normal
+  mb-1
+`;
+
+// A text area at three times its size, about its centre: the corners and the joins can be seen.
+const AreaMagnified = tiwi.view`
+  flex
+  flex-row
+  items-center
+  justify-center
+  w-[704px]
+  h-[200px]
+  overflow-hidden
+`;
+
+const AreaMagnifier = tiwi.view`
+  w-[200px]
+  scale-300
+`;
+
+// Spelling (T317): the switch, then a row of the fields it turns on and off, then a row of the
+// kinds that are never checked.
+const SpellingStack = tiwi(Column)`
+  gap-4
+`;
+
+// The switch with its label, as wide as a field rather than the whole entry.
+const SpellingSwitch = tiwi.view`
+  w-[260px]
+`;
+
+const SpellingRow = tiwi.view`
+  flex
+  flex-row
+  items-start
+  gap-4
+`;
+
+const SpellingCell = tiwi(Column)`
+  w-[260px]
+  gap-1
+`;
+
 const Pair = tiwi.view`
   flex
   flex-row
@@ -184,7 +288,7 @@ export const InputSizes = entry("Text input sizes, beside buttons", () => (
       undefined,
       (size) => (
         <SizeRow>
-          <TextInput label="Search" placeholder="Search" size={size} leading={search} />
+          <TextInput label="Search" placeholder="Search" size={size} spelling="off" leading={search} />
           <Button size={size} variant="primary">Find</Button>
         </SizeRow>
       ),
@@ -248,6 +352,90 @@ export const TextAreaGrowing = entry("Text area: growing", () => (
     </GrowStack>
   </Preview>
 ), { group: "Components/Text area", size: "content" });
+
+// The lines a text area had before T207 and D98, for the comparison below.
+const EARLIER_LINE: Record<(typeof CONTROL_SIZES)[number], number> = { small: 16, regular: 18, large: 20 };
+
+export const TextAreaLine = entry("Text area: line height, before and now", () => (
+  <Preview>
+    <GrowStack>
+      <GrowNote>A text field's line is now the font's own (12 pt text on 15, 13 on 16, 14 on 17), as on macOS at the same text size. The caret and each line's selection highlight are the line box, on both sides here, as macOS draws them, so the caret, the highlight and the line are one height. On the left, the line as it was (12 on 16, 13 on 18, 14 on 20). Click a field and press Command-A to see a selection over several lines: an entry cannot start with text selected (the renderer draws a field's selection only while the field has focus).</GrowNote>
+      {CONTROL_SIZES.map((s) => {
+        const m = SCALE.sizes[s];
+        const before = EARLIER_LINE[s];
+        const name = `${s[0].toUpperCase()}${s.slice(1)}`;
+        return (
+          <CompareRow key={s}>
+            <CompareCell>
+              <Text $tone="secondary">{`${name}, Before: ${m.text} on ${before}`}</Text>
+              <AreaBefore multiline role="textbox" aria-label="Before" defaultValue={COMPARED} style={{ radius: m.radius, size: m.text, lh: before, pl: m.pad, pr: m.pad, pt: 6, pb: 6, min_h: 4 * before + 14, max_h: 4 * before + 14 }} />
+            </CompareCell>
+            <CompareCell>
+              <Text $tone="secondary">{`${name}, Now: ${m.text} on ${m.line}`}</Text>
+              <TextArea size={s} label="Now" defaultValue={COMPARED} minLines={4} maxLines={4} />
+            </CompareCell>
+          </CompareRow>
+        );
+      })}
+    </GrowStack>
+  </Preview>
+), { group: "Components/Text area", size: "content" });
+
+export const TextAreaSelection = entry("Text area: selection over several lines", () => (
+  <Preview>
+    <GrowStack>
+      <GrowNote>A selection over several lines is one shape, as macOS draws it: every line the selection runs past the end of is highlighted to the text's edge (the left for right-to-left text), a blank line in it across the width, and the last line stops at its last selected character; only the shape's outer corners are rounded, the joins between lines are square. A selection within one line keeps its four rounded corners. A line whose line break is selected runs to the edge too, as on macOS: Select All over text that ends in a line break ends at the edge of its last line of text. Where the selected parts of two lines do not meet (the first starts to the right of where the second ends), they are two shapes, each rounded at its four corners. Each field says how to make its selection (an entry cannot start with text selected); the last field is magnified three times.</GrowNote>
+      <SelectionRow>
+        {SELECTIONS.map((c) => (
+          <SelectionCell key={c.title}>
+            <Text $tone="secondary">{c.title}</Text>
+            <SelectionHint>{c.hint}</SelectionHint>
+            <TextArea label={c.title} defaultValue={c.text} minLines={3} maxLines={3} />
+          </SelectionCell>
+        ))}
+      </SelectionRow>
+      <AreaMagnified><AreaMagnifier><TextArea label="Magnified" defaultValue={"Click, then Command-A:\nthe corners and the\njoins, three times larger"} minLines={3} maxLines={3} /></AreaMagnifier></AreaMagnified>
+    </GrowStack>
+  </Preview>
+), { group: "Components/Text area", size: "content" });
+
+export const TextSpelling = entry("Text fields: spelling", () => {
+  const k = useKnobs({ isSpellingOn: true });
+  const spelling = k.isSpellingOn ? undefined : "off";
+
+  return (
+    <Preview>
+      <SpellingStack>
+        <GrowNote>Misspelled words are marked by the platform's spell checker, once the caret has left them: on our OS by the checker in the framework (D211), on macOS by the system's. A field says what it does with spelling (D216): off, check (mark), or correct (also correct a typing slip when the correction is near certain). A text area corrects by default and a text input checks; until the correcting rule exists, correct marks exactly as check does. The switch turns spelling off for the two fields above it, and back to their defaults; a right-click on a marked word does not offer suggestions yet. Below, the kinds that never mark: a password, whatever it is given, a search field, and a field of one token (an email address), whose caller turns spelling off.</GrowNote>
+        <SpellingSwitch><Switch isChecked={k.isSpellingOn} size="small" testID="spelling-switch" onChange={(isChecked) => setKnobs({ isSpellingOn: isChecked })}>Check Spelling</Switch></SpellingSwitch>
+        <SpellingRow>
+          <SpellingCell>
+            <Text $tone="secondary">Text Area</Text>
+            <TextArea label="Notes" defaultValue={"A text area marks a mispelled word once the caret has left it, and leaves the right ones alone."} spelling={spelling} minLines={3} maxLines={3} />
+          </SpellingCell>
+          <SpellingCell>
+            <Text $tone="secondary">Text Input</Text>
+            <TextInput label="Subject" defaultValue="Agenda for teh budget review" spelling={spelling} />
+          </SpellingCell>
+        </SpellingRow>
+        <SpellingRow>
+          <SpellingCell>
+            <Text $tone="secondary">Password</Text>
+            <TextInput label="Password" placeholder="Password" isSecure spelling="correct" />
+          </SpellingCell>
+          <SpellingCell>
+            <Text $tone="secondary">Search Field</Text>
+            <SearchField defaultValue="Recieved Invoices" />
+          </SpellingCell>
+          <SpellingCell>
+            <Text $tone="secondary">Email Address</Text>
+            <TextInput label="Email" defaultValue="Team@exmaple.com" spelling="off" />
+          </SpellingCell>
+        </SpellingRow>
+      </SpellingStack>
+    </Preview>
+  );
+}, { group: "Components/Text input", size: "content" });
 
 export const Shortcuts = entry("Keyboard shortcut", () => (
   <ShortcutStack>

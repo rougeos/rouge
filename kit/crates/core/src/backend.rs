@@ -18,6 +18,9 @@ pub struct WindowSpec {
     /// Logical size in points.
     pub width: f32,
     pub height: f32,
+    /// The smallest size the app declares for its window, in points ([`min_size_from_env`]).
+    /// None: [`window_min_size`] gives kit's default, lowered to the window's size.
+    pub min_size: Option<(f32, f32)>,
     /// Serve the inspect interface ([`crate::inspect`]) on this Unix socket path.
     pub inspect: Option<String>,
     /// The fonts to draw with, when the app or the platform chooses them.
@@ -31,6 +34,13 @@ pub struct WindowSpec {
     pub platform: PlatformBehavior,
     /// Whether the window keeps the platform's title bar or the app draws its own bar there.
     pub title_bar: TitleBar,
+    /// The app's id (reverse-DNS, `io.rouge.Tasks`): what the display server knows the app's windows by, and the first
+    /// part of its shell surfaces' names. None: the platform's default.
+    pub app_id: Option<String>,
+    /// The app has no window: its tree's top-level `shell_surface` elements are surfaces attached
+    /// to the display ([`crate::shell`]). Where none can be had, the process exits with
+    /// [`crate::shell::UNAVAILABLE_EXIT`].
+    pub shell: bool,
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").
@@ -42,8 +52,10 @@ pub enum TitleBar {
     /// No title bar: the app's content fills the window and the app draws its own bar at the
     /// top, which it marks as moving the window (`moves_window`). The window's own controls stay
     /// where the platform keeps them over the content (macOS's three buttons), placed where the
-    /// app asks (`window_controls`). On a platform that has no such window yet (Linux, until our
-    /// compositor draws the frame of a window that asks for this, D93), nothing changes.
+    /// app asks (`window_controls`), and the window's corners are as round as it says
+    /// (`window_radius`) where the platform rounds them. On Linux, only our compositor has such
+    /// a window (it draws the controls and moves the window itself); elsewhere on Linux nothing
+    /// changes.
     Hidden,
 }
 
@@ -69,6 +81,37 @@ impl TitleBar {
             }),
         }
     }
+}
+
+/// A size in points written `WIDTHxHEIGHT` (`720x420`), both finite and above zero.
+pub fn parse_size(v: &str) -> Option<(f32, f32)> {
+    let (w, h) = v.trim().split_once('x')?;
+    let (w, h) = (w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?);
+    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some((w, h))
+}
+
+/// The window's smallest size from `KIT_MIN_SIZE` (`WIDTHxHEIGHT` in points), which the launcher
+/// sets from the app's declaration (`kit.minSize` in its package.json). Unset or empty: none. A
+/// value that is not a size is named on standard error and ignored.
+pub fn min_size_from_env() -> Option<(f32, f32)> {
+    let v = std::env::var("KIT_MIN_SIZE").ok().filter(|v| !v.trim().is_empty())?;
+    let size = parse_size(&v);
+    if size.is_none() {
+        eprintln!("kit: KIT_MIN_SIZE={v}: expected WIDTHxHEIGHT in points; ignored");
+    }
+    size
+}
+
+/// The smallest a window may be made when its app declares no `minSize`, in points: room for a
+/// sidebar and a content column.
+pub const DEFAULT_MIN_SIZE: (f32, f32) = (420.0, 400.0);
+
+/// The smallest size a window states to the platform: the app's declared `minSize` when it has
+/// one; else [`DEFAULT_MIN_SIZE`] lowered, on each axis, to the size the window opens at, so a
+/// small window opens as asked and cannot be made smaller than it opened. Always a size: a
+/// backend never falls back on a minimum of its own.
+pub fn window_min_size(declared: Option<(f32, f32)>, opens_at: (f32, f32)) -> (f32, f32) {
+    declared.unwrap_or((DEFAULT_MIN_SIZE.0.min(opens_at.0), DEFAULT_MIN_SIZE.1.min(opens_at.1)))
 }
 
 /// Whose behaviour a window follows for one aspect: ours (what the framework does on our OS,
@@ -152,6 +195,33 @@ impl GlideLaunch {
     }
 }
 
+/// How much of the fingers' speed goes into the return when they lift past an end while still
+/// pulling (a flick at the top of a list): the default is a native list's, fitted on its returns
+/// under the owner's fingers (T331); the earlier value, which pushed the stretch about 9% deeper
+/// after such a flick, stays a switch away in the canvas (kit/docs/scrolling.md, "A lift past an
+/// end"). A process-wide setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LiftReturn {
+    /// As a native list returns: 0.273 of the fingers' speed. The default.
+    #[default]
+    Native,
+    /// As before T331: 0.31, the carry of a glide that reaches an end.
+    Earlier,
+}
+
+impl LiftReturn {
+    pub fn name(self) -> &'static str {
+        match self {
+            LiftReturn::Native => "native",
+            LiftReturn::Earlier => "earlier",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<LiftReturn> {
+        [LiftReturn::Native, LiftReturn::Earlier].into_iter().find(|l| l.name() == s)
+    }
+}
+
 impl PlatformBehavior {
     /// From the environment: `KIT_PLATFORM_TEXT` and `KIT_PLATFORM_MENUS`, each `own` (the
     /// default) or `platform`, and `KIT_SCROLL_PHYSICS`, `mac-list` (the default) or `renderer`.
@@ -224,6 +294,38 @@ pub trait Backend: Sync {
     /// Closes the window.
     fn quit(&self);
 
+    /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
+    /// `batch` holds the whole tree's operations, its top-level elements appended to the root.
+    /// Returns at once: pictures render one at a time on a thread of the backend's own, and
+    /// `done` is called there with the result. A picture too large, or one asked while
+    /// [`crate::picture::QUEUE`] already wait, is answered before this returns. Needs no window
+    /// to be open.
+    fn render_picture(&self, _spec: crate::picture::Spec, _batch: Batch, done: crate::picture::Done) {
+        done(Err(crate::picture::Failure::new(crate::picture::FailKind::Failed, "this backend cannot render pictures")))
+    }
+
+    /// Serves as the desktop's painter (`crate::painter`, `docs/painter.md`) under the set
+    /// `set`: connects to the compositor, names the set, and from then on hands each piece asked
+    /// for to `sink`, on a thread of the backend's own. Needs no window to be open. An error if
+    /// this process was not started as the shell's painter, or already serves. `display` is the
+    /// descriptor of the connection the shell handed this process, as the launcher took it from
+    /// the environment (docs/shell-surfaces.md, "What a piece hands its children"); the backend
+    /// then owns it. None: the backend reads `WAYLAND_SOCKET` itself (an older launcher).
+    fn painter_serve(&self, _set: &str, _display: Option<i32>, _sink: crate::painter::Sink) -> Result<(), String> {
+        Err("this backend cannot paint for the desktop".into())
+    }
+
+    /// Names another set while serving: the questions still open are dropped, and the pieces of
+    /// the new set are asked for. At most four sets in ten seconds, the first included.
+    fn painter_set(&self, _set: &str) -> Result<(), String> {
+        Err("this backend cannot paint for the desktop".into())
+    }
+
+    /// The answer to the request numbered `serial`: rendered at the size asked and handed over,
+    /// or the reason it could not be, given to the compositor. A failure on the way is told to
+    /// the sink as [`crate::painter::Event::Failed`].
+    fn painter_answer(&self, _serial: u32, _answer: Result<crate::painter::Answer, String>) {}
+
     /// The app's JavaScript thread has ended while the window is open (a worker that exited,
     /// whatever the reason): nothing will answer events again. The window says so in the log and
     /// is drawn busy from now on, rather than drawing normally and ignoring input
@@ -246,5 +348,30 @@ pub trait Backend: Sync {
     /// Runs tasks on the drawing thread, for producers tied to it.
     fn post_ui(&self) -> Option<PostUi> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DEFAULT_MIN_SIZE, parse_size, window_min_size};
+
+    #[test]
+    fn min_sizes() {
+        // Declared: that one, below or above the default and the opening size.
+        assert_eq!(window_min_size(Some((360.0, 280.0)), (400.0, 300.0)), (360.0, 280.0));
+        assert_eq!(window_min_size(Some((840.0, 420.0)), (1000.0, 760.0)), (840.0, 420.0));
+        // None declared: the default, lowered on each axis to the opening size.
+        assert_eq!(window_min_size(None, (400.0, 300.0)), (400.0, 300.0));
+        assert_eq!(window_min_size(None, (600.0, 300.0)), (420.0, 300.0));
+        assert_eq!(window_min_size(None, (1000.0, 760.0)), DEFAULT_MIN_SIZE);
+    }
+
+    #[test]
+    fn sizes() {
+        assert_eq!(parse_size("720x420"), Some((720.0, 420.0)));
+        assert_eq!(parse_size(" 640.5x400 "), Some((640.5, 400.0)));
+        for bad in ["", "720", "720x", "x420", "0x420", "720x-1", "widexhigh", "infx400"] {
+            assert_eq!(parse_size(bad), None, "{bad}");
+        }
     }
 }

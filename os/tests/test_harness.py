@@ -10,7 +10,9 @@ reproduced each case below against the harness by mocking the client."""
 import importlib.util
 import json
 import os
+import re
 import sys
+import time
 import unittest
 
 sys.dont_write_bytecode = True
@@ -27,6 +29,8 @@ def load(name, file):
 
 guest = load("accounts_guest", "accounts-guest.py")
 host = load("accounts_host", "accounts.py")
+sys.path.insert(0, HERE)  # integrity.py imports integrity_groups from its own folder
+integ = load("integrity_host", "integrity.py")
 
 
 class Replies(unittest.TestCase):
@@ -60,6 +64,125 @@ class Replies(unittest.TestCase):
         r = guest.parse_reply('{"ok": true, "seconds": 1.2}', 0)
         self.assertTrue(r.get("parsed"))
         self.assertFalse(guest.wrong_password(r))
+
+
+class NoTpmWaits(unittest.TestCase):
+    """D3's limit on the waits (integrity.py, no_tpm_waits_ok)."""
+
+    def test_the_start_that_makes_the_area_may_take_its_time(self):
+        # Base run 50729738121: the first start, with no wait for a TPM,
+        # took 2.55 s in the area's unit because it made the area.
+        self.assertTrue(integ.no_tpm_waits_ok({"wait-id": 0.04, "wait-area": 2.55}))
+
+    def test_a_slow_runner_is_not_a_wait(self):
+        # Base run 50761201774: later starts that waited for nothing took
+        # 2.02 and 2.12 s on a loaded runner.
+        self.assertTrue(integ.no_tpm_waits_ok({"wait-id": 0.04, "wait-area": 2.12}))
+        self.assertTrue(integ.no_tpm_waits_ok({"wait-id": 1.9, "wait-area": 0.56}))
+
+    def test_a_wait_for_a_tpm_fails_at_any_start(self):
+        # What the image did before: 5 s in the machine ID's step, 10 s in the area's.
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": 5.03, "wait-area": 0.5}))
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": 0.04, "wait-area": 12.1}))
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": 0.04, "wait-area": 10.2}))
+
+    def test_a_wait_that_was_not_measured_fails(self):
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": None, "wait-area": 0.5}))
+        self.assertFalse(integ.no_tpm_waits_ok({"wait-id": 0.04}))
+
+
+class FakeConsole:
+    """A serial console that prints `script`, a list of (seconds after the
+    start, text), as time passes; wait() is vmtest.VM.wait's contract."""
+
+    def __init__(self, script):
+        self.t0, self.script = time.time(), script
+
+    def text(self):
+        now = time.time() - self.t0
+        return "".join(t for at, t in self.script if at <= now)
+
+    def wait(self, patterns, timeout, since=0):
+        end = time.time() + timeout
+        while True:
+            t = self.text()[since:]
+            for p in patterns:
+                m = re.search(p, t)
+                if m:
+                    return p, m
+            if time.time() >= end:
+                return None, None
+            time.sleep(0.02)
+
+
+# What base run 50915238670's serial logs show (task T320).
+FW_REFUSED = ('BdsDxe: loading Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0)\r\n'
+              'BdsDxe: starting Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0)\r\n'
+              '../src/boot/boot.c:3024@call_image_start: Error loading EFI binary \\EFI\\Linux\\bootc\\x.efi: Access denied\r\n'
+              'BdsDxe: failed to start Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0): Access Denied\r\n')
+FW_NEXT = ">>Start PXE over IPv4.\r\n"
+FW_LOADER_REFUSED = ('BdsDxe: loading Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0)\r\n'
+                     'BdsDxe: failed to load Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0): Access Denied\r\n')
+NORMAL_START = ('BdsDxe: loading Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0)\r\n'
+                'BdsDxe: starting Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0)\r\n'
+                '[    0.000000] Linux version 7.3.8 (rouge@buildbox)\r\n')
+LOGIN_LINE = "rouge login: root (automatic login)\r\n"
+
+
+class TamperWaits(unittest.TestCase):
+    """A tamper test ends on the evidence of refusal (integrity.py,
+    await_login), and a login is never missed for it."""
+
+    def wait(self, script, refused, wait_s=3.0, grace_s=0.6):
+        t0 = time.time()
+        logged_in, how = integ.await_login(FakeConsole(script), wait_s, refused, grace_s)
+        return logged_in, how, time.time() - t0
+
+    def test_a_refused_start_ends_on_its_evidence(self):
+        for first in (FW_REFUSED, FW_LOADER_REFUSED):
+            logged_in, how, took = self.wait([(0.1, first), (0.2, FW_NEXT)], integ.FIRMWARE_REFUSED)
+            self.assertFalse(logged_in, how)
+            self.assertLess(took, 1.5, how)
+
+    def test_a_login_after_the_evidence_is_seen(self):
+        # A tampered image that reaches a login all the same fails its test.
+        logged_in, how, _ = self.wait([(0.1, FW_REFUSED + FW_NEXT), (0.4, NORMAL_START + LOGIN_LINE)],
+                                      integ.FIRMWARE_REFUSED)
+        self.assertTrue(logged_in, how)
+
+    def test_an_untampered_start_logs_in(self):
+        for refused in (integ.FIRMWARE_REFUSED, integ.PID1_FROZEN, integ.REBOOTED_TWICE, None):
+            logged_in, how, took = self.wait([(0.1, NORMAL_START), (0.3, LOGIN_LINE)], refused)
+            self.assertTrue(logged_in, how)
+            self.assertLess(took, 1.0, how)
+
+    def test_no_evidence_waits_the_whole_limit(self):
+        logged_in, how, took = self.wait([(0.1, NORMAL_START)], integ.FIRMWARE_REFUSED, wait_s=1.0)
+        self.assertFalse(logged_in, how)
+        self.assertGreaterEqual(took, 1.0, how)
+        self.assertIn("whole wait", how)
+
+    def test_the_firmware_refusing_without_going_on_is_not_yet_evidence(self):
+        logged_in, how, took = self.wait([(0.1, FW_REFUSED)], integ.FIRMWARE_REFUSED, wait_s=1.0)
+        self.assertGreaterEqual(took, 1.0, how)
+
+    def test_a_normal_start_is_no_evidence(self):
+        for refused in (integ.FIRMWARE_REFUSED, integ.PID1_FROZEN, integ.REBOOTED_TWICE):
+            self.assertIsNone(re.search(refused, NORMAL_START + FW_NEXT + LOGIN_LINE), refused)
+
+    def test_pid1_frozen(self):
+        text = ("[    5.021683] systemd[1]: Failed to execute /sbin/init, giving up: Input/output error\r\n"
+                "[!!!!!!] Failed to execute /sbin/init.\r\n[    5.028289] systemd[1]: Freezing execution.\r\n")
+        self.assertTrue(re.search(integ.PID1_FROZEN, text))
+
+    def test_two_failed_starts_then_a_third(self):
+        start = "[    0.000000] Linux version 7.3.8 (rouge@buildbox)\r\n"
+        failed = (start + "[    3.204725] initramfs-setup[275]: Error: Setting up /sysroot\r\n"
+                  "Rebooting.\r\n[    3.662809] reboot: Restarting system\r\n")
+        self.assertIsNone(re.search(integ.REBOOTED_TWICE, failed * 2))
+        self.assertTrue(re.search(integ.REBOOTED_TWICE, failed * 2 + start))
+        # Starts ended by a restart on purpose (S1, U1) are no evidence.
+        self.assertIsNone(re.search(integ.REBOOTED_TWICE, (start + "reboot: Restarting system\r\n") * 3))
 
 
 class Landing(unittest.TestCase):
@@ -123,6 +246,30 @@ class Landing(unittest.TestCase):
         self.assertEqual([e["kind"] for e in host.cut_events(True, self.cut(0, 1), "Ppower-1")], ["info-cut-not-in-flight"])
         self.assertEqual(host.cut_events(True, self.cut(1, 1), "Ppower-1"), [])
         self.assertEqual([e["kind"] for e in host.cut_events(False, b"", "Ppower-1")], ["harness-no-cut-mark"])
+
+    def test_what_a_random_cut_says_about_the_password(self):
+        ended = b"AGMARK 3 OP END Ppower-1 ok 4.8\n"
+        # The change was answered "done" before the cut: the new password
+        # must open, whatever the mark says.
+        for mark in (self.cut(1, 1), self.cut(0, 1), self.cut(0, 0)):
+            self.assertEqual(host.expect_after_random_cut(True, mark + ended, "Ppower-1"), "new")
+        # In flight and frozen: either password may be the one that opens.
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(1, 1), "Ppower-1"), "either")
+        # Frozen and not in flight, with no answer seen: the request had
+        # ended, or had not reached the service yet. Not known which.
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(0, 1), "Ppower-1"), "either")
+        # The freeze failed: the service went on running until the cut, so
+        # nothing is known about where the change was (base run 50715503741
+        # expected the new password here, and the old one opened).
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(1, 0), "Ppower-1"), "either")
+        # No mark, or a mark that cannot be read: nothing is known.
+        self.assertEqual(host.expect_after_random_cut(False, b"", "Ppower-1"), "either")
+        self.assertEqual(host.expect_after_random_cut(True, b"", "Ppower-1"), "either")
+        # A change answered "failed", and another request's answer, say nothing.
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(0, 1) + b"AGMARK 3 OP END Ppower-1 fail 4.8\n",
+                                                      "Ppower-1"), "either")
+        self.assertEqual(host.expect_after_random_cut(True, self.cut(0, 1) + b"AGMARK 3 OP END Ppower-10 ok 1\n",
+                                                      "Ppower-1"), "either")
 
     def test_another_requests_cut_mark_is_not_this_ones(self):
         self.assertFalse(host.power_landed(self.cut(1, 1, "Ppower-10"), "Ppower-1"))

@@ -18,13 +18,21 @@ A new document goes under the heading of its kind (records in `records/`, propos
 | [threads.md](threads.md) | Where the app's JavaScript runs (a worker by default, D76), one pass per commit, the busy state | `crates/node-host/src/here.rs`, `packages/cli/node/launch.mjs`, `crates/backend-rune/src/busy.rs` |
 | [lists.md](lists.md) | The two lists (D70, D81): how each supplies rows, the template list's protocol, and which to choose | `packages/react/src/VirtualList.tsx`, `TemplateList.tsx`, `template.ts`; `crates/core/src/template.rs`; `crates/backend-rune/src/rows.rs` |
 | [overlays.md](overlays.md) | The primitives under menus, popovers, tooltips and dialogs | `crates/core/src/overlay.rs`, `crates/backend-rune/src/overlay.rs` |
+| [shell-surfaces.md](shell-surfaces.md) | The desktop's own pieces as shell surfaces of an app with no window (`ShellSurface`: level, edge, reserved space, keyboard, pointer), exit 69 where none can be had, and the app's id declared in `package.json` (T242) | `crates/core/src/shell.rs`, `crates/backend-rune/src/shell.rs`, `packages/react/src/shellSurface.tsx`, `packages/cli/node/declaration.mjs` |
+| [images.md](images.md) | `Image`: a picture from a file or bytes, fitted to its box (contain, cover, fill, none) and aligned, its size from layout alone, decoded off the frame's path at the size it is drawn at, its formats, its states in inspect (T252) | `crates/core/src/image.rs`, `crates/backend-rune/src/image.rs`, `packages/react/src/image.tsx`, `apps/canvas/entries/images.canvas.tsx` |
+| [pictures.md](pictures.md) | Off-screen pictures: `renderPicture(tree, {width, height, scale, appearance})`, a tree rendered into premultiplied pixels with no window on the renderer's CPU painter, one at a time, its failures, inspect `pictures`, its checks and bench (T258) | `crates/core/src/picture.rs`, `crates/backend-rune/src/picture.rs`, `packages/react/src/picture.ts`, `packages/components/test/pictures.py` |
+| [painter.md](painter.md) | The desktop's painter: `painter.serve(set, request => tree)`, the pieces of every window's frame and the cursor painted for the compositor, the rules kept on our side, its check against our compositor (T258) | `crates/core/src/painter.rs`, `crates/backend-rune/src/painter.rs`, `packages/react/src/painter.ts`, `packages/components/test/painter.py` |
+| [commands.md](commands.md) | Commands (T094): declarations, the shortcut table, scopes and handlers, keys and text fields, controls and menus, the platforms, the menu bar, inspect; what is left out and the owner's choices | `packages/commands`; the command controls in `packages/components`; `crates/core/src/props.rs` (`claims_key`) |
 | [component-style.md](component-style.md) | How every component is written: the three sections, Tiwi for every style, props, files and parts (D94); what is open for the owner | every `*.tsx` under `kit/` |
+| [app-structure.md](app-structure.md) | Where an app's logic lives: controller hooks beside the components that call them, fakes of them on the canvas (`controller()`, `<Fakes>`), the Tasks app as the worked example (T287) | `packages/react/src/fakes.tsx`; `apps/tasks/src/use*.ts` |
+| [review-checklist.md](review-checklist.md) | The rules for a new component, app or canvas entry, one line each, answered yes or no, each pointing to where it is explained; what the structure check covers; conventions no document states yet | every `*.tsx` and app under `kit/` |
 | [drags.md](drags.md) | Elements that follow a drag on the interface thread (`follow`), how they stay consistent with the app, the checks; D70 open | `crates/core/src/follow.rs`, `crates/backend-rune/src/follow.rs`, `drags.rs` |
 | [scrolling.md](scrolling.md) | Our scrolling against AppKit: the physics, the scroll bar, the checks | `crates/backend-rune/src/platform.rs`, `scroll_bar.rs`, `scroll_record.rs` |
 | [caret.md](caret.md) | The text caret as measured on macOS, and ours | `crates/core/src/theme.rs` (caret tokens), `design/theme.css` |
 | [web-view.md](web-view.md) | The web view prototype: surfaces, the engine interface, the stand-in engine | `crates/core/src/surface.rs`, `crates/web`, `crates/web-cef`, `crates/node-host/src/web.rs` |
 | [canvas-control.md](canvas-control.md) | The canvas's control API, the protocol under the agents' guide | `packages/canvas/node/control`, `packages/inspect` |
 | [environment.md](environment.md) | Every environment variable, by group | the whole tree |
+| [on-our-image.md](on-our-image.md) | What the apps and a compositor of ours need from our OS image, checked against it; the plan for kit as image elements (a proposal) | `os/elements` (the image), `crates/node-host` |
 
 Package and crate references live beside their code: `packages/style/README.md` (styling and the
 class compiler), `packages/components/README.md` (the component library),
@@ -36,6 +44,8 @@ on the renderer, and how the fork is rebased).
 
 | Document | For |
 | --- | --- |
+| [changes.md](changes.md) | What changed in the framework that someone writing an app must know, newest first; how an app's need reaches the framework |
+| [making-an-app.md](making-an-app.md) | Making an app: `kit-react create` from the template app, building, starting and checking it, running it on macOS and on our OS, where apps live, what is decided and what is missing (T244) |
 | [ci.md](ci.md) | Pushing a branch and reading the workflow's checks (D79); what each job runs; the behaviour shards |
 | [remote.md](remote.md) | Builds and targeted checks on the remote build machine |
 | [../apps/canvas/README.md](../apps/canvas/README.md) | Running the canvas: in the Linux VM, natively on the Mac, headless; writing entries |
@@ -52,6 +62,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [records/accessibility-cost.md](records/accessibility-cost.md) | What keeping the accessibility tree costs a first visit (T088, T089) |
 | [icons-at-1x.md](icons-at-1x.md) | Icons at scale 1: fitting against drawing unfitted (T034, T041; Q91) |
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
+| [perf-review/2026-12-22.md](perf-review/2026-12-22.md) | The first weekly review of the framework's and the compositor's bottlenecks, the build system and the product, with its ranked cuts (T389) |
 
 `threads.md`, `scrolling.md` and `caret.md` also hold measurements of their time beside the
 reference; the parts dated in their text are records.
@@ -65,7 +76,12 @@ reference; the parts dated in their text are records.
 | [proposals/inline-text.md](proposals/inline-text.md) | Runs inside a text element: styled words, links and inline icons in one paragraph; what the renderer offers, the styles a run may carry, the core's paragraph and its arrangements for localization (T169, 2026-12-18) |
 | [proposals/developer-experience-notes.md](proposals/developer-experience-notes.md) | Where writing an app is awkward today, in TSX and in Rust, found while writing the canvas's code examples; and the choices spec 13 leaves open for the Rust interface (T148, 2026-12-18) |
 | [proposals/window-animations.md](proposals/window-animations.md) | Which opening and closing animation windows get (T146): the reference (the phone's app launch), other desktops' numbers, the readings tried on the canvas page, the 3D style properties and what they cost. |
+| [proposals/app-skeleton.md](proposals/app-skeleton.md) | An app outside `kit/`: where it lives, its declaration, the commands to create, run, check and build it, and packaging for our OS (a Flatpak runtime of ours, bundling, the host's copy, system apps in the image), with measured sizes and questions for the owner (T244, 2026-12-19) |
+| [proposals/framework-on-the-image.md](proposals/framework-on-the-image.md) | The framework on our image as elements (T257): the native module and what its compile costs the image build, how TSX becomes JavaScript with no network and pinned inputs, the layout under `/usr`, the background as the first installed piece, stages. A proposal: not built. |
 | [proposals/controls-inventory.md](proposals/controls-inventory.md) | Which controls to build next: SwiftUI's standard controls and its fancier pieces (the animated number, symbol effects, gauges) against the library and the renderer, in six groups for the owner to choose from (T177, 2026-12-18) |
+| [proposals/drag-constraints.md](proposals/drag-constraints.md) | How an app declares where a dragged element may go, after Floating UI: an ordered list of small constraints the interface thread evaluates, the place it gives sent back to the app, fourteen cases written with it, the migration of `follow`; for the owner's choice (D206, T135, 2026-12-21) |
+| [proposals/interface-thread-code.md](proposals/interface-thread-code.md) | Whether code the app writes can run on the interface thread (JavaScript worklets, Rust functions): our threads, what others do, five ways with their costs, and a spike measuring calls on the main thread's own JavaScript engine; for the owner's choice (D206, T135, 2026-12-21) |
+| [proposals/hybrid-components.md](proposals/hybrid-components.md) | Hybrid apps: components written in Rust inside an app and used typed from TSX; what a developer writes, three places the component could run, four ways to produce its TypeScript types, loading and shipping its native part, the path to an all-Rust app, a prototype of the type generation; for the owner's choice (T395, 2026-12-22) |
 
 ## The design language
 

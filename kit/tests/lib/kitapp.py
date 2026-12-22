@@ -45,7 +45,7 @@ CLK = os.sysconf("SC_CLK_TCK")
 
 # Painters. "cpu" is the software painter the proof measured with; it is chosen with a variable
 # of the Rune backend's, the one place the tests name a backend detail (docs/backend.md).
-PAINTER_ENV = {"cpu": {"RUNE_CPU_FIRST": "only"}, "shipped": {}}
+PAINTER_ENV = {"cpu": {"RUNE_CPU_FIRST": "only"}, "gpu": {"RUNE_CPU_FIRST": "off"}, "shipped": {}}
 
 
 def check_seat():
@@ -134,10 +134,11 @@ class Inspect:
 
 class App:
     """The demo (or another bundle) started in its own process, with the inspect interface and
-    the demo's probe socket. `dev=True` starts it in dev mode with hot reload."""
+    the demo's probe socket. `dev=True` starts it in dev mode with hot reload. `cwd`: the folder it
+    starts in, whose package.json's `kit` section is the app's declaration (the demo's by default)."""
 
     def __init__(self, tab="basics", size="1000x760", n=0, painter="cpu", bundle=BUNDLE, dev=False,
-                 single=False, env=None, db=None):
+                 single=False, env=None, db=None, cwd=None, args=()):
         check_seat()
         self.insp_path = os.path.join(RUN, f"inspect-{n}.sock")
         self.prob = socket_path(os.path.join(RUN, f"probe-{n}.sock"))
@@ -161,9 +162,9 @@ class App:
         if dev:
             cmd = [NODE, CLI, "dev", "--entry", "src/main.tsx", "--css", "src/app.css", "--size", size]
         else:
-            cmd = [NODE, CLI, "start", "--bundle", bundle, "--size", size] + (["--single"] if single else [])
+            cmd = [NODE, CLI, "start", "--bundle", bundle, "--size", size] + (["--single"] if single else []) + list(args)
         self.spawn_ms = time.time() * 1000
-        self.p = subprocess.Popen(cmd, cwd=DEMO, env=e, stdout=subprocess.DEVNULL, stderr=self.err)
+        self.p = subprocess.Popen(cmd, cwd=cwd or DEMO, env=e, stdout=subprocess.DEVNULL, stderr=self.err)
         self.first = None
 
     def wait_first_frame(self, timeout=20):

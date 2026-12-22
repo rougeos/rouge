@@ -34,8 +34,9 @@ import { useId, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { AdjustEvent, TrackEvent } from "@rouge-kit/react";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { useMetrics, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -54,7 +55,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 export interface SliderProps {
   /** The accessible name (a visible label beside the slider names it as well). */
-  readonly label: string;
+  readonly label: Text;
   readonly value?: number;
   readonly defaultValue?: number;
   readonly min?: number;
@@ -147,10 +148,10 @@ const Knob = tiwi.view`
 
 export const Slider: FC<SliderProps> = props => {
   const {
-    label, value, defaultValue, min = 0, max = 1, step, ticks, shouldSnapToTicks, size = "regular",
+    label, value, defaultValue, min = 0, max = 1, step, ticks, shouldSnapToTicks, size: sizeGiven,
     isDisabled, shouldFollowPointer, forceState, testID, onChange, onChangeEnd,
   } = props;
-  const m = useMetrics(size);
+  const m = useMetrics(useControlSize(sizeGiven));
   const forced = useForced(forceState);
   const [v, set] = useControlled(value, defaultValue ?? min, onChange);
   const [isHeld, setIsHeld] = useState(false);

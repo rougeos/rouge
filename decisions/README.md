@@ -152,6 +152,15 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 | [D156](D156-nvidia-files-in-published-images.md) | Nvidia's proprietary driver files may be included in the images we publish | decided | 2026-12-16 |
 | [D157](D157-restart-after-kernel-stop.md) | After a kernel stop the product restarts by itself and keeps a record of what happened | decided | 2026-12-16 |
 | [D158](D158-no-cross-user-data-access.md) | No access to another user's data | decided | 2026-12-16 |
+| [D203](D203-how-our-apps-are-built-and-delivered.md) | Our apps live in this repository; installed apps share one framework Flatpak; the desktop, Settings and Files ship in the OS image | decided | 2026-12-21 |
+| [D204](D204-an-app-may-give-a-reason-for-each-permission.md) | An app may give a reason for each permission, and the first-launch dialog shows it | decided | 2026-12-21 |
+
+### App state and integrations
+
+| ID | Title | Status | Date |
+| --- | --- | --- | --- |
+| [D500](D500-account-providers-and-protocol-adapters.md) | Account packages and reusable protocol adapters | decided | 2026-12-21 |
+| [D501](D501-restoring-work-in-apps.md) | Restore apps, windows and unfinished work on restart | decided | 2026-12-21 |
 
 ### Agents and safety
 
@@ -176,7 +185,7 @@ Operational decisions (how work is delegated, who commits, which machine runs bu
 
 ### Desktop
 
-Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working rule for the owner's machine, recorded in `AGENTS.md`, and has no record.
+Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D46 is a working rule for the owner's machine, recorded in `AGENTS.md`, and has no record.
 
 | ID | Title | Status | Date |
 | --- | --- | --- | --- |
@@ -237,6 +246,20 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D95](D095-localization-from-the-first-release-our-own.md) | Localization ships with the first release, on an implementation of our own: English written in the code with Tr, t and t! | decided | 2026-12-18 |
 | [D96](D096-on-macos-an-app-window-has-no-title-bar.md) | On macOS an app's window has no title bar, and the system's window buttons sit where our own are drawn | decided | 2026-12-18 |
 | [D97](D097-the-fonts-are-committed-to-the-repository.md) | The framework's font files are committed to the repository | decided | 2026-12-18 |
+| [D98](D098-text-lines-as-tall-as-macos.md) | A line of text is as tall as macOS makes it for the same font and size | decided | 2026-12-18 |
+| [D99](D099-one-launcher-apps-and-search-in-one-panel.md) | One launcher: the app grid and the quick search in a single panel | decided | 2026-12-18 |
+| [D200](D200-trackpad-and-scrolling-owned-by-the-compositor.md) | Trackpad feel and scrolling are the compositor's, the same for every app | decided | 2026-12-21 |
+| [D201](D201-controls-to-build-first.md) | Which controls the library gains first, from the inventory against SwiftUI | decided | 2026-12-21 |
+| [D202](D202-stuck-windows-minimize-and-not-answering.md) | Moving a stuck window, minimize before the dock, and what a window that is not answering looks like | decided | 2026-12-21 |
+| [D205](D205-display-scale-exact-drawing-and-whole-pixel-lines.md) | Between 1x and 2x, apps that can draw at any scale draw at the exact scale, and a 1 pt line is the nearest whole number of device pixels (both as trials) | decided | 2026-12-21 |
+| [D206](D206-drags-follow-the-pointer-with-declared-constraints.md) | A dragged element may follow the pointer on the interface thread, within constraints the app declares; code on that thread to be studied first | decided | 2026-12-21 |
+| [D207](D207-notifications-top-end-and-a-column-on-black.md) | Notifications at the top end, kept in a column on the black, their controls shown on hover | decided | 2026-12-21 |
+| [D208](D208-display-scales-offered-default-and-x11-switch.md) | The display scales offered, the default from the screen's density, and a per-app switch for X11 apps; exact drawing and drawing at 2 and shrinking are both kept to compare | decided | 2026-12-21 |
+| [D209](D209-an-apps-logic-lives-in-controller-hooks.md) | An app's logic lives in controller hooks that the canvas can replace with fakes, keeping all of the interface's logic | decided | 2026-12-21 |
+| [D210](D210-status-items-classic-plus-a-control-center.md) | The menu bar's status items: classic items with their own menus, plus a Control Center | decided | 2026-12-21 |
+| [D211](D211-the-mpl-spell-checker-ships-unchanged-for-now.md) | The spell checker under MPL-2.0 ships unchanged in the framework's module for now, and is replaced by our own later | decided | 2026-12-21 |
+| [D212](D212-pressable-controls-take-what-a-parent-gives.md) | Pressable controls take what a parent injects through one context; the one spread in the library | decided | 2026-12-21 |
+| [D213](D213-the-first-click-acts-as-macos-does-today.md) | The first click on an inactive window acts, as macOS does today, except placing the caret in text, web content, terminals and destructive buttons, which only bring the window forward | decided | 2026-12-21 |
 | [D159](D159-drm-launch-bar-and-first-steps.md) | DRM: at launch, the best quality any Linux browser gets; our own Widevine agreement; no hardware-level DRM for now | decided | 2026-12-17 |
 | [D160](D160-no-third-image-for-older-nvidia-cards.md) | No third image for older Nvidia cards, for now | decided | 2026-12-17 |
 | [D161](D161-screenshot-and-screen-capture.md) | A screenshot and screen capture tool, as flexible as macOS's; a window capture includes its shadow | decided | 2026-12-17 |
@@ -254,3 +277,26 @@ Decisions D40 to D99 cover the desktop and its UI framework. D46 is a working ru
 | [D173](D173-how-the-guarantees-are-kept-eight-choices.md) | How the guarantees D84 to D88 are kept: eight choices (devices by permission, automatic restart of a stalled desktop, a dialog when memory runs out, and five more) | decided | 2026-12-18 |
 | [D174](D174-quick-launcher-with-fast-search.md) | A quick launcher with very fast search: apps first, then files through an index service, with arithmetic and unit conversion | decided | 2026-12-18 |
 | [D175](D175-file-search-names-first.md) | File search in the quick launcher: names first, contents later, and a result never changes under the user's hand | decided | 2026-12-18 |
+| [D176](D176-one-aarch64-image-4k-disk-formats.md) | One aarch64 image for 4 KiB and 16 KiB page kernels; disk formats use 4 KiB blocks everywhere | decided | 2026-12-19 |
+| [D177](D177-hardware-variants-in-our-tree.md) | A hardware variant is a build option of our image, with its element files in our tree and its sources in its own project | decided | 2026-12-19 |
+| [D178](D178-nothing-from-outside-the-signed-image.md) | Product images take no credentials, add-ons or extension images from outside the signed image | decided | 2026-12-19 |
+| [D179](D179-published-javascript-packages-as-sources.md) | A published JavaScript package may be a build input when it is text, pinned by hash, and holds no machine code | decided | 2026-12-19 |
+| [D180](D180-machine-id-without-a-tpm.md) | Without a TPM, the machine ID is a random ID kept on the machine's own subvolume | decided | 2026-12-19 |
+| [D181](D181-machine-secret-seam.md) | The machine's secret comes through one seam, with one program per kind of keeper | decided | 2026-12-19 |
+| [D182](D182-the-compositor-and-our-interface-come-first.md) | The compositor and our own interface always come first for the machine's time; a game mode may be needed | decided | 2026-12-21 |
+| [D183](D183-an-apps-name-only-restricts.md) | A service trusts an app's identity only to restrict, never to grant; an unsandboxed program is the person | decided | 2026-12-21 |
+| [D184](D184-app-permissions-start-from-block-everything.md) | An app's permissions start from "block everything"; each one is audited and kept, changed or removed | decided | 2026-12-21 |
+| [D185](D185-after-going-back-the-version-left-is-set-aside.md) | After a rollback, the version left is never taken automatically again; it is still offered with a warning, the failure is reported, and automatic updates resume with a later version | decided | 2026-12-21 |
+| [D186](D186-hardware-variants-the-owners-calls.md) | Hardware variants: the Mac project's kernel sources become public, its coordinator owns its folders here, Apple's firmware is taken from the Mac at install, and a variant is sealed with the product's keys | decided | 2026-12-21 |
+| [D187](D187-two-arm64-kernels.md) | Two arm64 kernels: ours for arm64 machines in general, the Mac project's for Macs; a Mac image for development may be published on the hardware project's own start tests | decided | 2026-12-21 |
+| [D188](D188-no-security-chip-the-product-refuses-a-variant-installs.md) | Without a security chip the product image refuses to install; a separate, harder-to-find variant installs with a passphrase at start or with no protection | decided | 2026-12-21 |
+| [D189](D189-the-dev-image-is-published-as-rouge-dev.md) | The TEST/dev image is published for anyone as rouge-dev, for both architectures, with its installer disk in a rolling release | decided | 2026-12-21 |
+| [D190](D190-app-permissions-first-rulings.md) | App permissions, the first rulings: no way out of the sandbox, the graphics card and sound playback given, recording, notifications and the user folder on a yes, nothing exposed that need not be | decided | 2026-12-21 |
+| [D191](D191-core-apps-start-in-the-image-as-flatpaks.md) | Our core apps start in the image as Flatpaks; the newer of the image's copy and an account's own copy is the one that runs | decided | 2026-12-21 |
+| [D192](D192-sound-tuned-per-hardware.md) | Sound is to be tuned for each hardware model, with signal processing that gets more out of its speakers | decided | 2026-12-21 |
+| [D193](D193-the-mac-work-lives-in-this-repository.md) | The Mac hardware work lives in this repository, its kernel patches in a folder under the GPL; notes on Apple's interfaces stay in a private repository | decided | 2026-12-21 |
+| [D194](D194-versions-follow-the-reference-apps-scheme.md) | Versions follow the reference app's scheme, 1.<UTC date>.<N>, with the date and N taken from the commit | decided | 2026-12-21 |
+| [D195](D195-the-mac-kernel-lives-in-a-fork-of-our-own.md) | The Mac variant's kernel lives in a fork of our own, with our patches as commits there; this repository stays MIT only | decided | 2026-12-21 |
+| [D196](D196-app-permissions-second-rulings.md) | App permissions, the second rulings: a short list of bus names that we serve, one X server per X11 app, the per-app secret store, the appearance settings given, switches that start by where the app comes from | decided | 2026-12-21 |
+| [D197](D197-out-of-memory-nothing-ended-without-an-answer.md) | When memory runs out, agents and development environments are paused and listed with the apps, and everything stays paused until the person answers | decided | 2026-12-21 |
+| [D198](D198-subordinate-ids-from-a-fixed-rule.md) | An account's subordinate IDs, for its rootless containers, come from a fixed rule on its ID and are stored nowhere; 1,023 accounts on a machine | decided | 2026-12-22 |

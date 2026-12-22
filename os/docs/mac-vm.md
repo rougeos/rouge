@@ -9,6 +9,7 @@ Needs on the Mac: Homebrew's `qemu` and `swtpm`, `gh` signed in, and an OrbStack
 ```sh
 os/tools/ci-wait latest                 # a green base run, for its id
 os/tools/mac-vm make RUN_ID             # download image-aarch64, seal, install: about 5 min with the download
+os/tools/mac-vm make RUN_ID --artifact image-pages16k-aarch64   # a hardware variant's TEST image instead (hardware-variant.md)
 os/tools/mac-vm start                   # about 16 s to a login, 18 s to SSH
 os/tools/mac-vm ssh rouge-test-graphics start --software
 os/tools/mac-vm ssh 'rouge-test-graphics client shm --seconds 20 &'
@@ -20,7 +21,7 @@ os/tools/mac-vm stop
 
 A second VM beside the first (for another team or another test): set `MAC_VM_DIR` to another folder under `build/` and `MAC_VM_SSH_PORT` to another port, for `make` and for every later command. Each folder has its own disk, variable store, TPM state and key.
 
-`start` options: `--memory MB` (default 4096), `--cpus N` (default 4), `--window`. SSH is on `127.0.0.1:2290` (`MAC_VM_SSH_PORT`), QMP on `build/mac-vm/qmp.sock`, the serial console on `build/mac-vm/serial.sock`, logged to `serial.log`. The TEST image keeps `/etc` and `/root` in memory, so `start` types the key and `systemctl start sshd` on the serial console after every boot.
+`start` options: `--memory MB` (default 4096), `--cpus N` (default 4), `--window`. SSH is on `127.0.0.1:2290` (`MAC_VM_SSH_PORT`), QMP on `build/mac-vm/qmp.sock`, the serial console on `build/mac-vm/serial.sock`, logged to `serial.log`. `make` writes the SSH public key (`build/mac-vm/ssh/id_ed25519.pub`, plus `--key FILE.pub`) to the disk's ESP, where the TEST/dev image takes it at every start ([dev-image.md](dev-image.md)), so `start` only waits for SSH; the host key is recorded in `build/mac-vm/known_hosts` and checked. Only with an image that lacks the dev door does `start` type the key on the serial console, and it says so.
 
 ## The screen
 
@@ -45,7 +46,7 @@ Stop the VM first (`os/tools/mac-vm stop`); two programs must never use the disk
 4. **Drives**: delete the empty drive; import `build/mac-vm/disk.qcow2` as a VirtIO drive.
 5. **Display**: `virtio-gpu-pci` (or `virtio-gpu-gl-pci` to try virgl, see above).
 6. **Network**: Shared network, VirtIO card. To reach SSH from the Mac, add a port forward from 2290 to guest port 22 (emulated VLAN mode), or use the guest's address.
-7. **Serial**: add a serial port to see the console, where root is logged in automatically; on it, put a key in `/root/.ssh/authorized_keys` and `systemctl start sshd`, as `mac-vm start` does.
+7. **Serial**: add a serial port to see the console, where root is logged in automatically; not needed for SSH with a disk made by `mac-vm make` (the key is on its ESP).
 
 ## Testing
 

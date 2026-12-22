@@ -1,70 +1,229 @@
-#!/bin/sh
+#!/bin/bash
 # The machine area (spec 04 sections 1.3 and 3.6, decisions D110 and D111):
 # a small LUKS2 image with btrfs inside, on the @machine subvolume, opened at
-# every boot with a secret only this machine's TPM computes. It holds
-# shared/ (shared config, empty for now) and accounts/, the account
-# service's records (the account cards, spec 26), made by the service. With
-# the homed variant (ROUGE_AREA_HOMED_CARDS=1, set by
+# every boot with a key only this machine's keeper of secrets can give (its
+# TPM). It holds shared/ (shared config, empty for now) and accounts/, the
+# account service's records (the account cards, spec 26), made by the
+# service. With the homed variant (ROUGE_AREA_HOMED_CARDS=1, set by
 # rouge/accounts-homed.bst) it holds cards/ instead, homed's machine-side
 # records and blob directories, bind-mounted where homed keeps them before
-# homed starts. /var is in memory on this
-# image, so without the area every account would be forgotten at reboot.
+# homed starts. /var is in memory on this image, so without the area every
+# account would be forgotten at reboot.
 #
 #   rouge-machine-area start | stop
 #
-# The first boot creates the area. The secret is the HMAC of a fixed label
-# with a primary keyed-hash key of the TPM's owner hierarchy, the same key
-# the initrd derives the machine ID from (90rouge-machine-id): the TPM
-# derives it from its seed and the key's template, so it is the same at
-# every boot and changes when the TPM is cleared. Nothing secret is stored.
+# The first boot creates the area. Its key comes from machine-secret (task
+# T260): `machine-secret key machine-area`, 32 bytes derived from the
+# keeper's answer for a fixed label, the same at every boot, changed when the
+# keeper is cleared. Nothing secret is stored, and the key never goes
+# through a file, an argument or the environment: cryptsetup reads it from
+# a pipe (/dev/fd/N), and only after machine-secret has exited 0 (key_in).
+# --keyfile-size is a second guard: our cryptsetup (2.8.9) refuses 0 or 31
+# bytes with it, for open, luksFormat, luksAddKey (either key) and
+# luksKillSlot alike ("Nothing to read on input", "Cannot read requested
+# amount of data"); it reads only the first 32 of 33.
+#
+# Key slots: slot 1 holds that key. Slot 0 holds the key of areas made
+# before machine-secret: the TPM's HMAC of "rouge machine-area v1" as
+# hexadecimal text. Such an area gets the new key in slot 1 at its first
+# start under this script (migrate, below), proven to open the area, and
+# keeps slot 0: the previous image, which bootc keeps and an update goes
+# back to when the new one fails, knows only slot 0. The rule: what a new
+# image writes, the previous image must still open. Removing slot 0 is a
+# later step, for a release from which no image before machine-secret can
+# be gone back to (os/docs/sealing.md). Keeping it costs nothing against
+# what we defend today: the old key is the same keeper's answer for another
+# label. The LUKS2 header keeps two copies and switches between them whole,
+# so a start cut off at any point leaves one of these states:
+#   A  slot 0 only (before)        opened with the old key; slot 1 added
+#   B  slots 0 and 1               opened with the new key; the resting state
+#   C  slot 1 only                 an area made by this script
+# Any failure on the way leaves slot 0 in place and the area open. An area
+# made by this script (C) does not open under an image from before
+# machine-secret: that is a fresh install followed by a switch to an older
+# image, which is not supported.
 #
 # Simplified from spec 04 section 3.6, and said so in spec 23: the key is not
 # bound to our signed boot policy (any system booted on this machine can
 # compute the secret), the TPM is not talked to over an encrypted session,
-# there are no per-user keyslots (so a TPM that refuses leaves the area
-# closed and homed not started), and a machine without a TPM gets no area.
+# there are no per-user keyslots (so a keeper that refuses leaves the area
+# closed and homed not started), and a machine without a keeper gets no
+# area.
 set -eu
+# No core dumps (T362): this shell and cryptsetup hold the key that
+# machine-secret writes into a pipe, so a crash of either must leave no
+# dump of it. The unit sets LimitCORE=0 already; this covers the script run
+# by hand. Soft and hard: nothing started from here can raise it again
+# without CAP_SYS_RESOURCE.
+ulimit -c 0
 
 image=/var/lib/rouge/machine/machine.area
 name=rouge-machine-area
 area=/var/lib/rouge/area
 size=128M
-key_dir=/run/rouge
-key="${key_dir}/machine-area.key"
+ms=/usr/libexec/rouge/machine-secret
+new_slot=1
+# The name of the keeper that made the area, beside it, for the message
+# ONLY when another keeper's key does not open it ("made by none; tpm2
+# answers now"). Nothing ever chooses a keeper from this file: the keeper is
+# the one machine-secret's probe names, from the image's lists and the
+# machine, never from the disk (integrity test MS1 plants another name here
+# and sees tpm2 still used).
+maker=/var/lib/rouge/machine/machine.area.keeper
+old_slot=0
 
 log() { echo "rouge-machine-area: $*"; }
 
-derive_key() {
-    i=0
-    while [ ! -e /dev/tpmrm0 ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
-    if [ ! -e /dev/tpmrm0 ]; then
-        log "no TPM; the machine area cannot be opened (no TPM-less mode yet)"
-        exit 1
+# The keeper is learnt once, at the start (probe), and every call names it
+# (--keeper), so that one start never mixes keepers.
+keeper=
+# machine-secret's own messages (a refusal, a keeper's fault; never a
+# secret) go to the log through fd 3, while cryptsetup's are quieted below:
+# so a keeper's error and a key that does not fit read differently.
+exec 3>&2
+
+# key_in new|old: machine-secret writes the key into a pipe and is waited
+# for before anything reads it (32 or 64 bytes fit in a pipe's buffer), so
+# its exit status is known first: a refusal is never given to cryptsetup,
+# whatever cryptsetup would make of a short or empty key. Sets kfd to the
+# pipe's read end, given to cryptsetup as /dev/fd/N; key_out closes it.
+# The key is in no file, argument or environment variable.
+#
+# No key is not a key that does not fit. The keeper answered its probe at
+# this start; if it then gives no key, it is broken, and the start stops
+# here with that reason, before anything else is tried or changed: only a
+# key that cryptsetup was given and refused leads on to the old key and to
+# migrate, which may replace slot 1 (a slot that was never tried must not
+# be replaced).
+key_in() {
+    local verb=(key machine-area)
+    [ "$1" = old ] && verb=(legacy-key machine-area-v1)
+    exec {kfd}< <("${ms}" --keeper "${keeper}" "${verb[@]}" 2>&3)
+    if wait $!; then
+        return 0
     fi
-    export TPM2TOOLS_TCTI=device:/dev/tpmrm0
-    d=$(mktemp -d)
-    # Same template as the machine ID's key: an unrestricted signing key,
-    # with no dictionary-attack protection (noda). The key has an empty
-    # authorization value, so that protection guards nothing; with it, each
-    # power cut after the key was used counted as a failed authorization,
-    # and after three (swtpm's limit) the TPM refused the key for 1,000
-    # seconds: the area stayed closed and nobody could sign in (spec 23).
-    tpm2_createprimary -Q -C o -G hmac -g sha256 \
-        -a 'fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign|noda' -c "$d/key.ctx"
-    printf 'rouge machine-area v1' > "$d/label"
-    mkdir -p "${key_dir}"
-    ( umask 077; tpm2_hmac -c "$d/key.ctx" -g sha256 --hex "$d/label" > "${key}.tmp" )
-    tpm2_flushcontext "$d/key.ctx" 2>/dev/null || true
-    rm -rf "$d"
-    [ "$(wc -c < "${key}.tmp")" -ge 64 ] || { log "the TPM gave no secret"; rm -f "${key}.tmp"; exit 1; }
-    mv "${key}.tmp" "${key}"
+    exec {kfd}<&-
+    log "machine-secret gave no ${1} key (keeper ${keeper}, which answered its probe at this start): the keeper is broken; the start stops and the area is left as it is"
+    exit 1
+}
+key_out() { exec {kfd}<&-; }
+
+# try CMD...: run a cryptsetup step that may fail without stopping the
+# script (set -e), and return its status.
+try() { local rc=0; "$@" || rc=$?; return "${rc}"; }
+
+# Open with one slot's key and no token: a token planted in a substituted
+# header is never tried (spec 04 section 3.6.2, proof step 4). cryptsetup is
+# quiet when the slot is not the one: the caller says what happened.
+open_new() {
+    key_in new || return 1
+    local rc=0
+    cryptsetup open --type luks2 --key-file "/dev/fd/${kfd}" --keyfile-size 32 --key-slot "${new_slot}" \
+        --disable-external-tokens "$1" "${name}" 2>/dev/null || rc=$?
+    key_out
+    return "${rc}"
+}
+# Only the TPM ever had the old key: with another keeper it is not tried.
+open_old() {
+    [ "${keeper}" = tpm2 ] || return 1
+    key_in old || return 1
+    local rc=0
+    cryptsetup open --type luks2 --key-file "/dev/fd/${kfd}" --keyfile-size 64 --key-slot "${old_slot}" \
+        --disable-external-tokens "$1" "${name}" 2>/dev/null || rc=$?
+    key_out
+    return "${rc}"
+}
+new_opens() {
+    key_in new || return 1
+    local rc=0
+    cryptsetup open --test-passphrase --type luks2 --key-file "/dev/fd/${kfd}" --keyfile-size 32 \
+        --key-slot "${new_slot}" --disable-external-tokens "${image}" 2>/dev/null || rc=$?
+    key_out
+    return "${rc}"
 }
 
-# luksOpen with only the TPM slot (slot 0) and no token: a token planted in
-# a substituted header is never tried (spec 04 section 3.6.2, proof step 4).
-open_area() {
-    cryptsetup open --type luks2 --key-file "${key}" --key-slot 0 --disable-external-tokens \
-        "$1" "${name}"
+# The active key slots, as "0 1"; a header that cannot be read is an error,
+# never "no slot".
+slots() {
+    local dump
+    dump=$(cryptsetup luksDump "${image}") || return 1
+    printf '%s\n' "${dump}" | sed -n '/^Keyslots:/,/^Tokens:/p' | awk '/^  [0-9]+: / {sub(":", "", $1); printf "%s ", $1}'
+}
+
+# Add the new key to slot 1, authorised by the old key, and prove it opens.
+add_new() {
+    key_in old || return 1
+    local ofd=${kfd} rc=0
+    if ! key_in new; then
+        exec {ofd}<&-
+        return 1
+    fi
+    cryptsetup luksAddKey --key-file "/dev/fd/${ofd}" --keyfile-size 64 --new-keyfile-size 32 \
+        --new-key-slot "${new_slot}" --pbkdf pbkdf2 --pbkdf-force-iterations 1000 \
+        "${image}" "/dev/fd/${kfd}" || rc=$?
+    key_out
+    exec {ofd}<&-
+    [ "${rc}" = 0 ] && new_opens
+}
+
+# With the area open through slot 0 (state A, or a slot 1 that the keeper's
+# key does not open): add the new key to slot 1 and prove that it opens the
+# area. Slot 0 stays (header comment). Any failure is logged and leaves the
+# area open on slot 0.
+migrate() {
+    local have
+    if ! have=$(slots); then
+        log "the area's header could not be read; it stays on its old key (slot ${old_slot})"
+        return 0
+    fi
+    if [[ " ${have} " == *" ${new_slot} "* ]]; then
+        # A slot 1 that the keeper's key does not open: a wrong answer at
+        # an earlier start, or a key that is not ours. Replaced once per
+        # start, authorised by the old key, which keeps opening slot 0.
+        log "slot ${new_slot} does not open with the keeper's key; it is replaced (the old key, slot ${old_slot}, is kept)"
+        key_in old || return 0
+        if ! try cryptsetup luksKillSlot --key-file "/dev/fd/${kfd}" --keyfile-size 64 "${image}" "${new_slot}"; then
+            key_out
+            log "slot ${new_slot} could not be removed; the area stays on its old key (slot ${old_slot})"
+            return 0
+        fi
+        key_out
+    else
+        log "an area made before machine-secret: adding its new key (slot ${new_slot}); the old one (slot ${old_slot}) is kept"
+    fi
+    if add_new; then
+        log "migrated: the new key (slot ${new_slot}) opens the area"
+    else
+        log "the new key could not be added or does not open the area; the area stays on its old key (slot ${old_slot})"
+    fi
+}
+
+# Write the maker's name, whole: a new file made here (any name left at
+# .new is removed first, and the new one is made exclusively, so a link
+# planted there by someone with the disk is never written through), synced,
+# then renamed over the name. A folder or a link at the name: said, and
+# nothing written.
+record_maker() {
+    if [ -L "${maker}" ] || { [ -e "${maker}" ] && [ ! -f "${maker}" ]; }; then
+        log "${maker} is a link or not a regular file; the maker's name is not written"
+        return 0
+    fi
+    if ! rm -f -- "${maker}.new" ||
+        ! (set -o noclobber; umask 077; printf '%s\n' "${keeper}" > "${maker}.new") ||
+        ! sync -- "${maker}.new" ||
+        ! mv -T -f -- "${maker}.new" "${maker}"; then
+        log "the maker's name could not be written (${maker}); only a later message would miss it"
+    fi
+    return 0
+}
+# The maker's name as written, if it reads as one; else nothing.
+maker_name() {
+    local m=
+    if [ -f "${maker}" ] && [ ! -L "${maker}" ]; then
+        m=$(head -c 64 "${maker}" | head -1)
+    fi
+    [[ "${m}" =~ ^[a-z0-9][a-z0-9-]{0,31}$ ]] && printf '%s' "${m}"
+    return 0
 }
 
 create() {
@@ -76,10 +235,14 @@ create() {
     chattr +C "${new}" 2>/dev/null || true
     fallocate -l "${size}" "${new}"
     # The secret is 256 random bits, so a fast key derivation is enough.
-    cryptsetup luksFormat --type luks2 -q --batch-mode --key-file "${key}" --key-slot 0 \
-        --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --label rouge-machine "${new}"
-    open_area "${new}"
-    mkfs.btrfs -q -L rouge-machine "/dev/mapper/${name}"
+    # A keeper that refuses here leaves only machine.area.new, never used.
+    key_in new || exit 1
+    cryptsetup luksFormat --type luks2 -q --batch-mode --key-file "/dev/fd/${kfd}" --keyfile-size 32 \
+        --key-slot "${new_slot}" --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --label rouge-machine "${new}"
+    key_out
+    open_new "${new}"
+    # 4 KiB sectors: readable by 4 KiB and 16 KiB page kernels alike (spec 36).
+    mkfs.btrfs -q --sectorsize 4096 -L rouge-machine "/dev/mapper/${name}"
     mkdir -p "${area}"
     mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
     mkdir -p "${area}/shared"
@@ -89,6 +252,7 @@ create() {
     sync
     mv "${new}" "${image}"
     sync
+    record_maker
 }
 
 # The folder holding the area's image is the @machine subvolume's root, its
@@ -112,11 +276,57 @@ secure_dir() {
 
 start() {
     secure_dir
-    derive_key
-    trap 'rm -f "${key}" "${key}.tmp"' EXIT
+    if [ -e "/dev/mapper/${name}" ]; then
+        if findmnt -n --source "/dev/mapper/${name}" --target "${area}" >/dev/null; then
+            # A second start of an open area is not a failure.
+            log "the machine area is open already; nothing is done"
+            exit 0
+        fi
+        # Left by a start that opened the mapping and then failed (ExecStop
+        # does not run after a failed start): nothing is mounted from it.
+        log "closing /dev/mapper/${name}, left open by an earlier start that failed"
+        cryptsetup close "${name}"
+    fi
+    if ! keeper=$("${ms}" probe); then
+        log "no keeper of the machine's secret can be used here (machine-secret's reason is just above); the machine area is not opened"
+        exit 1
+    fi
+    log "keeper: ${keeper}"
+    if [ "${keeper}" = none ]; then
+        # Priority 2 (critical) for the journal; the unit's output also goes
+        # to the console.
+        echo "<2>rouge-machine-area: WARNING: the machine area is NOT protected against anyone holding this disk: its key is in a file on the disk (keeper none, TEST/dev image only)"
+    fi
+    # What its binding means here (no secret), once at each opening.
+    # A keeper whose describe fails is broken: the start stops.
+    local desc
+    if ! desc=$("${ms}" --keeper "${keeper}" describe 2>&3); then
+        log "keeper ${keeper} did not describe itself (machine-secret's reason is just above): it is broken; the machine area is not opened"
+        exit 1
+    fi
+    while IFS= read -r line; do log "keeper: ${line}"; done <<<"${desc}"
     [ -e "${image}" ] || create
-    open_area "${image}"
-    rm -f "${key}"
+    if open_new "${image}"; then
+        # State B or C.
+        :
+    elif open_old "${image}"; then
+        # State A: an area made before machine-secret.
+        migrate
+    else
+        local made
+        made=$(maker_name)
+        if [ -n "${made}" ] && [ "${made}" != "${keeper}" ]; then
+            log "made by ${made}; ${keeper} answers now: its key does not open the area, which is left as it is (an area is not moved from one keeper to another yet)"
+        else
+            log "the keeper's key does not open the area; it is left as it is"
+        fi
+        exit 1
+    fi
+    # Recorded once: an area from before stage 3, or a start cut off
+    # between publishing a new area and recording its maker.
+    if [ -L "${maker}" ] || [ ! -f "${maker}" ] || [ ! -s "${maker}" ]; then
+        record_maker
+    fi
     mkdir -p "${area}"
     mount -o nodev,nosuid,noexec "/dev/mapper/${name}" "${area}"
     mkdir -p "${area}/shared"
@@ -138,6 +348,11 @@ stop() {
     [ -e "/dev/mapper/${name}" ] && cryptsetup close "${name}"
     return 0
 }
+
+# One start or stop at a time: two at once would share machine.area.new and
+# the mapping's name, and the second would read "the key does not open".
+exec 9>/run/rouge-machine-area.lock
+flock 9
 
 case "${1:-}" in
     start) start ;;

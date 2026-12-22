@@ -1,7 +1,7 @@
 # Configuration that makes the image a composefs-native bootc image, with
 # /etc and /var rebuilt in memory at every boot, the users' and machine's
 # subvolumes mounted from the OS's own btrfs filesystem, and a machine ID
-# derived from the TPM.
+# derived from the TPM, or kept on @machine on a machine without one.
 kind: manual
 
 sources:
@@ -21,8 +21,13 @@ config:
   - install -Dm644 00-rouge.toml "%{install-root}%{indep-libdir}/bootc/install/00-rouge.toml"
   - install -Dm644 10-bootc-var.conf "%{install-root}%{indep-libdir}/tmpfiles.d/10-bootc-var.conf"
   - install -Dm644 dracut-rouge.conf "%{install-root}%{indep-libdir}/dracut/dracut.conf.d/10-rouge.conf"
-  - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 50-rouge-volatile.toml
+  - install -Dm644 -t "%{install-root}%{kargsdir}" 20-rouge-root.toml 30-rouge-initrd.toml 40-rouge-credentials.toml 50-rouge-volatile.toml
   - install -Dm755 rouge-data-mounts "%{install-root}%{indep-libdir}/systemd/system-generators/rouge-data-mounts"
+  # The machine ID of a machine without a TPM, kept on @machine (T260).
+  - install -Dm755 rouge-machine-id-keep "%{install-root}%{libexecdir}/rouge/machine-id-keep"
+  - install -Dm644 rouge-machine-id-keep.service "%{install-root}%{indep-libdir}/systemd/system/rouge-machine-id-keep.service"
+  - install -d "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants"
+  - ln -s ../rouge-machine-id-keep.service "%{install-root}%{indep-libdir}/systemd/system/multi-user.target.wants/rouge-machine-id-keep.service"
   - |
     m="%{install-root}%{indep-libdir}/dracut/modules.d/90rouge-machine-id"
     install -Dm755 -t "$m" dracut/90rouge-machine-id/module-setup.sh dracut/90rouge-machine-id/rouge-machine-id.sh

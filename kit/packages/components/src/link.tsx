@@ -6,7 +6,9 @@
 //   <Hint>Press Return to save, or <Link onPress={openHelp}>read the help</Link>.</Hint>
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { useForced, type ForcedState } from "./preview.tsx";
+import { usePressable } from "./usePressable.ts";
+import type { ForcedState } from "./preview.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -16,7 +18,7 @@ interface LinkProps {
   readonly children: ReactNode;
   readonly isDisabled?: boolean;
   /** Its accessible name, when its words are not enough. */
-  readonly label?: string;
+  readonly label?: Text;
   readonly testID?: string;
   /** Inside a <Preview>: draw it pressed or focused from the keyboard. */
   readonly forceState?: readonly ForcedState[];
@@ -45,17 +47,22 @@ const Run = tiwi.text`
 
 export const Link: FC<LinkProps> = props => {
   const { children, isDisabled, label, testID, forceState, onPress } = props;
-  const forced = useForced(forceState);
+  // By name, not spread: a run of text is focusable as a link already, and takes no default or
+  // cancel action.
+  const host = usePressable({ isDisabled, label, testID, forceState, role: "link", onPress });
 
   return (
     <Run
       $disabled={isDisabled}
-      testID={testID}
-      role="link"
-      aria-label={label}
-      disabled={isDisabled}
-      forceState={forced.forceState}
-      onPress={isDisabled ? undefined : onPress}
+      testID={host.testID}
+      role={host.role}
+      aria-label={host["aria-label"]}
+      aria-expanded={host["aria-expanded"]}
+      aria-haspopup={host["aria-haspopup"]}
+      disabled={host.disabled}
+      forceState={host.forceState}
+      onPress={host.onPress}
+      onTrack={host.onTrack}
     >
       {children}
     </Run>

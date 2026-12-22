@@ -11,7 +11,9 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                and the time; restart and check that the new image runs.
   F (failure)  for each TAG given with --fail: run lab/update.sh against the
                VM exactly as on the lab machine (SSH through a forwarded
-               port; the console typed on through LAB_TYPE; the power cut
+               port, the key given through SMBIOS as on a dev VM, the console
+               typed on through LAB_TYPE only as a fallback, which fails the
+               test; the power cut
                through LAB_POWER_CYCLE, which kills QEMU and starts it again
                on the same disk, firmware variables and TPM). The image at
                TAG does not boot. Pass: the script reports the failure and
@@ -21,15 +23,53 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                each, recording what /sysroot/state/deploy holds after every
                switch and restart. Built for the update back to an image a
                machine ran before (spec 08 section 10.1).
+  P (power)    with --cuts A,B,C (task T270): A power cuts 1 to 5 s after
+               `bootc switch` returned, B cuts 2 to 5 s after `bootc
+               rollback`, C resets from inside 0.3 to 1.5 s after bootc's
+               finalize began at an update restart; after each, the machine
+               must start (OVMF's own screen means it found nothing to start),
+               on the image expected, with `bootc status` working and nothing
+               left torn on the EFI partition; after the last A cut, the next
+               `bootc switch` must work. Needs the tag ours in the layout.
+  I (install)  with --install: rouge-install (task T214) from A, run as an
+               installer, onto blank NVMe disks, typed at its console: its
+               refusals (whole-disk hashes unchanged), an install from the
+               registry and one offline; each installed disk then started
+               alone, one with Secure Boot on (image by the layout's digest,
+               name, key, dev signed in, then an update and back), one with
+               Secure Boot off (the installer's composefs digest); both of
+               24 GiB, the smallest the command accepts. Needs the tags ours,
+               two and follow (= two) in the layout.
+  R (room)     with --room T1,T2,T3 (task T262), on A's disk with the test
+               account dev signed in: R1 `bootc switch` to T1 alone is
+               refused for space, `rouge-update --to T1` stages it and it runs
+               after a restart, and dev's folder shrinks while the room is held
+               and grows again after; R2 dev's files leave too little and
+               `rouge-update --to T2` stops with the plain message, nothing
+               fetched or staged; R3 a power cut while the room is being taken
+               back (dev's data at the top of the folder), then the files
+               intact and `rouge-update --to T3` stages.
+  B (back)     with --back WORKS,LEFT,LATER (task T265, D185), on one
+               machine from A, following the layout's tag `follow`: the paths
+               a person can take after going back, with the record read after
+               every restart: B1 updates to WORKS then LEFT, `rouge-update
+               back`, restart; B2 by hand the tag gives LEFT: nothing staged,
+               said plainly; B3 --auto: one line; B4 --again: instant, LEFT
+               runs; B5 back again, then LATER under the tag as an index of two
+               architectures: taken, LEFT set aside until LATER runs, then the
+               record closed, WORKS kept and LEFT dropped; B6 the updater's own
+               rollback, noticed by the next --auto, which skips LATER.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
 the virt-firmware package (as os/tests/integrity.py).
 
     os/tests/updates.py --disk A.raw --keys KEYDIR --layout REGISTRY_LAYOUT \
         --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]] \
-        [--sequence NAME=TAG[?][,TAG[?]...]]...
+        [--sequence NAME=TAG[?][,TAG[?]...]]... [--install] [--cuts A,B,C [--seed S]]
+        [--room T1,T2,T3] [--back WORKS,LEFT,LATER]
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -68,7 +108,14 @@ def record(tid, title, criterion, result, evidence, **extra):
     RESULTS.append(r)
     with open(os.path.join(A.out, "results.json"), "w") as f:
         json.dump(RESULTS, f, indent=1)
+    # The root's free space right before each update (task T257): recorded,
+    # with no threshold yet; the smallest seen leads the summary.
+    free = [(b, x["id"]) for x in RESULTS for b in [x.get("root_free_bytes_before")] if isinstance(b, int)]
     with open(os.path.join(A.out, "results.md"), "w") as f:
+        if free:
+            b, where = min(free)
+            f.write(f"Smallest free space on the root right before an update: {b} B ({b / 2**30:.2f} GiB), in {where} "
+                    f"(df on /sysroot, {len(free)} cases)\n\n")
         f.write("| Test | Result | What |\n| --- | --- | --- |\n")
         for x in RESULTS:
             f.write(f"| {x['id']} | **{x['result']}** | {x['title']} |\n")
@@ -89,8 +136,15 @@ class Machine:
     """One VM on one disk, with firmware variables and a TPM that outlive
     QEMU, so that it can lose power and start again like a real machine."""
 
-    def __init__(self, tid, disk):
+    def __init__(self, tid, disk, extra_args=()):
         self.tid, self.disk = tid, disk
+        self.extra_args = list(extra_args)
+        # Lines typed on its console through LAB_TYPE since its last power
+        # cycle, and before it (typing at a machine hung on a broken image
+        # is the script's fallback doing its job; after the cycle the dev
+        # image must answer with its own key).
+        self.typed = 0
+        self.typed_before_cycle = 0
         self.log = os.path.join(A.out, f"serial-{tid}.log")
         if os.path.exists(self.log):
             os.unlink(self.log)
@@ -105,7 +159,7 @@ class Machine:
         code, _ = vmtest.firmware_x86(True)
         self.vm = vmtest.VM(self.disk, self.log, vars_file=self.vars, code=code, secure_boot=True,
                             tpm_dir=self.tpm, memory=6144,
-                            netdev_opts=f",hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22")
+                            netdev_opts=f",hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22", extra_args=self.extra_args)
         self.vm.start()
         self.starts += 1
         return self.vm
@@ -151,6 +205,21 @@ def booted_digest(v):
     return verity_in(out)
 
 
+def root_free(v):
+    """The free space of the root file system in bytes, as `df` reports it for
+    /sysroot from the VM's console, right before an update: bootc refuses a
+    switch it has no room for (task T257: refused with 2.0 GB available
+    against 2.0 GB required on a 16G disk). None when it cannot be read."""
+    _, out = v.run("df -B1 --output=avail /sysroot | tail -1")
+    found = re.findall(r"^\s*(\d+)\s*$", out or "", re.M)
+    return int(found[-1]) if found else None
+
+
+def free_line(b):
+    return f"free on the root before the update: {b} B ({b / 2**30:.2f} GiB)" if b is not None else \
+        "free on the root before the update: not read"
+
+
 def t_measure(tag):
     tid = f"M-{tag}"
     m = Machine(tid, overlay(tid))
@@ -161,6 +230,8 @@ def t_measure(tag):
         a = booted_digest(v)
         ev.append(f"A: {a}")
         v.run(INSECURE)
+        free = root_free(v)
+        ev.append(free_line(free))
         off = os.path.getsize(A.reglog) if os.path.exists(A.reglog) else 0
         _, rx0 = v.run(rx_bytes_cmd())
         t0 = time.time()
@@ -179,7 +250,7 @@ def t_measure(tag):
             rows.append(f"layer {i} {l['digest'][7:19]} {l['size']:>12} B compressed  fetched {got:>12} B")
         total = sum(layer_sizes.values())
         extra = {"tag": tag, "rx_bytes": rx, "registry_bytes": sent, "seconds": round(secs),
-                 "image_compressed_bytes": total, "layers": len(man["layers"]),
+                 "root_free_bytes_before": free, "image_compressed_bytes": total, "layers": len(man["layers"]),
                  "layers_fetched": sum(1 for d in layer_sizes if fetched.get(d)),
                  "layer_table": [{"digest": l["digest"], "size": l["size"], "fetched": fetched.get(l["digest"], 0)}
                                  for l in man["layers"]]}
@@ -248,12 +319,16 @@ def t_sequence(spec):
             tag = step.rstrip("?")
             before = booted_digest(v)
             v.run(INSECURE)
+            free = root_free(v)
+            if free is not None:
+                low = extra.get("root_free_bytes_before")
+                extra["root_free_bytes_before"] = free if low is None else min(low, free)
             rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -15; echo rc=${{PIPESTATUS[0]}}", timeout=3600)
             took = "rc=0" in sw
             line, rows = state_deploy(v, names)
-            ev.append(f"--- switch to {tag}: {'staged' if took else 'REFUSED'}\n{sw}\n{line}")
+            ev.append(f"--- switch to {tag}: {'staged' if took else 'REFUSED'}; {free_line(free)}\n{sw}\n{line}")
             rec = {"tag": tag, "observe_only": observe, "switch_ok": took, "switch_output": sw,
-                   "state_after_switch": rows}
+                   "root_free_bytes_before": free, "state_after_switch": rows}
             if not took:
                 extra["steps"].append(rec)
                 if not observe:
@@ -299,6 +374,7 @@ def control(machine, ctl, stop):
             if name.startswith("type."):
                 line = open(p).read().rstrip("\n")
                 os.unlink(p)
+                machine.typed += 1
                 try:
                     machine.vm.send("\n" + line + "\n")
                 except OSError as e:
@@ -306,15 +382,29 @@ def control(machine, ctl, stop):
             elif name == "power":
                 print(f"[{machine.tid}] power cut and restore at {time.strftime('%H:%M:%S')}", flush=True)
                 machine.power_cycle()
+                machine.typed_before_cycle += machine.typed
+                machine.typed = 0
                 os.unlink(p)
         time.sleep(0.5)
 
 
 def t_fail(tag):
     tid = f"F-{tag}"
-    m = Machine(tid, overlay(tid))
-    ev, ok, extra = [], True, {}
     ctl = tempfile.mkdtemp(prefix="lab-ctl-", dir=A.work)
+    # The lab's SSH key, as the dev image takes it (task T216): a throwaway
+    # pair in this test's own folder, its public half given to the VM as
+    # systemd's ssh.authorized_keys.root through SMBIOS, so that update.sh
+    # reaches the machine after every start with nothing typed. The typing
+    # path (LAB_TYPE) stays as the fallback, and is counted.
+    keydir = tempfile.mkdtemp(prefix="lab-key-", dir=A.work)
+    key = os.path.join(keydir, "id_ed25519")
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "rouge-updates-test", "-f", key)
+    pub = open(key + ".pub").read().strip()
+    import base64
+    smbios = ["-smbios", "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root="
+              + base64.b64encode((pub + "\n").encode()).decode()]
+    m = Machine(tid, overlay(tid), extra_args=smbios)
+    ev, ok, extra = [], True, {}
     helpers = os.path.join(A.work, "helpers")
     os.makedirs(helpers, exist_ok=True)
     with open(os.path.join(helpers, "type"), "w") as f:
@@ -331,10 +421,14 @@ def t_fail(tag):
         a = booted_digest(v)
         ev.append(f"A (running before the update): {a}")
         v.run(INSECURE)
+        free = root_free(v)
+        ev.append(free_line(free))
+        extra["root_free_bytes_before"] = free
         th = threading.Thread(target=control, args=(m, ctl, stop), daemon=True)
         th.start()
         env = dict(os.environ, LAB_HOST="127.0.0.1", LAB_SSH_PORT=str(SSH_PORT),
-                   LAB_TYPE=os.path.join(helpers, "type"), LAB_POWER_CYCLE=os.path.join(helpers, "power"))
+                   LAB_TYPE=os.path.join(helpers, "type"), LAB_POWER_CYCLE=os.path.join(helpers, "power"),
+                   LAB_SSH_KEY=key, LAB_KNOWN_HOSTS=os.path.join(keydir, "known_hosts"))
         t0 = time.time()
         r = subprocess.run(["bash", os.path.join(ROOT, "lab", "update.sh"), f"{REGISTRY}/rouge-test:{tag}"],
                            env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=2400)
@@ -351,8 +445,12 @@ def t_fail(tag):
                          "bootctl status 2>/dev/null | grep -iE 'current entry|default entry|oneshot' ; systemctl is-system-running")
         ev.append(f"after: booted {b}\n{st}")
         power_cycled = m.starts > 1
-        extra = {"exit": r.returncode, "seconds": round(secs), "power_cycled": power_cycled, "booted_after": b, "a": a}
-        ok = (r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a)
+        extra = {"exit": r.returncode, "seconds": round(secs), "power_cycled": power_cycled, "booted_after": b, "a": a,
+                 "root_free_bytes_before": free,
+                 "typed_lines": m.typed, "typed_before_power_cycle": m.typed_before_cycle}
+        ev.append(f"lines typed on the console through LAB_TYPE: {m.typed} on image A (the dev image takes the key "
+                  f"itself), {m.typed_before_cycle} at the machine hung on the new image, before the power cycle")
+        ok = (r.returncode == 1 and "UPDATE FAILED" in r.stdout and b == a and m.typed == 0)
         m.vm.poweroff()
     except Exception as e:  # noqa: BLE001
         ok = False
@@ -360,9 +458,1270 @@ def t_fail(tag):
     finally:
         stop.set()
         m.stop()
+    shutil.rmtree(keydir, ignore_errors=True)
     record(tid, f"lab/update.sh to an image that does not boot ({tag})",
            "The script reports the failure (exit 1, UPDATE FAILED) and the machine runs A again, "
-           "with no person involved", "pass" if ok else "fail", "\n".join(ev), **extra)
+           "with no person involved and nothing typed on its console while it runs A (the key given through SMBIOS, task T216)",
+           "pass" if ok else "fail", "\n".join(ev), **extra)
+
+
+# -- room for an update (task T262) --------------------------------------------
+
+def dev_machine(tid):
+    """A fresh copy of A on which the test account dev signs in: its key given
+    through SMBIOS, as for F (the dev image signs dev in once it has a key)."""
+    keydir = tempfile.mkdtemp(prefix="room-key-", dir=A.work)
+    key = os.path.join(keydir, "id_ed25519")
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "rouge-updates-test", "-f", key)
+    pub = open(key + ".pub").read().strip()
+    smbios = ["-smbios", "type=11,value=io.systemd.credential.binary:ssh.authorized_keys.root="
+              + base64.b64encode((pub + "\n").encode()).decode()]
+    return Machine(tid, overlay(tid), extra_args=smbios)
+
+
+def space(v):
+    """The account service's numbers (rouge-accounts space), or {}."""
+    _, out = v.run("rouge-accounts space")
+    for line in reversed(out.splitlines()):
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                return {}
+    return {}
+
+
+def dev_of(sp):
+    return (sp.get("open") or {}).get("dev") or {}
+
+
+def staged_image(v):
+    """The manifest digest of the staged deployment, "" when none."""
+    _, out = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; "
+                   "print(\"STAGED\", s[\"image\"][\"imageDigest\"] if s else \"none\")'")
+    m = re.findall(r"STAGED (\S+)", out)
+    return "" if not m or m[-1] == "none" else m[-1]
+
+
+def headroom(psize):
+    """What a take-back for an update leaves each folder (the account
+    service's space::headroom): min(5 %, 2 GiB) of the partition, at least
+    256 MiB."""
+    return max(256 << 20, min(psize // 20, 2 << 30)) & ~((1 << 20) - 1)
+
+
+def needed(tag):
+    """What rouge-update asks for: the sum of the layers of TAG's manifest,
+    as the registry serves it, plus its 256 MiB."""
+    _, man = layout_blobs(tag)
+    return sum(l["size"] for l in man["layers"]) + (256 << 20)
+
+
+def signed_in(v, ev):
+    from integrity import DEV_USER_CHECK, dev_user_ok
+    _, du = v.run(DEV_USER_CHECK, timeout=300)
+    ok = dev_user_ok(du)
+    ev.append(f"dev signed in: {ok}")
+    return ok
+
+
+def t_room(r1, r2, r3):
+    """R1 to R4 (task T262), on A's 16 GiB disk with dev signed in."""
+    t_room_update(r1)
+    t_room_full(r2)
+    t_room_cut(r3)
+    t_room_signin()
+
+
+# Holds room from inside the guest, as rouge-update does: first asks for more
+# than exists to read what the folders can give, then for all of it less
+# 192 MiB, and keeps the connection open until killed.
+HOLDER = r"""
+import json, socket, sys, time
+def ask(b):
+    s = socket.socket(socket.AF_UNIX); s.connect("/run/rouge/accounts/socket")
+    s.sendall((json.dumps({"op": "room", "bytes": b}) + "\n").encode())
+    return s, json.loads(s.makefile("rb").readline())
+s, a = ask(15_000_000_000); s.close()
+n = a.get("numbers") or {}
+s, a = ask(n["partition_free"] + n["folders_can_give"] - (192 << 20))
+print(json.dumps(a), flush=True)
+time.sleep(600)
+"""
+
+
+def t_room_signin():
+    """R4 (F3): a sign-in while an update holds room gets what it needs: a
+    second account whose folder is full signs in, and can delete a file."""
+    tid = "R4"
+    m = dev_machine(tid)
+    ev, ok, extra = [], True, {}
+    v = m.start()
+    try:
+        v.login(300)
+        ok &= signed_in(v, ev)
+        pw = "r4-pass-t262"
+        _, out = v.run(f"NEWPASSWORD={pw} rouge-accounts create r4 | sed -E 's/\"recovery_key\":\"[^\"]*\"/\"recovery_key\":\"(not shown)\"/' | head -c 200; echo; "
+                       f"PASSWORD={pw} rouge-accounts signin r4 | head -c 200; echo", timeout=300)
+        ev.append(f"--- a second account, r4:\n{out}")
+        # r4's folder filled to the last few MiB, then signed out.
+        _, fill = v.run("sleep 8; setpriv --reuid=r4 --regid=r4 --init-groups bash -c 'for i in 1 2 3 4 5 6; do "
+                        "F=$(df -B1 --output=avail /home/r4/user | tail -1); [ $F -lt 16000000 ] && break; "
+                        "fallocate -l $((F - 8*1024*1024)) /home/r4/user/fill$i || head -c $((F/2)) /dev/zero > /home/r4/user/fill$i; "
+                        "sync -f /home/r4/user; sleep 1; done; head -c 50M /dev/zero > /home/r4/user/last 2>/dev/null; "
+                        "sync -f /home/r4/user; df -B1 /home/r4/user | tail -1'; rouge-accounts signout r4 | head -c 120; echo; sleep 8",
+                        timeout=900)
+        ev.append(f"--- r4's folder filled, then signed out:\n{fill}")
+        sp0 = space(v)
+        extra["root_free_bytes_before"] = root_free(v)
+        ev.append(f"before the hold: partition free {sp0.get('partition_free')}, reserve {sp0.get('reserve')}, "
+                  f"dev's folder {dev_of(sp0).get('fs_size')} with {dev_of(sp0).get('free')} free")
+        v.run(f"echo {base64.b64encode(HOLDER.encode()).decode()} | base64 -d > /run/r4-holder.py; "
+              "( python3 -I /run/r4-holder.py > /run/r4-hold.out 2>&1 & echo $! > /run/r4-holder ); sleep 6")
+        _, hold = v.run("cat /run/r4-hold.out")
+        sp1 = space(v)
+        held = sp1.get("held_for_update") or 0
+        ev.append(f"--- the hold:\n{hold.strip()[:600]}\nheld {held}, partition free {sp1.get('partition_free')}")
+        t0 = time.time()
+        _, si = v.run(f"PASSWORD={pw} rouge-accounts signin r4; echo RC=$?", timeout=300)
+        secs = time.time() - t0
+        sp2 = space(v)
+        r4 = (sp2.get("open") or {}).get("r4") or {}
+        _, rm = v.run("setpriv --reuid=r4 --regid=r4 --init-groups rm -v /home/r4/user/last; echo RM=$?")
+        ev.append(f"--- r4 signs in during the hold ({secs:.1f} s):\n{si.strip()[:900]}\n"
+                  f"r4's folder {r4.get('fs_size')} with {r4.get('free')} free (level {r4.get('level')}); "
+                  f"held {sp2.get('held_for_update')}\n--- r4 deletes a file:\n{rm.strip()}")
+        v.run("kill $(cat /run/r4-holder); sleep 3")
+        sp3 = space(v)
+        ev.append(f"after the hold: held {sp3.get('held_for_update')}")
+        signed = '"ok":true' in si.replace(" ", "") and "RC=0" in si
+        extra.update(held=held, r4_free=r4.get("free"), signin_seconds=round(secs, 1))
+        ok &= (held > 0 and signed and isinstance(r4.get("free"), int) and r4["free"] >= (32 << 20)
+               and "RM=0" in rm and sp3.get("held_for_update") == 0)
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, "A sign-in while an update holds room",
+           "dev signed in; a second account r4 whose folder is full (a few MiB free) and signed out; a room request held "
+           "open from the guest for all the open folders can give; r4 signs in during the hold (no NoDiskSpace), with at "
+           "least 32 MiB free, deletes a file; then the hold is released (F3)", "pass" if ok else "fail",
+           "\n".join(ev), **extra)
+
+
+def t_room_update(tag):
+    """R1: bootc alone is refused (the form seen failing on main's image);
+    rouge-update makes the room, stages, and the folder's space comes back."""
+    tid = "R1"
+    m = dev_machine(tid)
+    ev, ok, extra = [], True, {}
+    want = layout_blobs(tag)[0]
+    v = m.start()
+    try:
+        v.login(300)
+        ok &= signed_in(v, ev)
+        v.run(INSECURE)
+        free = root_free(v)
+        extra["root_free_bytes_before"] = free
+        sp0 = space(v)
+        ev.append(f"{free_line(free)}\nbefore: partition free {sp0.get('partition_free')}, reserve {sp0.get('reserve')}, "
+                  f"dev's folder {dev_of(sp0).get('fs_size')} with {dev_of(sp0).get('free')} free")
+        _, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:{tag} 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
+        refused = "Insufficient free space" in sw and "rc=0" not in sw and not staged_image(v)
+        ev.append(f"--- bootc switch alone (the updater's own command, which asks nobody for room):\n{sw}")
+        extra["bootc_alone_refused"] = refused
+        # The folder's numbers every second while rouge-update runs, and after.
+        v.run("rm -f /run/r1-space.jsonl; ( while :; do rouge-accounts space >> /run/r1-space.jsonl; sleep 1; done ) "
+              ">/dev/null 2>&1 & echo $! > /run/r1-sampler")
+        t0 = time.time()
+        _, up = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{tag} 2>&1 | tail -12; echo RC=${{PIPESTATUS[0]}}", timeout=3600)
+        secs = time.time() - t0
+        time.sleep(15)
+        v.run("kill $(cat /run/r1-sampler)")
+        _, raw = v.run("cat /run/r1-space.jsonl", timeout=120)
+        samples = []
+        for line in raw.splitlines():
+            try:
+                samples.append(json.loads(line))
+            except ValueError:
+                pass
+        helds = [x for x in samples if x.get("held_for_update") and isinstance(dev_of(x).get("fs_size"), int)]
+        during = [dev_of(x)["fs_size"] for x in helds]
+        # F2: once the room is made, the folder is not shrunk again while the
+        # update writes, unless the partition is below its reserve.
+        chased = [(dev_of(x)["fs_size"], x.get("partition_free")) for x in helds[1:]
+                  if dev_of(x)["fs_size"] < during[0] and (x.get("partition_free") or 0) >= (x.get("reserve") or 0)]
+        last = samples[-1] if samples else {}
+        staged = staged_image(v)
+        ev.append(f"--- rouge-update --to {tag} ({secs:.0f} s):\n{up}")
+        ev.append(f"dev's folder while the room was held: {during} ({len(during)} samples of {len(samples)}); "
+                  f"shrunk again while the partition was above its reserve: {chased or 'never'}; 15 s after the command ended: "
+                  f"held {last.get('held_for_update')}, folder {dev_of(last).get('fs_size')} with {dev_of(last).get('free')} free")
+        back = bool(during) and last.get("held_for_update") == 0 and isinstance(dev_of(last).get("fs_size"), int) \
+            and dev_of(last)["fs_size"] > min(during)
+        extra.update(seconds=round(secs), folder_before=dev_of(sp0).get("fs_size"), folder_held_min=min(during) if during else None,
+                     folder_after=dev_of(last).get("fs_size"), staged=staged)
+        took = "RC=0" in up and staged == want
+        ev.append(f"staged {staged or 'nothing'} (the layout's digest for {tag}: {want})")
+        booted = None
+        if took:
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+            if p:
+                v.login(60)
+                booted = image_digest(v)
+            ev.append(f"after the restart: runs {booted}")
+        # F1: nothing new (it runs what it follows): no room asked, nothing taken.
+        nothing = False
+        if booted == want:
+            v.run(INSECURE)
+            before = dev_of(space(v)).get("fs_size")
+            mk = v.mark()
+            _, again = v.run("S=$(date +%s); rouge-update 2>&1 | tail -3; echo RC=${PIPESTATUS[0]}; "
+                             "echo ROOMS=$(journalctl -u rouge-accounts --since @$S --no-pager -o cat | grep -c 'held free')",
+                             timeout=600)
+            after = dev_of(space(v)).get("fs_size")
+            nothing = ("RC=0" in again and "already runs this version" in again and "ROOMS=0" in again
+                       and before is not None and before == after)
+            ev.append(f"--- rouge-update again, with nothing new (F1):\n{again}\ndev's folder {before} before, {after} after")
+        extra.update(nothing_new_asks_nothing=nothing, shrunk_while_writing=bool(chased))
+        ok &= refused and took and back and booted == want and nothing and not chased
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"An update with a person signed in, on a 16 GiB disk ({tag})",
+           "dev signed in; `bootc switch` alone is refused for space (as on main's image before T262); `rouge-update --to` "
+           "then stages the image (the layout's digest), which runs after a restart; while the room was held dev's folder "
+           "was smaller and was not shrunk again while the partition stayed above its reserve (F2), and 15 s after the "
+           "command ended nothing is held and the folder has grown again; then, with nothing new, `rouge-update` exits 0 "
+           "saying so, asks no room and leaves the folder's size as it was (F1)",
+           "pass" if ok else "fail", "\n".join(ev), **extra)
+
+
+def t_room_full(tag):
+    """R2: the folders really are full: the plain refusal, nothing fetched or staged."""
+    tid = "R2"
+    m = dev_machine(tid)
+    ev, ok, extra = [], True, {}
+    v = m.start()
+    try:
+        v.login(300)
+        ok &= signed_in(v, ev)
+        v.run(INSECURE)
+        sp = space(v)
+        psize, pfree, dfree = sp.get("partition_size", 0), sp.get("partition_free", 0), dev_of(sp).get("free", 0)
+        need = needed(tag)
+        # Files that leave the folder 256 MiB less free than the room needs.
+        keep = need - pfree + headroom(psize) - (256 << 20)
+        fill = dfree - max(keep, 64 << 20)
+        _, fo = v.run(f"setpriv --reuid=dev --regid=dev --init-groups fallocate -l {fill} /home/dev/user/r2-files && "
+                      "sync -f /home/dev/user && echo FILLED", timeout=600)
+        time.sleep(8)
+        free = root_free(v)
+        extra["root_free_bytes_before"] = free
+        sp1 = space(v)
+        _, rx0 = v.run(rx_bytes_cmd())
+        _, up = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{tag} 2>&1 | tail -8; echo RC=${{PIPESTATUS[0]}}", timeout=1800)
+        _, rx1 = v.run(rx_bytes_cmd())
+        time.sleep(3)
+        sp2 = space(v)
+        staged = staged_image(v)
+        got = int(re.findall(r"\d+", rx1)[-1]) - int(re.findall(r"\d+", rx0)[-1])
+        ev.append(f"need {need}; dev's files fill {fill} more ({'ok' if 'FILLED' in fo else fo})\n{free_line(free)}\n"
+                  f"before: partition free {sp1.get('partition_free')}, dev's folder {dev_of(sp1).get('fs_size')} "
+                  f"with {dev_of(sp1).get('free')} free")
+        ev.append(f"--- rouge-update --to {tag}:\n{up}")
+        ev.append(f"after: staged {staged or 'nothing'}; held {sp2.get('held_for_update')}; dev's folder "
+                  f"{dev_of(sp2).get('fs_size')}; received on the network card {got} bytes")
+        size_kept = abs(dev_of(sp2).get("fs_size", 0) - dev_of(sp1).get("fs_size", -1)) <= (128 << 20)
+        ok &= ("RC=3" in up and "not enough free space" in up and "bootc" not in up.split("RC=")[0].lower()
+               and not staged and sp2.get("held_for_update") == 0 and size_kept and got < (16 << 20))
+        extra.update(need=need, received=got, staged=staged)
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"No room: the folder's files leave too little ({tag})",
+           "dev's folder filled so that it cannot give the room needed while keeping its headroom; `rouge-update` exits 3 "
+           "with the plain message (naming no updater command), nothing is staged or held, the folder keeps its size and "
+           "nothing but the image's description is fetched (under 16 MiB received)", "pass" if ok else "fail",
+           "\n".join(ev), **extra)
+
+
+def t_room_cut(tag):
+    """R3: a power cut while the room is being taken back from dev's folder,
+    which has its data in its highest chunks so the take-back moves it."""
+    tid = "R3"
+    m = dev_machine(tid)
+    ev, ok, extra = [], True, {}
+    want = layout_blobs(tag)[0]
+    v = m.start()
+    try:
+        v.login(300)
+        ok &= signed_in(v, ev)
+        v.run(INSECURE)
+        sp = space(v)
+        dfree = dev_of(sp).get("free", 0)
+        # 1 GiB of data at the top of the folder: a file allocated over all
+        # but 1.2 GiB of its free space takes the lower chunks, the data is
+        # written above it, then the first file is deleted. The take-back
+        # must then move the data (measured on the Mac: one shrink moving
+        # data takes 1 to 3 s; without data at the top it takes milliseconds
+        # and no cut can land in it).
+        n = dfree - (1200 << 20)
+        _, fo = v.run("setpriv --reuid=dev --regid=dev --init-groups bash -c 'mkdir -p /home/dev/user/r3 && "
+                      f"fallocate -l {n} /home/dev/user/r3/below && head -c 1G /dev/urandom > /home/dev/user/r3/data && "
+                      "sync -f /home/dev/user && rm /home/dev/user/r3/below && sync -f /home/dev/user' && "
+                      "sha256sum /home/dev/user/r3/data > /var/lib/rouge/machine/r3.sha && sync && echo PREPARED",
+                      timeout=1800)
+        time.sleep(8)
+        free = root_free(v)
+        extra["root_free_bytes_before"] = free
+        sp1 = space(v)
+        ev.append(f"1 GiB written above {n} bytes allocated then freed ({'ok' if 'PREPARED' in fo else fo})\n{free_line(free)}\n"
+                  f"before: partition free {sp1.get('partition_free')}, dev's folder {dev_of(sp1).get('fs_size')} "
+                  f"with {dev_of(sp1).get('free')} free")
+        mk = v.mark()
+        v.send(f"\n( for i in $(seq 1 3000); do pgrep -f 'filesystem resize' >/dev/null && {{ echo T262-SHRINKING; break; }}; "
+               f"sleep 0.02; done ) & rouge-update --to {REGISTRY}/rouge-test:{tag} > /run/r3.out 2>&1 &\n")
+        p, _ = v.wait(r"T262-SHRINKING", 120, since=mk)
+        if p is None:
+            ev.append("the take-back's resize was not seen within 120 s: no cut made")
+            ok = False
+        else:
+            time.sleep(0.3)
+            m.vm.power_cut()
+            ev.append("power cut 0.3 s after the take-back's resize was seen")
+            time.sleep(3)
+            v = m.start()
+            v.login(300)
+            ok &= signed_in(v, ev)
+            v.run(INSECURE)
+            _, chk = v.run("sha256sum -c /var/lib/rouge/machine/r3.sha; btrfs scrub start -B /home/dev/user 2>&1 | tail -2; "
+                           "btrfs device stats /home/dev/user | awk '$2 != 0' ; journalctl -b -u rouge-accounts --no-pager "
+                           "| grep -E 'shrunk|grown|signed in' | tail -4", timeout=600)
+            sp2 = space(v)
+            staged = staged_image(v)
+            ev.append(f"after the restart:\n{chk}\nstaged {staged or 'nothing'}; dev's folder {dev_of(sp2).get('fs_size')}, "
+                      f"rule_gap {dev_of(sp2).get('rule_gap')}, held {sp2.get('held_for_update')}")
+            intact = chk.count(": OK") == 1 and "no errors found" in chk and "_errs" not in chk
+            ok &= intact and dev_of(sp2).get("rule_gap") == 0 and sp2.get("held_for_update") == 0
+            _, up = v.run(f"rouge-update --to {REGISTRY}/rouge-test:{tag} 2>&1 | tail -6; echo RC=${{PIPESTATUS[0]}}", timeout=3600)
+            staged = staged_image(v)
+            ev.append(f"--- rouge-update again:\n{up}\nstaged {staged or 'nothing'} (the layout's digest: {want})")
+            ok &= "RC=0" in up and staged == want
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"A power cut while room is taken back for an update ({tag})",
+           "dev's folder holds 1 GiB at its top; the power is cut while rouge-update's take-back is resizing it; after the "
+           "restart dev is signed in, the data reads back identical, scrub and the device counters are clean, the rule "
+           "holds (rule_gap 0), nothing is held; rouge-update then stages the image", "pass" if ok else "fail",
+           "\n".join(ev), **extra)
+
+
+# -- after going back (task T265, D185) ----------------------------------------
+
+def retag(src, dst):
+    """Point the layout's tag `dst` at the image of tag `src`, as a
+    publisher moves the name a machine follows; index.json is replaced whole
+    (the registry reads it at every request)."""
+    path = os.path.join(A.layout, "index.json")
+    index = json.load(open(path))
+    name = "org.opencontainers.image.ref.name"
+    d = [m for m in index["manifests"] if m.get("annotations", {}).get(name) == src][0]
+    index["manifests"] = [m for m in index["manifests"] if m.get("annotations", {}).get(name) != dst]
+    index["manifests"].append(dict(d, annotations=dict(d.get("annotations", {}), **{name: dst})))
+    with open(path + ".new", "w") as f:
+        json.dump(index, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".new", path)
+    return d["digest"]
+
+
+def publish_index(src, dst):
+    """Publish tag `src`'s manifest under `dst` as the published images are:
+    an OCI index naming it for two architectures (both entries name the one
+    manifest; nothing fetches the other). Returns the index's digest."""
+    import hashlib
+    path = os.path.join(A.layout, "index.json")
+    name = "org.opencontainers.image.ref.name"
+    d = [m for m in json.load(open(path))["manifests"] if m.get("annotations", {}).get(name) == src][0]
+    entry = {k: d[k] for k in ("mediaType", "digest", "size")}
+    body = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json",
+                       "manifests": [dict(entry, platform={"architecture": a, "os": "linux"}) for a in ("amd64", "arm64")]}).encode()
+    digest = "sha256:" + hashlib.sha256(body).hexdigest()
+    with open(os.path.join(A.layout, "blobs", "sha256", digest[7:]), "wb") as f:
+        f.write(body)
+    tagged = retag(src, dst)
+    index = json.load(open(path))
+    for m in index["manifests"]:
+        if m.get("annotations", {}).get(name) == dst and m["digest"] == tagged:
+            m.update(mediaType="application/vnd.oci.image.index.v1+json", digest=digest, size=len(body))
+    with open(path + ".new", "w") as f:
+        json.dump(index, f)
+    os.replace(path + ".new", path)
+    return digest
+
+
+def update_status(v):
+    """`rouge-update status --json`, as an object ({} when it cannot be read)."""
+    _, out = v.run("rouge-update status --json 2>/dev/null")
+    try:
+        return json.loads(out[out.index("{"): out.rindex("}") + 1])
+    except ValueError:
+        return {}
+
+
+def aside_of(st):
+    return (st.get("set_aside") or {}).get("digest")
+
+
+def kept_of(st):
+    return (st.get("kept") or {}).get("digest")
+
+
+def restart(v, ev, what):
+    mk = v.mark()
+    v.send("\nsystemctl reboot\n")
+    p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+    if p is None:
+        ev.append(f"--- {what}: no login after the restart")
+        return False
+    v.login(60)
+    v.run(INSECURE)
+    return True
+
+
+def history_of(st):
+    return [(h.get("digest", "")[:19], h.get("closed_by")) for h in st.get("history") or []]
+
+
+def t_back(works, left, later):
+    """B1 to B6 (task T265): every path a person can take after going back,
+    on one machine, with the record read after each restart. The machine
+    follows the layout's tag `follow`, which the test moves as a publisher
+    would: to `works` (first, so that every version on the disk follows the
+    tag: after a going back, the machine follows what the version gone back
+    to followed, and A was installed under a name of its own), to `left` (the
+    version the person goes back from), then to `later` (a version that is
+    neither running, staged nor set aside: A's image, which the disk no
+    longer holds by then)."""
+    from integrity import Verdicts
+    V = Verdicts({"B1": ["first", "update", "back", "restart", "record", "where"],
+                  "B2": ["nothing staged", "said", "no room"],
+                  "B3": ["nothing staged", "one line"],
+                  "B4": ["instant", "runs", "record"],
+                  "B5": ["back", "later taken", "still set aside", "record closed", "kept", "dropped"],
+                  "B6": ["restart", "noticed", "skipped", "kept"]})
+    tid = "B"
+    m = Machine(tid, overlay(tid))
+    w, x, y = layout_blobs(works)[0], layout_blobs(left)[0], layout_blobs(later)[0]
+    follow = f"{REGISTRY}/rouge-test:follow"
+    extra = {}
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        V.note("B1", "first", True, f"A runs {image_digest(v)}; {works} is {w}, {left} is {x}, {later} is {y}")
+        # B1: follow -> works, then -> left; back from left; restart.
+        retag(works, "follow")
+        rc, out = v.run(f"(rouge-update --to {follow} 2>&1 | tail -3; exit ${{PIPESTATUS[0]}})", timeout=3600)
+        V.note("B1", "first", rc == 0 and staged_image(v) == w, f"follow -> {works}; rouge-update --to {follow}: status {rc}\n{out}")
+        V.note("B1", "first", restart(v, V.ev["B1"], works) and image_digest(v) == w, f"after the restart: runs {image_digest(v)}")
+        retag(left, "follow")
+        rc, out = v.run("(rouge-update 2>&1 | tail -3; exit ${PIPESTATUS[0]})", timeout=3600)
+        V.note("B1", "update", rc == 0 and staged_image(v) == x, f"follow -> {left}; rouge-update: status {rc}\n{out}")
+        V.note("B1", "update", restart(v, V.ev["B1"], left) and image_digest(v) == x, f"after the restart: runs {image_digest(v)}")
+        rc, out = v.run("rouge-update back 2>&1")
+        st0 = update_status(v)
+        V.note("B1", "back", rc == 0 and "at the next restart" in out and "set aside" in out and "bootc" not in out
+               and "Next boot" not in out and st0.get("next_start") == "kept" and aside_of(st0) == x,
+               f"rouge-update back: status {rc}\n{out}\nstatus: next start {st0.get('next_start')}, set aside {aside_of(st0)}")
+        V.note("B1", "restart", restart(v, V.ev["B1"], "back") and image_digest(v) == w, f"after the restart: runs {image_digest(v)}")
+        st = update_status(v)
+        a, a0 = st.get("set_aside") or {}, st0.get("set_aside") or {}
+        V.note("B1", "record", aside_of(st) == x and a.get("how") == "back" and kept_of(st) == x and a.get("went_back_to") == w
+               and a.get("since") and a.get("since") == a0.get("since") and a.get("on_disk") is True
+               and st.get("can_install_again") is True and st.get("record") == "ok" and st.get("follows") == follow,
+               f"status after the restart: set aside {aside_of(st)} (how {a.get('how')}, since {a.get('since')}; before the restart "
+               f"since {a0.get('since')}), went back to {a.get('went_back_to')}, kept {kept_of(st)}, on the disk {a.get('on_disk')}, "
+               f"can install again {st.get('can_install_again')}, record {st.get('record')}, follows {st.get('follows')}")
+        _, where = v.run("findmnt -no FSTYPE,FSROOT /var/lib/rouge/machine; findmnt -no FSTYPE /var; findmnt -no FSTYPE /etc; "
+                         "stat -c '%a %U %n' /var/lib/rouge/machine/update /var/lib/rouge/machine/update/record.json")
+        V.note("B1", "where", re.search(r"btrfs\s+/@machine", where) is not None and "700 root" in where and "600 root" in where,
+               f"where the record lives (and /var, /etc):\n{where}")
+        # B2: by hand, the name gives the version set aside.
+        rc, out = v.run("S=$(date +%s); rouge-update > /run/b2.out 2>&1; echo RC=$?; "
+                        "echo ROOMS=$(journalctl -u rouge-accounts --since @$S --no-pager -o cat | grep -c 'held free'); cat /run/b2.out",
+                        timeout=600)
+        V.note("B2", "nothing staged", "RC=0" in out and not staged_image(v), f"rouge-update:\n{out}\nstaged {staged_image(v) or 'nothing'}")
+        said = out.split("ROOMS=", 1)[-1]
+        V.note("B2", "said", "went back from this version" in said and "rouge-update --again" in said and "bootc" not in said
+               and "?" not in said, "says what happened, how to install it anyway, asks nothing, names no updater command")
+        V.note("B2", "no room", "ROOMS=0" in out, "no room asked")
+        # B3: --auto: one line, nothing staged.
+        _, out = v.run("rouge-update --auto > /run/b3.out 2>&1; echo RC=$?; wc -l < /run/b3.out; cat /run/b3.out")
+        lines = re.findall(r"^RC=(\d+)\n\s*(\d+)\n", out, re.M)
+        V.note("B3", "nothing staged", "RC=0" in out and not staged_image(v), f"rouge-update --auto:\n{out}")
+        V.note("B3", "one line", lines == [("0", "1")] and "set aside" in out, f"exit status and lines: {lines}")
+        # B4: --again: instant, nothing downloaded; the version runs after a restart.
+        _, rx0 = v.run(rx_bytes_cmd())
+        t0 = time.time()
+        rc, out = v.run("rouge-update --again 2>&1", timeout=600)
+        secs = time.time() - t0
+        _, rx1 = v.run(rx_bytes_cmd())
+        got = int(re.findall(r"\d+", rx1)[-1]) - int(re.findall(r"\d+", rx0)[-1])
+        extra["again_seconds"], extra["again_received"] = round(secs, 1), got
+        V.note("B4", "instant", rc == 0 and secs < 60 and got < (1 << 20) and "nothing was downloaded" in out and "Next boot" not in out,
+               f"rouge-update --again: status {rc}, {secs:.1f} s, {got} bytes received\n{out}")
+        V.note("B4", "runs", restart(v, V.ev["B4"], "again") and image_digest(v) == x, f"after the restart: runs {image_digest(v)}")
+        st = update_status(v)
+        V.note("B4", "record", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "again")] and kept_of(st) == w,
+               f"status: set aside {aside_of(st)}, history {history_of(st)}, kept {kept_of(st)}")
+        # B5: back again; then a later version under the tag: taken, record closed.
+        rc, out = v.run("rouge-update back 2>&1")
+        ok = rc == 0 and restart(v, V.ev["B5"], "back")
+        V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
+               f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
+        idx = publish_index(later, "follow")
+        rc, out = v.run("(rouge-update --auto 2>&1 | tail -4; exit ${PIPESTATUS[0]})", timeout=3600)
+        st = update_status(v)
+        V.note("B5", "later taken", rc == 0 and staged_image(v) == y, f"follow -> {later}, published as an index of two "
+               f"architectures ({idx}); rouge-update --auto: status {rc}, staged {staged_image(v) or 'nothing'} (the updater "
+               f"reports the platform's manifest {y}, not the index)\n{out}")
+        V.note("B5", "still set aside", aside_of(st) == x and kept_of(st) == x and st.get("can_go_back") is False,
+               f"until {later} runs, {left} is still the version kept: set aside {aside_of(st)}, kept {kept_of(st)}, "
+               f"can go back {st.get('can_go_back')}")
+        ok = restart(v, V.ev["B5"], later)
+        st = update_status(v)
+        V.note("B5", "record closed", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "later")],
+               f"after the restart: set aside {aside_of(st)}, history {history_of(st)}")
+        _, deps = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"]; "
+                        "print(\"DEPS\", *[(s.get(k) or {}).get(\"image\", {}).get(\"imageDigest\") for k in (\"booted\", \"staged\", \"rollback\")], "
+                        "*[d[\"image\"][\"imageDigest\"] for d in s.get(\"otherDeployments\") or []])'; " + STATE_CMD)
+        V.note("B5", "kept", ok and image_digest(v) == y and kept_of(st) == w,
+               f"after the restart: runs {image_digest(v)}, kept {kept_of(st)} (the version that worked: {w})")
+        V.note("B5", "dropped", "DEPS" in deps and x not in deps.split("STATE")[0],
+               f"the updater's deployments, and its state folders (the one left is collected at the next update):\n{deps.strip()}")
+        # B6: the updater's own rollback, noticed at the next run.
+        v.run("bootc rollback 2>&1 | tail -1")
+        V.note("B6", "restart", restart(v, V.ev["B6"], "the updater's own rollback") and image_digest(v) == w,
+               f"bootc rollback, restart: runs {image_digest(v)}")
+        rc, out = v.run("rouge-update --auto 2>&1", timeout=600)
+        st = update_status(v)
+        a = st.get("set_aside") or {}
+        V.note("B6", "noticed", aside_of(st) == y and a.get("how") == "noticed" and a.get("went_back_to") == w,
+               f"status: set aside {aside_of(st)}, how {a.get('how')}, went back to {a.get('went_back_to')}")
+        V.note("B6", "skipped", rc == 0 and not staged_image(v) and "set aside" in out, f"rouge-update --auto: status {rc}\n{out}")
+        ok = restart(v, V.ev["B6"], "one more restart")
+        st = update_status(v)
+        V.note("B6", "kept", ok and aside_of(st) == y and (st.get("set_aside") or {}).get("how") == "noticed",
+               f"after one more restart: set aside {aside_of(st)}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("B1", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    titles = {
+        "B1": ("An update, then back, then a restart",
+               f"follow -> {works}, `rouge-update --to` it, restart; follow -> {left}, `rouge-update`, restart; `rouge-update back` "
+               f"says a restart applies it, sets {left} aside and shows nothing of the updater's own; after the restart {works} runs "
+               f"and `status --json` says {left} is set aside (how: back, since the same time as before the restart, gone back to "
+               f"{works}), on the disk and can be installed again; the record is on @machine, its folder 0700 and file 0600, root's"),
+        "B2": ("By hand, the name gives the version set aside",
+               "`rouge-update` exits 0, stages nothing and asks no room; it says when this computer went back from it and how to "
+               "install it anyway, asks nothing and names no updater command"),
+        "B3": ("--auto, the name gives the version set aside", "exit 0, exactly one line, nothing staged"),
+        "B4": ("--again, the version set aside still on the disk",
+               f"exit 0 in under a minute with under 1 MiB received; {left} runs after the restart; the record closed "
+               f"(installed again) and {works} kept"),
+        "B5": ("Back again, then a later version published",
+               f"`back` and a restart: {works} runs, {left} set aside; follow -> {later} (A's image, no longer on the disk): "
+               f"published as an index of two architectures, `rouge-update --auto` stages it (the updater reports the platform's "
+               f"manifest), {left} stays set aside and kept until the restart (`back` not offered); after the restart {later} runs, "
+               f"the record is closed (a later version), {works} (the version that worked) is kept, and {left} is not among the "
+               f"updater's deployments"),
+        "B6": ("The updater's own rollback, noticed",
+               f"`bootc rollback` and a restart: {works} runs; the next `rouge-update --auto` sets {later} aside (how: noticed, gone "
+               f"back to {works}), skips it and stages nothing; the record holds after one more restart"),
+    }
+    for t, (title, crit) in titles.items():
+        record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]), **(extra if t == "B4" else {}))
+
+
+# -- power cuts on bootc's writes to the EFI partition (task T270) -------------
+
+# The firmware gave up on every boot entry: OVMF's own setup screen.
+STRANDED = r"BootManagerMenuApp|EFI Firmware Setup|Shell>|UEFI Interactive Shell|starting Boot[0-9A-F]+ \"UiApp\""
+# What the partition's check at start found (systemd-fsck runs fsck.fat
+# before /boot is mounted): a freed cluster still named, or a file's
+# clusters with no name. Either means a write had not reached the disk.
+FSCK_CMD = ("journalctl -b -o cat --no-pager -t systemd-fsck | grep -E 'Reclaimed|free cluster|Truncat|share' | head -4; "
+            "echo FSCK-END")
+# The machine is reset from inside, DELAY seconds after bootc's finalize
+# began at shutdown: the finalize unit's stop command is replaced, for this
+# start only (in /run), by one that runs the finalize in the background,
+# says on the kernel's console whether it is still running, then resets at
+# once (sysrq b: no sync, no unmount, the page cache lost, as a power cut).
+# The serial console is too slow to time such a cut from the host.
+CUT_DROPIN = ("printf '%s\\n' '/usr/bin/bootc composefs-finalize-staged &' 'p=$!' 'sleep {delay:.2f}' "
+              "'if kill -0 $p 2>/dev/null; then w=during; else w=after; fi' "
+              "'echo \"<0>rouge-cut: $w the finalize\" > /dev/kmsg' 'echo b > /proc/sysrq-trigger' > /run/rouge-cut.sh "
+              "&& mkdir -p /run/systemd/system/bootc-finalize-staged.service.d "
+              "&& printf '[Service]\\nExecStop=\\nExecStop=/bin/sh /run/rouge-cut.sh\\n' "
+              "> /run/systemd/system/bootc-finalize-staged.service.d/50-cut.conf "
+              "&& sysctl -q kernel.sysrq=1 && systemctl daemon-reload")
+
+
+def bootc_ok(v):
+    """(True when `bootc status` works, its error's last lines)."""
+    _, out = v.run("bootc status >/dev/null 2>/run/bootc.err; echo rc=$?; tail -2 /run/bootc.err")
+    return "rc=0" in out, " ".join(out.split())
+
+
+def started(m, v=None, since=0, timeout=400):
+    """After a cut: wait for a login, or for the firmware's own screen. With
+    V, on the running VM (a reset from inside); else QEMU is started again
+    on the same disk, variables and TPM. Returns (the VM or None, note)."""
+    if v is None:
+        v = m.start()
+    p, _ = v.wait([r"\(automatic login\)", r"login: root", STRANDED], timeout, since=since)
+    if p is None or p == STRANDED:
+        tail = " ".join(v.text()[-300:].split())
+        return None, ("STRANDED: the firmware found nothing to start: " if p else "no login: ") + tail[-160:]
+    if since:
+        # login() looks from the start of the console.
+        p, _ = v.wait([r"\(automatic login\)", r"login: root"], 60, since=since)
+    v.login(60)
+    return v, ""
+
+
+def fsck_found(v):
+    _, out = v.run(FSCK_CMD)
+    return " ".join(out.split("FSCK-END")[0].split())
+
+
+# The staged entries a cut after staging left: each .conf with its size.
+STAGED_CMD = ("ls /boot >/dev/null; for f in /boot/loader/entries.staged/*.conf; do test -e \"$f\" && "
+              "echo \"staged $(basename \"$f\") $(stat -c %s \"$f\")\"; done; echo STAGED-END")
+
+
+def staged_left(v):
+    """[(name, size)] of the .conf files in loader/entries.staged: what a
+    cut after `bootc switch` left (nothing removes them at start)."""
+    _, out = v.run(STAGED_CMD)
+    return [(n, int(z)) for n, z in re.findall(r"^staged (\S+) (\d+)\s*$", out.split("STAGED-END")[0], re.M)]
+
+
+def t_cut_a(n, rnd):
+    """Power cuts 1 to 5 s after `bootc switch` returned, /boot mounted;
+    then the next update, which removes what the cut left."""
+    tid = "P-a"
+    m = Machine(tid, overlay(tid))
+    ev, ok = [], True
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        for i in range(1, n + 2):
+            v.run(INSECURE)
+            v.run("ls /boot >/dev/null")
+            rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:ours 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
+            if "rc=0" not in sw:
+                ev.append(f"{'cut ' + str(i) if i <= n else 'the next update'}: switch failed"
+                          f"{' (after the cut before it)' if i > 1 else ''}: {' '.join(sw.split())[-200:]}")
+                ok = False
+                break
+            if i > n:
+                # The next update after the last cut: it removed the staged
+                # entries that cut left and staged its own, whole.
+                left = staged_left(v)
+                good = bool(left) and all(z > 0 for _, z in left)
+                ok &= good
+                ev.append(f"the next update after the last cut: switch ok; staged entries now "
+                          f"{', '.join(f'{nm} ({z} bytes)' for nm, z in left) or 'NONE'}: {'ok' if good else 'FAIL'}")
+                break
+            delay = rnd.uniform(1.0, 5.0)
+            time.sleep(delay)
+            m.vm.power_cut()
+            v, note = started(m)
+            if v is None:
+                ev.append(f"cut {i}, {delay:.2f} s after the switch: {note}")
+                ok = False
+                break
+            now = booted_digest(v)
+            works, err = bootc_ok(v)
+            fsck = fsck_found(v)
+            left = staged_left(v)
+            whole = bool(left) and all(z > 0 for _, z in left)
+            # The update was not applied (its finalize never ran): the
+            # machine runs A, with the staged entries left on the partition.
+            good = works and not fsck and whole and now == a
+            ok &= good
+            ev.append(f"cut {i}, {delay:.2f} s after the switch: {'ok' if good else 'FAIL'}; runs "
+                      f"{'A (the update not applied)' if now == a else now[:12]}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; partition check at start: {fsck or 'nothing found'}; "
+                      f"staged entries left: {', '.join(f'{nm} ({z} bytes)' for nm, z in left) or 'none'}")
+            if not works:
+                # What a person would type (os/docs/install.md, section 7).
+                v.run("rm -rf /boot/loader/entries.staged; sync")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Power cut 1 to 5 s after `bootc switch` ({n} cuts), then the next update",
+           "Each time the machine starts, on the image it ran (the update is not applied), `bootc status` works, "
+           "the partition's check at start finds no file left without its name (the staged UKI) or freed cluster, "
+           "and the staged entries left behind are whole; the next `bootc switch` succeeds and stages whole "
+           "entries in their place. bootc as built (run 50719866113, x86_64): 10 of 10 cuts left the staged UKI "
+           "nameless (fsck reclaimed it) and bootc failing; patched: 0 of 10",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_cut_b(n, rnd):
+    """Power cuts 2 to 5 s after `bootc rollback` returned, /boot mounted."""
+    tid = "P-b"
+    m = Machine(tid, overlay(tid))
+    ev, ok = [], True
+    v = m.start()
+    try:
+        v.login(300)
+        a = booted_digest(v)
+        v.run(INSECURE)
+        rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:ours 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}", timeout=1800)
+        mk = v.mark()
+        v.send("\nsystemctl reboot\n")
+        v, note = started(m, v, since=mk)
+        if v is None:
+            raise RuntimeError(f"the update before the cuts did not start: {note}")
+        b = booted_digest(v)
+        names = {a: "A", b: "ours"}
+        ev.append(f"A {a[:12]}, ours {b[:12]}; runs ours with A to go back to")
+        for i in range(1, n + 1):
+            before = booted_digest(v)
+            v.run("ls /boot >/dev/null")
+            _, out = v.run("bootc rollback 2>&1 | tail -2; echo rc=${PIPESTATUS[0]}")
+            if "rc=0" not in out:
+                ev.append(f"cut {i}: rollback failed: {' '.join(out.split())[-200:]}")
+                ok = False
+                break
+            delay = rnd.uniform(2.0, 5.0)
+            time.sleep(delay)
+            m.vm.power_cut()
+            v, note = started(m)
+            if v is None:
+                ev.append(f"cut {i}, {delay:.2f} s after the rollback: {note}")
+                ok = False
+                break
+            now = booted_digest(v)
+            works, err = bootc_ok(v)
+            good = works and now != before and now in names
+            ok &= good
+            ev.append(f"cut {i}, {delay:.2f} s after the rollback: {'ok' if good else 'FAIL'}; runs "
+                      f"{names.get(now, now[:12])} (was {names.get(before, before[:12])}); bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; partition check at start: {fsck_found(v) or 'nothing found'}")
+            if not good:
+                break
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        ok = False
+        ev.append(f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record(tid, f"Power cut 2 to 5 s after `bootc rollback` ({n} cuts)",
+           "Each time the machine starts, on the image the rollback chose, and `bootc status` works. bootc as built: "
+           "8 of 8 cuts left a machine that does not start (OVMF's setup screen; run 50719866113), and 8 of 8 at "
+           "5, 15, 30 and 45 s (run 50730660452); patched: 10 of 10 started",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
+def t_cut_c(n, rnd):
+    """Resets from inside 0.3 to 1.5 s after bootc's finalize began at an
+    update restart; each on a fresh copy of A (B is staged only from A)."""
+    tid = "P-c"
+    ev, ok = [], True
+    for i in range(1, n + 1):
+        m = Machine(f"{tid}{i}", overlay(f"{tid}{i}"))
+        v = m.start()
+        try:
+            v.login(300)
+            a = booted_digest(v)
+            v.run(INSECURE)
+            rc, sw = v.run(f"bootc switch {REGISTRY}/rouge-test:ours 2>&1 | tail -3; echo rc=${{PIPESTATUS[0]}}",
+                           timeout=1800)
+            if "rc=0" not in sw:
+                raise RuntimeError(f"switch failed: {' '.join(sw.split())[-200:]}")
+            staged = verity_in(v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)"
+                                     "[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")[1])
+            delay = rnd.uniform(0.3, 1.5)
+            v.run(CUT_DROPIN.format(delay=delay), check=True)
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            p, mt = v.wait(r"rouge-cut: (during|after) the finalize", 300, since=mk)
+            where = f"{mt.group(1)} the finalize" if p else "no cut seen on the console"
+            v2, note = started(m, v, since=mk)
+            if v2 is None:
+                ev.append(f"cut {i}, {delay:.2f} s after the finalize began ({where}): {note}")
+                ok = False
+                continue
+            now = booted_digest(v2)
+            works, err = bootc_ok(v2)
+            # Cut after the finalize: the new image must run; during it,
+            # either may (the exchange may not have happened yet).
+            good = works and (now == staged if where.startswith("after") else now in (a, staged)) and p is not None
+            ok &= good
+            ev.append(f"cut {i}, {delay:.2f} s after the finalize began ({where}): {'ok' if good else 'FAIL'}; runs "
+                      f"{'ours' if now == staged else 'A' if now == a else now[:12]}; bootc status "
+                      f"{'works' if works else 'FAILS: ' + err}; partition check at start: {fsck_found(v2) or 'nothing found'}")
+            v2.poweroff()
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            ev.append(f"cut {i}: harness error: {e!r}")
+        finally:
+            m.stop()
+            os.unlink(m.disk)
+    record(tid, f"Reset 0.3 to 1.5 s after bootc's finalize began at an update restart ({n} cuts)",
+           "Each time the machine starts (on the new image when the cut came after the finalize) and `bootc status` "
+           "works. bootc as built: 10 of 10 cuts after the finalize left a machine that does not start (run "
+           "50730660452, x86_64; 9 of 9 on aarch64); patched: 10 of 10 started",
+           "pass" if ok else "fail", "\n".join(ev))
+
+
+# -- rouge-install (task T214) --------------------------------------------------
+
+def file_hash(path):
+    """The sha256 of a whole raw disk image, read to its last byte (a short
+    read is an error, never a match)."""
+    import hashlib
+    h, n, size = hashlib.sha256(), 0, os.path.getsize(path)
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(16 << 20)
+            if not b:
+                break
+            h.update(b)
+            n += len(b)
+    if n != size:
+        raise RuntimeError(f"read {n} of {size} bytes of {path}")
+    return h.hexdigest()
+
+
+def qmp(sock, execute, **arguments):
+    import socket
+    c = socket.socket(socket.AF_UNIX)
+    c.connect(sock)
+    f = c.makefile("rw")
+    f.readline()
+    out = None
+    for cmd in ({"execute": "qmp_capabilities"}, {"execute": execute, "arguments": arguments}):
+        f.write(json.dumps(cmd) + "\n")
+        f.flush()
+        while True:
+            r = json.loads(f.readline())
+            if "return" in r or "error" in r:
+                out = r
+                break
+        if "error" in out:
+            raise RuntimeError(f"QMP {cmd['execute']}: {out['error']}")
+    c.close()
+    return out
+
+
+def typed(v, cmd, answer, timeout=1800):
+    """Run cmd on the console, wait for rouge-install's question, type the
+    answer (None: end of input) and return (rc, output); rc None when the
+    question never came or the command did not end."""
+    v.marker += 1
+    tag = f"__END{v.marker}__"
+    m = v.mark()
+    v.send(f"{cmd}; printf '\\n%s %s\\n' '{tag}' \"$?\"\n")
+    p, _ = v.wait([r"Type the disk's name", rf"{tag} \d+"], 300, since=m)
+    asked = bool(p and p.startswith("Type"))
+    if asked:
+        v.send("\x04" if answer is None else answer + "\n")
+    p, match = v.wait(rf"{tag} (\d+)", timeout, since=m)
+    with v.lock:
+        out = v.buf[m:].decode("utf-8", "replace").replace("\r", "")
+    out = out[: out.find(tag)] if tag in out else out
+    if not asked:
+        return None, "(the question never came)\n" + out
+    return (int(match.group(1)) if p else None), out
+
+
+def install_marker(v):
+    """The image's test marker line (ours, two), or None when there is none
+    or it cannot be read: never taken to mean the installer's image."""
+    _, out = v.run("grep -h '^# install-test' /usr/lib/bootc/install/00-rouge.toml || echo 'NO-MARKER'")
+    m = re.findall(r"^# install-test (\w+)\s*$", out, re.M)
+    return m[-1] if m else None
+
+
+def image_digest(v):
+    """The manifest digest bootc records for the booted image."""
+    _, out = v.run("bootc status --json | python3 -c 'import json,sys; print(\"IMGDIGEST\", json.load(sys.stdin)[\"status\"][\"booted\"][\"image\"][\"imageDigest\"])'")
+    m = re.findall(r"IMGDIGEST (sha256:[0-9a-f]{64})", out)
+    return m[-1] if m else None
+
+
+def followed(v):
+    _, out = v.run("bootc status --json | python3 -c 'import json,sys; print(\"FOLLOWS\", json.load(sys.stdin)[\"spec\"][\"image\"][\"image\"])'")
+    m = re.search(r"FOLLOWS (\S+)", out)
+    return m.group(1) if m else ""
+
+
+# Run a command on a pty, answer its question, then close the pty's master
+# SECONDS after the answer (what a dropped SSH connection does to it), and
+# wait for the command: lost.py ANSWER SECONDS CMD...
+LOST_PY = """import os, select, sys, time
+ans, secs = sys.argv[1], float(sys.argv[2])
+pid, fd = os.forkpty()
+if pid == 0:
+    os.execvp(sys.argv[3], sys.argv[3:])
+buf, sent = b"", None
+while True:
+    r, _, _ = select.select([fd], [], [], 1)
+    if r:
+        try:
+            d = os.read(fd, 4096)
+        except OSError:
+            break
+        if not d:
+            break
+        sys.stdout.buffer.write(d); sys.stdout.flush(); buf += d
+    if sent is None and b"to erase it" in buf:
+        os.write(fd, ans.encode() + b"\\n"); sent = time.time(); print("\\nASKED", flush=True)
+    if sent is not None and time.time() - sent > secs:
+        os.close(fd); print("\\nMASTER-CLOSED", flush=True)
+        break
+_, st = os.waitpid(pid, 0)
+print("LOST-RC=%d" % os.waitstatus_to_exitcode(st), flush=True)
+"""
+
+
+def t_install():
+    """I1 to I3 (task T214): rouge-install from the TEST image run as an
+    installer (disk A) onto blank NVMe disks, typed at its console; then each
+    installed disk alone, as a new machine (new firmware variables and TPM).
+    Three images told apart by one line: A (the installer), ours (installed
+    from the registry) and two (what the installed machine follows); each
+    installed image is also judged by a digest read independently (the
+    registry layout's manifest, the installer's composefs digest)."""
+    from integrity import Verdicts, DEV_USER_CHECK, dev_user_ok
+    follow = f"{REGISTRY}/rouge-test:follow"
+    V = Verdicts({
+        "I1": ["refusals", "untouched", "registry install", "offline install", "nothing left"],
+        "I2": ["image", "follows", "secure boot", "fills disk", "area", "key file", "ssh", "dev signed in", "upgrade",
+               "rollback"],
+        "I3": ["image", "follows", "secure boot", "fills disk", "area"]})
+    # The digests the installed machines must show, read on this host from
+    # the layout the registry serves, not from anything the VMs say.
+    want_ours, want_two = layout_blobs("ours")[0], layout_blobs("follow")[0]
+    t1, t2, t3 = (os.path.join(A.work, f"i-{n}.raw") for n in ("t1", "t2", "t3"))
+    # t1 and t2 are the smallest disk rouge-install accepts (24 GiB): I2
+    # updates t1 after dev has signed in, so the minimum is a tested number.
+    sizes = {t1: 24 << 30, t2: 24 << 30, t3: (24 << 30) - (1 << 20)}
+    for path, size in sizes.items():
+        with open(path, "wb") as f:
+            f.truncate(size)
+            # Known content at both ends, so that a write there shows.
+            for off in (0, size - (1 << 20)):
+                f.seek(off)
+                f.write(os.urandom(1 << 20))
+    keydir = tempfile.mkdtemp(prefix="i-key-", dir=A.work)
+    key = os.path.join(keydir, "k")
+    sh("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", key)
+    pub = " ".join(open(key + ".pub").read().split()[:2])
+    fingerprint = sh("ssh-keygen", "-l", "-f", key + ".pub").split()[1]
+    qsock = os.path.join(A.work, "i1-qmp.sock")
+    drives = []
+    for n, path in (("t1", t1), ("t2", t2), ("t3", t3)):
+        drives += ["-drive", f"file={path},format=raw,if=none,id={n}", "-device", f"nvme,serial=rouge-{n},drive={n}"]
+    m = Machine("I1", overlay("I1"), extra_args=drives + ["-qmp", f"unix:{qsock},server=on,wait=off"])
+    installer_digest = None
+    # What the installer holds before and after: its full mount table and its
+    # loop devices (a command that fails is a failure, not "nothing").
+    STATE = ("findmnt -rn -o TARGET,SOURCE,FSTYPE,OPTIONS > /run/i-state.m && losetup -ln -O NAME,BACK-FILE > /run/i-state.l "
+             "&& { sort /run/i-state.m; echo LOOPS; sort /run/i-state.l; echo STATE-READ; }")
+
+    triggered = set()
+
+    def state(v):
+        """The installer's mount table and loop devices, as lines; None when
+        they cannot be read. A mount on an autofs point of the installer's
+        own (systemd's automount of its ESP on /boot, which any reader of
+        /boot triggers and which goes away when idle) is set aside, in
+        `triggered`, not compared."""
+        _, out = v.run(STATE)
+        if "STATE-READ" not in out:
+            return None
+        lines = out[: out.rfind("STATE-READ")].strip().splitlines()
+        if "LOOPS" not in lines:
+            return None
+        mounts = lines[: lines.index("LOOPS")]
+        auto = {l.split()[0] for l in mounts if len(l.split()) > 2 and l.split()[2] == "autofs"}
+        kept = []
+        for l in mounts:
+            f = l.split()
+            if len(f) > 2 and f[0] in auto and f[2] != "autofs":
+                triggered.add(l)
+            else:
+                kept.append(l)
+        return kept + lines[lines.index("LOOPS"):]
+
+    try:
+        v = m.start()
+        v.login(300)
+        installer_digest = booted_digest(v) or None
+        _, out = v.run("for d in /sys/block/nvme*; do printf '%s %s\\n' \"$(cat $d/device/serial 2>/dev/null || cat $d/serial)\" ${d##*/}; done")
+        # NVMe serials are padded with spaces to 20 characters.
+        names = dict(re.findall(r"rouge-(t\d)\s+(nvme\w+)", out))
+        d1, d2, d3 = names.get("t1"), names.get("t2"), names.get("t3")
+        V.note("I1", "refusals", d1 and d2 and d3, f"targets: t1 {d1} (24 GiB), t2 {d2} (24 GiB), t3 {d3} (24 GiB less 1 MiB)")
+        V.note("I1", "refusals", bool(installer_digest), f"the installer's composefs digest: {installer_digest}")
+        v.run(INSECURE)
+        v.run(f"printf '%s\\n' '{pub}' > /run/k.pub; printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\\nx\\n' > /run/private")
+        # In-use states on t1, made before the disks are hashed: three
+        # partitions, a btrfs on 1 and a vfat on 2 (mounted read-only below,
+        # which writes nothing).
+        rc, out = v.run(f"printf 'label: gpt\\nsize=2G\\nsize=2G\\nsize=2G\\n' | sfdisk -q /dev/{d1} && udevadm settle && "
+                        f"mkfs.btrfs -q -f /dev/{d1}p1 && mkfs.vfat -n T214 /dev/{d1}p2 >/dev/null && sync && echo SETUP-DONE")
+        V.note("I1", "refusals", "SETUP-DONE" in out, f"t1 given three partitions, a btrfs and a vfat: {'done' if 'SETUP-DONE' in out else out.strip()[-300:]}")
+        before = {p: file_hash(p) for p in (t1, t2, t3)}
+        state0 = state(v)
+        F = f"--follow {follow}"
+        # (what, set-up, the command, tear-down, status, the reason). The
+        # set-up is checked on its own; a case passes only when rouge-install
+        # itself ran and refused with its own message.
+        nsmount = "unshare -m --propagation private sh -c 'mount -o ro /dev/{p} /run/m && echo MOUNTED > /run/case-ns && sleep 45' & " \
+                  "for i in $(seq 20); do [ -s /run/case-ns ] && break; sleep 0.5; done; [ -s /run/case-ns ]"
+        cases = [
+            ("the disk it runs from", "true", f"rouge-install {F} --from-self /dev/vda", "true", 1, "the disk this system runs from"),
+            ("a node made for the disk it runs from",
+             "python3 -c \"import os; os.mknod('/run/alias', 0o60600, os.stat('/dev/vda').st_rdev)\"",
+             f"rouge-install {F} --from-self /run/alias", "rm -f /run/alias", 1, "the disk this system runs from"),
+            ("a partition", "true", f"rouge-install {F} --from-self /dev/vda2", "true", 1, "is a partition"),
+            ("24 GiB less 1 MiB", "true", f"rouge-install {F} --from-self /dev/{d3}", "true", 1, "T262"),
+            ("no terminal", "true", f"rouge-install {F} --from-self /dev/{d2}", "true", 1, "not on a terminal"),
+            ("the old test flag", "true", f"rouge-install {F} --unattended-erase {d2} /dev/{d2}", "true", 2, "unknown option"),
+            ("a local name to follow", "true", f"rouge-install --follow localhost/rouge-test:a --from-self /dev/{d2}", "true", 2,
+             "not a registry"),
+            ("an image that does not exist", "true", f"rouge-install {F} --from {REGISTRY}/rouge-test:missing /dev/{d2}", "true", 1,
+             "cannot be read"),
+            ("a private key", "true", f"rouge-install {F} --from-self --ssh-key /run/private /dev/{d2}", "true", 1, "private key"),
+            ("a key file that is a pipe", "mkfifo /run/fifo", f"rouge-install {F} --from-self --ssh-key /run/fifo /dev/{d2}",
+             "rm -f /run/fifo", 1, "not a regular file"),
+            ("mounted", f"mkdir -p /run/m && mount -o ro /dev/{d1}p1 /run/m", f"rouge-install {F} --from-self /dev/{d1}",
+             "umount /run/m", 1, "mounted"),
+            ("a btrfs mounted in another mount namespace only", "mkdir -p /run/m && rm -f /run/case-ns && " + nsmount.format(p=f"{d1}p1"),
+             f"rouge-install {F} --from-self /dev/{d1}", "pkill -f 'sleep 45'; wait", 1, "btrfs"),
+            # T7: nothing but the exclusive open sees a vfat mounted elsewhere.
+            ("a vfat mounted in another mount namespace only", "mkdir -p /run/m && rm -f /run/case-ns && " + nsmount.format(p=f"{d1}p2"),
+             f"rouge-install {F} --from-self /dev/{d1}", "pkill -f 'sleep 45'; wait", 1, "exclusively"),
+            ("a loop device over a partition", f"losetup -r -f --show /dev/{d1}p3 > /run/case-dev && [ -s /run/case-dev ]",
+             f"rouge-install {F} --from-self /dev/{d1}", "losetup -d $(cat /run/case-dev)", 1, "backs a loop device"),
+            ("that loop device as the target", f"losetup -r -f --show /dev/{d1}p3 > /run/case-dev && [ -s /run/case-dev ]",
+             f"rouge-install {F} --from-self $(cat /run/case-dev)", "losetup -d $(cat /run/case-dev)", 1, "is a loop device"),
+            ("device mapper over a partition", f"echo '0 2048 linear /dev/{d1}p2 0' | dmsetup create -r rouge-t214",
+             f"rouge-install {F} --from-self /dev/{d1}", "dmsetup remove rouge-t214", 1, "device mapper"),
+            ("that device-mapper device as the target", f"echo '0 2048 linear /dev/{d1}p2 0' | dmsetup create -r rouge-t214",
+             f"rouge-install {F} --from-self /dev/mapper/rouge-t214", "dmsetup remove rouge-t214", 1, "device-mapper device"),
+        ]
+        for what, setup, cmd, teardown, want_rc, want in cases:
+            _, so = v.run(f"( {setup} ) && echo SETUP-OK", timeout=120)
+            if "SETUP-OK" not in so:
+                V.note("I1", "refusals", False, f"refused, {what}: its set-up failed: {so.strip()[-300:]}")
+                v.run(teardown, timeout=60)
+                continue
+            _, out = v.run(f"( {cmd} ) </dev/null 2>&1 | tail -3; echo RC=${{PIPESTATUS[0]}}", timeout=300)
+            v.run(teardown, timeout=60)
+            got = re.findall(r"RC=(\d+)", out)
+            own = re.findall(r"^rouge-install: (.*)$", out, re.M)
+            ok = bool(got) and int(got[-1]) == want_rc and any(want in line for line in own) and "Traceback" not in out
+            V.note("I1", "refusals", ok, f"refused, {what} (want status {want_rc} and rouge-install's own '{want}'): {out.strip()}")
+        for what, answer in (("a wrong name typed", d1), ("end of input at the question", None)):
+            rc, out = typed(v, f"rouge-install {F} --from-self /dev/{d2}", answer, timeout=120)
+            V.note("I1", "refusals", rc == 1 and "not confirmed" in out, f"refused, {what}: status {rc}\n{out.strip()[-300:]}")
+        v.run("sync")
+        after = {p: file_hash(p) for p in (t1, t2, t3)}
+        for p in (t1, t2, t3):
+            V.note("I1", "untouched", before[p] == after[p], f"{os.path.basename(p)} whole-disk sha256 unchanged by the refusals: {before[p] == after[p]}")
+        t0 = time.time()
+        rc, out = typed(v, f"rouge-install {F} --from {REGISTRY}/rouge-test:ours --ssh-key /run/k.pub /dev/{d1}", d1)
+        V.note("I1", "registry install", rc == 0 and "Installed on" in out and f"digest {want_ours}" in out,
+               f"--- install from the registry (image ours, {want_ours} in the layout) onto {d1}, typed: status {rc}, "
+               f"{time.time() - t0:.0f} s\n{out.strip()[-1500:]}")
+        qmp(qsock, "set_link", name="n0", up=False)
+        rc_net, out_net = v.run(f"timeout 10 bash -c 'exec 3<>/dev/tcp/10.0.2.2/5000' && echo REACHED || echo UNREACHABLE")
+        offline = re.search(r"^UNREACHABLE$", out_net, re.M) is not None
+        # This install also loses its terminal, as when an SSH connection
+        # drops: it runs on a pty whose master is closed 25 s after the
+        # answer (after the first write). It must go on to the end, hold the
+        # SIGHUP (exit 129 after the install) and leave its result in the
+        # journal; I3 then starts the disk.
+        v.run("echo " + base64.b64encode(LOST_PY.encode()).decode() + " | base64 -d > /run/lost.py")
+        t0 = time.time()
+        _, out = v.run(f"python3 /run/lost.py {d2} 25 rouge-install {F} --from-self /dev/{d2} > /run/lost.log 2>&1; "
+                       "tail -c 2500 /run/lost.log; echo; echo LEFT $(pgrep -fc 'rouge-install --follow'); "
+                       f"journalctl -b -t rouge-install --no-pager -o cat | grep -F 'Installed on /dev/{d2} '", timeout=1800)
+        qmp(qsock, "set_link", name="n0", up=True)
+        lost_rc = re.findall(r"^LOST-RC=(-?\d+)", out, re.M)
+        V.note("I1", "offline install", offline and "ASKED" in out and "MASTER-CLOSED" in out and lost_rc == ["129"]
+               and re.search(r"^LEFT 0$", out, re.M) is not None
+               and re.search(rf"^Installed on /dev/{d2} .*Composefs digest {installer_digest}", out, re.M) is not None
+               and bool(installer_digest),
+               f"--- network card cut at the VM (registry unreachable: {offline}); install of the installer's own image onto {d2} "
+               f"(24 GiB) on a pty closed 25 s after the answer: exit {lost_rc} (129: SIGHUP held to the end), "
+               f"{time.time() - t0:.0f} s; the journal's line, then what the terminal showed before it went:\n{out.strip()[-2500:]}")
+        state1 = state(v)
+        _, left = v.run("ls -d /run/rouge-install.* 2>/dev/null | wc -l")
+        same = state0 is not None and state1 is not None and state0 == state1
+        diff = "could not be read" if state0 is None or state1 is None else \
+            sorted(set(state1) ^ set(state0)) or "none"
+        V.note("I1", "nothing left", same and left.split()[-1:] == ["0"],
+               f"mount table and loop devices before and after the two installs, differences: {diff}; "
+               f"work folders left: {left.split()[-1:]}; set aside as automounts of the installer's own: "
+               f"{sorted(triggered) or 'none'}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("I1", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    record("I1", "rouge-install refuses what it must, then installs typed at its console, from the registry and offline",
+           "Each refusal comes from rouge-install itself, after a set-up checked on its own, with its own status and "
+           "reason, and every target's whole-disk hash is unchanged after them all; then an install from the registry "
+           "(image ours, its digest shown) and one of the installer's own image with the VM's network card cut both ask "
+           "the question and report success; the installer's whole mount table and loop devices are as before",
+           "pass" if V.passed("I1") else "fail", "\n".join(V.ev["I1"]))
+
+    def started(tid, disk, secure):
+        if secure:
+            mm = Machine(tid, disk)
+            v = mm.start()
+        else:
+            code, template = vmtest.firmware_x86(False)
+            vf = vmtest.fresh_vars(template, os.path.join(A.work, f"vars-{tid}.fd"))
+            tpm = os.path.join(A.work, f"tpm-{tid}")
+            shutil.rmtree(tpm, ignore_errors=True)
+            mm = None
+            v = vmtest.VM(disk, os.path.join(A.out, f"serial-{tid}.log"), vars_file=vf, code=code, secure_boot=False,
+                          tpm_dir=tpm, memory=6144)
+            v.start()
+        try:
+            v.login(300)
+            fol = followed(v)
+            V.note(tid, "follows", fol == follow, f"follows {fol}")
+            _, sb = v.run("bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p'")
+            V.note(tid, "secure boot", sb.strip().startswith("enabled" if secure else "disabled"), f"Secure Boot: {sb.strip()}")
+            _, sz = v.run("echo SIZES $(lsblk -bdno SIZE /dev/vda) $(lsblk -bno SIZE /dev/vda2)")
+            nums = [int(x) for x in re.findall(r"SIZES (\d+) (\d+)", sz)[0]] if re.search(r"SIZES \d+ \d+", sz) else [0, 0]
+            V.note(tid, "fills disk", nums[0] == sizes[disk] and nums[1] >= nums[0] - (1 << 30) - (4 << 20),
+                   f"disk {nums[0]} B, root partition {nums[1]} B")
+            _, area = v.run("systemctl is-active rouge-machine-area")
+            V.note(tid, "area", area.strip().splitlines()[-1:] == ["active"], f"machine area: {area.strip()}")
+            return v, mm
+        except Exception:
+            v.stop()
+            raise
+
+    extra = {}
+    try:
+        v, mm = started("I2", t1, True)
+        try:
+            img, dig, ver = install_marker(v), image_digest(v), booted_digest(v)
+            V.note("I2", "image", img == "ours" and dig == want_ours,
+                   f"runs image {img} (want ours), manifest digest {dig} (the layout's ours: {want_ours}); composefs {ver}")
+            # The ESP is mounted on /boot (or found and mounted read-only).
+            _, cred = v.run("e=$(findmnt -n -o TARGET -S /dev/vda1 | head -1); [ -n \"$e\" ] || { mkdir -p /run/e && mount -o ro /dev/vda1 /run/e && e=/run/e; }; "
+                            "echo KEYS-BEGIN; cat \"$e/loader/credentials/rouge.dev.authorized_keys.cred\" && echo KEYS-END")
+            got = re.search(r"^KEYS-BEGIN\n(.*?)^KEYS-END$", cred.replace("\r", ""), re.M | re.S)
+            lines = got.group(1).splitlines() if got else None
+            V.note("I2", "key file", lines == [pub],
+                   f"the ESP's key file holds {len(lines) if lines is not None else 'unreadable'} line(s); exactly the key given "
+                   f"({fingerprint}): {lines == [pub]}")
+            r = subprocess.run(["ssh", "-F", "/dev/null", "-i", key, "-p", str(SSH_PORT), "-o", "IdentitiesOnly=yes",
+                                "-o", "IdentityAgent=none", "-o", "PasswordAuthentication=no",
+                                "-o", "KbdInteractiveAuthentication=no", "-o", "StrictHostKeyChecking=no",
+                                "-o", "UserKnownHostsFile=/dev/null", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20",
+                                "root@127.0.0.1", "true"], capture_output=True, text=True, timeout=60)
+            V.note("I2", "ssh", r.returncode == 0,
+                   f"SSH as root with only the key given to rouge-install ({fingerprint}), no agent: exit {r.returncode} "
+                   f"{r.stderr.strip()[-200:]}")
+            # dev is signed in and its folder open before the update: the
+            # space an update finds is the space a person's machine has.
+            _, du = v.run(DEV_USER_CHECK, timeout=300)
+            V.note("I2", "dev signed in", dev_user_ok(du), f"before the update:\n{du.strip()[-600:]}")
+            v.run(INSECURE)
+            free = root_free(v)
+            extra["root_free_bytes_before"] = free
+            V.note("I2", "upgrade", free is not None, free_line(free))
+            _, up = v.run("rouge-update 2>&1 | tail -6; echo RC=${PIPESTATUS[0]}", timeout=3600)
+            _, st = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"][\"staged\"]; print(s[\"composefs\"][\"verity\"] if s else \"\")'")
+            staged = verity_in(st)
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            img2 = dig2 = ver2 = None
+            if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
+                v.login(60)
+                img2, dig2, ver2 = install_marker(v), image_digest(v), booted_digest(v)
+            V.note("I2", "upgrade", "RC=0" in up and bool(staged) and ver2 == staged and staged != ver and img2 == "two"
+                   and dig2 == want_two,
+                   f"rouge-update:\n{up}\nstaged {staged}; after the restart: image {img2}, manifest digest {dig2} "
+                   f"(the layout's follow: {want_two}), composefs {ver2} (installed {ver})")
+            _, rb = v.run("bootc rollback 2>&1 | tail -3; echo RC=${PIPESTATUS[0]}")
+            mk = v.mark()
+            v.send("\nsystemctl reboot\n")
+            img3 = dig3 = ver3 = None
+            if v.wait([r"\(automatic login\)"], 400, since=mk)[0] is not None:
+                v.login(60)
+                img3, dig3, ver3 = install_marker(v), image_digest(v), booted_digest(v)
+                v.poweroff()
+            V.note("I2", "rollback", "RC=0" in rb and bool(ver) and ver3 == ver and img3 == "ours" and dig3 == want_ours,
+                   f"bootc rollback:\n{rb}\nafter the restart: image {img3}, manifest digest {dig3}, composefs {ver3}")
+        finally:
+            v.stop()
+    except Exception as e:  # noqa: BLE001
+        V.note("I2", "harness", False, f"harness error: {e!r}")
+    record("I2", "The 24 GiB disk installed from the registry, as a new machine with Secure Boot on: its image, its name, "
+           "its key, dev signed in, an update and back",
+           "It runs image ours, with the manifest digest the registry's layout gives for ours; follows the name given; "
+           "Secure Boot is on; the root partition fills the disk; the machine area opens; the ESP's key file holds "
+           "exactly the key given and SSH as root with only that key succeeds; dev is signed in with its folder open "
+           "and the root's free space is recorded; then `rouge-update` stages two (the layout's digest for follow) and "
+           "it runs after a restart; `bootc rollback` brings ours back",
+           "pass" if V.passed("I2") else "fail", "\n".join(V.ev["I2"]), **extra)
+    try:
+        v, mm = started("I3", t2, False)
+        ver = booted_digest(v) or None
+        img = install_marker(v)
+        V.note("I3", "image", bool(installer_digest) and ver == installer_digest and img is None,
+               f"composefs digest {ver}, the installer's {installer_digest} (read on the installer before the "
+               f"install); marker line: {img or 'none, as the installer image has none'}")
+        v.poweroff()
+        v.stop()
+    except Exception as e:  # noqa: BLE001
+        V.note("I3", "harness", False, f"harness error: {e!r}")
+    record("I3", "The 24 GiB disk installed offline, as a new machine with Secure Boot off",
+           "It runs the installer's own image: the composefs digest read on the installer before the install (a missing "
+           "digest fails); follows the name given; Secure Boot is off; the root partition fills the disk; the machine "
+           "area opens",
+           "pass" if V.passed("I3") else "fail", "\n".join(V.ev["I3"]))
+    for path in (t1, t2, t3):
+        os.unlink(path)
 
 
 def main():
@@ -375,6 +1734,13 @@ def main():
     ap.add_argument("--measure", default="")
     ap.add_argument("--fail", default="")
     ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
+    ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
+    ap.add_argument("--room", default="", metavar="TAG1,TAG2,TAG3", help="R1 to R3: room for an update (task T262)")
+    ap.add_argument("--back", default="", metavar="WORKS,LEFT,LATER", help="B1 to B6: after going back (task T265); three tags of the layout")
+    ap.add_argument("--cuts", default="", metavar="A,B,C",
+                    help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
+                         "Needs the tag ours in the layout")
+    ap.add_argument("--seed", type=int, default=None, help="for the cuts' moments (default: from the clock, printed)")
     A = ap.parse_args()
     os.makedirs(A.out, exist_ok=True)
     A.work = tempfile.mkdtemp(prefix="rouge-up-", dir="/var/tmp")
@@ -390,6 +1756,25 @@ def main():
             t_measure(tag)
         for spec in A.sequence:
             t_sequence(spec)
+        if A.install:
+            t_install()
+        if A.cuts:
+            na, nb, nc = (int(x) for x in A.cuts.split(","))
+            seed = A.seed if A.seed is not None else int(time.time())
+            print(f"cuts: seed {seed}", flush=True)
+            import random
+            rnd = random.Random(seed)
+            for name, fn in (("P-b", lambda: t_cut_b(nb, rnd)), ("P-c", lambda: t_cut_c(nc, rnd)),
+                             ("P-a", lambda: t_cut_a(na, rnd))):
+                t0 = time.time()
+                fn()
+                RESULTS[-1]["seconds"] = round(time.time() - t0)
+                RESULTS[-1]["evidence"] += f"\n(seed {seed}; {RESULTS[-1]['seconds'] / 60:.1f} min)"
+                print(f"[{name}] {RESULTS[-1]['seconds'] / 60:.1f} min", flush=True)
+        if A.room:
+            t_room(*A.room.split(","))
+        if A.back:
+            t_back(*A.back.split(","))
     finally:
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)

@@ -22,12 +22,26 @@ depends:
 - rouge/bootc.bst
 - rouge/layerkeep.bst
 
+# The relink kit of the kernel in the image: ours, or the hardware variant's
+# (the same list as in rouge/system.bst and rouge/firmware.bst; a variant's
+# initramfs config is in rouge/initramfs.bst), with the tools its commands use.
 (?):
-- kernel == "rouge":
+- kernel == "rouge" or variant in ["pages16k", "apple"]:
     depends:
       (>):
       - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
       - freedesktop-sdk.bst:components/gzip.bst
       - freedesktop-sdk.bst:components/xz.bst
       - freedesktop-sdk.bst:components/python3.bst
+- kernel == "rouge" and variant not in ["pages16k", "apple"]:
+    depends:
+      (>):
       - kernel/relink-kit.bst
+- variant == "pages16k":
+    depends:
+      (>):
+      - variants/pages16k/relink-kit.bst
+- variant == "apple":
+    depends:
+      (>):
+      - variants/apple/relink-kit.bst

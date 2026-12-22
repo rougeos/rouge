@@ -182,10 +182,10 @@ const App: FC = () => {
       <RadioGroup testID="radios" label="Size" value={radio} onChange={setRadio} options={[{ value: "a", label: "Small" }, { value: "b", label: "Medium" }, { value: "c", label: "Large" }]} />
       <SegmentedControl testID="segments" label="View" value={seg} onChange={setSeg} options={[{ value: "one", label: "One" }, { value: "two", label: "Two" }, { value: "three", label: "Three" }]} />
       <FieldBox><TextInput testID="field" label="Name" placeholder="Name" value={text} onChange={setText} onSubmit={setSubmitted} onCancel={() => setCancelled((n) => n + 1)} /></FieldBox>
-      <FieldBox><TextInput testID="search" label="Search" isClearable value={search2} onChange={setSearch2} /></FieldBox>
+      <FieldBox><TextInput testID="search" label="Search" value={search2} spelling="off" isClearable onChange={setSearch2} /></FieldBox>
       <FieldBox><TextArea testID="area" label="Notes" value={area} onChange={setArea} /></FieldBox>
       <Overlays>
-        <Menu testID="menu" label="Actions" entries={MENU} onAction={setMenu} trigger={(t) => <Button {...t}>Actions</Button>} />
+        <Menu testID="menu" label="Actions" entries={MENU} onAction={setMenu} trigger={<Button>Actions</Button>} />
         <Select testID="sel" label="Size" options={SIZES} value={sel} onChange={setSel} width={110} />
         <Select testID="selo" label="Size, small" options={SIZES} value={selo} onChange={setSelo} size="small" width={110} />
         <Tooltip label="Help" testID="tip"><Button testID="tip-btn">Hover</Button></Tooltip>
@@ -200,8 +200,8 @@ const App: FC = () => {
         <SmallSliderBox><Slider testID="slider-off" label="Off" isDisabled defaultValue={0.5} /></SmallSliderBox>
       </Sliders>
       <Edges>
-        <Menu testID="arr" label="Arrange" entries={ARRANGE} onAction={setArr} trigger={(t) => <Button {...t}>Arrange</Button>} />
-        <Menu testID="arr-edge" label="Arrange, edge" entries={ARRANGE} onAction={setArr} align="end" trigger={(t) => <Button {...t}>Edge</Button>} />
+        <Menu testID="arr" label="Arrange" entries={ARRANGE} onAction={setArr} trigger={<Button>Arrange</Button>} />
+        <Menu testID="arr-edge" label="Arrange, edge" entries={ARRANGE} onAction={setArr} align="end" trigger={<Button>Edge</Button>} />
       </Edges>
       {dlg ? (
         <Dialog testID="dlg" title="Rename" onConfirm={() => { setDlg(false); setDlgOut("confirm"); }} onCancel={() => { setDlg(false); setDlgOut("cancel"); }}>

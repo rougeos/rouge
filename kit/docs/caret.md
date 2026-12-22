@@ -63,6 +63,16 @@ confirmed on screen); the values are AppKit's exact ones, so the cycle is 1.000 
 
 ## Height
 
+**Since T207 (2026-12-18) the caret is the line box**, and a text field's line is the font's own
+(12 pt text on 15, 13 on 16, 14 on 17; `line` in `packages/components/src/scale.ts`, every control's since D98), so
+the caret is as tall as AppKit's at the same text size and stands where the line stands. The owner,
+after comparing our line heights with macOS's: "Could we match the macOS line heights at a same
+given font size?" and "ANd revert the carret/selection changes, so that they again match line
+height." The token is `--caret-extent: 1` (the whole line box). What follows in this section, down to
+"Selection", is the history of T048, when the caret was hung from the baseline on a taller line;
+that way of drawing it (`--caret-extent: font`, and the renderer's `CaretStyle::baseline` under
+it) was removed at the renderer's first rebase (T042), since nothing used it after T207.
+
 Measured on 2026-12-17 in the macOS test VM with `tests/bench/appkit/caret.swift` (a focused
 `NSTextField` per font and size, and `NSTextView`s; the insertion indicator's frame against the
 first line's baseline, in points):
@@ -87,14 +97,14 @@ whole points at every scale. In a text view whose paragraph line height is 18 (1
 15 above and 3 below: the extra height goes above. Our text area is compared with a text view at
 the font's own line height (13 above, 3 below).
 
-Kit draws it the same way (`--caret-extent: font`): the core holds the rule
+Kit drew it the same way from T048 to T207 (`--caret-extent: font`): the core holds the rule
 (`CaretExtent::around_baseline`), the backend gives it the ascender and descender of the font the
 renderer draws the field's text with (any size, Inter or Fira Code), and the renderer hangs the
 caret from the baseline its glyphs are drawn on (a change in our fork of it), each end
 rounded to a whole device pixel, so the gap between caret and text is the same at every display
 scale.
 
-The renderer's change: the caret's style may give its span as points above and below the baseline
+The renderer's change: the caret's style could give its span as points above and below the baseline
 (`CaretStyle::baseline`, kit/patches/rune/README.md, "Text caret: hung from the drawn baseline").
 The renderer takes the baseline of the caret's line, rounds it to the device pixel as it rounds
 the glyphs' baseline, and rounds each end of the caret to a whole device pixel from there. On an
@@ -119,6 +129,100 @@ highlight (the line box: 16, 18 and 20 pt in the three fields) are the same in b
 
 ## Selection
 
+**Since T207 (2026-12-18) a line's highlight is its line box**, as the caret is ("Height"): the
+caret, each selected line's highlight and the line are one height, at one place, as AppKit draws
+them in a text field and in a text view at the font's own line height. A selection over several
+lines is equal bands that touch, with no gap and no overlap. The owner, on T181's result: "You've
+fixed the text selection height so that it matches the cursor, but now multi line selection looks
+weird." The cause was the line: macOS has nothing between its caret and its line, and we had a
+16 pt caret on 18 pt lines, so the first band was 16 pt and each later one 18, with the text at its
+bottom. The owner: "Yes so I think we need to match carret + selection + line height. The question
+then is whether we should lower the line height on inputs, including textareas, right? Let's try it
+and see how it feels.", then "ANd revert the carret/selection changes, so that they again match
+line height." So the fields' line is the font's own and the backend no longer asks the renderer for
+`selection_follows` (T181's), which stayed in the renderer unused until the rebase of T042
+dropped it.
+
+Measured from pictures on Linux (`test/caret_height.py`, 2026-12-18), light and dark the same; the
+caret's top and bottom in device pixels of the field's picture, against the line box's:
+
+| Field | Scale 1: caret, line box | Scale 2: caret, line box | Against the baseline, scale 1 / 2 (AppKit) |
+|---|---|---|---|
+| 12 pt text input (15 pt line in 20) | 3.0–18.0, 3–18 | 6.0–36.0, 6–36 | 12.0 above, 3.0 below / 11.5, 3.5 (12, 3) |
+| 13 pt text input (16 in 24) | 4.0–20.0, 4–20 | 8.0–40.0, 8–40 | 13.0, 3.0 / 12.5, 3.5 (13, 3) |
+| 14 pt text input (17 in 28) | see below | see below | |
+| 13 pt text area, lines 1 and 2 | 7.0–23.0, 7–23; 23.0–39.0, 23–39 | 14.0–46.0; 46.0–78.0, the same | 13.0, 3.0 / 12.5, 3.5 (13, 3) |
+| text areas at 12, 13, 14 pt, every line of four | each line's box within 0.04 px | within 0.04 px | |
+
+Against AppKit: in a 16 pt line the renderer puts the baseline at the line's top plus half the
+leading plus the ascender (0.13 + 12.59 = 12.73 pt) and rounds it to the device pixel: 13 pt at
+scale 1, exactly AppKit's 13 above and 3 below; 12.5 at scale 2, so the text there stands half a
+point (one device pixel) higher in its line than AppKit's, which puts the baseline at the rounded
+ascender (13). The same at 12 and 14 pt. That is a sub-pixel difference of where the renderer puts
+a baseline in its box; it is reported, not chased.
+
+A selection of everything in four-line text areas at 12, 13 and 14 pt, at both scales: the
+highlighted rows are exactly from the first line box's top to the last's bottom, no row unpainted
+and none painted twice. The selections over several lines of T181 (ending at a line's start, from
+the blank line, across a line of two boxes in mixed directions) hold the same way.
+
+Single-line fields keep their height (20, 24, 28 pt) and their text where it was: the line is
+centred, so the baseline is where the control's line put it. At 12 and 13 pt the text is on the
+same pixel at scales 1 and 2 (baseline 15 and 17 px at scale 1, 29 and 33 at scale 2, before and
+after). A 17 pt line in a 28 pt control would start on a half point (5.5 pt below the field's top),
+and the renderer rounds the text's box to the device pixel, half up: at scale 1 the text stood a
+pixel lower than before (baseline 20 px, not 19). `fieldInset` in `scale.ts` starts such a line an
+eighth of a point higher (5.375 pt; since D98 that is the large size's `lower`, -0.125, which every
+control's label takes too), which rounds to the pixel the text had at scales 1 and 2; the
+caret and the highlight, the line box, go with it: at scale 1 the caret's ends fall between pixels
+(5.375 to 22.375) while the highlight's rows are whole (the renderer rounds a highlight, not a
+caret drawn from the line box); at scale 2 the caret is 10.75 to 44.75 px.
+
+Selectable text that is not a field (`select-text`) always highlighted its line box: unchanged.
+
+### Over several lines: one shape (T207, 2026-12-21)
+
+The owner, asked about the two differences from macOS that were left (rounded corners on every
+line, and a line's highlight ending at its last character): "Round only at first and last line.
+Extend hightlights to end of line." So in every field, on every platform, a selection over
+several lines is one shape, as AppKit draws it in a text view:
+
+- every line the selection runs past the end of is highlighted to the text's edge on the side the
+  line ends: the right for a left-to-right paragraph, the left for a right-to-left one; every line
+  after the first from the edge it starts on. So a line in the middle, blank or not, spans the
+  text's whole width (the content box: the field less its padding and hairline), the first line
+  starts at the selection's start, and the last line stops at its last selected character;
+- the rows of a paragraph that wraps are lines in this sense;
+- only the shape's outer corners are rounded (2 pt, as before): the first line's top corners and
+  the last line's bottom ones. The joins are square, a step between two lines of different
+  extent too. The lines' boxes are the line boxes on whole device pixels, so they touch with no
+  gap and no row painted twice;
+- a selection within one line is unchanged: its four rounded corners, ending at its characters.
+
+A line whose line break is selected runs to the edge too, whether or not it is the last line of
+the selection, as on macOS: the selection goes on past its end. So Select All over text that ends
+in a line break ("H one\nH two\n") runs the last line of text to the edge and rounds it at the
+bottom; the empty line after the final break holds no character and shows nothing (the caret
+would stand there). The same holds for one line selected with its break (from its start to the
+next line's start): it reaches the edge, with its four corners rounded (not pictured in the check).
+
+The renderer draws it (`CaretStyle::selection_one_shape`, kit/patches/rune/README.md, "Text
+selection: a field's selection over several lines as one shape"); the backend asks for it on every
+field's caret (`paint::caret_style`). Selectable text that is not a field (`select-text`, inline
+text) is drawn by a different function of the renderer, which joins words flowed as separate texts,
+and is unchanged: each line its own rounded box. The code view is not selectable.
+
+Measured from pictures on Linux (`test/selection_shape.py`, the `caret` behaviour part), scale 1
+and 2, light and dark, in 240 pt text areas: three lines from mid-line to mid-line, the same over a
+blank line, one line, right-to-left paragraphs, one paragraph wrapping onto three rows, and Select
+All over a trailing break. Each line's ends are within a device pixel of the caret's place or the
+text's edge (9 pt in from each side of a regular text area), the outer corner pixels show under 60%
+of the highlight and the joins' over 90%, and every pixel of the two rows either side of each join
+is the highlight's colour within 3 levels. A selection within one line draws the same picture,
+byte for byte, as before the change.
+
+### T181: the highlight as tall as a shorter caret (history)
+
 The owner (2026-12-18): "I see that we've decreased the caret size, but not the text selection
 size. They should be the same size. Let me know if that's a problem for multi-line selection."
 So a field's selection highlight spans what the caret spans: on every line, from the caret's top
@@ -142,12 +246,12 @@ window's pixels down a column:
 | Text view, four lines selected | | one run of pixels, no gap: AppKit draws the first line's part, one rectangle for the middle lines, and the last line's |
 
 So AppKit draws the highlight as tall as the caret on every line, and continuous over several
-lines, which is what kit draws. Our caret stays at the font's height in a text area whose line is
+lines, which is what kit drew from T181 to T207. Our caret stays at the font's height in a text area whose line is
 taller (T048 compared the text area with a text view at the font's own line height), so on our
 18 pt lines the 2 pt between two lines' carets belongs to the lower line's highlight. One
-difference remains, outside this rule: AppKit highlights a line whose selection runs past its end
-out to the text area's right edge; kit's highlight ends at the line's last selected character (a
-line break shows as a space's width).
+difference remained until T207's second step: AppKit highlights a line whose selection runs past
+its end out to the text area's right edge, where kit's highlight ended at the line's last selected
+character (a line break showed as a space's width); see "Over several lines: one shape".
 
 Selectable text that is not a field (`select-text`) has no caret, and its highlight is the line
 box; under a pointer drag or a double click in the headless session it showed no selection at all
@@ -157,7 +261,7 @@ The renderer's change (kit/patches/rune/README.md, "Text selection: a field's hi
 as its caret", T181): `CaretStyle::selection_follows`, off by default. With it, each line's
 highlight takes the span the caret takes on that line, computed by the same function, and from the
 second line on reaches up to the line above's bottom. The backend sets it on every field's caret
-(`paint::caret_style`).
+(`paint::caret_style`), from T181 to T207.
 
 Measured from pictures on Linux with the patch (`test/caret_height.py`, 2026-12-18), in points
 above and below the baseline, light and dark the same, at scales 1 and 2:
@@ -209,9 +313,9 @@ top and bottom).
 Every text field (`input`: `TextInput`, `TextArea`, the canvas's filter field, the Rust
 interface's `input`) draws the caret the tokens describe; nothing in an app sets it.
 
-- 2 pt wide, 1 pt radius (fully round ends; macOS's 1.1 on a 2 pt bar rounds the same), from
-  the font's ascender above the baseline to its descender below it, each rounded to a whole point
-  (13 pt Inter: 13 above, 3 below), as AppKit draws it ("Height" above).
+- 2 pt wide, 1 pt radius (fully round ends; macOS's 1.1 on a 2 pt bar rounds the same), as
+  tall as the line box, which in a text field is the font's own line (13 pt Inter: 16 pt, 13
+  above and 3 below the baseline), as AppKit draws it ("Height" above; T207).
 - Solid while typing and for 650 ms after any key, click or caret move; then fade out in four
   held steps over 150 ms, hidden 200 ms, fade in the same way, solid 500 ms, once a second.
 - Hidden while text is selected and while the window is not focused (the renderer already did).
@@ -220,7 +324,14 @@ interface's `input`) draws the caret the tokens describe; nothing in an app sets
 - A system that asks for a caret that does not blink, or for reduced motion, gets a solid caret.
 - In the canvas (Components / Text input / "Text caret": a field of each size and a text area;
   and a field magnified eight times), click a field to see the caret: a field takes focus there
-  only from a click.
+  only from a click. Components / Text area / "Text area: line height, before and now" puts a
+  text area on the control's line (13 on 18) beside one on the field's line (13 on 16), at each
+  size: click one and press Command-A to see a selection over several lines. An entry cannot
+  start with text selected: the renderer draws a field's selection only while the field has focus
+  (its editor's `focused`), and kit gives an input no starting selection; showing one at rest would
+  take a starting selection on the input element (the backend sets the editor's anchor and focus
+  when it creates it) and a renderer setting that draws a field's selection without focus, for
+  previews.
 - Not built: macOS's 250 ms fade when the caret first appears (focus, the window becoming key, a
   selection collapsing). It is an entrance animation, which the design rules leave out unless the
   owner asks for it.
@@ -235,21 +346,25 @@ tokens); the renderer backend maps it to the renderer. The same caret is drawn o
 - `packages/components/test/behaviour.sh` (`caret.*`): types into a real field in the headless
   session and takes pictures of the field through the inspect interface (`snapshot`), about one
   every 2 to 5 ms for three seconds after the last key. It checks that the caret is solid in every
-  picture taken while typing; that it is 2 pt wide (summed coverage 2.0), as tall as the extent says, with end rows lighter than the middle (round ends); that every picture's opacity is one
+  picture taken while typing; that it is 2 pt wide (summed coverage 2.0), as tall as the extent says (the regular field's line box, read from `scale.ts`), with end rows lighter than the middle (round ends); that every picture's opacity is one
   the cycle takes in the window the picture was taken in (widened by 0.1 s, so a slow machine
   loosens the check and never fails it); that some pictures show in-between levels; and that it
-  hides. Its height there is 16 pt (13 + 3, see "Height"). On Linux it drew, after the last key: 0.75, 0.5, 0.25 at 37.5 ms steps, hidden for
+  hides. Its height there is 16 pt (the line box, see "Height"). On Linux it drew, after the last key: 0.75, 0.5, 0.25 at 37.5 ms steps, hidden for
   236 ms, the same steps back, solid for 537 ms, a period of 1.000 s, as measured on macOS.
 - `packages/components/test/caret_height.py` (the behaviour suite's `caret` group): in a field
   of each size (12, 13, 14 pt) and in text areas, on the first line and the second, at the
-  session's scale (run at 1 and 2), reads from a picture the caret's top and bottom against the
-  foot of an H, and fails where either is more than half a point from AppKit's. An empty field
-  and a caret on a blank line must land on the same rows as in the same field with text. It also
-  checks the caret's width, and the selection ("Selection"): in every field, light and dark, the
-  highlight's top and bottom are the caret's within a quarter point; over several lines (all,
-  ending at a line's start, from a blank line, and across a line of two boxes) no row between the
-  first line's caret top and the last line's caret bottom is unpainted, and those are its ends.
-  The pictures are kept beside the CI logs (`caret-selection`).
+  session's scale (run at 1 and 2), reads from a picture the caret's top and bottom and fails
+  where either is more than a third of a device pixel from the line box's (since T207; from T048
+  it held them to AppKit's place against the foot of an H within half a point, which it now
+  reports beside ours). An empty field and a caret on a blank line must land on the same rows as
+  in the same field with text. It also checks the caret's width, and the selection ("Selection"):
+  in every field, light and dark, the highlight's top and bottom are the caret's within a quarter
+  point (half a device pixel more where the line box lies between pixels); over several lines
+  (all, ending at a line's start, from a blank line, and across a line of two boxes) no row
+  between the first line's caret top and the last line's caret bottom is unpainted, and those are
+  its ends. In text areas of four lines at 12, 13 and 14 pt the caret on each line stands on that
+  line's box, and a selection of everything is exactly the line boxes, with no row unpainted or
+  painted twice. The pictures are kept beside the CI logs (`caret-selection`).
 - The renderer's own unit tests for the cycle (in our fork) were type-checked; they were not run
   (the test build needs more memory than the build machine has to spare).
 
@@ -265,3 +380,16 @@ with the tolerance above instead.
   machine; macOS keeps blinking.
 - The renderer's macOS backend does not yet read macOS's "caret that does not blink" accessibility
   preference; it reads the blink period defaults only.
+- Where two selected lines meet, each line's highlight is a rounded rectangle, so their corners
+  leave notches; AppKit's bands join square. Building it: in the renderer's field selection
+  (`push_field_selection`), square a line's top corners where the line above is selected over
+  them and its bottom corners where the line below is, which needs per-corner radii on the
+  highlight's rectangle (about 20 lines in the fork, a patch for the coordinator).
+- A line whose selection runs past its end (its line break, or a wrap) is highlighted by AppKit to
+  the text area's edge (the left edge in a right-to-left paragraph); kit's ends at the line's last
+  character. Building it: in the same function, widen such a line's rectangle to the field's
+  content box, which the function would be given (about 15 lines in the fork).
+- Where the renderer puts the baseline in a line box: half the leading plus the font's ascender,
+  rounded to the device pixel (12.73 pt in a 16 pt line at 13 pt, so 13 at scale 1 and 12.5 at
+  scale 2); AppKit puts it at the rounded ascender (13). At scale 2 our text stands half a point
+  higher in its line. Not chased ("Selection").

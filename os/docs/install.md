@@ -1,0 +1,308 @@
+# Installing the TEST/dev image on a machine
+
+How to put the TEST/dev image on a disk of your own, from a USB stick, and update it (task T214).
+
+What is published (D189), for x86_64 and aarch64, without a login:
+
+- The image, `ghcr.io/rougeos/rouge-dev`. `rouge-dev:latest` is the newest image of `main` whose run passed every test (section 10), one name for both architectures; `rouge-dev:COMMIT` is each commit's, and `rouge-dev:COMMIT-x86_64` and `rouge-dev:COMMIT-aarch64` its two images. A commit's images are pushed before its tests have run: only `latest` says they passed.
+- The installer disks, in the repository's Release `rouge-dev` (a pre-release, replaced each time `latest` moves; its notes name the commit and the digests): `https://github.com/rougeos/rouge/releases/download/rouge-dev/rouge-dev-ARCH.raw.zst`, with `rouge-dev-ARCH.raw.zst.sha256` beside it, `ARCH` being `x86_64` or `aarch64`. Each is a 12 GiB disk (12,884,901,888 bytes) compressed with zstd (1.80 GB for x86_64 and 1.87 GB for aarch64 in December 2026), and follows `ghcr.io/rougeos/rouge-dev:latest`.
+
+Installing erases a whole disk. Read section 6 before you start, and keep any disk you care about disconnected while you install.
+
+## 1. What you get
+
+The TEST/dev image ([dev-image.md](dev-image.md)): root logged in on every console, an SSH server that takes keys only, and an account `dev` whose password is published (`rouge-dev`) and whose folder opens at every start. It is sealed with TEST keys, never the product's. Do not put anything personal on it.
+
+## 2. What you need
+
+- An x86_64 PC with UEFI, or a VM (section 8; on an Apple Silicon Mac, aarch64). Real aarch64 machines are not tested. A TPM 2.0 is used when the machine has one. Without one the TEST/dev image still works, its account included, but the machine's own area is then opened with a key kept on the disk: whoever has the disk has it, and the system says so at every start ([dev-image.md](dev-image.md), "With no TPM at all"). The product image has no such mode.
+- A USB stick to hold the installer: at least 12 GiB once decompressed, so a stick sold as 16 GB, all of it erased.
+- Wired network, unless you install the stick's own image (section 6).
+- A whole disk to install onto, of at least 24 GiB (25,769,803,776 bytes; a disk sold as "24 GB" is smaller and is refused; take 32 GB or more). (`rouge-install` asks for that much.) Installing beside another system is not supported: the disk is erased whole.
+
+A disk image written straight onto a disk (`dd`) is not a supported install: its root stays the size of the image, and a root that small has no room for an update. Install with `rouge-install`, which makes the root the size of the disk.
+
+## 3. Secure Boot
+
+A PC's firmware trusts its maker's and Microsoft's keys; our TEST image is signed by neither, so with Secure Boot on the firmware refuses the stick, usually without a message. To start it, Secure Boot must be off.
+
+Before you change a firmware setting, know how to get your current systems back: a system that uses BitLocker or another disk encryption tied to Secure Boot may ask for its recovery key afterwards; have it. Note the settings you change, so that you can set them back.
+
+You could instead add our TEST certificate to the firmware's list, but then the machine trusts anything that key signs, and that key is a CI secret, not a release key. Do not.
+
+Which key signs what (D189). The x86_64 image is the hardware lab's image under a second name, sealed with the lab's TEST key (D133). The aarch64 image is sealed with throwaway TEST keys made for its one run and deleted before it is pushed: every aarch64 image has keys of its own, so under Secure Boot each update would need a new certificate, and Secure Boot is for practical purposes not available there. It also means that each aarch64 update brings a newly signed kernel, modules and boot file even when nothing else changed: about 196 MiB to download, and about 195 MiB on the root and 105 MiB on the ESP once staged (measured in task T214). Neither is ever trusted by a product machine.
+
+## 4. Make the stick
+
+1. Download the installer disk and its `.sha256` file (the list at the top of this page; for x86_64, `curl -LO https://github.com/rougeos/rouge/releases/download/rouge-dev/rouge-dev-x86_64.raw.zst` and the same with `.sha256`), and check it: `sha256sum -c rouge-dev-x86_64.raw.zst.sha256` (macOS: `shasum -a 256 -c`). Stop if it does not say OK.
+2. Find the stick. Plug it in, then list the disks: Linux `lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,RM,MOUNTPOINTS`, macOS `diskutil list external`. The stick is the one of its size and model that appeared when you plugged it in (`TRAN` usb, `RM` 1); if in doubt, unplug it, list again, and see which one went away. Set a variable to its name, by its persistent name where there is one, and nothing else on the line:
+   - Linux: `STICK=/dev/disk/by-id/usb-...` (the full name, from `ls -l /dev/disk/by-id/`), or `STICK=/dev/sdX` with the letter you found.
+   - macOS: `STICK=diskN` with the number you found.
+3. Check that the name is a removable disk, and unmount what is mounted from it:
+   - Linux: `[ -b "$STICK" ] && [ "$(lsblk -dno RM "$STICK")" = 1 ] && echo "removable disk: go on" || echo "STOP"`. Then `lsblk -no MOUNTPOINTS "$STICK"` lists what is mounted; `sudo umount` each path it shows.
+   - macOS: `diskutil info "$STICK" | grep -E 'Device Location|Removable Media'` must say External and Removable; then `diskutil unmountDisk "$STICK"`.
+4. Write the image, checking that both steps succeed:
+   - Linux (bash): `set -o pipefail; zstd -d -c rouge-dev-x86_64.raw.zst | sudo dd of="$STICK" bs=4M conv=fsync,nocreat status=progress`. `conv=nocreat` makes `dd` fail instead of creating a file when the name is not there; with `pipefail` the pipeline's status is that of both commands.
+   - macOS: `zstd -d rouge-dev-x86_64.raw.zst -o rouge-dev.raw`, then `[ -c "/dev/r$STICK" ] && sudo dd if=rouge-dev.raw of="/dev/r$STICK" bs=4m`, then `sync`. Do not eject it yet if you want a key on it (step 5); otherwise `diskutil eject "$STICK"`.
+   - Windows: decompress it, then use a disk writer that writes a raw image to a whole disk.
+5. Put your SSH public key on the stick's ESP (its first partition, label `EFI-SYSTEM`) at `loader/credentials/rouge.dev.authorized_keys.cred`, one key a line. This is the simple way to have a key on the stick: the stick's system then accepts it over SSH, and the same file is what you give to `--ssh-key` in section 6. You can leave it out and use only the console, where root is logged in; section 6 says what the installed machine is then.
+   - Linux: `sudo mount "${STICK}1" /mnt` (`${STICK}p1` for a name that ends in a digit), `sudo mkdir -p /mnt/loader/credentials`, `sudo cp ~/.ssh/id_ed25519.pub /mnt/loader/credentials/rouge.dev.authorized_keys.cred`, `sudo umount /mnt`.
+   - macOS: the partition is not mounted by itself. `diskutil mount "${STICK}s1"`, `mkdir -p /Volumes/EFI-SYSTEM/loader/credentials`, `cp ~/.ssh/id_ed25519.pub /Volumes/EFI-SYSTEM/loader/credentials/rouge.dev.authorized_keys.cred`, then `diskutil eject "$STICK"`. These macOS commands were not run by us on a stick; on the disk file itself (for the VM of section 8), `hdiutil attach -imagekey diskimage-class=CRawDiskImage rouge-dev.raw` mounts the same partition, and that was run.
+
+## 5. Start from the stick
+
+Plug in the stick and the network cable, and choose the stick in the firmware's boot menu (a key at power-on: F12, F11, F8 or Esc on most PCs). The console logs in as root and shows the SSH host key. From another machine: `ssh root@ADDRESS`; the address is printed by `ip -4 -br addr` on the console.
+
+## 6. Install
+
+Find the disk to erase, with its serial number:
+
+```
+lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN,FSTYPE,LABEL,MOUNTPOINTS
+```
+
+Check the serial against the disk's label or the firmware's list if two disks look alike, or disconnect the ones you keep. Then, with `DISK` replaced by that disk's name:
+
+```
+rouge-install --follow ghcr.io/rougeos/rouge-dev:latest --ssh-key /root/my-key.pub /dev/DISK
+```
+
+About the key file: on the stick's system the file from section 4, step 5 is at `/boot/loader/credentials/rouge.dev.authorized_keys.cred`; copy it (`cp /boot/loader/credentials/rouge.dev.authorized_keys.cred /root/my-key.pub`) and give the copy. `--ssh-key` may be left out. The installed machine then has no key: nothing can reach it over SSH, the account `dev` is not made (it is made only on a machine given a key, [dev-image.md](dev-image.md)), and you have root on its console and nothing else. A key can be added later, in the same file on the installed disk's ESP.
+
+- `--follow NAME`: the image the installed machine updates from: `ghcr.io/rougeos/rouge-dev:latest`, the same name on both architectures (the list at the top of this page). The lab's machines follow `ghcr.io/rougeos/rouge-lab:lab`, the x86_64 half of the same images.
+- Without `--from-self`, the image is pulled from `--follow` (or from `--from NAME`). Before anything is written, the name is resolved once to one digest (the image for this machine's architecture), and that image is checked to be a bootc image for this architecture; the digest is shown at the question, and the image is then copied by that digest, not by its name. `--from-self` installs the stick's own image without the network; the machine still follows `--follow` for its updates.
+- `--ssh-key FILE`: a file of public keys, one a line (`type key [comment]`); give `--ssh-key` again for each further file. Each file must be a regular file of at most 64 KiB (a larger one is refused, never cut) and UTF-8 text, and each line a whole key whose type is the word before it; a line with options, a private key, or a key cut short is refused. They are read once, before the question, and written to the new disk's ESP: the installed machine's root accepts them over SSH, and the account `dev` is made and signed in at its first start ([dev-image.md](dev-image.md)). Copy your public key to the stick first (for example with `scp`).
+- `--proxy URL`: an HTTP proxy for the registry (`http://host:port`). Nothing is taken from the environment: the programs it runs get a fixed `PATH` and nothing else of yours.
+
+What `rouge-install` checks, before anything is written:
+
+- The disk is a plain physical disk: a whole disk, attached to a device (not built by the kernel from other devices), of a known kind (`sd`, `vd`, `nvme`, `mmcblk`). Device mapper, software RAID and LVM volumes, loop, zram and network block devices, optical drives and an eMMC's boot areas are refused, by name and by kind, with the reason.
+- Its logical sectors are 512 bytes.
+- It is not the disk the system runs from (if that cannot be told, it refuses).
+- Nothing holds the disk or its partitions: it asks the kernel by opening each exclusively, and also refuses a mounted file system (in any mount namespace it can see), swap, device mapper, a loop device, a device of a mounted btrfs.
+- No partition is a member of a storage set (LVM, RAID, LUKS, any `*_member` type, a btrfs of several devices), and every signature on it can be read. If udev or the partition listing cannot describe the disk, it is refused: nobody is asked to confirm a disk that could not be described.
+- The disk is at least 24 GiB.
+- Every program the run needs is there (each is then called by its absolute path).
+- The image: as above.
+
+It then shows the disk's model, size, serial, WWN, persistent names and partitions, the image and its digest, and asks you to type the disk's name. Anything else stops it with nothing written. It runs only at a terminal.
+
+After the answer it describes the disk again, whole, and stops if anything differs from what it showed. From then on the disk is followed by its kernel sequence number, a number the kernel never gives another disk while the system runs: every write goes through that number, and if the disk is unplugged or replaced, it stops. It lays the disk out as ours (a 1 GiB ESP and one btrfs partition that fills the disk), copies the image onto it, checks that the copy has the digest shown (for `--from-self`, the composefs digest of the stick's own system, checked after the install) and installs it with the stick's own bootc, which reads the image as data. It checks the new partition table again at the end. Ctrl-C, and the other signals that stop a program, are held from the first write until the keys are written and every mount is gone, then acted on. So if your SSH connection drops during the install, it goes on to the end: each step and the last line (`Installed on ...`, or `FAILED` with what the disk holds) are also written to the stick's journal, where you read them after connecting again with `journalctl -t rouge-install` (the journal of the stick lasts until it is restarted). In an aarch64 VM on a Mac this took 148 s from the stick's own image onto a 24 GiB USB disk.
+
+If it stops before the end, it says what the disk holds at that point. Once the erasing has begun, the disk's earlier contents are gone; the disk will not start, or not as installed. Check that you are naming the same disk (its serial) before running it again. A new run installs again; if the interrupted run left signatures that cannot be read (ambiguous or half written), the new run refuses the disk and names the exact command that clears them (`wipefs --all /dev/disk/by-diskseq/N-partK`): run it only after checking that this is the disk you mean to erase. If the run was stopped after the system was installed but before the keys were written, the machine may start without your keys (no SSH); a new run installs again.
+
+What it does not check:
+
+- No signature of the image is checked. What protects you is the registry's TLS (the name's host), the digest you were shown, and, with Secure Boot on, the firmware's check of the signed kernel image when it starts; on the TEST/dev image that signature is by TEST keys.
+- Between the second description and the end of the erasing (a few seconds), another program running as root on the stick could act on the same disk. That is outside what this command defends against: nothing else should be using the disk, and on the stick nothing else is.
+
+The digest at the question is the one the name holds at that moment. `latest` moves with every build of `main` that passed its tests, several times on a working day, so it can be newer than the stick you wrote and than the Release's notes you read earlier: that is expected; the Release's notes are replaced with the new digests a few minutes after the name moves.
+
+Then `poweroff`, remove the stick, and start the machine.
+
+The machine starts to a console, with root logged in; there is no sign-in screen yet. To see the desktop as it is today, as root (on the console or over SSH): `rouge-session start dev`. It starts our compositor on the machine's screen for the account `dev`, with what the desktop has so far; `rouge-session stop dev` ends it ([dev-image.md](dev-image.md), "The test account").
+
+## 7. Update
+
+Updates are not automatic yet. As root:
+
+- `rouge-update`, then `systemctl reboot`: fetches the image the machine follows and runs it after the restart; the previous one is kept. When the machine already runs that version, or has it staged, it says so and does nothing else.
+- `rouge-update --to NAME`, then a restart: follow another name (a branch's or a commit's tag) and run its image. A name whose image the machine already runs or holds stages nothing; give the name at install instead.
+- `rouge-update status`: what runs, what is staged, what is kept to go back to, the name followed, and what is set aside (below). `rouge-update status --json` gives the same for programs.
+- `rouge-update back`, then a restart: back to the previous version. The version you leave is set aside (below). If an update was staged, it is dropped. When the previous version is the one this computer went back from, `back` refuses, says when, and that `rouge-update --again` installs it.
+- `rouge-update --again`: install the version set aside anyway. When it is still on the disk this is instant (nothing is downloaded); then restart.
+
+The automatic form, `rouge-update --auto`, is what `rouge-update.timer` runs (stages, never restarts); the timer is off until the update policy is decided. When another run of `rouge-update` holds its lock, `--auto` writes one line and exits 0 (a person running it by hand is told, exit 1).
+
+`rouge-update` first finds how much free space the update will be refused without: the updater asks for the whole compressed image free (2.1 GB today), however little it fetches (on 2026-12-21 an update that fetched 214 MB and wrote 485 MB on the disk asked for 2.1 GB). It first checks that there is something new: the version the name gives for this machine (its manifest's digest) against the one the machine runs and the one it has staged. Only then does it add 256 MiB and ask the account service for the room: that much at least, and, if it can be had, about 2.25 times the compressed image (what an update that changes most of the image writes; a first measurement, to be checked on real updates). If someone is signed in, the service takes that space back from their folder once, never leaving the folder less than 5 % of the disk free (2 GiB at most), and keeps folders from growing into it until the update ends; it does not take more back as the update writes. While the update runs, a signed-in person sees their free space drop by up to that amount, and come back a few seconds after. A sign-in during an update still gets the space it needs. If their files leave too little, `rouge-update` stops before fetching anything and says how much is needed and what can be made free; delete files and try again. Nothing is staged then. If the account service is busy (rearranging space, or a folder is being opened or closed), `rouge-update` asks again for 30 s from its first busy answer; if it does not answer at all, the update is not started. The updater is given 3 h 30 min to fetch and stage; past that, or if `rouge-update` is stopped, the updater is ended first and `rouge-update` stops with an error.
+
+### After going back (task T265, D185)
+
+After `rouge-update back` and a restart, the version you left is set aside:
+
+- It is never installed again by itself. The automatic updates skip it, with one line in the journal.
+- `rouge-update` by hand does not install it either: it says that this computer went back from it, and when, and how to install it anyway (`rouge-update --again`). It asks nothing.
+- When the name the machine follows gives a later version, the update takes it as usual, by hand or automatically. Until the restart, the version set aside is still the one kept to go back to, so it stays set aside and `back` is refused. Once the later version runs, the version set aside is no longer set aside (it stays in the record's history), the version kept to go back to is the one you went back to, the one that worked, and the version you left is gone from the disk.
+- If the name gives the version kept to go back to (and it is not set aside), nothing is staged: `rouge-update back` starts it.
+- While a change of version waits for the restart (after `back` or `--again`), no update is staged: staging then would drop the version to go back to.
+- After going back, the machine follows the name the version gone back to followed. When every version came from the same name (the usual case), nothing changes; after a `rouge-update --to`, going back also goes back to the name followed before.
+
+A going back made another way (by a developer with the updater's own command, or, one day, by the machine itself when a new version fails to start) is noticed by the next run of `rouge-update` that changes something (an update, by hand or automatic, `back` or `--again`), and the version left is set aside the same way; `status` shows it at once, and says how it went back is not known. For a going back that was noticed, the date is when it was noticed. A staging that failed does not hide the change made before it: a going back from that earlier version is still noticed.
+
+Versions are told apart by their digest for this machine's architecture. They carry no order yet, so "later" means "not one of these"; a name moved back to an older version that is no longer on the disk is staged like a new one.
+
+The record is `/var/lib/rouge/machine/update/record.json`, on the machine's own subvolume (`@machine`): the place that persists across restarts and updates and is the same for every version on the disk (`/etc` and `/var` are in memory on our images). A factory reset empties `@machine`, and with it the record: the machine then remembers nothing set aside. The record is written whole (a power cut leaves the old one or the new one), and root's alone. `back` and `--again` write it before they go back, so that a power cut just after still leaves the version set aside. If it cannot be read (damaged, or not written by root alone), `rouge-update`, `rouge-update --auto` and `rouge-update back` say so in one line, keep the file as `record.json.unreadable` and start a new one; `--again` cannot know what to install, and stops; `status` says what is set aside is not known. Automatic updates go on: while a version is set aside it is the one kept to go back to, or it runs with a going back queued, and no update takes the version kept, or stages anything while a change waits, record or not. A record written by a later version of `rouge-update` (a later schema) is read: an older version, gone back to, still knows what was set aside.
+
+### What `status --json` says
+
+An interface: Settings reads it. Every field is always present.
+
+| Field | What it is |
+| --- | --- |
+| `schema` | 1. A later schema adds fields, never changes one, and readers work when a field they know is missing. |
+| `follows` | The name the machine follows, or `null`. |
+| `running`, `staged`, `kept` | The version that runs, the one staged for the next restart, the one kept to go back to: each `null` or `{"digest", "image", "version", "timestamp"}` (`digest`: the image's manifest digest for this machine's architecture; `image`: the name it came from; `version` and `timestamp`: the image's labels, or `null`). |
+| `next_start` | What the next restart starts: `"running"`, `"staged"` or `"kept"` (a going back, or an `--again`, waits for it). |
+| `set_aside` | `null`, or the version set aside: `digest`, `image`, `version`, `since` (UTC, `2026-12-21T03:46:00Z`), `went_back_to` (a digest), `how` (`"back"`: with `rouge-update back`; `"noticed"`: found later, how unknown), `reason` (`null` until a reason is known: for a later stage, a version that did not start), `on_disk` (whether it is still one of the versions on the disk, so that installing it again is instant). |
+| `can_go_back` | Whether `rouge-update back` would go back now. `false` when there is no previous version, when a change already waits for the restart, when the previous version is the one set aside (`back` refuses to start it), when the record cannot be read, and while `update_running`. |
+| `can_install_again` | Whether `rouge-update --again` would install the version set aside now: it is on the disk, or the name followed is in a registry (it is then fetched by its digest). `false` while `update_running`. |
+| `record` | `"ok"` when the record was read with no error (or there is none yet), else `"unreadable"`: then `set_aside` is `null` but not known (the text form says "not known"), and `record_error` says why. |
+| `record_error` | `null`, or why the record cannot be read. |
+| `update_running` | Another run of `rouge-update` holds its lock: bootc's state and the record may not belong together, nothing is offered (`can_go_back` and `can_install_again` are `false`), and what is shown may change when it ends. `status` never waits for it and changes nothing. |
+| `history` | The versions set aside before, oldest first (20 at most; the oldest are dropped first if the record would grow past 64 KiB): the fields of `set_aside` without `on_disk`, and `closed` (UTC) and `closed_by` (`"later"`: a later version runs; `"again"`: installed again; `"runs"`: it ran again some other way; `"back"`: only in records written before `back` refused to lead onto the version set aside). |
+
+What `status` shows is the record as the next run would bring it up to date (a going back noticed, a later version that runs); it does not write it.
+
+Not covered yet:
+
+- Disks with 4096-byte logical sectors are refused (a later task); so are RAID, LVM and other device-mapper volumes as targets.
+- A copy that fails leaves its temporary subvolume on the target disk until the next run, which formats the disk again.
+- A power cut between the end of the install and the writing of the keys leaves a system that may start without them; a new run installs again.
+- What a report of a going back sends (D185's third rule) is not built: what is collected and whether it is sent are open (Q129, Q172). The record keeps locally what such a report would need.
+
+### For developers of the OS: the updater underneath
+
+Nobody else types these. On a TEST/dev image the updater's own commands still work, and `rouge-update` copes with what they leave:
+
+- `bootc status`: the updater's own view (`rouge-update status` is the one to read).
+- `bootc rollback`, then a restart: goes back; the next `rouge-update` notices it and sets the version left aside (above).
+- `bootc upgrade` and `bootc switch` do not ask for room: once someone is signed in they are refused with "Insufficient free space" on any disk whose reserve (min(4 GiB, an eighth of the partition)) is smaller than the compressed image. A version staged with them is not in the record, so a going back from it is not noticed.
+- `rouge-update` stages by digest: `bootc switch --target-imgref docker://NAME NAME@DIGEST`, so that what is staged is the version the decisions were made on, and the machine goes on following `NAME`.
+
+#### Power cuts during an update (task T270)
+
+What was wrong. bootc writes its boot entries on the EFI partition, a FAT file system, and returned before they were on the disk. On FAT a renamed file's name reaches the disk only when the file itself is written back, while freed space reaches it at once. So a power cut:
+
+- seconds after `bootc switch` or `bootc upgrade` left an empty staged entry, and every later bootc command failed until a person removed `loader/entries.staged`;
+- up to two or three minutes after `bootc rollback`, or in the third of a second after bootc's finalize at the restart that applies an update, left the current entries pointing at freed space: the boot loader found nothing, and the firmware showed its own menu.
+
+That second case was seen in every such cut in VMs (x86_64 and aarch64), and the machine needed a person at its screen.
+
+What changed: our bootc carries a patch (`os/files/bootc/patches/0002-…`).
+
+- It puts the partition on the disk after the staged entries are written, before the exchange of the old and new entries, after it (before the old ones are removed), and after each removal.
+- Before it removes a staged folder that an earlier command left, it always puts the partition on the disk first, and after the removal too.
+- Where a removal fails part way, it still puts what was removed on the disk, and then returns the error.
+- Each time it calls syncfs and then fsync: on vfat syncfs writes everything but sends no cache flush to the drive, and the fsync does. Its cost was a few milliseconds in a VM.
+
+After a cut that came just after an update was staged, until our own update command does it for you (task T265):
+
+- A cut after `bootc switch` or `bootc upgrade` returned: the machine starts on the image it ran; the update is not applied. Its entry stays in `loader/entries.staged`, whole, with its UKI under `EFI/Linux/bootc`. The next `bootc switch` or `bootc upgrade` removes them and stages the update again (updates test P-a).
+- A cut while bootc was still staging, before it returned, may leave an empty staged entry (not measured with the patch; it is what bootc as built left after every such cut). Then every bootc command is refused. `bootc status` says:
+
+      error: Status: Getting composefs deployment status: Getting composefs deployment status: Listing bootloader entries: Getting sorted Type1 boot entries: Parsing bls config: Missing 'version' value
+
+  and `bootc switch`, `bootc upgrade` and `bootc rollback` end their message the same way. As root, this clears it, and the update can then be run again:
+
+      rm -rf /boot/loader/entries.staged
+
+  It removes only the staged update, never the entries the machine starts from (in trial run 50719866113, after each of 10 cuts, it was run and the next `bootc switch` worked).
+
+What remains:
+
+- What was measured: 60 cuts in VMs (30 on each architecture) with a first form of the patch (syncfs alone), none left anything wrong; the same cuts with bootc as built stranded the machine or broke bootc every time. Not measured: cuts inside the sync calls, and real drives with a volatile write cache. A killed VM keeps what it had written in the host's cache, so these cuts could not show a missing cache flush; the fsync was added on the strength of the kernel's source.
+- A sync that returned has put the step before it on the disk, on a drive that honours flushes. A cut in the middle of a sync leaves an unknown part of that step written. A drive that tears a sector or ignores flushes may still leave both sets of entries unreadable.
+- A write error on the partition that clears is not covered. If a sync after the exchange fails, the command returns an error with the exchange done only in memory. A second bootc command in the same start then syncs without error, since the failed writes are no longer pending, and removes the staged folder, which frees what the disk still names the current entries; a cut after that strands the machine. Our update command will refuse a second command after a failed one until a restart (task T265).
+- How a write error on the partition's directory entries is reported is read in the kernel's source, not measured (see the patch's header): once, to the first sync of the partition after it, which may be another process's.
+- A disk already stranded by the earlier bootc is not repaired by anything on it, since nothing of ours runs. It needs a person.
+- A check of the partition at start that hangs stops the start: systemd's own `systemd-boot-update` and `systemd-boot-random-seed` read the partition before `sysinit.target` (measured in a VM with the check made to hang; not changed by T270).
+- Two bootc commands run at once are not made safe: our update command is the only caller and runs them one at a time.
+- The exchange of the two entry folders rewrites one directory entry of each in `loader/`. Where the two lie in different sectors of the folder, a cut between the two writes leaves both names on one folder (measured on our disks: see the patch's header).
+
+How long the partition's last writes take to reach the disk, on a given machine (as root, with an update staged so that the hold on `/boot` is in place):
+
+    bootc switch <image> && time sync -f /boot/loader
+
+The tests are updates part P (`os/tests/updates.py --cuts`, below) and the ordering-cycle check of the integrity suite.
+
+## 8. In a VM
+
+The same stick image as a second disk of a QEMU or UTM VM with UEFI (and a TPM, swtpm for QEMU), with a blank disk of at least 24 GiB to install onto. On an Apple Silicon Mac the VM is aarch64: use `rouge-dev-aarch64.raw.zst`, decompressed, as the installer disk (or, from a CI run's artifacts, [mac-vm.md](mac-vm.md)).
+
+One way that was run as written (2026-12-21: an aarch64 guest on an Apple Silicon Mac, with Homebrew's `qemu`, `swtpm` and `zstd`, QEMU's own edk2 firmware, no Secure Boot), from a folder that holds the download:
+
+```
+zstd -d rouge-dev-aarch64.raw.zst -o rouge-dev-aarch64.raw
+cp "$(brew --prefix qemu)/share/qemu/edk2-aarch64-code.fd" code.fd && truncate -s 64m code.fd
+truncate -s 64m vars.fd
+qemu-img create -f qcow2 target.qcow2 32G
+mkdir -p tpm
+swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm/sock --terminate --daemon
+qemu-system-aarch64 -accel hvf -machine virt -cpu host -smp 4 -m 4096 \
+  -drive if=pflash,format=raw,unit=0,readonly=on,file=code.fd \
+  -drive if=pflash,format=raw,unit=1,file=vars.fd \
+  -device qemu-xhci -device usb-kbd -device usb-tablet \
+  -drive if=none,id=stick,format=raw,file=rouge-dev-aarch64.raw -device usb-storage,drive=stick,bootindex=0 \
+  -drive if=none,id=target,format=qcow2,file=target.qcow2,discard=unmap -device virtio-blk-pci,drive=target,bootindex=1 \
+  -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2293-:22 -device virtio-net-pci,netdev=n0 \
+  -chardev socket,id=chrtpm,path=tpm/sock -tpmdev emulator,id=tpm0,chardev=chrtpm \
+  -device tpm-tis-device,tpmdev=tpm0,ppi=off \
+  -device virtio-gpu-pci,xres=1280,yres=800 \
+  -chardev socket,id=ser0,path=serial.sock,server=on,wait=off,logfile=serial.log -serial chardev:ser0 \
+  -display none -daemonize -pidfile qemu.pid
+```
+
+- The two firmware files must be 64 MiB each, which is why they are padded.
+- `ppi=off` is needed: without it QEMU stops under HVF.
+- `swtpm` ends when QEMU closes (`--terminate`): start it again before each start of the VM. Keep the `tpm` folder with `vars.fd` and `target.qcow2`: the installed machine's area is sealed to that TPM.
+- In this form there is no window: root's console is on `serial.sock`, and SSH is `ssh -p 2293 root@127.0.0.1` once a key is on the stick (section 4, step 5). With a window (`-display cocoa` in place of the last line) the console is in the window; that form has not been run by us.
+- The disk to install onto is `/dev/vda` there. The install took 116 s. Afterwards, "remove the stick" is the same two commands without the stick's `-drive` and `-device usb-storage` pair.
+
+## 9. When it goes wrong
+
+- The stick starts again instead of the disk: remove the stick, or pick the disk in the boot menu.
+- The firmware does not start the stick or the disk: Secure Boot may be on (section 3); the firmware may also be set to start only from certain devices or in legacy (BIOS) mode, which our image does not support.
+- No account `dev`, and the machine area fails: the area was made with the machine's TPM, and the TPM is now off in the firmware or was cleared. Switch it back on. (A machine that never had a TPM does not fail this way: see section 2.)
+- `rouge-install` says the image cannot be read: no network, or the name does not exist; nothing was written. `--from-self` needs no network.
+- `rouge-install` says the signatures on a partition cannot be read: an earlier run may have been stopped while erasing. Check the disk's serial, then run the command it names and start again.
+- `rouge-install` calls a partition a member of a storage set (LVM, RAID, or a LUKS encrypted volume, even a closed one): it does not erase such a disk. If you mean to erase it, check the disk's serial, clear that partition by hand with `wipefs --all` on it, and start again.
+- `rouge-update` cannot reach the update: no network, or the name the machine follows was removed; `rouge-update --to` another.
+- `rouge-update` says there is not enough free space: the files of the people signed in leave too little; delete some, or sign them out, and try again.
+- `rouge-update` says the account service does not answer: it may be restarting; try again in a minute (`systemctl status rouge-accounts`).
+
+## 10. What "every test passed" means
+
+`latest` moves only after a run of `main` in which every job passed: both images built and linted, the integrity, update and account tests, the lab's image, both installer disks made, and the aarch64 disk started (os/tools/lab-tag, profile `dev`). It never moves back to an older commit. The integrity, update and account tests boot x86_64 only. For aarch64 they are the lint and the initramfs checks, and one start of the downloaded installer disk under QEMU (job `dev start (aarch64)`, `os/tests/dev-start.py`): it must reach the automatic root login within 15 minutes (the arm64 runner has no KVM: emulated, it takes about 2.5 minutes), `bootc status` must succeed and show the image of `rouge-dev:latest` with the digest that was pushed, nothing staged and no rollback. The system's state after that start is reported, not judged. The x86_64 images are tested sealed with throwaway keys and published sealed with the lab's key; the aarch64 one tested at its start is the one published.
+
+Keeping the downloads: a Release file must be under 2 GiB, the job that makes the disks fails at 1.9 GiB (2.04 GB), and past that limit the disks move to other hosting (D189, Q177). On 2026-12-21 the aarch64 disk was 1.87 GB (1.745 GiB), about 165 MB under that limit.
+
+## How it is tested
+
+What the tests show, and no more.
+
+The unit tests (`os/tests/rouge-install-unit.py`, in the lint jobs) give the command's decisions facts and check the verdicts: the kind of device, from sysfs trees shaped as the kernel makes them (a SATA disk, NVMe with and without native multipath, virtio, eMMC: erased; device mapper, RAID, loop, zram, nbd, optical, eMMC boot areas, a disk name with no device or made of another disk, a name of no known kind, a partition: refused); 4096-byte sectors; each refusal of the list above, swap and storage-set signatures included; the description taken again, fact by fact; the image's digest from a manifest or an index, and the copied image's digest, architecture and bootc label; the key files' limits and the keys' contents; the new partition table, the root ending at the disk's last whole MiB.
+
+Updates tests I1 to I3 (`os/tests/updates.py --install`, workflow `updates`, x86_64 under KVM, OVMF and swtpm), with images served from a registry on the test machine, not from GHCR. The TEST image is the installer; three blank NVMe disks, filled at both ends with known data.
+
+- I1, the refusals: each case's set-up is checked on its own, and a case passes only when `rouge-install` itself ran and refused with its own reason and status. The disk the system runs from (by name and by a device node made for it), a partition, a disk 1 MiB under 24 GiB, no terminal, an old flag, a local name to follow, an image that does not exist, a private key, a key file that is a pipe, a mounted file system, a btrfs and a vfat each mounted only in another mount namespace (the vfat seen only by the exclusive open), a loop device over a partition and that loop device as the target, device mapper over a partition and that device as the target; then a wrong name typed and end of input at the question. Every target's whole-disk hash is unchanged after them all.
+- I1, the installs: one from the registry, which must show the registry's digest and ask the question, and one of the installer's own image with the VM's network card cut, both onto disks of 24 GiB, the smallest the command accepts. The second runs on a terminal that is closed 25 s after the answer, as a dropped SSH connection closes it: it must go on to the end, leave `Installed on` with the installer's composefs digest in the journal, and exit only then (status 129, the hang-up it held). The installer's full mount table and its loop devices are the same before and after (a mount of the installer's own ESP by systemd's automount on `/boot`, which any reader of `/boot` triggers, is listed apart and not counted), and no work folder is left.
+- I2, the first disk alone, Secure Boot on: it runs image `ours` with the manifest digest the registry's layout gives for it (read on the test machine, not from the VM), follows its name, its root fills the disk, the machine area opens, its ESP's key file holds exactly the key given, and SSH as root with only that key (no agent) succeeds; `dev` is signed in with its folder open, and the root's free space at that moment is recorded; then `rouge-update` stages the image at its name (the layout's digest for it) and runs it after a restart, and `bootc rollback` brings the first back.
+- I3, the second disk alone, Secure Boot off: it runs the installer's own image (its composefs digest, read on the installer before the install; a missing digest fails), follows its name and fills its disk.
+
+Updates tests R1 to R4 (`os/tests/updates.py --room`, workflow `updates`, part MS; task T262) check `rouge-update` on the update test's 16 GiB disk with `dev` signed in, the disk on which the reserve alone is smaller than what bootc asks for, and record the root's free space before each update:
+
+- R1: `bootc switch` alone is refused for space and nothing is staged; `rouge-update --to` then stages the image (the registry layout's digest), which runs after a restart; while the room is held `dev`'s folder is smaller, and 15 s after the command ends nothing is held and the folder has grown again. Then, with nothing new, `rouge-update` says so, exits 0 and asks no room; and while the room was held the folder was not shrunk again as the update wrote (unless the partition fell below its reserve).
+- R2: `dev`'s files are made to fill the folder so that it cannot give the room while keeping its headroom; `rouge-update` exits 3 with the plain message, nothing is staged or held, the folder keeps its size, and nothing but the image's description is fetched.
+- R3: `dev`'s folder holds 1 GiB at its top, so the take-back moves data; the power is cut while it resizes the folder; after the restart `dev` is signed in, the data reads back identical, scrub and the device's error counters are clean, the folder's size rule holds and nothing is held; `rouge-update` then stages the image.
+- R4: a second account whose folder is full and signed out signs in while a room request is held open from the guest for everything the folders can give: it is not refused, has at least 32 MiB free, and can delete a file; then the hold is released.
+
+Updates tests B1 to B6 (`os/tests/updates.py --back ours,two,a`, workflow `updates`, part B; task T265) take one machine from the installed TEST image A through every path a person can take after going back, with the record read after each restart. The machine follows the registry's tag `follow`, which the test moves as a publisher would: to `ours` (the version that works), to `two` (the one gone back from), then to `a` (a later one: A's image, which the disk no longer holds by then). After a going back, the machine follows what the version gone back to followed, so every version in the test is first taken from that tag.
+
+- B1: `ours`, then `two`, each staged by `rouge-update` and run after a restart; `rouge-update back` says a restart applies it, sets `two` aside and shows nothing of the updater's own; after the restart `ours` runs, and `status --json` says `two` is set aside (by `back`, since the same time as before the restart, gone back to `ours`), on the disk, and can be installed again. The record's folder is on `@machine`, 0700, and the file 0600, root's.
+- B2: `rouge-update` by hand, the tag giving `two`: exit 0, nothing staged, no room asked; it says when this computer went back from it and how to install it anyway, asks nothing and names no updater command.
+- B3: `rouge-update --auto`: exit 0, one line, nothing staged.
+- B4: `rouge-update --again`: under a minute, under 1 MiB received; `two` runs after the restart; the record closed, `ours` kept.
+- B5: `back` again and a restart; then `a` under the tag, published as an index of two architectures (as the published images are); `rouge-update --auto` stages it (the updater reports the platform's manifest digest), and `two` stays set aside and kept, with `back` not offered, until the restart; after it `a` runs, the record is closed, `ours` (the version that worked) is kept, and `two` is not among the updater's deployments.
+- B6: the updater's own rollback and a restart: `ours` runs; the next `rouge-update --auto` sets `a` aside (how: noticed), skips it and stages nothing; the record holds after one more restart.
+
+The decisions themselves, state by state and form by form, and the paths against a model of the updater's deployments, are in `rouge-update self-test` (the lint jobs).
+
+The publishing (workflow `dev`, job `dev tag`, `os/tools/dev-publish`) runs whole on a work branch whose head commit's message holds `[dev]`, against a registry on the runner: the same pushes (the x86_64 one registry to registry, from a stand-in of the lab's image), the index read back for each architecture, the tag's decision and its move, the Release's files and the versions to prune printed, not done. Writing to `ghcr.io` or the Release from anywhere but `main` is refused by the tool itself (its self-test, in the lint jobs, with the pruning's and the index's cases).
+
+The lint job checks that the TEST image carries `rouge-install`; `os/files/product-absent` lists its element, so a product image that would carry it fails before the build.
+
+Updates tests P (`os/tests/updates.py --cuts 2,3,3`, workflow `updates`, x86_64 under KVM, OVMF with Secure Boot and swtpm; task T270), on the installed TEST image and one image to update to. Each criterion was first seen failing with bootc as built, in trial runs 50719866113 and 50730660452:
+
+- P-b: 3 power cuts 2 to 5 s after `bootc rollback`. Each time the machine starts on the image the rollback chose, and `bootc status` works.
+- P-c: 3 resets from inside the machine, 0.3 to 1.5 s after bootc's finalize began at an update restart. Each time the machine starts, on the new image when the cut came after the finalize, and `bootc status` works.
+- P-a: 2 power cuts 1 to 5 s after `bootc switch`. Each time the machine starts, on the image it ran, and `bootc status` works. The partition's check at start must find no file without its name and no freed cluster, and the staged entries left behind must be whole. After the last cut, the next `bootc switch` must work and stage whole entries in their place.

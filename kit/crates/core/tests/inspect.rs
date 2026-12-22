@@ -18,7 +18,10 @@ impl Inspector for Fake {
             id: Some("root".into()),
             role: "group".into(),
             bounds: [0.0, 0.0, 100.0, 50.0],
-            children: vec![InspectNode { id: Some("inc".into()), role: "button".into(), label: Some("+".into()), states: vec!["focusable".into()], ..Default::default() }],
+            children: vec![
+                InspectNode { id: Some("inc".into()), role: "button".into(), label: Some("+".into()), states: vec!["focusable".into()], ..Default::default() },
+                InspectNode { id: Some("note".into()), role: "textbox".into(), value: Some("a wrnog word".into()), misspelled: vec!["wrnog".into()], ..Default::default() },
+            ],
             ..Default::default()
         })
     }
@@ -46,6 +49,8 @@ fn answers_each_op() {
     let f = Fake::default();
     let tree = handle(&f, r#"{"op":"tree"}"#);
     assert_eq!(tree["ok"]["children"][0], json!({"id": "inc", "role": "button", "label": "+", "bounds": [0.0, 0.0, 0.0, 0.0], "states": ["focusable"]}));
+    // A text field's misspelled words, as marked; a node with none has no such key (T317).
+    assert_eq!(tree["ok"]["children"][1]["misspelled"], json!(["wrnog"]));
     assert_eq!(handle(&f, r#"{"op":"act","id":"inc"}"#), json!({"ok": true}));
     assert_eq!(handle(&f, r#"{"op":"act","id":"inc","action":"focus"}"#), json!({"ok": true}));
     assert_eq!(*f.acted.lock().unwrap(), vec![("inc".to_string(), Action::Press), ("inc".to_string(), Action::Focus)]);
@@ -70,6 +75,9 @@ fn answers_each_op() {
     // The appearance: this stand-in does not implement it, so the default refuses.
     assert!(handle(&f, r#"{"op":"appearance","dark":true}"#)["error"].is_string());
     assert!(handle(&f, r#"{"op":"appearance","dark":"yes"}"#)["error"].is_string());
+    // Reduced motion, the same: refused by the default, and a value that is not a boolean.
+    assert!(handle(&f, r#"{"op":"reduced_motion","on":true}"#)["error"].is_string());
+    assert!(handle(&f, r#"{"op":"reduced_motion","on":"yes"}"#)["error"].as_str().unwrap().contains("true, false or null"));
     let t = f.tree().unwrap();
     assert_eq!(t.find("inc").unwrap().label.as_deref(), Some("+"));
     // This stand-in reports no drawing: the default refuses.

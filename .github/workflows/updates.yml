@@ -7,12 +7,22 @@
 #      come back on the previous image with nobody involved;
 #   S  updates in sequence, back to an image the machine ran before (A, B,
 #      C, then A's files again), with what bootc keeps under state/deploy
-#      after each step (spec 08 section 10.1).
+#      after each step (spec 08 section 10.1);
+#   I  rouge-install, from the TEST image run as an installer, onto blank
+#      NVMe disks, typed at its console, and the installed machines started
+#      alone, one updating by its name and going back (task T214);
+#   P  power cuts on bootc's writes to the EFI partition: 3 seconds after
+#      `bootc rollback`, 3 inside the finalize of an update restart, 2 after
+#      `bootc switch` and the update after them (task T270);
+#   B  after going back (task T265): rouge-update back, then each path a
+#      person can take, a later version published, and the updater's own
+#      rollback noticed.
 # Sealed with THROWAWAY test keys made in this job (as integrity.yml); the
 # images are served from a registry on the runner (os/tests/oci-registry.py).
 #
-# Two jobs side by side, each on its own overlays of its own disk A: F (the
-# images that do not boot) and MS (measurements and sequences); each seals
+# Five jobs side by side, each on its own overlays of its own disk A: F (the
+# images that do not boot), MS (measurements and sequences), I (the install
+# command), P (power cuts) and B (after going back); each seals
 # only the images its tests use. A last job, verdict, merges their results
 # into one report, report-updates-x86_64, and fails if a test did not pass or
 # has no result, or if a job failed.
@@ -40,6 +50,10 @@ on:
         description: Also measure the bytes of an update (M tests)
         type: boolean
         default: true
+      parts:
+        description: 'The parts to run, as a JSON list (empty = as fail says), for example ["B"]; the verdict then wants only their tests'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -65,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","MS"]' || '["MS"]') }}
+        part: ${{ fromJSON(inputs.parts || ((github.event_name == 'push' || inputs.fail == true || inputs.fail == 'true') && '["F","MS","I","P","B"]' || '["MS","I","P","B"]')) }}
     env:
       PART: ${{ matrix.part }}
     steps:
@@ -80,7 +94,7 @@ jobs:
         # near 105 of the disk's 155 GB without one.
         CLEANUP=skip MIN_FREE_GB=60 os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
-        sudo apt-get update -q
+        os/tools/ci-apt-update
         sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
           dosfstools fsverity sbsigntool skopeo zstd e2fsprogs python3-venv python3-cryptography python3-pefile
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -118,11 +132,21 @@ jobs:
         zstd -d -c in/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
         mkdir -p /var/tmp/oci/a && zstd -d -c in/rouge-test-x86_64.oci.tar.zst | tar -C /var/tmp/oci/a -xf -
         rm -rf in
-        if [ "$PART" = MS ]; then
+        if [ "$PART" = MS ] || [ "$PART" = P ]; then
           # One small file of one of our own elements (rouge/bootc-config.bst).
           python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/ours \
             --append /usr/lib/bootc/install/00-rouge.toml $'\n# update-test variant\n' | tee out/variant-ours.txt
           variants=(a ours)
+        elif [ "$PART" = I ] || [ "$PART" = B ]; then
+          # rouge-install (task T214): three images told apart by one line,
+          # so that a test can say which one a disk runs: A (the installer,
+          # and what --from-self copies), ours (installed from the
+          # registry), two (the name the installed machine follows).
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/ours \
+            --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test ours\n' | tee out/variant-ours.txt
+          python3 os/tests/make-variant.py /var/tmp/oci/a /var/tmp/oci/two \
+            --append /usr/lib/bootc/install/00-rouge.toml $'\n# install-test two\n' | tee out/variant-two.txt
+          variants=(a ours two)
         else
           # Images that do not boot (F tests). hang: the new image's init
           # never returns, so the machine never answers (needs the power cut);
@@ -154,6 +178,12 @@ jobs:
         if [ "$PART" = MS ]; then
           seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
           seal localhost/rouge-test:unsigned-a localhost/rouge-test:kernel "$RUNNER_TEMP/keys-k" kernel
+        elif [ "$PART" = P ]; then
+          seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
+        elif [ "$PART" = I ] || [ "$PART" = B ]; then
+          # B (task T265): ours and two are the two later versions.
+          seal localhost/rouge-test:unsigned-ours localhost/rouge-test:ours "$k" ours
+          seal localhost/rouge-test:unsigned-two localhost/rouge-test:two "$k" two
         else
           seal localhost/rouge-test:unsigned-hang localhost/rouge-test:hang "$k" hang
           seal localhost/rouge-test:unsigned-noroot localhost/rouge-test:noroot "$k" noroot
@@ -161,16 +191,27 @@ jobs:
         sudo chown -R "$(id -u)" out
     - name: Install A; the registry's images
       run: |
+        # 16G (task T262): the disk on which every update with someone signed
+        # in needs room taken back from their folder, since the reserve (an
+        # eighth of the partition, 1.9 GiB) is smaller than what bootc asks
+        # for (the compressed image, 2.1 GB). So every update case with dev
+        # signed in (F, R) goes through rouge-update's room; bootc alone was
+        # refused here (run 50485232792, and R1 checks it still is). The
+        # file is sparse.
         sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test:a out/a.raw 16G 1G > out/install-a.log 2>&1 || { tail -40 out/install-a.log; exit 1; }
         sudo chown "$(id -u)" out/a.raw
         # skopeo compresses the layers with gzip on the way into the layout,
         # as it does when pushing to a registry.
         sudo mkdir -p /var/tmp/registry
-        for t in a ours kernel hang noroot; do
+        for t in a ours kernel hang noroot two; do
           sudo podman image exists localhost/rouge-test:$t || continue
           sudo skopeo copy -q containers-storage:localhost/rouge-test:$t oci:/var/tmp/registry:$t
         done
         sudo chown -R "$(id -u)" /var/tmp/registry
+        if [ "$PART" = I ]; then
+          # The name the installed machines follow (I2 updates to it).
+          skopeo copy -q oci:/var/tmp/registry:two oci:/var/tmp/registry:follow
+        fi
         if [ "$PART" = MS ]; then
           # a2: A's files under another config (one label more), as a rebuild
           # that changes nothing in the system looks: the same composefs
@@ -192,6 +233,18 @@ jobs:
       run: |
         if [ "$PART" = F ]; then
           args=(--fail hang,noroot)
+        elif [ "$PART" = I ]; then
+          # rouge-install (task T214): A run as the installer.
+          args=(--install)
+        elif [ "$PART" = P ]; then
+          # Power cuts (task T270): 2 after a switch, 3 after a rollback, 3
+          # inside the finalize.
+          args=(--cuts 2,3,3)
+        elif [ "$PART" = B ]; then
+          # After going back (task T265): the tag the machine follows moves
+          # to ours (the version that works), two (the one gone back from),
+          # then a (a later one: A's image, gone from the disk by then).
+          args=(--back ours,two,a)
         else
           args=()
           [ "$MEASURE" = true ] && args+=(--measure ours,kernel)
@@ -199,6 +252,8 @@ jobs:
           # on hardware); the same with A's own manifest; and A, B, then A's
           # files again while A is still the rollback (observed only).
           args+=(--sequence ABCA=ours,kernel,a2 --sequence ABCA-same-manifest=ours,kernel,a --sequence 'ABA=ours,a2?,a?')
+          # R1 to R3: room for an update with dev signed in (task T262).
+          args+=(--room ours,kernel,kernel)
         fi
         sudo env PATH="$PATH" python3 os/tests/updates.py --disk out/a.raw --keys "$RUNNER_TEMP/keys" \
           --layout /var/tmp/registry --out out/results "${args[@]}" 2>&1 | tee out/updates.log && rc=0 || rc=$?
@@ -237,12 +292,23 @@ jobs:
         pattern: report-updates-x86_64-*
         path: parts
     - name: Merge
+      env:
+        PARTS: ${{ inputs.parts }}
       run: |
         mkdir -p out/results out/parts
         for d in parts/report-updates-x86_64-*; do cp -r "$d" "out/parts/${d#parts/report-updates-x86_64-}"; done
-        want="S-ABCA S-ABCA-same-manifest S-ABA"
+        want="S-ABCA S-ABCA-same-manifest S-ABA I1 I2 I3 P-b P-c P-a B1 B2 B3 B4 B5 B6"
         [ "$MEASURE" = true ] && want="M-ours M-kernel $want"
         [ "$FAIL" = true ] && want="F-hang F-noroot $want"
+        # Parts named by hand: only their tests are wanted.
+        if [ -n "$PARTS" ]; then
+          picked=
+          for t in $want; do
+            case "$t" in F-*) p=F;; M-*|S-*|R*) p=MS;; I*) p=I;; P-*) p=P;; B*) p=B;; *) p=;; esac
+            echo "$PARTS" | jq -e --arg p "$p" 'index($p) != null' >/dev/null && picked="$picked $t"
+          done
+          want=$picked
+        fi
         set +e
         python3 - out/results $want <<'PY'
         import glob, json, sys

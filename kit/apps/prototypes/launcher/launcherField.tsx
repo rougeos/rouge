@@ -25,10 +25,13 @@ interface LauncherFieldProps {
   readonly design: LauncherDesign;
   readonly value: string;
   readonly label: string;
-  /** The live launcher's field takes the focus in the frame it appears in (a layout effect, as
-   *  an input's `autoFocus` does not move the focus to a field mounted after the window's first
-   *  frame); the pictures' do not. */
+  /** The live launcher's field takes the focus in the frame it appears in, whatever had it (a
+   *  layout effect: an input's `autoFocus` takes it only when nothing in the window has it);
+   *  the pictures' do not. */
   readonly shouldAutoFocus?: boolean;
+  /** The keys given to `onKey` before the field's editing; LAUNCHER_KEYS unless a host takes more
+   *  (the combined launcher takes the grid's while the field is empty, T219). */
+  readonly keys?: string[];
   readonly testID: string;
   readonly onChangeText: (text: string) => void;
   readonly onKey: (e: KeyDownEvent) => void;
@@ -78,7 +81,7 @@ const Input = tiwi.input`
     design: {
       center: `
         text-[22px]
-        leading-7
+        leading-[26px]
       `,
       menu: `
         text-base
@@ -95,7 +98,7 @@ const Input = tiwi.input`
 //
 
 export const LauncherField: FC<LauncherFieldProps> = props => {
-  const { design, value, label, shouldAutoFocus, testID, onChangeText, onKey } = props;
+  const { design, value, label, shouldAutoFocus, keys = LAUNCHER_KEYS, testID, onChangeText, onKey } = props;
   const input = useRef<HostNode>(null);
   useLayoutEffect(() => {
     if (shouldAutoFocus && input.current) {
@@ -112,7 +115,7 @@ export const LauncherField: FC<LauncherFieldProps> = props => {
         aria-label={label}
         placeholder={label}
         value={value}
-        keys={LAUNCHER_KEYS}
+        keys={keys}
         testID={testID}
         $design={design}
         onChangeText={onChangeText}

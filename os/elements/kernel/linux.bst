@@ -50,7 +50,7 @@ sources:
   track: v*
   exclude:
   - '*-rc*'
-  ref: v7.3.8-0-g5c986616994475d0e5f56f22dfddd2fadcd2c07b
+  ref: v7.4-0-g87b69755cfd30f028f8f8822a7f1ea88036f7d88
 - kind: git_repo
   url: gitlab:freedesktop-sdk/freedesktop-sdk.git
   ref: freedesktop-sdk-26.08.6-0-gc5c56bafc5ffd18a979e91622533d0b6bc1b9406
@@ -74,6 +74,9 @@ variables:
   optimize-debug: False
   strip-binaries: ''
   kitdir: '%{prefix}/src/rouge-kernel-relink'
+  # The fewest modules a build must give; a hardware variant with a slim
+  # kernel sets its own (os/docs/hardware-variant.md).
+  min-modules: '1000'
   (?):
   - arch == "aarch64":
       kernel_arch: arm64
@@ -87,6 +90,18 @@ config:
     . .fdsdk/files/linux/config-utils.sh
     rm -f expected-configs
     . .fdsdk/files/linux/fdsdk-config.sh "%{arch}"
+    # fdsdk 26.08.6's scripts were written for Linux 7.3, and two options
+    # they expect cannot be set on 7.4, so their own check below would
+    # fail: MMC_VUB300, whose driver 7.4 removed, and, on aarch64, SPI_AMD,
+    # which depends on X86 since 7.4. fdsdk's master does the same in its
+    # move to 7.4 (commit 873cf15c). Drop these lines when the junction
+    # moves to a release with that commit; the check says when (T363).
+    gone=MMC_VUB300
+    [ "%{arch}" != aarch64 ] || gone="${gone} SPI_AMD"
+    for c in ${gone}; do
+      grep -qx "${c}" expected-configs || { echo "fdsdk no longer expects ${c}: remove it from linux.bst" >&2; exit 1; }
+      sed -i "/^${c}\$/d" expected-configs
+    done
     # Module signing as fdsdk configures it when given a certificate, but
     # with no certificate and no key at build time: modules are signed
     # later, and the certificate goes into the reserved slot then.
@@ -125,7 +140,7 @@ config:
       # the lines after it put back every value it changed, so that the only
       # differences are EXPERT, the watchdog and two symbols that only make
       # menus visible (ARCH_HAS_ZONE_DMA_SET, MEDIA_HIDE_ANCILLARY_SUBDRV).
-      # Checked against freedesktop-sdk 26.08.6 and Linux 7.3.8; recheck
+      # Checked against freedesktop-sdk 26.08.6 and Linux 7.4; recheck
       # with each kernel bump (spec 22).
       enable EXPERT
       enable DPM_WATCHDOG
@@ -169,7 +184,7 @@ config:
     # No module carries a signature: signing is the separate step. fdsdk's
     # configuration leaves modules uncompressed (.ko).
     n=$(find "%{install-root}%{indep-libdir}/modules" -name '*.ko' | wc -l)
-    [ "${n}" -gt 1000 ] || { echo "only ${n} uncompressed modules" >&2; exit 1; }
+    [ "${n}" -gt %{min-modules} ] || { echo "only ${n} uncompressed modules" >&2; exit 1; }
     if ! find "%{install-root}%{indep-libdir}/modules" -name '*.ko' -print0 | head -z -n 200 | \
         xargs -0 -n1 sh -c '! tail -c 28 "$1" | grep -q "Module signature appended"' _ ; then
       echo "a module is signed" >&2; exit 1

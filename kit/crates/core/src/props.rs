@@ -6,6 +6,27 @@ use serde::Deserialize;
 use crate::role::Role;
 use crate::style::Style;
 
+/// What a text input does with misspelled words (the `spelling` prop, D216): nothing, mark them,
+/// or also correct a typing slip when the correction is near certain. Until the correcting rule
+/// exists (T343), `Correct` marks exactly as `Check` does. Absent is `Off`; a secure input is
+/// always `Off` ([`Props::effective_spelling`]).
+#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Spelling {
+    #[default]
+    Off,
+    Check,
+    Correct,
+}
+
+/// A light or dark appearance for a part of a window (the `appearance` prop).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    Light,
+    Dark,
+}
+
 /// A property a binding drives.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
@@ -240,6 +261,12 @@ pub struct Props {
     /// Draw this element and everything in it as in a window that is not the active one
     /// (`inactive:` styles apply): a preview of an inactive window, or a window frame drawn so.
     pub inactive: bool,
+    /// Draw this element and everything in it in this appearance, whatever the window's: its
+    /// styles, the colours that follow the appearance and the `dark:` variants resolve as in it,
+    /// overlays opened from inside included; the innermost element that says wins
+    /// ([`crate::style::Env::within`]). Content on a surface that is black in both appearances
+    /// (the desktop's column on black), or a light island in a dark window.
+    pub appearance: Option<Appearance>,
     pub focusable: Option<bool>,
     /// Shown only with the row around it hovered or keyboard-focused, or only without ([`Reveal`]).
     pub reveal: Option<Reveal>,
@@ -255,7 +282,18 @@ pub struct Props {
     /// A multi-line field where Return submits and Shift+Return or Option+Return starts a new
     /// line (a message's compose field), instead of Return starting a line.
     pub return_submits: bool,
+    /// What the input does with misspelled words, as asked. Read through
+    /// [`Props::effective_spelling`], which keeps a secure input out whatever it is given.
+    pub spelling: Spelling,
+    /// The input takes the keyboard focus as it appears: the first such input a batch creates,
+    /// when nothing in the window has the focus and the batch moves none, never inside an
+    /// `ignores_autofocus` element.
     pub autofocus: bool,
+    /// An input inside this element, at any depth, that asks for the focus at start
+    /// (`autofocus`) does not take it as it appears (a preview: the canvas's stage). Nothing
+    /// else changes: a press, Tab, a focus the app asks for and a dialog's own focus as it opens
+    /// work as everywhere.
+    pub ignores_autofocus: bool,
     // Motion that is not a style
     /// The spring for this node's layout and paint changes: duration, bounce.
     pub spring: Option<[f32; 2]>,
@@ -290,6 +328,18 @@ pub struct Props {
     pub measure: bool,
     /// A surface's source: the name its producer presents frames under ([`crate::surface`]).
     pub source: Option<String>,
+    /// A scene element's built-in scene, by name (`dust`).
+    pub scene: Option<String>,
+    /// A scene element's numbers, by name; a scene documents the ones it reads and their
+    /// defaults, and ignores the others.
+    pub params: Option<std::collections::BTreeMap<String, f32>>,
+    /// A scene element's shape: the id of another element whose shape the scene takes (the
+    /// clock it draws around; docs/scenes.md).
+    pub shape: Option<String>,
+    /// A shell surface's place on the display ([`crate::shell::ShellSurface`]).
+    pub shell: Option<crate::shell::ShellSurface>,
+    /// An image element's picture: where from, how it fits, where it sits ([`crate::image`]).
+    pub image: Option<crate::image::Image>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;
     /// [`crate::paragraph`]).
     pub slot: Option<String>,
@@ -303,7 +353,10 @@ pub struct Props {
     // Keyboard
     /// Keys this element handles while it or a descendant has focus: names as in the `key` event
     /// (`ArrowUp`, `Escape`, `Enter`, ` ` for Space, a character). Each sends `keydown` and does
-    /// nothing else.
+    /// nothing else. A name claims the key without the shortcut modifier (Command on macOS,
+    /// Control elsewhere), Shift or Alt held or not; with it, the key is claimed only when named
+    /// so (`Mod+a`), and on macOS Control is `Ctrl+`. Every other chord goes on to the window, as
+    /// a focused text field passes them on ([`claims_key`]).
     pub keys: Option<Vec<String>>,
     /// Arrow keys move focus among the focusable elements inside; Tab enters at the selected one.
     pub focus_group: bool,
@@ -330,6 +383,9 @@ pub struct Props {
     pub moves_window: bool,
     /// The window's own controls go here ([`WindowControls`]).
     pub window_controls: Option<WindowControls>,
+    /// The window's corners are this round, in points, where the platform rounds and shades the
+    /// window for the app (a window opened without its title bar). Elsewhere it does nothing.
+    pub window_radius: Option<f32>,
     /// The pointer's shape while it is over this element (or a descendant that names none) and
     /// while a press on it is held: a column's resize handle. Absent: what the role gives.
     pub cursor: Option<crate::surface::Cursor>,
@@ -368,6 +424,12 @@ impl Props {
         self.ev & bit != 0
     }
 
+    /// What a text input does with spelling: what it asked for, and never anything in a secure
+    /// input, so a password is never handed to a spell checker (T317, D216).
+    pub fn effective_spelling(&self) -> Spelling {
+        if self.secure { Spelling::Off } else { self.spelling }
+    }
+
     /// The component states that select a style's state parts.
     pub fn states(&self) -> crate::style::States {
         crate::style::States {
@@ -390,4 +452,20 @@ impl Props {
     pub fn uses_window(&self) -> bool {
         self.tw.as_ref().is_some_and(|s| s.uses_window()) || self.style.as_ref().is_some_and(|s| s.uses_window())
     }
+}
+
+/// Whether an element's `keys` claim a key event: `key` as the `key` event names it, `cmd` the
+/// shortcut modifier (Command on macOS, Control elsewhere), `ctrl` the Control key, `typed`
+/// whether it is a printable character typed without either (`*` claims those). A focused list
+/// claims its arrows and keeps Shift and Alt with them; Command-Up, which it does not name, goes
+/// on to the window's commands (kit/docs/commands.md, "Keys and focus").
+pub fn claims_key(keys: &[String], key: &str, cmd: bool, ctrl: bool, typed: bool) -> bool {
+    let name = if cmd {
+        format!("Mod+{key}")
+    } else if ctrl {
+        format!("Ctrl+{key}")
+    } else {
+        key.to_string()
+    };
+    keys.iter().any(|x| *x == name || (x == "*" && typed && !cmd && !ctrl))
 }

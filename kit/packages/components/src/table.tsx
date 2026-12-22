@@ -52,8 +52,8 @@ import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.
 import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
-import { strings as defaultStrings } from "./strings.ts";
 import { useInWindowCard } from "./window-context.ts";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -61,7 +61,7 @@ import { useInWindowCard } from "./window-context.ts";
 
 export interface TableColumn<T> {
   readonly id: string;
-  readonly title: string;
+  readonly title: Text;
   /** The cell's text for a row. */
   readonly value: (row: T) => string;
   /** A fixed width in points. Without it the column shares the width left with the other
@@ -143,7 +143,7 @@ let tableCount = 0;
 
 export interface TableProps<T> {
   /** The table's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly rows: readonly T[];
   /** A row's key: selection and events name rows by it. */
   readonly rowKey: (row: T) => string;
@@ -168,7 +168,7 @@ export interface TableProps<T> {
    *  A SelectionLookContext above sets it for every table inside. */
   readonly look?: SelectionLook;
   /** Shown when there are no rows. */
-  readonly emptyText?: string;
+  readonly emptyText?: Text;
   /** Its own edge, for a table set in a page rather than filling its area: the surface inside a
    *  0.5 pt line-1 hairline with 10 pt corners, which clip the header's press. Off by default: the
    *  table fills its area edge to edge (a window's content card), the area's edge its own. */
@@ -278,7 +278,7 @@ const HeaderCell = tiwi.view`
   }}
 `;
 
-// Header titles: 12 pt on a 16 pt line, centred in the 27 pt above the hairline and lowered
+// Header titles: 12 pt on a 15 pt line, centred in the 27 pt above the hairline and lowered
 // as the small controls' 12 pt labels are, half a point (Inter sits 0.37 pt high there; the small
 // size's `labelStyle`, which also keeps it on its pixel under macOS's line heights). The title
 // takes its own width (measured for a column's minimum), the gap the rest.
@@ -287,7 +287,7 @@ const HeaderTitle = tiwi.text`
   min-w-0
   truncate
   text-[12px]
-  leading-4
+  leading-[15px]
 `;
 
 const HeaderGap = tiwi.view`
@@ -626,7 +626,7 @@ const CellNumberSecondary = tiwi.text`
 export function Table<T>(props: TableProps<T>) {
   const {
     label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
-    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = defaultStrings.noItems,
+    size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`,
     isFramed = false, shouldBounce = false, shouldAutoFocus, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown,
   } = props;
@@ -747,8 +747,8 @@ export function Table<T>(props: TableProps<T>) {
     if (c.minWidth != null) {
       return c.minWidth;
     }
-    const t = titles.current.get(c.id);
-    const r = t ? native.rect(t) : undefined;
+    const title = titles.current.get(c.id);
+    const r = title ? native.rect(title) : undefined;
     return Math.ceil((r?.[2] ?? 0) + (c.isNumeric ? TITLE_CHROME.numeric : TITLE_CHROME.text));
   };
   // A column's widest: its own, and what the table leaves once every other column has its width
@@ -855,7 +855,7 @@ export function Table<T>(props: TableProps<T>) {
               {isResizing && before ? (
                 <ResizeHandle
                   role="separator"
-                  aria-label={defaultStrings.columnWidth.replace("{name}", before.title)}
+                  aria-label={t`${before.title} Width`}
                   testID={`${testID}-resize-${before.id}`}
                   cursor="col-resize"
                   focusable={false}

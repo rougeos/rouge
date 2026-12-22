@@ -1,0 +1,143 @@
+---
+id: T265
+title: Updates: what a person sees after going back to the previous version
+status: in-progress
+owner: coordinator
+area: os
+created: 2026-12-21
+updated: 2026-12-22T06:50Z
+---
+
+## Goal
+
+After going back to the previous version, a person never meets a dead end.
+
+Seen on the lab machine on 2026-12-21:
+- after 'bootc rollback' and a restart, an update to the same tag stages nothing ('No changes'), because bootc skips, on purpose, a target it already holds as booted, staged or rollback deployment (read in its source, 1.17.6, bootc_composefs/update.rs validate_update);
+- the way forward was a second 'bootc rollback', which is instant and downloads nothing.
+
+The owner, the same day: 'there's no way we'll expose such quirks to users. Find possible solutions and I'll make a call.'
+
+Also read, not measured: after a new version fails to start and the machine falls back by itself, the failed version is held the same way and is not tried again.
+
+## Choice
+
+After someone goes back to the previous version, what should the system do about the version they left?
+
+(Today's updater then says 'no changes' and stays put, which nobody should ever see. In every option below people never type the updater's own commands: one update command of ours decides, and Settings and the automatic updates use it.)
+
+1. The version left is set aside. Automatic updates skip it and take the next version when one is published. Update shows it plainly ('you went back from this version on <date>') with one button, 'Install it again', which is instant (it is still on the disk). The same happens, with its reason, when a new version fails to start and the machine falls back by itself.
+2. Update always moves forward. After going back, the next update, by hand or automatic, puts the newest version back at once. Simple, but someone who went back because the new version is bad gets it again at the next automatic update, unless automatic updates are paused until they say otherwise.
+3. People cannot go back at all (as on macOS and iOS). The previous version is only the safety net when a new one fails to start; then the failed version is set aside as in the first option. Dev images keep a developer command.
+4. Change the updater itself (bootc, which we build from source) so that its update command selects a version it already holds. It fixes the mechanism for anyone typing its commands, but it is a patch we carry until its project takes one, and it still leaves the question of what a person sees.
+
+Lean: 1
+
+## Answer
+
+- 2026-12-21T03:46Z wrote: After a rollback: 1. Never autoupdate again to the broken version. 2. In the settings, we'll still show it as a possible update, but with a big warning about what happened (and no prompts for the user to update). 3. We'll send telemetry back about what went wrong, and the precise version. 4. When a new update becomes available, we can auto-update again, but keep the last known good version as possible rollback.
+
+## Done when
+
+- [x] The owner has chosen what a person sees after going back (and after a version that failed to start)
+- [x] The choice is built into the one update command that people, Settings and the timer use, with a test: update, go back, then every path a person can take ends where the choice says
+- [x] The guides name no bootc command for an ordinary person
+
+## Log
+
+- 2026-12-21T00:51Z asked: After someone goes back to the previous version, what should the system do about the version they left?
+  - (Today's updater then says 'no changes' and stays put, which nobody should ever see. In every option below people never type the updater's own commands: one update command of ours decides, and Settings and the automatic updates use it.)
+  - (1: The version left is set aside. Automatic updates skip it and take the next version when one is published. Update shows it plainly ('you went back from this version on <date>') with one button, 'Install it again', which is instant (it is still on the disk). The same happens, with its reason, when a new version fails to start and the machine falls back by itself.;
+  - 2: Update always moves forward. After going back, the next update, by hand or automatic, puts the newest version back at once. Simple, but someone who went back because the new version is bad gets it again at the next automatic update, unless automatic updates are paused until they say otherwise.;
+  - 3: People cannot go back at all (as on macOS and iOS). The previous version is only the safety net when a new one fails to start; then the failed version is set aside as in the first option. Dev images keep a developer command.;
+  - 4: Change the updater itself (bootc, which we build from source) so that its update command selects a version it already holds. It fixes the mechanism for anyone typing its commands, but it is a patch we carry until its project takes one, and it still leaves the question of what a person sees.)
+- 2026-12-21T03:46Z answered: After a rollback: 1. Never autoupdate again to the broken version.
+  - 2. In the settings, we'll still show it as a possible update, but with a big warning about what happened (and no prompts for the user to update).
+  - 3. We'll send telemetry back about what went wrong, and the precise version.
+  - 4. When a new update becomes available, we can auto-update again, but keep the last known good version as possible rollback.
+- 2026-12-21T03:48Z checked: The owner has chosen what a person sees after going back (and after a version that failed to start)
+- 2026-12-21T03:48Z Coordinator: the owner's answer recorded as D185, with the addition typed afterwards (an error signature reported, and automatic updates only to an image whose list of fixes includes it) as a direction with its open points in Q172:
+  - how a signature is made, what it is when a person went back by choice, who writes an image's list of fixes, and what bounds the wait when no image claims the fix.
+  - Building: after T262, as one update command of ours used by people, Settings and the timer. The report itself depends on the reporting system (D138, Q129)
+- 2026-12-21T09:40Z Coordinator: two things arrive here from T270. (1) Removing a leftover entries.staged becomes a step of the update command, before it stages (the cleaner written for T270 is parked on base/staged-cleaner with its tests and its open findings). (2) After an updater command that failed, the update command refuses another try until a restart: both outside readers showed that a transient write error on the EFI partition during an exchange, followed by a second command in the same start, frees what the disk still names as the live entries
+- 2026-12-21T09:51Z From T270: what the parked cleaner already proves, and what is still open in it (branch base/staged-cleaner, head 4cc1ea05).
+  - Proven, in VMs (aarch64 trials; x86_64 in updates part P, run 50748802913):
+  - the order of its writes (block trace, round three, C1): it puts the partition on the disk before its first removal, so the exchange's writes are flushed before any frees; the form before that fix let the frees go out first
+  - it keeps the partition out of the start: boot.mount begins after local-fs.target (1608 > 1582, 1574 > 1541, 1673 > 1634 ms), start time unchanged (C4); its first unit had put the mount and its check before local-fs.target
+  - 32 unit tests (os/tests/test_staged_entries.py on that branch): it removes nothing unless every live entry names an existing non-empty file and the two folders are shown to be different folders, nothing while an update is staged or a bootc command holds the repository's lock; a case-only rename of .conf is handled
+  - P-clean: a planted empty entries.staged is gone at the next start and bootc works; with a real update staged it does nothing and the update runs after the restart
+  - Open findings of the outside readers on round three, as they gave them (both outputs are with the coordinator):
+  - first reader 3: an entry whose efi line names a file inside entries.staged passes its check, and that file is then deleted; the initrd line is not checked
+  - first reader 5: being ordered before bootc-fetch-apply-updates, with its time limits, can delay that unit; the comments should say so
+  - first reader 6: at shutdown it can overlap the partition's unmount, and JobTimeoutSec can cancel it before it runs
+  - first reader 8: it reads only the first MiB of an entry; a dangling link as the marker is not handled
+  - second reader 2: RemainAfterExit=no lets it run again during uptime
+  - second reader 3: it holds the repository's lock exclusively across the open of /boot, which can stall bootc behind the automount
+  - second reader 4: a mount that hangs leaves the unit failed (the system degraded); suggests a timeout around the open
+  - second reader 8: staged() should use lstat, not stat
+  - As a step of the update command, run before it stages and not as a unit at start, findings 5, 6, second 2, 3 and 4 go away by construction; 3, 8 and second 8 are in the program itself.
+  - The marker for a failed exchange (both readers' first finding), for item (2) above. The sequence both gave:
+  - a bootc command exchanges entries and entries.staged; its sync after the exchange fails with a write error (EIO) that clears; the command returns the error
+  - the failed buffers are no longer dirty, so the error is spent: a later command's sync succeeds without writing them
+  - that command (or the cleaner) removes entries.staged, which on the disk is still named entries: the live entries' clusters are freed in the FAT
+  - a cut after that: the boot loader finds no entry, the machine does not start
+  - fixes they proposed: a marker under /run written before an exchange and removed only after its sync succeeds, which makes every later command refuse until a restart (first reader); or exchanging back on a failed sync (second reader)
+  - Also read in the kernel's source, not measured: a write error on the short directory entries an exchange rewrites is recorded on the block device, not on the file system, and is reported once to the first sync of the device, which may be another process's (the patch's header on base/bootc-sync).
+- 2026-12-21T14:56Z Coordinator: one more refusal for the update command, from T308. The updater does not use /boot: it finds the EFI partition by its identifier and mounts it itself, so staging, the finalize and a rollback still write to a partition whose check timed out or left errors (measured by T308's agent: a switch wrote a 110 MB boot file and the entries there after a failed check).
+  - So the update command, before it stages or goes back, reads the state of the partition's check in this start (the check's unit failed, or /boot cannot be mounted) and refuses with a plain message: the boot partition could not be checked at this start; restart, and if it happens again the disk needs attention. The automatic finalize at shutdown of an update staged earlier in the same start is the one case left: decide there whether the hold unit refuses too
+- 2026-12-21T17:47Z Coordinator: from the reading of T262's round 2: with the real bootc, check what its helper processes do when rouge-update ends it (SIGTERM, then SIGKILL), since the staging's limit was tested with a stand-in; and a stop signal that arrives between the handlers and bootc's start
+- 2026-12-21T23:56Z started
+- 2026-12-22T00:06Z Agent at work (stage A, branch base/update-back). Read: rouge-update, updates.py, bootc 1.17.6 source for rollback, status, staging and finalize.
+  - Findings from bootc's source: staging writes the new entry and the booted one (boot.rs 1821-1858), so the kept version after a later update is the one that ran, and the one left drops out at finalize. bootc rollback drops a staged update, and a second rollback reverts a queued one. A version the machine holds cannot be staged again (update.rs validate_update, do_upgrade).
+  - /var and /etc are in memory on our image (systemd.volatile=state, transient /etc), so the record goes on the @machine subvolume, which both versions mount.
+- 2026-12-22T00:25Z Commit 3ef772e2 on base/update-back ([skip ci]): rouge-update back, --again, --auto, status [--json]; the record on @machine; staging by the digest decided on; tests B1 to B6 (updates part B) and the self-test's table and paths.
+  - Self-test: 83 T265 checks pass; grafted onto main's rouge-update they fail (39 failed before it stopped on a name main lacks). The check 'a stop asked just before the updater starts' was seen failing on this branch's first form (the check came before the stop handler's helper was made) and passes after.
+- 2026-12-22T00:53Z Trial on the real updater (Mac VM, aarch64 image of main's run 50915238670, three sealed variants, a local registry):
+  - back, restart, plain, --auto, --again (0.1 s, nothing downloaded), back again, a later version, bootc's own rollback noticed: all as designed.
+  - After a going back the machine follows what the version gone back to followed (bootc keeps the name per version); the B tests now take every version from one tag.
+  - A later version staged after going back: the one left loses its boot entry at the restart; its state folder stays until the next update's clean-up.
+  - bootc's own 'Next boot' line is now hidden on back and --again (14f97202).
+- 2026-12-22T00:53Z The updater stopped mid-staging (trials, real bootc 1.17.6):
+  - SIGTERM: bootc has no handler and ends at once; rouge-update exits 0.1 to 0.2 s after its own SIGTERM; no bootc or skopeo left.
+  - SIGKILL of rouge-update: bootc ends too (the parent-death signal rouge-update sets); SIGKILL of bootc: rouge-update says the update did not complete.
+  - The repository's objects are written whole (O_TMPFILE then link) and its locks are flock, released at death: the next run stages normally (seen each time).
+  - One loss: bootc removes the staged entry before it pulls; a stop after that drops a version already staged (seen) and leaves a stale /run/composefs/staged-deployment, which the finalize at shutdown ignores (no staged entry).
+- 2026-12-22T00:54Z Run 50939454146: workflow updates, part B only, this branch's tests against main's image (base run 50929931264, which has main's rouge-update but not this stage's). It is the B tests' first run, expected to fail: main's command has no back.
+- 2026-12-22T00:55Z Commit 3f75f91e pushed with [updates] [lint]: base run 50939693062 builds this branch's image and runs the updates suite with part B.
+- 2026-12-22T01:55Z Run 50939454146 hung: an exit in the B tests' commands ended the console's shell (the trial had used SSH). Fixed in f9906a0e; the run against main's image again: 50948831201.
+- 2026-12-22T02:17Z B1 to B6 seen failing against main's image (run 50948831201, this branch's tests, main's base run 50929931264): each fails on main's rouge-update (no back, --again, --auto or status; exit 2), while the test's own first updates and restarts pass. Next: the same tests on this branch's image (base run 50948750014).
+- 2026-12-22T02:51Z Base run 50948750014 (this branch's image, [updates] [lint]): lint passes (self-test); updates B passes, all six: B4's --again took 0.5 s with 0 bytes received; B5 shows the one left unreferenced by bootc after the restart, A kept; B6 noticed. F and P pass; MS and I still running.
+- 2026-12-22T02:58Z Base run 50948750014 ([updates] [lint]) green: lint, updates B, MS, I, F, P and the verdict.
+  - Commit 60edfa3c (the stop's findings in staged()'s docstring) pushed with no job words: the full run for the merge.
+- 2026-12-22T03:07Z Merged origin/main (ddd5c947, T320's CI cuts) into base/update-back: f64dc8b8, no conflict; rouge-update, lab-tag and ci-plan self-tests pass locally. Pushed with no job words: full run 50960196688 (replaces 50958722484).
+- 2026-12-22T03:57Z Full run 50960196688 on f64dc8b8 (main merged in), no job words: success in 47.5 min. Every job green: images (x86_64, products, aarch64), lint on both, accounts, integrity and integrity-product, updates F, MS, I, P and B, and every verdict.
+  - Stage A is done on base/update-back, ready for review and merge. Stage B has not been started.
+- 2026-12-22T03:59Z Coordinator: stage A's report read. Its last full run (50960196688, on f64dc8b8, which holds main) passed every job, with the new part B1 to B6.
+  - Both outside readings of the command are started (the command without its self-test, the unit and the timer; eight questions: the four rules over the state table, the record under power cuts and a missing mount, the order of record and updater, noticing, two runs at once, signals, input, messages).
+  - My own read of the diff is next; the agent's choices where D185 is open (the record plain on the machine's subvolume, one version set aside at a time, staging by digest, 'back' allowed with an update staged) are mine to confirm or put to the owner
+- 2026-12-22T04:08Z Coordinator: both outside readings of stage A are back and agree with my own read on the main points; a fix round is with the agent (ten rulings, one full run after).
+  - The ones that matter: a record of a newer schema must be read (going back from a version with a newer record is the feature's own case);
+  - the version set aside is closed only when a later version runs, and 'back' refuses to lead onto it;
+  - a change of name only records and closes nothing;
+  - an attempt at an update does not erase the last change that happened;
+  - the record is written before the updater's rollback;
+  - 'status' reads and nothing else (no lock held, no write).
+  - Kept against one reader's advice: an unreadable record does not stop automatic updates, because the version set aside is always the one kept and the kept version is never taken by itself.
+  - Declined: pinning on local transports, refusing on malformed updater output, sequences of rollbacks queued and cancelled by hand, a reason field (nothing can know it before the fallback at start-up exists)
+- 2026-12-22T04:08Z Review round on stage A: rulings R1 to R10 from the coordinator. Each check written first and seen failing on f64dc8b8, then the fix.
+- 2026-12-22T04:15Z Found while writing the review's checks: the self-test's total lost the T265 checks' failures (an augmented assignment read the count before they ran), so a failing T265 check printed FAILED but the lint job still passed. Fixed; the total now counts them.
+- 2026-12-22T04:22Z Review round: checks for R1-R10 written first in the self-test; on stage A's code 37 of 49 failed (list in the report). Fixes in: all pass, self-test 0 failed. B5 changed: later version published as an index of two architectures; record closed only after it runs.
+- 2026-12-22T04:25Z Review fixes committed and origin/main merged; self-tests pass (rouge-update, lab-tag, ci-plan). 4 base runs in progress: waiting 10 minutes before the full-run push (T424 rule).
+- 2026-12-22T04:37Z Per the coordinator: main not merged for the fix round. Selective run [updates] [lint] on 6af3fd08: run 50973603258. The full run waits for main's kernel images (run 50971688714) and the spacing check.
+- 2026-12-22T05:18Z Selective run 50973603258 on 6af3fd08: success (lint x86_64, updates F MS I B P). B1-B6 pass; B5 now serves the later version as an index of two architectures, the updater reports the platform manifest, the version left stays set aside and kept with back not offered until the restart, then closes as later.
+- 2026-12-22T05:18Z Full-run push waits: main's run 50971688714 still builds both kernel images (Linux 7.4); checking every 10 minutes.
+- 2026-12-22T05:19Z Coordinator: the fix round (6af3fd08) is read against the ten rulings: each is in, with its check (37 of the 49 new checks failed on the stage as it was). The record survives a newer schema; a name-only change records nothing; the version set aside stays so until a later one runs, and back refuses to lead onto it; the record is written before the updater's rollback and written back if it fails; status takes no lock and writes nothing. Its selective run is green (50973603258: lint, updates F MS I B P). One full run is left, after main's kernel is cached; then the merge, with the decision record's refinements, spec 31 and the notice of status --json to the apps coordinator
+- 2026-12-22T05:40Z Merged origin/main (with Linux 7.4) for the full run; self-tests pass (rouge-update, lab-tag, ci-plan). Push waits for the containers run 50978105121 to end (or 05:56Z).
+- 2026-12-22T05:53Z Containers run ended 05:53Z; full run pushed on 70f2f5c8 (merge of main): run 50985010089.
+- 2026-12-22T06:46Z Full run 50985010089 on 70f2f5c8: success, 52.3 min, every job green; B1-B6 pass. Ready for the coordinator.
+- 2026-12-22T06:50Z checked: The choice is built into the one update command that people, Settings and the timer use, with a test: update, go back, then every path a person can take ends where the choice says
+- 2026-12-22T06:50Z checked: The guides name no bootc command for an ordinary person
+- 2026-12-22T06:50Z Coordinator: the full run on the fix round is read (50985010089 on 70f2f5c8: every job green, 52.3 min; B1 to B6 pass in the job's own log). The first stage is merged to main.
+  - The guide's ordinary sections name only rouge-update; bootc's commands are in one section headed for developers of the OS, each with the command of ours to use instead.
+  - Recorded with the merge: D185 has a section on what is built and what the coordinator chose while building it; Q172 (a) is answered by it.
+  - Left on this task, the second stage: nothing before the owner's answers on the report (Q129) and the error signature (Q172 b). Settings' warning is the apps' work, from status --json

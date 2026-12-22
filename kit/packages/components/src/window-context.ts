@@ -24,6 +24,11 @@ export interface WindowChrome {
   readonly onBarTrack?: (e: TrackEvent) => void;
 }
 
+/** The window's corner radius in points: the `rounded-window` token (design/theme.css,
+ *  `--radius-window`), which a frame draws with, told to the platform where it rounds an app's
+ *  window itself (`windowRadius`). test/window-radius.test.mjs keeps the two equal. */
+export const WINDOW_RADIUS = 18;
+
 /** The toolbar inset: the space above and below a toolbar's controls, between its last control
  *  and the window's end edge, and round the unified layout's card (`me-2 mb-2`, windowContent.tsx). */
 export const TOOLBAR_INSET = 8;

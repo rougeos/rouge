@@ -1,0 +1,12 @@
+# /usr/lib/bootc/kargs.d/50-rouge-apple.toml
+#
+# Apple Silicon power management, sleep, and hardware safety kernel arguments
+# added on top of the base Rouge command line (never removing base arguments).
+kargs = [
+  "mem_sleep_default=deep",
+  "pcie_aspm.policy=powersupersave",
+  "cpuidle.governor=teo",
+  "nvme_apple.ans_power_mgmt=1",
+  "appledrm.t8103_ext_idle=1",
+  "appledrm.t8103_dpms_idle=1",
+]

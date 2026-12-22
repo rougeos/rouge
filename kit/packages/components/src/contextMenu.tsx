@@ -4,18 +4,21 @@ import { useState, type FC, type ReactNode } from "react";
 import { MENU_SIZE, type MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
 //
 
 export interface ContextMenuProps {
-  readonly label: string;
+  readonly label: Text;
   readonly entries: MenuEntry[];
   /** Previews only: open at this point in the window. */
   readonly defaultAt?: [number, number];
   /** Previews only: with this item's submenu showing. */
   readonly defaultSubmenu?: string;
+  /** The area grows to fill its column, as a list's pane does (a context menu over a table). */
+  readonly shouldFill?: boolean;
   readonly testID?: string;
   readonly children: ReactNode;
   readonly onAction: (value: string) => void;
@@ -25,9 +28,16 @@ export interface ContextMenuProps {
 // Style.
 //
 
-const Area = tiwi.view`
+const Region = tiwi.view`
   flex
   flex-col
+
+  ${{
+    fill: `
+      grow
+      min-h-0
+    `,
+  }}
 `;
 
 //
@@ -36,11 +46,11 @@ const Area = tiwi.view`
 
 /** A menu that opens at the pointer on a secondary press (right-click, Control-click) over its children. */
 export const ContextMenu: FC<ContextMenuProps> = props => {
-  const { label, entries, defaultAt, defaultSubmenu, testID, children, onAction } = props;
+  const { label, entries, defaultAt, defaultSubmenu, shouldFill, testID, children, onAction } = props;
   const [at, setAt] = useState<[number, number] | undefined>(defaultAt);
   const key = useAnchorKey(testID && `${testID}-menu`);
   return (
-    <Area onContextMenu={(p: { x: number; y: number }) => setAt([p.x, p.y])} testID={testID}>
+    <Region $fill={shouldFill} onContextMenu={(p: { x: number; y: number }) => setAt([p.x, p.y])} testID={testID}>
       {children}
       {at ? (
         <MenuList
@@ -57,6 +67,6 @@ export const ContextMenu: FC<ContextMenuProps> = props => {
           onClose={() => setAt(undefined)}
         />
       ) : undefined}
-    </Area>
+    </Region>
   );
 };

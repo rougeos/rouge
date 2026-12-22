@@ -14,7 +14,10 @@
 //!
 //! `"layout": "both"` scrolls a grid both ways instead (600 x 500 points over 4,000 x 4,000, as
 //! the AppKit reference's `--both`), with `"panning": "free"` or `"locked"`; `"start"` is then
-//! [x, y] and each sample [t, x, y].
+//! [x, y] and each sample [t, x, y]. `"view": [w, h]` and `"content": [w, h]` change the grid's
+//! sizes (a content smaller than the view on an axis: the canvas's stage with a small entry).
+//! An event `{"t", "content": [w, h]}` gives the content a new size there, `{"t", "view": [w, h]}`
+//! the view (a window resized).
 
 use rune::{Cx, El, Env, GesturePhase, Runtime, ScrollSpec, WheelEvent, col, el};
 
@@ -26,12 +29,16 @@ fn view_size() -> (f32, f32) {
 
 /// The gesture's layout: a vertical list, or a grid that scrolls both ways (`Some(free)`).
 static BOTH: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-const GRID: (f32, f32) = (600.0, 500.0);
+/// The two-way grid's view and content sizes at the start.
+static GRID: std::sync::OnceLock<((f32, f32), (f32, f32))> = std::sync::OnceLock::new();
+/// The two-way grid's view and content sizes now.
+type Sizes = ((f32, f32), (f32, f32));
 
-fn view(_: &(), _: &mut Cx<()>) -> El {
+fn view(sizes: &Sizes, _: &mut Cx<Sizes>) -> El {
     if let Some(free) = BOTH.get().copied().flatten() {
-        return col().size(GRID.0, GRID.1).child(
-            col().key("list").size(GRID.0, GRID.1).scroll_xy().free_pan(free).child(el().size(4000.0, 4000.0)),
+        let (v, content) = *sizes;
+        return col().size(v.0, v.1).child(
+            col().key("list").size(v.0, v.1).scroll_xy().free_pan(free).child(el().size(content.0, content.1)),
         );
     }
     col().size(view_size().0, view_size().1).child(
@@ -46,11 +53,17 @@ fn main() {
     let dt = 1.0 / fps;
     let both = (g["layout"].as_str() == Some("both")).then(|| g["panning"].as_str() == Some("free"));
     BOTH.set(both).ok();
+    let pair = |k: &str, d: (f32, f32)| match &g[k] {
+        serde_json::Value::Array(a) => (a[0].as_f64().unwrap_or(d.0 as f64) as f32, a[1].as_f64().unwrap_or(d.1 as f64) as f32),
+        _ => d,
+    };
+    GRID.set((pair("view", (600.0, 500.0)), pair("content", (4000.0, 4000.0)))).ok();
+    let grid = *GRID.get().expect("grid");
     let (start_x, start) = match &g["start"] {
         serde_json::Value::Array(a) => (a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0)),
         v => (0.0, v.as_f64().unwrap_or(0.0)),
     };
-    let size = if both.is_some() { GRID } else { view_size() };
+    let size = if both.is_some() { grid.0 } else { view_size() };
     let events = g["events"].as_array().expect("events");
 
     // SCROLL_PHYSICS=mac-list (ours, the default: a native macOS list's)|appkit (WebKit's
@@ -67,14 +80,20 @@ fn main() {
         let launch = kit_core::backend::GlideLaunch::parse(&l).expect("SCROLL_LAUNCH: chosen or native");
         p = kit_backend_rune::with_launch(p, launch);
     }
+    // SCROLL_LIFT=native|earlier: how much of the fingers' speed a lift past an end carries into
+    // the return under our physics (unset: the default, LiftReturn::default()).
+    if let (true, Ok(l)) = (ours, std::env::var("SCROLL_LIFT")) {
+        let lift = kit_core::backend::LiftReturn::parse(&l).expect("SCROLL_LIFT: native or earlier");
+        p = kit_backend_rune::with_lift(p, lift);
+    }
     let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
     if let Some(v) = num("RUBBER_COEFF") { p.rubber_coeff = v; }
     if let Some(v) = num("RUBBER_DIM") { p.rubber_dim = v; }
     if let Some(v) = num("REBOUND_RATE") { p.rebound_rate = v; }
     if let Some(v) = num("REBOUND_CARRY") { p.rebound_carry = v as f32; }
+    if let Some(v) = num("LIFT_CARRY") { p.lift_carry = v as f32; }
     if let Some(v) = num("REBOUND_KICK") { p.rebound_kick = v != 0.0; }
     if let Some(v) = num("MOMENTUM_DECAY") { p.momentum_decay = v as f32; }
-    if let Some(v) = num("RELEASE_GAIN") { p.release_gain = v as f32; }
     if let Some(v) = num("MAX_GLIDE_SPEED") { p.max_glide_speed = v as f32; }
     // RELEASE_AVERAGE=weight: the release as a weighted average of each movement's speed;
     // RELEASE_AVERAGE=0: least squares over the last 60 ms.
@@ -83,7 +102,7 @@ fn main() {
     }
     rune::set_scroll_physics(p);
 
-    let mut rt = Runtime::new((), view, size, Env::new(true, 2.0));
+    let mut rt = Runtime::new(grid, view, size, Env::new(true, 2.0));
     rt.set_trackpad_momentum(true);
     if ours {
         rt.set_wheel_line(Some(kit_backend_rune::mac_wheel_line()));
@@ -98,8 +117,8 @@ fn main() {
             rt.frame(dt);
         }
     }
-    let offset = |rt: &Runtime<()>| rt.scroll_offset_f64("list").map(|o| o.1).unwrap_or(f64::NAN);
-    let sample = |t: f64, rt: &Runtime<()>| match (both, rt.scroll_offset_f64("list")) {
+    let offset = |rt: &Runtime<Sizes>| rt.scroll_offset_f64("list").map(|o| o.1).unwrap_or(f64::NAN);
+    let sample = |t: f64, rt: &Runtime<Sizes>| match (both, rt.scroll_offset_f64("list")) {
         (Some(_), Some(o)) => vec![t, o.0, o.1],
         (Some(_), None) => vec![t, f64::NAN, f64::NAN],
         (None, _) => vec![t, offset(rt)],
@@ -115,6 +134,16 @@ fn main() {
         while i < events.len() && lead + events[i]["t"].as_f64().unwrap_or(0.0) <= t {
             let e = &events[i];
             i += 1;
+            let size_of = |k: &str| e[k].as_array().map(|r| (r[0].as_f64().unwrap_or(0.0) as f32, r[1].as_f64().unwrap_or(0.0) as f32));
+            if let Some(c) = size_of("content") {
+                rt.update(move |s, _| s.1 = c);
+                continue;
+            }
+            if let Some(v) = size_of("view") {
+                rt.set_viewport(v, 2.0);
+                rt.update(move |s, _| s.0 = v);
+                continue;
+            }
             let dx = e["dx"].as_f64().unwrap_or(0.0) as f32;
             let dy = e["dy"].as_f64().unwrap_or(0.0) as f32;
             if e["line"].as_bool() == Some(true) {

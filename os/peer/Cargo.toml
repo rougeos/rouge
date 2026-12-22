@@ -1,0 +1,10 @@
+[package]
+name = "rouge-peer"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Who is on the other end of a Unix socket, for a service on Rouge (os/docs/service.md)"
+publish = false
+
+[dependencies]
+libc = "0.2"

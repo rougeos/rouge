@@ -1,0 +1,52 @@
+# Changes we carry that their projects should have
+
+The running list the owner asked for on 2026-12-21, answering whether the updater's power-cut fix should be reported to its project (task T270):
+
+> "Not now; But let's keep a running list of patches that we should upstream, with this one in it."
+
+It lists every change the base system carries on someone else's source, and says for each whether it belongs in that project. Nothing here has been sent anywhere.
+
+## How the list is kept
+
+- A patch that is added, changed or dropped under `os/` changes its row here in the same commit.
+- Reporting to an outside project is the owner's call each time: nobody files an issue, a pull request or a comment in another project without it. When the owner says yes for a row, the row gets the date and the link.
+- A row that its project has fixed is dropped from the tree at the next move of that pin, and moved to "Dropped" below with the release that fixed it.
+- Each time a pinned version moves, the rows of that project are read again: a patch may no longer apply, or no longer be needed.
+
+## To offer upstream
+
+| Project (version we pin) | Patch | What it fixes | Size | Carried since | State |
+| --- | --- | --- | --- | --- | --- |
+| bootc (1.17.6), composefs backend | `os/files/bootc/patches/0002-composefs-sync-esp-around-renames.patch` | A power cut seconds after a rollback, or inside the restart that applies an update, left a machine that could not start; a cut just after staging left every later update refused. The boot entries on the EFI partition (FAT) were not on the disk when the updater went on. The patch syncs the partition around each exchange and each removal. | 278 changed lines | 2026-12-20 | Not reported. The owner, 2026-12-21: not now. |
+| bootc (1.17.6), composefs backend | `os/files/bootc/patches/0001-composefs-remove-stale-state-dir.patch` | An update back to an image the machine ran before failed ("Failed to create symlink for /var: File exists") on the state directory a dropped deployment left behind. | 29 changed lines | 2026-12-15 | Not reported; the owner has not been asked. |
+| Flatpak (1.18.6) | `os/patches/flatpak/0001-app-data-dir-and-system-overrides.patch` | Two general options: where each app's data directory lives (a variable, default unchanged), and the system's overrides applied to per-user installations too. Written to be offered (D108). | 215 changed lines | 2026-12-17 | Not reported; the owner has not been asked. |
+| Flatpak (1.18.6) | `os/patches/flatpak/0002-do-not-pass-host-home-paths.patch` | Four variables that name files in the host's home (`GNUPGHOME`, `HISTFILE`, `PYTHON_HISTORY`, `SQLITE_HISTORY`) were passed into the sandbox, where the paths are hidden or mean something else. | 10 changed lines | 2026-12-18 | Not reported; the owner has not been asked. |
+
+What a report of the first row would rest on is in task T270's log: the table of cuts on both architectures (10 cuts a row, with and without the patch), the block traces that show which write is late, and the two outside readings' findings. The patch's own header says what it does not cover.
+
+One more finding in Flatpak waits for the owner's answer on task T277 (whether it is reported to its project first). Nothing about it is written here until then.
+
+## Observed, no patch
+
+Behaviour we work around without changing the project's source. Each could be reported; none has been.
+
+| Project (version we pin) | What we saw | What we do instead |
+| --- | --- | --- |
+| bootc (1.17.6), composefs backend | Its check of free space before an update asks for the sum of the compressed sizes of all the target's layers (2.1 GB on 2026-12-21), whatever the update will fetch or write: an update that fetched 214 MB and wrote 485 MB was held to 2.1 GB, and one that changed most of the image wrote 4.4 GB after passing the same check. The number is too large for a small update and too small for a large one. | `rouge-update` asks the account service for the room before it starts the updater (task T262; `specs/31-folders-and-free-space.md`). |
+
+## Ours to carry
+
+Changes that are a design of ours and not a fault of the project. Each could be proposed as a feature one day; none is a patch to send as it is.
+
+| Project | Patch | What it is |
+| --- | --- | --- |
+| Flatpak (1.18.6) | `os/patches/flatpak/0003-permission-ceiling.patch` | The ceiling on what an app may be granted, read from a list in the image (D190; `os/docs/flatpak-ceiling.md`). |
+| Smithay's example compositor (the test compositor of the TEST image only) | `os/graphics-test/patches/0001` to `0003` | Three conveniences for our tests: the output's scale from a variable, software drawing allowed by a variable, and a build without a library the image does not have. |
+
+## Dropped
+
+Nothing yet.
+
+## Other parts of the repository
+
+This file covers `os/`. The desktop's changes to its renderer are commits on our fork, kept by the desktop's coordinator (`kit/patches/rune/README.md`); the Mac variant's kernel changes are commits on our kernel fork, kept by the Mac hardware's coordinator (D195). Whether each keeps such a list is theirs to say.

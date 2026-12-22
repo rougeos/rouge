@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""What a native module was built from, so that a checkout whose Rust inputs are the same can use
+it instead of building its own (dev/build-mac with KIT_ADDON_REUSE=1; the focused canvas,
+dev/focus-mac, sets it).
+
+  addon-inputs stamp CHECKOUT DEPINFO OUT   write OUT: every file of CHECKOUT the build read (Cargo's
+                                            dep-info DEPINFO), with its hash, plus Cargo.lock,
+                                            Cargo.toml and rust-toolchain.toml
+  addon-inputs match CHECKOUT STAMP         exit 0 when every file STAMP lists has the same hash in
+                                            CHECKOUT (and none is missing), 1 otherwise
+
+The files are listed relative to the checkout's top, so a stamp written by one checkout is read
+against another. Paths outside the checkout (the registry, the renderer's pinned git checkout) are
+pinned by Cargo.lock, which is always listed.
+"""
+import hashlib
+import os
+import sys
+
+ALWAYS = ["kit/Cargo.lock", "kit/Cargo.toml", "kit/rust-toolchain.toml"]
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def depinfo_paths(path):
+    with open(path, encoding="utf-8") as f:
+        text = f.read().replace("\\\n", " ")
+    out = []
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        rest = line.split(": ", 1)[1] if ": " in line else ""
+        # Cargo escapes a space in a path as '\ '.
+        out += [p.replace("\0", " ") for p in rest.replace("\\ ", "\0").split()]
+    return out
+
+
+def stamp(top, depinfo, out):
+    top = os.path.realpath(top)
+    rels = set(ALWAYS)
+    for p in depinfo_paths(depinfo):
+        real = os.path.realpath(p)
+        if real.startswith(top + os.sep):
+            rels.add(os.path.relpath(real, top))
+    lines = [f"{digest(os.path.join(top, r))}  {r}" for r in sorted(rels) if os.path.isfile(os.path.join(top, r))]
+    if len(lines) <= len(ALWAYS):
+        sys.exit(f"addon-inputs: the dep-info lists no file of {top}")
+    tmp = f"{out}.tmp.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp, out)
+
+
+def match(top, stampfile):
+    try:
+        with open(stampfile, encoding="utf-8") as f:
+            entries = [l.rstrip("\n").split("  ", 1) for l in f if l.strip()]
+    except OSError:
+        return 1
+    for want, rel in entries:
+        p = os.path.join(top, rel)
+        if not os.path.isfile(p) or digest(p) != want:
+            return 1
+    # A Rust file added to a crate is read by the build only if a module names it, and naming it
+    # changes a listed file; so the listed files are enough.
+    return 0 if entries else 1
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 5 and sys.argv[1] == "stamp":
+        stamp(sys.argv[2], sys.argv[3], sys.argv[4])
+    elif len(sys.argv) == 4 and sys.argv[1] == "match":
+        sys.exit(match(sys.argv[2], sys.argv[3]))
+    else:
+        sys.exit(__doc__)

@@ -36,16 +36,16 @@
 // as they are (`windowControls`); where the window has none over the content (its title bar is
 // the platform's, full screen, Linux until our compositor draws such a window's frame), the room
 // goes and the bar starts 12 in, as a bar with no controls at its start does.
-import { x, minus, plus } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, useState, type FC, type ReactNode } from "react";
-import { Icon } from "./icon.tsx";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
-import { strings } from "./strings.ts";
 import {
-  barMetrics, TOOLBAR_INSET, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
+  barMetrics, TOOLBAR_INSET, WINDOW_RADIUS, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
   type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
+import { WindowControl } from "./windowControl.tsx";
+import { WindowTitle } from "./windowTitle.tsx";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Constants.
@@ -60,7 +60,7 @@ const APP_BAR_START = 12;
 //
 
 export interface WindowFrameProps {
-  readonly title: string;
+  readonly title: Text;
   /** The window has focus. Default: true. */
   readonly isActive?: boolean;
   /** The frame is the app's own window, filling it (see the top of this file): no drawn edge,
@@ -85,11 +85,11 @@ export interface WindowFrameProps {
   readonly toolbarSize?: ControlSize;
   readonly width?: number;
   readonly height?: number;
-  /** The announced names of the controls and their group (strings.ts holds the English defaults). */
-  readonly closeLabel?: string;
-  readonly minimizeLabel?: string;
-  readonly zoomLabel?: string;
-  readonly controlsLabel?: string;
+  /** The announced names of the controls and their group (defaults: "Close", "Minimize", "Zoom", "Window Controls"). */
+  readonly closeLabel?: Text;
+  readonly minimizeLabel?: Text;
+  readonly zoomLabel?: Text;
+  readonly controlsLabel?: Text;
   readonly testID?: string;
   /** The toolbar area, joined with the title bar: a <Toolbar> (toolbar.tsx), which then shows the
    *  title itself (ToolbarTitle); `title` stays the window's accessible name. */
@@ -212,50 +212,6 @@ const Lights = tiwi.view`
   -mx-1
 `;
 
-// The hit area: a 20 px square, transparent, around the light.
-const Hit = tiwi.view`
-  flex
-  items-center
-  justify-center
-  size-5
-`;
-
-// The light has a hairline edge, so that it stands off the title bar whatever the accent and the
-// display (owner, 2026-12-18, T124, chosen from a canvas entry since removed).
-const Light = tiwi.view`
-  flex
-  items-center
-  justify-center
-  size-3
-  rounded-full
-  bg-accent
-  text-black/55
-  active:bg-accent-active
-  border-hairline
-  border-line-2
-
-  ${{
-    inactive: `
-      bg-fill-4
-      active:bg-fill-4
-    `,
-  }}
-`;
-
-// A step lower in brightness: the accent under black.
-const Dim = tiwi.view`
-  absolute
-  inset-0
-  rounded-full
-
-  ${{
-    step: {
-      one: "bg-black/18",
-      two: "bg-black/34",
-    },
-  }}
-`;
-
 const ToolbarArea = tiwi.view`
   flex
   flex-row
@@ -279,19 +235,6 @@ const ControlsBalance = tiwi.view`
   min-w-0
 `;
 
-const Title = tiwi.text`
-  text-xs
-  font-semibold
-  text-primary
-  truncate
-  min-w-0
-  shrink
-
-  ${{
-    inactive: "text-tertiary",
-  }}
-`;
-
 const Body = tiwi.view`
   flex-1
   min-h-0
@@ -304,8 +247,8 @@ const Body = tiwi.view`
 export const WindowFrame: FC<WindowFrameProps> = props => {
   const {
     title, isActive = true, isAppWindow, shouldShowGlyphs, layout = "divided", controls = "start", chromePreview,
-    toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, closeLabel = strings.close, minimizeLabel = strings.minimize,
-    zoomLabel = strings.zoom, controlsLabel = strings.windowControls, testID, toolbar, menuBar, children, onClose, onMinimize, onZoom,
+    toolbarSize = TOOLBAR_SIZE, width = 480, height = 320, closeLabel = t`Close`, minimizeLabel = t`Minimize`,
+    zoomLabel = t`Zoom`, controlsLabel = t`Window Controls`, testID, toolbar, menuBar, children, onClose, onMinimize, onZoom,
   } = props;
   const [isOver, setIsOver] = useState(false);
   const chrome = useContext(WindowChromeContext);
@@ -323,19 +266,12 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
     : toolbar
     ? { h: bar.height + (layout === "divided" ? 1 : 0), ...(controls === "start" ? { pl: bar.lightCentre - 6, pr: TOOLBAR_INSET } : { pl: TOOLBAR_INSET, pr: bar.lightCentre - 6 }) }
     : undefined;
-  const light = (kind: "close" | "minimize" | "zoom", label: string, icon: typeof x, onPress?: () => void) => {
-    const isOff = !isActive && !hasGlyphs;
-    return (
-      <Hit role="button" aria-label={label} focusable={false} onPress={onPress} testID={testID && `${testID}-${kind}`}>
-        <Light $inactive={isOff}>
-          {!isOff && kind !== "close" ? <Dim $step={kind === "minimize" ? "one" : "two"} /> : undefined}
-          {hasGlyphs ? <Icon icon={icon} size={8} stroke={3.5} /> : undefined}
-        </Light>
-      </Hit>
-    );
-  };
+  const light = (kind: "close" | "minimize" | "zoom", label: Text, onPress?: () => void) => (
+    <WindowControl key={kind} kind={kind} isOff={!isActive && !hasGlyphs} hasGlyph={hasGlyphs} label={label}
+      testID={testID && `${testID}-${kind}`} onPress={onPress} />
+  );
   // Close outermost: first at the start, last at the end.
-  const order = [light("close", closeLabel, x, onClose), light("minimize", minimizeLabel, minus, onMinimize), light("zoom", zoomLabel, plus, onZoom)];
+  const order = [light("close", closeLabel, onClose), light("minimize", minimizeLabel, onMinimize), light("zoom", zoomLabel, onZoom)];
   const lights = isAppWindow ? (
     // The window's own controls, where the drawn lights would be: their start edge and center
     // line, from the window's top-start corner, which the bar's is.
@@ -354,6 +290,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
       aria-label={title}
       testID={testID}
       inactive={isAppWindow ? undefined : !isActive}
+      windowRadius={isAppWindow ? WINDOW_RADIUS : undefined}
       $edge={!isAppWindow}
       $layout={material ? "unified-material" : layout === "unified" && chromePreview === "surface-3" ? "unified-surface-3" : layout}
       style={material}
@@ -370,7 +307,7 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
           <>
             <Spacer />
             {at === "end" ? <ControlsBalance /> : undefined}
-            <Title $inactive={!isAppWindow && !isActive}>{title}</Title>
+            <WindowTitle title={title} isInactive={!isAppWindow && !isActive} />
             {at === "start" ? <ControlsBalance /> : undefined}
             <Spacer />
           </>

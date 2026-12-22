@@ -93,20 +93,31 @@ fn convert(v: &Value) -> InspectNode {
     }
     // A window frame an app draws (it has an id) keeps its role; the platform window is a group.
     let role = if raw.eq_ignore_ascii_case("window") && s("key").is_some() { "window".into() } else { our_role(&raw) };
+    // An image element: its picture's state (`loading`, `shown`, `failed`) and its fit (image.rs).
+    let image = s("key").as_deref().and_then(crate::image::inspect);
+    if let Some((state, _)) = image {
+        states.push(state.into());
+    }
     InspectNode {
         id: s("key"),
         role,
         label: s("name"),
         // A range control's value is its number when it has no text of its own.
-        value: s("value").or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
+        value: image.map(|(_, fit)| fit.to_string()).or_else(|| s("value")).or_else(|| v.get("range").and_then(|r| r.get(0)).and_then(Value::as_f64).map(|n| n.to_string())),
         bounds: [at(0), at(1), at(2), at(3)],
         states,
+        // A text field's misspelled words, as the renderer's checker marked them (T317).
+        misspelled: v.get("spellingErrors").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
         children: v.get("children").and_then(Value::as_array).map(|a| a.iter().map(convert).collect()).unwrap_or_default(),
     }
 }
 
 impl Inspector for RuneInspector {
     fn tree(&self) -> Result<InspectNode, String> {
+        // An app of shell surfaces has no window for the renderer to describe (shell.rs).
+        if crate::shell::active() {
+            return Ok(crate::shell::inspect_tree());
+        }
         let r = self.call("tree", json!({}), Duration::from_secs(20))?;
         let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
         Ok(convert(acc))
@@ -137,6 +148,17 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
             s.dark_override = dark;
+            tx.instant();
+            true
+        });
+        Ok(())
+    }
+
+    fn reduced_motion(&self, on: Option<bool>) -> Result<(), String> {
+        // Read by the view, which hands it to the renderer for each build it makes.
+        let h = crate::HANDLE.get().ok_or("not running")?;
+        h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
+            s.reduced_motion_override = on;
             tx.instant();
             true
         });
@@ -186,7 +208,18 @@ impl Inspector for RuneInspector {
     }
 
     fn wait_idle(&self, timeout_s: f64) -> Result<(), String> {
+        // Idle includes pictures: none still loading (decoded off the frame's path, so the
+        // renderer's own idle does not see them), then the frames their arrival asked for.
+        let end = std::time::Instant::now() + Duration::from_secs_f64(timeout_s);
         self.call("wait", json!({"idle": true, "timeout": timeout_s}), Duration::from_secs_f64(timeout_s + 5.0))?;
+        if !crate::image::loading() {
+            return Ok(());
+        }
+        while crate::image::loading() && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let left = end.saturating_duration_since(std::time::Instant::now()).as_secs_f64().max(0.5);
+        self.call("wait", json!({"idle": true, "timeout": left}), Duration::from_secs_f64(left + 5.0))?;
         Ok(())
     }
 
@@ -269,15 +302,25 @@ impl Inspector for RuneInspector {
         Ok(convert_layout(t))
     }
 
-    fn resize(&self, width: f32, height: f32) -> Result<(), String> {
-        self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10)).map(|_| ())
+    fn resize(&self, width: f32, height: f32) -> Result<(f32, f32), String> {
+        let r = self.call("window.resize", json!({"width": width, "height": height}), Duration::from_secs(10))?;
+        let side = |k: &str, asked: f32| r.get(k).and_then(Value::as_f64).map_or(asked, |v| v as f32);
+        let given = (side("width", width), side("height", height));
+        // A size below the window's stated minimum is given the minimum (on Wayland the renderer
+        // clamps it: xdg-shell lets a compositor treat a smaller window as a protocol error).
+        // Said once in the app's log, so that a caller waiting for the size it asked sees why.
+        if (given.0 - width).abs() >= 0.5 || (given.1 - height).abs() >= 0.5 {
+            let min = crate::MIN_SIZE.get().map_or(String::new(), |m| format!(", its minimum size {}x{}", m.0, m.1));
+            eprintln!("kit: the window was asked to be {width}x{height} points and was given {}x{}{min} (kit.minSize; kit/docs/shell-surfaces.md)", given.0, given.1);
+        }
+        Ok(given)
     }
 
     fn read_core(&self, f: ReadFn) -> Result<Value, String> {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { lines: Default::default(), dark: false, inactive: false, width: 0.0, height: 0.0 });
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, width: 0.0, height: 0.0 });
             let _ = tx_r.send(f(CoreView { tree: &s.tree, overrides: &s.overrides, env }));
             false
         });
@@ -288,7 +331,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { lines: Default::default(), dark: false, inactive: false, width: 0.0, height: 0.0 });
+            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, width: 0.0, height: 0.0 });
             let r = f(CoreEdit { tree: &mut s.tree, overrides: &mut s.overrides, env });
             let _ = tx_r.send(r);
             true

@@ -12,9 +12,9 @@ import { ButtonSurfaceContext } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
-import { pressable, type PressableInput, type PressableProps } from "./pressable.ts";
-import { useForced } from "./preview.tsx";
+import { PressableContext, usePressable, type PressableInput, type PressableControlProps } from "./usePressable.ts";
 import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
+import { isMsg, type Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -26,7 +26,7 @@ export type ButtonVariant = "light" | "base" | "primary";
 // Props.
 //
 
-export interface ButtonProps extends PressableProps {
+export interface ButtonProps extends PressableControlProps {
   readonly variant?: ButtonVariant;
   readonly size?: ControlSize;
   /** A pill instead of the rounded rectangle. */
@@ -36,7 +36,7 @@ export interface ButtonProps extends PressableProps {
   /** Draw the icon's filled twin. */
   readonly isIconFilled?: boolean;
   /** The accessible name when the label is not plain text. */
-  readonly label?: string;
+  readonly label?: Text;
   /** The light variant without its resting fill (the second style, kept until apps show which
    *  one they need). */
   readonly isBare?: boolean;
@@ -133,32 +133,31 @@ export const Button: FC<ButtonProps> = props => {
     variant, size, isPill, icon, isIconFilled, label, isBare, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState,
     testID, children, onPress, onTrack,
   } = props;
-  const forced = useForced(forceState);
   const joined = useContext(JoinedContext);
   const surface = useContext(ButtonSurfaceContext);
   const m = useMetrics(useControlSize(size ?? joined?.size));
   const press: PressableInput = {
     isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack,
-    label: label ?? (typeof children === "string" ? children : undefined),
+    label: label ?? (typeof children === "string" || isMsg(children) ? children : undefined),
   };
+  const host = usePressable(press);
   const content = (
-    <>
+    <PressableContext.Provider value={undefined}>
       {icon ? (
         <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
           {isIconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
         </IconContext.Provider>
       ) : undefined}
       <Label style={labelStyle(m)}>{children}</Label>
-    </>
+    </PressableContext.Provider>
   );
   if (joined) {
     return (
-      <JoinedMember at={joined.at} isDim={joined.isDim} style={{ ...controlStyle(m), ...joinedCorners(joined.at, m.radius) }} press={press}>
+      <JoinedMember at={joined.at} isDim={joined.isDim} style={{ ...controlStyle(m), ...joinedCorners(joined.at, m.radius) }} host={host}>
         {content}
       </JoinedMember>
     );
   }
-  const host = pressable(press, forced);
   return (
     <ButtonFrame
       $variant={variant ?? (isDefault ? "primary" : undefined)}

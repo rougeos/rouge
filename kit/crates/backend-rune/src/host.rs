@@ -22,8 +22,8 @@ pub struct Host {
     pub(crate) built: Cell<u64>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Option<bool>,
-    /// The line scale text is drawn with (request `lines`; T212), ours by default.
-    pub lines: kit_core::style::LineScale,
+    /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
+    pub reduced_motion_override: Option<bool>,
     /// The window is not the active one (the platform's window activation), for `inactive:`.
     pub window_inactive: bool,
     /// States and styles a review tool forces on elements (kit_core::overrides).
@@ -46,8 +46,25 @@ impl Host {
         for message in self.tree.take_warnings() {
             eprintln!("kit: {message}");
         }
+        // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
+        // does, when nothing in the window has the focus and the app moves none in this batch
+        // (the first such field the batch creates), unless it is inside an element that ignores
+        // focus at start (a preview, `ignoresAutoFocus`). The renderer's own `autofocus` acts
+        // only when a modal opens; a window's first field would otherwise wait for a click (T353).
+        let mut asks_focus: Option<NodeId> = None;
+        let mut moves_focus = false;
         for fx in self.tree.take_effects() {
+            match &fx {
+                Effect::InputCreated(id) if asks_focus.is_none() && self.tree.nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) => asks_focus = Some(*id),
+                Effect::Focus(_) | Effect::Blur => moves_focus = true,
+                _ => {}
+            }
             self.effect(fx, tx);
+        }
+        if !moves_focus && tx.focused().is_none() && let Some(n) = asks_focus.and_then(|id| self.tree.nodes.get(&id)) {
+            // Once the field is shown: a window that is not drawing yet, or a field that comes
+            // in with its motion, takes it when it does.
+            tx.focus_when_shown(n.key.clone(), false);
         }
         // Rune animates a commit only when input in the window caused it, or when asked; a
         // batch from the interface is neither, so it says. What then moves is each element's
@@ -57,7 +74,11 @@ impl Host {
         }
         if b.notify {
             let seq = b.seq;
-            tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
+            // A shell app's tree has no window to present it until a surface shows it: then the
+            // surface's first frame answers (shell.rs).
+            if !crate::shell::defer_presented(seq) {
+                tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| emit(Event::Presented { seq, ms: now_ms() }));
+            }
         }
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();
@@ -67,6 +88,22 @@ impl Host {
         s.last_apply_us = us;
         s.last_ops = n;
         changed
+    }
+
+    /// Whether a node is inside an element that ignores focus at start (`ignores_autofocus`), or
+    /// is one.
+    fn ignores_autofocus(&self, id: NodeId) -> bool {
+        let mut at = id;
+        while let Some(n) = self.tree.nodes.get(&at) {
+            if n.props.ignores_autofocus {
+                return true;
+            }
+            if at == kit_core::ROOT || n.parent == at {
+                return false;
+            }
+            at = n.parent;
+        }
+        false
     }
 
     fn effect(&mut self, fx: Effect, tx: &mut Tx) {

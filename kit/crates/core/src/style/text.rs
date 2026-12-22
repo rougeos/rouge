@@ -18,44 +18,6 @@ pub struct Inherited {
     pub tabular: Option<bool>,
     pub ul: Option<bool>,
     pub align: Option<TextAlign>,
-    /// The window's line scale, set at the root from [`Env::lines`] and passed down unchanged.
-    pub lines: LineScale,
-}
-
-/// Which line heights text is drawn with: ours (the theme's and the scale's), or macOS's for the
-/// same size, live like the appearance (T212; design/tokens.md, "macOS's line heights").
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum LineScale {
-    #[default]
-    Ours,
-    MacOS,
-}
-
-impl LineScale {
-    pub fn parse(s: &str) -> Option<LineScale> {
-        match s {
-            "ours" => Some(LineScale::Ours),
-            "macos" => Some(LineScale::MacOS),
-            _ => None,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            LineScale::Ours => "ours",
-            LineScale::MacOS => "macos",
-        }
-    }
-}
-
-/// AppKit's line height for our interface font (Inter) or our code font (Fira Code) at `size`
-/// points: the font's ascender and descender, each rounded to a whole point, as AppKit's
-/// `defaultLineHeight(for:)`, a text view's line and a field's line all measured (macOS 27, Inter
-/// 10 to 36 pt, Fira Code 11 to 14 pt: design/tokens.md, "macOS's line heights").
-pub fn macos_line_height(size: f32, mono: bool) -> f32 {
-    // Inter: ascender 1984, descender 494 of 2048 units; Fira Code: 1800 and 600 of 1950.
-    let (asc, desc) = if mono { (1800.0 / 1950.0, 600.0 / 1950.0) } else { (1984.0 / 2048.0, 494.0 / 2048.0) };
-    (size * asc).round() + (size * desc).round()
 }
 
 /// A resolved text style, in points.
@@ -107,18 +69,13 @@ impl Inherited {
             f.map(f32::to_bits).hash(&mut h)
         }
         self.color.hash(&mut h);
-        (self.italic, self.mono, self.liga, self.tabular, self.ul, self.align, self.lines).hash(&mut h);
+        (self.italic, self.mono, self.liga, self.tabular, self.ul, self.align).hash(&mut h);
         h.finish()
     }
 
     pub fn text_style(&self) -> TextStyle {
         let size = self.size.unwrap_or(DEFAULT_TEXT_SIZE);
-        let mono = self.mono == Some(true);
         let line_height = match (self.lh, self.lhr) {
-            // A line height in points is the scale's for this size: under macOS's line heights,
-            // macOS's for the size. Ratios (leading-none, leading-snug) and the normal line keep
-            // theirs.
-            (Some(_), _) if self.lines == LineScale::MacOS => Some(macos_line_height(size, mono)),
             (Some(lh), _) => Some(lh),
             (None, Some(r)) => Some(r * size),
             _ => None,
@@ -128,7 +85,7 @@ impl Inherited {
             weight: self.weight.unwrap_or(DEFAULT_WEIGHT),
             line_height,
             tracking: self.tracking.map(|t| t * size),
-            mono,
+            mono: self.mono == Some(true),
             italic: self.italic == Some(true),
             ligatures: self.liga != Some(false),
         }

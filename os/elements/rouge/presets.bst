@@ -18,9 +18,40 @@
 # database directory, so user lookups do not start it; one keeps the main
 # system's half of systemd's TPM setup from running (T096).
 #
+# And systemd's SSH generator masked (task T216): with sshd in the image it
+# would bind a socket-activated sshd at every boot, on an AF_UNIX socket any
+# local process can reach and, in a VM, on AF_VSOCK port 22, and it takes
+# more listening addresses (TCP included) and keys for every user from the
+# credentials ssh.listen and ssh.ephemeral-authorized_keys-all. No image of
+# ours uses it: the TEST/dev image runs sshd.service on its own terms
+# (test/dev.bst). Integrity test PD checks that the product takes no SSH.
+#
+# And system and configuration extensions shut (task T218, spec 21 section
+# 2.7): every sysext and confext unit systemd 261.5 ships masked (the image
+# job fails on one that is not), and drop-ins that make systemd-sysext and
+# systemd-confext take no image at all if anything still calls them
+# (ImagePolicy=~, read from sysext.conf.d and confext.conf.d; the kernel
+# argument systemd.image_policy= is not read by them). The masks are in /etc,
+# which is built from the signed image at every start (spec 21), so a root
+# that once ran cannot remove them for the next start. systemd-stub packs
+# unsigned *.sysext.raw and *.confext.raw from the ESP into the initrd; the
+# initrd has no systemd-sysext (dracut-rouge.conf), and nothing copies them
+# past it. Integrity test PE plants them.
+#
+# And a bound on how long BlueZ's mpris-proxy may hold the end of a session:
+# it can ignore SIGTERM when stopped just after it started, and waited out
+# its 90 s stop timeout twice on the test runners (T213); it keeps no
+# state, so it is killed after 3 s. It stays enabled (the user preset).
+#
 # And a setting of PID 1: a higher limit on how often it reads the mount
 # table, which held the ESP's mount back for about a second at every boot
 # (T096, spec 24 section 12.11).
+#
+# And a bound on the check of the EFI system partition (T308): systemd ships
+# systemd-fsck@.service with no time limit, and a check that never ended
+# stopped the start before any login. With the drop-in it is stopped after
+# 30 s and not tried again in that start; /boot is then absent for that start
+# and the journal says so. Integrity tests S2, S3 and S4.
 kind: manual
 
 sources:
@@ -41,5 +72,18 @@ config:
   - install -Dm644 50-rouge-no-network-generator.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-network-generator.service.d/50-rouge-no-network-generator.conf"
   - install -Dm644 50-rouge-boot-update-signed-only.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-boot-update.service.d/50-rouge-boot-update-signed-only.conf"
   - install -Dm644 50-rouge-nsresourced-not-in-userdb.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-nsresourced.socket.d/50-rouge-nsresourced-not-in-userdb.conf"
+  - install -Dm644 50-rouge-mpris-proxy-stop.conf "%{install-root}%{indep-libdir}/systemd/user/mpris-proxy.service.d/50-rouge-mpris-proxy-stop.conf"
   - install -Dm644 50-rouge-no-tpm2-setup.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-tpm2-setup.service.d/50-rouge-no-tpm2-setup.conf"
+  - install -d "%{install-root}%{sysconfdir}/systemd/system-generators"
+  - ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system-generators/systemd-ssh-generator"
+  - |
+    install -d "%{install-root}%{sysconfdir}/systemd/system"
+    for u in systemd-sysext.service systemd-sysext.socket systemd-sysext@.service \
+             systemd-sysext-initrd.service systemd-sysext-sysroot.service \
+             systemd-confext.service systemd-confext-initrd.service systemd-confext-sysroot.service; do
+      ln -s /dev/null "%{install-root}%{sysconfdir}/systemd/system/$u"
+    done
+  - install -Dm644 50-rouge-sysext-no-images.conf "%{install-root}%{indep-libdir}/systemd/sysext.conf.d/50-rouge-no-images.conf"
+  - install -Dm644 50-rouge-confext-no-images.conf "%{install-root}%{indep-libdir}/systemd/confext.conf.d/50-rouge-no-images.conf"
+  - install -Dm644 50-rouge-fsck-limit.conf "%{install-root}%{indep-libdir}/systemd/system/systemd-fsck@.service.d/50-rouge-fsck-limit.conf"
   - install -Dm644 50-rouge-mount-rate-limit.conf "%{install-root}%{indep-libdir}/systemd/system.conf.d/50-rouge-mount-rate-limit.conf"

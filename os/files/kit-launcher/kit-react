@@ -1,0 +1,68 @@
+#!/bin/bash
+# kit-react on the image (task T257, stage 3): starts an app of ours that is
+# installed under /usr/lib/rouge/apps, as the user who runs it.
+#
+#   kit-react start --app /usr/lib/rouge/apps/NAME [--bundle FILE] [options] [-- backend flags]
+#
+# What runs is read from /usr only: node, the launcher (kit-react.mjs, the
+# framework's command line bundled into one file), the native module, the
+# fonts and the app's bundle. Nothing of the user's picks what code runs: the
+# environment's NODE_* and LD_* variables are cleared, the module and the
+# fonts are set here whatever the environment says, and the app's folder must
+# be one directly under /usr/lib/rouge/apps. Building and dev mode are not on
+# the image (kit's own checkout has them).
+set -euo pipefail
+
+KIT=/usr/lib/rouge/kit
+APPS=/usr/lib/rouge/apps
+
+die() { echo "kit-react: $*" >&2; exit 2; }
+
+# First, before any other program runs: the caller's NODE_* and LD_*
+# variables reach neither node nor the tools this script uses.
+for v in $(compgen -e); do
+  case "$v" in NODE_*|LD_*) unset "$v" ;; esac
+done
+
+[ "${1:-}" = start ] || die "only 'start --app $APPS/NAME' runs on the image (got '${1:-}')"
+
+app="" bundle="" i=0
+args=("$@")
+while [ $i -lt ${#args[@]} ]; do
+  a=${args[$i]}
+  [ "$a" = -- ] && break
+  case "$a" in
+    # The first of each, as kit-react.mjs reads them.
+    --app) [ -n "$app" ] || app=${args[$((i + 1))]:-} ;;
+    --bundle) [ -n "$bundle" ] || bundle=${args[$((i + 1))]:-} ;;
+  esac
+  i=$((i + 1))
+done
+
+[ -n "$app" ] || die "--app $APPS/NAME is required"
+real=$(readlink -f -- "$app") || die "--app $app: not found"
+case "$real" in
+  "$APPS"/*/*|"$APPS"/) die "--app $app: not a folder directly under $APPS" ;;
+  "$APPS"/?*) ;;
+  *) die "--app $app: not under $APPS" ;;
+esac
+[ -d "$real" ] || die "--app $app: not a folder"
+if [ -n "$bundle" ]; then
+  # Relative to the app's folder, or absolute (a shell piece's command names
+  # its bundle in full, kit-react shell-piece). Decided on the resolved path,
+  # links followed, against the app's resolved folder: what node opens is
+  # inside it, whatever the text says.
+  case "/$bundle/" in */../*) die "--bundle $bundle: must be a path inside the app's folder, without '..'" ;; esac
+  case "$bundle" in /*) rb=$bundle ;; *) rb=$real/$bundle ;; esac
+  rb=$(readlink -f -- "$rb") || rb=""
+  case "$rb" in
+    "$real"/?*) ;;
+    *) die "--bundle $bundle: must be a path inside the app's folder ($real), without '..'" ;;
+  esac
+fi
+
+export KIT_ADDON="$KIT/kit_node_host.node"
+export KIT_FONT_INTERFACE="$KIT/fonts/InterVariable.ttf:$KIT/fonts/InterVariable-Italic.ttf"
+export KIT_FONT_CODE="$KIT/fonts/FiraCode-VF.ttf"
+
+exec /usr/bin/node "$KIT/kit-react.mjs" "$@"

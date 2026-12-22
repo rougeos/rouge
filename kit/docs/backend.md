@@ -89,16 +89,18 @@ given in `KIT_INSPECT`, answered with `{"ok": …}` or `{"error": "…"}`.
 
 | Request | Answer |
 | --- | --- |
-| `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `value`, `bounds` `[x, y, w, h]` in window points, `states` and `children`. |
+| `{"op":"tree"}` | The tree as the platform's accessibility sees it: nodes with `id` (our `id` prop), `role` (our role names), `label`, `value`, `bounds` `[x, y, w, h]` in window points, `states`, `misspelled` (a text field's words marked as misspelled, in order; absent when none) and `children`. |
+| `{"op":"commands"}` | The window's commands as its registry last published them ([commands.md](commands.md)): the platform, each command with its `id`, `title`, `shortcuts`, `isEnabled`, `isClaimed`, `isChecked`, `handlers` and `hasConflict`, the menus as drawn, and the last errors. `null` for an app that has no command registry. |
 | `{"op":"act","id":S,"action":"press"\|"focus"}` | Perform an accessibility action on a node by id. |
 | `{"op":"snapshot","path":P}` | Write a PNG of the window as the backend drew it. |
-| `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending, or the timeout. |
+| `{"op":"idle","timeout":S}` | Wait until no animation or rebuild is pending and no image element is loading its picture, or the timeout. |
 | `{"op":"frames"}` | The number of frames presented so far. |
 | `{"op":"present","timeout":S}` | Draws one more frame, even with nothing changed, and answers once it is on screen: `frame` (its sequence number), `batch` (the last batch applied before it), and `shown`: `"display"` when the display system confirmed it (with `shownAt`, ms on the wall clock), `"sent"` when the platform only took it; `discarded: true` if the window hid first. A picture taken after the answer shows at least everything applied before the request: `kitapp.screenshot` asks for it before each capture, and returns the answer (T173). It sees only what the backend has applied: an app still answering an input commits later, so a check that acted waits for the app first. The software painter on Wayland answers `"sent"` until the renderer carries `patches/rune/proposed/cpu-presentation-feedback.patch`, then `"display"`. |
 | `{"op":"drawn","id":S}` or `{"op":"drawn","ids":[S…]}` | What is drawn now for a node (by `id`, else key), mid-animation included: `bounds` as drawn, `target` (where it is going), `opacity` (its own times its layer's), `scale`, `fill` (`#rrggbbaa`, absent when none), `moving`, `exiting` (removed and still drawn). `null` for a node not drawn. With `ids`, an object keyed by id, all read from the same frame. The motion checks sample it in wall time. |
 | `{"op":"appearance","dark":true\|false\|null}` | Draw the window light or dark, or follow the system again (`null`). |
+| `{"op":"reduced_motion","on":true\|false\|null}` | Tests only: draw as if the system asked for reduced motion, or did not, or follow the system again (`null`). Under it the renderer drops travel (slides, rolls, scales) and keeps a short fade. The interface cannot read the setting; nothing but tests should set it. |
 | `{"op":"lists"[,"record":B]}` | Each list's rows in the last presented frame and which were empty slots; `record: true` starts recording every presented frame, `record: false` stops and returns the recording (docs/lists.md, "Checking it"). |
-| `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"). Answered without the interface thread. |
+| `{"op":"busy"}` | The window's busy state: whether the app is answering, since when it has not, and each period past the limit (docs/threads.md, "Busy state"); `watcher`: whether the watchdog is parked (nothing to watch) and how often it has been woken. Answered without the interface thread. |
 | `{"op":"scroll","id":S,"y":N[,"glide":MS]}` | Scrolls the scroll area or list with this id to `y` points from its top, at once or gliding over about `glide` milliseconds, as a fling does. |
 | `{"op":"drags"}` | The delay of the recent drags, from each pointer input to the frame that showed it, with its stages (docs/protocol.md, "Drag delay"). Read only, recorded always, answered off the interface thread. |
 | `{"op":"window"}` | The window as the platform has it: `titleBar`, `shown` or `hidden` as the app asked; `frameless`, whether that changed the window here (macOS; false elsewhere for now); `controls`, the frames of the window's own controls over the content, `[x, y, width, height]` in window points from the start (macOS's three buttons; none under a title bar of the platform's, in full screen or elsewhere), read from the platform itself; `fullScreen`. |
@@ -118,7 +120,7 @@ drawn (`layout`), read and write access to the core's tree and overrides on the 
 | `{"op":"force","id":S,"states":{"press":true}}` | Forces states for the next frames: `hover`, `press`, `focus` (the focus style and ring drawn always, as keyboard focus shows them; real focus does not move), `open`, `checked`, `selected`, `highlighted`, `invalid`, `disabled`; `false` releases one. `press` and `focus` are the states the `force` prop sets ([protocol.md](protocol.md)): the core joins the two and paints them in one place (`Style::forced`), so it works for any element, not only our components. |
 | `{"op":"override","id":S,"style":{…},"replace":B,"label":L}` | Tries a style object on an element, merged after its own (or, with `replace`, instead of its classes); `"style":null` removes it. |
 | `{"op":"overrides"}`, `{"op":"clear"[,"id":S]}` | The overrides in effect; remove all, or one element's. |
-| `{"op":"resize","width":W,"height":H}` | Asks for the window's content size in points. |
+| `{"op":"resize","width":W,"height":H}` | Asks for the window's content size in points; answers `{"width","height"}`, the size it was given: never below the window's minimum ([shell-surfaces.md](shell-surfaces.md), `minSize`), and a clamped size is said in the app's log. |
 
 Overrides live in the core (`crates/core/src/overrides.rs`, `Overrides::effective_style`): the
 backend asks it for the style to draw instead of merging `tw` and `style` itself, which without
@@ -250,6 +252,22 @@ On every element it builds, the backend still sets (`src/motion.rs`, from
   `transition_motion(enter curve or INSTANT, exit curve or INSTANT)`. The default enter and
   exit curves are the design's dialog curves, as tweens; a `presence` style (ease-in, linear)
   is played as the exact tween (`rune::Curve::tween` with `Easing::cubic`).
+- `roll-up` and `roll-down` are `Transition::roll(Edge::Bottom)` and `roll(Edge::Top)` with our
+  own fade windows (`paint.rs`: the removal's `opacity_window` (0.0, 0.7), the insertion's
+  (0.3, 1.0), in place of the renderer's (0.30, 1.0) and (0.45, 1.0), which had the leaving digit
+  gone about 80 ms into the roll). A `child_exit` presence (the core's `Plan::child_exit`) is
+  `El::child_exit` with the same mapping and `El::child_exit_motion` on the element's own curve,
+  set on every build of the element (the renderer uses them for the children removed in that
+  commit). Without `child_exit_motion` the renderer keeps a removed child's own exit curve,
+  which is instant for a child that has an entrance and no exit: every digit a change had
+  brought in left at once (found 2026-12-21).
+- A blur fade (the core's `Presence::blur`) sets the effect's blur on both the insertion and the
+  removal: `Effect::blur` for a radius in points, `Effect::sized_blur = 1.0` for a radius by size
+  (the renderer reads the node's size each frame). `blur` is `Transition::opacity()` with that
+  blur. Both need the renderer patch `kit/patches/rune/presence-blur.patch` (in the pin since
+  3c837460): before it,
+  the renderer dropped a presence blur on anything that travels (a roll), capped it at 4 points,
+  and blurred linearly across the whole presence rather than within the fade window.
 - Press states: `press_fill`, `press_border`, `press_color` (and `press_scale` or
   `press_offset` only when the style asks), with `press_motion(Anim::INSTANT, Anim::INSTANT)`: a
   press lands and lifts in the frame it happens in. Rune's own press curves (a 0.1 s spring down,
@@ -372,9 +390,17 @@ carry (`patches/rune/README.md`).
   2.5 times the distance) stays a switch away: the protocol's request (not an inspect one;
   docs/protocol.md) `{"op":"launch","launch":"native"|"chosen"}` (core `GlideLaunch`, default `Native`) sets it for
   the process, and the canvas's "Glide and stretch" entry has the switch.
+- **When a lift glides:** only when the last movement before the lift is at least 100 pt/s
+  (the renderer's `ScrollPhysics::min_lift_speed`), as macOS sends momentum (T220; scrolling.md,
+  "When a lift glides"; in the renderer since pin-2026-12-21d).
 - **Stretch while dragging:** `c x / (1 + c x / H)`, c 0.075, H the list's own visible length.
-- **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`: it starts at once, slows smoothly and never
-  overshoots; `u` is the speed a glide reaches the end with, zero after a held drag.
+- **Return:** `(s0 + a u t) e^(-12.5 t)`: it starts at once, slows smoothly and never
+  overshoots; `u` is the speed a glide reaches the end with (`a` 0.31), or the fingers' speed
+  when they lift past the end while still pulling (`a` 0.273, the renderer's
+  `ScrollPhysics::lift_carry`: a native list's, fitted on its returns under real fingers, T331),
+  zero after a held drag. The earlier 0.31 for a lift stays a switch away: the protocol's request
+  `{"op":"lift-return","lift":"native"|"earlier"}` (core `LiftReturn`, default `Native`) sets it
+  for the process, and the canvas's "Glide and stretch" entry has the switch.
 - **Mouse wheel on macOS:** 10 points a line, at once (AppKit's); elsewhere the renderer's own.
 
 The values, how each was read and checked against AppKit, and the replay checks that hold them

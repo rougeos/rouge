@@ -5,25 +5,298 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
-At least once a week (D67, refined 2026-12-16), as a task on the board, so that we do not fall
-behind upstream.
+Every two to four weeks (D215, 2026-12-21; it was at least once a week before upstream rewrote
+its foundations), as a task on the board, and behind a gate: the port is made on a branch, and
+the pin on `main` moves only when our full suites are green on it on both architectures and its
+binary size, peak build memory, cold build time and pictures are measured, and, while upstream's
+accessibility layer for macOS is young, what VoiceOver reads is compared by hand (step 5,
+"VoiceOver"). Between moves,
+upstream's history is read for security fixes that touch code we run, and those are picked onto
+the current base. Each move comes with a dated reading of upstream's direction in
+`kit/docs/renderer-upstream/`.
 
 1. In a clone of the fork: fetch upstream, make a new branch `patched-YYYY-MM-DD` from the
    current patches, rebase it onto upstream's head, fix any patch that no longer applies, and
    push the new branch. No branch of the fork is force-pushed; the commits older pins name stay
    reachable under their `pin-` tags. Drop a patch upstream has made unnecessary, and say so in
    its note below.
-2. In `kit/Cargo.toml`: put the new tip's revision on the nine lines that name the renderer,
-   and run `cargo update -p rune`.
-3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
-   the canvas on macOS, before the pin lands on `main`.
-4. Update "Upstream base today" below.
 
-Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
+   The current patches are `patched`'s first-parent line: since the move of 2026-12-21, `patched`
+   holds the old line as a merge's second parent (step 8), so a `git rebase` of `patched` would
+   also replay the old line's commits onto the new base. Take the first-parent commits only:
+
+   ```sh
+   git switch -c patched-YYYY-MM-DD <upstream's head>
+   git cherry-pick $(git rev-list --reverse --first-parent --no-merges <Upstream base today>..origin/patched)
+   ```
+2. In `kit/Cargo.toml`: put the new tip's revision on the twelve lines that name the renderer,
+   and run `cargo update -p rune`. The `rune` line lists the renderer's default features but
+   `hunspell` (T257): compare it with `default` in the fork's `crates/rune/Cargo.toml` and add
+   what is new.
+3. Build, and run the full suites (unit tests, behaviour, snapshots, conformance) on Linux, then
+   the canvas on macOS, before the pin lands on `main`. "What proves each patch" below names the
+   check that fails when each patch is lost: read each of them in the run, and where a patch was
+   reworked or dropped, its check is what says the behaviour survived. Changed pictures are
+   sorted (noise within the tolerance, upstream's change, a break of ours) and listed before
+   any reference moves.
+4. The accessibility tree: `a11y.tree-unchanged` (conformance group `assistive`) compares what
+   an assistive client reads over AT-SPI from the demo's basics tab with
+   `tests/data/a11y/basics.txt` (one line an object: its AT-SPI role number, name, state bits
+   and interfaces; the same on arm64 and x86_64). A difference is listed and sorted like a picture; the stored
+   tree moves only after that (`KIT_A11Y_RECORD=1 bash tests/conformance/run.sh --only
+   assistive`). For the accessibility filter's patch, also compare the `.assistive` REPORT lines
+   of the same group, old pin against new: the patch is kept only while they show the cost it
+   removes.
+
+   The behaviour part `assistive` (`packages/components/test/assistive.py`) does the same over
+   richer screens, with values and texts:
+   - `tests/data/a11y/controls.txt`: the components test app, with a field holding text;
+   - `tests/data/a11y/tables.txt`: a table sorted by a column.
+
+   It also checks three things an assistive client does over AT-SPI: invoking a button's action,
+   setting a slider's value, and hearing a focus move by Tab. Its trees are sorted and recorded
+   the same way (`KIT_A11Y_RECORD=1 python3 packages/components/test/assistive.py`).
+5. The macOS checks, by hand in the macOS test VM, which no Linux job can run:
+   - **Premultiplied surfaces** (`86aa4cdd`): the web view prototype (docs/web-view.md) on a
+     page of translucent colour swatches; passes when each swatch matches the browser's own
+     drawing of the page within one level in 255. Needs the GPU painter and the Embedded
+     Framework's prebuilt binaries (`crates/web-cef/fetch.sh`); no script does it yet.
+   - **Backdrop blur through fading layers** (`752c5e70`): `node
+     apps/prototypes/test/window-motion.mjs --live` on the prototypes' canvas
+     (`kit-canvas dev apps/prototypes`, `RUNE_CPU_FIRST=off`); passes when the `blurred-*`
+     checks pass. Needs the GPU painter: on the software painter they are known gaps.
+   - **Metal libraries** (`5c1ddd2d`): a stale library is not drawn wrong, because the renderer
+     compiles the WGSL at run time when a library's source hash is unknown (`rune-gpu`'s
+     `metal/shader.rs`), so no picture can fail. What passes: the source hash of each shader
+     the corners patch changes is in the libraries' tables (`builtin_table.rs`,
+     `metal_table.rs`, `metallib_hash.rs`), after regenerating them as in the corners patch's
+     note. Needs Xcode's Metal compiler on a Mac.
+   - **Trackpad release from the events' own times** (`e1d0b2a4`): only a window on macOS
+     stamps events with the system's time; headless and on Linux the two clocks are the same.
+     The live comparison of docs/scrolling.md ("The same gestures posted through the system"),
+     with the gesture tools as they were before commit `6c78c4d1` (`tests/bench/appkit/
+     gplay.swift`, `gestures.py`, `tests/bench/scrollref`), while a busy frame queues the
+     events; passes when the resting places match AppKit's as in that table. Synthetic input,
+     in the VM only; no script runs it as one command yet.
+   - **VoiceOver** (gate item since T042). The bridge to macOS's accessibility moved from
+     AccessKit's adapter, at the old pin, to upstream's own (`rune-a11y/src/macos`, added
+     2026-12-15). No Linux job reads it. It was last heard on 2026-12-15, in specs/02 section
+     10.28, with the harness on branch `spike/macos-vm-tests`, folder `desktop/macos-vm-tests/`:
+     - `dev/vo-seq.sh` drives VoiceOver from a list of steps and captures its caption panel after
+       each one.
+     - The steps for the framework's demo are the `react-basics`, `react-tasks` and `react-big`
+       sequences of `dev/vo-spec-2.txt`.
+     - `dev/ax-outside.sh` reads the tree from another process.
+
+     The check runs the demo (`apps/demo`) under those three sequences at the old pin and at the
+     new one, in the same VM session. It compares what VoiceOver says for these controls:
+     - a tab, with its position ("Tasks, tab, 2 of 8" on 2026-12-15);
+     - the plus button, and its activation;
+     - the count that it changes;
+     - the Name field, with typing into it;
+     - a task's checkbox, activated through VoiceOver (on 2026-12-15 that did not toggle it);
+     - rows 1, 20, 40 and 60 of the 10,000-row list.
+
+     The demo has no slider today.
+
+     It passes when every caption at the new pin says at least what the old pin's says. A
+     caption that says less is a regression of the move and goes to the owner. It is not fixed
+     on the fork without the owner's word.
+6. A reading of upstream's direction, written to `kit/docs/renderer-upstream/YYYY-MM-DD.md`
+   (the first: `2026-12-21.md`). The owner, 2026-12-21: "Let's also be critical of what they've
+   changed. If it goes in directions that conflict with the project, we might decide to fork at
+   some point." It says what the range did (by commits, files and the people who wrote them),
+   what it changed in what we use, its licences, its security posture, what a fork would cost,
+   and a verdict, with commit ids for each claim, and ends with D215's tripwires: whether the
+   range crossed each.
+7. Update "Upstream base today" below.
+8. When the pin lands on `main`, `patched` follows the new line without a force-push, by a merge
+   that keeps the new line's tree, and the pinned commit gets its tag:
+
+   ```sh
+   git switch -c move origin/patched-YYYY-MM-DD       # the commit kit pins
+   git merge -s ours --no-edit origin/patched          # parents: the new line, then the old one
+   git diff --stat <the pinned commit> HEAD            # must print nothing
+   git push origin HEAD:patched                        # a fast-forward
+   git tag pin-YYYY-MM-DDx <the pinned commit> && git push origin pin-YYYY-MM-DDx
+   ```
+
+   So `patched` keeps meaning what kit pins, a fix between moves is still a commit on `patched`
+   and a `pin-` tag, and the old line stays reachable from the merge and by its tags.
+
+Upstream base today: `3df7625150d05d5b8a1f9b7b5abf056893e9d7f5` (upstream's head on 2026-12-21; the
+fork's branch `patched-2026-12-21`). The base before it was `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
+
+### The move of 2026-12-21 (T042)
+
+The port is 47 commits on upstream's head, 2,561 commits past the old base.
+- **Ported:** every patch the table below proves, each as its own commit. Where upstream's
+  crates split or its code moved, a `Port:` commit carries the adjustment.
+- **Taken from upstream instead:** a pan's glide now runs through upstream's own fling code (part
+  of `65f15ce8`).
+- **Dropped:**
+  - the accessibility filter pair (`d68e238b`, `bb1be371`): upstream replaced AccessKit with its
+    own layer, so the crate it patched is no longer built;
+  - the caret hung from the baseline (`fe37b7e2`, ported, then dropped as nothing uses it,
+    `0c1d5b3e`);
+  - the platform's glide (`78297903`), the release gain (`6b310427`) and the selection as tall as
+    the caret (`30d8d9a9`): unused.
+- **Held:**
+  - the Metal libraries (`5c1ddd2d`): they cannot be regenerated without Xcode's Metal compiler,
+    and a stale library is compiled at run time, so nothing draws wrong;
+  - the backdrop blur through fading layers on the GPU (`752c5e70`): parked; it is checked by
+    hand on macOS (step 5).
+- **Added at the move:** taken from `patched` while the port was in flight (T343): `abdd0afa`, the
+  spell dictionaries' `accepted_in`, `9f58fe70` and `525c3242`, the spelling corrector for typed words; and `ceb4dedd`, a fallback
+  font loaded before drawing (T356).
+- **Written at the move:** `8f5f1541`, an instant scroll to the end that commits the rows its
+  passes mount at once (the desktop's first frame, D70).
+- **Added at the move, from `patched`:** `1ae1efae`, a finger or continuous Wayland scroll in
+  surface points, one for one (T369). At the port the factor lives in upstream's own Wayland code
+  (`rune-window`'s `unix/wayland/seat/axis.rs`) and in the layer-shell machine (`rune-host`).
+
+What draws a window at the port, read from its source:
+- Under the shipped setting (`CpuFirst::Auto`), a machine whose only GPU is a software one
+  (lavapipe) keeps a window on the CPU painter. The window moves to that GPU only when a frame
+  needs it for something the CPU painter cannot degrade: an element shader, a layer mask, an
+  effect (with a compositor installed), an outline glyph it cannot draw, a native surface, Slug
+  text, or a window without sRGB blending. This is `rune-cpu-boot`'s `needs_gpu_cause` and the
+  software arm of `rune-host`'s `window/cpu_first.rs`.
+- Our backend asks for none of these. Its one effect slot is a scene's, and on a software GPU a
+  scene is built plain, so that it never moves the window (`crates/backend-rune/src/scene.rs`).
+- So an app of ours cannot reach the software GPU by itself today. The GPU path a check runs is
+  the forced one (`RUNE_CPU_FIRST=off`): `drawn-on.gpu`, and `gpu-pictures`, which compares three
+  screens drawn by lavapipe with the CPU painter's. At the port the largest difference was 1 of 255.
+- Seen on the remote machine (the workflow's container): `edgeFade` and the components' test app
+  stay on `cpu` under the shipped setting through three appearance changes.
+
+## What proves each patch
+
+Upstream moves fast, and a change of theirs can undo one of ours without a conflict. So each
+patch has a check of ours that fails when the behaviour it gives us is gone. The owner,
+2026-12-21: "We need to make sure we have a strong anti-regression test suite for our changes
+by the way, as they may break some of them as they make changes." Made in T042 on the base
+above, before the first rebase, so that this table judges it.
+
+How it was proven, in order of preference:
+
+- **Revert**: the patch was taken off the pinned fork (`git revert` on `patched`, or a part of
+  it edited out), or kit's one use of it was removed, and the full suites were run on the
+  workflow (arm64) or the named groups on the remote machine. The check is the one that failed.
+  Batches A, B, D and G ran on the workflow (runs 50782851073, 50782799180, 50788566341 and
+  50789520412); C and F on the remote machine. The probe branches (`kit/t042-probe-*`) were deleted
+  once this landed.
+- **Build**: kit uses an interface the patch adds, so without it kit does not compile. That is
+  a regression signal too, the loudest one.
+- **Argued**: no Linux job can see it; the macOS check is a step of every rebase (step 5 above).
+
+Two things to know when reading a probe:
+
+- The picture suite (`snapshots.sh`) stops at its first failing script. A probe that breaks an
+  early picture check hides every later one: batch A's gradients hid `blur.mjs` and
+  `window-edge.mjs`, which batch F then ran alone. A short list of failures is not a full one.
+- Several patches can stand behind one check. Each row names what failed with that patch away;
+  where batches overlapped, only the failures the other batches did not already explain.
+
+| Patch (fork commit) | What it gives us | The check that fails without it | How we know |
+| --- | --- | --- | --- |
+| Event loop off the main thread (`a1be6a52`) | the single-context variant (one process, one runtime) | conformance group `single`: `single-context` (in no run until T042: the group was left out of the defaults) | revert, A: the renderer refuses `any_thread` |
+| Tunable scrolling physics, glide helpers, native list preset (`1a2b6c35`, `c10f12dc`, `6e3aa6d1`) | a trackpad list that scrolls as a native macOS list | conformance `scroll-replay`, `mac-list`: `scroll.replay.*`, `scroll.mac-list.flick.*`, `.pull.*`, `.return.*`, `.into-top`, `.drawn`, `scroll.launch.default`, `scroll.lift.stays`, `pan.free` | revert (the preset back to the renderer's), C: 38 of 103 fail; each of the preset's parts alone (cubic glide, rubber length, release average, the 20,000 pt/s limit) fails `scroll.mac-list.*` |
+| Release velocity from the events' own times (`e1d0b2a4`) | a flick's glide length right when events queue behind a frame | none on Linux: only a macOS window stamps events with the system's time | argued; macOS step 5 |
+| A gesture across the only scrollable axis moves nothing (`d210d68b`) | a diagonal swipe over a list does not drift it sideways | conformance `pan-both`: `pan.list-diagonal.locked`, `.free` | revert, C |
+| The platform's glide with the renderer's own edges (`78297903`) | nothing: it let macOS's own momentum events move a view, with the renderer's stretch at its ends; kit never turns it on, and drops those events itself in its macOS host (`platform.rs`, `os_momentum`), as `scroll_trace` does in the replay | none. That macOS's momentum is ignored is kit's own code, held on macOS by the live comparison of step 5 | unused; probe D: builds, and the full run passes, with it reverted (with the two below). Dropped at the next rebase |
+| Superellipse corners (`2743f23a`, `7d2a0b9a`) | the look's continuous corners | pictures: `checks.button--button` (ring uneven, 1.97 / 1.7) | revert, B (the suite stopped there; the corner scripts after it did not run) |
+| Metal libraries for the corners (`5c1ddd2d`) | precompiled shaders on macOS's GPU | none: a stale library is compiled from WGSL at run time, so nothing draws wrong | held: decided by a start-time measurement at the gate. (a) Without the regenerated libraries the picture is the same and only the start is slower: each built-in shader is found in a library by the hash of its WGSL source, and a source that changed never matches, so it is compiled at run time by the same translator the libraries come from. (b) Our patches change the WGSL of the uber and core libraries (the corners' `clip.wgsl`) and of the native surface's video shader. If that run-time compile costs under about 100 ms at start on the Mac, the libraries are dropped as a patch, "compiled at run time, by choice"; if more, a tool that regenerates them is written then |
+| Premultiplied surfaces (`86aa4cdd`) | the web view's translucent pixels not darkened twice | none on Linux (no surface producer, GPU only) | argued; macOS step 5 |
+| Caret blink cycle and its share of the line (`58feeadb`) | macOS's blink with stepped fades | behaviour `caret`: `caret.follows-cycle`, `caret.fades` | revert of kit's use, B |
+| Overlay scroll bar setters (`6534f078`) | the macOS overlay scroller: overlay, strip, edge, widening, groove | conformance `scroll-bar`: `scroll-bar.pointer-alone-shows-nothing`, `.place-near-top`, `.place-mid`, `.widens-under-pointer`, `.horizontal`, `.corner.mat-bar-scroller` | revert of kit's use, C |
+| Scroll bar holds, track page, whole points (`1c2be860`) | the bar's timing after a glide and a pointer, a page per track press | `scroll-bar.fades-after-pointer-leaves`, `.track-click`, `.holds-from-lift`, `.place-near-top`, `.shrinks-past-an-end.*` | revert of kit's use, C |
+| Scroll bar shrinks past the ends (`fd7c1945`) | the knob shortens as a list stretches | `scroll-bar.shrinks-past-an-end.bar-long.*`, `.bar-short.*` | revert of kit's use, C |
+| Scroll bar track ends (`84843923`) | the track leaves room for a header and a corner | `scroll-bar.inset.bar-round`, `.inset.bar-under`, `.corner.*`; prototypes `messages.thread-bar-*`, `list.bar-*-with-*-row` | revert of kit's use, C |
+| Presence opt-in (`a95c6675`) | elements without a transition appear and leave at once | conformance `first-frame`: `first-frame.entries` (all 193 entries), `.popover`, `.menu-under-pointer`; behaviour `settled.*` (menus, selects, dialogs, tooltips, the menu bar, the sidebar, the files list) and `landed.sidebar.collapses` | revert of kit's use, C |
+| A row that leaves at once gives its space back (`5ebad690`) | lists and sidebars that close their gap at once | behaviour `lists`: `lists.*.remove*`, `lists.*.add-mid*`; `settled.files.search-typing*`, `settled.sidebar.collapses`, `landed.files.search-filters`, `landed.sidebar.collapses`; most likely also the Tasks app's `choice.open-question-shown` (a press landed on the row above) | revert, A (B, which shares `65f15ce8`, has none of these) |
+| Always bounce (`97a83b24`) | a list that fits still stretches under a pull | conformance `scroll-bar`: `bounce.always`, `bounce.always.lists` | revert of kit's use, C |
+| Release gain (`6b310427`) | nothing: 1.0 in every preset; only `scroll_trace`'s environment variable set it | none | unused; probe D. Dropped at the next rebase |
+| Space held reports a press (`247f801a`) | a control drawn pressed while Space is held | behaviour: `checkbox.`, `radios-b.`, `switch.space-held-shows-press`, `joined.sep.*.space-held-0` | revert, A |
+| Keep the end in view (`8816a847`) | a conversation stays at its newest message as it grows | prototypes: `messages.end-in-view-as-field-grows`, `-as-window-resizes` | revert of kit's use, B |
+| Focus loss keeps the pointer's place (`e9b38704`) | scrolling an inactive window lands under the pointer | behaviour `blur`: `blur.scroll-inactive-window`, `blur.scroll-after-refocus-without-moving` | revert, A |
+| Caret hung from the baseline (`fe37b7e2`) | nothing by default: since T207 the caret is the line box, and `--caret-extent: font`, the one way to reach it, is set by nothing | none | revert of kit's use, A: every caret check passes. Dropped at the next rebase, with the core's `font` value |
+| Accessibility filter in one walk (`d68e238b`, `bb1be371`) | about 3 to 8 ms less on a first visit with an assistive client reading (T088) | none can see it: the renderer never sets AccessKit's hidden flag (only vendored tests do), so the patched and published filters agree on every tree of ours. The tree is guarded by `a11y.tree-unchanged` (conformance `assistive`) | argued; speed only. Kept at a rebase only if the `.assistive` REPORT lines still show the cost (step 4). **Dropped at the port** (`patched-2026-12-21`): upstream's own accessibility layer replaced AccessKit, so the crate it patches is no longer built. An assistive client reading adds, to a first visit at the port (run 50813559230, the same run's visit with it off): arm64 Bar +2.2 ms, BarInsets +1.0, BounceLists -0.3; x86_64 +1.5, +1.9, +1.5. At the old pin with the pair it added arm64 4.9, 9.0, 3.5 and x86_64 3.9, 7.1, 2.9 ms. These are single runs on hosted runners, so each number carries a few ms of noise. |
+| CPU painter draws a layer's blur (`e969bf63`) | element blur and a backdrop blur inside a layer on the software painter | pictures: `blur.self.4`, `.8`, `.20`, `.30`, `blur.cases.layer` | revert, F |
+| Free pan (`5132c7ee`) | a two-way view pans on both axes at once | conformance `pan-both`, `scroll-bar`: `pan.free-curve`, `pan.free-curve-flick`, `pan.live.free`, `pan.margin-diagonal`; behaviour `canvas-pan` | revert of kit's use, C |
+| CPU painter keeps a backdrop blur (`4ea55727`) | an unchanged blur not redrawn | prototypes: `blur-keep.cheaper` | revert, B |
+| Edge fade that grows with the scroll (`94b58ee9`) | the scroll fade's length | behaviour `fade`: `fade.fits`, `.horizontal`, `.inset.*`, `.length.*` | revert of kit's use, B |
+| Gradient toward a corner (`f3484354`) | `to bottom right` as CSS draws it | pictures: `gradients.*.grad-wide-to-*` | revert of kit's use, A |
+| Crisp shadow on continuous corners (`da7da3d4`) | an even outline round a window's corner | pictures: `window-edge.s1`, `.s2`, `.s3`, light and dark `.outline` | revert, F |
+| CPU painter reports presentation (`950b7f0a`) | `present` answers once the compositor has shown the frame | behaviour `patches`: `patches.present-confirmed` (written in T042) | revert, A |
+| Selection as tall as the caret (`30d8d9a9`) | nothing: kit never sets `selection_follows` | none | unused; probe D. Dropped at the next rebase |
+| Backdrop blur through fading layers, GPU (`752c5e70`) | a window's chrome keeps its blur while it opens and closes | none on Linux (GPU only) | argued; macOS step 5 |
+| Free panning at the edges (`ecae9f02`) | a two-way view stretches at its edges and glides on | conformance `pan-both`: `pan.edge.*`, `pan.corner.*`, `pan.fits.wide`, `scroll.same.drag-past-top`, `.edge-pull`, `.edge-reverse`, `.regrab-bounce` | revert, B (with `65f15ce8`; these are the failures A did not have) |
+| A layer surface or nothing (`ec0203aa`) | a desktop piece is never shown as an ordinary window | behaviour `patches`: `patches.layer-only` (written in T042; needs our compositor, so it runs on `main` and with `[painter]`). `shell.unavailable-exits-69` does not see it: with no display at all, the fallback fails too | revert of kit's use, G: the background stays up as a window ("still running after 30 s", its first frame drawn) |
+| A view tree painted off screen on the CPU (`e997ebc3`) | the canvas's snapshots and the picture suites | every picture check | build (`picture.rs`) |
+| A scope for a windowless runtime (`51400f37`) | pictures that leave the process's headless state alone | none: kit uses none of the services that read that state | build only (`picture.rs`) |
+| Selection over several lines as one shape (`64c5dbfc`) | a text view's selection as AppKit draws it | behaviour: `selection-shape.*` | revert of kit's use, B |
+| The window's Wayland toplevel (`65c4b770`) | the window shape protocol's handle | behaviour `shape` (with our compositor) | build (`shape.rs`) |
+| One scroll path; when a lift glides (`65f15ce8`) | a locked and a free view scroll alike; a lift after a stop does not glide | conformance: `scroll.same.*`, `pan.fits.small`, `pan.fits.small-flick`, `scroll.lift.stays` | revert, A; its minimum lift speed alone fails `scroll.lift.stays` (C) |
+| Presence blur by the node's size (`3c837460`) | the blur fade of animated numbers and cross-fades | behaviour: `animated-number.blur.entering`, `.leaving`, `cross-fade.blur.*`, `blur-fade.in`, `.out` | revert of kit's use, A; its rule for content that travels alone fails `animated-number.blur.*` (B) |
+
+Patches added after this base, with the checks their authors named (not reverted in T042):
+
+| Patch (fork commit) | The check | Named by |
+| --- | --- | --- |
+| A soft clip's inset and bands, a clamp that fades its last line (`c1e61dbb`) | behaviour `edge-fade` (`ef.*`), `truncate-fade` (`tf.*.clamp`) | T315 |
+| A lift past an end carries its own share of the speed; only while pulling away (`7a0aeb0b`, `d4eb1a3f`) | conformance `mac-list`: `scroll.edge.lifts` (seen to fail without it), `scroll.edge.lifts.earlier`. At the port (`patched-2026-12-21`): `d3c6b3cc`, `43560130` | T331 |
+| A presence blur can trail the opacity (`fa381538`) | behaviour: `animated-number.trail`, `cross-fade.blur.trail`; `blur-fade.in`, `.out` for the default | T283 |
+| Whether a language's loaded dictionaries accept words (`87c72d6d`) | its proving check is written with its first user, the correction rule (T343); at the port it is `abdd0afa`, applied clean | T343 |
+| A spelling corrector for typed words, and a Backspace that gives the typed word back (`6e15acfd`) | its checks are written with its first user (T343); at the port it is `9f58fe70`, applied clean | T343 |
+| The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
+| Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
+| An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
+| A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
+| A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
+| A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
+
+## Worth offering upstream
+
+This is the renderer's part of the running list of patches that their own project should have (AGENTS.md, "Targets and infrastructure"; the base system's part is `os/docs/upstream.md`). Nothing on it is sent or reported anywhere: offering one is the owner's call each time, and we make no requests of upstream's maintainers unless the owner says so (D67). "Yes" means a general fix or feature that any user of the renderer would want; "no" means it gives our own look or macOS's behaviour, or nothing. Each move to a newer upstream reads this list again, because upstream may have fixed the same thing.
+
+| Patch | Offer? | Why |
+| --- | --- | --- |
+| Event loop off the main thread (`a1be6a52`) | no, unless the port shows it is still needed | upstream's new event loop appears to accept any thread on Unix (read in the reading of 2026-12-21, not run) |
+| Tunable scrolling physics, glide helpers (`1a2b6c35`, `c10f12dc`) | yes | tunables for any app's scrolling |
+| The native list preset (`6e3aa6d1`) | no | macOS's numbers, ours to keep |
+| Release velocity from the events' own times (`e1d0b2a4`) | yes | a general fault: a flick's speed is misread when events queue behind a frame |
+| A gesture across the only scrollable axis moves nothing (`d210d68b`) | yes | a general fault: a diagonal swipe drifts a one-axis view |
+| Superellipse corners, their Metal libraries, the crisp shadow on them (`2743f23a`, `7d2a0b9a`, `5c1ddd2d`, `da7da3d4`) | no, as they stand | our look; general only as an opt-in corner shape, which they are not |
+| Premultiplied surfaces (`86aa4cdd`) | yes | a general fault: translucent surface pixels darkened twice |
+| Caret blink cycle (`58feeadb`) | no | macOS's blink |
+| Overlay scroll bar and its follow-ups (`6534f078`, `1c2be860`, `fd7c1945`, `84843923`) | no | macOS's overlay scroller |
+| Presence opt-in (`a95c6675`) | no | changes a default for everyone, to suit our components |
+| A row that leaves at once gives its space back (`5ebad690`) | yes | a general fault: the gap stays until a later layout |
+| Space held reports a press (`247f801a`) | yes | keyboard users get the pressed look any control should show |
+| Keep the end in view (`8816a847`) | yes | a general feature (a list that stays at its newest item as it grows) |
+| Focus loss keeps the pointer's place (`e9b38704`) | yes | a general fault: scrolling an inactive window lands elsewhere |
+| Accessibility filter in one walk (`d68e238b`, `bb1be371`) | yes, if the cost still shows at upstream's head | a speed fix with no change of behaviour |
+| CPU painter draws a layer's blur; keeps a backdrop blur (`e969bf63`, `4ea55727`) | yes | a gap and a speed fix of the software painter |
+| Gradient toward a corner (`f3484354`) | yes | CSS conformance |
+| CPU painter reports presentation (`950b7f0a`) | yes | any app that paces its frames wants it |
+| Backdrop blur through fading layers, GPU (`752c5e70`) | yes | a general fault: the blur is lost while a layer fades |
+| A layer surface or nothing (`ec0203aa`) | yes | an option any shell built on the renderer needs |
+| A view tree painted off screen on the CPU; a scope for a windowless runtime (`e997ebc3`, `51400f37`) | yes, if upstream's head has nothing like it | general for tests and thumbnails |
+| The window's Wayland toplevel (`65c4b770`) | yes | exposes a handle any Wayland protocol on a window needs |
+| Free pan, its edges, one scroll path (`5132c7ee`, `ecae9f02`, `65f15ce8`) | no | AppKit's model of panning |
+| Edge fade that grows with the scroll; the soft clip's inset and bands (`94b58ee9`, `c1e61dbb`) | no | our look |
+| Selection over several lines as one shape (`64c5dbfc`) | no | AppKit's look |
+| Presence blur by the node's size; a blur that trails the opacity (`3c837460`, `fa381538`) | no | our motion |
+| A lift past an end carries its share of the speed (`7a0aeb0b`, `d4eb1a3f`) | no | macOS's physics |
+| Always bounce, release gain, platform momentum, selection follows, caret hung from the baseline (`97a83b24`, `6b310427`, `78297903`, `30d8d9a9`, `fe37b7e2`) | no | upstream now has its own always-bounce; the others are unused and dropped at the port |
+| A finger scroll in surface points, one for one (`8a60ba7f`) | yes | `wl_pointer.axis` is in surface points: the factor of 12 makes a trackpad scroll 12 times as far as its compositor sent, in every app on Wayland |
+| A Wayland scroll at the compositor's time for it (`d86d455f`) | yes | `wl_pointer.axis` carries the compositor's time for it; without it a busy app's flick glides by its own frames, not by the hand |
+| A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
 
 ## The patches
 
@@ -75,6 +348,53 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 - **Why**: events queued behind a frame used to share one time, which skewed the velocity a
   flick is released with, and so the length of the glide.
 - **Upstream**: a fix; a candidate to offer upstream.
+
+### Scrolling: a Wayland scroll at the compositor's time for it
+
+- **What**: `wayland-axis-event-time.patch` (this folder; the fork's commit d86d455f, tag
+  pin-2026-12-22c). The Wayland seat stamps each axis frame with the moment its newest `wl_pointer.axis`
+  or `axis_stop` happened. The event's time is the compositor's `CLOCK_MONOTONIC` in milliseconds
+  (the input library's clock), which is the clock `Instant` reads on Linux. A time ahead of that
+  clock, or more than a second behind it, is another clock's and gives no stamp.
+  - The frame is queued as a timed window event (`QueuedEvent::TimedWindow`; the X11 loop
+    delivers it as a plain one). The Wayland loop delivers it with that moment as
+    `rune_window::unix::wayland::input_time`.
+  - The host's `input::time::native` reads it for a wheel event, so the runtime's `input_clock`,
+    which stamps the trackpad's begin, moves and end ("Scrolling: release velocity from the
+    events' own times", above), is the event's own time. Nothing else changes: other input keeps
+    the moment the host got to it.
+  - For whoever ports it next: the host's `native` for Unix calls the window crate's Wayland
+    module, which exists only with that crate's Wayland features. The host always turns them on,
+    so it builds; a host built without them would need its own `None` there.
+- **Why**: T404. The glide after a flick is launched from the speed of the last movements, each
+  movement's distance over the time since the one before. On macOS that time is the `NSEvent`'s
+  own timestamp (`native` there); iOS and Android have their own. On Linux, Windows and the web
+  `native` gave nothing, so the time was when the host got to the event. A Wayland app busy
+  drawing reads a flick's movements together, so its glide depended on the app's frames, not on
+  the hand. Under our compositor in a container, the same flick, sent the same way, travelled 972,
+  1616, 1904 and 4747 points in four runs of the old pin; with the patch, 2099 every time, which
+  is what the launch and glide give the movements at their own times.
+- **Whole milliseconds**: the protocol's time is in whole milliseconds, and a trackpad's
+  movements come 7 to 8 ms apart, so one interval can be off by up to one millisecond in eight.
+  - The release speed is each interval's speed (its distance over its time, at least 2 ms)
+    averaged with a weight of 0.2 on the newest, from the last 16 movements, restarted after a
+    pause of 0.2 s. So it spans about the last five intervals, and one interval's error is
+    diluted.
+  - Modelled on 17 strokes recorded on a laptop's pad, with their times cut to whole milliseconds
+    at random phases: the launch speed varied with a standard deviation of 1 to 3%, 9% at worst.
+    Small next to the fault this patch removes (0.5 to 3 times).
+  - If it ever matters, the follow-up is the Wayland protocol that gives finer input times
+    (`zwp_input_timestamps_v1`), in our compositor and here, not a change to this patch.
+- **Tests**: in the framework, behaviour `flick` (`packages/components/test/flick.py`, shard 2):
+  three made-up strokes under our compositor, each sent as an idle app reads it, a frame late
+  (25 ms) and all at once after the lift. Each must travel within 3% of its expected distance, and
+  the late readings within 10% of the first. Without the patch it fails, with travels that change
+  from run to run. With it, on the remote machine (run 20261222-043419-f1b9): 2098.9, 2099.0 and
+  2098.9 for the shortest flick, 1650.0, 1650.1 and 1650.1 for the second, 679.3, 679.2 and 679.2
+  for the medium stroke.
+- **Upstream**: a fix; worth offering (a Wayland event's time is the protocol's way to give it).
+  X11's events carry a time too and keep the moment read; so does Windows.
+- **In the pin since** 2026-12-22: `d86d455f` (tag `pin-2026-12-22c`), on `1ae1efae`.
 
 ### Scrolling: a gesture across the only scrollable axis moves nothing
 
@@ -384,6 +704,11 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
 
 ### Accessibility: the library's filter finds hidden ancestors in one walk
 
+- **Dropped at the port** (`patched-2026-12-21`, T042). Upstream replaced AccessKit with its own
+  layer, `rune-a11y`, so `accesskit_consumer` is no longer built.
+- At the port, an assistive client adds at most 2.2 ms to a first visit, below what the pair
+  left at the old pin. The numbers are in the table above.
+
 - **What**: two commits. The first vendors AccessKit's consumer crate, `accesskit_consumer`
   0.39.3 (the version the lock file pinned; its checksum matches), exactly as published, under
   `vendor/accesskit_consumer`, and patches it in by name from the root manifest
@@ -647,3 +972,396 @@ Upstream base today: `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
   light and dark), which pass on the GPU in the macOS VM and are gaps on the software painter.
 - **Upstream**: changes what a blur inside such a layer reads; ours only.
 - **In the pin since** 2026-12-18: on the fork it is `752c5e70`, on `30d8d9a9`.
+
+### Scrolling: free panning at the edges
+
+- **What**: two changes to a free-pan viewport (`El::free_pan` on `El::scroll_xy`,
+  `runtime/scroll/free_pan.rs`), nothing else. While fingers pan it, `step_touch_scroll` asks
+  `free_pan_hold` first, which keeps each axis's offset where the fingers put it (stretched past
+  an edge included) instead of the at-rest clamp, follows a change of the content's or the view's
+  size while held, and moves the pan's origin with it as `TouchEffect::Hold` does. And when the
+  fingers lift while moving back towards the content from past an edge, the return starts at the
+  speed that crosses the edge at the speed a glide from the fingers (the stretch undone) would
+  have there (`through_entry`), so the per-axis coast glides on into the content. About 120 lines
+  in `free_pan.rs` and `touch.rs`, and a changelog entry.
+- **Why**: the owner found the canvas's stage "kind of buggy" at the edges (T220). Measured
+  against AppKit's two-way scroll view with `usesPredominantAxisScrolling` off: a pull past an
+  edge or a corner drew no stretch at all (AppKit 17 pt), fingers turning back from past an edge
+  first made up the hidden travel and then jumped, and a flick back from a stretch stopped 71 pt
+  in where AppKit glides on (kit/docs/scrolling.md, "Both ways: at the edges").
+- **Used by**: `kit-backend-rune`, `panning="free"` (the canvas's stage).
+- **Defaults**: only a free pan reaches either change; one-way views, two-way views locked to one
+  axis, wheels, keys and touchscreens are unchanged.
+- **Tests**: none in the renderer. In the framework: conformance `pan-both`, the checks
+  `pan.edge.*` and `pan.corner.*` (`tests/lib/pan_edges.py`, AppKit fixtures in
+  `tests/data/scroll-edges/`), and `scroll-replay` and the earlier `pan-both` checks unchanged.
+- **Upstream**: ours; builds on our free pan.
+- **In the pin since** 2026-12-18: on the fork it is `ecae9f02` (tag `pin-2026-12-18e`), on `752c5e70`.
+
+### Overlays: a layer surface or nothing
+
+- **What**: a new value of `WaylandSurface`, `LayerOnly`, chosen with `OverlaySpec::wayland`. It
+  is a layer-shell surface as `Layer` is, except that it never falls back: where the compositor
+  offers no layer-shell to this client, and off Wayland (macOS, Windows, X11), the overlay fails
+  with `Availability::Unavailable` and a reason in `OverlayHandle::failure`, as a session-lock
+  surface already does, instead of becoming an XWayland window, a toplevel or a macOS panel. Three
+  places in `crates/rune/src/overlay/lifetime.rs` (the off-Wayland check and the fallback branch of
+  `prepare`, and the Windows CPU path of `show` that must not take it), the variant and its
+  documentation in `overlay/options.rs` and `overlay/configured.rs`, and a changelog fragment.
+  `Layer`, the default, is unchanged; the enum is `#[non_exhaustive]` and every existing use
+  compares with `SessionLock`, so nothing else changes.
+- **Why**: the desktop's own pieces (`ShellSurface`, kit/docs/shell-surfaces.md) must never be shown
+  as an ordinary window: a wallpaper in a window is a wrong picture, not a degraded one. The
+  framework exits 69 with a reason when it gets this failure.
+- **Tested**: applied to the fork's `patched` branch at `ecae9f022a149af592e8c3e94bc44e996630c4ce`
+  (checked with `patch --dry-run -p1` against a clone at that commit; the paths are the fork's).
+  Type-checked and proved through the framework's checks once it is on the fork: a shell surface
+  under our compositor started as an ordinary client (no layer-shell offered) exits 69 with the
+  reason; under sway (layer-shell offered) it is shown. The renderer's own tests are not run.
+- **In the pin** since 2026-12-19: ec0203aa (tag pin-2026-12-19a). Who uses it: `kit-backend-rune`'s `shell.rs` (T242).
+
+### Rendering: a view tree painted off screen on the CPU
+
+- **What**: one public method, `Runtime::paint_on_cpu(painter, size, pixels)`, in
+  `crates/rune/src/render/cpu_boot.rs` (37 lines; the file is `offscreen-cpu.patch` beside this
+  one). It turns the frame a windowless runtime (`App::headless_runtime`) last built into the CPU
+  painter's scene, fills the glyph masks it queued, and paints it into a premultiplied BGRA
+  buffer. A frame with anything only the GPU draws is refused with the first such thing
+  (`NeedsGpu`), never drawn without it.
+- **Why**: the framework's off-screen pictures (kit/docs/pictures.md, T258), which the
+  compositor's painter is built on, must render with no window, surface or GPU device. The CPU
+  painter and the windowless runtime were both public already; the step between them was private
+  to the renderer's headless tooling, so this is the smallest door.
+- **Tested**: type-checked with `kit-backend-rune` against a clone of the fork at ec0203aa with
+  the patch applied, then proved through the framework's `pictures` behaviour part. The
+  renderer's own tests are not run.
+- **In the pin** since 2026-12-19: e997ebc3 (tag pin-2026-12-19b); now 51400f37 (tag
+  pin-2026-12-19c). Who uses it: `kit-backend-rune`'s `picture.rs` (T258).
+
+### Headless state: a scope for a windowless runtime
+
+- **What**: one public function, `rune::credentials::scoped_headless(f)`, in
+  `crates/rune/src/credentials.rs` (10 lines; the file is `scoped-headless.patch` beside this one).
+  It runs `f` under the guard the renderer's own scoped runs use (`HeadlessRuntimeGuard`), which
+  marks only the calling thread headless while `f` runs.
+- **Why**: `App::headless_runtime` marks the whole process headless for good (its system
+  credentials become the in-memory store; dialogs, notifications, printing, `open_path` and sound
+  go silent). Right for a scripted run, wrong for a window's app that renders an off-screen
+  picture (kit/docs/pictures.md, T258): a canvas that rendered a frame piece would have lost its
+  dialogs. The cost accepted: while a picture renders (1 to 10 ms), `open_path` and `reveal_path`
+  are suppressed on every thread, as in any scoped headless run.
+- **Tested**: type-checked with `kit-backend-rune` against a clone of the fork at e997ebc3 with the
+  patch applied, then proved through the `pictures` behaviour part. The renderer's own tests are
+  not run.
+- **In the pin** since 2026-12-19: 51400f37 (tag pin-2026-12-19c). Who uses it:
+  `kit-backend-rune`'s `picture.rs` (T258).
+
+### Text selection: a field's selection over several lines as one shape
+
+- **What**: `CaretStyle::selection_one_shape()`, an opt-in setting beside `selection_follows`.
+  With it, a field's selection over several lines is drawn as AppKit draws it in a text view:
+  every line the selection runs past the end of is highlighted to the text's edge on the side the
+  line ends (the right for a left-to-right paragraph, the left for a right-to-left one), every
+  line after the first from the edge it starts on, so a line in the middle, blank or not, spans
+  the text's width, and the last line stops at its last selected character unless its line break
+  is selected. Only the shape's outer corners are rounded: a box's top corners when no box on the
+  line above meets it, its bottom ones when none on the line below does, so the joins are square
+  and a selection within one line keeps its four rounded corners. The lines' boxes are the ones
+  the renderer drew before, on whole device pixels, so they touch without a gap or a doubled row.
+  About 140 lines in `runtime/selection/selectable/runs.rs` (`push_field_selection` and two
+  helpers, `one_shape` and `paragraph_at`), `el/selection_style.rs`,
+  `runtime/paint/content/text/field.rs` (the field's text edges passed in) and
+  `runtime/paint/helpers.rs`, and a changelog entry.
+- **Why**: the owner, on T207's question ("a selection over several lines has rounded corners on
+  every line (macOS squares the joins), and a selected line's highlight stops at its last
+  character (macOS runs it to the field's edge)"): "Round only at first and last line. Extend
+  hightlights to end of line." Each line's highlight was its own rounded box, so two lines met in
+  notches and the right side was ragged (kit/docs/caret.md, "Selection").
+- **Used by**: `kit-backend-rune` (`paint::caret_style`), for every text field; only a field
+  whose selection spans lines (text areas, multi-line fields) changes.
+- **Defaults**: `selection_one_shape: false`, each line's boxes each rounded, unchanged.
+  Selectable text that is not a field (`push_selection`, which joins words flowed as separate
+  texts) does not read it.
+- **Tests**: none in the renderer (type-checked by building; its test literals use
+  `..CaretStyle::DEFAULT`, and the one full literal, `highlight_caret_style`, gains the field).
+  Checked on drawn pixels in the framework: `packages/components/test/selection_shape.py` at
+  scale 1 and 2, light and dark (three lines, a blank line, one line, right-to-left paragraphs, a
+  paragraph that wraps, Select All over a trailing line break).
+- **To drop it**: take `.selection_one_shape()` out of `paint::caret_style`; the renderer's
+  default is the earlier drawing.
+- **Upstream**: opt-in, defaults unchanged; a candidate to offer upstream.
+- **In the pin** since 2026-12-21: 64c5dbfc (tag pin-2026-12-21b), on 51400f37. The tag
+  pin-2026-12-21a points at the earlier tip, 51400f37, not at this commit (a tagging slip, left
+  as pushed): do not use it.
+
+### Scrolling: one path for every view, and when a lift glides
+
+- **What**: a pan locked to one axis and a free pan let go, glide, stop and return through the same
+  functions. (1) `scroll_touch::lift_speed`, used by `TouchEffect::Fling`, `free_pan_end` and
+  `trackpad_release_catch`, is the speed an axis goes on with when fingers let it go; it holds
+  `through_entry` (moved from `free_pan.rs`), so a flick back out of a stretch glides on into the
+  content on every view, not only on a free pan. (2) `TouchEffect::Coast` calls
+  `scroll_fling::step_elastic_coast` instead of its own copy; a new `CoastBrake::Trackpad` stops a
+  glide that trackpad fingers let go at `DEFAULT_END_COAST_VEL` (1 pt/s) on both paths, where a
+  free pan's stopped at the touchscreen's 10 (`ScrollState::coast_trackpad` says which).
+  (3) A return caught by fingers and let go without moving starts with the shaped return's kick,
+  as a free pan's and any still hold's do. (4) A free pan stretches horizontally only when the
+  content is wider than the view (or with `El::always_bounce_x`), vertically always
+  (`free_pan_stretches`). (5) `ScrollPhysics::min_lift_speed`: a trackpad lift whose last
+  movement is slower starts no glide; 100 pt/s in `APPKIT_NATIVE`, 0 in the other presets
+  (`VelocityTrack::release_for`, `last_speed`). About 160 lines changed in `touch.rs`,
+  `free_pan.rs`, `fling.rs`, `trackpad.rs`, `scroll_physics.rs`, `types.rs`, `x/overflow.rs`,
+  `motion/tracks/scrolling.rs`, and a changelog entry.
+- **Why**: the owner, 2026-12-21: the same behavior and the same values for a view that scrolls
+  one way and one that pans both ways, content that fits stretching "only vertically" as macOS,
+  and a list that "still feels a little bit off" (T220; kit/docs/scrolling.md, "One behavior, one
+  way or both", "When a lift glides").
+- **Used by**: `kit-backend-rune`, every scrolling element.
+- **Defaults**: (1) to (4) change every view under trackpad fingers as described; touchscreens
+  and `Tx::fling` keep their 10 pt/s stop; (5) only under `APPKIT_NATIVE`.
+- **Tests**: none in the renderer. In the framework: `scroll.same.*`, `pan.fits.*`
+  (`tests/lib/pan_same.py`) and `scroll.lift.*` (`tests/lib/scroll_lift.py`) printed KNOWN with
+  the earlier pin and pass with the patch; `scroll-replay`, `mac-list` (its headless part) and
+  the earlier `pan-both` checks pass unchanged with it.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: 65f15ce8 (tag pin-2026-12-21d), on 65c4b770 (tag
+  pin-2026-12-21c, a Linux-only `wayland_toplevel` patch), which is on 64c5dbfc (tag
+  pin-2026-12-21b, the selection shape above); written against 51400f37 and applied cleanly
+  there.
+
+### Linux: the window's Wayland toplevel
+
+- **What**: `rune::wayland_toplevel()`, on Linux: the `wl_display` and the `xdg_toplevel` of the
+  first window the calling thread made that is still open, as raw pointers, from winit's
+  `WindowExtWayland` (`None` on X11, elsewhere, or with no window open). Seventeen lines in
+  `crates/rune/src/window/displays.rs`, beside the window list `rune::displays()` reads, and its
+  export in `lib.rs`.
+- **In the pin** since 2026-12-21: 65c4b770, tag pin-2026-12-21c (on 64c5dbfc, tag
+  pin-2026-12-21b).
+- **Why**: our compositor's window shape protocol (`rouge_window_shape_v1`,
+  `desktop/compositor/protocols/rouge-window-shape-v1.xml`) is asked for an `xdg_toplevel`, and
+  the shape belongs to the window's own toplevel: a second connection cannot name it. The
+  backend (`crates/backend-rune/src/shape.rs`) wraps the pointers on the window's own display,
+  as Rune does itself for xdg-foreign (`platform/wayland/transient/wire.rs`). T258.
+- **Upstream**: a candidate; winit exposes the same through `WindowExtWayland`, Rune keeps its
+  windows private.
+
+### Motion: a blur fade with any presence, by the node's size
+
+- **What**: `presence-blur.patch` (this folder), written against 65f15ce8, in `rune-motion` only (about 100 lines changed in `transition.rs`, `lib.rs` and
+  `scene/{phase,frame,travel,tree,intern,storage/slab}.rs`). (1) `Effect::kit_rules` keeps a
+  presence blur on an effect that travels (it set it to 0: "sliding content stays sharp"), and
+  caps it at 12 points instead of 4. (2) A new lane, `Effect::sized_blur` (0 to 1): at 1 a blur
+  of an eighth of the node's smaller side within 2 to 12 points, resolved in each frame from the
+  size the node is drawn at (`sized_blur_sigma`) and added to `blur`. (3) The blur lanes follow
+  the opacity's fade window (`opacity_window`) as the opacity does, so a roll's leaving digit is
+  sharp while it is still whole. Reduced motion already drops a presence blur (`sample_fx_split`)
+  and so drops the new lane too.
+- **Why**: the owner, 2026-12-21, on the animated number: "It should blur fade and not just
+  fade. That will be the case for many animations, so let's make sure we support that." (T283).
+  A counter's digits roll (they travel), which the renderer's rule kept sharp; a panel's blur
+  fade wants more than 4 points; and a blur fixed in points cannot suit both a 13 pt digit and
+  a 300 pt panel without the framework knowing the size, which only the renderer knows.
+- **Used by**: `kit-backend-rune` (`paint::transition`), for `blur-fade*` and `enter-blur` /
+  `exit-blur`; the framework does not build against an earlier pin.
+- **Defaults**: an effect without `sized_blur` (every one the renderer builds) is unchanged, but
+  for (1): a renderer transition that both travels and blurs (none in the framework before this)
+  now blurs.
+- **Tests**: none in the renderer (its test binary is not built). In the framework:
+  `animated-number.blur.*` and `blur-fade.*` (`packages/components/test/animated_number.py`).
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: 3c837460 (tag pin-2026-12-21e), on 65f15ce8 (tag
+  pin-2026-12-21d), where it applied cleanly.
+
+### Motion: a blur that trails the fade
+
+- **What**: commit fa381538 on the fork's `patched`, in `rune-motion` only (`transition.rs`,
+  `scene/phase.rs`, `scene/intern.rs`). A new field, `Effect::blur_trail` (1 to 4, identity 1),
+  carried as a thirteenth presence lane that is not blended: at the opacity's presence `s` (through
+  its fade window when it has one), the blur lanes (`blur` and `sized_blur`) are drawn at
+  `(1 - s)^blur_trail` of the way from present to absent. At 1 the path is the one before. The
+  trail is part of the transition's intern key, and `kit_rules` keeps it within 1 to 4.
+- **Why**: the owner, 2026-12-21, on the animated number's blur fade: "We need it to fade out
+  before the blur is too wide. Otherwise it looks a little like a puff of smoke.", then "I still
+  see a little too much of the blur." (T283). With the blur in a straight line with the opacity, a
+  leaving digit at half opacity was blurred by half the radius.
+- **Used by**: `kit-backend-rune` (`paint::transition`), from the core's `Presence::blur_trail`
+  (`blur-trail-1` to `blur-trail-4`; 1 when the style does not say). The animated number and
+  CrossFade use 3.
+- **Defaults**: an effect without `blur_trail` (every one the renderer builds, and every blur fade
+  of ours but those two) is drawn as before.
+- **Tests**: none in the renderer (its test binary is not built). In the framework:
+  `animated-number.trail.*` and `blur-fade.*` (`packages/components/test/animated_number.py`),
+  which read the blur against the opacity through the frame recorder.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: fa381538 (tag pin-2026-12-21i), on d4eb1a3f (the scroll lift,
+  below), 7a0aeb0b and c1e61dbb (the edge fade, below).
+
+### Clipping: an edge fade's inset and bands, and a fading clamp
+
+- **What**: three additions to the soft clip (`El::clip_fade`), and a clamp that fades.
+  (1) `El::clip_inset(l, t, r, b)`: the clip and its fade end that far in from the box's sides,
+  clear between. (2) `El::clip_band([Option<ClipBand>; 4])`: a side's fade and inset apply only
+  to the pieces whose centre lies in a band of the other axis, measured from its start or its
+  end; the others clip hard at the box on that side. On a banded side the element gives its
+  subtree the clip of its box (so nothing past the inset is culled as it is drawn), and when the
+  frame's walk leaves the element it puts the inset clip and fade on the pieces in the band
+  (`runtime/paint/clip_band.rs`); nothing is drawn offscreen. (3) A soft clip set on
+  a text leaf clips its own glyphs (`content/clip.rs`). (4) `El::max_lines_fade(n)` and
+  `max_lines_fade_width(n, em)`: a clamp whose last kept line fades over its own end (its start
+  for a right-to-left line) when lines were cut, in place of the ellipsis: the clamp's elision
+  is skipped (`elision/fitting.rs`, `custom_elision.rs`), the layout keeps every line, the height
+  stays that of the lines kept, and the last line's end is where its drawn pieces stop. A clamp
+  that fits is drawn as the plain clamp. The inset and the bands mirror in a right-to-left
+  element (`el/direction.rs`).
+- **Why**: T315, an edge fade on any element (`edge-fade-*`) and a fade for cut-off text
+  (`truncate-fade` with `line-clamp-*`), with a notification's text fading under the controls on
+  its last line as the first use.
+- **Limit**: a band is judged per drawn piece, by its centre. A single piece that straddles the
+  band's edge (a filled box, a picture) fades whole or not at all; a paragraph's lines are pieces
+  each. Shown on purpose by `ef.*.straddle`.
+- **Used by**: `crates/backend-rune/src/edge_fade.rs` and `paint.rs` (`apply_text`).
+- **Tests**: none in the renderer (its test binary is not built). In the framework: `ef.*`
+  (`packages/components/test/edge_fade.py`) and `tf.*.clamp` (`truncate_fade.py`).
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: c1e61dbb (tag pin-2026-12-21f), on 3c837460 (tag
+  pin-2026-12-21e); kit uses it from fa381538 (tag pin-2026-12-21i).
+- **Later**: `clamp_fade_line` keeps an unused `r_exact` parameter (drop it or use it), and
+  `close_clip_bands` walks the ancestors once per open band at each close (fine while bands do
+  not nest deeply).
+
+### Scrolling: a lift past an end carries its own share into the return
+
+- **What**: `ScrollPhysics::lift_carry`, beside `rebound_carry`: the fraction of the fingers'
+  speed carried into the return when they lift past an end while still pulling outwards
+  (`scroll_touch::lift_speed` through a new `lift_entry`; a lift moving back towards the content
+  keeps `rebound_carry`; `rebound_entry`, which a glide that
+  reaches an end uses in `fling.rs`, keeps `rebound_carry`). 0.273 in `APPKIT_NATIVE`; every other
+  preset sets it to its `rebound_carry`, so nothing else changes. `shaped_entry` counts it. Two
+  files, `scroll_physics.rs` and `touch.rs`, about 30 lines.
+- **Why**: the owner, 2026-12-21: "I think out bounce scrolling, when at an edge, still allows us
+  to go way farther than macOS." After a flick lifted past an end, ours went a median 9% deeper
+  than a native list under real fingers, on 36 of its 37 recorded lifts; one factor on the speed
+  term fits its whole returns (T331; kit/docs/scrolling.md, "A lift past an end").
+- **Used by**: `kit-backend-rune`: 0.273 by default, 0.31 on the canvas's switch (`with_lift`).
+- **Defaults**: only `APPKIT_NATIVE` changes, and only after a lift past an end.
+- **Tests**: none in the renderer. In the framework: `scroll.edge.lifts` (`tests/lib/
+  scroll_edge.py`) fails with the earlier pin and passes with the patch;
+  `scroll.edge.lifts.earlier` holds the switch's other side.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: d4eb1a3f (tag pin-2026-12-21h), the outward-only revision, on
+  7a0aeb0b (tag pin-2026-12-21g, the first version, which carried `lift_carry` for a lift in either
+  direction), on c1e61dbb (tag pin-2026-12-21f, T315's edge fade, unused by kit until its stage
+  2 lands), on 3c837460. Written against 3c837460 and applied cleanly there. kit's pin is
+  fa381538 (tag pin-2026-12-21i) since T315's stage 2.
+
+### Appearance: a shell surface follows the system's on Linux
+
+- **What**: an overlay on Linux takes the system's light or dark when it is answered or changed
+  while the overlay is shown, as a window does. Three places, about 30 lines.
+  (1) `platform/portal_appearance.rs`: `follow_wake(wake)`, beside `follow(window)`. The portal
+  worker keeps the overlay's event-loop wake, held weakly, and calls it where it redraws the
+  windows it follows: at the first answer, at the fallback's answer, and at each
+  `SettingChanged`. (2) `overlay/pacing.rs`: an overlay registers its wake when it connects
+  (Linux with `dbus`). (3) `overlay/any_host.rs`: each turn of a shown overlay on Linux rereads
+  `preferences::dark()` and, when it differs, calls `theme_changed`, which macOS and Windows
+  already do on a redraw.
+- **Why**: T330. On the image, the development strip drew dark beside light apps. An overlay on
+  a layer surface has no winit window: it starts dark, reads the appearance once when shown, and
+  on Linux nothing told it of a later answer. On the image, the portal has no Settings backend,
+  so the answer (the renderer's fallback, light) comes after the strip is shown. Windows got it
+  through their redraw; the strip never did, and would not have followed a switch either.
+- **Used by**: every `ShellSurface` (`kit-backend-rune`'s `shell.rs`); nothing in kit changes.
+- **Limit**: the wake is the `dbus` feature's. Without it, an overlay takes a late answer only at
+  its next turn for another reason (kit builds with `dbus`).
+- **Tests**: none in the renderer. In the framework: `shell-appearance.change` and
+  `shell-appearance.late` (`packages/components/test/shell_appearance.py`, under a stand-in
+  Settings portal, `tests/lib/fake_portal.py`) fail with the earlier pin and pass with the patch;
+  `.light`, `.dark` and `.none` hold the cases that already passed.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-21: b928a1ff (tag pin-2026-12-21j), on fa381538 (tag
+  pin-2026-12-21i). Written against fa381538; it applied to d4eb1a3f as well.
+
+### Text: fallback fonts loaded before drawing
+
+- **What**: `fallback-fonts-before-drawing.patch` (this folder; the fork's commit 922c13dc) and
+  `proposed/fallback-fonts-before-drawing-port.patch` (against the port's `patched-2026-12-21`,
+  9f58fe70, where the same code lives in `rune-text-fonts` and `rune-host`). `App::fallback_fonts_before_drawing(bool)`,
+  off by default, sets a process-wide switch at run start
+  (`rune_text::set_fallback_fonts_before_drawing`). With it on, the text system never takes the
+  background path for a system fallback font that is not cached: the background load's gate
+  (`begin_async`, or `ensure_async_enabled` at the port) and its "enabled" test both answer no, so
+  every path that would queue a background lookup loads on the thread that lays out the text, as
+  headless runs and snapshots already do. About 40 lines.
+- **Why**: T356; D70, the first frame is the settled one. A live window that meets a script none of
+  its loaded fonts covers draws it at once with the fonts it has (missing-glyph boxes), loads the
+  fallback on a background thread and lays out again when it arrives. On a loaded CI runner the
+  first-frame check caught the frame of boxes on the canvas's Fade truncation entry (Hebrew).
+- **Used by**: `kit-backend-rune` sets it on every app (`lib.rs`, where the `App` is made).
+- **Cost**, measured on the remote build machine, 30 fresh starts per case (T356's log has the
+  table): the frame that first needs a fallback takes 1 to 3 ms more when the font file is cold
+  (up to 9 ms unloaded), about 4 ms more at the median on two busy cores, and nothing when it is
+  warm; each such switch draws two frames instead of three.
+- **Tests**: none in the renderer. In the framework: `fallback-fonts.first-frame`
+  (`packages/components/test/fallback_fonts.py`, behaviour shard 2) showed the boxes in 51 of 60
+  starts without the option and in none of 60 with it.
+- **Upstream**: ours. Upstream chose the background load on purpose (a frame never waits on
+  fontconfig); this patch gives it up for the first frame.
+- **In the pin** since 2026-12-21: 922c13dc (tag pin-2026-12-21n), on 4aa22e07. The file
+  `proposed/fallback-fonts-before-drawing-port.patch` is the same change for the port's tip.
+
+### Scrolling: a finger scroll in surface points, one for one
+
+- **What**: `finger-scroll-points.patch` (this folder; the fork's commit 8a60ba7f, tag
+  pin-2026-12-22a). The factor a finger or continuous Wayland scroll is multiplied by,
+  `FINGER_POINTS_PER_AXIS_UNIT`, becomes 1, in both places it lives: the vendored winit's pointer
+  (`vendor/winit/.../axis_value120.rs`, and `vendor/winit.patch` with it) and the layer-shell
+  machine's pointer. A wheel is untouched (its clicks, 120 points a line, eased). Two constants.
+- **Why**: T369, D200. `wl_pointer.axis` is in surface points, the unit of a pointer motion, and
+  the compositor decides how far a finger's travel scrolls for every app. Upstream took a
+  finger's axis value as a browser's wheel units and multiplied it by 12 (120 / 10): on a laptop's
+  trackpad, about 126 points per millimeter of finger travel, where the input library gives about
+  10.5. The owner's first scroll on the hardware: "the scrolling feels way too sensitive".
+- **Tests**: in the framework, behaviour `scroll-points` (`packages/components/test/scroll_points.py`,
+  shard 2): a finger scroll of 48 points sent by our compositor (its test-only `test_scroll`)
+  moves a list 48 points, at scale 1 and 2; a wheel's click moves it 120. Without the patch the
+  finger moved it 12 times as far (576 for 48, seen on the remote machine under sway before the
+  check was in the shard). The renderer's own tests that read 12 are adjusted, not run.
+- **Upstream**: ours, worth offering (a Wayland axis value is in surface points).
+- **In the pin** since 2026-12-22: 8a60ba7f (tag pin-2026-12-22a), on 922c13dc. At the port, the
+  same change is 1ae1efae on `patched-2026-12-21`.
+
+### Linux: a floating configure of a size the window has since left
+
+- **What**: `wayland-stale-floating-configure.patch` (this folder; the fork's commit de03c1af,
+  tag pin-2026-12-22d). The Wayland window remembers the sizes it asked to leave
+  (`request_inner_size`) since the compositor last confirmed its size. A floating configure (not
+  tiled, maximized, fullscreen or resizing) of one of those sizes is resolved as if it gave none,
+  so the window keeps the newer size it asked. A configure of the current size clears the list;
+  one of any other size is the compositor's choice, obeyed as before. A size left more than a
+  second ago is no longer set aside (`STALE_ECHO_WINDOW`): an answer comes within milliseconds,
+  and a compositor that never answers a client's size would otherwise leave an entry that
+  swallows a later configure of the compositor's own (a window placed again, a person's resize
+  landing on that size).
+- **Why**: T410. Two sizes asked back to back ended at the first. Sway answers each committed
+  size with a configure of it; the answer to the first arrived 0.2 ms after the client had
+  committed the second (the client's Wayland log: a shrink to 700x500, then a grow to 900x640
+  1.6 ms later), and the window obeyed it. Sway then had nothing left to correct. The agent
+  canvas fits its window twice in a row for a stage that fits its content. Why it appeared with
+  the update: old winit obeyed a configure's size the same way, but the fork's old resize then
+  forced the runtime's viewport to the asked size, which hid it. Our compositor never hit it.
+- **Tests**: in the framework, behaviour `window-size` (`packages/components/test/window_size.py`,
+  shard 2). `grow-after-shrink` is what proves the patch: five rounds of a shrink and a grow on
+  the renderer's own socket. Under sway at 1ae1efae, 4 and 5 rounds of 5 ended at the shrink
+  (remote machine, three runs); with the patch, 5 of 5 grow, on sway and on ours. The bound is
+  argued, not proven: `later-size` (two sizes asked back to back, then sway gives the window the
+  first size it left two seconds later, and the window takes it) passes with and without it.
+  Sway answers every size, which clears the list, and our compositor sends no configure after a
+  client's own size, so no check of ours can make a compositor send a late configure of a size
+  left long ago. The renderer's own tests are not run.
+- **Upstream**: ours, worth offering (xdg-shell lets a client choose its floating size).
+- **In the pin** since 2026-12-22: de03c1af (tag pin-2026-12-22d), on d86d455f.
+
+## Open
+
+- A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.

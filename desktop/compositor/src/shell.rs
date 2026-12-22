@@ -1,0 +1,695 @@
+//! The shell's processes: the desktop's own pieces (background, menu bar,
+//! dock, overlays), each a separate process that the compositor starts
+//! itself (`--shell <command line>`, repeatable).
+//!
+//! A shell process is told apart from an ordinary app by how it connects,
+//! not by who it says it is: the compositor makes a socket pair, keeps one
+//! end as the client's connection, marked as the shell's in its client data,
+//! and hands the other to the child as `WAYLAND_SOCKET`. There is no path
+//! another process could open, and no pid, executable or name is checked.
+//! Privileged globals (layer-shell today) are offered on those connections
+//! only, through `is_shell`.
+//! A piece whose file asks for it (`feed = yes`) is also handed the
+//! focused window's feed the same way, as `ROUGE_SHELL_FEED` (feed.rs); a
+//! `--shell` command never is.
+//!
+//! A shell process that exits or is killed is started again, at most
+//! `RESTARTS` times in `WINDOW`; after that it is left stopped, with one log
+//! line. Exit status 69 (`EX_UNAVAILABLE`) means "do not start me again"
+//! (a kit app that asked for a shell surface where none can be had): it is
+//! left stopped at once, with its last line of standard error in our log.
+//! The compositor, the windows and the other shell processes go on at every
+//! step. On the compositor's clean exit, shell processes get SIGTERM, then
+//! SIGKILL after `GRACE`.
+//!
+//! While a shell process is away, the exclusive zones of its layer surfaces
+//! are held (state.rs, `held_zones`), so that windows do not move out and
+//! back in during a restart; they are released when a surface of the same
+//! namespace comes back, or when the process is left stopped.
+
+use std::{
+    collections::VecDeque,
+    io::Read,
+    os::{
+        fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
+        unix::{net::UnixStream, process::CommandExt},
+    },
+    process::{Child, Command, Stdio},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use smithay::reexports::{
+    calloop::{
+        Interest, Mode, PostAction, RegistrationToken,
+        generic::Generic,
+        timer::{TimeoutAction, Timer},
+    },
+    wayland_server::Client,
+};
+
+use smithay::wayland::shell::wlr_layer::ExclusiveZone;
+
+use crate::state::{ClientState, Comp};
+
+const RESTARTS: usize = 3;
+const WINDOW: Duration = Duration::from_secs(60);
+const RESTART_DELAY: Duration = Duration::from_millis(100);
+const GRACE: Duration = Duration::from_millis(1500);
+/// The exit status that asks not to be started again (as ours for "the
+/// seat cannot be taken").
+const EXIT_DO_NOT_RESTART: i32 = 69;
+/// The longest line of a shell process's standard error we keep.
+const MAX_LINE: usize = 4096;
+/// What a piece from a folder is given of the compositor's environment
+/// (with every `LC_*`), besides `PATH=/usr/bin` and the two Wayland
+/// variables. Nothing else: a variable planted in the session's
+/// environment (`NODE_OPTIONS`, `LD_PRELOAD`, `PATH`) must not run code in
+/// a process with the shell's rights. The user's four base folders are
+/// passed: on our image they are not at the defaults (the home is
+/// read-only), and they only name folders the process could write anyway.
+/// The list grows on request.
+const PASSED: [&str; 14] = [
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "XDG_RUNTIME_DIR",
+    "XDG_SESSION_ID",
+    "XDG_SEAT",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "LANG",
+    "LANGUAGE",
+    "TZ",
+    "DBUS_SESSION_BUS_ADDRESS",
+];
+
+/// A test-only fault (headless, `ROUGE_COMPOSITOR_TEST_INPUT=1` and
+/// `ROUGE_COMPOSITOR_TEST_FAULT`): `watch`, `timer` or `stderr` makes that
+/// step fail, so the checks can see what happens then.
+fn fault(state: &Comp, what: &str) -> bool {
+    state.test_fault.as_deref() == Some(what)
+}
+
+/// The descriptor, moved above 0 to 2 if it is one of them (the compositor
+/// started with one of them closed): the child's standard streams are put
+/// there before exec.
+pub fn above_stdio(fd: OwnedFd) -> std::io::Result<OwnedFd> {
+    if fd.as_raw_fd() > 2 {
+        return Ok(fd);
+    }
+    // SAFETY: duplicating a descriptor we own; the new one is ours.
+    let new = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+    if new < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: a descriptor we were just given.
+    Ok(unsafe { OwnedFd::from_raw_fd(new) })
+}
+
+/// Kill a child that started and wait for it: never one nobody watches.
+fn abandon(mut child: Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Whether a client is one of the shell's processes: the filter of every
+/// privileged global.
+pub fn is_shell(client: &Client) -> bool {
+    client.get_data::<ClientState>().is_some_and(|d| d.shell.is_some())
+}
+
+pub enum Launch {
+    Sh(String),
+    Argv(Vec<String>),
+}
+
+impl Launch {
+    fn describe(&self) -> String {
+        match self {
+            Launch::Sh(c) => c.clone(),
+            Launch::Argv(a) => a.join(" "),
+        }
+    }
+}
+
+pub struct ShellProc {
+    /// The name in the logs: the piece's (its file's), or the command line
+    /// given with `--shell`.
+    name: String,
+    /// What to run.
+    launch: Launch,
+    child: Option<Child>,
+    /// Which start this is: a source of an earlier start does nothing.
+    generation: u64,
+    /// The pidfd's source (the child ended) and the standard error's.
+    watch: Option<RegistrationToken>,
+    stderr_source: Option<RegistrationToken>,
+    /// Our own handle on the child's standard error, to read the rest
+    /// when it ends.
+    stderr: Option<OwnedFd>,
+    /// What came after the last newline, and the last whole line.
+    partial: Vec<u8>,
+    last_line: String,
+    /// When it ended, within the last `WINDOW`.
+    deaths: VecDeque<Instant>,
+    /// Left stopped (it ended too often, or asked to be).
+    pub stopped: bool,
+    /// It is handed the focused window's feed (`feed = yes` in its piece
+    /// file; a `--shell` command never is): feed.rs.
+    pub feed: bool,
+    /// It keeps space from windows (`reserves = yes` in its piece file,
+    /// `--shell-reserving`): READY=1 waits until one of its layer surfaces
+    /// holds a non-zero exclusive zone in the layout, not for its first
+    /// commit, which carries no zone yet (T351).
+    pub reserves: bool,
+}
+
+impl ShellProc {
+    /// A `--shell` (or `--shell-reserving`) command line, run by
+    /// `/bin/sh -c 'exec ...'`.
+    pub fn new(cmd: String, reserves: bool) -> Self {
+        Self::with(cmd.clone(), Launch::Sh(cmd), reserves, false)
+    }
+
+    /// A piece from a folder: a program and its arguments, run with no shell.
+    pub fn piece(name: String, argv: Vec<String>, reserves: bool, feed: bool) -> Self {
+        Self::with(name, Launch::Argv(argv), reserves, feed)
+    }
+
+    /// Its name in the logs.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn with(name: String, launch: Launch, reserves: bool, feed: bool) -> Self {
+        Self {
+            name,
+            launch,
+            reserves,
+            feed,
+            child: None,
+            generation: 0,
+            watch: None,
+            stderr_source: None,
+            stderr: None,
+            partial: Vec::new(),
+            last_line: String::new(),
+            deaths: VecDeque::new(),
+            stopped: false,
+        }
+    }
+}
+
+/// Start every shell process.
+pub fn start_all(state: &mut Comp) {
+    for i in 0..state.shell.len() {
+        spawn(state, i);
+    }
+}
+
+fn spawn(state: &mut Comp, i: usize) {
+    if let Err(e) = try_spawn(state, i) {
+        tracing::warn!("shell process `{}`: {e}", state.shell[i].name);
+        // Counted as an end, so a command that cannot start is given up on.
+        died(state, i, None);
+    }
+}
+
+fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
+    // Both ends are close-on-exec; the child's end is made inheritable in
+    // the child only, after fork, so no other process we start gets it.
+    let (ours, theirs) = UnixStream::pair()?;
+    let theirs = above_stdio(OwnedFd::from(theirs))?;
+    let fd = theirs.as_raw_fd();
+    // The focused window's feed (feed.rs), the same way: for a piece whose
+    // file asks for it only (never a `--shell` command, `feed` is false).
+    let feed = match state.shell[i].feed {
+        true => {
+            let (ours, theirs) = crate::feed::pair()?;
+            Some((ours, above_stdio(theirs)?))
+        }
+        false => None,
+    };
+    let feed_fd = feed.as_ref().map(|(_, t)| t.as_raw_fd());
+    // A failed start never reports the previous run's line.
+    state.shell[i].partial.clear();
+    state.shell[i].last_line.clear();
+    let mut cmd = match &state.shell[i].launch {
+        Launch::Sh(c) => {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.arg("-c").arg(format!("exec {c}"));
+            cmd
+        }
+        Launch::Argv(a) => {
+            let mut cmd = Command::new(&a[0]);
+            cmd.args(&a[1..]);
+            cmd.env_clear();
+            for (k, v) in std::env::vars_os() {
+                if k.to_str().is_some_and(|k| PASSED.contains(&k) || k.starts_with("LC_")) {
+                    cmd.env(k, v);
+                }
+            }
+            cmd.env("PATH", "/usr/bin");
+            cmd
+        }
+    };
+    cmd.stdin(Stdio::null());
+    cmd.env("WAYLAND_SOCKET", fd.to_string()).env("WAYLAND_DISPLAY", &state.socket_name);
+    match feed_fd {
+        Some(f) => cmd.env(crate::feed::ENV, f.to_string()),
+        None => cmd.env_remove(crate::feed::ENV),
+    };
+    cmd.stderr(Stdio::piped());
+    crate::session::unblock_signals_in_child(&mut cmd);
+    // SAFETY: only async-signal-safe calls between fork and exec.
+    unsafe {
+        cmd.pre_exec(move || {
+            for fd in std::iter::once(fd).chain(feed_fd) {
+                let flags = libc::fcntl(fd, libc::F_GETFD);
+                if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            // The shell process ends with us, should we die without our
+            // clean exit (its connection would close too).
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn()?;
+    drop(theirs);
+    let feed_ours = feed.map(|(ours, _theirs)| ours);
+    let pid = child.id();
+    let generation = state.shell[i].generation + 1;
+    state.shell[i].generation = generation;
+
+    // Its end is watched first: a child nobody watches is never left
+    // running. If the watch cannot be set up, it is killed, reaped, and the
+    // start counts as failed.
+    // SAFETY: pidfd_open takes a pid and flags and returns a new descriptor.
+    let pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid as libc::pid_t, 0) };
+    // SAFETY: a descriptor we were just given and own (closed on any way out).
+    let pidfd = (pidfd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(pidfd as i32) });
+    let watch = match pidfd {
+        None => Err(std::io::Error::last_os_error()),
+        // (The descriptor is dropped, closed, with the arm.)
+        Some(_) if fault(state, "watch") => Err(std::io::Error::other("test fault")),
+        Some(pidfd) => state
+            .handle
+            .insert_source(Generic::new(pidfd, Interest::READ, Mode::Level), move |_, _, state| {
+                if state.shell[i].generation == generation {
+                    let status = state.shell[i].child.take().and_then(|mut c| c.wait().ok());
+                    died(state, i, status);
+                }
+                Ok(PostAction::Remove)
+            })
+            .map_err(|e| std::io::Error::other(e.to_string())),
+    };
+    let watch = match watch {
+        Ok(t) => t,
+        Err(e) => {
+            abandon(child);
+            return Err(std::io::Error::other(format!("could not watch the process ({e}): killed")));
+        }
+    };
+    if let Err(e) = state.dh.insert_client(ours, Arc::new(ClientState { shell: Some(i), ..ClientState::default() })) {
+        state.handle.remove(watch);
+        abandon(child);
+        return Err(std::io::Error::other(format!("could not make its connection ({e}): killed")));
+    }
+
+    // Its standard error goes to our log, a line at a time, and its last
+    // line is kept for the log line that says why it stopped. If that
+    // cannot be set up, our end is closed, so the child cannot block on it.
+    let (err_source, err_fd) = match child.stderr.take() {
+        Some(err) => match stderr_reader(state, i, generation, err) {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!("shell process `{}`: its standard error is not read ({e}); closed", state.shell[i].name);
+                (None, None)
+            }
+        },
+        None => (None, None),
+    };
+    tracing::info!("shell process `{}` started (pid {pid}): {}", state.shell[i].name, state.shell[i].launch.describe());
+    if let Some(f) = feed_ours {
+        state.feed_attach(i, generation, f);
+    }
+    let p = &mut state.shell[i];
+    p.child = Some(child);
+    p.watch = Some(watch);
+    p.stderr_source = err_source;
+    p.stderr = err_fd;
+    Ok(())
+}
+
+/// The reader of a child's standard error; on an error, `err` is dropped
+/// (closed) with it.
+fn stderr_reader(
+    state: &mut Comp,
+    i: usize,
+    generation: u64,
+    err: std::process::ChildStderr,
+) -> std::io::Result<(Option<RegistrationToken>, Option<OwnedFd>)> {
+    if fault(state, "stderr") {
+        return Err(std::io::Error::other("test fault"));
+    }
+    // SAFETY: fcntl on a descriptor we own.
+    unsafe {
+        let fl = libc::fcntl(err.as_raw_fd(), libc::F_GETFL);
+        if fl < 0 || libc::fcntl(err.as_raw_fd(), libc::F_SETFL, fl | libc::O_NONBLOCK) < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    let ours = err.as_fd().try_clone_to_owned()?;
+    let token = state
+        .handle
+        .insert_source(Generic::new(err, Interest::READ, Mode::Level), move |_, _, state| {
+            if state.shell[i].generation != generation {
+                return Ok(PostAction::Remove);
+            }
+            if read_stderr(state, i) {
+                state.shell[i].stderr = None;
+                state.shell[i].stderr_source = None;
+                return Ok(PostAction::Remove);
+            }
+            Ok(PostAction::Continue)
+        })
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok((Some(token), Some(ours)))
+}
+
+/// Read what the child wrote to its standard error, logging whole lines.
+/// True at its end (or an error).
+fn read_stderr(state: &mut Comp, i: usize) -> bool {
+    let p = &mut state.shell[i];
+    let Some(fd) = p.stderr.as_ref() else { return true };
+    let mut file = std::fs::File::from(match fd.try_clone() {
+        Ok(f) => f,
+        Err(_) => return true,
+    });
+    let mut buf = [0u8; 4096];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => return true,
+            Ok(n) => {
+                p.partial.extend_from_slice(&buf[..n]);
+                while let Some(nl) = p.partial.iter().position(|b| *b == b'\n') {
+                    let line: Vec<u8> = p.partial.drain(..=nl).collect();
+                    let line = String::from_utf8_lossy(&line[..line.len() - 1]).into_owned();
+                    tracing::info!("shell process `{}`: {line}", p.name);
+                    p.last_line = line;
+                }
+                if p.partial.len() > MAX_LINE {
+                    let line = format!("{} (cut)", String::from_utf8_lossy(&p.partial[..MAX_LINE]));
+                    tracing::info!("shell process `{}`: {line}", p.name);
+                    p.last_line = line;
+                    p.partial.clear();
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return false,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return true,
+        }
+    }
+}
+
+/// The child ended (or could not start): start it again, unless it asked
+/// not to be or has ended too often.
+fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
+    state.feed_detach(i);
+    // The rest of its standard error first: its last line says why.
+    read_stderr(state, i);
+    if !state.shell[i].partial.is_empty() {
+        let p = &mut state.shell[i];
+        p.last_line = String::from_utf8_lossy(&p.partial).into_owned();
+        p.partial.clear();
+    }
+    let p = &mut state.shell[i];
+    p.watch = None; // the pidfd's source removes itself
+    if let Some(t) = p.stderr_source.take() {
+        state.handle.remove(t);
+    }
+    let p = &mut state.shell[i];
+    p.stderr = None;
+    let how = status.map_or("did not start".into(), |s| s.to_string());
+    if status.and_then(|s| s.code()) == Some(EXIT_DO_NOT_RESTART) {
+        p.stopped = true;
+        tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.name, p.last_line);
+        state.release_held_zones(i);
+        ready_in(state, i, "it is left stopped");
+        return;
+    }
+    let now = Instant::now();
+    p.deaths.push_back(now);
+    while p.deaths.front().is_some_and(|t| now.duration_since(*t) > WINDOW) {
+        p.deaths.pop_front();
+    }
+    if p.deaths.len() > RESTARTS {
+        p.stopped = true;
+        tracing::warn!(
+            "shell process `{}` ended ({how}) {} times in {} s: left stopped (last line: {})",
+            p.name,
+            p.deaths.len(),
+            WINDOW.as_secs(),
+            p.last_line
+        );
+        state.release_held_zones(i);
+        ready_in(state, i, "it is left stopped");
+        return;
+    }
+    tracing::info!("shell process `{}` ended ({how}); starting it again", p.name);
+    let timer = if fault(state, "timer") {
+        Err("test fault".to_string())
+    } else {
+        state
+            .handle
+            .insert_source(Timer::from_duration(RESTART_DELAY), move |_, _, state| {
+                if !state.shell[i].stopped && state.shell[i].child.is_none() {
+                    spawn(state, i);
+                }
+                TimeoutAction::Drop
+            })
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    if let Err(e) = timer {
+        let p = &mut state.shell[i];
+        p.stopped = true;
+        tracing::warn!("shell process `{}`: the restart timer could not be registered ({e}): left stopped", p.name);
+        state.release_held_zones(i);
+        ready_in(state, i, "it is left stopped");
+    }
+}
+
+/// On the compositor's clean exit: SIGTERM to each shell process, then
+/// SIGKILL to those still there after `GRACE`.
+pub fn stop_all(state: &mut Comp) {
+    state.feed_detach_all();
+    let mut children: Vec<Child> = Vec::new();
+    for p in state.shell.iter_mut() {
+        p.stopped = true;
+        if let Some(t) = p.watch.take() {
+            state.handle.remove(t);
+        }
+        if let Some(t) = p.stderr_source.take() {
+            state.handle.remove(t);
+        }
+        if let Some(c) = p.child.take() {
+            // SAFETY: a signal to a child we have not reaped (its pid is ours).
+            unsafe { libc::kill(c.id() as libc::pid_t, libc::SIGTERM) };
+            children.push(c);
+        }
+    }
+    let until = Instant::now() + GRACE;
+    while !children.is_empty() {
+        children.retain_mut(|c| !matches!(c.try_wait(), Ok(Some(_)) | Err(_)));
+        if Instant::now() >= until {
+            for c in children.iter_mut() {
+                tracing::warn!("shell process {} did not leave on SIGTERM: killed", c.id());
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// How long the session's READY=1 may wait for the shell's processes,
+/// counted from the compositor's start (T351). Measured on the play image:
+/// the strip's first frame came 976 ms after the compositor's start.
+pub const READY_BOUND: Duration = Duration::from_secs(2);
+
+/// READY=1, held until every shell process is in (README, "The session's
+/// side"): so that the units started with graphical-session.target (the
+/// session's first windows) are placed with the shell's exclusive zones
+/// already counted.
+pub struct ReadyWait {
+    notify: String,
+    status: String,
+    /// By shell process: still waited for.
+    waiting: Vec<bool>,
+    timer: Option<RegistrationToken>,
+}
+
+/// Under systemd: send READY=1 once every shell process is in (its first
+/// layer surface's first state committed, or the painter's global bound),
+/// or is left stopped, or at `READY_BOUND` from `start`, whichever comes
+/// first. Called before the shell's processes are started.
+pub fn wait_ready(state: &mut Comp, notify: String, status: String, start: Instant) {
+    let waiting = vec![true; state.shell.len()];
+    state.ready_wait = Some(ReadyWait { notify, status, waiting, timer: None });
+    if state.shell.is_empty() {
+        return send_ready(state, "no shell process to wait for");
+    }
+    let timer = state.handle.insert_source(Timer::from_deadline(start + READY_BOUND), |_, _, state| {
+        if let Some(w) = state.ready_wait.as_mut() {
+            w.timer = None;
+        }
+        ready_bound(state);
+        TimeoutAction::Drop
+    });
+    match timer {
+        Ok(t) => state.ready_wait.as_mut().unwrap().timer = Some(t),
+        Err(e) => {
+            tracing::warn!("session: the bound's timer could not be registered ({e}): READY=1 now");
+            send_ready(state, "the bound's timer could not be registered");
+        }
+    }
+}
+
+/// Shell process `i` no longer holds READY=1.
+pub fn ready_in(state: &mut Comp, i: usize, how: &str) {
+    let Some(w) = state.ready_wait.as_mut() else { return };
+    if !w.waiting.get(i).copied().unwrap_or(false) {
+        return;
+    }
+    w.waiting[i] = false;
+    let all = w.waiting.iter().all(|x| !x);
+    tracing::info!("session: shell process `{}` is in: {how}", state.shell[i].name);
+    if all {
+        send_ready(state, "every shell process is in");
+    }
+}
+
+/// A layer surface of shell process `i` committed (and the layer map was
+/// arranged), while READY=1 waits: written to the log with the usable area
+/// after it (T351). Its process is let go at its first commit, or, one
+/// that reserves space, once a surface of it holds a non-zero exclusive
+/// zone (the usable area has then changed for it).
+pub fn layer_committed(state: &mut Comp, i: usize, first: bool, buffer: bool, zone: Option<ExclusiveZone>) {
+    if state.ready_wait.is_none() {
+        return;
+    }
+    let u = state.usable_rect();
+    tracing::info!(
+        "session: shell process `{}`: a layer surface committed (first {first}, buffer {buffer}, exclusive zone {zone:?}); usable area {},{} {}x{}",
+        state.shell[i].name,
+        u.loc.x,
+        u.loc.y,
+        u.size.w,
+        u.size.h
+    );
+    if state.shell[i].reserves {
+        if let Some(ExclusiveZone::Exclusive(n)) = zone
+            && n > 0
+        {
+            ready_in(state, i, &format!("a layer surface of it holds its exclusive zone ({n})"));
+        }
+    } else if first {
+        ready_in(state, i, "its first layer surface is in");
+    }
+}
+
+/// The bound: READY=1 now, with a warning naming each process still waited
+/// for (one that makes no layer surface and does not bind the painter's
+/// global holds every session start to the bound).
+fn ready_bound(state: &mut Comp) {
+    let Some(w) = state.ready_wait.as_ref() else { return };
+    let late: Vec<String> = w
+        .waiting
+        .iter()
+        .enumerate()
+        .filter(|(_, x)| **x)
+        .map(|(i, _)| {
+            let p = &state.shell[i];
+            let why = if p.reserves { "it reserves space, and no exclusive zone yet" } else { "no layer surface and no painter's global yet" };
+            format!("`{}` ({why})", p.name)
+        })
+        .collect();
+    tracing::warn!(
+        "session: READY=1 at the bound ({} ms); not waited for: shell process {}",
+        READY_BOUND.as_millis(),
+        late.join(", ")
+    );
+    send_ready(state, "the bound");
+}
+
+fn send_ready(state: &mut Comp, why: &str) {
+    let Some(w) = state.ready_wait.take() else { return };
+    if let Some(t) = w.timer {
+        state.handle.remove(t);
+    }
+    match crate::session::notify(&w.notify, &format!("READY=1\nSTATUS={}", w.status)) {
+        Ok(()) => {
+            let u = state.usable_rect();
+            tracing::info!(
+                "session: READY=1 sent {:.0} ms after start ({why}); usable area {},{} {}x{}",
+                state.ms_since_start(),
+                u.loc.x,
+                u.loc.y,
+                u.size.w,
+                u.size.h
+            );
+        }
+        Err(e) => {
+            state.failure = Some(format!("sd_notify: {e}"));
+            state.loop_signal.stop();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B9: with descriptor 0 closed, a socket pair's end lands on 0; it is
+    /// moved above 2. Run in a forked child, so the test's own descriptors
+    /// are left alone; only system calls between fork and _exit.
+    #[test]
+    fn a_socket_end_on_0_to_2_is_moved_above_them() {
+        // SAFETY: fork, then raw system calls only in the child.
+        unsafe {
+            let pid = libc::fork();
+            assert!(pid >= 0);
+            if pid == 0 {
+                libc::close(0);
+                let mut fds = [0i32; 2];
+                if libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0, fds.as_mut_ptr()) < 0 || fds[0] != 0 {
+                    libc::_exit(2);
+                }
+                let moved = match above_stdio(OwnedFd::from_raw_fd(fds[0])) {
+                    Ok(f) => f,
+                    Err(_) => libc::_exit(3),
+                };
+                let fd = moved.as_raw_fd();
+                let cloexec = libc::fcntl(fd, libc::F_GETFD) & libc::FD_CLOEXEC != 0;
+                // The old 0 is closed, the new one is the same socket.
+                let zero_closed = libc::fcntl(0, libc::F_GETFD) < 0;
+                std::mem::forget(moved);
+                libc::_exit(if fd > 2 && cloexec && zero_closed { 0 } else { 1 });
+            }
+            let mut status = 0;
+            libc::waitpid(pid, &mut status, 0);
+            assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0, "status {status}");
+        }
+        let f = std::fs::File::open("/dev/null").unwrap();
+        let fd = OwnedFd::from(f);
+        let raw = fd.as_raw_fd();
+        assert_eq!(above_stdio(fd).unwrap().as_raw_fd(), raw, "a descriptor above 2 is kept as it is");
+    }
+}

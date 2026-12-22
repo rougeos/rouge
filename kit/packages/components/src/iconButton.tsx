@@ -7,10 +7,10 @@ import { ButtonSurfaceContext } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
-import { pressable, type PressableInput, type PressableProps } from "./pressable.ts";
-import { useForced } from "./preview.tsx";
+import { PressableContext, usePressable, type PressableInput, type PressableControlProps } from "./usePressable.ts";
 import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -22,9 +22,9 @@ export type IconButtonVariant = "light" | "base" | "primary" | "danger";
 // Props.
 //
 
-export interface IconButtonProps extends PressableProps {
+export interface IconButtonProps extends PressableControlProps {
   /** Required: names the control, and is its tooltip (tranche 2). */
-  readonly label: string;
+  readonly label: Text;
   readonly icon: IconData;
   /** Draw the icon's filled twin (as Button's `isIconFilled`; for example while checked). */
   readonly isIconFilled?: boolean;
@@ -136,7 +136,6 @@ export const IconButton: FC<IconButtonProps> = props => {
     label, icon, isIconFilled, variant, size, isChecked, isRound, isBare, isDisabled, isDefault, isCancel, isOpen, popup, shortcut,
     forceState, testID, onPress, onTrack,
   } = props;
-  const forced = useForced(forceState);
   const joined = useContext(JoinedContext);
   const surface = useContext(ButtonSurfaceContext);
   const m = useMetrics(useControlSize(size ?? joined?.size));
@@ -144,20 +143,22 @@ export const IconButton: FC<IconButtonProps> = props => {
   const press: PressableInput = {
     label, isDisabled, isDefault, isCancel, isOpen, popup, shortcut, forceState, testID, onPress, onTrack, isPressed: isChecked,
   };
+  const host = usePressable(press);
   const glyph = (
-    <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
-      {isIconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
-    </IconContext.Provider>
+    <PressableContext.Provider value={undefined}>
+      <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
+        {isIconFilled ? <Icon icon={icon as FilledIcon} isFilled /> : <Icon icon={icon} />}
+      </IconContext.Provider>
+    </PressableContext.Provider>
   );
   if (joined) {
     return (
-      <JoinedMember at={joined.at} isDim={joined.isDim} isSelected={isChecked} style={{ w: m.height, h: m.height, ...joinedCorners(joined.at, m.radius) }} press={press}>
+      <JoinedMember at={joined.at} isDim={joined.isDim} isSelected={isChecked} style={{ w: m.height, h: m.height, ...joinedCorners(joined.at, m.radius) }} host={host}>
         {glyph}
       </JoinedMember>
     );
   }
   const fill = variant === "primary" || variant === "danger" ? "none" : isBare ? "bare" : "yes";
-  const host = pressable(press, forced);
   return (
     <IconButtonFrame
       $variant={variant}

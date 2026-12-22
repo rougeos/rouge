@@ -136,6 +136,46 @@ pub mod menus {
     }
 }
 
+pub mod commands {
+    use kit_core::style::Style;
+    use kit_macros::tiwi;
+    use super::layout::{Column, Row};
+    tiwi! {
+    Layout = Column "
+        items-start
+        gap-3
+    "
+
+    Controls = Row "
+        items-center
+        gap-3
+    "
+
+    Area = Row "
+        items-center
+        justify-center
+        w-48
+        h-20
+        rounded-lg
+        corner-continuous
+        bg-fill-2
+    "
+
+    Caption = text "
+        text-xs
+        text-secondary
+    "
+    }
+    pub fn cases() -> Vec<(String, Style)> {
+        vec![
+            ("commands.Layout.default".into(), Layout::new().style()),
+            ("commands.Controls.default".into(), Controls::new().style()),
+            ("commands.Area.default".into(), Area::new().style()),
+            ("commands.Caption.default".into(), Caption::new().style()),
+        ]
+    }
+}
+
 pub mod toggles {
     use kit_core::style::Style;
     use kit_macros::tiwi;
@@ -322,6 +362,31 @@ pub mod tooltip {
     }
 }
 
+pub mod animated_number {
+    use kit_core::style::Style;
+    use kit_macros::tiwi;
+    use super::layout::{Column, Row};
+    tiwi! {
+    Layout = Row "
+        items-center
+        gap-1.5
+        text-lg
+        text-primary
+    "
+
+    Label = text "
+        text-lg
+        text-primary
+    "
+    }
+    pub fn cases() -> Vec<(String, Style)> {
+        vec![
+            ("animated_number.Layout.default".into(), Layout::new().style()),
+            ("animated_number.Label.default".into(), Label::new().style()),
+        ]
+    }
+}
+
 pub mod styling {
     use kit_core::style::Style;
     use kit_macros::tiwi;
@@ -500,5 +565,5 @@ pub mod app {
 
 /** Every case: the layout's and each example's. */
 pub fn cases() -> Vec<(String, Style)> {
-    [layout::cases(), button::cases(), text_field::cases(), select::cases(), menus::cases(), toggles::cases(), table::cases(), template_list::cases(), sidebar::cases(), window::cases(), dialog::cases(), tooltip::cases(), styling::cases(), setting_row::cases(), icon::cases(), app::cases()].concat()
+    [layout::cases(), button::cases(), text_field::cases(), select::cases(), menus::cases(), commands::cases(), toggles::cases(), table::cases(), template_list::cases(), sidebar::cases(), window::cases(), dialog::cases(), tooltip::cases(), animated_number::cases(), styling::cases(), setting_row::cases(), icon::cases(), app::cases()].concat()
 }

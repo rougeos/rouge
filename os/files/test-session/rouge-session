@@ -1,0 +1,271 @@
+#!/bin/sh
+# TEST IMAGE ONLY (spec 34; task T208): start and end a signed-in user's
+# graphical session from a root shell (the serial console in CI, SSH in the
+# lab), until a sign-in screen does it.
+#
+#   rouge-session start USER [--compositor rouge | anvil] [--scale S]
+#                     [--software | --hardware]
+#                     the user must be signed in (rouge-accounts signin);
+#                     opens the user's logind session on seat0, virtual
+#                     terminal 8, and starts the compositor as the user
+#                     (rouge-session@USER.service, then the user unit
+#                     rouge-compositor.service). By default (or with
+#                     --compositor rouge) the compositor is ours, the
+#                     desktop's (rouge/compositor.bst, with its control
+#                     socket; T301), which chooses its renderer itself, so
+#                     --software and --hardware are refused with it.
+#                     --compositor anvil runs the TEST compositor instead,
+#                     for this user and this session only; for anvil,
+#                     software rendering is chosen when the screen's card
+#                     has no GL (virtio-gpu without virgl, a plain
+#                     framebuffer), and --software or --hardware overrides
+#                     the choice. The choice is /run/rouge-session/USER,
+#                     which the leader reads (T240): for ours it writes a
+#                     drop-in of the user's own runtime units, removed when
+#                     the session ends; for anvil it writes none
+#   rouge-session status USER
+#                     the session as logind shows it, the compositor's unit,
+#                     process, cgroup and socket
+#   rouge-session stop USER
+#                     ends the session (the compositor first); sign-out
+#                     (rouge-accounts signout) also ends it
+#   rouge-session scale USER [S | default] [exact | shrink]
+#                     a development aid of the TEST image (T352): our
+#                     compositor's display scale, read and set at run time
+#                     over its development control socket, as the user.
+#                     With nothing after USER: the scale, the way it is
+#                     drawn, the scale drawn at and the scales offered. S
+#                     (a number from 0.25 to 8) or default sets the scale;
+#                     exact or shrink the way between whole scales (D208);
+#                     either or both, in either order. A scale or way the
+#                     compositor refuses changes nothing and says why
+#
+# ROUGE_SESSION_ENV="K=V ..." passes more environment to the TEST compositor
+# (anvil), as ROUGE_GFX_ANVIL_ENV does for rouge-test-graphics.
+set -u
+die() { echo "rouge-session: $*" >&2; exit 1; }
+
+usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
+# -h or --help anywhere is a request for this text, never a user's name.
+for a in "$@"; do case "$a" in -h | --help) usage ;; esac; done
+[ $# -ge 2 ] || usage
+cmd=$1; user=$2; shift 2
+uid=$(id -u "$user" 2>/dev/null) || die "no user $user"
+unit="rouge-session@$user.service"
+
+as_user() {
+  setpriv --reuid="$uid" --regid="$(id -g "$user")" --init-groups -- \
+    env XDG_RUNTIME_DIR="/run/user/$uid" "$@"
+}
+
+cmd_status() {
+  echo "session unit: $(systemctl show -P ActiveState "$unit") ($(systemctl show -P Result "$unit"))"
+  sid=$(loginctl show-user "$uid" -p Display --value 2>/dev/null)
+  if [ -n "$sid" ]; then
+    loginctl show-session "$sid" -p Id -p Name -p User -p Service -p Type -p Class -p Seat -p TTY -p VTNr \
+      -p Remote -p Active -p State -p Leader -p Scope 2>&1
+  else
+    echo "no graphical session of $user in logind"
+  fi
+  [ -d "/run/user/$uid" ] || return 0
+  echo "compositor unit: $(as_user systemctl --user show -P ActiveState rouge-compositor.service 2>&1)"
+  # `systemctl -M USER@ --user cat` is refused ("Cannot remotely cat
+  # units": cat reads files and works on the local transport only); as the
+  # user it works: rouge-session status prints where the files are.
+  echo "compositor unit files: $(as_user systemctl --user show -P FragmentPath -P DropInPaths rouge-compositor.service 2>&1 | tr '\n' ' ')"
+  echo "graphical-session.target drop-ins: $(as_user systemctl --user show -P DropInPaths graphical-session.target 2>&1)"
+  pid=$(as_user systemctl --user show -P MainPID rouge-compositor.service 2>/dev/null)
+  if [ -n "$pid" ] && [ "$pid" != 0 ]; then
+    for p in $(pgrep -P "$pid") "$pid"; do
+      echo "process $p: $(readlink "/proc/$p/exe"), uid $(awk '/^Uid:/ {print $2}' "/proc/$p/status"), cgroup $(cut -d: -f3- "/proc/$p/cgroup")"
+    done
+  fi
+  echo "manager's WAYLAND_DISPLAY: $(as_user systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')"
+}
+
+# The driver of the screen's card (the first card with a connected
+# connector), as "virtio_gpu+virgl" or "virtio_gpu-virgl" for virtio-gpu
+# (feature bit 0 of the virtio device, VIRTIO_GPU_F_VIRGL, from sysfs).
+screen_driver() {
+  for k in /sys/class/drm/card[0-9]*-*; do
+    [ "$(cat "$k/status" 2>/dev/null)" = connected ] || continue
+    c=/sys/class/drm/$(basename "$k" | cut -d- -f1)
+    for v in "$c"/device/virtio[0-9]*; do
+      [ "$(basename "$(readlink "$v/driver" 2>/dev/null)")" = virtio_gpu ] || continue
+      [ "$(cut -c1 "$v/features")" = 1 ] && echo "$(basename "$c") virtio_gpu+virgl" || echo "$(basename "$c") virtio_gpu-virgl"
+      return
+    done
+    echo "$(basename "$c") $(basename "$(readlink "$c/device/driver" 2>/dev/null)")"
+    return
+  done
+}
+
+OURS=/usr/libexec/rouge-compositor
+
+cmd_start() {
+  soft=auto; scale=""; comp=rouge
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --software) soft=1; shift ;;
+      --hardware) soft=""; shift ;;
+      --scale) scale=$2; shift 2 ;;
+      --compositor) comp=${2:-}; shift 2 ;;
+      *) die "start: unknown option $1" ;;
+    esac
+  done
+  case "$comp" in
+    anvil) ;;
+    rouge)
+      [ "$soft" = auto ] || die "start: our compositor chooses its renderer itself: --software and --hardware go with --compositor anvil"
+      [ -x "$OURS" ] || die "start: no $OURS in this image (--compositor anvil runs the TEST one)" ;;
+    *) die "start: --compositor anvil or rouge" ;;
+  esac
+  mountpoint -q "/home/$user" || die "$user is not signed in (rouge-accounts signin $user)"
+  systemctl -q is-active "$unit" && die "$user's session is already running"
+  # The per-user choice (TEST image only): read by the leader, as the user,
+  # before it starts the compositor. Written by root, so the user cannot
+  # choose a program; written at every start, so a choice lasts one session.
+  mkdir -p /run/rouge-session && chmod 755 /run/rouge-session
+  rm -f "/run/rouge-session/$user"
+  printf 'compositor=%s\nscale=%s\n' "$comp" "$scale" > "/run/rouge-session/$user"
+  chmod 644 "/run/rouge-session/$user"
+  if [ "$comp" = rouge ]; then
+    echo "rouge-session: our compositor ($OURS), for $user's session"
+    soft=""
+  else
+    echo "rouge-session: the TEST compositor (anvil), for $user's session"
+  fi
+  # anvil renders on the GPU unless the screen's card has no GL of its own:
+  # a virtual card without 3D, or a plain framebuffer.
+  if [ "$comp" = rouge ]; then
+    :
+  elif [ "$soft" = auto ]; then
+    set -- $(screen_driver)
+    case "${2:-}" in
+      virtio_gpu-virgl | simple-framebuffer | simpledrm | efi-framebuffer | bochs* | qxl | cirrus* | vkms | ast | mgag200)
+        soft=1; echo "rouge-session: software rendering: the screen's card ($1) is driven by $2, which has no GL" ;;
+      *) soft=""; echo "rouge-session: hardware rendering: the screen's card (${1:-none found}) is driven by ${2:-unknown}" ;;
+    esac
+  else
+    [ -n "$soft" ] && echo "rouge-session: software rendering, as asked" || echo "rouge-session: hardware rendering, as asked"
+  fi
+  mkdir -p /run/rouge-test-session
+  {
+    [ -n "$soft" ] && echo ROUGE_SESSION_SOFTWARE=1
+    [ -n "$scale" ] && echo "ANVIL_SCALE=$scale"
+    for kv in ${ROUGE_SESSION_ENV:-}; do echo "$kv"; done
+  } > /run/rouge-test-session/compositor.env
+  chmod 644 /run/rouge-test-session/compositor.env
+  systemctl reset-failed "$unit" 2>/dev/null
+  systemctl start --no-block "$unit" || die "cannot start $unit"
+  # Ready when the compositor's unit is active (it reports ready once its
+  # socket listens), or failed.
+  i=0
+  while [ $i -lt 120 ]; do
+    st=$(as_user systemctl --user show -P ActiveState rouge-compositor.service 2>/dev/null)
+    [ "$st" = active ] && break
+    if ! systemctl -q is-active "$unit" && [ $i -gt 4 ]; then
+      echo "the session ended:"; journalctl -b -u "$unit" --no-pager -n 30 -o cat
+      journalctl -b _SYSTEMD_USER_UNIT=rouge-compositor.service _UID="$uid" --no-pager -n 40 -o cat
+      exit 1
+    fi
+    sleep 0.5; i=$((i + 1))
+  done
+  [ "$st" = active ] || die "the compositor did not report ready in 60 s"
+  cmd_status
+}
+
+cmd_stop() {
+  systemctl stop "$unit"
+  systemctl reset-failed "$unit" 2>/dev/null
+  # The choice of compositor lasts one session (the leader has removed its
+  # drop-in by now).
+  rm -f "/run/rouge-session/$user"
+  echo "session unit: $(systemctl show -P ActiveState "$unit"); virtual terminal $(cat /sys/class/tty/tty0/active 2>/dev/null)"
+}
+
+# The control socket's one request and its answer, as the user: the
+# request is made here from what cmd_scale parsed, never from what was
+# typed; the socket is the session's (its WAYLAND_DISPLAY, checked) in the
+# user's runtime folder. The answer is the user's side: read to a bound,
+# taken only as a JSON object, and printed through a filter that keeps
+# printable characters only (root reads it at a terminal).
+SCALE_PY='
+import json, socket, sys
+path, scale, way = sys.argv[1:4]
+def text(v):
+    return "".join(c for c in str(v) if c.isprintable())
+def num(v):
+    return "%g" % v if isinstance(v, (int, float)) and not isinstance(v, bool) else "?"
+def refused(why):
+    sys.exit("rouge-session: scale: refused, nothing changed: %s" % text(why))
+if scale or way:
+    req = {"cmd": "set_scale"}
+    if scale:
+        req["scale"] = "default" if scale == "default" else float(scale)
+    if way:
+        req["way"] = way
+else:
+    req = {"cmd": "scale"}
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(10)
+try:
+    s.connect(path)
+    s.sendall((json.dumps(req) + "\n").encode())
+    line = s.makefile("r", errors="replace").readline(65536)
+except OSError as e:
+    sys.exit("rouge-session: scale: the compositor control socket: %s (is the session ours, started with rouge-session start?)" % text(e))
+try:
+    a = json.loads(line)
+except ValueError:
+    a = None
+if not isinstance(a, dict):
+    refused("no answer")
+if a.get("ok") is not True:
+    refused(a.get("error", "no answer"))
+o = a.get("output")
+if not isinstance(o, dict):
+    outs = a.get("outputs")
+    o = outs[0] if isinstance(outs, list) and outs and isinstance(outs[0], dict) else {}
+def pair(v, sep="x"):
+    return sep.join(num(x) for x in v) if isinstance(v, list) else "?"
+print("scale %s, drawn the %s way at %s (its default %s: %s)" % (num(o.get("scale")), text(o.get("way")), num(o.get("drawn_at")), num(o.get("default")), text(o.get("why"))))
+if o.get("way_note"):
+    print("  %s" % text(o["way_note"]))
+print("screen %s pixels, %s points" % (pair(o.get("size")), pair(o.get("logical"))))
+steps = o.get("steps") if isinstance(o.get("steps"), list) else []
+print("scales offered (asked, then as the screen divides): %s" % ", ".join(pair(s, " ") for s in steps))
+'
+
+cmd_scale() {
+  scale=""; way=""
+  for a in "$@"; do
+    case "$a" in
+      exact | shrink) [ -z "$way" ] || scale_usage; way=$a ;;
+      default) [ -z "$scale" ] || scale_usage; scale=default ;;
+      *)
+        [ -z "$scale" ] || scale_usage
+        # A plain decimal number, from 0.25 to 8 (what the compositor takes).
+        printf '%s' "$a" | grep -Eq '^[0-9]{1,2}(\.[0-9]{1,4})?$' || scale_usage
+        awk -v s="$a" 'BEGIN { exit !(s + 0 >= 0.25 && s + 0 <= 8) }' || die "scale: $a is not from 0.25 to 8"
+        scale=$a ;;
+    esac
+  done
+  systemctl -q is-active "$unit" || die "$user has no session running (rouge-session start $user)"
+  disp=$(as_user systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p')
+  printf '%s' "$disp" | grep -Eq '^wayland-[0-9]{1,3}$' || die "scale: $user's session has no compositor yet (its WAYLAND_DISPLAY is not wayland-N)"
+  as_user python3 -I -c "$SCALE_PY" "/run/user/$uid/$disp.control" "$scale" "$way"
+}
+
+scale_usage() {
+  echo "usage: rouge-session scale USER [S | default] [exact | shrink]   (S from 0.25 to 8)" >&2
+  exit 2
+}
+
+case "$cmd" in
+  start) cmd_start "$@" ;;
+  stop) cmd_stop ;;
+  status) cmd_status ;;
+  scale) cmd_scale "$@" ;;
+  *) die "start, stop, status or scale" ;;
+esac

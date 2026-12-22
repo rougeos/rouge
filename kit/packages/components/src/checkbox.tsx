@@ -13,10 +13,11 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";
 import { Icon } from "./icon.tsx";
-import { pressable } from "./pressable.ts";
+import { PressableContext, usePressable } from "./usePressable.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
-import { useMetrics, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
+import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
 import { useControlled } from "./useControlled.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -24,7 +25,7 @@ import { useControlled } from "./useControlled.ts";
 
 export interface CheckboxProps {
   /** The accessible name when there is no visible label. */
-  readonly label?: string;
+  readonly label?: Text;
   /** The visible label; it is part of the click target. */
   readonly children?: string;
   readonly isChecked?: boolean;
@@ -103,21 +104,23 @@ const Label = tiwi.text`
 //
 
 export const Checkbox: FC<CheckboxProps> = props => {
-  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isMixed, isDisabled, size = "regular", forceState, testID, onChange } = props;
+  const { label, children, isChecked: isCheckedGiven, isInitiallyChecked = false, isMixed, isDisabled, size: sizeGiven, forceState, testID, onChange } = props;
   const [isChecked, setIsChecked] = useControlled(isCheckedGiven, isInitiallyChecked, onChange);
   const forced = useForced(forceState);
   const isFilled = isChecked || !!isMixed;
-  const m = useMetrics(size);
-  const host = pressable({ isDisabled, forceState, testID, label: label ?? children, role: "checkbox", onPress: () => setIsChecked(isMixed ? true : !isChecked) }, forced);
+  const m = useMetrics(useControlSize(sizeGiven));
+  const host = usePressable({ isDisabled, forceState, testID, label: label ?? children, role: "checkbox", onPress: () => setIsChecked(isMixed ? true : !isChecked) });
   const glyph = m.box - 2;
   const stroke = (3 * glyph) / 24;
 
   return (
     <CheckRow style={controlStyle(m, { pad: false })} {...host} forceState={undefined} aria-checked={isMixed ? "mixed" : isChecked}>
-      <CheckBox style={{ w: m.box, h: m.box }} aria-checked={isFilled} role="none" forceState={forced.forceState} testID={testID && `${testID}-box`}>
-        {isMixed ? <Dash style={{ w: (14 * glyph) / 24 + stroke, h: stroke }} role="none" /> : isChecked ? <Icon icon={check} size={glyph} stroke={3} /> : undefined}
-      </CheckBox>
-      {children ? <Label style={labelStyle(m)}>{children}</Label> : undefined}
+      <PressableContext.Provider value={undefined}>
+        <CheckBox style={{ w: m.box, h: m.box }} aria-checked={isFilled} role="none" forceState={forced.forceState} testID={testID && `${testID}-box`}>
+          {isMixed ? <Dash style={{ w: (14 * glyph) / 24 + stroke, h: stroke }} role="none" /> : isChecked ? <Icon icon={check} size={glyph} stroke={3} /> : undefined}
+        </CheckBox>
+        {children ? <Label style={labelStyle(m)}>{children}</Label> : undefined}
+      </PressableContext.Provider>
     </CheckRow>
   );
 };

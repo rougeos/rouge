@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Which keepers of the machine's secret an image carries (task T260;
+os/docs/sealing.md section 5), checked on the image's files.
+
+    keepers-check product ROOT [--variant-keeper NAME]
+    keepers-check test ROOT
+    keepers-check self-test
+
+product: the image's list (usr/lib/rouge/machine-secret/backends) names
+  tpm2 alone; machine-secret.d holds tpm2 alone; there is no TEST list
+  (backends-test) and no stand-in keeper (none), not even as a dangling
+  link; and no hardware variant's keeper unless the product is named as
+  having one (--variant-keeper NAME; today no product has one).
+test: the TEST/dev image: the image's list is still tpm2 alone, the TEST
+  list is exactly `none`, machine-secret.d holds tpm2 and none, and none
+  is an executable file.
+self-test: every case above, failing on made-up roots, and a good root of
+  each kind passing.
+
+Run on the image's own files (in lint: podman run with this file mounted,
+under the image's python3). Exit 0 when the image passes, 1 when it does
+not, 2 on a usage error. Standard library only.
+"""
+import os
+import stat
+import sys
+import tempfile
+
+LIST = "usr/lib/rouge/machine-secret/backends"
+TEST_LIST = "usr/lib/rouge/machine-secret/backends-test"
+BACKENDS = "usr/libexec/rouge/machine-secret.d"
+VARIANT_EXEC = "usr/libexec/rouge/variants"
+VARIANT_CONF = "usr/lib/rouge/variants"
+
+
+def names(root, rel):
+    with open(os.path.join(root, rel)) as f:
+        return [l.strip() for l in f if l.strip() and not l.lstrip().startswith("#")]
+
+
+def present(path):
+    # A dangling link is present too.
+    return os.path.lexists(path)
+
+
+def variant_keepers(root):
+    found = []
+    for base, leaf in ((VARIANT_EXEC, "machine-secret"), (VARIANT_CONF, "machine-secret.conf")):
+        d = os.path.join(root, base)
+        if not os.path.isdir(d):
+            continue
+        for n in sorted(os.listdir(d)):
+            if present(os.path.join(d, n, leaf)):
+                found.append((n, f"{base}/{n}/{leaf}"))
+    return found
+
+
+def check(kind, root, variant_keeper=None):
+    """The faults found, as lines; [] when the image passes."""
+    bad = []
+    try:
+        l = names(root, LIST)
+        if l != ["tpm2"]:
+            bad.append(f"{LIST} names {l}, not tpm2 alone")
+    except OSError as e:
+        bad.append(f"{LIST}: {e.strerror}")
+    try:
+        have = sorted(os.listdir(os.path.join(root, BACKENDS)))
+    except OSError as e:
+        have = None
+        bad.append(f"{BACKENDS}: {e.strerror}")
+    if kind == "product":
+        if have is not None and have != ["tpm2"]:
+            bad.append(f"{BACKENDS} holds {have}, not tpm2 alone")
+        if present(os.path.join(root, TEST_LIST)):
+            bad.append(f"{TEST_LIST} is present: the TEST image's list in a product")
+        if present(os.path.join(root, BACKENDS, "none")):
+            bad.append(f"{BACKENDS}/none is present: the stand-in keeper in a product")
+        for n, p in variant_keepers(root):
+            if n != variant_keeper:
+                bad.append(f"{p}: a variant's keeper in a product not named as having one")
+    else:
+        if have is not None and have != ["none", "tpm2"]:
+            bad.append(f"{BACKENDS} holds {have}, not tpm2 and none")
+        try:
+            t = names(root, TEST_LIST)
+            if t != ["none"]:
+                bad.append(f"{TEST_LIST} names {t}, not none alone")
+        except OSError as e:
+            bad.append(f"{TEST_LIST}: {e.strerror}")
+        p = os.path.join(root, BACKENDS, "none")
+        try:
+            st = os.lstat(p)
+            if not stat.S_ISREG(st.st_mode) or not st.st_mode & 0o111:
+                bad.append(f"{BACKENDS}/none is not an executable file")
+        except OSError as e:
+            bad.append(f"{BACKENDS}/none: {e.strerror}")
+    return bad
+
+
+def write(root, rel, text="", mode=0o644):
+    p = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w") as f:
+        f.write(text)
+    os.chmod(p, mode)
+
+
+def fake(kind):
+    root = tempfile.mkdtemp(prefix="keepers-check-")
+    write(root, LIST, "# the image's list\ntpm2\n")
+    write(root, f"{BACKENDS}/tpm2", "#!/bin/sh\n", 0o755)
+    if kind == "test":
+        write(root, TEST_LIST, "# appended\nnone\n")
+        write(root, f"{BACKENDS}/none", "#!/bin/sh\n", 0o755)
+    return root
+
+
+def self_test():
+    cases = [
+        # (kind, what is done to a good root, passes?)
+        ("product", "a good product image", lambda r: None, True),
+        ("product", "a list that is not tpm2 alone", lambda r: write(r, LIST, "tpm2\nnone\n"), False),
+        ("product", "an empty list", lambda r: write(r, LIST, "# nothing\n"), False),
+        ("product", "another keeper in machine-secret.d", lambda r: write(r, f"{BACKENDS}/other", "", 0o755), False),
+        ("product", "none in machine-secret.d", lambda r: write(r, f"{BACKENDS}/none", "", 0o755), False),
+        ("product", "the TEST list present", lambda r: write(r, TEST_LIST, "none\n"), False),
+        ("product", "the TEST list as a dangling link",
+         lambda r: os.symlink("/nowhere", os.path.join(r, TEST_LIST)), False),
+        ("product", "none as a dangling link",
+         lambda r: os.symlink("/nowhere", os.path.join(r, BACKENDS, "none")), False),
+        ("product", "a variant's keeper", lambda r: write(r, f"{VARIANT_EXEC}/apple-m1/machine-secret", "", 0o755),
+         False),
+        ("product", "a variant's keeper conf alone",
+         lambda r: write(r, f"{VARIANT_CONF}/apple-m1/machine-secret.conf", "x\n"), False),
+        ("product", "a variant with other files", lambda r: write(r, f"{VARIANT_EXEC}/pages16k/tool", "", 0o755),
+         True),
+        ("test", "a good TEST image", lambda r: None, True),
+        ("test", "the image's list naming none", lambda r: write(r, LIST, "tpm2\nnone\n"), False),
+        ("test", "the TEST list naming more than none", lambda r: write(r, TEST_LIST, "none\nother\n"), False),
+        ("test", "no TEST list", lambda r: os.unlink(os.path.join(r, TEST_LIST)), False),
+        ("test", "none not executable", lambda r: os.chmod(os.path.join(r, BACKENDS, "none"), 0o644), False),
+        ("test", "none a link", lambda r: (os.unlink(os.path.join(r, BACKENDS, "none")),
+                                           os.symlink("tpm2", os.path.join(r, BACKENDS, "none"))), False),
+        ("test", "another keeper", lambda r: write(r, f"{BACKENDS}/other", "", 0o755), False),
+    ]
+    failed = 0
+    for kind, what, change, passes in cases:
+        root = fake(kind)
+        change(root)
+        bad = check(kind, root)
+        ok = (bad == []) == passes
+        failed += not ok
+        print(f"keepers-check self-test: {'ok ' if ok else 'BAD'} {kind}: {what}: "
+              + ("passes" if not bad else "fails (" + "; ".join(bad) + ")"))
+    # A product named as having a variant's keeper passes with it.
+    root = fake("product")
+    write(root, f"{VARIANT_EXEC}/apple-m1/machine-secret", "", 0o755)
+    ok = check("product", root, "apple-m1") == []
+    failed += not ok
+    print(f"keepers-check self-test: {'ok ' if ok else 'BAD'} product: named as having a variant's keeper: "
+          + ("passes" if ok else "fails"))
+    print(f"keepers-check self-test: {'pass' if not failed else f'{failed} case(s) wrong'}")
+    return 1 if failed else 0
+
+
+def main(argv):
+    if argv[1:] == ["self-test"]:
+        return self_test()
+    if len(argv) in (3, 5) and argv[1] in ("product", "test"):
+        vk = None
+        if len(argv) == 5:
+            if argv[1] != "product" or argv[3] != "--variant-keeper":
+                print(__doc__.split("\n\n")[1], file=sys.stderr)
+                return 2
+            vk = argv[4]
+        bad = check(argv[1], argv[2], vk)
+        for b in bad:
+            print(f"keepers-check {argv[1]}: {b}")
+        if not bad:
+            print(f"keepers-check {argv[1]}: pass" + (" (tpm2 alone)" if argv[1] == "product" else
+                                                       " (tpm2, then none)"))
+        return 1 if bad else 0
+    print(__doc__.split("\n\n")[1], file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

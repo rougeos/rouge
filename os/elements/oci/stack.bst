@@ -9,6 +9,18 @@ depends:
 - rouge/system.bst
 - rouge/initramfs.bst
 
+# A hardware variant's own elements other than its kernel, which
+# rouge/system.bst takes (os/docs/hardware-variant.md).
+(?):
+- variant == "pages16k":
+    depends:
+      (>):
+      - variants/pages16k/stack.bst
+- variant == "apple":
+    depends:
+      (>):
+      - variants/apple/stack.bst
+
 public:
   bst:
     integration-commands:

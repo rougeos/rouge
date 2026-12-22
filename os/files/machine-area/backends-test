@@ -1,0 +1,6 @@
+# The TEST/dev image's keepers of the machine's secret, appended by
+# machine-secret AFTER the image's own list (backends): a stand-in answers
+# on every machine, so it is reached only when every real keeper said "not
+# here" (task T260, stage 3). Installed by test/machine-secret-none.bst,
+# which no product image carries.
+none

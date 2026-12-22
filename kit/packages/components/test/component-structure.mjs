@@ -26,13 +26,10 @@
 //   `framed`), not a predicate: its name does not begin with one of PREDICATE's verbs followed by
 //   a capital. The prop that drives it carries the predicate (`$selected={isSelected}`).
 // - spreads: no `{...x}` in JSX and no `...rest` in an object pattern of a function's parameter or
-//   of a declaration from `props`. Two exceptions, one question open for the owner: the result
-//   of the `pressable()` helper may be spread (`{...pressable(…)}`, or a const holding it), and so
-//   may a menu's trigger props: the parameter of the function given as `trigger` or `title`,
-//   spread once onto one element inside it (`trigger={(t) => <Button {...t}>…}`), while the
-//   menu's trigger interface hands them over as one object. The question is with the owner, with
-//   a proposal (a `useMenuTrigger()` hook, docs/component-style.md); the exception goes when the
-//   interface changes.
+//   of a declaration from `props`. One exception, decided by the owner (D212): in the library's
+//   packages (`packages/`), a pressable control's own element may take what `usePressable`
+//   returned (`{...usePressable(…)}`, a const holding it, or a props field typed `PressableHost`
+//   that carries it to the element). App code passes what it needs by name.
 // - static parts: no `Name.Part = …` and no `Object.assign(Name, …)`.
 // - exports: the exported components of a file are one component named after the file (in lower
 //   camel case: `iconButton.tsx` exports `IconButton`; `.canvas` in the name is left out of the
@@ -49,6 +46,11 @@
 //
 // Counted for the audit only, not judged by the check: `null` written for an absent value, and
 // optional props (booleans and `children` aside) that every call site in kit/ passes.
+//
+// Controllers (kit/docs/app-structure.md, "Naming and files"), judged by `analyzeControllers` on
+// every `.ts` and `.tsx` file that imports `controller` from `@rouge-kit/react`: the file declares
+// exactly one, written `export const useName = controller(function useName(…) { … })`, and the
+// file is `useName.ts`.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, basename } from "node:path";
 import { parseSync } from "oxc-parser";
@@ -59,13 +61,14 @@ const SECTIONS = ["Types", "Constants", "Props", "Style", "Component"];
 const PREDICATE = /^(is|are|was|were|has|have|had|does|do|did|can|could|should|would|will|must|may|might|owns|needs|wants|allows|shows|keeps|uses|accepts|contains|includes)[A-Z0-9]/;
 const PASCAL = /^[A-Z](?=.*[a-z])/;
 
-/** Every `.tsx` file of kit/ outside dependencies and build output, as paths relative to kit/. */
-export function componentFiles(dir = kit, out = []) {
+/** Every `.tsx` file of kit/ outside dependencies and build output, as paths relative to kit/
+ *  (with `exts`, the files with those endings instead). */
+export function componentFiles(dir = kit, out = [], exts = [".tsx"]) {
   for (const n of readdirSync(dir).sort()) {
     if (n === "node_modules" || n === "dist" || n === "target" || n === "build" || n.startsWith(".")) continue;
     const p = join(dir, n);
-    if (statSync(p).isDirectory()) componentFiles(p, out);
-    else if (n.endsWith(".tsx")) out.push(relative(kit, p));
+    if (statSync(p).isDirectory()) componentFiles(p, out, exts);
+    else if (exts.some((e) => n.endsWith(e)) && !n.endsWith(".d.ts")) out.push(relative(kit, p));
   }
   return out;
 }
@@ -168,7 +171,10 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
   const propsTypes = []; // { name, optional: [field names] }
   const exportedNames = new Set();
   const pressableHolders = new Set();
-  const triggerScopes = []; // { name, start, end }: a menu's trigger props, spread where they are given
+  // The one accepted spread (D212): a pressable control's own element takes what usePressable
+  // returned, inside the library's packages only. A props field typed PressableHost carries it
+  // from the control to the element it renders (the joined member).
+  const inLibrary = path.startsWith("packages/");
   for (const raw of program.body) {
     const exported = raw.type === "ExportNamedDeclaration" || raw.type === "ExportDefaultDeclaration";
     const st = exported ? raw.declaration : raw;
@@ -177,6 +183,10 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
     const members = propsMembers(st);
     if (members && /Props$/.test(st.id.name)) {
       inSection("Props", raw.start, `${st.id.name}`);
+      if (inLibrary) for (const m of members) {
+        const t = m.typeAnnotation?.typeAnnotation;
+        if (m.type === "TSPropertySignature" && m.key.type === "Identifier" && t?.type === "TSTypeReference" && t.typeName?.name === "PressableHost") pressableHolders.add(m.key.name);
+      }
       const optional = [];
       for (const m of members) {
         if (m.type !== "TSPropertySignature" || m.key.type !== "Identifier") continue;
@@ -199,7 +209,7 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
   for (const c of components) if (exportedNames.has(c.name)) c.exported = true;
   walk(program, (n) => {
     const init = n.type === "VariableDeclarator" && n.id.type === "Identifier" ? unwrap(n.init) : undefined;
-    if (init?.type === "CallExpression" && calleeName(init.callee) === "pressable") pressableHolders.add(n.id.name);
+    if (inLibrary && init?.type === "CallExpression" && calleeName(init.callee) === "usePressable") pressableHolders.add(n.id.name);
   });
 
   // Placement, shape and templates.
@@ -280,20 +290,10 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
       else if (forwarded) { /* allowed */ }
       else if (plain === undefined || classCount(plain) > 1) { counts.classStrings++; flag("class strings", n.start, plain === undefined ? "a computed className" : `${classCount(plain)} classes in className`); }
     }
-    // A menu's trigger props: the parameters of a function given as `trigger` or `title` (the walk
-    // visits the attribute before what it holds).
-    if (n.type === "JSXAttribute" && n.name.type === "JSXIdentifier" && ["trigger", "title"].includes(n.name.name)) {
-      const f = n.value?.type === "JSXExpressionContainer" ? n.value.expression : undefined;
-      if (f?.type === "ArrowFunctionExpression") for (const p of f.params) if (p.type === "Identifier") triggerScopes.push({ name: p.name, start: f.start, end: f.end, used: false });
-    }
     if (n.type === "JSXSpreadAttribute" || n.type === "JSXSpreadChild") {
       const a = unwrap(n.expression ?? n.argument);
-      const fromPressable = (a.type === "CallExpression" && calleeName(a.callee) === "pressable") || (a.type === "Identifier" && pressableHolders.has(a.name));
-      // A menu's trigger props, spread the first time in their function (accepted while the menu's
-      // trigger interface hands them over as one object; open for the owner).
-      const scope = a.type === "Identifier" ? triggerScopes.find((sc) => sc.name === a.name && n.start >= sc.start && n.end <= sc.end && !sc.used) : undefined;
-      if (scope) scope.used = true;
-      if (!fromPressable && !scope) { counts.spreads++; flag("spreads", n.start, "a spread in JSX"); }
+      const fromPressable = (inLibrary && a.type === "CallExpression" && calleeName(a.callee) === "usePressable") || (a.type === "Identifier" && pressableHolders.has(a.name));
+      if (!fromPressable) { counts.spreads++; flag("spreads", n.start, "a spread in JSX"); }
     }
     if (n.type === "ObjectPattern" && n.properties.some((p) => p.type === "RestElement")) {
       const isParam = parent && /Function/.test(parent.type) && parent.params?.includes(n);
@@ -310,6 +310,37 @@ export function analyze(path, src = readFileSync(join(kit, path), "utf8")) {
   });
 
   return { problems, counts, propsTypes, components: components.map((c) => c.name) };
+}
+
+/**
+ * The controllers a file declares (kit/docs/app-structure.md): problems as `controllers: detail`
+ * strings. A file that does not import `controller` from `@rouge-kit/react` has none.
+ */
+export function analyzeControllers(path, src = readFileSync(join(kit, path), "utf8")) {
+  const { program, errors } = parseSync(path, src, { lang: path.endsWith("x") ? "tsx" : "ts", sourceType: "module" });
+  if (errors?.length) return [`parse: ${errors[0].message}`];
+  const local = program.body.filter((s) => s.type === "ImportDeclaration" && s.source.value === "@rouge-kit/react")
+    .flatMap((s) => s.specifiers).find((sp) => sp.type === "ImportSpecifier" && (sp.imported.name ?? sp.imported.value) === "controller")?.local.name;
+  if (!local) return [];
+  const calls = [];
+  walk(program, (n, parent) => {
+    if (n.type === "CallExpression" && n.callee.type === "Identifier" && n.callee.name === local) calls.push({ n, parent });
+  });
+  const problems = [];
+  if (calls.length > 1) problems.push(`controllers: ${calls.length} in one file, one expected`);
+  const declared = program.body.filter((s) => s.type === "ExportNamedDeclaration" && s.declaration?.type === "VariableDeclaration")
+    .flatMap((s) => s.declaration.declarations);
+  for (const { n, parent } of calls) {
+    const d = parent?.type === "VariableDeclarator" && declared.includes(parent) ? parent : undefined;
+    const name = d?.id.type === "Identifier" ? d.id.name : undefined;
+    const fn = n.arguments[0];
+    if (!name || !/^use[A-Z]/.test(name) || n.arguments.length !== 1 || fn.type !== "FunctionExpression" || fn.id?.name !== name) {
+      problems.push(`controllers: not \`export const useName = controller(function useName(…) { … })\``);
+    } else if (basename(path) !== `${name}.ts`) {
+      problems.push(`controllers: ${name} is not in ${name}.ts`);
+    }
+  }
+  return problems;
 }
 
 /** Every JSX element in a file, by name: the attributes it passes, or undefined when it spreads. */

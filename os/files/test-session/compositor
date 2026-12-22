@@ -1,0 +1,81 @@
+#!/bin/sh
+# TEST IMAGE ONLY (spec 34; task T208): rouge-compositor.service's program,
+# for `rouge-session start USER --compositor anvil` (ours is the default, T301).
+# Runs anvil (Smithay's example compositor, udev backend) as the user, in
+# the user's logind session, then does what the contract asks of any
+# compositor once its socket listens: WAYLAND_DISPLAY into the manager's
+# environment, then ready.
+#
+# Options come from /run/rouge-test-session/compositor.env (rouge-session):
+# ROUGE_SESSION_SOFTWARE=1 lets anvil render with a software EGL device on
+# the screen's own card (VMs); ANVIL_SCALE sets the output's scale.
+set -u
+B=/usr/libexec/rouge-test/graphics
+: "${XDG_RUNTIME_DIR:?}"
+: "${XDG_SESSION_ID:?no logind session in the environment of the manager}"
+
+# Wayland sockets made since the marker file was (anvil may reuse the name
+# of a dead socket, so a name already there is no proof of an old one).
+sockets() {
+  find "$XDG_RUNTIME_DIR" -maxdepth 1 -type s -name 'wayland-[0-9]*' -newer "$marker" 2>/dev/null |
+    sed 's#.*/##' | grep -E '^wayland-[0-9]+$' | sort
+}
+
+# The first card with a connected connector (the screen).
+screen_card() {
+  for k in /sys/class/drm/card[0-9]*-*; do
+    [ "$(cat "$k/status" 2>/dev/null)" = connected ] || continue
+    c=$(basename "$k"); echo "/dev/dri/${c%%-*}"; return
+  done
+}
+
+export LIBSEAT_BACKEND=logind NO_COLOR=1 RUST_LOG="${ANVIL_LOG:-info}"
+if [ "${ROUGE_SESSION_SOFTWARE:-}" = 1 ]; then
+  # As rouge-test-graphics --software: our patch lets anvil use a software
+  # EGL device, which has no render node, so anvil renders on the screen's
+  # own card and must take it as its primary GPU.
+  export ANVIL_ALLOW_SOFTWARE=1
+  card=$(screen_card)
+  [ -n "$card" ] && export ANVIL_DRM_DEVICE="$card"
+fi
+
+# anvil's socket is the one made after it started (a dead socket of a
+# killed compositor is removed by the unit's ExecStopPost, and another
+# compositor's live one is not ours to touch).
+marker="$XDG_RUNTIME_DIR/.rouge-compositor-start"
+: > "$marker"
+"$B/anvil" --tty-udev &
+pid=$!
+# Asked to stop: anvil is given SIGTERM, on which it dies by the signal
+# (status 143). The contract says a compositor exits 0 on SIGTERM, so a
+# stop asked for ends the unit "inactive", not "failed"; a signal from
+# anyone else is passed on as it is.
+asked=""
+trap 'asked=1; kill -TERM "$pid" 2>/dev/null' TERM INT
+while kill -0 "$pid" 2>/dev/null; do
+  sock=$(sockets | head -1)
+  if [ -n "$sock" ]; then
+    rm -f "$marker"
+    systemctl --user set-environment WAYLAND_DISPLAY="$sock"
+    systemd-notify --ready --status="listening on $sock"
+    echo "rouge-compositor: anvil (pid $pid) listening on $XDG_RUNTIME_DIR/$sock, session $XDG_SESSION_ID"
+    break
+  fi
+  sleep 0.2
+done
+wait "$pid"
+rc=$?
+rm -f "$marker"
+# wait returns early when the trap ran: wait for anvil itself.
+while kill -0 "$pid" 2>/dev/null; do wait "$pid"; rc=$?; done
+if [ -n "$asked" ] && [ "$rc" = 143 ]; then
+  echo "rouge-compositor: anvil ended on the SIGTERM it was sent: exit 0"
+  rc=0
+fi
+# anvil dies by the signal and leaves its socket: removed here on a clean
+# stop, as the contract asks of a compositor (after a kill, the unit's
+# ExecStopPost does it).
+if [ "$rc" = 0 ] && [ -n "${sock:-}" ]; then
+  rm -f "$XDG_RUNTIME_DIR/$sock" "$XDG_RUNTIME_DIR/$sock.lock"
+fi
+exit "$rc"

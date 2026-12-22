@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""What a hardware variant may change in the image, checked (task T243;
+os/docs/hardware-variant.md).
+
+    os/tools/variant-check NAME GENERIC_OWNERS VARIANT_OWNERS
+
+GENERIC_OWNERS and VARIANT_OWNERS are the owners maps (owners.json, written
+by the file-owners plugin, os/plugins/file-owners.py) of the same image
+element built without and with `--option variant NAME`: for example
+oci/test/owners.bst. Each lists every file the image's elements install,
+with the element that installed it and its content digest (or link target).
+
+The rules, path by path:
+
+1. A file of the generic image that the variant lacks: allowed only when it
+   came from an element the variant replaces (the kernel), or from an
+   element derived from the kernel (rouge/firmware.bst keeps the firmware
+   the kernel can ask for; rouge/initramfs.bst writes under the kernel's
+   release). Any other file missing is a change of the shared user space.
+2. A file in both with other content: allowed only for files generated
+   from the kernel, named in GENERATED below. A variant never replaces a
+   shared file.
+3. A file only in the variant: allowed when its element is one of the
+   variant's own (rouge:variants/NAME/...) and its path is in the bound
+   below, which is ours (or, for a D-Bus or polkit file, EXACT below and
+   named literally in the variant's list), AND in the variant's own list
+   (os/files/variants/NAME/allowed-paths, one pattern a line), which the
+   variant keeps as narrow as it can; or when its element is one derived
+   from the kernel and the path is one that element writes.
+
+What the map does not show: files written by integration commands when the
+image is composed (the module index, the dynamic linker's cache), which
+belong to no element. They are generated from what the rules above allow;
+a variant element must not carry integration commands of its own other than
+`depmod` (the guide says so; this check cannot see them).
+
+4. A keeper of the machine's secret (task T260, stage 4): at most one, at
+   exactly usr/libexec/rouge/variants/NAME/machine-secret (a file, not a
+   link), with usr/lib/rouge/variants/NAME/machine-secret.conf holding
+   exactly one line, that path, absolute, and nothing else; both or
+   neither. A file named machine-secret or machine-secret.conf anywhere
+   else, or a conf for another name, is a second keeper or a keeper
+   elsewhere: refused. NAME must be a keeper's name and not one of the
+   image's own keepers (tpm2, none, anything in machine-secret.d): the
+   rule and the conf's form are machine-secret's own functions, loaded from
+   os/files/machine-area/machine-secret, so the build and the start apply
+   the same one. The owners map has no file modes: that the executable is
+   root's and writable by no one else is checked at start only.
+
+Patterns: `*` is any run of characters but `/`, `**` any run at all, `{name}`
+the variant's name. Exit status 0 when every file passes, 1 otherwise, 2 on
+a usage error.
+"""
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+
+# machine-secret's rule for a variant's keeper (rule 4), the one the start
+# applies.
+_ms_path = os.path.join(REPO, "os", "files", "machine-area", "machine-secret")
+_ms_loader = importlib.machinery.SourceFileLoader("machine_secret", _ms_path)
+ms = importlib.util.module_from_spec(importlib.util.spec_from_loader("machine_secret", _ms_loader))
+_ms_loader.exec_module(ms)
+BACKENDS = "usr/libexec/rouge/machine-secret.d/"
+
+# Elements a variant may replace: the kernel, in its two forms.
+KERNELS = {"rouge:kernel/linux.bst", "freedesktop-sdk:components/linux.bst"}
+
+# Elements built from the kernel in the image, and what each writes.
+DERIVED = {
+    "rouge:rouge/firmware.bst": [
+        "usr/lib/firmware/**",
+        "usr/share/rouge/firmware/**",
+        "usr/share/licenses/freedesktop-sdk/linux-firmware/**",
+    ],
+    "rouge:rouge/initramfs.bst": ["usr/lib/modules/*/initramfs.img"],
+}
+
+# Files of the kernel-derived elements whose content follows the kernel.
+GENERATED = [
+    "usr/share/rouge/firmware/report.txt",
+    "usr/share/rouge/firmware/unfiltered.list",
+]
+
+# Where a variant's own elements may install files: ours, the outer bound
+# (os/docs/hardware-variant.md, "What a variant may provide"). A variant's
+# own list narrows it, never widens it.
+BOUND = [
+    # Its kernel, its modules, device trees, and the relink kit (never in
+    # the image: split domain devel).
+    "usr/lib/modules/**",
+    "usr/src/rouge-kernel-relink/**",
+    # Settings named after the variant.
+    "usr/lib/modprobe.d/*-rouge-{name}.conf",
+    "usr/lib/udev/rules.d/*-rouge-{name}.rules",
+    "usr/lib/udev/hwdb.d/*-rouge-{name}.hwdb",
+    "usr/lib/bootc/kargs.d/*-rouge-{name}.toml",
+    "usr/lib/dracut/dracut.conf.d/*-rouge-{name}.conf",
+    "usr/lib/systemd/system/rouge-{name}-*",
+    "usr/lib/systemd/system/*.wants/rouge-{name}-*",
+    "usr/lib/systemd/system-preset/*-rouge-{name}.preset",
+    # Its own programs and data.
+    "usr/libexec/rouge/variants/{name}/**",
+    "usr/lib/rouge/variants/{name}/**",
+    "usr/share/rouge/variants/{name}/**",
+    # Licences of what it adds.
+    "usr/share/licenses/**",
+    # Files created at start, sound settings, rules for who may do what.
+    "usr/lib/tmpfiles.d/*-rouge-{name}.conf",
+    "usr/share/pipewire/*.conf.d/*-rouge-{name}.conf",
+    "usr/share/wireplumber/wireplumber.conf.d/*-rouge-{name}.conf",
+    "usr/share/polkit-1/rules.d/*-rouge-{name}.rules",
+    # ALSA's use-case files, under a vendor folder the variant names in its
+    # list (freedesktop-sdk 26.08.6 ships no alsa-ucm-conf: the generic
+    # image has no usr/share/alsa/ucm2 at all; rule 2 refuses a replaced
+    # file whatever comes later).
+    "usr/share/alsa/ucm2/**",
+]
+
+# Files named after something other than the variant (a D-Bus name, a
+# polkit action): allowed only where the variant's list names the path
+# itself, with no wildcard.
+EXACT = [
+    "usr/share/dbus-1/system.d/*.conf",
+    "usr/share/dbus-1/system-services/*.service",
+    "usr/share/polkit-1/actions/*.policy",
+]
+
+
+def pattern(p, name):
+    p = p.replace("{name}", name)
+    out = ""
+    i = 0
+    while i < len(p):
+        if p.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif p[i] == "*":
+            out += "[^/]*"
+            i += 1
+        else:
+            out += re.escape(p[i])
+            i += 1
+    return re.compile(out + r"\Z")
+
+
+def matcher(patterns, name):
+    rs = [pattern(p, name) for p in patterns]
+    return lambda path: any(r.match(path) for r in rs)
+
+
+def load(path):
+    with open(path) as f:
+        d = json.load(f)
+    if d.get("version") != 1:
+        raise SystemExit(f"variant-check: {path}: not an owners map of version 1")
+    els = d["elements"]
+    return {p: (els[i], sig) for p, i, sig in d["files"]}
+
+
+def keeper_rule(name, g, v):
+    """Rule 4: the variant's keeper of the machine's secret, if any."""
+    exe = f"usr/libexec/rouge/variants/{name}/machine-secret"
+    conf = f"usr/lib/rouge/variants/{name}/machine-secret.conf"
+    want = "f:" + hashlib.sha256(ms.variant_conf_bytes("/" + exe)).hexdigest()
+    bad = []
+    for p in sorted(v):
+        base = p.rsplit("/", 1)[-1]
+        if base in ("machine-secret", "machine-secret.conf") and p not in (exe, conf) and p not in g:
+            bad.append(f"keeper    {p}  by {v[p][0]}: a keeper of the machine's secret elsewhere than {exe} "
+                       f"(with {conf}), or a second one")
+    has_exe, has_conf = exe in v and exe not in g, conf in v and conf not in g
+    if has_exe or has_conf:
+        image_names = {p[len(BACKENDS):] for p in v if p.startswith(BACKENDS) and "/" not in p[len(BACKENDS):]}
+        fault = ms.variant_name_fault(name, image_names)
+        if fault:
+            bad.append(f"keeper    {exe if has_exe else conf}: {fault}")
+    if has_exe != has_conf:
+        bad.append(f"keeper    {exe if has_exe else conf}: a keeper needs both {exe} and {conf}")
+    if has_exe and not v[exe][1].startswith("f:"):
+        bad.append(f"keeper    {exe}: must be a file, not {v[exe][1]}")
+    if has_conf and v[conf][1] != want:
+        bad.append(f"keeper    {conf}: must hold exactly one line, /{exe}")
+    return bad
+
+
+def check(name, g, v, own):
+    """Every rule; (bad lines, counts)."""
+    exact = matcher(EXACT, name)
+    literal = {l for l in own if "*" not in l}
+    bound = matcher(BOUND, name)
+    in_bound = lambda path: bound(path) or (exact(path) and path in literal)
+    in_own = matcher(own, name)
+    generated = matcher(GENERATED, name)
+    derived = {e: matcher(ps, name) for e, ps in DERIVED.items()}
+    mine = f"rouge:variants/{name}/"
+    bad = keeper_rule(name, g, v)
+    counts = {"same": 0, "replaced": 0, "generated": 0, "derived": 0, "variant": 0}
+    for p in sorted(set(g) | set(v)):
+        ge, gs = g.get(p, (None, None))
+        ve, vs = v.get(p, (None, None))
+        if ge and ve and gs == vs:
+            counts["same"] += 1
+        elif ge and not ve:
+            if ge in KERNELS or ge in DERIVED:
+                counts["replaced"] += 1
+            else:
+                bad.append(f"removed   {p}  (installed by {ge} in the generic image)")
+        elif ge and ve:
+            if ge in KERNELS and ve.startswith(mine) and in_bound(p) and in_own(p):
+                counts["replaced"] += 1
+            elif ve in DERIVED and generated(p):
+                counts["generated"] += 1
+            else:
+                bad.append(f"changed   {p}  ({ge} in the generic image, {ve} in the variant)")
+        else:
+            if ve.startswith(mine):
+                if exact(p) and p not in literal:
+                    bad.append(f"added     {p}  by {ve}: a D-Bus or polkit file must be named exactly, no wildcard, in os/files/variants/{name}/allowed-paths")
+                elif not in_bound(p):
+                    bad.append(f"added     {p}  by {ve}: outside the paths a variant may use (os/tools/variant-check, BOUND)")
+                elif not in_own(p):
+                    bad.append(f"added     {p}  by {ve}: not in os/files/variants/{name}/allowed-paths")
+                else:
+                    counts["variant"] += 1
+            elif ve in derived and derived[ve](p):
+                counts["derived"] += 1
+            else:
+                bad.append(f"added     {p}  by {ve}, which is not the variant's")
+    return bad, counts
+
+
+def main(argv):
+    if len(argv) != 4:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    name, gpath, vpath = argv[1:]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name) or name == "generic":
+        print(f"variant-check: {name!r} is not a variant name", file=sys.stderr)
+        return 2
+    own_list = os.path.join(REPO, "os", "files", "variants", name, "allowed-paths")
+    if not os.path.exists(own_list):
+        print(f"variant-check: {own_list} is missing", file=sys.stderr)
+        return 2
+    with open(own_list) as f:
+        own = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    g = load(gpath)
+    v = load(vpath)
+    bad, counts = check(name, g, v, own)
+    print(f"variant-check {name}: {len(g)} files in the generic image, {len(v)} in the variant")
+    print("  " + ", ".join(f"{k} {n}" for k, n in counts.items()))
+    if bad:
+        print(f"variant-check {name}: {len(bad)} file(s) outside what a variant may change:")
+        for b in bad[:200]:
+            print("  " + b)
+        if len(bad) > 200:
+            print(f"  ... and {len(bad) - 200} more")
+        return 1
+    print(f"variant-check {name}: pass")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

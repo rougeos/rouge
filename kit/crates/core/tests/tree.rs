@@ -1,5 +1,6 @@
 //! The retained tree: ops, versions, keys, text inputs and their fence, virtual-list rows.
 
+use kit_core::props::Spelling;
 use kit_core::protocol::{Kind, Op, decode_batch};
 use kit_core::tree::{Effect, Tree};
 use serde_json::{Map, Value, json};
@@ -107,6 +108,26 @@ fn input_configuration_changes_are_reported() {
     assert_eq!(t.take_effects(), vec![Effect::InputConfigured(1)]);
 }
 
+// What a field does with spelling (`spelling`: absent is off, `check`, `correct`), and a secure
+// field never anything, whatever it is given: its text is never handed to a spell checker (T317,
+// D216).
+#[test]
+fn spelling_is_asked_for_and_never_for_a_secure_field() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{}],["c",2,"input",{"spelling":"check"}],["c",3,"input",{"spelling":"correct","secure":true}],["c",4,"input",{"spelling":"correct","multiline":true}],["c",5,"input",{"spelling":"off"}]]"#);
+    let spelling = |t: &Tree, id: u32| t.nodes[&id].props.effective_spelling();
+    assert_eq!(spelling(&t, 1), Spelling::Off, "off unless asked");
+    assert_eq!(spelling(&t, 2), Spelling::Check);
+    assert_eq!(spelling(&t, 3), Spelling::Off, "a secure field is never checked");
+    assert_eq!(spelling(&t, 4), Spelling::Correct);
+    assert_eq!(spelling(&t, 5), Spelling::Off);
+    // Taken away, and a checked field made secure.
+    t.apply(Op::Patch { id: 2, changes: props(json!({"spelling": null})) }).unwrap();
+    assert_eq!(spelling(&t, 2), Spelling::Off);
+    t.apply(Op::Patch { id: 4, changes: props(json!({"secure": true})) }).unwrap();
+    assert_eq!(spelling(&t, 4), Spelling::Off);
+}
+
 #[test]
 fn focus_blur_and_scroll_become_effects_by_key() {
     let mut t = Tree::default();
@@ -159,4 +180,43 @@ fn a_list_that_follows_its_end_opens_there_and_reports_new_records() {
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End)]);
     apply(&mut t, r#"[["rd",1,0,0,[{"id":"a"}]]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Follow("thread".into(), 1)]);
+}
+
+#[test]
+fn shell_surfaces_are_at_the_top_of_the_tree_with_their_place() {
+    use kit_core::shell::{Keyboard, Level};
+    let mut t = Tree::default();
+    apply(
+        &mut t,
+        r#"[["c",1,"shell_surface",{"shell":{"name":"menu-bar","level":"aboveWindows","edge":"top","reserves":true,"thickness":28}}],
+            ["c",2,"view",{}],["a",1,2,0],["a",0,1,0],
+            ["c",3,"shell_surface",{"shell":{"name":"launcher","level":"aboveAll","keyboard":"whileShown"}}],["a",0,3,0]]"#,
+    );
+    let s = t.shell_surfaces();
+    assert_eq!(s.iter().map(|(id, s)| (*id, s.name.as_str(), s.level)).collect::<Vec<_>>(), vec![(1, "menu-bar", Level::AboveWindows), (3, "launcher", Level::AboveAll)]);
+    assert_eq!(s[1].1.keyboard, Keyboard::WhileShown);
+    assert!(t.take_warnings().is_empty());
+    // A patch changes its place; removing it takes it away.
+    apply(&mut t, r#"[["u",3,{"shell":{"name":"launcher","level":"aboveAll"}}],["d",0,1]]"#);
+    let s = t.shell_surfaces();
+    assert_eq!(s.len(), 1);
+    assert_eq!(s[0].1.keyboard, Keyboard::Never);
+    // Not inside another element.
+    apply(&mut t, r#"[["c",4,"view",{}],["a",0,4,0],["c",5,"shell_surface",{"shell":{"name":"x","level":"background"}}]]"#);
+    assert!(t.apply(Op::Insert { parent: 4, child: 5, before: 0 }).unwrap_err().contains("only at the top"));
+    // Without its place: warned of, and not a surface.
+    apply(&mut t, r#"[["c",6,"shell_surface",{}],["a",0,6,0]]"#);
+    assert!(t.take_warnings().iter().any(|w| w.contains("no `shell` prop")));
+    assert_eq!(t.shell_surfaces().len(), 1);
+    // A bad level is a bad prop.
+    apply(&mut t, r#"[["c",7,"shell_surface",{"shell":{"name":"x","level":"top"}}]]"#);
+    assert!(!t.take_warnings().is_empty());
+    // Reserving space with no declared thickness: said, and not a surface (T390), until a patch
+    // declares it.
+    apply(&mut t, r#"[["c",8,"shell_surface",{"shell":{"name":"strip","level":"aboveWindows","edge":"bottom","reserves":true}}],["a",0,8,0]]"#);
+    assert!(t.take_warnings().iter().any(|w| w.contains("strip") && w.contains("thickness")));
+    assert_eq!(t.shell_surfaces().len(), 1);
+    apply(&mut t, r#"[["u",8,{"shell":{"name":"strip","level":"aboveWindows","edge":"bottom","reserves":true,"thickness":33}}]]"#);
+    assert!(t.take_warnings().is_empty());
+    assert_eq!(t.shell_surfaces().iter().map(|(id, s)| (*id, s.reserved())).collect::<Vec<_>>(), vec![(3, None), (8, Some(33))]);
 }

@@ -171,6 +171,8 @@ Nothing else is shared config. One further system item sits in the machine area 
 
 **As built in week four** ([23-accounts-build.md](23-accounts-build.md) section 2.1): a 128 MiB LUKS2 image on the machine subvolume, opened at boot with a secret the TPM derives, holding homed's records. It is not yet bound to our signed boot policy, so today it protects against a removed disk and not against another system booted on the same machine.
 
+**What is built today, file by file** (2026-12-19): [os/docs/sealing.md](../os/docs/sealing.md). The design below is the target; the per-user key slots, the encrypted TPM session and the binding to the boot policy described in it are not built, and neither is the mode without a TPM.
+
 #### 3.6.1 The design in plain words
 
 - The machine gets one small encrypted area of its own, built like a user's folder and sitting beside the users' folders, so nothing is encrypted twice.
@@ -285,7 +287,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Hostname** | Stored (D33); set at boot by our unit, changed through Settings (section 3.3) | S |
 | **Time zone** | Per user; system in UTC; sign-in clock uses the selected user's zone | U |
 | Locale | System `C.UTF-8`; per user otherwise | OS, U |
-| **Machine ID** | Derived from the TPM-resident key; firmware UUID (`systemd.machine_id=firmware`, [machine-id(5)](https://www.freedesktop.org/software/systemd/man/latest/machine-id.html)) without a TPM | D |
+| **Machine ID** | Derived from the TPM-resident key; without a TPM, a random ID made at the first start and kept on the machine's subvolume (D180) | D |
 | **Account list** | Discovered from `/home/*.home`; names and pictures from account cards | U, C |
 | **Credentials** | The user's own LUKS keyslots and record | U |
 | **Administrators** | `memberOf` in each signed record; signing key derived from the TPM (H5) | U, D |
@@ -302,7 +304,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Flatpak apps and runtimes** | The user's Flatpak installation at `~/config/flatpak/`; app records and data in `~/apps/<id>/` (D32, D34; [03](03-app-model.md) section 4) | U |
 | **Container images** (agents, dev) | Per user, in `~/apps/<agent-manager>/containers/storage` (D34) | U |
 | Container volumes, environment homes | `~/apps/<agent-manager>/envs/<env>/` | U |
-| Subordinate UID ranges | Generated each boot from a fixed rule on the UID. Rootless Podman needs them, and homed does not provide them (proof, step 6). | D |
+| Subordinate UID ranges | Generated each boot from a fixed rule on the UID. Rootless Podman needs them, and homed does not provide them (proof, step 6). **Built (task T215, [D198](../decisions/D198-subordinate-ids-from-a-fixed-rule.md)):** 65,536 user and group IDs from `0x70000000 + (ID - 1000) * 0x40000`, written by the account service to `/etc/subuid` and `/etc/subgid`; 1,023 accounts on a machine. | D |
 | **Fonts** | Image fonts; user fonts in `~/config/fonts/` | OS, U |
 | **Keyrings** | `~/config/secrets/`, unlocked with the sign-in password | U |
 | SSH host keys | No sshd in the product; debug image only | — |
@@ -401,6 +403,8 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 
 ### 8.4 One TPM-resident key, several derived values
 
+**Not built in this form** (2026-12-19; what exists is in [os/docs/sealing.md](../os/docs/sealing.md)): today the key is made again at every boot from the TPM's seed, bound to no boot policy, and only the machine ID and the machine area's key are derived from it; without a TPM the machine ID is a random one kept on the machine's subvolume (D180, built 2026-12-19), and there is no machine area. The list below is the design.
+
 - At first boot a keyed-hash key is created inside the TPM's non-volatile memory. It can be used only under our signed boot policy. It is firmware/TPM state, not a file.
 - Each boot, early services compute HMACs with it to produce: the machine ID; NetworkManager's `secret_key`; the seed of homed's signing key pair, written to `/var/lib/systemd/home/` in memory; and the machine area's TPM keyslot secret (section 3.6.2).
 - A factory reset clears the TPM, so every derived value changes and old account records stop being trusted.
@@ -409,8 +413,11 @@ Pick: **signed records.** homed needs a signing key regardless, so a list would 
 - **Proven:** the machine area's secret, computed this way (proof, step 4; section 3.6.2). The other derived values were not tested.
 - **Built, for the machine ID only** ([08](08-base-build.md) section 7.2; x86_64, software TPM): the initrd creates a primary keyed-hash key in the TPM's owner hierarchy and takes the HMAC of a fixed label. A primary key is derived by the TPM from its seed and the key's template, so the same key comes back at every boot and nothing is stored, which differs from the non-volatile key described above. The key has to be created as an unrestricted signing key (`fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign`); with tpm2-tools' default attributes the TPM refuses it. The ID is ready before PID 1 reads it and is the same after a reboot (test E1). Not built: the binding to our signed boot policy, the encrypted session, and the other derived values. Since week four the key is also made with `noda` (no dictionary-attack protection): with an empty authorization value the protection guarded nothing, and power cuts were counted as failed authorizations until the TPM refused the key ([23-accounts-build.md](23-accounts-build.md) section 6.9). The derived ID changed with the template.
 - **Built, for the machine area** ([23-accounts-build.md](23-accounts-build.md) section 2.1): its secret is the HMAC of a second label under a key of the same kind. homed's signing key pair is homed's own, kept inside the area, as the stand-in for the derived key. Not built: the same list as above, plus per-user key slots and a TPM-less mode.
+- **Built, the seam** (2026-12-19, [D181](../decisions/D181-machine-secret-seam.md); `os/docs/sealing.md` section 5): the area's script no longer talks to the TPM. It asks `/usr/libexec/rouge/machine-secret`, which asks the machine's keeper, one executable per kind (`tpm2` is the only one yet), chosen by the machine from the image's ordered list and never by anything on the disk. The keeper's answer for the label `rouge machine-area v2` goes through HKDF-SHA256 with the use and the keeper's name, and that is the key, in slot 1. An area made before the seam keeps its old key in slot 0 beside the new one, so that the previous image still opens it after a rollback (tests MS1 and U3). Not built: a keeper for a machine without a TPM, so such a machine still has no area.
+- **Built, the stand-in keeper and a variant's hook** (2026-12-21, T260 stages three and four; `os/docs/sealing.md` section 5, `os/docs/hardware-variant.md`): the TEST/dev image has a second keeper, `none`, asked only when the TPM's keeper says there is no TPM on this machine (never when a TPM is expected and missing, slow or failing: that stops the start). Its key is a file in its state folder on `@machine`: whoever has the disk has the key, and a critical line in the log says so at every opening. No product image carries it or its list (`os/tools/keepers-check`, in lint, on the images' own files). A hardware variant's own keeper is one executable at `/usr/libexec/rouge/variants/<name>/machine-secret` named by one line in `/usr/lib/rouge/variants/<name>/machine-secret.conf`; it is asked first, and a half-made, doubled or misnamed hook stops the start instead of falling through. The name of the keeper that made an area is written beside it, for messages only: it never chooses. Tests: unit tests, D3 (a machine without a TPM makes an area and an account that last), MS2 (the hook with a test keeper put in place at run time). Not built: moving an area from one keeper to another; what a product image does on a machine with no keeper.
+- **Decided, a machine with no security chip** (D188, the owner, 2026-12-21; not built): the product image refuses to install without a TPM 2.0 or a supported security chip. A separate variant, harder to find, installs on such a machine, with a passphrase asked at every start or with no protection; it brings its keeper through the variant's hook above. A chip that binds the secret to the machine but not to the system started is accepted, and Settings says which protection a machine has. A machine installed with a chip that later shows none stops with a clear message and never falls back. Open points: Q174.
 - **Unverified:** whether homed accepts a key pair we provide this way (its key type and format).
-- Without a TPM: machine ID from the firmware UUID, NetworkManager's key random per boot (addresses change at every boot), homed's key and the machine area's key in files (section 3.6.3).
+- Without a TPM: the machine ID is made at random at the first start and kept in the file `machine-id` at the top of the `@machine` subvolume, which the initramfs reads at every later start ([D180](../decisions/D180-machine-id-without-a-tpm.md); built, test D3). It is not taken from the firmware's UUID, as this line said before: systemd reads one only in some virtual machines, and the signed command line cannot differ per machine. A machine is waited for a TPM only when its firmware, its ACPI tables, its device tree or a device says it may have one. NetworkManager's key random per boot (addresses change at every boot), homed's key and the machine area's key in files (section 3.6.3).
 
 ## 9. Access rules
 
@@ -551,7 +558,7 @@ The owner first sketched `documents/` and `downloads/` directly beside `apps/` a
 | More than 31 users | LUKS2 has 32 keyslots. Out of scope for a personal machine; documented. |
 | A service writes undeclared state | CI drift report on the in-memory `/etc` and `/var`, and a check that `shared/` holds only the three listed items |
 | A plain `cryptsetup open` of the area uses a planted LUKS2 token | Every open outside crypttab passes `--disable-external-tokens --key-slot N` (section 3.6.2; proven) |
-| No TPM present | Firmware UUID for the machine ID, random NetworkManager key per boot; the machine area's key in a plain file, so shared config is not protected offline (section 3.6.3); disclosed at setup |
+| No TPM present | A random machine ID kept on the machine's subvolume (D180), random NetworkManager key per boot; the machine area's key in a plain file, so shared config is not protected offline (section 3.6.3); disclosed at setup |
 
 ## 14. Proof experiment
 

@@ -1,0 +1,587 @@
+#!/usr/bin/env python3
+"""Publish the TEST/dev image, ghcr.io/rougeos/rouge-dev, and its installer
+disks (D189, task T214).
+
+  os/tools/dev-publish push SRC DEST           copy an image (skopeo: SRC is
+                                               docker://..., containers-storage:...
+                                               or oci-archive:...) to DEST, a
+                                               registry name with its tag; prints
+                                               the digest pushed
+  os/tools/dev-publish pull REF@DIGEST DEST    the image of the registry, by digest,
+                                               into DEST (containers-storage:...),
+                                               its digest kept
+  os/tools/dev-publish index REF SHA           the index REF:SHA of REF:SHA-x86_64
+                                               and REF:SHA-aarch64; prints its digest
+  os/tools/dev-publish release SHA INDEX DIR   replace the rolling Release rouge-dev
+                                               with the files in DIR, move its git
+                                               tag to SHA (plan: print only)
+  os/tools/dev-publish prune REF               delete what is older than 30 days
+                                               (plan: print only)
+  os/tools/dev-publish check-size FILE         fail when FILE is too large for a Release
+  os/tools/dev-publish self-test               the decisions, without a registry
+
+Where it writes. A registry on this machine (localhost or 127.0.0.1) always:
+that is the rehearsal of a work branch. ghcr.io and the repository's Release
+only from a run of main (GITHUB_REF refs/heads/main), with --apply for
+`release` and `prune`; anywhere else they print what they would do and change
+nothing. Nothing is published from a branch.
+
+The names (D189). REF:SHA-x86_64 and REF:SHA-aarch64 are each architecture's
+image of commit SHA, REF:SHA the index of the two, a name that resolves per
+architecture. The moving tag `latest` is moved by os/tools/lab-tag --profile
+dev, never here. The Release, tag and title rouge-dev, is a pre-release whose
+files are replaced only after `latest` moved (base.yml's dev-tag job), so that
+what is downloaded is always an image every test of its run passed; its git
+tag is moved to the commit of the files, so that its source archive matches.
+
+What is pruned. A version of the package is deleted only when every one of
+its tags is a commit tag (SHA, SHA-x86_64 or SHA-aarch64) of a commit older
+than 30 days in main's history, and it is neither the index `latest` holds nor
+one of that index's images; untagged versions are never touched; at most 20 a
+run. A commit missing from the history, or a date that cannot be read, keeps
+the version.
+
+Needs skopeo, git, and for the Release and the package's versions gh; the
+token in GH_TOKEN (packages: write to push, contents: write for the Release).
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+REPO = os.environ.get("GITHUB_REPOSITORY", "rougeos/rouge")
+RELEASE = "rouge-dev"
+MOVING = "latest"
+KEEP_DAYS = 30
+PRUNE_MAX = 20
+ARCHES = {"x86_64": "amd64", "aarch64": "arm64"}
+OCI_INDEX = "application/vnd.oci.image.index.v1+json"
+OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json"
+DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
+COMMIT_TAG = re.compile(r"^([0-9a-f]{40})(?:-(x86_64|aarch64))?$")
+# Each file of a Release must be under 2 GiB (GitHub's documentation); the
+# disk job fails above this, before it is anywhere near.
+RELEASE_FILE_MAX = int(1.9 * 2**30)
+
+
+class Fault(Exception):
+    pass
+
+
+# -- where it may write ----------------------------------------------------------
+
+def local(ref):
+    """A registry on this machine: the only place a rehearsal writes."""
+    host = ref.split("/", 1)[0]
+    return "/" in ref and host.split(":", 1)[0] in ("localhost", "127.0.0.1")
+
+
+def may_publish(ref, git_ref):
+    """Whether a write to REF is allowed in a run of GIT_REF."""
+    return local(ref) or git_ref == "refs/heads/main"
+
+
+# -- a small registry client (the distribution API, v2) --------------------------
+
+class Registry:
+    def __init__(self, ref):
+        host, self.repo = ref.split("/", 1)
+        self.base = ("http://" if local(ref) else "https://") + host
+        self.token = None
+
+    def _auth(self, challenge, push):
+        m = dict(re.findall(r'(\w+)="([^"]*)"', challenge))
+        scope = f"repository:{self.repo}:{'push,pull' if push else 'pull'}"
+        url = f"{m['realm']}?service={m.get('service', '')}&scope={scope}"
+        req = urllib.request.Request(url)
+        secret = os.environ.get("GH_TOKEN")
+        if secret:
+            user = os.environ.get("GITHUB_ACTOR", "github-actions")
+            req.add_header("Authorization", "Basic " + base64.b64encode(f"{user}:{secret}".encode()).decode())
+        with urllib.request.urlopen(req, timeout=60) as r:
+            d = json.load(r)
+        self.token = d.get("token") or d.get("access_token")
+
+    def call(self, method, path, body=None, ctype=None, accept=None, push=False):
+        for attempt in range(4):
+            req = urllib.request.Request(f"{self.base}/v2/{self.repo}/{path}", data=body, method=method)
+            if accept:
+                req.add_header("Accept", accept)
+            if ctype:
+                req.add_header("Content-Type", ctype)
+            if self.token:
+                req.add_header("Authorization", f"Bearer {self.token}")
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    return r.status, dict(r.headers), r.read()
+            except urllib.error.HTTPError as e:
+                if e.code == 401 and attempt == 0 and "Bearer" in e.headers.get("WWW-Authenticate", ""):
+                    self._auth(e.headers["WWW-Authenticate"], push)
+                    continue
+                if e.code in (429, 500, 502, 503, 504) and attempt < 3:
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                raise Fault(f"{method} {path}: HTTP {e.code} {e.read()[:300]!r}")
+            except urllib.error.URLError as e:
+                if attempt < 3:
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                raise Fault(f"{method} {path}: {e}")
+        raise Fault(f"{method} {path}: no answer")
+
+    def manifest(self, ref):
+        _, h, body = self.call("GET", f"manifests/{ref}",
+                               accept=",".join((OCI_MANIFEST, DOCKER_MANIFEST, OCI_INDEX)))
+        return body, json.loads(body)
+
+    def blob(self, digest):
+        return self.call("GET", f"blobs/{digest}")[2]
+
+
+def sha(b):
+    return "sha256:" + hashlib.sha256(b).hexdigest()
+
+
+def make_index(children):
+    """The index of CHILDREN, [(arch, media type, digest, size)], in a fixed
+    order and form: the same children give the same bytes."""
+    order = list(ARCHES)
+    entries = [{"mediaType": mt, "digest": d, "size": n, "platform": {"architecture": ARCHES[a], "os": "linux"}}
+               for a, mt, d, n in sorted(children, key=lambda c: order.index(c[0]))]
+    return json.dumps({"schemaVersion": 2, "mediaType": OCI_INDEX, "manifests": entries},
+                      separators=(",", ":"), sort_keys=True).encode()
+
+
+def read_back(get, want, name, tries=6, sleep=time.sleep):
+    """What was just written, read again: GET() gives the bytes or raises.
+    A registry may answer 404 for a few seconds after it accepted the write
+    (seen on main, run 50959883138), so a 404 is asked again, 3 s longer
+    each time (45 s in all); other bytes, or any other refusal, is a fault
+    at once."""
+    for attempt in range(tries):
+        try:
+            back = get()
+        except Fault as e:
+            if "HTTP 404" not in str(e) or attempt == tries - 1:
+                raise
+            sleep(3 * (attempt + 1))
+            continue
+        if sha(back) != sha(want):
+            raise Fault(f"{name} reads back as {sha(back)}, not {sha(want)}")
+        return sha(back)
+
+
+def index(ref, commit):
+    reg = Registry(ref)
+    children = []
+    for arch, goarch in ARCHES.items():
+        body, m = reg.manifest(f"{commit}-{arch}")
+        mt = m.get("mediaType") or OCI_MANIFEST
+        if mt not in (OCI_MANIFEST, DOCKER_MANIFEST):
+            raise Fault(f"{ref}:{commit}-{arch} is {mt}, not one image")
+        cfg = json.loads(reg.blob(m["config"]["digest"]))
+        if cfg.get("architecture") != goarch or cfg.get("os") != "linux":
+            raise Fault(f"{ref}:{commit}-{arch} is {cfg.get('os')}/{cfg.get('architecture')}, not linux/{goarch}")
+        if (cfg.get("config", {}).get("Labels") or {}).get("containers.bootc") != "1":
+            raise Fault(f"{ref}:{commit}-{arch} has no containers.bootc label")
+        children.append((arch, mt, sha(body), len(body)))
+        print(f"{ref}:{commit}-{arch} @ {sha(body)} ({len(body)} bytes, linux/{goarch})")
+    body = make_index(children)
+    if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
+        raise Fault(f"not a run of main: {ref} is not written")
+    reg.call("PUT", f"manifests/{commit}", body=body, ctype=OCI_INDEX, push=True)
+    read_back(lambda: reg.manifest(commit)[0], body, f"{ref}:{commit}")
+    print(f"{ref}:{commit} @ {sha(body)} (index of {len(children)})")
+    return sha(body)
+
+
+# -- push ------------------------------------------------------------------------
+
+def push(src, dest):
+    if not may_publish(dest, os.environ.get("GITHUB_REF", "")):
+        raise Fault(f"not a run of main: {dest} is not written")
+    tls = ["--dest-tls-verify=false"] if local(dest) else []
+    if src.startswith("docker://") and local(src[len("docker://"):]):
+        tls.append("--src-tls-verify=false")
+    # From a registry or an OCI archive the manifest is kept as it is (its
+    # digest with it); from local storage skopeo compresses and writes a new one.
+    keep = ["--preserve-digests"] if src.startswith(("docker://", "oci-archive:", "oci:")) else []
+    host = dest.split("/", 1)[0]
+    logged = False
+    if not local(dest):
+        login(host)
+        logged = True
+    dfile = f"/tmp/dev-publish-{os.getpid()}.digest"
+    try:
+        r = subprocess.run(["skopeo", "copy", "--retry-times", "3", *keep, *tls, "--digestfile", dfile,
+                            src, f"docker://{dest}"], text=True, capture_output=True)
+        if r.returncode:
+            raise Fault(f"copy {src} to {dest}: {r.stderr.strip()[-400:]}")
+        d = open(dfile).read().strip()
+    finally:
+        if logged:
+            subprocess.run(["skopeo", "logout", host], capture_output=True)
+        if os.path.exists(dfile):
+            os.unlink(dfile)
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", d):
+        raise Fault(f"no digest from the push: {d!r}")
+    if src.startswith("docker://") and "@sha256:" in src and src.rsplit("@", 1)[1] != d:
+        raise Fault(f"the copy changed the digest: {src.rsplit('@', 1)[1]} became {d}")
+    print(f"{dest} @ {d}")
+    return d
+
+
+def login(host):
+    secret = os.environ.get("GH_TOKEN")
+    if not secret:
+        raise Fault("GH_TOKEN is empty")
+    r = subprocess.run(["skopeo", "login", host, "-u", os.environ.get("GITHUB_ACTOR", "github-actions"),
+                        "--password-stdin"], input=secret + "\n", text=True, capture_output=True)
+    if r.returncode:
+        raise Fault(f"login: {r.stderr.strip()}")
+
+
+def pull(src, dest):
+    if "@sha256:" not in src:
+        raise Fault(f"{src}: by digest only")
+    host = src.split("/", 1)[0]
+    tls = ["--src-tls-verify=false"] if local(src) else []
+    logged = not local(src) and bool(os.environ.get("GH_TOKEN"))
+    if logged:
+        login(host)
+    try:
+        r = subprocess.run(["skopeo", "copy", "-q", "--retry-times", "3", "--preserve-digests", *tls,
+                            f"docker://{src}", dest], text=True, capture_output=True)
+        if r.returncode:
+            raise Fault(f"copy {src} to {dest}: {r.stderr.strip()[-400:]}")
+    finally:
+        if logged:
+            subprocess.run(["skopeo", "logout", host], capture_output=True)
+    r = subprocess.run(["skopeo", "inspect", "--format", "{{.Digest}}", dest], text=True, capture_output=True)
+    want = src.rsplit("@", 1)[1]
+    if r.returncode or r.stdout.strip() != want:
+        raise Fault(f"{dest} holds {r.stdout.strip() or r.stderr.strip()[-200:]}, not {want}")
+    print(f"{dest} @ {want}")
+
+
+# -- the Release -----------------------------------------------------------------
+
+def gh(*args, inp=None, ok404=False):
+    r = subprocess.run(["gh", *args], input=inp, text=True, capture_output=True)
+    if r.returncode:
+        if ok404 and "HTTP 404" in r.stderr:
+            return None
+        raise Fault(f"gh {' '.join(args[:3])}: {r.stderr.strip()[-300:]}")
+    return r.stdout
+
+
+def release_files(d):
+    """The files of the Release, each with its checksum file, checked: every
+    disk has its .sha256, which matches it, and is under the limit."""
+    names = sorted(os.listdir(d))
+    disks = [n for n in names if n.endswith(".raw.zst")]
+    want = sorted(f"rouge-dev-{a}.raw.zst" for a in ARCHES)
+    if disks != want:
+        raise Fault(f"the disks in {d} are {disks}, not {want}")
+    out = []
+    for n in disks:
+        p = os.path.join(d, n)
+        size = os.path.getsize(p)
+        why = size_fault(size)
+        if why:
+            raise Fault(f"{n}: {why}")
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+        line = open(p + ".sha256").read().split()
+        if line != [h.hexdigest(), n]:
+            raise Fault(f"{n}.sha256 does not match {n}")
+        out += [(n, size), (n + ".sha256", os.path.getsize(p + ".sha256"))]
+    return out
+
+
+def notes(commit, idx, digests):
+    lines = [
+        "The TEST/dev image's installer disks, replaced only when `ghcr.io/rougeos/rouge-dev:latest` moves: "
+        "every test of the run that built them passed. Development only: a root account with no password "
+        "on the consoles, sealed with TEST keys. How to use them: os/docs/install.md.",
+        "",
+        f"- Commit: {commit}",
+        f"- Index: ghcr.io/rougeos/rouge-dev:{commit} @ {idx}",
+    ]
+    lines += [f"- {a}: ghcr.io/rougeos/rouge-dev:{commit}-{a} @ {d}" for a, d in sorted(digests.items())]
+    return "\n".join(lines) + "\n"
+
+
+def release(commit, idx, d, apply):
+    files = release_files(d)
+    digests = {}
+    for a in ARCHES:
+        p = os.path.join(d, f"rouge-dev-{a}.digest")
+        digests[a] = open(p).read().strip() if os.path.exists(p) else "(unknown)"
+    print(f"Release {RELEASE} (pre-release), git tag {RELEASE} to {commit}:")
+    for n, size in files:
+        print(f"  {n}  {size} bytes")
+    print("notes:\n" + "".join("  " + l + "\n" for l in notes(commit, idx, digests).splitlines()))
+    if not apply or os.environ.get("GITHUB_REF") != "refs/heads/main":
+        print("release=not changed (a plan: not a run of main with --apply)")
+        return
+    rel = gh("api", f"repos/{REPO}/releases/tags/{RELEASE}", ok404=True)
+    if rel is None:
+        gh("api", "-X", "POST", f"repos/{REPO}/git/refs", "-f", f"ref=refs/tags/{RELEASE}", "-f", f"sha={commit}")
+        rel = gh("api", "-X", "POST", f"repos/{REPO}/releases", "-f", f"tag_name={RELEASE}", "-f", f"name={RELEASE}",
+                 "-F", "prerelease=true", "-f", "make_latest=false", "-f", "body=Being replaced.")
+    rel = json.loads(rel)
+    # Leftovers of a run that stopped half-way.
+    for a in rel["assets"]:
+        if a["name"].endswith(".new"):
+            gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{a['id']}")
+    # The new files go up under a temporary name first; the old ones are
+    # replaced only once all are there, so a download fails at most for the
+    # seconds of the renames.
+    for n, _ in files:
+        tmp = os.path.join(d, n + ".new")
+        if not os.path.exists(tmp):
+            os.link(os.path.join(d, n), tmp)
+        gh("release", "upload", RELEASE, tmp, "--repo", REPO)
+    rel = json.loads(gh("api", f"repos/{REPO}/releases/tags/{RELEASE}"))
+    by = {a["name"]: a for a in rel["assets"]}
+    for n, size in files:
+        new = by.get(n + ".new")
+        if not new or new["size"] != size:
+            raise Fault(f"{n}.new did not arrive whole")
+    for n, _ in files:
+        if n in by:
+            gh("api", "-X", "DELETE", f"repos/{REPO}/releases/assets/{by[n]['id']}")
+        gh("api", "-X", "PATCH", f"repos/{REPO}/releases/assets/{by[n + '.new']['id']}", "-f", f"name={n}")
+    gh("api", "-X", "PATCH", f"repos/{REPO}/git/refs/tags/{RELEASE}", "-f", f"sha={commit}", "-F", "force=true")
+    gh("api", "-X", "PATCH", f"repos/{REPO}/releases/{rel['id']}", "-f", f"name={RELEASE}",
+       "-F", "prerelease=true", "-f", "make_latest=false", "-f", f"body={notes(commit, idx, digests)}")
+    rel = json.loads(gh("api", f"repos/{REPO}/releases/tags/{RELEASE}"))
+    got = sorted((a["name"], a["size"]) for a in rel["assets"])
+    if got != sorted(files):
+        raise Fault(f"the Release holds {got}, not {sorted(files)}")
+    tag = json.loads(gh("api", f"repos/{REPO}/git/refs/tags/{RELEASE}"))["object"]["sha"]
+    if tag != commit:
+        raise Fault(f"the tag {RELEASE} is at {tag}, not {commit}")
+    print(f"release=replaced: {len(files)} files, tag {RELEASE} at {commit}")
+
+
+def size_fault(n):
+    """Why a file of N bytes cannot be a Release file, or None."""
+    if n >= RELEASE_FILE_MAX:
+        return (f"{n} bytes, at or above 1.9 GiB ({RELEASE_FILE_MAX}): a Release file must be under 2 GiB; "
+                "past this limit, the disks move to other hosting (D189, Q177)")
+    return None
+
+
+def check_size(path):
+    why = size_fault(os.path.getsize(path))
+    if why:
+        raise Fault(f"{os.path.basename(path)}: {why}")
+    print(f"{os.path.basename(path)}: {os.path.getsize(path)} bytes, under {RELEASE_FILE_MAX}")
+
+
+# -- pruning ---------------------------------------------------------------------
+
+def prune_plan(versions, latest, latest_children, commit_time, now, days=KEEP_DAYS, limit=PRUNE_MAX):
+    """[(version, reason)] to delete and [(version, reason)] kept.
+
+    versions         [{id, name (digest), tags}] of the package
+    latest           the digest `latest` holds (None if no tag)
+    latest_children  the digests of the images in that index
+    commit_time      commit -> seconds since the epoch, or None if unknown"""
+    cut = now - days * 86400
+    delete, keep = [], []
+    for v in versions:
+        tags = v.get("tags") or []
+        if not tags:
+            keep.append((v, "untagged: never touched here"))
+            continue
+        if MOVING in tags or v["name"] == latest or v["name"] in latest_children:
+            keep.append((v, f"held by {MOVING}"))
+            continue
+        why = None
+        for t in tags:
+            m = COMMIT_TAG.match(t)
+            if not m:
+                why = f"tag {t} is not a commit tag"
+                break
+            when = commit_time(m.group(1))
+            if when is None:
+                why = f"commit {m.group(1)[:10]} not known in main's history"
+                break
+            if when >= cut:
+                why = f"commit {m.group(1)[:10]} is younger than {days} days"
+                break
+        if why:
+            keep.append((v, why))
+        elif len(delete) >= limit:
+            keep.append((v, f"over this run's {limit}"))
+        else:
+            delete.append((v, f"every tag a commit older than {days} days"))
+    return delete, keep
+
+
+def git_commit_time(c):
+    if subprocess.run(["git", "merge-base", "--is-ancestor", c, "FETCH_HEAD"], capture_output=True).returncode:
+        return None
+    r = subprocess.run(["git", "show", "-s", "--format=%ct", c], text=True, capture_output=True)
+    return int(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip().isdigit() else None
+
+
+def prune(ref, apply):
+    org, name = ref.split("/", 1)[1].split("/", 1)
+    out = gh("api", "--paginate", f"orgs/{org}/packages/container/{name}/versions?per_page=100",
+             "--jq", ".[] | {id, name, tags: .metadata.container.tags}", ok404=True)
+    if out is None:
+        print(f"prune: {ref} does not exist yet: nothing to prune")
+        return
+    versions = [json.loads(l) for l in out.splitlines() if l.strip()]
+    r = subprocess.run(["git", "fetch", "-q", "origin", "main"], capture_output=True)
+    if r.returncode:
+        raise Fault("fetching main for the commits' dates failed")
+    reg = Registry(ref)
+    try:
+        body, m = reg.manifest(MOVING)
+        latest, children = sha(body), {c["digest"] for c in m.get("manifests", [])}
+    except Fault as e:
+        if "HTTP 404" not in str(e):
+            raise
+        latest, children = None, set()
+    delete, keep = prune_plan(versions, latest, children, git_commit_time, time.time())
+    print(f"prune: {len(versions)} versions, {len(delete)} to delete, {len(keep)} kept")
+    for v, why in delete:
+        print(f"  delete {v['name'][:19]} {','.join(v['tags'])[:90]} ({why})")
+    if not apply or os.environ.get("GITHUB_REF") != "refs/heads/main":
+        print("prune=nothing deleted (a plan: not a run of main with --apply)")
+        return
+    for v, _ in delete:
+        gh("api", "-X", "DELETE", f"orgs/{org}/packages/container/{name}/versions/{v['id']}")
+    print(f"prune=deleted {len(delete)}")
+
+
+# -- self-test -------------------------------------------------------------------
+
+def self_test():
+    fails = 0
+
+    def check(name, got, want):
+        nonlocal fails
+        fails += got != want
+        print(f"{'ok  ' if got == want else 'FAIL'} {name}: {got!r}" + ("" if got == want else f" (want {want!r})"))
+
+    for ref, git_ref, want in (("ghcr.io/rougeos/rouge-dev:x", "refs/heads/main", True),
+                               ("ghcr.io/rougeos/rouge-dev:x", "refs/heads/base/delivery-publish", False),
+                               ("ghcr.io/rougeos/rouge-dev:x", "", False),
+                               ("ghcr.io/rougeos/rouge-dev:x", "refs/pull/1/merge", False),
+                               ("localhost:5000/rouge-dev:x", "refs/heads/base/x", True),
+                               ("127.0.0.1:5000/rouge-dev:x", "", True),
+                               ("localhost.example.com/rouge-dev:x", "refs/heads/base/x", False)):
+        check(f"may write {ref} in a run of {git_ref or '(none)'}", may_publish(ref, git_ref), want)
+    for n, want in ((1_999_351_527, True), (2_100_000_000, False), (1_874_783_853, True), (int(1.9 * 2**30) - 1, True),
+                    (int(1.9 * 2**30), False), (2**31, False)):
+        check(f"a Release file of {n} bytes passes", size_fault(n) is None, want)
+    D = lambda n: "sha256:" + f"{n:064x}"
+    a = make_index([("aarch64", OCI_MANIFEST, D(2), 20), ("x86_64", OCI_MANIFEST, D(1), 10)])
+    b = make_index([("x86_64", OCI_MANIFEST, D(1), 10), ("aarch64", OCI_MANIFEST, D(2), 20)])
+    check("the index does not depend on the children's order", a, b)
+    i = json.loads(a)
+    check("the index's platforms", [(m["platform"]["os"], m["platform"]["architecture"]) for m in i["manifests"]],
+          [("linux", "amd64"), ("linux", "arm64")])
+    check("the index's type", i["mediaType"], OCI_INDEX)
+    # The read-back after the index is written: the registry may answer 404
+    # for a few seconds after its own 201 (main's run 50959883138).
+    def getter(answers):
+        it = iter(answers)
+
+        def get():
+            x = next(it)
+            if isinstance(x, Exception):
+                raise x
+            return x
+        return get
+    nf = Fault("GET manifests/x: HTTP 404 b'manifest unknown'")
+    slept = []
+    check("a read-back that is 404 twice, then right, passes", read_back(getter([nf, nf, b"I"]), b"I", "r:x", sleep=slept.append), sha(b"I"))
+    check("it waited between the tries", slept, [3, 6])
+    for name, answers, part, waits in (
+            ("a read-back that stays 404 fails", [nf] * 6, "HTTP 404", 5),
+            ("a read-back of other bytes fails at once", [b"J"], "reads back as", 0),
+            ("a read-back refused for another reason fails at once", [Fault("GET manifests/x: HTTP 403 b''")], "HTTP 403", 0)):
+        slept = []
+        try:
+            read_back(getter(answers), b"I", "r:x", sleep=slept.append)
+            got = "passed"
+        except Fault as e:
+            got = str(e)
+        check(name, (part in got, len(slept)), (True, waits))
+    # Pruning: commits c_old (40 days), c_new (3 days), c_gone (not in history).
+    now = 100 * 86400
+    t = {"a" * 40: now - 40 * 86400, "b" * 40: now - 3 * 86400, "d" * 40: now - 31 * 86400}
+    ct = t.get
+    A, B, C, Dd = "a" * 40, "b" * 40, "c" * 40, "d" * 40
+    vs = [
+        {"id": 1, "name": D(1), "tags": [A]},                         # old index
+        {"id": 2, "name": D(2), "tags": [f"{A}-x86_64"]},             # old image
+        {"id": 3, "name": D(3), "tags": [f"{A}-aarch64", f"{B}-aarch64"]},  # shared with a new commit
+        {"id": 4, "name": D(4), "tags": [B]},                         # new index
+        {"id": 5, "name": D(5), "tags": [C]},                         # commit not in history
+        {"id": 6, "name": D(6), "tags": []},                          # untagged
+        {"id": 7, "name": D(7), "tags": [Dd, MOVING]},                # old, but latest
+        {"id": 8, "name": D(8), "tags": [f"{Dd}-x86_64"]},            # old, a child of latest
+        {"id": 9, "name": D(9), "tags": ["lab"]},                     # not a commit tag
+        {"id": 10, "name": D(10), "tags": [f"{A}-riscv64"]},          # not an architecture of ours
+    ]
+    delete, keep = prune_plan(vs, D(7), {D(8)}, ct, now)
+    check("prune deletes only the old commit's own versions", sorted(v["id"] for v, _ in delete), [1, 2])
+    why = {v["id"]: r for v, r in keep}
+    for vid, part in ((3, "younger"), (4, "younger"), (5, "not known"), (6, "untagged"), (7, "held"), (8, "held"),
+                      (9, "not a commit tag"), (10, "not a commit tag")):
+        check(f"prune keeps version {vid}", part in why.get(vid, ""), True)
+    many = [{"id": n, "name": D(100 + n), "tags": [A if n == 0 else f"{n:040x}"]} for n in range(30)]
+    delete, keep = prune_plan(many, None, set(), lambda c: now - 60 * 86400, now)
+    check("prune deletes at most 20 a run", len(delete), 20)
+    delete, _ = prune_plan(vs, None, set(), lambda c: None, now)
+    check("prune deletes nothing when no commit's date is known", delete, [])
+    print(f"{fails} failed")
+    return 1 if fails else 0
+
+
+def main():
+    a = sys.argv[1:]
+    apply = "--apply" in a
+    a = [x for x in a if x != "--apply"]
+    try:
+        if a[:1] == ["self-test"]:
+            return self_test()
+        if len(a) == 3 and a[0] == "push":
+            push(a[1], a[2])
+        elif len(a) == 3 and a[0] == "pull":
+            pull(a[1], a[2])
+        elif len(a) == 2 and a[0] == "check-size":
+            check_size(a[1])
+        elif len(a) == 3 and a[0] == "index":
+            index(a[1], a[2])
+        elif len(a) == 4 and a[0] == "release":
+            release(a[1], a[2], a[3], apply)
+        elif len(a) == 2 and a[0] == "prune":
+            prune(a[1], apply)
+        else:
+            print(__doc__.split("\n\n")[1], file=sys.stderr)
+            return 2
+    except Fault as e:
+        print(f"::error title=dev-publish::{e}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

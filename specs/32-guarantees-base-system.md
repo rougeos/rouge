@@ -41,6 +41,8 @@ The owner's words, quoted from the records: D84 "they can NEVER get stuck in an 
 
 All five lean on one thing: turning a process into **a subject the user knows**. D85 needs it for the indicator, D86 to know what to pause and list, D87 to name who records, D88 to name who holds, D84 to know what is in front.
 
+**Decided since (D183, the owner, 2026-12-21):** a service trusts an app's identity only to restrict, never to grant. Tested on our image, a program a person runs outside a sandbox can place itself in the session's group or in a group named after any app, so for a service it is the person and nothing more precise; only "inside a sandbox or not" is certain. Wherever this section lets a named part of the desktop ask for more than the person's other unsandboxed programs, read it as waiting for a launcher the OS controls. The owner's condition, that no unauthorized program may run outside a sandbox, is Q170 (task T276).
+
 ### 1.1 The rule: the cgroup names the subject
 
 Every process the user can meet sits in a cgroup whose name says what it is. This is already true or cheap to make true:
@@ -396,9 +398,11 @@ The questions as they were put, with their options, are in the record ([D173](..
 
 ### New, for the owner (raised by the answers; not answered here)
 
-- **N1, out of memory, things with no window (D86).** Agents and development environments, which the answer to O3 does not single out. Options: (a) paused with the apps and listed in the same dialog; (b) left running within their own memory limits (spec 05), so an environment that runs out is handled inside it and never counts toward the dialog; (c) paused, and ended first without asking.
-- **N2, out of memory, no answer (D86).** The dialog is up and no one answers (the user is away, the screen is locked). Options: (a) apps stay paused until the user answers, with the kernel's OOM killer underneath; (b) after a deadline, the app using the most memory is ended and the user told; (c) after a deadline, apps are thawed and the kernel decides.
-- **N3, virtual input devices (D84, D143).** Whether an app allowed input devices may also create virtual ones (`/dev/uinput`; Steam's controller support uses it, ASSUMED) and read controllers through hidraw. Options: (a) part of the input permission; (b) a separate line in the first-launch dialog; (c) never.
+- **N1, out of memory, things with no window (D86): answered (D197, the owner, 2026-12-21: "Yes").** Agents and development environments are paused with the apps and listed in the same dialog, by name; nothing is ended without asking. The options not taken: left running within their own memory limits (spec 05); paused, and ended first without asking.
+- **N2, out of memory, no answer (D86): answered (D197, "Yes").** Apps stay paused until the person answers, with the kernel's OOM killer underneath. The options not taken: the app using the most memory ended after a deadline; apps thawed after a deadline. What follows: the dialog must be answerable at the lock screen (the desktop's), and a machine left alone under pressure waits.
+- **N3, virtual input devices (D84, D143): not decided; put again.** Whether an app allowed input devices may also create virtual ones (`/dev/uinput`) and read controllers through hidraw. The lean put was a separate line in the first-launch dialog. The owner asked back (2026-12-21): "I'm not sure that's really needed. Steam will be in a flatpak, so games will run inside the same sandbox and will have access to the virtual devices inside the sandbox without steam needing to create outside the sandbox, right?"
+  - What is so today: a virtual input device is not inside a sandbox. It is made in the kernel, for the whole machine, through one device file (`/dev/uinput`), and every program that can read input devices sees it, the compositor first: a virtual keyboard made by an app types into every other app. Flatpak has no narrower grant: at our version its input permission exposes `/dev/input` only, and its source says "raw and virtual input currently require --device=all" (CHECKED `common/flatpak-run.c`, 1.18.6). Steam's package on Flathub asks for all devices (CHECKED its metadata, read for the audit of T277).
+  - What would make the owner's picture true, as the coordinator sees it, none of it built or tried: (a) our compositor never takes as a keyboard or a pointer a device that an app made, so a virtual device reaches only programs that read input devices themselves, which is what a game does with a controller; (b) an app's sandbox is shown its own virtual devices and the real devices approved for it (Q175), not all of `/dev/input`. With both, creating a virtual controller needs no line of its own.
 
 ### For the coordinator
 

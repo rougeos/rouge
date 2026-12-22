@@ -1,0 +1,332 @@
+# Shell surfaces, and an app's id
+
+The desktop's own pieces (the background, a bar, a dock, an overlay, the launcher's panel) are not
+windows: they are attached to the display, sit above or below the windows, may keep windows out of
+the space they cover, and take the keyboard on their own terms. An app on the framework draws one
+as a **shell surface**. This page says what a developer writes, how it behaves, what happens where
+no such surface can be had, how an app declares its id, and the limits of what is built today
+(T242). The proposal it was built from, with the options weighed, is in the history of
+`proposals/shell-surfaces.md`.
+
+Nothing a developer writes, nothing in the core and nothing in the inspect interface names the
+renderer or a windowing protocol. The words are ours: a surface's **level** says what it sits
+between, its **edge** what it is attached to.
+
+## What a developer writes
+
+An app declares that it has no window (`"hasWindow": false`, below). Its tree then holds
+`ShellSurface` elements at the top, from `@rouge-kit/react`. A surface mounted is shown; removed, it
+is gone; its props change it while it is shown. The app's entry is as for any app:
+`render(<Shell />)`.
+
+```tsx
+import { ShellSurface } from "@rouge-kit/react";
+
+// The desktop's background: fills the display, under every window, never takes the keyboard.
+export const Background: FC = () => (
+  <ShellSurface name="background" level="background">
+    <Picture />
+  </ShellSurface>
+);
+
+// A bar along the top: the display's width, 24 points tall, windows kept below it from its first
+// frame on.
+export const TopBar: FC = () => (
+  <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={24}>
+    <BarLayout>…</BarLayout>
+  </ShellSurface>
+);
+
+// The launcher's panel: while it is shown it has the keyboard; unmounting it gives the keyboard
+// back.
+export const Launcher: FC<LauncherProps> = props => {
+  const { isOpen } = props;
+
+  return isOpen ? (
+    <ShellSurface name="launcher" level="aboveAll" edge="top" align="center" offset={120} keyboard="whileShown">
+      <Panel>…</Panel>
+    </ShellSurface>
+  ) : undefined;
+};
+```
+
+| Prop | Values | What it does |
+|---|---|---|
+| `name` | a string, unique in the app | What the surface is (`background`, `menu-bar`): for the compositor's rules, the inspect interface and the tests. The display server knows it as the app's id and this name (`io.rouge.Dock.dock`). |
+| `level` | `background`, `belowWindows`, `aboveWindows`, `aboveAll` | What it sits between: under everything; above the background and under the windows; above the windows and under a full-screen window; above everything. |
+| `edge` | `top`, `bottom`, `left`, `right`; none | The edge it is attached to. None: it fills the display. |
+| `align` | `stretch` (default), `start`, `center`, `end` | Along its edge: the edge's whole length, or its content's length at the start, center or end. |
+| `offset` | points, default 0 | Between it and its edge. |
+| `isSpaceReserved` | default false | Windows are kept out of its thickness plus its offset. A surface that reserves space declares its `thickness`. |
+| `thickness` | points; none | Its size across its edge (a bar's height, a side panel's width), fixed. Required with `isSpaceReserved`. None: its content's size. |
+| `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
+| `pointer` | `all` (default), `none` | Whether presses stop at it or go through to what is under it. |
+| `display` | a display's name; none | The display it is on; none: the main display. |
+| `onClose` | a function | The display server closed a surface that was shown (its display went away). |
+
+A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
+
+The Rust interface is not written yet (`crates/kit`); the core's types it will build on are in
+`kit_core::shell`, and its declaration will be `[package.metadata.kit]` in the app's `Cargo.toml`
+with the same fields.
+
+## How it behaves
+
+- **Sizes.** The display decides the axes the surface stretches along: both for a surface with no
+  edge, the edge's length for `align="stretch"`. Across its edge, a surface is as thick as its
+  `thickness` when it declares one. Otherwise the surface's content decides, laid out as any
+  element is: a centered dock as wide and as tall as its box. The surface's element fills it on the
+  display's axes, and at least its thickness across its edge, so `w-full` and percentages inside
+  it work as in a window.
+- **Content thicker than declared** is clipped at the thickness, and one line on standard error
+  says so, once per process: `kit: shell surface menu-bar: its content is 30 points across its
+  edge, more than its thickness of 24; it is clipped`.
+- **Reserved space** is the declared thickness plus the offset, in whole points rounded up. It is
+  known from the props alone, so it goes with the surface's first commit, before the surface has
+  laid out or drawn anything: the session's first windows are placed below a bar, never behind it
+  and then moved (T390). A new `thickness` or `offset` changes it at once.
+- **A surface that reserves space and declares no thickness** is not shown, and one line says why:
+
+  ```
+  kit: shell surface `menu-bar` reserves space along its edge, so it declares its thickness (its size across the edge, in points); it is not shown
+  ```
+
+  So is one whose thickness is not more than 0 and at most 10000 points. Before T390 the space
+  was worked out from the laid-out size, and reached the compositor only with the surface's first
+  drawn frame: on a slow machine (about a second of CPU on the image's virtual machine) the
+  session's first windows were placed on the whole screen and moved when the space came.
+- **Mounted means shown.** Unmounting hides the surface (and gives back the keyboard and the
+  reserved space); mounting it again shows it.
+- **One process, one piece.** What a crash takes down is the process, and our compositor restarts
+  a shell process as a whole, so pieces that must not fail together are separate apps: the
+  background, the menu bar, the dock, the notifications and the launcher are five processes.
+- **The inspect interface** of a shell app answers `tree` with a `shell` root and one
+  `shellSurface` node per surface: its id and label the surface's name, its value its level, its
+  bounds its laid-out size, and among its states `opening` from the moment it is asked for, then
+  `shown` once its first frame is on screen (presented by the compositor; for a surface that
+  reserves space, that frame carries the reservation, sent before it), and with either `available`,
+  `unavailable` or `pending` (whether the display server has made it yet). A check or a tool that
+  needs the surface on screen waits for `shown`, then reads once.
+
+## Where no shell surface can be had
+
+A shell surface is made only where the display server offers one to this process: our compositor
+to the shell processes it starts, or another compositor that offers layer surfaces to every client
+(sway, which the framework's checks run under). Everywhere else (an ordinary process under our
+compositor, GNOME, X11, macOS, Windows) an app declared without a window does not fall back to an
+ordinary window: a background in a window is a wrong picture, not a degraded one. It prints one
+line to standard error and exits with status **69** (`EX_UNAVAILABLE` of `sysexits.h`):
+
+```
+kit: no shell surface: <why>
+```
+
+The status and the line are part of the interface: our compositor does not restart a shell process
+that exits 69 (it would fail the same way), and a tool that starts a shell piece reads the reason
+from the line. The check is made before anything opens where the answer is known at start (macOS,
+Windows, no Wayland display) and when the first surface is refused otherwise.
+
+On macOS, the pieces are developed and reviewed in the canvas, as the desktop's prototypes are;
+there is no development mode that shows them on the Mac.
+
+## How the compositor starts it
+
+Our compositor starts the desktop's pieces from small files in root's folders
+(`/usr/share/rouge/shell.d/`, then `/etc/rouge/shell.d/`; desktop/compositor/README.md, "The
+shell's pieces from folders"). The element that installs a shell app writes its file at build
+time with the CLI, from the app's own declaration, so that the piece is defined in one place:
+
+```
+cd apps/shell-background
+kit-react shell-piece --name background --installed /usr/lib/rouge/apps/background --order 10 \
+  --out "$DESTDIR/usr/share/rouge/shell.d/background.shell"
+```
+
+`--name` is the piece's name, by convention the `ShellSurface`'s `name`; `--installed` is where the
+app (its package.json and bundle) is installed; `--bundle` (default `dist/app.mjs`, relative to
+it), `--launcher` (default `/usr/bin/kit-react`) and `--order` (0 to 999, default 500) are
+optional. The file's command is `<launcher> start --app <installed> --bundle <bundle>`, run with
+no shell: every path must be absolute and hold no blank, and an app with a window gets no piece;
+the command refuses otherwise, with the reason, and exits 1. `start --app DIR` starts the app
+installed in DIR from anywhere (the compositor gives its pieces no working folder).
+
+`--reserves` is for an app whose shell surface keeps space from windows (`isSpaceReserved`: a menu
+bar, a dock, the development strip). It writes `reserves = yes`, and the compositor then holds the
+session's start (`READY=1`, which opens the session's first windows) until that space counts, at
+most 2 seconds (T351). The surface's declared thickness puts its space in its first commit (T390),
+so the wait is the piece's start, not its first frame; without `reserves = yes` the compositor
+would not wait for it at all, and the first windows could be placed before the piece is in.
+
+`feed = yes` is written from the declaration, not from a flag: an app that declares
+`"readsShellFeed": true` (with `hasWindow` false) gets the compositor's feed to the shell's
+pieces, below. The development strip, the background and the painter do not declare it, and so
+never have it.
+
+## The compositor's feed
+
+The compositor tells the pieces that ask for it (`feed = yes`) what they cannot learn otherwise:
+today, which window has the focus (its app id and title; the format, its limits and who may read
+it are in desktop/compositor/README.md and T431). It hands the piece one end of a socket, named in
+`ROUGE_SHELL_FEED`, and writes JSON lines to it. An app reads it from the framework:
+
+```tsx
+import { shellFeed } from "@rouge-kit/react";
+
+const fd = shellFeed(); // a number, or undefined: no feed (not declared, another compositor, macOS, the canvas)
+```
+
+Read it once in a controller, open it once (`new Socket({ fd, readable: true, writable: false })`
+from `node:net`) and keep it for the life of the process. What it says is the compositor's, but an
+app id and a title in it are the focused app's own claim: draw them as text that cannot change
+its neighbours' direction, and never act on them.
+
+## What a piece hands its children
+
+A piece is started with descriptors that are its own: its display connection (`WAYLAND_SOCKET`)
+and, for a piece that reads it, the feed. No program the piece starts (an app it opens, a helper)
+may hold them or find their numbers (T431). The launcher sees to it first, right after the native
+module is loaded (only the app's declaration is read before, a file), in the main thread, before
+the app's code or anything else could start a program. Nothing fails open:
+
+- a number is taken only if it is a whole number from 3 to 1048576 that names an open socket.
+  What is not is left alone, not closed, with a line: closing a number that is not ours could
+  close the runtime's own;
+- each descriptor is marked close-on-exec by the native module (`closeOnExec`). Node marks
+  inherited descriptors so at its own start today (seen on Linux, T431); the launcher does not
+  rely on it. One that cannot be marked is closed, and for the display the start ends with its
+  line, since a piece cannot run without it;
+- a native module too old to have `closeOnExec` ends the start with one line naming it, while
+  either variable is set;
+- `ROUGE_SHELL_FEED` is removed from the process's environment, and neither variable is in the
+  environment the app's thread starts with, which is what a child gets by default. Before this, a
+  child had both variables (seen in `shell-feed`, 2026-12-22), and a child that is itself a
+  Wayland client would have taken its own descriptor 3 for its display;
+- a feed handed to an app that does not declare `readsShellFeed` is closed, with a line: the
+  process does not hold an end it will never read;
+- for a piece that draws nothing (`hasSurfaces: false`, the painter) the renderer never connects,
+  so the launcher removes `WAYLAND_SOCKET` too and keeps its number; `painter.serve` builds its
+  connection from it (the native `painterServe`'s last argument; with none, an older launcher, it
+  reads the variable). A piece of that kind that never asks for the painter keeps the descriptor,
+  close-on-exec and unnamed.
+
+A limit: where an app with surfaces runs in the main thread (`KIT_THREAD=interface`,
+`--single`), `WAYLAND_SOCKET` stays in the environment until the renderer's connection is made
+(the Wayland library removes it then), because the renderer reads it there; a child started
+before that names it, though it does not hold the descriptor. The default model, a worker, has
+no such window, and no piece on the image runs otherwise. So a piece that runs in the main thread
+must not start a program before its surface is shown. `shell-feed` checks the default model and
+the painter's.
+
+## The app's id
+
+Declared once, in the `kit` section of the app's `package.json`:
+
+```json
+{
+  "name": "@rouge-apps/dock",
+  "kit": { "id": "io.rouge.Dock", "name": "Dock", "hasWindow": false }
+}
+```
+
+- **`id`**: reverse-DNS, as Flatpak requires of an application id and as a compositor matches a
+  window to its desktop file. `kit-react build` refuses an id Flatpak would refuse (at most 255
+  characters; at least three elements separated by dots; each of letters, digits, `_` and `-`, not
+  empty and not starting with a digit; `-` only in the last element). Our own apps' ids are under
+  one namespace, `io.rouge`, written in one place (`APP_ID_NAMESPACE` in
+  `packages/cli/node/declaration.mjs`); an id outside it is said in a warning, not refused.
+- **How it reaches the window**: `kit-react start` and `dev` read the declaration and give the id
+  to the native module (`KIT_APP_ID`), which gives it to the renderer before anything opens: it is
+  the window's Wayland app id, and the first part of its shell surfaces' names. Dev mode appends
+  `.Devel`, so that a development copy is never taken for the installed app.
+- **`name`**: the app's name as people read it, and the window's title unless `KIT_TITLE` says
+  otherwise.
+- **`hasWindow`**: `false` for a piece of the desktop; the default is `true`.
+- **`minSize`**: for an app with a window, the smallest its window may be made, `[width, height]`
+  in points, two whole numbers from 1 to 10000 (`"minSize": [840, 420]`). `kit-react start` and
+  `dev` hand it to the window, which states it to the platform. Without it, kit's default minimum,
+  420 by 400 (`DEFAULT_MIN_SIZE` in `crates/core/src/backend.rs`), lowered on each axis to the
+  size the window opens at: a smaller window opens as asked and cannot be made smaller than it
+  opened. Kit always states a minimum, so no renderer's own default decides it. A person's resize
+  is the compositor's, held to that minimum; a compositor's own command (sway's `resize set`) is
+  not held by any window's minimum, and an app has no call to resize its own window. It is a fact
+  about the app's layout, so it is declared here once, never on a command line.
+  - **On Linux a window is never smaller than the minimum it states** (since 2026-12-22, T410):
+    a size asked below it (the inspect interface's `resize`, which the agent canvas fits its
+    window with) is given the minimum on that axis. The renderer holds to it because xdg-shell
+    lets a compositor treat a smaller window as a protocol error. The `resize` answer is the size
+    the window was given, and the app's log says it once: `kit: the window was asked to be
+    528x288 points and was given 528x400, its minimum size 420x400`.
+  - A launcher whose window is not an app's states its own minimum with `launch({ minSize })`
+    (`packages/cli/node/launch.mjs`): the agent canvas, whose stage may be any size, states 1 by 1.
+  - On macOS a size asked is given as asked, below the minimum too (AppKit holds only a person's
+    resize to it): seen on the macOS test VM on 2026-12-22, 248x148 asked of a window whose
+    minimum is 420x400, and given.
+  - A window cannot change its minimum while it is open: there is no window prop for it.
+- **`readsShellFeed`**: with `hasWindow` false, `true` for a piece that reads the compositor's
+  feed ("The compositor's feed", above). The default is `false`.
+- **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
+  desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
+  loop, so that the connection the shell hands it stays the script's own. The default is `true`.
+- **On macOS** nothing is set: an app run by `node` has no bundle.
+
+## Limits today
+
+Each is a present limit of what is built, not a principle:
+
+- **An app with a window cannot open shell surfaces.** On our desktop such an app would not be
+  offered them anyway (only the shell's processes are), and no piece of the desktop needs both yet.
+- **One surface per process.** A second `ShellSurface` at the top of the tree is warned of on
+  standard error and not shown. Several would need either one renderer overlay per surface sharing
+  the tree (a renderer change) or one tree per surface.
+- **Fixed at the first mount**: the surface's `name`, and whether its `keyboard` is `onPress` (a
+  change to or from `onPress` takes effect when the process starts again; one between `never` and
+  `whileShown` takes effect at once). A warning says so.
+- **`display`** names no display yet: the main display is used, with a warning.
+- **The surface is drawn on the GPU** on Linux, as the renderer draws its surfaces; where the GPU
+  is a software one it is Vulkan on llvmpipe, not the renderer's CPU painter. Measured with the
+  desktop's background (`apps/shell-background`) on our image in a virtual machine (aarch64,
+  1280x800, our compositor on pixman; T242, 2026-12-19): shown 829 ms after the compositor's ready
+  (271 ms after a kill, when started again), 291 MB resident (peak 318 MB), idle 20 ms of CPU in
+  10 s and no frame. The memory is the cost to cut: a painter on the CPU for surfaces is the
+  candidate, measured against this.
+- **Popups from a surface** (a menu opened from a bar) are needed before the menu bar is a real
+  piece; not built.
+- **The exit with 69 is not checked in CI**: sway offers layer surfaces to every client, and our
+  compositor is not in the job yet. It was seen by hand against our compositor (an ordinary client
+  exits 69 with its reason line; a shell process is shown), and the path is a unit test of
+  `crates/backend-rune`. The renderer prints a line of its own before ours.
+- **No `first-frame` event** is printed for a shell app yet, and the app's own code cannot see
+  `shown`; a test waits on the inspect interface's `shown`.
+
+## Checks
+
+- `crates/core`: the element on the wire, its props and defaults, the space it reserves from its
+  thickness, a reserving surface with no thickness left out with its line, its name, and the
+  tree's refusal of a surface below the top (`cargo test -p kit-core`).
+- `packages/components/test/session_start.py`, the behaviour part `session-start` (second shard,
+  against our compositor): the development strip's first commit, with no buffer, holds its zone,
+  and the usable area shrank before its first frame was presented.
+- `packages/cli/test/declaration.test.mjs`: the id's rules, the namespace, what the launcher sets.
+- `packages/components/test/shell_feed.py`, the behaviour part `shell-feed`, under headless sway:
+  a piece started as the compositor starts it, with an inheritable display connection and feed,
+  once declaring `readsShellFeed` and once not. A child it starts, as the app starts and once its
+  surface is shown, holds neither descriptor and has neither variable; the piece holds them
+  close-on-exec; only the piece that declares it reads the feed's lines through `shellFeed()`, and
+  the other one no longer holds the feed. A piece that draws nothing: its children, before and
+  after it asks to serve as the painter, have neither; it connects from the descriptor the
+  launcher kept (refused under sway at the painter's interface) and holds it no more after. A
+  feed's number that is not a socket is said and left open; a native module without
+  `closeOnExec` ends the start with its line.
+- `packages/components/test/shell.py`, the behaviour part `shell` (second shard), under headless
+  sway: a background under a window; a top bar that reserves its thickness, a tiled window
+  starting below it and moving when the bar declares itself thicker; content taller than the
+  thickness clipped and said once, the window staying put; a reserving bar with no thickness not
+  shown, with its line; an overlay with `pointer="none"` that a press goes
+  through; a `whileShown` panel that takes typed keys and gives them back when unmounted; the
+  window's app id read back from `swaymsg -t get_tree`; the inspect tree of a shell app; and a
+  surface whose first frame is held back 1500 ms (`KIT_SHELL_TEST_SHOW_DELAY_MS`) is `opening`,
+  not `shown`, until it is on screen; and the desktop's background (`apps/shell-background`) as it
+  ships, from its own declaration: shown, the display's size, its wallpaper's colors at two corners
+  and a window over it. Each check waits for `shown`, bounded, and reads once.
+- Our compositor (`desktop/compositor`, T241) is not in this job yet: adding it is the next step,
+  its cost said first (its build is about a minute on an arm64 runner).

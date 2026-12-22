@@ -10511,7 +10511,10 @@
    "outline": {
     "from": "lucide"
    },
-   "filled": null
+   "filled": {
+    "from": "twin",
+    "file": "design/icons/lucide-filled/svg/skip-back.svg"
+   }
   },
   "skip-forward": {
    "outline": {

@@ -3,7 +3,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Background, StageSizeName } from "@rouge-kit/canvas";
-import type { LineScale } from "@rouge-kit/components";
 
 export type SizeChoice = "preferred" | StageSizeName;
 export type BackgroundChoice = "preferred" | Background;
@@ -18,12 +17,10 @@ export interface Settings {
   filter: string;
   /** List the hidden entries (fixtures for checks) in the sidebar too. */
   showHidden: boolean;
-  /** The line heights all text is drawn with: ours, or macOS's for the same size (T212). */
-  lines: LineScale;
 }
 
 // KIT_CANVAS_DARK=1: the system is dark (open-mac reads it); only the first value, before any is kept.
-export const DEFAULTS: Settings = { selected: null, dark: process.env.KIT_CANVAS_DARK === "1", size: "preferred", background: "preferred", scale: 1, filter: "", showHidden: false, lines: "ours" };
+export const DEFAULTS: Settings = { selected: null, dark: process.env.KIT_CANVAS_DARK === "1", size: "preferred", background: "preferred", scale: 1, filter: "", showHidden: false };
 
 const path = process.env.KIT_CANVAS_STATE;
 
@@ -71,5 +68,9 @@ export function saveSettings(s: Settings) {
   }, 150);
 }
 
-// A change made just before the canvas quits is written on the way out.
-process.on("exit", () => { if (pending) write(pending); });
+// A change made just before the canvas quits is written on the way out, by the module as last
+// loaded: a program reload in dev mode loads this module again (docs/threads.md), and one
+// listener per load piled up on the process.
+const exiting = globalThis as { __kitCanvasOnExit?: () => void };
+if (!exiting.__kitCanvasOnExit) process.on("exit", () => exiting.__kitCanvasOnExit?.());
+exiting.__kitCanvasOnExit = () => { if (pending) write(pending); };

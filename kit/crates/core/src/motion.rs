@@ -17,7 +17,7 @@
 //! The backend turns a [`Plan`] into its renderer's settings.
 
 use crate::props::Props;
-use crate::style::{Style, Transition};
+use crate::style::{BlurFade, Style, Transition};
 use crate::theme;
 
 /// A timing curve.
@@ -46,11 +46,16 @@ impl Curve {
     }
 }
 
-/// An entrance or an exit: what changes, and on which curve.
+/// An entrance or an exit: what changes, on which curve, and how much it blurs as it fades.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Presence {
     pub effect: Transition,
     pub curve: Curve,
+    /// The blur that goes with its fade (`blur_fade`; for `blur`, by size unless the style says
+    /// otherwise); `None` fades alone.
+    pub blur: Option<BlurFade>,
+    /// How that blur trails the fade (`blur_trail`, else [`theme::BLUR_TRAIL`]): 1 is in step.
+    pub blur_trail: f32,
 }
 
 /// How one element moves in an animated batch.
@@ -65,6 +70,21 @@ pub struct Plan {
     pub enter: Option<Presence>,
     /// How it leaves when it is removed; `None` removes it at once.
     pub exit: Option<Presence>,
+    /// How the children a batch removes from it leave (`child_exit`), in place of their own exit,
+    /// and on its curve rather than theirs: a child that came in on a roll and has no exit of its
+    /// own would otherwise leave at once.
+    pub child_exit: Option<Presence>,
+}
+
+impl Plan {
+    /// The plan with the element's font size known (inherited, in points): a blur fade by the
+    /// text's size becomes its radius.
+    pub fn with_text_size(mut self, size: f32) -> Self {
+        for p in [&mut self.enter, &mut self.exit, &mut self.child_exit].into_iter().flatten() {
+            p.blur = p.blur.map(|b| b.for_text(size));
+        }
+        self
+    }
 }
 
 /// The plan for an element with these props and resolved style. `flow` is the curve it
@@ -77,9 +97,20 @@ pub fn plan(props: &Props, style: &Style, flow: Option<Curve>) -> Plan {
         .presence
         .map(|t| Curve::Ease { duration: t.duration.max(theme::MIN_MOTION_DURATION), bezier: t.bezier })
         .or(change);
-    let enter = known(style.enter).map(|effect| Presence { effect, curve: own.unwrap_or(theme::ENTER_CURVE) });
-    let exit = known(style.exit).map(|effect| Presence { effect, curve: own.unwrap_or(theme::EXIT_CURVE) });
-    Plan { change, layout: change.or(flow), enter, exit }
+    let presence = |t: Option<Transition>, curve: Curve| {
+        known(t).map(|effect| {
+            let blur = match (style.blur_fade, effect) {
+                (Some(b), _) => Some(b),
+                (None, Transition::Blur) => Some(BlurFade::BySize),
+                (None, _) => None,
+            };
+            Presence { effect, curve, blur: blur.filter(|b| b.blurs()), blur_trail: style.blur_trail.unwrap_or(theme::BLUR_TRAIL) }
+        })
+    };
+    let enter = presence(style.enter, own.unwrap_or(theme::ENTER_CURVE));
+    let exit = presence(style.exit, own.unwrap_or(theme::EXIT_CURVE));
+    let child_exit = presence(style.child_exit, own.unwrap_or(theme::EXIT_CURVE));
+    Plan { change, layout: change.or(flow), enter, exit, child_exit }
 }
 
 /// The curve an element's children follow for their size and place when they have none of

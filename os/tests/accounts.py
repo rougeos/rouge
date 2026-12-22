@@ -12,7 +12,9 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F7, os/tests/flatpak-guest.py), SV (the
+service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
+os/tests/containers-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
 P-power (P-power-1, -2, -3 in the full run: one job each), P-kill (P-kill-1
 and -2 in the full run, half the count each).
 B-restart is what B-homed was with homed: the account service restarted
@@ -306,6 +308,19 @@ def power_landed(text, opid):
     return re.search(rb"OP END " + re.escape(opid.encode()) + rb" ", text) is None
 
 
+def expect_after_random_cut(seen, text, opid):
+    """Which password must open after a power cut at a random moment: "new"
+    only when the guest saw the change answered "done" before the cut (a
+    change that was reported done must survive it); otherwise "either". A
+    cut that did not land (the freeze failed, the request was not in flight)
+    does not say that the change had finished: with a failed freeze the
+    service ran on until the cut, and a request not in flight may not have
+    reached the service yet."""
+    if seen and re.search(rb"OP END " + re.escape(opid.encode()) + rb" ok ", text):
+        return "new"
+    return "either"
+
+
 def verdict(evs, crashes, extra_fail=False):
     bad = [e for e in evs if e["kind"] not in INFO_EVENTS]
     if any(e["kind"].startswith("harness") for e in bad):
@@ -546,11 +561,11 @@ def part_o():
     du = b.ag("diskuse", "u1", timeout=1200)["result"]
     sp = du.get("space_signed_in") or {}
     shrink = (du.get("signout") or {}).get("shrink") or {}
-    ok = (sp.get("rule_gap") == 0 and du.get("allocated_signed_in", 0) >= sp.get("fs_size", 1 << 62)
+    ok = (sp.get("rule_gap") == 0 and sp.get("rule_pending") == 0 and du.get("allocated_signed_in", 0) >= sp.get("fs_size", 1 << 62)
           and du.get("grew_mib", 1 << 30) <= 16 and du.get("given_back_mib", 0) >= 200
           and shrink.get("to", 1 << 62) < shrink.get("from", 0))
     record("O12", "Disk use (D155): a folder's file system is set aside while open and given back at sign-out",
-           "signed in, every byte of the folder's file system is allocated in its image (rule_gap 0); writing "
+           "signed in, every byte of the folder's file system is allocated in its image (rule_gap 0, and rule_pending 0 once synced); writing "
            "256 MiB takes at most 16 MiB more on the partition (the space was already set aside); after deleting "
            "it and signing out, the image holds at least 200 MiB less than while signed in (the shrink and the punch of the image's tail; there is no trim since review 5); "
            "the sign-out's shrink ran in the service as shipped (not dumpable; the btrfs program reaches the "
@@ -563,16 +578,16 @@ def part_o():
     sf = b.ag("signoutfail", "u1", timeout=1200)["result"]
     a_sp, b_sp = sf.get("a_space") or {}, sf.get("b_space_after") or {}
     b_in = sf.get("b_signin") or {}
-    ok = ((sf.get("a_signout") or {}).get("ok") is False and sf.get("a_open") is True and a_sp.get("rule_gap") == 0
+    ok = ((sf.get("a_signout") or {}).get("ok") is False and sf.get("a_open") is True and a_sp.get("rule_gap") == 0 and a_sp.get("rule_pending") == 0
           and (sf.get("b_signout") or {}).get("ok") is False and sf.get("b_open") is True and sf.get("b_space_before") is None
           and b_in.get("ok") is True and b_in.get("already") is True and b_in.get("adopted_bytes") == 0
-          and b_sp.get("rule_gap") == 0
+          and b_sp.get("rule_gap") == 0 and b_sp.get("rule_pending") == 0
           and (sf.get("final_signout") or {}).get("ok") is True and sf.get("final_open") is False)
     record("O28", "A failed sign-out does not leave the folder open with holes and unwatched (D155, review 2)",
            "when the close fails after the shrink, the folder stays open, watched, with every block of its "
-           "file system allocated (rule_gap 0); when the re-adoption fails too, the folder has no holes to "
+           "file system allocated (rule_gap 0, rule_pending 0 once synced); when the re-adoption fails too, the folder has no holes to "
            "allocate (no trim since review 5), so the next sign-in finds it open with nothing left to "
-           "allocate (adopted_bytes 0) and watches it (rule_gap 0); the sign-out after that succeeds",
+           "allocate (adopted_bytes 0) and watches it (rule_gap 0, rule_pending 0); the sign-out after that succeeds",
            ok, json.dumps(sf, indent=1))
 
     # The system reserve (D155, spec 26 section 10) is sized from what one
@@ -1226,6 +1241,8 @@ def part_p(kind, name):
                 b.state["events"].append({"t": time.time(), "kind": "harness-step-not-reached", "op": opid,
                                           "step": step})
                 b.guest_fresh = False
+        elif kind == "power":
+            expect = expect_after_random_cut(seen, text, opid)
         elif not was_landed:
             expect = "new"  # the change finished before the interruption
         pc = b.ag("pwcheck", user, old, newpw, expect, timeout=600)["result"]
@@ -1267,6 +1284,215 @@ def part_p(kind, name):
 
 
 # --- Flatpak (spec 03 sections 4 and 9, spec 04 section 9.3) ---------------------
+
+SG = os.path.join(HERE, "service-guest.py")
+
+
+SV_BEFORE = ["SV1", "SV2", "SV3", "SV4", "SV5", "SV6", "SV7", "SV9", "SV10", "SV12"]
+SV_AFTER = ["SV8", "SV11"]
+SV_TITLES = {
+    "SV1": ("Starts hardened", "runs as its fixed user 850 (all four IDs) with no capability, no new privileges and a "
+            "syscall filter; systemd-analyze security at most 1.0; its state folder in the machine area, 0700, its user's"),
+    "SV2": ("Answers the callers it should", "each reply whole and exact: a user's process counts 'user' n then n+1, a "
+            "second user counts 1 apart, root counts, Reset empties every counter (the user and the second user at 1 "
+            "again)"),
+    "SV3": ("Refuses the callers it should", "a system unit as nobody, the user asking for root's call, and a process in a "
+            "Flatpak-named scope get NotAllowed, each with the service's own log line naming its class (system, user, "
+            "sandbox of that app); fails if SV2, the control, failed"),
+    "SV4": ("A forged control group gains nothing", "a user's process that moved itself into session.slice and into a scope "
+            "named after a system app (the move seen to succeed) is still 'user' and still refused root's call (logged "
+            "twice); fails if SV2 failed"),
+    "SV5": ("The per-user half keeps its state and secret in the user's folder", "rouge-example-user succeeds; "
+            "~/config/xdg/state/rouge-example and its secret and reply, 0700 and 0600, the user's; the reply whole, both "
+            "MACs recomputed and equal; the folder's root unchanged; the unit has LimitCORE=0, no privileged or resource "
+            "call allowed, no After= on the system socket"),
+    "SV6": ("A restart and a kill keep the state and the secret", "each command succeeds, each gives a new main PID, the "
+            "count goes on by one each time, the secret's SHA-256 is the same"),
+    "SV7": ("Stopped, it leaves nothing", "stop succeeds; inactive; no control group, no credentials folder, no process of "
+            "user 850; the socket's folder holds exactly the socket, which stays active and starts it again"),
+    "SV8": ("The state survives a start of the machine", "the count goes on after a reboot; the secret's SHA-256, carried "
+            "by the host across the reboot, is the same; owner and modes kept; the socket active"),
+    "SV9": ("A real Flatpak sandbox", "an app whose id holds a '-' (its scope's name has \\x2d): by default it sees no "
+            "socket; given the socket's folder (the flag on the command line and, since the Flatpak ceiling of T277, "
+            "a grant file of that app's that allows it: a flag alone no longer widens a sandbox), it makes a real "
+            "Count() call with the service's own client and is refused as a sandbox of that app (the reply and the "
+            "service's log line); given the whole host (flag and grant), it reaches the socket and the service logs "
+            "it as a sandbox of that app; the app and its remote removed after"),
+    "SV10": ("A person whose folder is not mounted gets nothing written", "signed out (the mount point root's, 0700, empty) "
+             "and never signed in (no folder): their manager, started by root, runs the per-user half, which fails "
+             "with 238 (STATE_DIRECTORY), and the folder is as it was, hidden names included (absent stays absent); a "
+             "person's manager gets XDG_STATE_HOME and XDG_CACHE_HOME and none of the session's other variables; "
+             "root's, 999's and 60001's none, 60000's the two; the manager reads no unit from the folder: no "
+             "XDG_CONFIG_HOME or XDG_DATA_HOME, its unit path there only places that cannot exist, a drop-in planted in "
+             "~/config/xdg/config/systemd/user has no effect after a restart of the manager while the same in "
+             "/run/user/UID/systemd/user does (the control); fails if SV5 failed"),
+    "SV11": ("No machine area, no service", "the area proven mounted, then unmounted (each umount's status checked); "
+             "with the area's service active but nothing mounted, failing, and masked: each time the socket is started "
+             "and listening, a call is made, the service's start job is seen to fail in its journal (its assertion; "
+             "its dependency), the service has no process and was not restarted, and /var/lib/rouge/area (in "
+             "memory) is as it was; SV8 is the control"),
+    "SV12": ("One user's connections cannot lock root out", "one user opens and closes connections from four processes "
+             "for 20 s (at least 2000); root calls Count() every 50 ms meanwhile and is served every time; the service "
+             "never has more tasks than its fixed number of threads (37) and never meets TasksMax= (pids.events); "
+             "fails if SV2 failed"),
+}
+
+
+def sv_take(out, want, phase):
+    """The phase's results: exactly the ids wanted, each once, each a
+    boolean."""
+    j = last_json(out)
+    res = j.get("results")
+    if not isinstance(res, list) or not all(isinstance(r, list) and len(r) == 3 for r in res):
+        raise ValueError(f"{phase}: no results list")
+    ids = [r[0] for r in res]
+    if ids != want:
+        raise ValueError(f"{phase}: results {ids}, wanted {want}")
+    if not all(isinstance(r[1], bool) for r in res):
+        raise ValueError(f"{phase}: a result that is not a boolean: {[r[1] for r in res]}")
+    return res, j.get("carry", {})
+
+
+def part_sv():
+    """SV1 to SV12: the skeleton of a service (os/docs/service.md, task
+    T213), as a service of another team's must be tested. Four people: two
+    signed in with their service managers running, one signed in once and
+    out again, one never; os/tests/service-guest.py does the checks (each
+    result passes only when all its checks ran and held, and with its
+    control), then the machine starts again and the state is checked once
+    more, and last the machine area is taken away. Every setup step's
+    status is checked; a harness error is recorded against its phase."""
+    t0 = time.time()
+    b = Box("SV")
+    phase = "SV-setup"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
+        b.push(SG, "/run/sv/sg.py")
+        b.push(FG_REPO, "/run/sv/flatpak-repo.sh")
+        b.run("chmod 644 /run/sv/sg.py /run/sv/flatpak-repo.sh", check=True)
+        made = b.ag("setup", "u1", "u2", "u3", "u4").get("result", {})
+        if not all(isinstance(made.get(u), dict) and made[u].get("uid") for u in ("u1", "u2", "u3", "u4")):
+            raise RuntimeError(f"setup: {made}")
+        for u, how in (("u1", "in"), ("u2", "in"), ("u3", "in"), ("u3", "out")):
+            r = b.ag("prep", u, how).get("result", {})
+            if r.get("ok") is not True:
+                raise RuntimeError(f"prep {u} {how}: {r}")
+        b.run("for u in u1 u2; do loginctl enable-linger $u; done; "
+              "for u in u1 u2; do timeout 60 systemctl -M $u@ --user is-system-running --wait; done", timeout=150, check=True)
+        phase = "SV-before"
+        rc, out = b.run("python3 -I /run/sv/sg.py before u1 u2 u3 u4 2>/run/sv/sg.err", timeout=900)
+        if rc != 0:
+            raise RuntimeError(f"{phase}: the guest script ended with {rc}")
+        res, carry = sv_take(out, SV_BEFORE, phase)
+        for tid, passed, evidence in res:
+            record(tid, *SV_TITLES[tid], passed, evidence)
+        if not (isinstance(carry.get("secret"), str) and len(carry["secret"]) == 64 and isinstance(carry.get("next"), int)):
+            raise ValueError(f"{phase}: nothing to carry across the reboot: {carry}")
+        phase = "SV-after"
+        b.poweroff()
+        b.boot()
+        b.run("mkdir -p /run/sv && chmod 755 /run/sv", check=True)
+        b.push(SG, "/run/sv/sg.py")
+        b.run("chmod 644 /run/sv/sg.py", check=True)
+        rc, out = b.run(f"python3 -I /run/sv/sg.py after u1 {carry['secret']} {carry['next']} 2>/run/sv/sg.err", timeout=300)
+        if rc != 0:
+            raise RuntimeError(f"{phase}: the guest script ended with {rc}")
+        res, _ = sv_take(out, SV_AFTER, phase)
+        for tid, passed, evidence in res:
+            record(tid, *SV_TITLES[tid], passed, evidence)
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/sv/sg.err", timeout=60)
+        record(phase, f"Service skeleton, {phase[3:]} (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("SV-time", "Part SV's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
+
+# --- Containers (task T215) --------------------------------------------------------
+
+CG = os.path.join(HERE, "containers-guest.py")
+CT_BEFORE = ["CT1", "CT2", "CT3", "CT5", "CT6", "CT7", "CT9"]
+CT_AFTER = ["CT4", "CT8"]
+CT_TITLES = {
+    "CT1": ("Each account has its own subordinate IDs", "/etc/subuid and /etc/subgid, root's and 0644, give each of "
+            "two signed-in accounts exactly one range of 65536 IDs, of the fixed rule, version 1 (0x70000000 + (ID - "
+            "1000) x 0x40000); podman unshare's uid_map and gid_map are the account's own ID and that range; "
+            "newuidmap and newgidmap carry cap_setuid and cap_setgid; the ranges the image's systemd was built with "
+            "(userdbctl's boundaries) leave the block 0x70000000 to the last range's empty slots alone"),
+    "CT2": ("A container with several users inside, made and run with no network", "an image imported from the "
+            "image's own programs and built (a RUN step gives files to 1000:1000 and 2000:3000) as the account; "
+            "inside, it runs as 1000 and the three files have their three owners; a chown at run time works; from "
+            "the host the layer's file is the range's ID 1999:2999 and the running container's process 999:999"),
+    "CT3": ("Ranges overlap nothing, and an account can take no other's", "no two ranges overlap; none touches the "
+            "system's IDs, nspawn's or nsresourced's container ranges, the foreign range or 2^31 and above; "
+            "newuidmap maps an account's own range (the control) and refuses another's and one ID more than its own; "
+            "the account cannot write /etc/subuid"),
+    "CT4": ("The same ranges after a restart", "the account signs in again; its lines, the third account's and its "
+            "maps in podman unshare are the same; the image built before still runs and its files keep their IDs, "
+            "inside and from the host"),
+    "CT5": ("Storage inside the account's folder only", "Podman's storage is config/xdg/data/containers/storage, its "
+            "run root in /run/user/UID; the folder's root is still apps, config, user; no file of the account's ID or "
+            "range on any disk outside /home (what is in /tmp, /var/tmp and /dev/shm is recorded)"),
+    "CT6": ("Sign-out with containers running leaves none behind", "two containers up (one whose process 1 runs as a "
+            "user inside and ignores SIGTERM, one as root inside); the sign-out succeeds, no process of the account's "
+            "ID or range is left, the folder is closed"),
+    "CT7": ("An account with container storage is wiped, and its range given to no one this boot", "with an image "
+            "and a running container, the wipe succeeds and leaves no process of its ID or range; its lines leave "
+            "both files; after a restart of the service, an account created gets neither its ID nor its range"),
+    "CT8": ("The service's own operations on a folder holding subordinate IDs' files", "a sign-out (its shrink) and a "
+            "sign-in (its space steps) succeed; the layer's file keeps its IDs; the image still runs"),
+    "CT9": ("The service fails closed on its two files and its list of given IDs", "at a creation's first step "
+            "(the test hook), the new ID is on the list and its lines in both files; while the list, or /etc/subuid, "
+            "cannot be written (a copy bound over it), no account is created, a wipe still goes through and its "
+            "line goes at the next refresh; the mode of both files is repaired when only it was wrong"),
+}
+
+
+def part_ct():
+    """CT1 to CT8: rootless Podman as signed-in accounts, with their
+    subordinate IDs (task T215). The guest has no outside network (QEMU's
+    restrict=on): the image is made in the guest from its own programs.
+    os/tests/containers-guest.py does the checks; the machine starts again
+    between its two phases."""
+    t0 = time.time()
+    b = Box("CT")
+    b.netdev = ",restrict=on"
+    pw = {u: f"{u}-ct-{random.getrandbits(48):012x}" for u in ("ct1", "ct2", "ct3")}
+    phase = "CT-before"
+    try:
+        b.boot()
+        b.run("mkdir -p /run/ct && chmod 755 /run/ct", check=True)
+        b.push(CG, "/run/ct/cg.py")
+        rc, out = b.run(f"python3 -I /run/ct/cg.py before ct1 '{pw['ct1']}' ct2 '{pw['ct2']}' ct3 '{pw['ct3']}' "
+                        f"2>/run/ct/cg.err", timeout=1800)
+        res, carry = sv_take(out, CT_BEFORE, phase)
+        for tid, passed, evidence in res:
+            record(tid, *CT_TITLES[tid], passed, evidence)
+        phase = "CT-after"
+        b.poweroff()
+        b.boot()
+        b.run("mkdir -p /run/ct && chmod 755 /run/ct", check=True)
+        b.push(CG, "/run/ct/cg.py")
+        b.push(None, "/run/ct/carry.json", json.dumps(carry).encode())
+        rc, out = b.run(f"python3 -I /run/ct/cg.py after ct1 '{pw['ct1']}' ct3 /run/ct/carry.json "
+                        f"2>/run/ct/cg.err", timeout=900)
+        res, _ = sv_take(out, CT_AFTER, phase)
+        for tid, passed, evidence in res:
+            record(tid, *CT_TITLES[tid], passed, evidence)
+    except Exception:  # noqa: BLE001
+        err = ""
+        if b.v:
+            _, err = b.run("tail -c 3000 /run/ct/cg.err", timeout=60)
+        record(phase, f"Containers, {phase[3:]} (harness error)", "-", "error", traceback.format_exc() + "\n" + err)
+        b.poweroff()
+        return
+    record("CT-time", "Part CT's cost", "recorded", True, f"{time.time() - t0:.0f} s, two boots included")
+    b.poweroff()
+
 
 FG = os.path.join(HERE, "flatpak-guest.py")
 FG_REPO = os.path.join(HERE, "flatpak-repo.sh")
@@ -1482,6 +1708,61 @@ def part_fp():
            "recorded" if ask_ok else "error",
            "\n".join(rows) + "\n\n" + json.dumps(ak, indent=1)[:9000])
 
+    # F9: the permission ceiling (our Flatpak's patch 0003).
+    ce = r.get("ceiling", {})
+    checks = ce.get("checks") or {}
+    want_checks = ["manifest_wildcard", "manifest_session_bus", "user_override", "run_flags", "system_dir_env",
+                   "update_adds_name", "spawn_from_sandbox", "devel", "other_runtime"]
+    escaped = [k for k in want_checks if (checks.get(k) or {}).get("escaped") is not False]
+    reader_ok = all((ce.get(k) or {}).get("ok") is True for k in ("bad_ceiling", "grant", "bad_grant"))
+    wild = kv_lines((checks.get("manifest_wildcard") or {}).get("out", ""))
+    nets = wild.get("net", [""])[0].split()
+    net_ok = "lo" in nets and len(nets) > 1
+    # What the ceiling still gives, in its finer forms: a name under one of
+    # its wildcards (org.mpris.MediaPlayer2.*), a listed interface of the
+    # desktop portal and not an unlisted one, and "all devices" as dri.
+    refused = ("AccessDenied", "ServiceUnknown", "not allowed")
+    given_ok = (wild.get("own_wild", [""])[0].startswith("(uint32 1,)")
+                and wild.get("own_app_id", [""])[0].startswith("(uint32 1,)")
+                and wild.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
+                and not any(x in wild.get("portal_listed", [""])[0] for x in refused)
+                and any(x in wild.get("portal_unlisted", [""])[0] for x in refused))
+    image = kv_lines((ce.get("image_list") or {}).get("out", ""))
+    image_ok = (image.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
+                and not image.get("own_other_mpris", ["(uint32 1,)"])[0].startswith("(uint32 1,)"))
+    r1 = ce.get("review1") or {}
+    want_r1 = ["own_portal_id", "portal_any_documents", "portal_service_any", "no_dri_kept", "dri_conditions", "user_dirs",
+               "fifo", "portal_interface_name", "metadata_name", "portal_other_path",
+               "request_close_session_path"]
+    review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
+    review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
+    gperm = (ce.get("greedy_permissions") or [1, ""])[1]
+    dri_ok = re.search(r"^devices=dri;$", gperm, re.M) is not None
+    ceil_ok = (not escaped and reader_ok and net_ok and given_ok and dri_ok and image_ok and review_ok and (ce.get("mount") or [1])[0] == 0
+               and (ce.get("umount") or [1])[0] == 0 and (ce.get("upd_update") or [1])[0] == 0
+               and (ce.get("image_ceiling") or "").startswith("root 644"))
+    record("F9", "The permission ceiling caps every way an app was seen to widen its sandbox",
+           "with a strict ceiling in place of the TEST image's (network, Wayland, sound, the GPU, ~/user, three "
+           "portals), none of these reaches a host process, more than 20 device nodes, or a portal's name: an app's "
+           "own manifest asking for every org.freedesktop name and to own a portal's name; one asking for the session "
+           "bus, Flatpak's name and every device; a per-user override; flags on flatpak run; FLATPAK_SYSTEM_DIR "
+           "moved; an update that adds org.freedesktop.systemd1; a sub-sandbox asked of the Flatpak portal from a "
+           "--sandbox start; --devel and --runtime= are refused. What the ceiling allows is still given: the network, "
+           "a name under one of its wildcards, the app's own id and its own MPRIS name, the one desktop-portal interface it "
+           "lists (and not another, nor the same on another object), and the graphics card to an app that asks for "
+           "every device. The first review's findings, each seen to fail before: an app whose id is under the portals' "
+           "names does not own it; portal OPEN-ANY does not open other portal services and portal-service OPEN-ANY is "
+           "refused; an explicit no to dri and dri's own conditions are kept; user-dirs names, a FIFO and a portal line "
+           "that is no interface name are refused (the FIFO at once); flatpak info "
+           "takes the id from the ref; Request.Close only on request objects. Under the TEST list itself an app keeps "
+           "its own MPRIS name and does not get another's. "
+           "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
+           "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
+           ceil_ok,
+           f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
+           f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
+           + json.dumps(ce, indent=1)[:9000])
+
     # F6: the account service's repair of config/flatpak.
     rp = r.get("repair", {})
     usv = "u3 700 256 directory"
@@ -1644,7 +1925,7 @@ def kv_lines(text):
     return out
 
 
-PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
+PARTS = {"O": part_o, "FP": part_fp, "F4": part_f4, "SV": part_sv, "CT": part_ct, "A": part_a, "B-power": lambda: part_b("power"), "B-restart": lambda: part_b("restart"),
          "B-frontend": lambda: part_b("frontend"), "CDE": part_cde, "F": part_f,
          "P-power": lambda: part_p("power", "P-power"), "P-kill": lambda: part_p("kill", "P-kill")}
 for _j in (1, 2, 3):
@@ -1690,8 +1971,8 @@ def main():
         try:
             PARTS[part]()
         except Exception:
-            record(f"S-{part}" if part not in ("O", "FP", "F4") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
-            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4") else None
+            record(f"S-{part}" if part not in ("O", "FP", "F4", "SV", "CT") else part, f"{part} (harness error)", "-", "error", traceback.format_exc())
+            stress_line(part, "error", {"note": "harness error, see results.md"}) if part not in ("O", "FP", "F4", "SV", "CT") else None
         print(f"-- {part} took {time.time() - t0:.0f} s", flush=True)
         # Leftover machines of a part that failed half-way.
         subprocess.run(["pkill", "-f", f"{A.work}/"], check=False)

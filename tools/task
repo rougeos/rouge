@@ -23,10 +23,10 @@ try:
 except ImportError:  # not on a POSIX system: fall back to exclusive creation only
     fcntl = None
 
-FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting", "parent"]
+FIELDS = ["id", "title", "status", "owner", "area", "created", "updated", "blocked", "waiting", "parent", "preview"]
 REQUIRED = ["id", "title", "status", "owner", "area", "created", "updated"]
 STATUSES = ["queued", "in-progress", "done"]
-SECTIONS = ["Goal", "Choice", "Answer", "Done when", "Log", "Result"]
+SECTIONS = ["Goal", "Choice", "Answer", "Thread", "Done when", "Log", "Result"]
 OWNER = "the owner"
 UNASSIGNED = "unassigned"
 ASK_BLOCKED = "waiting for the owner's answer"
@@ -38,6 +38,15 @@ DONE_BY = ("orchestrator", "coordinator")
 OPTION_RE = re.compile(r"^(\d+)\. (.+)$")
 LEAN_RE = re.compile(r"^Lean: (\d+)$")
 ANSWER_RE = re.compile(r"^- (\S+) (?:option (\d+): (.+)|wrote: (.+))$")
+# An entry of a task's '## Thread': the owner's message, the agent's, a short state of the agent's
+# work, or an iteration (something new on screen), numbered from 1. Further lines as in the Log.
+THREAD_RE = re.compile(r"^- (\S+) (owner|agent)(?:, (state|iteration (\d+)))?: (\S.*)$")
+# The 'preview' field: what the Tasks app's button opens (specs/14-task-board.md, "Previews").
+#   canvas <branch>: <entry title>[; <entry title>...]   the focused canvas, from the branch's worktree
+#   page <short name>                                     a web page; its address is kept off the file
+PREVIEW_CANVAS_RE = re.compile(r"^canvas ([A-Za-z0-9][A-Za-z0-9._/-]*): (\S.*)$")
+PREVIEW_PAGE_RE = re.compile(r"^page (\S.*)$")
+BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 NAME_RE = re.compile(r"^T(\d+)(?:-[A-Za-z0-9][A-Za-z0-9-]*)?\.md$")
 ID_RE = re.compile(r"^T\d+$")
@@ -421,6 +430,130 @@ def one_line(text, what):
     return text
 
 
+def question_lines(text):
+    """A question as the lines of its '## Choice' section: each line with its spaces folded, an
+    empty string for a break between paragraphs. A question may have several lines; the app shows
+    them as written. A line may not look like an option ('1. ...'), a lean ('Lean: 2') or a
+    heading ('#'), which the section's readers would take for one."""
+    out = []
+    for raw in text.splitlines():
+        line = " ".join(raw.split())
+        if not line:
+            if out and out[-1]:
+                out.append("")
+            continue
+        if OPTION_RE.match(line) or LEAN_RE.match(line) or line.startswith("#"):
+            raise TaskError(f"a line of the question reads as an option, a lean or a heading: {line!r} "
+                            "(write '(1) ...' or 'a) ...' for a list inside the question)")
+        out.append(line)
+    while out and not out[-1]:
+        out.pop()
+    if not out:
+        raise TaskError("the question is empty")
+    return out
+
+
+def text_lines(text, what):
+    """A Markdown text (a result, a goal) as the lines of its section: each line with its trailing
+    spaces removed and its indentation kept, one empty line between paragraphs, none at either end.
+    No line may read as a section's heading ('## '), and a code block must close, or the sections
+    after it would be read wrongly."""
+    out, fence = [], False
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if not line.strip():
+            if out and out[-1]:
+                out.append("")
+            continue
+        if FENCE_RE.match(line):
+            fence = not fence
+        elif not fence and HEADING_RE.match(line):
+            raise TaskError(f"a line of {what} reads as a section's heading: {line!r}")
+        out.append(line)
+    while out and not out[-1]:
+        out.pop()
+    if fence:
+        raise TaskError(f"{what} has a code block that does not close")
+    if not out:
+        raise TaskError(f"{what} is empty")
+    return out
+
+
+# The sections `reflow` lays out, and what may start a line of the new text that did not start
+# one in the old: a bullet ('- ') in a goal or a result; nothing in a question, whose lines the
+# app draws as plain text (choice.tsx), so a dash would show as a dash.
+REFLOW_SECTIONS = ("Goal", "Result", "Choice", "Log", "Done when")
+# An entry of the Log or an item of 'Done when' may go on over several lines: its first line as
+# always ('- <time> text', '- [ ] text'), then each further line indented by two spaces as an item of
+# its own ('  - text'). The app draws them as a list under the entry; every reader of the first
+# line (the last log line, the items that 'check' counts) is unchanged.
+SUB_RE = re.compile(r"^ {2,}- (\S.*)$")
+BULLET_RE = re.compile(r"^\s*- ")
+# The start of a line that the app's Markdown (markdown.ts) would draw as something other than
+# text or a bullet: a heading, another list's marker, a code fence; and a rule.
+MARKER_RE = re.compile(r"^\s*(#|[*+](\s|$)|\d{1,9}[.)](\s|$)|```|~~~)")
+RULE_RE = re.compile(r"^\s{0,3}([-*_])(\s*\1){2,}\s*$")
+
+
+def words(lines, bullets):
+    """The text's words (what lies between whitespace), without, when `bullets`, the '- ' that starts
+    a line: two layouts of the same words in the same order give the same list. Stricter than
+    comparing the text with its whitespace removed: a word split in two, or two joined, differs."""
+    return " ".join(BULLET_RE.sub("", l, count=1) if bullets else l for l in lines).split()
+
+
+def markdown_blocks(lines):
+    """The new text's paragraphs and list items, each as its lines; refuses a paragraph's line right
+    under an item, which the app would join to the item."""
+    blocks, prev_item = [], False
+    for line in lines:
+        if not line.strip():
+            prev_item = False
+            blocks.append(None)
+            continue
+        is_item = bool(BULLET_RE.match(line))
+        if prev_item and not is_item:
+            raise TaskError(f"a line right under a list item is joined to it; put an empty line before {line!r}")
+        if is_item or not blocks or blocks[-1] is None:
+            blocks.append([line])
+        else:
+            blocks[-1].append(line)
+        prev_item = is_item
+    return [b for b in blocks if b]
+
+
+def check_layout(old, new):
+    """Refuses a new layout of a goal or a result that the app would draw differently from its words:
+    a line that would become a heading, a numbered item, a code block or a rule unless the
+    old text had that same line, and a paragraph or item that splits inline code or bold."""
+    old_lines = {l.strip() for l in old}
+    if any(FENCE_RE.match(l) for l in old):
+        raise TaskError("the section has a code block; lay it out by hand")
+    for line in new:
+        if line.strip() and line.strip() not in old_lines and (MARKER_RE.match(line) or RULE_RE.match(line)):
+            raise TaskError(f"the line {line!r} would be drawn as Markdown, not as text")
+    joined = "\n".join(old)
+    for b in markdown_blocks(new):
+        text = "\n".join(b)
+        for mark in ("`", "**"):
+            if joined.count(mark) % 2 == 0 and text.count(mark) % 2:
+                raise TaskError(f"a paragraph or an item splits a {mark} pair: {b[0]!r}")
+
+
+def question_span(lines, start, end):
+    """(first, last + 1) of the question's lines in a Choice section: its non-blank lines before the
+    first option or 'Lean:' line."""
+    first = last = None
+    for i in range(start + 1, end):
+        line = lines[i].rstrip("\r\n")
+        if OPTION_RE.match(line) or LEAN_RE.match(line):
+            break
+        if line.strip():
+            first = i if first is None else first
+            last = i
+    return first, (last + 1 if last is not None else None)
+
+
 # ---------------------------------------------------------------- commands
 
 
@@ -522,6 +655,10 @@ def cmd_new(folder, args):
             if same and same[0] != os.path.basename(path):
                 os.unlink(path)
                 continue
+            creator = (args.as_name or os.environ.get("TASK_AS") or "").strip()
+            if creator:
+                # The caller's own listener is not told of a task it created itself.
+                mark_told_new(folder, creator, tid)
             print(tid)
             print(path)
             return 0
@@ -556,8 +693,9 @@ def cmd_start(folder, args):
 
 
 def cmd_log(folder, args):
-    text = one_line(args.text, "the log text")
-    update(folder, args.id, lambda t: t.append_to_section("Log", [log_line(text)]))
+    # Several lines make one entry: the first after the time, the others as '  - ' lines under it.
+    text = entry_lines(args.text, "the log text")
+    update(folder, args.id, lambda t: t.append_to_section("Log", [log_line(text[0])] + text[1:]))
     return 0
 
 
@@ -611,7 +749,8 @@ def cmd_done(folder, args):
             "only a coordinator marks a task done (AGENTS.md); log your result with "
             "'tools/task log' and say so in your report. The coordinator adds --by coordinator"
         )
-    result = one_line(args.result, "the result") if args.result else None
+    # A result keeps its lines and paragraphs, as a goal does: the app draws it as Markdown.
+    result = text_lines(args.result, "the result") if args.result and args.result.strip() else None
 
     def change(t):
         t.set("status", "done")
@@ -619,7 +758,10 @@ def cmd_done(folder, args):
         t.remove("waiting")
         t.append_to_section("Log", [log_line("done")])
         if result:
-            t.append_to_section("Result", [result])
+            lines, start, end = t.section("Result")
+            has_text = start is not None and any(lines[i].strip() for i in range(start + 1, end))
+            # a result added under an earlier one is a paragraph of its own
+            t.append_to_section("Result", ([""] if has_text else []) + result)
     t = update(folder, args.id, change)
     print(f"{t.get('id')} done")
     return 0
@@ -671,7 +813,8 @@ def answered(t):
 
 
 def cmd_ask(folder, args):
-    question = one_line(args.question, "the question")
+    asked = question_lines(args.question)
+    question = " ".join(l for l in asked if l)
     options = [one_line(o, "an --option") for o in (args.option or [])]
     if len(options) == 1:
         raise TaskError("a choice needs at least two --option (or none, for an open question)")
@@ -686,11 +829,16 @@ def cmd_ask(folder, args):
             # A task may wait on the owner more than once. The sections hold the latest question;
             # an answered one is replaced, and the log keeps it ('asked:' with its options, then
             # 'answered:'). An unanswered one stays until it is answered.
-            if not answered(t):
-                raise TaskError(f"{t.name}: its question is not answered yet")
+            # --reword writes an unanswered question again (its wording, its lines, its options).
+            if not answered(t) and not args.reword:
+                raise TaskError(f"{t.name}: its question is not answered yet (--reword writes it again)")
+            if answered(t) and args.reword:
+                raise TaskError(f"{t.name}: its question is answered; ask the new one without --reword")
             t.remove_section("Answer")
             t.remove_section("Choice")
-        content = [question]
+        elif args.reword:
+            raise TaskError(f"{t.name}: it has no question to reword")
+        content = list(asked)
         if options:
             content += [""] + [f"{i}. {o}" for i, o in enumerate(options, 1)]
         if args.lean is not None:
@@ -699,9 +847,147 @@ def cmd_ask(folder, args):
         t.set("waiting", OWNER)
         t.set("blocked", ASK_BLOCKED)
         listed = "; ".join(f"{i}: {o}" for i, o in enumerate(options, 1))
-        t.append_to_section("Log", [log_line(f"asked: {question}" + (f" ({listed})" if listed else ""))])
+        t.append_to_section("Log", [log_line(f"{'reworded' if args.reword else 'asked'}: {question}" + (f" ({listed})" if listed else ""))])
     t = update(folder, args.id, change)
     print(f"{t.get('id')} waiting")
+    return 0
+
+
+def entry_lines(text, what):
+    """Text of one or more lines as an entry: the first line, then '  - line' for each further
+    one (spaces folded, a '- ' the writer put in front dropped, blank lines dropped)."""
+    lines = [" ".join(l.split()) for l in text.splitlines()]
+    lines = [l for l in lines if l]
+    if not lines:
+        raise TaskError(f"{what} is empty")
+    rest = [re.sub(r"^- ", "", l) for l in lines[1:]]
+    return [lines[0]] + [f"  - {l}" for l in rest if l and l != "-"]
+
+
+def log_head(line):
+    m = re.match(r"^- (\S+) (\S.*)$", line)
+    if m and STAMP_RE.match(m.group(1)) and valid_stamp(m.group(1)):
+        return m.group(1), m.group(2)
+    return None
+
+
+def check_head(line):
+    m = CHECK_RE.match(line)
+    return ((m.group(1), m.group(2)), m.group(4)) if m else None
+
+
+def read_entries(lines, head, name, what):
+    """[(key, text words, [lines])] of a Log or a 'Done when' list; refuses a line that is neither
+    an entry nor an indented '  - ' line under one."""
+    out = []
+    for line in lines:
+        if not line.strip():
+            continue
+        h = head(line)
+        if h:
+            out.append([h[0], h[1].split(), [line]])
+            continue
+        m = SUB_RE.match(line)
+        if m and out and not (name == "Done when" and m.group(1).startswith("[")):
+            out[-1][1] += m.group(1).split()
+            out[-1][2].append(line)
+            continue
+        raise TaskError(f"{what}: the line {line!r} is neither an entry nor a '  - ' line under one")
+    return out
+
+
+def reflow_entries(t, title, raw, lines, start, end):
+    """The new lines of a Log or a 'Done when' laid out again: each entry keeps its time or its
+    check mark, its place and its words. Entries the file has after the last one given (written
+    since) are kept as they are. Returns (first, stop, new lines) or None when nothing changes."""
+    head = log_head if title == "Log" else check_head
+    body = [i for i in range(start + 1, end) if lines[i].strip()]
+    if not body:
+        raise TaskError(f"{t.name}: its {title} is empty")
+    first, stop = body[0], body[-1] + 1
+    old = read_entries([l.rstrip("\r\n") for l in lines[first:stop]], head, title, f"{t.name}: its {title}")
+    given = [l.rstrip() for l in raw.splitlines()]
+    new = read_entries(given, head, title, f"the new {title}")
+    if not new:
+        raise TaskError(f"the new {title} is empty")
+    if len(new) > len(old):
+        raise TaskError(f"{t.name}: the new {title} has {len(new)} entries, the file {len(old)}")
+    for n, (a, b) in enumerate(zip(old, new), 1):
+        if a[0] != b[0]:
+            raise TaskError(f"{t.name}: entry {n} of the {title} starts {a[2][0][:40]!r}, the new one {b[2][0][:40]!r}")
+        if a[1] != b[1]:
+            at = next((i for i in range(min(len(a[1]), len(b[1]))) if a[1][i] != b[1][i]), min(len(a[1]), len(b[1])))
+            raise TaskError(f"{t.name}: entry {n} of the {title} ({a[2][0][:30]!r}): the words differ at word {at + 1}: "
+                            f"{' '.join(a[1][max(0, at - 3):at + 3])!r} (old) against {' '.join(b[1][max(0, at - 3):at + 3])!r} (new)")
+    out = [l for e in new for l in e[2]] + [l for e in old[len(new):] for l in e[2]]
+    if out == [l.rstrip("\r\n") for l in lines[first:stop]]:
+        return None
+    return first, stop, out
+
+
+def cmd_reflow(folder, args):
+    """Lays out a goal, a result or a question again, in lines, paragraphs and (in a goal or a
+    result) bullets, from standard input, and refuses any change of words: the old and the new text
+    must have the same words, in the same order, once the bullets are removed. A Log or a 'Done
+    when' is laid out entry by entry (reflow_entries): each keeps its time or its check mark.
+    For a Choice only the question is laid out; its options and its 'Lean:' line stay byte for
+    byte. It changes no fact, so it writes nothing in the Log and leaves `updated` as it is."""
+    title = args.section
+    if title not in REFLOW_SECTIONS:
+        raise TaskError(f"--section is one of {', '.join(REFLOW_SECTIONS)}")
+    raw = sys.stdin.read()
+    is_choice = title == "Choice"
+    is_list = title in ("Log", "Done when")
+    new = None if is_list else question_lines(raw) if is_choice else text_lines(raw, f"the new {title.lower()}")
+    path = find_task(folder, args.id)
+    with FolderLock(folder):
+        t = read_task(path)
+        lines, start, end = t.section(title)
+        if start is None:
+            raise TaskError(f"{t.name}: has no '## {title}' section")
+        if is_list:
+            change = reflow_entries(t, title, raw, lines, start, end)
+            if change is None:
+                print(f"{t.get('id')} {title} unchanged")
+                return 0
+            if args.dry_run:
+                print(f"{t.get('id')} {title} would be laid out")
+                return 0
+            first, stop, new = change
+            lines[first:stop] = [l + t.nl for l in new]
+            t.body = "".join(lines)
+            write_atomic(path, t.text())
+            print(f"{t.get('id')} {title} laid out")
+            return 0
+        if is_choice:
+            choice = read_choice(t)
+            if choice[3]:
+                raise TaskError(f"{t.name}: {choice[3][0]}")
+            first, stop = question_span(lines, start, end)
+        else:
+            body = [i for i in range(start + 1, end) if lines[i].strip()]
+            first, stop = (body[0], body[-1] + 1) if body else (None, None)
+        if first is None:
+            raise TaskError(f"{t.name}: its {title} is empty")
+        old = [l.rstrip("\r\n") for l in lines[first:stop]]
+        if words(old, not is_choice) != words(new, not is_choice):
+            a, b = words(old, not is_choice), words(new, not is_choice)
+            at = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
+            raise TaskError(f"{t.name}: the words differ from the {title}'s at word {at + 1}: "
+                            f"{' '.join(a[max(0, at - 3):at + 3])!r} (old) against {' '.join(b[max(0, at - 3):at + 3])!r} (new)")
+        if not is_choice:
+            check_layout(old, new)
+        if new == old:
+            print(f"{t.get('id')} {title} unchanged")
+            return 0
+        if args.dry_run:
+            print(f"{t.get('id')} {title} would be laid out")
+            return 0
+        # Blank lines in the question are paragraph breaks; around them the section keeps its own.
+        lines[first:stop] = [l + t.nl for l in new]
+        t.body = "".join(lines)
+        write_atomic(path, t.text())
+    print(f"{t.get('id')} {title} laid out")
     return 0
 
 
@@ -752,6 +1038,268 @@ def cmd_answer(folder, args):
     return 0
 
 
+# ---------------------------------------------------------------- previews
+
+
+def preview_parts(value):
+    """The 'preview' field as ('canvas', branch, [titles]) or ('page', name, []), or a problem
+    as a string."""
+    m = PREVIEW_CANVAS_RE.match(value or "")
+    if m:
+        branch = m.group(1)
+        if ".." in branch or branch.endswith((".lock", "/", ".")) or "//" in branch:
+            return f"preview: {branch!r} is not a branch's name"
+        titles = [t.strip() for t in m.group(2).split(";")]
+        if not all(titles):
+            return "preview: an entry's title is empty"
+        return ("canvas", branch, titles)
+    m = PREVIEW_PAGE_RE.match(value or "")
+    if m:
+        return ("page", m.group(1).strip(), [])
+    return f"preview {value!r} is not 'canvas <branch>: <entry title>' or 'page <name>'"
+
+
+def preview_store(folder):
+    """The untracked file that keeps a page's address, by task id: build/preview/targets.json in
+    the checkout whose tasks/ folder this is (gitignored), or TASK_PREVIEW_STORE. A private page's
+    address never goes in a task file: the repository is public."""
+    env = os.environ.get("TASK_PREVIEW_STORE")
+    if env:
+        return os.path.abspath(env)
+    return os.path.join(os.path.dirname(os.path.abspath(folder)), "build", "preview", "targets.json")
+
+
+def read_store(path):
+    import json
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise TaskError(f"cannot read the previews' addresses ({os.path.basename(path)}): {e}")
+
+
+def write_store(path, change):
+    import json
+    folder = os.path.dirname(path)
+    try:
+        os.makedirs(folder, exist_ok=True)
+    except OSError as e:
+        raise cannot_write(os.path.basename(path), e) from None
+    with FolderLock(folder):
+        data = read_store(path)
+        change(data)
+        try:
+            fd, tmp = tempfile.mkstemp(prefix=".targets-", suffix=".tmp", dir=folder)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2, sort_keys=True)
+                f.write("\n")
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except OSError as e:
+            raise cannot_write(os.path.basename(path), e) from None
+
+
+def check_url(url):
+    from urllib.parse import urlsplit
+    url = (url or "").strip()
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or any(c.isspace() for c in url) or parts.username or parts.password:
+        raise TaskError("--url must be an https address with a host, and no spaces or user name")
+    return url
+
+
+def cmd_preview(folder, args):
+    if args.print:
+        # For the preview script: the task's target as JSON (a page with its address, from the
+        # untracked store), or an error when it has none.
+        import json
+        if args.branch or args.page or args.clear or args.entry or args.url:
+            raise TaskError("--print takes no other option")
+        t = read_task(find_task(folder, args.id))
+        value = t.get("preview")
+        if value is None:
+            raise TaskError(f"{t.get('id') or t.name} has no preview")
+        parts = preview_parts(value)
+        if isinstance(parts, str):
+            raise TaskError(parts)
+        out = {"id": t.get("id"), "title": t.get("title"), "kind": parts[0]}
+        if parts[0] == "canvas":
+            out.update(branch=parts[1], entries=parts[2])
+        else:
+            url = read_store(preview_store(folder)).get(t.get("id"), {}).get("url")
+            out.update(name=parts[1], url=check_url(url) if url else None)
+        print(json.dumps(out))
+        return 0
+    kinds = sum(bool(x) for x in (args.branch, args.page, args.clear))
+    if kinds != 1:
+        raise TaskError("give --branch with --entry (a canvas), --page with --url (a web page), or --clear")
+    tid_path = find_task(folder, args.id)
+    tid = os.path.basename(tid_path).split("-")[0].removesuffix(".md")
+    store = preview_store(folder)
+    if args.clear:
+        def change(t):
+            if t.get("preview") is None:
+                raise TaskError(f"{t.get('id') or t.name} has no preview")
+            t.remove("preview")
+            t.append_to_section("Log", [log_line("preview cleared")])
+        update(folder, args.id, change)
+        if os.path.exists(store):
+            write_store(store, lambda d: d.pop(tid, None))
+        print(f"{tid} no preview")
+        return 0
+    if args.branch:
+        if args.url:
+            raise TaskError("--url goes with --page")
+        if not BRANCH_RE.match(args.branch) or preview_parts(f"canvas {args.branch}: x")[0] != "canvas":
+            raise TaskError(f"--branch {args.branch!r} is not a branch's name")
+        titles = [one_line(e, "an --entry") for e in (args.entry or [])]
+        if not titles:
+            raise TaskError("--branch needs at least one --entry (an entry's title, or Group/Title)")
+        if any(";" in e for e in titles):
+            raise TaskError("an entry's title may not hold ';' (it separates the titles)")
+        value = f"canvas {args.branch}: " + "; ".join(titles)
+    else:
+        if args.entry:
+            raise TaskError("--entry goes with --branch")
+        name = one_line(args.page, "--page")
+        url = check_url(args.url)
+        value = f"page {name}"
+
+    def change(t):
+        if t.get("status") == "done":
+            raise TaskError(f"{t.get('id') or t.name} is done")
+        t.set("preview", value)
+        t.append_to_section("Log", [log_line(f"preview: {value}")])
+    update(folder, args.id, change)
+    if args.page:
+        write_store(store, lambda d: d.__setitem__(tid, {"url": url}))
+    elif os.path.exists(store):
+        write_store(store, lambda d: d.pop(tid, None))
+    print(f"{tid} preview {value}")
+    return 0
+
+
+# ---------------------------------------------------------------- the thread
+#
+# One thread per task, for a design round: the owner writes (from the Tasks app or the focused
+# canvas, through `thread owner`), the agent answers (`thread say`, `state`, `iteration`). It is a
+# section of the task file, written only by this tool under the folder's lock. It is public like
+# the rest of the file.
+
+
+def thread_entries(t):
+    """[(time, who, kind, iteration or None, [text lines])] of the task's '## Thread', in order;
+    kind is 'message', 'state' or 'iteration'. Lines that are not entries are left out (validate
+    reports them)."""
+    lines, start, end = t.section("Thread")
+    out = []
+    if start is None:
+        return out
+    for i in range(start + 1, end):
+        line = lines[i].rstrip("\r\n")
+        m = THREAD_RE.match(line)
+        if m:
+            kind = "message" if not m.group(3) else ("state" if m.group(3) == "state" else "iteration")
+            out.append((m.group(1), m.group(2), kind, int(m.group(4)) if m.group(4) else None, [m.group(5)]))
+            continue
+        sm = SUB_RE.match(line)
+        if sm and out:
+            out[-1][4].append(sm.group(1))
+    return out
+
+
+def unread_by_agent(t):
+    """The owner's entries written after the agent's last entry."""
+    entries = thread_entries(t)
+    last_agent = max((i for i, e in enumerate(entries) if e[1] == "agent"), default=-1)
+    return [e for e in entries[last_agent + 1:] if e[1] == "owner"]
+
+
+def format_entry(e):
+    stamp, who, kind, n, text = e
+    label = who if kind == "message" else f"{who}, {'state' if kind == 'state' else f'iteration {n}'}"
+    return "\n".join([f"{stamp} {label}: {text[0]}"] + [f"  {l}" for l in text[1:]])
+
+
+def thread_append(folder, raw_id, who, kind, text, fyi=False):
+    body = entry_lines(text, "the text")
+
+    def change(t):
+        if t.get("status") == "done":
+            raise TaskError(f"{t.get('id') or t.name} is done")
+        label = who
+        if kind == "state":
+            label = f"{who}, state"
+        elif kind == "iteration":
+            n = max((e[3] for e in thread_entries(t) if e[3] is not None), default=0) + 1
+            label = f"{who}, iteration {n}"
+            # Something new is on screen: the task waits for the owner's eyes (the inbox).
+            t.set("waiting", OWNER)
+        elif who == "agent" and kind == "message" and not fyi:
+            # The agent has answered: it is the owner's turn again, so the task is back in the inbox.
+            # (Before, the owner's own question took the task out and the answer did not put it back:
+            # a round sat 25 minutes on 2026-12-21 with an iteration nobody was told to look at.)
+            t.set("waiting", OWNER)
+        t.append_to_section("Thread", [f"- {now_stamp()} {label}: {body[0]}"] + body[1:])
+        if who == "owner" and t.get("waiting") == OWNER:
+            # The owner has looked: out of the inbox, unless a question of theirs is still open.
+            if read_choice(t) is None or answered(t):
+                t.remove("waiting")
+    return update(folder, raw_id, change)
+
+
+def cmd_thread(folder, args):
+    if args.action in ("say", "state", "iteration", "owner"):
+        who = "owner" if args.action == "owner" else "agent"
+        kind = {"say": "message", "owner": "message"}.get(args.action, args.action)
+        t = thread_append(folder, args.id, who, kind, args.text, fyi=getattr(args, "fyi", False))
+        e = thread_entries(t)[-1]
+        print(f"{t.get('id')} {e[1]}" + (f" iteration {e[3]}" if e[3] else ""))
+        return 0
+    path = find_task(folder, args.id)
+    if args.action == "show":
+        entries = thread_entries(read_task(path))
+        for e in entries:
+            print(format_entry(e))
+        return 0
+    # wait: the owner's messages since the agent last wrote; at once if there are some.
+    deadline = None if args.timeout is None else time.monotonic() + args.timeout
+    key = None
+    while True:
+        try:
+            st = os.stat(path)
+            now = (st.st_mtime_ns, st.st_size, st.st_ino)
+        except FileNotFoundError:
+            path = find_task(folder, args.id)  # renamed: look it up again
+            continue
+        if now != key:
+            key = now
+            try:
+                t = read_task(path)
+            except TaskError:
+                t = None  # caught while being written: read again in a second
+                key = None
+            if t is not None:
+                if t.get("status") == "done":
+                    raise TaskError(f"{t.get('id') or t.name} is done")
+                new = unread_by_agent(t)
+                if new:
+                    for e in new:
+                        print(format_entry(e))
+                    sys.stdout.flush()
+                    if not args.no_ack:
+                        # Read: the owner sees it was, and the next wait does not print it again.
+                        thread_append(folder, args.id, "agent", "state", "seen")
+                    return 0
+        if deadline is not None and time.monotonic() >= deadline:
+            print(f"task: no message from the owner in {args.timeout} s", file=sys.stderr)
+            return 3
+        time.sleep(1.0)
+
+
 def last_log(t):
     """(time, text) of the task's last log line, or ('', '')."""
     lines, start, end = t.section("Log")
@@ -776,13 +1324,11 @@ def needs_coordinator(t):
     return None
 
 
-def scan_needs(folder, area, cache):
-    """The area's tasks that need their coordinator, as {id: (why, mark, title)}; the mark
-    changes each time a task needs the coordinator anew (a second answer). `cache` maps a file
-    name to (its stat, the task read from it) and is kept up to date: a file is read again only
-    when its size or time changed, and one that cannot be read (caught while being written, or
-    broken) keeps what was read of it before. Returns (needs, ok); ok is False when a file could
-    not be read, so the caller looks again soon."""
+def refresh_cache(folder, cache):
+    """Brings `cache` up to date with the folder. It maps a file name to (its stat, the task read
+    from it): a file is read again only when its size or time changed, and one that cannot be read
+    (caught while being written, or broken) keeps what was read of it before. Returns False when a
+    file could not be read, so the caller looks again soon."""
     ok = True
     seen = set()
     for _, name in task_files(folder):
@@ -810,6 +1356,15 @@ def scan_needs(folder, area, cache):
     for name in list(cache):
         if name not in seen:
             del cache[name]
+    return ok
+
+
+def scan_needs(folder, area, cache):
+    """The area's tasks that need their coordinator, as {id: (why, mark, title)}; the mark
+    changes each time a task needs the coordinator anew (a second answer). `cache` is as in
+    refresh_cache. Returns (needs, ok); ok is False when a file could not be read, so the caller
+    looks again soon."""
+    ok = refresh_cache(folder, cache)
     needs = {}
     for name, entry in cache.items():
         t = entry[1]
@@ -874,32 +1429,34 @@ def cmd_watch(folder, args):
 
 def waiting_since(t):
     """When a waiting task was put in the inbox: its last 'asked:' (or, in the form used before
-    'ask', 'blocked:') log line, else its last update."""
+    'ask', 'blocked:') log line or its thread's last iteration, whichever is later, else its last
+    update."""
+    found = []
     lines, start, end = t.section("Log")
     if start is not None:
         for i in range(end - 1, start, -1):
             m = re.match(r"^- (\S+) (asked|blocked):", lines[i])
             if m:
-                return m.group(1)
-    return t.get("updated") or ""
+                found.append(m.group(1))
+                break
+    found += [e[0] for e in thread_entries(t) if e[2] == "iteration"][-1:]
+    return max(found) if found else (t.get("updated") or "")
 
 
-def cmd_inbox(folder):
-    rows = []
-    for _, name in task_files(folder):
-        try:
-            t = read_task(os.path.join(folder, name))
-        except TaskError:
-            continue
-        if not is_waiting(t):
-            continue
-        choice = read_choice(t)
-        ask = choice[0] if choice and not choice[3] else (t.get("blocked") or "")
-        rows.append((waiting_since(t), t.get("id") or "?", t.get("area") or "", t.get("title") or "", ask))
-    rows.sort()
-    for since, tid, area, title, ask in rows:
-        print(f"{tid}  {area}  {since}  {title}" + (f": {ask}" if ask else ""))
+def cmd_inbox(folder, areas=None, as_json=False):
+    rows = inbox_rows(folder, areas)
+    if as_json:
+        import json
+        print(json.dumps(rows, indent=1))
+        return 0
+    for r in rows:
+        print(f"{r['id']}  {r['area']}  {r['since']}  {r['title']}" + (f": {r['question']}" if r["question"] else ""))
     return 0
+
+
+def cmd_inbox_command(folder, args):
+    check_areas(folder, args.area)
+    return cmd_inbox(folder, args.area, args.json)
 
 
 def cmd_list(folder, args):
@@ -924,6 +1481,596 @@ def cmd_list(folder, args):
     for r in rows:
         print("  ".join(r[i].ljust(widths[i]) for i in range(5)) + "  " + r[5])
     return 0
+
+
+# ---------------------------------------------------------------- reading the board
+#
+# What `inbox`, `status` and `listen` share: when a task last moved, its 'Done when' items, its
+# last answer, and whose turn it is. Nothing here writes a task file.
+
+QUIET_AFTER = 100           # minutes with no entry before a task with an agent at work is 'quiet' (AGENTS.md)
+UNREAD_AFTER = 10           # minutes an owner's thread message may sit with no agent entry after it
+ABANDONED_AFTER = 2 * 24 * 60   # minutes with no entry before a task in progress looks abandoned
+
+
+def stamp_time(s):
+    """A 'YYYY-MM-DDTHH:MMZ' time as an aware datetime, or None."""
+    if not s or not STAMP_RE.match(s):
+        return None
+    try:
+        return _dt.datetime.strptime(s, "%Y-%m-%dT%H:%MZ").replace(tzinfo=_dt.timezone.utc)
+    except ValueError:
+        return None
+
+
+def minutes_since(s, now):
+    t = stamp_time(s)
+    return None if t is None else max(0, int((now - t).total_seconds() // 60))
+
+
+def age_text(minutes):
+    """45m, 2h05m, 3d4h."""
+    if minutes is None:
+        return "never"
+    if minutes < 60:
+        return f"{minutes}m"
+    if minutes < 24 * 60:
+        return f"{minutes // 60}h{minutes % 60:02d}m"
+    return f"{minutes // (24 * 60)}d{(minutes % (24 * 60)) // 60}h"
+
+
+def is_coordinators(owner):
+    """Whether a task is held by a coordinator ('coordinator', 'kit coordinator', 'mac-coordinator'):
+    a coordinator is not 'an agent at work' that can go quiet."""
+    return "coordinator" in (owner or "").lower()
+
+
+def last_activity(t):
+    """The time of the task's last sign of work: its last log entry or the agent's last entry in
+    its thread, whichever is later; else its `updated` field."""
+    found = [last_log(t)[0]] + [e[0] for e in thread_entries(t) if e[1] == "agent"][-1:]
+    found = [s for s in found if stamp_time(s)]
+    return max(found) if found else (t.get("updated") or "")
+
+
+def done_when_items(t):
+    """[(checked, text)] of the task's 'Done when' list, first lines only."""
+    lines, start, end = t.section("Done when")
+    out = []
+    if start is not None:
+        for i in range(start + 1, end):
+            m = CHECK_RE.match(lines[i].rstrip("\r\n"))
+            if m and not m.group(1).startswith(" "):
+                out.append((m.group(2) != " ", m.group(4).strip()))
+    return out
+
+
+def last_answer(t):
+    """(time, text) of the last line of the task's '## Answer' ('option 2: 28 pt; note' or the
+    written text), or None."""
+    lines, start, end = t.section("Answer")
+    if start is None:
+        return None
+    found = None
+    for i in range(start + 1, end):
+        m = ANSWER_RE.match(lines[i].rstrip("\r\n"))
+        if m:
+            found = (m.group(1), f"option {m.group(2)}: {m.group(3)}" if m.group(2) else m.group(4))
+    return found
+
+
+def turn(t):
+    """Whose move it is: 'owner' while the task is in the inbox, 'agent' in a design round that is
+    not (the owner has written, or the agent is at work), else None."""
+    if is_waiting(t):
+        return "owner"
+    if t.get("status") != "done" and thread_entries(t):
+        return "agent"
+    return None
+
+
+def summary(t, now, quiet_after=QUIET_AFTER):
+    """What `status` says of one task, as a dict (its --json form)."""
+    owner = t.get("owner") or ""
+    at, text = last_log(t)
+    activity = last_activity(t)
+    since = minutes_since(activity, now)
+    items = done_when_items(t)
+    open_items = [i for i, (c, _) in enumerate(items, 1) if not c]
+    flags = []
+    if t.get("blocked"):
+        flags.append("blocked")
+    whose = turn(t)
+    if whose:
+        flags.append(f"{whose}'s turn")
+    active = (t.get("status") == "in-progress" and not t.get("blocked") and not is_waiting(t)
+              and owner.lower() != UNASSIGNED and not is_coordinators(owner))
+    if active and quiet_after and since is not None and quiet_after <= since < ABANDONED_AFTER:
+        flags.append("quiet")
+    if t.get("status") == "in-progress" and since is not None and since >= ABANDONED_AFTER:
+        flags.append("abandoned")
+    if items and not open_items:
+        flags.append("all checked")
+    elif len(items) > 1 and open_items == [len(items)]:
+        flags.append("only the last item open")
+    return {
+        "id": t.get("id"), "title": t.get("title") or "", "area": t.get("area") or "", "owner": owner,
+        "status": t.get("status") or "", "blocked": t.get("blocked"), "waiting": t.get("waiting"),
+        "turn": whose, "last_entry": {"at": at or None, "text": text or None}, "last_activity": activity or None,
+        "minutes_since": since,
+        "items": {"checked": len(items) - len(open_items), "total": len(items), "open": open_items},
+        "flags": flags,
+    }
+
+
+STALE_FLAGS = ("quiet", "abandoned", "all checked", "only the last item open")
+
+
+def read_all(folder):
+    """Every task that can be read, in number order."""
+    out = []
+    for _, name in task_files(folder):
+        try:
+            out.append(read_task(os.path.join(folder, name)))
+        except TaskError:
+            continue
+    return out
+
+
+def check_areas(folder, wanted):
+    areas, _ = read_areas(folder)
+    for a in wanted or []:
+        if areas is not None and a not in areas:
+            raise TaskError(f"no area {a!r} in {AREAS_FILE} (there are: {', '.join(sorted(areas)) or 'none'})")
+
+
+def print_table(rows):
+    """Rows of columns, all but the last padded to the widest; the last (a title) as it is."""
+    if not rows:
+        return
+    n = len(rows[0]) - 1
+    widths = [max(len(r[i]) for r in rows) for i in range(n)]
+    for r in rows:
+        print("  ".join(r[i].ljust(widths[i]) for i in range(n)) + "  " + r[n])
+
+
+def cmd_status(folder, args):
+    import json
+    check_areas(folder, args.area)
+    now = _dt.datetime.now(_dt.timezone.utc)
+    out = []
+    for t in read_all(folder):
+        if t.get("status") != "in-progress":
+            continue
+        if args.area and t.get("area") not in args.area:
+            continue
+        if args.owner and (t.get("owner") or "").strip().lower() != args.owner.strip().lower():
+            continue
+        s = summary(t, now, args.quiet_after)
+        if args.stale and not any(f in STALE_FLAGS for f in s["flags"]):
+            continue
+        out.append(s)
+    if args.json:
+        print(json.dumps(out, indent=1))
+        return 0
+    rows = []
+    for s in out:
+        flags = [f"blocked: {s['blocked']}" if f == "blocked" else f for f in s["flags"]]
+        rows.append((s["id"], s["owner"], f"items {s['items']['checked']}/{s['items']['total']}",
+                     f"last entry {age_text(s['minutes_since'])} ago", "; ".join(flags) or "-", s["title"]))
+    print_table(rows)
+    return 0
+
+
+def inbox_rows(folder, areas=None):
+    rows = []
+    for t in read_all(folder):
+        if not is_waiting(t) or (areas and t.get("area") not in areas):
+            continue
+        choice = read_choice(t)
+        good = choice is not None and not choice[3]
+        ask = choice[0] if good else (t.get("blocked") or "")
+        rows.append({
+            "id": t.get("id") or "?", "area": t.get("area") or "", "title": t.get("title") or "",
+            "owner": t.get("owner") or "", "since": waiting_since(t), "question": ask or None,
+            "options": [choice[1][n] for n in sorted(choice[1])] if good else [],
+            "lean": choice[2] if good else None,
+            "round": bool(thread_entries(t)),
+        })
+    rows.sort(key=lambda r: (r["since"], r["id"]))
+    return rows
+
+
+# ---------------------------------------------------------------- the listener
+#
+# `listen --as NAME` blocks until something needs its caller, prints it and exits. What a name
+# has been told is kept in build/task-listen/<name>.json of the checkout whose tasks/ folder this
+# is (gitignored): per task, the marks of what was told (the last answer, the number of the
+# owner's thread messages, the quiet spell, the unread message, 'new' and 'done'). Each pass
+# compares the files with it, prints the differences, then saves; so what happens while nobody
+# listens is printed at the next run, once. A task a name has never seen follows watch's rule.
+
+LISTEN_KINDS = ("new", "answered", "quiet", "unread", "thread", "done")
+
+
+def listen_dir(folder):
+    env = os.environ.get("TASK_LISTEN_DIR")
+    if env:
+        return os.path.abspath(env)
+    return os.path.join(os.path.dirname(os.path.abspath(folder)), "build", "task-listen")
+
+
+def name_slug(name):
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or "").strip().lower()).strip("-")
+    if not slug:
+        raise TaskError("--as needs a name (or set TASK_AS)")
+    return slug
+
+
+class NameLock:
+    """One name's lock (its state and its listener file), so that a listener and a `new --as`
+    take turns."""
+
+    def __init__(self, folder, slug):
+        self.path = os.path.join(folder, f"{slug}.lock")
+        self.fd = None
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
+        if fcntl is not None:
+            fcntl.flock(self.fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            if fcntl is not None:
+                fcntl.flock(self.fd, fcntl.LOCK_UN)
+        finally:
+            os.close(self.fd)
+        return False
+
+
+def read_json(path, default):
+    import json
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, type(default)) else default
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data):
+    import json
+    folder = os.path.dirname(path)
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".listen-", suffix=".tmp", dir=folder)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1, sort_keys=True)
+            f.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def mark_told_new(folder, name, tid):
+    """`new --as NAME`: the caller created this task, so its own listener does not report it."""
+    where = listen_dir(folder)
+    slug = name_slug(name)
+    try:
+        with NameLock(where, slug):
+            path = os.path.join(where, f"{slug}.json")
+            state = read_json(path, {})
+            state.setdefault("name", name)
+            state.setdefault("told", {})[tid] = {"new_ids": [NEW_CREATED]}
+            write_json(path, state)
+    except OSError as e:
+        raise TaskError(f"{tid} created, but it could not be recorded as told for {name!r}: {(e.strerror or str(e)).lower()}")
+
+
+NEW_CREATED = "created"
+KEEP_MARKS = 20  # the most recent marks kept per task and kind; older ones cannot come back
+
+
+def unassigned_since(t):
+    """What identifies the task's present spell without an owner: the time of its last
+    'assigned: unassigned' log entry, or 'created' when it has had none."""
+    lines, start, end = t.section("Log")
+    if start is not None:
+        for i in range(end - 1, start, -1):
+            m = re.match(r"^- (\S+) assigned: (.*?)\s*$", lines[i])
+            if m:
+                return m.group(1) if m.group(2).strip().lower() == UNASSIGNED else NEW_CREATED
+    return NEW_CREATED
+
+
+def quiet_eligible(t, named):
+    """Whether a task can be quiet: in progress, not blocked, not waiting on the owner; and, for an
+    area's task (not one named with --task), with an agent at work: not unassigned, not a
+    coordinator's."""
+    if t.get("status") != "in-progress" or t.get("blocked") or is_waiting(t):
+        return False
+    owner = (t.get("owner") or "").strip()
+    return named or (owner.lower() != UNASSIGNED and not is_coordinators(owner))
+
+
+def listen_events(tasks, told, areas, task_ids, now, quiet_after, unread_after):
+    """The events for one pass: (events, new told, number of tasks seen for the first time and not
+    reported). `tasks` are the tasks read; `told` the name's record, which is not changed.
+
+    The record never goes back. The files can: a `git pull --rebase` in the main checkout puts
+    them back to the pushed state for a moment, and an older file must not read as news when the
+    newer one returns (seen 2026-12-22 on T042 and T207). So each thing told is kept by what
+    identifies it in the file, and the rest as high-water marks:
+      answers    the answer lines told ('<time> <text>'); an answer not among them is news
+      new_ids    the spells without an owner told (unassigned_since)
+      done       told once, kept
+      thread     how many of the owner's thread messages were told; only grows
+      act        the latest sign of work ever read (last_activity); quiet is measured from it
+      quiet      the activity mark of the quiet spell told
+      agent_at   the latest agent entry ever read in the thread; an owner's message not after it
+                 is not unread
+      unread     the time of the owner's message told as unread
+    A key that is missing means never seen: then watch's rule decides."""
+    events, out, taken = [], dict(told), 0
+    for t in tasks:
+        tid = t.get("id")
+        if not tid or not ID_RE.match(tid):
+            continue
+        in_area = t.get("area") in areas
+        in_tasks = tid in task_ids
+        if not in_area and not in_tasks:
+            continue
+        prev = told.get(tid)
+        cur = dict(prev or {})
+        found = []
+        title, owner, done = t.get("title") or "", t.get("owner") or "", t.get("status") == "done"
+
+        def event(kind, at, text):
+            found.append({"id": tid, "kind": kind, "title": title, "area": t.get("area") or "",
+                          "owner": owner, "at": at, "text": text})
+
+        # Records written before the record kept marks ('answered', 'new' as a flag) are read as
+        # the same facts in the new form.
+        if "answered" in cur:
+            old = cur.pop("answered")
+            cur.setdefault("answers", [old] if old else [])
+        legacy_new = cur.pop("new", None)
+
+        if done:
+            if in_tasks and not cur.get("done"):
+                event("done", t.get("updated"), "")
+            cur["done"] = True if in_tasks else cur.get("done", False)
+        else:
+            if in_tasks:
+                cur.setdefault("done", False)
+            if in_area and owner.strip().lower() == UNASSIGNED:
+                spell = unassigned_since(t)
+                ids = list(cur.get("new_ids") or [])
+                if spell not in ids:
+                    if not legacy_new:
+                        event("new", t.get("created"), "")
+                    ids.append(spell)
+                cur["new_ids"] = ids[-KEEP_MARKS:]
+            elif in_area:
+                cur.setdefault("new_ids", [])
+            answer = last_answer(t)
+            answers = list(cur.get("answers") or [])
+            if answer and f"{answer[0]} {answer[1]}" not in answers:
+                # never seen: watch's rule, the answer is news while nobody has acted on it
+                if "answers" in cur or last_log(t)[1].startswith("answered:"):
+                    event("answered", answer[0], answer[1])
+                answers.append(f"{answer[0]} {answer[1]}")
+            cur["answers"] = answers[-KEEP_MARKS:]
+            entries = thread_entries(t)
+            agent_at = max([cur.get("agent_at") or ""] + [e[0] for e in entries if e[1] == "agent"])
+            if agent_at:
+                cur["agent_at"] = agent_at
+            if in_tasks:
+                owners = [e for e in entries if e[1] == "owner"]
+                new = unread_by_agent(t) if "thread" not in cur else owners[cur["thread"]:]
+                for e in new:
+                    event("thread", e[0], "\n".join(e[4]))
+                cur["thread"] = max(cur.get("thread", 0), len(owners))
+            if in_area and unread_after:
+                unread = [e for e in unread_by_agent(t) if e[0] > agent_at]
+                waited = minutes_since(unread[0][0], now) if unread else None
+                if waited is not None and waited >= unread_after and unread[0][0] > (cur.get("unread") or ""):
+                    event("unread", unread[0][0], f"the owner wrote in the thread {age_text(waited)} ago "
+                                                  "and no agent entry has followed")
+                    cur["unread"] = unread[0][0]
+            # Quiet: an area's task with an agent at work, quiet for less than ABANDONED_AFTER (an
+            # abandoned one is for `status`), or a task named with --task whatever its owner, at
+            # its own limit when it has one. Measured from the latest activity ever read.
+            act = max(cur.get("act") or "", last_activity(t) or "")
+            if act:
+                cur["act"] = act
+            limit = (task_ids[tid] or quiet_after) if in_tasks else quiet_after
+            since = minutes_since(act, now)
+            if limit and since is not None and since >= limit and quiet_eligible(t, in_tasks) and \
+                    (in_tasks or since < ABANDONED_AFTER) and act > (cur.get("quiet") or ""):
+                event("quiet", act, f"{owner}, no entry for {age_text(since)} (last {act})")
+                cur["quiet"] = act
+        if prev is None and not found:
+            taken += 1
+        events += found
+        out[tid] = cur
+    order = {k: i for i, k in enumerate(LISTEN_KINDS)}
+    events.sort(key=lambda e: (int(e["id"][1:]), order[e["kind"]]))
+    return events, out, taken
+
+
+def event_text(e):
+    """An event as the lines a caller reads: the id and the kind first, then what it is about."""
+    kind, title, text = e["kind"], e["title"], e["text"]
+    if kind == "new":
+        head = f"{e['id']} new: {title} (unassigned, nobody has it yet)"
+    elif kind == "thread":
+        lines = text.split("\n")
+        return "\n".join([f"{e['id']} thread: owner: {lines[0]}"] + [f"  {l}" for l in lines[1:]])
+    elif kind == "done":
+        head = f"{e['id']} done: {title}"
+    else:
+        head = f"{e['id']} {kind}: {title}: {text}"
+    return head
+
+
+def pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except (PermissionError, OverflowError):
+        return True
+    except (TypeError, ValueError, OSError):
+        return False
+
+
+def cmd_listen_who(folder):
+    where = listen_dir(folder)
+    try:
+        names = sorted(n for n in os.listdir(where) if n.endswith(".listener"))
+    except FileNotFoundError:
+        names = []
+    rows = []
+    for n in names:
+        info = read_json(os.path.join(where, n), {})
+        scope = ", ".join([f"area {a}" for a in info.get("areas", [])] + [f"task {x}" for x in info.get("tasks", [])])
+        if info.get("ended"):
+            state = f"not listening: exited {info['ended']} ({info.get('reason', 'ended')})"
+        elif pid_alive(info.get("pid")):
+            state = f"listening since {info.get('since', '?')} (pid {info.get('pid')})"
+        else:
+            state = f"dead: pid {info.get('pid')} is gone, it did not exit cleanly (since {info.get('since', '?')})"
+        rows.append((info.get("name") or n[:-len(".listener")], scope or "-", state))
+    for r in rows:
+        print(f"{r[0]}  {r[1]}  {r[2]}")
+    return 0
+
+
+def cmd_listen(folder, args):
+    import json
+    import signal
+    if args.who:
+        return cmd_listen_who(folder)
+    name = (args.as_name or os.environ.get("TASK_AS") or "").strip()
+    slug = name_slug(name)
+    areas = list(dict.fromkeys(args.area or []))
+    check_areas(folder, areas)
+    task_ids = {}  # id: its own quiet limit in minutes, or None for --quiet-after
+    for raw in args.task or []:
+        m = re.match(r"^([^:]+)(?::(\d+))?$", raw.strip())
+        if not m:
+            raise TaskError(f"--task {raw!r} is not ID or ID:MINUTES")
+        path = find_task(folder, m.group(1))
+        task_ids[os.path.basename(path).split("-")[0].removesuffix(".md")] = int(m.group(2)) if m.group(2) else None
+    if not areas and not task_ids:
+        raise TaskError("give --area A (a coordinator's) or --task ID (an agent's), or both")
+    if args.timeout is not None and args.timeout < 0:
+        raise TaskError("--timeout is a number of seconds, 0 or more")
+    where = listen_dir(folder)
+    state_path = os.path.join(where, f"{slug}.json")
+    listener_path = os.path.join(where, f"{slug}.listener")
+    check_only = args.timeout == 0
+    token = None
+    if not check_only:
+        # A second listener under the same name replaces the first, which notices and exits.
+        token = f"{os.getpid()}-{time.time_ns()}"
+        with NameLock(where, slug):
+            write_json(listener_path, {"name": name, "pid": os.getpid(), "token": token, "since": now_stamp(),
+                                       "areas": areas,
+                                       "tasks": [f"{k}:{v}" if v else k for k, v in task_ids.items()]})
+
+    def end(reason):
+        if token is None:
+            return
+        with NameLock(where, slug):
+            info = read_json(listener_path, {})
+            if info.get("token") == token:
+                info.update(ended=now_stamp(), reason=reason)
+                write_json(listener_path, info)
+
+    def on_term(*_):
+        raise KeyboardInterrupt
+    if token is not None:
+        signal.signal(signal.SIGTERM, on_term)
+        signal.signal(signal.SIGHUP, on_term)
+
+    deadline = None if args.timeout is None else time.monotonic() + args.timeout
+    cache = {}
+    key, ok, last_pass = None, True, 0.0
+
+    def folder_key():
+        out = []
+        for path in [folder] + [os.path.join(folder, n) for n, e in cache.items() if e[1] is None or len(e) == 3]:
+            try:
+                st = os.stat(path)
+                out.append((st.st_mtime_ns, st.st_size, st.st_ino))
+            except OSError:
+                out.append(None)
+        return tuple(out)
+
+    try:
+        while True:
+            now_key = folder_key()
+            # Read again when the folder changed or a file could not be read; look at the clock
+            # (quiet, unread) every 15 seconds even when nothing changed.
+            if now_key != key or not ok or time.monotonic() - last_pass >= 15:
+                if now_key != key or not ok:
+                    # The key is taken before the files are read: a change made while they are
+                    # read differs from it, and is read at the next pass.
+                    key = now_key
+                    try:
+                        ok = refresh_cache(folder, cache)
+                    except OSError:
+                        ok = False
+                last_pass = time.monotonic()
+                tasks = [e[1] for e in cache.values() if e[1] is not None]
+                now = _dt.datetime.now(_dt.timezone.utc)
+                with NameLock(where, slug):
+                    if token is not None and read_json(listener_path, {}).get("token") != token:
+                        token = None
+                        raise TaskError(f"a newer listener for {name!r} replaced this one")
+                    state = read_json(state_path, {})
+                    # A name's first run: its file is missing, or holds only what `new --as` wrote.
+                    existed = "listened" in state
+                    told = state.get("told", {})
+                    events, new_told, first = listen_events(tasks, told, set(areas), task_ids, now,
+                                                            args.quiet_after, args.unread_after)
+                    if not existed:
+                        print(f"task: first run for {name!r}: {first} task(s) in scope taken as already told, "
+                              f"{len({e['id'] for e in events})} reported", file=sys.stderr, flush=True)
+                    for e in events:
+                        print(json.dumps(e) if args.json else event_text(e), flush=True)
+                    if new_told != told or not existed:
+                        write_json(state_path, {"name": name, "listened": state.get("listened") or now_stamp(),
+                                                "told": new_told})
+                if events:
+                    # Nothing is written to a task file: the listener only reads. (A design round's
+                    # agent uses `thread wait`, which posts 'seen'.)
+                    end(f"told {len(events)} event(s)")
+                    return 0
+            if deadline is not None and time.monotonic() >= deadline:
+                if not check_only:
+                    print(f"task: nothing for {name!r} in {args.timeout} s", file=sys.stderr, flush=True)
+                end("timed out")
+                return 0
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        end("stopped")
+        return 0
+    except BaseException:
+        end("failed")
+        raise
 
 
 def cmd_path(folder, args):
@@ -1021,15 +2168,43 @@ def validate_task(folder, name, ids, areas=None):
                 problems.append(f"answer line {line!r} is not '- YYYY-MM-DDTHH:MMZ option N: ...' or '... wrote: ...'")
             elif am.group(2) and choice is not None and int(am.group(2)) not in choice[1]:
                 problems.append(f"answer line {line!r} names an option that does not exist")
+    preview = t.get("preview")
+    if preview is not None:
+        parts = preview_parts(preview)
+        if isinstance(parts, str):
+            problems.append(parts)
+    _, start, end = t.section("Thread")
+    if start is not None:
+        seen_entry, last_n = False, 0
+        for i in range(start + 1, end):
+            line = lines[i].rstrip("\r\n")
+            if not line.strip():
+                continue
+            if SUB_RE.match(line) and seen_entry:
+                continue
+            tm = THREAD_RE.match(line)
+            if not tm or not (STAMP_RE.match(tm.group(1)) and valid_stamp(tm.group(1))):
+                problems.append(f"thread line {line!r} is not '- YYYY-MM-DDTHH:MMZ owner: ...' or '... agent[, state|, iteration N]: ...'")
+            elif tm.group(2) == "owner" and tm.group(3):
+                problems.append(f"thread line {line!r}: only the agent posts a state or an iteration")
+            elif tm.group(4):
+                if int(tm.group(4)) != last_n + 1:
+                    problems.append(f"thread line {line!r}: iterations are numbered 1, 2, 3...")
+                last_n = int(tm.group(4))
+            seen_entry = True
     _, start, end = t.section("Log")
+    seen_entry = False
     if start is not None:
         for i in range(start + 1, end):
             line = lines[i].rstrip("\r\n")
             if not line.strip():
                 continue
+            if SUB_RE.match(line) and seen_entry:
+                continue  # a further line of the entry above
             lm = re.match(r"^- (\S+) ", line)
             if not lm or not (STAMP_RE.match(lm.group(1)) and valid_stamp(lm.group(1))):
                 problems.append(f"log line {line!r} does not start with '- YYYY-MM-DDTHH:MMZ '")
+            seen_entry = True
     return problems
 
 
@@ -1069,6 +2244,60 @@ def cmd_validate(folder, args):
 
 # ---------------------------------------------------------------- main
 
+THREAD_HELP = """\
+A design round's back and forth with the owner, kept in the task's '## Thread' section.
+
+  thread wait ID [--timeout S]   waits until the owner has written, prints their messages written
+                                 since your last entry, posts the state 'seen' and exits (at once
+                                 if some are there already)
+  thread say ID "text" [--fyi]   a message to the owner (several lines: the first, then items). It
+                                 puts the task back in the owner's inbox: you have answered, it is
+                                 their turn. With --fyi it does not (a thank-you, a note that needs
+                                 no answer)
+  thread state ID "text"         a short state: "working on it", "needs a rebuild, about two minutes"
+  thread iteration ID "text"     something new is on screen: what changed, what to look at, what you
+                                 wait for. Numbered for you; puts the task in the owner's inbox
+  thread show ID                 the thread as it stands
+  thread owner ID "text"         the owner's message: written by the Tasks app and the focused canvas,
+                                 never by an agent
+
+Trust and scope: a message from the owner in the thread is the owner's word for THIS change only:
+its look, its behavior, its values. Anything else asked there (another task, a permission, an
+install, a landing, a push to main) is answered "that goes to the coordinator" and passed on to
+the coordinator; the thread is never an approval for anything outside the change. When a remark
+is settled, copy what the owner decided into the task's log, in the owner's words (tools/task log).
+The task file is public: nothing private goes in the thread.
+"""
+
+
+LISTEN_HELP = """\
+Waits until something on the board needs you, prints it, and exits: run it as a background task,
+like `agentcom listen`, and start it again after reading what it printed. If something is already
+pending it exits at once. No pipe or filter is needed: each event is one line, written at once.
+
+  listen --as kit-coordinator --area kit --area apps     a coordinator
+  listen --as t366-task-listen --task T366               an agent, on its own task
+  listen --as os-coordinator --area os --task T363:140   also a task of the coordinator's, quiet at 140 min
+  listen --who                                           who listens, to what, and whether it is alive
+
+What it prints, the task's id first:
+  T040 new: <title> (unassigned, nobody has it yet)           --area: a task nobody has been given
+  T041 answered: <title>: option 2: 28 pt; note                --area, --task: the owner's answer, whole
+  T106 quiet: <title>: <owner>, no entry for 2h05m (last ...)  --area: an agent at work, silent for
+                                                               --quiet-after; --task: any owner, at its
+                                                               own limit (ID:MIN)
+  T310 unread: <title>: the owner wrote in the thread 14m ago  --area: no agent entry since, not even
+                                                               the 'seen' of `thread wait`
+  T295 thread: owner: <message>  (further lines indented)      --task: the owner's thread messages
+  T366 done: <title>                                           --task: the coordinator marked it done
+
+What NAME has been told is kept in build/task-listen/ of the main checkout (gitignored), so an event
+that came while nobody listened is printed at the next run, once; two names never share anything.
+A second listener under the same name replaces the first, which exits with an error; --timeout 0
+only checks, and replaces nothing. A task you create with `tools/task new --as NAME` (or with
+TASK_AS set) is not reported to you as new. The listener never writes a task file.
+"""
+
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="tools/task", description="Create and update task files (specs/14-task-board.md).")
@@ -1083,13 +2312,17 @@ def main(argv=None):
     s.add_argument("--status", default="queued", choices=STATUSES)
     s.add_argument("--goal", help="the goal; '-' or no option reads standard input")
     s.add_argument("--done-when", action="append", metavar="ITEM", help="an item of 'Done when' (repeat)")
+    s.add_argument("--as", dest="as_name", metavar="NAME",
+                   help="your listener's name (default: $TASK_AS): your own `listen --as NAME` is not told of this "
+                        "task. Without it the task is reported as new to its area's listeners, which is right for a "
+                        "task someone else created")
 
     s = sub.add_parser("start", help="status in-progress, a log line")
     s.add_argument("id")
     s.add_argument("--owner")
     s.add_argument("--note")
 
-    s = sub.add_parser("log", help="add a log line")
+    s = sub.add_parser("log", help="add a log entry (text of several lines: the first, then the others as items under it)")
     s.add_argument("id")
     s.add_argument("text")
 
@@ -1117,11 +2350,41 @@ def main(argv=None):
         s.add_argument("question")
         s.add_argument("--option", action="append", metavar="TEXT", help="an option (repeat, at least two; none for an open question)")
         s.add_argument("--lean", type=int, metavar="N", help="the option the coordinator leans to")
+        s.add_argument("--reword", action="store_true", help="write an unanswered question again: its wording, its lines, its options")
 
     s = sub.add_parser("answer", help="record the owner's answer; out of the inbox, back to whoever asked")
     s.add_argument("id")
     s.add_argument("--option", type=int, metavar="N", help="the option chosen, counted from 1")
     s.add_argument("--text", help="a written answer, or a note with --option")
+
+    s = sub.add_parser("reflow", help="lay out a Goal, Result, Choice's question, Log or Done when again from standard input; "
+                                      "refused unless the words are the same, in the same order")
+    s.add_argument("id")
+    s.add_argument("--section", required=True, metavar="|".join(REFLOW_SECTIONS))
+    s.add_argument("--dry-run", action="store_true", help="check the new text and write nothing")
+
+    s = sub.add_parser("preview", help="what the Tasks app's button opens: a canvas entry from a branch, or a web page",
+                       description="Sets the task's preview (specs/14-task-board.md, 'Previews'). The Tasks app shows a button that opens it. "
+                                   "A canvas preview is the focused canvas: only the named entries, run from the branch's worktree on this "
+                                   "machine, with hot reload and the task's thread beside them. A page is opened in the browser; its address "
+                                   "is kept in build/preview/targets.json of the main checkout, never in the task file.")
+    s.add_argument("id")
+    s.add_argument("--branch", help="the work branch whose worktree runs the canvas (kit/<name>)")
+    s.add_argument("--entry", action="append", metavar="TITLE", help="an entry's title, or Group/Title (repeat for several)")
+    s.add_argument("--page", metavar="NAME", help="a web page: a short name shown on the button")
+    s.add_argument("--url", help="the page's https address (kept off the task file)")
+    s.add_argument("--clear", action="store_true", help="remove the preview")
+    s.add_argument("--print", action="store_true", help="print the target as JSON (for the preview script)")
+
+    s = sub.add_parser("thread", help="the design round's back and forth with the owner (say, state, iteration, wait, show)",
+                       formatter_class=argparse.RawDescriptionHelpFormatter,
+                       description=THREAD_HELP)
+    s.add_argument("action", choices=["say", "state", "iteration", "wait", "show", "owner"])
+    s.add_argument("id")
+    s.add_argument("text", nargs="?")
+    s.add_argument("--timeout", type=int, metavar="SECONDS", help="wait: give up after this long (exit 3); default: wait as long as it takes")
+    s.add_argument("--no-ack", action="store_true", help="wait: do not post the state 'seen' after printing the owner's messages")
+    s.add_argument("--fyi", action="store_true", help="say: a message that needs no answer; it does not put the task in the owner's inbox")
 
     s = sub.add_parser("assign", help="give a task to someone (the owner field), a log line")
     s.add_argument("id")
@@ -1131,9 +2394,33 @@ def main(argv=None):
     s.add_argument("--area", required=True)
     s.add_argument("--once", action="store_true", help="print the current ones and exit")
 
+    s = sub.add_parser("listen", help="wait until something needs you, print it and exit (run it as a background task)",
+                       formatter_class=argparse.RawDescriptionHelpFormatter, description=LISTEN_HELP)
+    s.add_argument("--as", dest="as_name", metavar="NAME", help="your name (default: $TASK_AS); what NAME was told is kept")
+    s.add_argument("--area", action="append", metavar="A", help="an area you coordinate (repeat)")
+    s.add_argument("--task", action="append", metavar="ID[:MIN]", help="a task you work on or watch (repeat); MIN: its own quiet limit")
+    s.add_argument("--quiet-after", type=int, default=QUIET_AFTER, metavar="MIN",
+                   help=f"minutes with no entry before a task is quiet (default {QUIET_AFTER}; 0: never)")
+    s.add_argument("--unread-after", type=int, default=UNREAD_AFTER, metavar="MIN",
+                   help=f"minutes an owner's thread message may wait for an agent's entry (default {UNREAD_AFTER}; 0: never)")
+    s.add_argument("--timeout", type=int, metavar="S", help="give up after S seconds (exit 0, nothing printed); 0 only checks")
+    s.add_argument("--json", action="store_true", help="one JSON object a line per event")
+    s.add_argument("--who", action="store_true", help="list the listeners: name, what each listens to, and whether it is alive")
+
+    s = sub.add_parser("inbox", help="what waits on the owner, oldest first")
+    s.add_argument("--area", action="append", metavar="A", help="only this area (repeat)")
+    s.add_argument("--json", action="store_true")
+
+    s = sub.add_parser("status", help="the tasks in progress: owner, items, last entry's age, whose turn, what looks stale")
+    s.add_argument("--area", action="append", metavar="A", help="only this area (repeat)")
+    s.add_argument("--owner", metavar="NAME", help="only the tasks this owner holds")
+    s.add_argument("--stale", action="store_true", help="only the quiet, abandoned or finished-looking ones")
+    s.add_argument("--quiet-after", type=int, default=QUIET_AFTER, metavar="MIN", help=f"default {QUIET_AFTER}")
+    s.add_argument("--json", action="store_true")
+
     s = sub.add_parser("list", help="list the tasks")
     s.add_argument("--status", choices=STATUSES)
-    s.add_argument("--waiting", action="store_true", help="the owner's inbox, oldest question first")
+    s.add_argument("--waiting", action="store_true", help="the owner's inbox, oldest question first (as `inbox`)")
 
     s = sub.add_parser("path", help="print the folder, or a task's file")
     s.add_argument("id", nargs="?")
@@ -1144,11 +2431,15 @@ def main(argv=None):
     sub.add_parser("validate", help="check every file against the spec")
 
     args = p.parse_args(argv)
+    if args.cmd == "thread" and (args.text is None) == (args.action in ("say", "state", "iteration", "owner")):
+        p.error(f"thread {args.action}: " + ("give the text" if args.text is None else "takes no text"))
     commands = {
         "new": cmd_new, "start": cmd_start, "log": cmd_log, "block": cmd_block,
         "unblock": cmd_unblock, "check": cmd_check, "done": cmd_done, "list": cmd_list,
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
         "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
+        "reflow": cmd_reflow, "preview": cmd_preview, "thread": cmd_thread,
+        "listen": cmd_listen, "inbox": cmd_inbox_command, "status": cmd_status,
     }
     try:
         folder = tasks_dir(args.dir)

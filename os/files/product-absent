@@ -1,0 +1,14 @@
+# Elements that no product image may carry (task T257), one a line, each with
+# why. Checked by os/tools/product-absent before the image job builds: for
+# every product image element, its full dependency list must name none of
+# these, and every name here must be an element that exists.
+rouge/nodejs.bst      # Node (T231): whether the product carries it is the desktop's question
+rouge/compositor.bst  # our compositor (T240): TEST/dev image only until it is a deliberate change
+kit/node-host.bst     # the framework's native module (T257): TEST/dev image only for now
+services/example/example.bst  # the skeleton of a service (T213): TEST/dev image only, copied, never shipped
+kit/launcher.bst      # the framework's launcher and the background app (T257): TEST/dev image only for now
+kit/painter.bst       # the desktop's painter (T258, T299): TEST/dev image only for now
+kit/play.bst          # the play set and the development strip (T299): dev/TEST image only, never shipped
+test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
+test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #open and #yes blocks are TEST only
+test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only

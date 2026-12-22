@@ -104,6 +104,8 @@ enable systemd-journald-audit.socket
 # The machine area (D110) and the account service (D114, D134). Their
 # elements also ship static links; enabling them here keeps them on the list.
 enable rouge-machine-area.service
+# The machine ID of a machine without a TPM, kept on @machine (T260).
+enable rouge-machine-id-keep.service
 enable rouge-accounts.service
 # Users through systemd's user database interface (spec 26 section 9).
 enable systemd-userdbd.socket
@@ -123,15 +125,15 @@ enable systemd-boot-clear-sysfail.service
 enable dracut-shutdown.service
 
 # --- systemd's services on demand (sockets) -----------------------------------
-# Unsure, all: started only when something asks. Whether we use system and
-# configuration extensions, systemd-report or the storage providers is not
-# decided; nsresourced and mountfsd serve unprivileged namespaces and mounts.
+# Unsure, all: started only when something asks. Whether we use
+# systemd-report or the storage providers is not decided; nsresourced and
+# mountfsd serve unprivileged namespaces and mounts.
 # A drop-in of rouge/presets.bst takes nsresourced's socket out of the user
 # database directory, so ordinary user lookups no longer start it at every
 # boot; programs that ask for it still reach it (spec 24 section 12.7).
-enable systemd-sysext.service
-enable systemd-confext.service
-enable systemd-sysext.socket
+# System and configuration extensions are not used: systemd-sysext.service,
+# systemd-sysext.socket and the other sysext and confext units are masked by
+# rouge/presets.bst (task T218, spec 21 section 2.7).
 enable systemd-mountfsd.socket
 enable systemd-nsresourced.socket
 enable systemd-report-basic.socket
@@ -170,11 +172,15 @@ enable netavark-dhcp-proxy.socket
 # - bootc-fetch-apply-updates.timer (orchestrator, 2026-12-16): it fetches,
 #   applies and reboots without asking; the update policy is not decided, and
 #   such a timer must not be one condition away from running.
+# - rouge-update.timer (T262): our own, which replaces it and only stages
+#   the next version (rouge-update, through the account service for room);
+#   off too until the update policy is decided.
 # - systemd-homed and its units: our own account service replaced it
 #   (D134); the homed build option enables them in its own file.
 # - bootc-publish-rhsm-facts.service (Red Hat), ostree-remount.service (not
 #   an ostree boot), mdadm's RAID check timers (no RAID), sshd.service
-#   (off already; the lab starts it by hand).
+#   (off in the product; the TEST/dev image enables it in its own file,
+#   05-rouge-test.preset, task T216).
 # - The initrd's dracut-* units: dracut wires them inside the initramfs
 #   itself.
 # - seatd.service, in the TEST image only (libseat brings it with the

@@ -1,0 +1,43 @@
+# The system users of services on Rouge, each with its fixed number (task
+# T213, os/docs/service.md, "Who it runs as"). A service's sysusers.d file
+# names its user with exactly this number, so that no user's number moves
+# at an update; os/tools/service-check fails a number used twice, a number
+# outside the range, and a service user (a sysusers.d file named rouge-*)
+# that is not here or carries another number.
+#
+# The range, 850 to 899: inside the system range of the image's login.defs
+# (SYS_UID_MIN 101 to SYS_UID_MAX 999), so every tool takes these users
+# for system users; below what systemd-sysusers hands out on its own, which
+# counts down from 999 (966 to 987 on the image of 2026-12-19, 22 users);
+# above freedesktop-sdk's fixed users (0, 5, 100) and far from systemd's
+# own ranges (60001 and up: homed, nspawn, DynamicUser; 65534 nobody).
+# Existing users of ours: none (the account service runs as root; people's
+# accounts are 1000 and up, from the service's records).
+#
+# name             number  service (its element)
+rouge-example      850     services/example/example.bst
+
+# Names the base already uses (its own units, programs and folders): no
+# service may take one, or the start of one (rouge-machine would cover
+# rouge-machine-area's units). `service-check users ROOT` fails an image
+# with a rouge-* unit that no line here or above covers, so this list
+# cannot fall behind.
+reserved rouge-accounts
+reserved rouge-compositor
+reserved rouge-crash-logs
+reserved rouge-dev-apps
+reserved rouge-dev-keys
+reserved rouge-dev-user
+reserved rouge-flatpak-remotes
+reserved rouge-greeter
+reserved rouge-hostname-load
+reserved rouge-hostname-save
+reserved rouge-machine
+reserved rouge-marker
+reserved rouge-mtest
+reserved rouge-session
+reserved rouge-shell
+reserved rouge-signin
+reserved rouge-test
+reserved rouge-update
+reserved rouge-zram-setup

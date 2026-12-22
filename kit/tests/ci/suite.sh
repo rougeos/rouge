@@ -14,7 +14,9 @@ failed=0
 set_up=
 setup() {
   [ -n "$set_up" ] && return 0
-  stage setup "npm ci --no-audit --no-fund" || exit 1
+  # The workspace is the repository's root (T244); npm finds it from kit/. A kit/node_modules left
+  # from before (the remote machine's slots keep ignored files) would make npm take kit/ for it.
+  stage setup "rm -rf node_modules && npm ci --no-audit --no-fund" || exit 1
   set_up=1
 }
 suite() {
@@ -73,9 +75,6 @@ pictures)
   stage switches "bash apps/canvas/test/switches.sh" || failed=1
   # Labels centered by their cap height (a headless canvas of its own); checks.mjs leaves that to it.
   stage cap-centring "node packages/components/test/cap-centring.mjs" || failed=1
-  # The line-height switch, ours and macOS's (T212): the switch read back, every fixed control's
-  # text in both, what changes height, and pictures of the entries with flowing text.
-  stage line-scale "timeout 1500 node apps/canvas/test/line-scale.mjs /src/build/ci-pictures" || failed=1
   ;;
 conformance)
   setup

@@ -7,14 +7,16 @@ through our inspect interface (test/app/*.tsx are the apps). Uses the components
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures.
 """
-import json, math, os, sys, time
+import json, math, os, re, sys, time
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+# A regular text field's line (packages/components/src/scale.ts, `line`).
+FIELD_LINE = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.join(KIT, "packages", "components", "src", "scale.ts")).read()).group(1))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, Others, bar_grab, find, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect  # noqa: E402
 from behaviour import check, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
 import rings  # noqa: E402
 
@@ -245,6 +247,32 @@ def files_checks(a):
     click(a, "files-path-1")
     check("files.path-bar-single-press", title()[0] == "sam", title())
 
+    # Commands (T094): ask the inspect interface what a shortcut does here, without sending
+    # keys, then press it. Shift+Mod+N is New Folder, which can run.
+    doc = a.inspect.call("commands") or {}
+    cmds = doc.get("commands") or []
+    by_key = [c for c in cmds if "Shift+Mod+N" in (c.get("shortcuts") or [])]
+    head, sub = title()
+    key("ctrl+shift+n")
+    head2, sub2 = title()
+    check("files.commands-inspect-then-press", len(by_key) == 1 and by_key[0].get("id") == "file.new-folder" and by_key[0].get("isEnabled")
+          and not doc.get("errors") and head2 == "sam" and sub == "7 items" and sub2 == "1 of 8 selected"
+          and any(x.startswith("untitled folder") for x in rows()),
+          {"by Shift+Mod+N": by_key, "errors": doc.get("errors"), "before": sub, "after": sub2})
+    # A focused list claims only the chords it names: Mod+Up with the sidebar focused reaches the
+    # window's Enclosing Folder (it used to be taken by the sidebar as a plain Up).
+    click(a, "files-sidebar-pictures")
+    in_sidebar = any((i or "").startswith("files-sidebar") for i in focused(a))
+    chord("ctrl", "Up")
+    head, sub = title()
+    check("files.commands-mod-up-in-sidebar", in_sidebar and head == "sam" and any((i or "").startswith("files-sidebar") for i in focused(a)),
+          {"sidebar focused first": in_sidebar, "title": [head, sub], "focused": focused(a)})
+    # A field keeps its own keys and passes chords on: Mod+[ while typing in the search field goes Back.
+    click(a, "files-search")
+    chord("ctrl", "bracketleft")
+    check("files.commands-chord-from-field", title()[0] == "Pictures" and any((i or "").startswith("files-search") for i in focused(a)),
+          {"title": title(), "focused": focused(a)})
+
 
 def messages_checks(a):
     """The Messages prototype (messages/messages.tsx)."""
@@ -400,9 +428,9 @@ def messages_checks(a):
     shrink = drawn_during(lambda: key("BackSpace"))
     # At one line the field is as tall as a text input of its size (regular, 24 pt: scale.ts; the
     # search field beside it is large since T158, so it is no longer the reference), then a line
-    # (18 pt) taller.
+    # (a field's line, scale.ts `line`: 16 pt since T207) taller.
     hs = 24
-    check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - 18) < 0.5, [h0, h1, hs])
+    check("messages.field-grows", abs(h0 - hs) < 0.5 and abs(h1 - h0 - FIELD_LINE) < 0.5, [h0, h1, hs])
     check("messages.end-in-view-as-field-grows", same(gaps(grow), g0) and round(h1) in heights(grow),
           {"before": g0, "gaps": gaps(grow)[:8], "heights": heights(grow), "frames": len(grow)})
     check("messages.end-in-view-as-field-shrinks", same(gaps(shrink), g0) and round(h0) in heights(shrink),
@@ -446,7 +474,7 @@ def messages_checks(a):
     key("shift+Return")
     typed("and a third")
     h2 = bounds(a, "messages-field")[3]
-    check("messages.field-grows-again", abs(h2 - h1 - 18) < 0.5, [h1, h2])
+    check("messages.field-grows-again", abs(h2 - h1 - FIELD_LINE) < 0.5, [h1, h2])
     key("Return")
     rows = thread()
     last = rows[-1] if rows else {}
@@ -482,7 +510,7 @@ def messages_checks(a):
         # The box: five lines tall, wherever the text inside it has scrolled.
         if abs(v[3] - h5) > 0.5 or c[1] < v[1] - 0.5 or c[1] + c[3] > v[1] + v[3] + 0.5:
             outside.append({"caret": [round(x, 1) for x in c], "visible": [round(x, 1) for x in v], "field": [round(x, 1) for x in r]})
-    check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * 18) < 0.5 and overflowing > 0 and past and not outside,
+    check("messages.caret-in-view-past-fifth-line", abs(h5 - h0 - 4 * FIELD_LINE) < 0.5 and overflowing > 0 and past and not outside,
           {"five lines": h5, "frames": len(past), "overflowing": overflowing, "outside": outside[:4]})
     key("Return")
     header_checks(a)
@@ -910,7 +938,7 @@ def desktop_checks(a):
     settle()
     opened = exists(f"{D}-bar-files-go-menu")
     open_states = node(a, f"{D}-bar-files-go").get("states") or []
-    click(a, f"{D}-bar-files-go-menu-place:downloads")
+    click(a, f"{D}-bar-files-go-menu-go.place:downloads")
     settle()
     check("desktop.bar.menu-go", opened and "expanded" in open_states and head("files") == "Downloads" and not exists(f"{D}-bar-files-go-menu"),
           [opened, open_states, head("files")])
@@ -918,8 +946,8 @@ def desktop_checks(a):
     n_before = [n.get("label") for n in walk(before) if n.get("label")]
     click(a, f"{D}-bar-files-file")
     settle()
-    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-new-window").get("states") or [])
-    click(a, f"{D}-bar-files-file-menu-new-folder")
+    disabled = "disabled" in (node(a, f"{D}-bar-files-file-menu-file.new-window").get("states") or [])
+    click(a, f"{D}-bar-files-file-menu-file.new-folder")
     settle()
     n_after = [n.get("label") for n in walk(node(a, f"{D}-files-title")) if n.get("label")]
     check("desktop.bar.menu-new-folder", disabled and n_after != n_before and any("untitled folder" in str(n.get("label", "")).lower()
@@ -997,7 +1025,7 @@ def desktop_checks(a):
     click(a, f"{D}-window-files-go")
     settle()
     opened = exists(f"{D}-window-files-go-menu")
-    click(a, f"{D}-window-files-go-menu-place:pictures")
+    click(a, f"{D}-window-files-go-menu-go.place:pictures")
     settle()
     check("desktop.task.menu-in-window", opened and head("files") == "Pictures", [opened, head("files")])
     # Nothing changes on hover in the taskbar or the window's menu row.
@@ -1750,6 +1778,23 @@ def launcher_checks(a):
     got = wait_for(lambda: opened().startswith("8|") and opened())
     check("launcher.calculation-copies", str(got).endswith("|1|copy"), [opened()])
 
+    # The field claims only the chords it names (docs/commands.md, "Keys"), and names the launcher's:
+    # Command-Down and Command-Up move by section, Command-Return reveals the row on screen.
+    a.inspect.act("launcher-reopen")
+    wait_for(lambda: "launcher-field" in focused(a))
+    typed("re")
+    wait_for(lambda: len(options()) > 4 and options())
+    key("ctrl+Down")
+    to_files = wait_for(lambda: "." in str(selected() or "") and selected())
+    key("ctrl+Up")
+    back = wait_for(lambda: selected() == "Recorder" and selected())
+    check("launcher.mod-arrows-move-by-section", bool(to_files) and back == "Recorder" and "launcher-field" in focused(a), [to_files, selected(), focused(a)])
+    key("ctrl+Down")
+    shown = wait_for(lambda: "." in str(selected() or "") and selected())
+    key("ctrl+Return")
+    got = wait_for(lambda: opened().endswith("|reveal") and opened())
+    check("launcher.mod-return-reveals", bool(shown) and bool(got) and str(shown).split(",")[0] in str(got), [shown, opened()])
+
     # Escape clears the text and stays; a second Escape closes.
     a.inspect.act("launcher-reopen")
     wait_for(lambda: "launcher-field" in focused(a))
@@ -1917,11 +1962,17 @@ def app_grid():
 def notification_checks(a):
     """Notifications (desktop/notificationCard.tsx and notificationCenter.tsx, T203): a banner is
     announced (a polite status; a critical one an assertive alert) and named by its app and title,
-    it arrives without taking the focus, its actions and its close control are named buttons, and
-    the center is a list that the keyboard reaches from the clock and leaves by Escape, where
-    clearing one, a group and all removes what it says."""
-    # The field has the focus when the banners arrive (3 s after the window opened).
+    it arrives without taking the focus; its controls (the close control and its actions, as named
+    buttons) are absent at rest and shown under the pointer and with the keyboard (the owner's
+    choice of 2026-12-21: on hover, never behind a menu), and an action is done in one press; the
+    center is a list that the keyboard reaches from the clock and leaves by Escape, where clearing
+    one, a group and all removes what it says."""
+    present = lambda id: bool(node(a, id))
+    away = lambda: pointer("move", *(int(v) for v in centre(a, "notify-field")))
+    # The field has the focus when the banners arrive (3 s after the window opened), the pointer
+    # on the field, away from them.
     a.inspect.act("notify-field", "focus")
+    away()
     time.sleep(0.2)
     had = focused(a)
     for _ in range(30):
@@ -1937,13 +1988,48 @@ def notification_checks(a):
           [msg.get("role"), msg.get("label"), msg.get("states")])
     check("notify.critical.alert", crit.get("role") == "alert" and crit.get("label") == "System: Battery low"
           and "focusable" not in (crit.get("states") or []), [crit.get("role"), crit.get("label"), crit.get("states")])
+    # At rest: no close control and no action on either banner.
+    rest = {i: present(i) for i in ("notify-banner-message-close", "notify-banner-message-actions", "notify-banner-message-action-read",
+                                    "notify-banner-battery-close", "notify-banner-battery-actions")}
+    check("notify.controls.absent-at-rest", not any(rest.values()), rest)
+    # Under the pointer: the close control and every action, as buttons (no menu).
+    pointer("move", *(int(v) for v in centre(a, "notify-banner-message-open")))
+    wait_for(lambda: present("notify-banner-message-actions"))
+    msg = node(a, "notify-banner-message")
     buttons = {n.get("label") for n in walk(msg) if n.get("role") == "button"}
     want = {"Open Messages: Ana Lima", "Reply", "Mark as Read", "Close Ana Lima"}
-    check("notify.banner.named-buttons", want <= buttons and all(buttons), sorted(str(b) for b in buttons))
-    # The close control dismisses the banner.
+    check("notify.controls.under-pointer", want <= buttons and all(buttons) and not present("notify-banner-battery-close")
+          and not any(n.get("role") in ("menu", "menuitem") for n in walk(msg)), sorted(str(b) for b in buttons))
+    away()
+    gone = wait_for(lambda: not present("notify-banner-message-close") and not present("notify-banner-message-actions"))
+    check("notify.controls.leave-with-pointer", bool(gone), {"close": present("notify-banner-message-close"), "actions": present("notify-banner-message-actions")})
+    # With the keyboard, the pointer away: the focus in the banner shows them, and Tab walks them
+    # without their going.
+    a.inspect.act("notify-banner-message-open", "focus")
+    shown = wait_for(lambda: present("notify-banner-message-action-read") and present("notify-banner-message-close"))
+    key("Tab")
+    time.sleep(0.2)
+    on = focused(a)
+    check("notify.controls.with-keyboard", bool(shown) and any(str(i).startswith("notify-banner-message-action") for i in on)
+          and present("notify-banner-message-close") and present("notify-banner-message-action-read"), [bool(shown), on])
+    # One press does the action: no menu, no second step.
+    spot = centre(a, "notify-banner-message-action-read") or centre(a, "notify-banner-message-open")
+    pointer("move", *(int(v) for v in spot))
+    wait_for(lambda: present("notify-banner-message-action-read"))
+    spot = centre(a, "notify-banner-message-action-read")
+    if spot:
+        pointer("move", *(int(v) for v in spot))
+        time.sleep(0.15)
+        pointer("click")
+    done = wait_for(lambda: node(a, "notify-done").get("label") == "message: read")
+    check("notify.action.one-press", bool(done) and not present("notify-banner-message"), [node(a, "notify-done").get("label"), present("notify-banner-message")])
+    # The close control, reached under the pointer, dismisses the banner.
+    pointer("move", *(int(v) for v in centre(a, "notify-banner-battery-open")))
+    wait_for(lambda: present("notify-banner-battery-close"))
     click(a, "notify-banner-battery-close")
     time.sleep(0.3)
-    check("notify.banner.close", not node(a, "notify-banner-battery") and bool(node(a, "notify-banner-message")), None)
+    check("notify.banner.close", not node(a, "notify-banner-battery"), None)
+    away()
 
     # The clock from the keyboard: the center opens with the focus inside it, as a list.
     a.inspect.act("notify-clock", "focus")
@@ -1997,6 +2083,358 @@ def notifications():
         a.wait_sockets()
         a.inspect.idle(5)
         notification_checks(a)
+    finally:
+        a.stop()
+
+
+def edge_verdict(widths, end):
+    """Whether an edge, seen as (time in ms, width) at each drawn frame, eases into rest at `end`:
+    its last step under a point, its speed falling from the peak on (a rise of more than a quarter
+    between two frames fails), the last speed a tenth of the peak's or less. None when it cannot
+    be judged: too few moving frames, or frame intervals too uneven to read a speed from (on a
+    loaded machine a frame drawn late and the next one early make a rise that the motion does not
+    have; seen 2026-12-21 with two suites side by side). A pair of steps whose intervals differ by
+    more than half is not judged; more than a third of such pairs after the peak and the whole is
+    not. A rise between two evenly spaced frames always fails."""
+    moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
+    speeds = [round(d / dt * 1000) for _, d, dt in moves]
+    seen = {"frames moving": len(moves), "last steps (pt)": [round(d, 2) for _, d, _ in moves[-6:]], "speeds (pt/s)": speeds,
+            "intervals (ms)": [round(dt, 1) for _, _, dt in moves], "end width": widths[-1][1] if widths else None}
+    if len(moves) < 8:
+        seen["why"] = "too few frames on a loaded machine"
+        return None, seen
+    peak = speeds.index(max(speeds))
+    pairs = list(zip(moves[peak:], moves[peak + 1:]))
+    uneven = [max(m0[2], m1[2]) / min(m0[2], m1[2]) > 1.5 for m0, m1 in pairs]
+    if pairs and sum(uneven) * 3 > len(pairs):
+        seen["why"] = f"frame intervals uneven in {sum(uneven)} of {len(pairs)} steps after the peak"
+        return None, seen
+    rises = [(round(m0[1] / m0[2] * 1000), round(m1[1] / m1[2] * 1000)) for (m0, m1), bad in zip(pairs, uneven)
+             if not bad and m1[1] / m1[2] * 1000 > m0[1] / m0[2] * 1000 * 1.25 + 5]
+    seen["rises on even frames"] = rises
+    tail = speeds[peak:]
+    return abs(widths[-1][1] - end) < 0.5 and moves[-1][1] <= 1.0 and not rises and tail[-1] <= tail[0] / 10, seen
+
+
+def edge_verdict_checks():
+    """The judgement itself, on made-up frames: a critically damped edge at an even 60 Hz passes,
+    the same with one step too long fails (a real rise on even frames), and the same drawn at
+    uneven times is not judged."""
+    def spring(times, start=1440.0, end=1080.0, duration=0.45):
+        w = 2 * math.pi / duration
+        return [(t, end + (start - end) * (1 + w * t / 1000) * math.exp(-w * t / 1000)) for t in times]
+    even = [i * 1000 / 60 for i in range(0, 80)]
+    smooth = spring(even) + [(even[-1] + 1000 / 60, 1080.0)]
+    bumped = [(t, w - (6 if i == 20 else 0)) for i, (t, w) in enumerate(smooth)]
+    jittered = spring([t + (6 if i % 2 else -6) for i, t in enumerate(even)]) + [(even[-1] + 1000 / 60, 1080.0)]
+    results = {name: edge_verdict(frames, 1080)[0] for name, frames in (("even", smooth), ("rise on even frames", bumped), ("uneven", jittered))}
+    check("onblack.edge-judgement-itself", results == {"even": True, "rise on even frames": False, "uneven": None}, results)
+
+
+def on_black_checks(a):
+    """Notifications and controls on black (desktop/notificationsOnBlack.canvas.tsx, T225): the
+    clock opens the column with the focus inside it and Escape gives it back to the clock; the
+    column is a dialog holding the controls and a list; clearing one and all removes what it says;
+    the rounded area is cropped, not moved, so the window partly under the crop is where it was; a
+    press anywhere on the cropped desktop, a window's visible part included, closes the column and
+    reaches nothing under it (the owner, 2026-12-21); the column is the bar's own black in light
+    and dark, its content in the dark treatment in both; and the edge eases into rest, with the
+    content revealed behind it (CROP_MOTION)."""
+    edge_verdict_checks()
+    inside = lambda: {n.get("id") for n in walk(node(a, "ob-panel"))}
+    is_open = lambda: bool(node(a, "ob-shield"))
+    cover = node(a, "ob-messages-cover")
+    before = list(cover.get("bounds") or [])
+    a.inspect.act("ob-clock", "focus")
+    time.sleep(0.2)
+    key("space")
+    wait_for(lambda: node(a, "ob-panel"))
+    time.sleep(0.8)
+    panel = node(a, "ob-panel")
+    check("onblack.opens-focused", panel.get("role") == "dialog" and panel.get("label") == "Controls and Notifications"
+          and any(i in inside() for i in focused(a)), [panel.get("role"), panel.get("label"), focused(a)])
+    lst = node(a, "ob-panel-list")
+    items = [n for n in walk(lst) if n.get("role") == "listitem"] if lst else []
+    named = {str(n.get("label")).split(",")[0] for n in walk(panel) if n.get("role") in ("switch", "slider", "checkbox", "button")}
+    check("onblack.roles", lst.get("role") == "list" and len(items) >= 3 and all(n.get("label") for n in items)
+          and {"Wi-Fi", "Bluetooth", "Do Not Disturb", "Brightness", "Volume"} <= named,
+          [lst.get("role"), len(items), sorted(str(n) for n in named)])
+    clock = node(a, "ob-clock")
+    check("onblack.clock-expanded", "expanded" in (clock.get("states") or []), clock.get("states"))
+    key("Escape")
+    closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    check("onblack.escape", bool(closed) and not is_open() and "ob-clock" in focused(a), focused(a))
+
+    key("space")
+    wait_for(lambda: node(a, "ob-panel-list"))
+    time.sleep(0.8)
+    labels = lambda: [n.get("label") for n in walk(node(a, "ob-panel-list")) if n.get("role") == "listitem"]
+    was = labels()
+    click(a, "ob-panel-event-close")
+    time.sleep(0.3)
+    now = labels()
+    check("onblack.clear-one", "Calendar: Design review" in was and "Calendar: Design review" not in now
+          and len(now) == len(was) - 1, [was, now])
+
+    # Cropped, not moved: the window behind keeps its place and size.
+    after = list(node(a, "ob-messages-cover").get("bounds") or [])
+    column = node(a, "ob-panel").get("bounds") or [0, 0, 0, 0]
+    edge = column[0]
+    check("onblack.not-moved", before and before == after and after[0] < edge < after[0] + after[2],
+          [before, after, column])
+
+    # The column on the pixels: the bar's black, exactly, in light and dark, in the column's start
+    # margin (nothing is drawn there) and in the bar between its menus and its status; and its
+    # content in the dark treatment in both (the heading's ink is light on the black).
+    shots = os.path.join(KIT, "tests", "results", "on-black")
+    os.makedirs(shots, exist_ok=True)
+
+    def pixels(rect, name):
+        path = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=path, rect=rect)
+        return list(Image.open(path).convert("RGB").getdata())
+    heading = next((n for n in walk(node(a, "ob-panel")) if n.get("role") == "heading"), {})
+    hb = heading.get("bounds") or [0, 0, 0, 0]
+    for dark in (False, True):
+        mode = "dark" if dark else "light"
+        a.inspect.call("appearance", dark=dark)
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        margin = pixels([edge, column[1] + 40, 3, column[3] - 80], f"margin-{mode}")
+        bar = pixels([720, 2, 40, 22], f"bar-{mode}")
+        ink = pixels(hb, f"heading-{mode}")
+        brightest = max(sum(p) / 3 for p in ink) if ink else 0
+        check(f"onblack.column-is-the-bar-black.{mode}", set(margin) == {(0, 0, 0)} and set(bar) == {(0, 0, 0)},
+              {"column": sorted(set(margin))[:4], "bar": sorted(set(bar))[:4]})
+        check(f"onblack.dark-treatment.{mode}", brightest >= 200 and (sum(ink[0]) / 3 if ink else 255) < 40,
+              {"heading's brightest ink": round(brightest), "its first pixel": ink[0] if ink else None})
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
+
+    o = window_rect(a.p.pid)
+    y = after[1] + after[3] - 40
+    # Under the black, in the column's margin: the window takes nothing, the column stays.
+    pointer("move", int(o["x"] + edge + 2), int(o["y"] + y))
+    pointer("click")
+    time.sleep(0.4)
+    check("onblack.no-press-under-black", bool(node(a, "ob-messages-cover")) and is_open(),
+          [bool(node(a, "ob-messages-cover")), is_open()])
+    # On the window's visible part: the column closes, and the window gets nothing (it is not
+    # focused nor brought to the front: its cover stays, and Files keeps the focus).
+    app_was = node(a, "ob-app-name").get("label")
+    pointer("move", int(o["x"] + edge - 60), int(o["y"] + y))
+    pointer("click")
+    closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    check("onblack.press-on-window-closes", bool(closed) and bool(node(a, "ob-messages-cover"))
+          and node(a, "ob-app-name").get("label") == app_was == "Files",
+          {"column gone": bool(closed), "Messages' cover": bool(node(a, "ob-messages-cover")), "app": [app_was, node(a, "ob-app-name").get("label")]})
+
+    # The motion, frame by frame: the edge leaves and eases into rest (its steps shrink, the last
+    # under a point, no stop to see), and the content fades in from 96%, behind the edge. The
+    # column has just closed: its own motion is let finish first.
+    time.sleep(1.5)
+    a.inspect.idle(5)
+    a.inspect.call("lists", record=True)
+    click(a, "ob-clock")
+    time.sleep(1.2)
+    a.inspect.idle(5)
+    frames = [(f.get("at"), f.get("nodes") or {}) for f in a.inspect.call("lists", record=False).get("drawn") or []]
+    widths = [(t, n["ob-area"]["rect"][2]) for t, n in frames if (n.get("ob-area") or {}).get("rect")]
+    reveal = [(t, n["ob-reveal"].get("opacity"), n["ob-reveal"].get("scale")) for t, n in frames if n.get("ob-reveal")]
+    moves = [(t1, abs(w1 - w0), max(t1 - t0, 1)) for (t0, w0), (t1, w1) in zip(widths, widths[1:]) if abs(w1 - w0) > 0.01]
+    verdict, seen = edge_verdict(widths, 1440 - 360)
+    if verdict is None:
+        print(f"UNJUDGED onblack.edge-eases-into-rest: not judged ({seen['why']}) {json.dumps(seen)}", flush=True)
+    else:
+        check("onblack.edge-eases-into-rest", verdict, seen)
+    first_move = moves[0][0] if moves else None
+    first_seen = next((t for t, op, _ in reveal if (op or 0) > 0.02), None)
+    scales = [sc for _, _, sc in reveal if sc is not None]
+    check("onblack.content-zooms-and-fades-in", bool(reveal) and first_move is not None and first_seen is not None and first_seen >= first_move + 20
+          and (reveal[-1][1] or 0) > 0.99 and scales and min(scales) < 0.975 and abs(scales[-1] - 1) < 0.002,
+          {"edge starts": first_move, "content first seen": first_seen, "opacity": [round(op or 0, 2) for _, op, _ in reveal][:12],
+           "scale": [round(sc, 3) for sc in scales][:12]})
+
+    click(a, "ob-panel-clear-all")
+    time.sleep(0.3)
+    said = [n.get("label") for n in walk(node(a, "ob-panel")) if n.get("label")]
+    check("onblack.clear-all", not node(a, "ob-panel-list") and "No Notifications" in said, said)
+    # A press on the desktop's background, clear of both windows: the column closes.
+    pointer("move", int(o["x"] + 300), int(o["y"] + after[1] + after[3] - 30))
+    pointer("click")
+    closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    check("onblack.background-closes", bool(closed), None)
+    control_center_checks(a)
+
+
+def control_center_checks(a):
+    """The Control Center (desktop/quickControls.tsx, T203 stage two) in the column: its item
+    before the clock opens the same column with the focus on the first tile, and reports itself
+    expanded (not the clock); a tile toggles in one press and says so; turning Wi-Fi on passes
+    through a busy state; a chevron opens the detail in the column, the focus on its way back,
+    and Escape returns to the tiles with the focus on that chevron, the column still open; a bar
+    moves by 5% with an arrow; Escape on the tiles closes the column, the focus back on the item."""
+    def states(i):
+        return node(a, i).get("states") or []
+
+    def value(i):
+        try:
+            return float(node(a, i).get("value"))
+        except (TypeError, ValueError):
+            return None
+    a.inspect.act("ob-control-center", "focus")
+    time.sleep(0.2)
+    key("space")
+    wait_for(lambda: node(a, "ob-cc-tiles"), tries=20)
+    time.sleep(0.8)
+    on = focused(a)
+    check("cc.item-opens-on-the-controls", any(str(i) == "ob-cc-wifi" for i in on) and bool(node(a, "ob-panel")), on)
+    check("cc.item-expanded", "expanded" in states("ob-control-center") and "expanded" not in states("ob-clock"),
+          {"item": states("ob-control-center"), "clock": states("ob-clock")})
+    was = states("ob-cc-focus")
+    a.inspect.act("ob-cc-focus", "press")
+    now = wait_for(lambda: "checked" in states("ob-cc-focus"))
+    check("cc.tile-toggles-in-one-press", "checked" not in was and bool(now) and str(node(a, "ob-cc-focus").get("label")).startswith("Do Not Disturb, On"),
+          [was, states("ob-cc-focus"), node(a, "ob-cc-focus").get("label")])
+    a.inspect.act("ob-cc-focus", "press")
+    a.inspect.act("ob-cc-wifi", "press")
+    off = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Off")
+    a.inspect.act("ob-cc-wifi", "press")
+    busy = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Turning On…", tries=6)
+    on_again = wait_for(lambda: node(a, "ob-cc-wifi").get("label") == "Wi-Fi, Home", tries=20)
+    check("cc.radio-busy-then-on", bool(off) and bool(busy) and bool(on_again), node(a, "ob-cc-wifi").get("label"))
+    a.inspect.act("ob-cc-bluetooth-detail", "focus")
+    time.sleep(0.2)
+    key("space")
+    opened = wait_for(lambda: node(a, "ob-cc-detail") and not node(a, "ob-cc-tiles"))
+    time.sleep(0.3)
+    check("cc.detail-in-the-column", bool(opened) and bool(node(a, "ob-panel")) and "ob-cc-detail-back" in focused(a)
+          and node(a, "ob-cc-detail").get("label") == "Bluetooth", [focused(a), node(a, "ob-cc-detail").get("label")])
+    key("Escape")
+    back = wait_for(lambda: node(a, "ob-cc-tiles") and not node(a, "ob-cc-detail"))
+    time.sleep(0.3)
+    check("cc.detail-escape-returns", bool(back) and bool(node(a, "ob-panel")) and "ob-cc-bluetooth-detail" in focused(a), focused(a))
+    a.inspect.act("ob-cc-volume", "focus")
+    time.sleep(0.2)
+    v0 = value("ob-cc-volume")
+    key("Right")
+    time.sleep(0.3)
+    v1 = value("ob-cc-volume")
+    check("cc.bar-arrow-steps", v0 is not None and v1 is not None and abs((v1 - v0) - (0.05 if v0 <= 1 else 5)) < 0.011 * (1 if v0 <= 1 else 100),
+          {"before": node(a, "ob-cc-volume").get("value") if v0 is None else v0, "after": v1})
+    key("Escape")
+    closed = wait_for(lambda: not node(a, "ob-panel"), tries=20)
+    check("cc.escape-closes-to-the-item", bool(closed) and "ob-control-center" in focused(a), focused(a))
+
+
+def on_black():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "notificationsOnBlack.mjs"), size="1440x900",
+            env={"KIT_WATCH_DRAWN": "ob-area,ob-reveal"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.5)
+        on_black_checks(a)
+    finally:
+        a.stop()
+
+
+def appearance_checks(a):
+    """A part of a window in the other appearance (the `appearance` prop, T225): a box marked
+    `appearance="dark"` in a light window is drawn as the same box in a dark window, its switch and
+    button included; and a select's list opened from inside it is a dark menu in a light window."""
+    shots = os.path.join(KIT, "tests", "results", "appearance")
+    os.makedirs(shots, exist_ok=True)
+
+    def picture(id, name):
+        path = os.path.join(shots, f"{name}.png")
+        a.inspect.call("snapshot", path=path, id=id)
+        return list(Image.open(path).convert("RGB").getdata())
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    island = picture("appearance-island", "island-in-light")
+    a.inspect.call("appearance", dark=True)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    plain = picture("appearance-plain", "plain-in-dark")
+    differ = [max(abs(p[k] - q[k]) for k in range(3)) for p, q in zip(island, plain)]
+    check("appearance.dark-island-is-the-dark-window", len(island) == len(plain) and len(island) > 0 and max(differ) <= 2,
+          {"pixels": [len(island), len(plain)], "largest difference": max(differ) if differ else None})
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    click(a, "appearance-island-select")
+    lst = wait_for(lambda: node(a, "appearance-island-select-list"))
+    px = picture("appearance-island-select-list", "island-menu-in-light") if lst else []
+    mean = sum(sum(p) / 3 for p in px) / len(px) if px else None
+    check("appearance.menu-from-the-island-is-dark", bool(lst) and mean is not None and mean < 110, {"mean": round(mean) if mean else None})
+    key("Escape")
+
+
+def appearance():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "appearance.mjs"), size="560x360")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        appearance_checks(a)
+    finally:
+        a.stop()
+
+
+def focus_within_checks(a):
+    """The focus entering and leaving a part of a window (the `onFocusWithin` prop, T203): one
+    "+" when the keyboard enters the group, nothing while it moves between the group's buttons,
+    one "-" when it leaves; nothing when the window loses the keyboard (the focus stays the
+    window's, on the same button); and "-" to a group whose only focused button is removed."""
+    def log():
+        return node(a, "fw-log").get("label")
+
+    def settle(want):
+        return wait_for(lambda: log() == want, tries=16) or False
+    a.inspect.act("fw-one", "focus")
+    entered = settle("+")
+    key("Tab")
+    time.sleep(0.3)
+    on_two = focused(a)
+    check("focuswithin.enters-once", entered and log() == "+" and any(str(i) == "fw-two" for i in on_two), [log(), on_two])
+    key("Tab")
+    key("Tab")
+    left = settle("+-")
+    check("focuswithin.leaves-once", left and any(str(i) == "fw-outside" for i in focused(a)), [log(), focused(a)])
+    a.inspect.act("fw-one", "focus")
+    settle("+-+")
+    # The window losing the keyboard is not the focus leaving the group: the button stays the
+    # window's focused element and has the focus again when the window does, so nothing is sent
+    # (as the focus event itself does).
+    with blurred():
+        time.sleep(0.6)
+        during = log()
+    time.sleep(0.6)
+    check("focuswithin.window-blur-sends-nothing", during == "+-+" and log() == "+-+" and "fw-one" in focused(a), {"during": during, "after": log(), "focused": focused(a)})
+    # The focused button removed: its group, which no longer holds the focus wherever the window
+    # puts it next, hears that it left.
+    lone = lambda: node(a, "fw-lone-log").get("label")
+    a.inspect.act("fw-gone", "focus")
+    wait_for(lambda: str(lone()).endswith("+"))
+    before = lone()
+    key("space")
+    gone = wait_for(lambda: not node(a, "fw-gone"))
+    time.sleep(0.4)
+    check("focuswithin.focused-child-removed", bool(gone) and str(before).endswith("+") and lone() == f"{before}-", {"before": before, "after": lone(), "focused": focused(a)})
+
+
+def focus_within():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "focusWithin.mjs"), size="480x240")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        focus_within_checks(a)
     finally:
         a.stop()
 
@@ -2108,6 +2546,509 @@ def lock():
         a.stop()
 
 
+def lock_bar_checks(a):
+    """The lock screen's layout D (lock-screen/lockScreen.tsx, T232, a trial for T205) with eight
+    people: the chosen person alone in the middle, no row of people; one bar at the top right named
+    "System" that holds the other people, the network, the battery and the menus, and nothing at
+    the bottom; the other people are buttons named by the person, the chosen one not among them,
+    four shown and a menu named for the other three; Left and Right in the field go through
+    everyone, a press on a picture makes that person the one in the middle, and Escape goes back to
+    the first person."""
+    def named():
+        return node(a, "lock-secret-group").get("label")
+
+    def wait_label(want, tries=16):
+        for _ in range(tries):
+            if named() == want:
+                return True
+            time.sleep(0.15)
+        return False
+
+    def others():
+        g = node(a, "lock-others")
+        return [(x.get("id"), x.get("role"), x.get("label")) for x in walk(g)[1:] if x.get("role") == "button"] if g else None
+
+    for _ in range(14):
+        if "lock-field" in focused(a):
+            break
+        time.sleep(0.15)
+    check("lock-bar.field-named", wait_label("Password for Ada Brennan"), named())
+    bar = node(a, "lock-controls")
+    inside = [x.get("id") for x in walk(bar)] if bar else []
+    check("lock-bar.one-bar", bool(bar) and bar.get("role") == "toolbar" and bar.get("label") == "System"
+          and "lock-others" in inside and "lock-power" in inside and "lock-layout" in inside and "lock-accessibility" in inside
+          and not node(a, "lock-status") and not node(a, "lock-users"),
+          [bar and bar.get("role"), bar and bar.get("label"), inside, bool(node(a, "lock-status")), bool(node(a, "lock-users"))])
+    b = bounds(a, "lock-controls") or [0, 0, 0, 0]
+    check("lock-bar.top-right", b[1] < 60 and b[0] + b[2] > 1380, b)
+    g = node(a, "lock-others")
+    check("lock-bar.others-group", bool(g) and g.get("role") == "group" and g.get("label") == "Other People", [g and g.get("role"), g and g.get("label")])
+    want = [("lock-other-tomas", "button", "Tomás Ruiz"), ("lock-other-mei", "button", "Mei Tanaka, signed in"),
+            ("lock-other-olu", "button", "Olu Adeyemi"), ("lock-other-ines", "button", "Inès Laurent"),
+            ("lock-others-more", "button", "3 more people")]
+    check("lock-bar.others-named", others() == want, others())
+    # Right chooses the next person: Tomás is in the middle, Ada among the others.
+    click(a, "lock-field")
+    key("Right")
+    check("lock-bar.arrow-chooses", wait_label("Password for Tomás Ruiz") and "lock-field" in focused(a)
+          and bool(node(a, "lock-other-ada")) and not node(a, "lock-other-tomas"), [named(), focused(a), others()])
+    # A press on a picture makes that person the one in the middle.
+    click(a, "lock-other-mei")
+    check("lock-bar.press-chooses", wait_label("Password for Mei Tanaka") and not node(a, "lock-other-mei"), [named(), others()])
+    # Escape with the field empty goes back to the first person.
+    click(a, "lock-field")
+    key("Escape")
+    check("lock-bar.escape-first", wait_label("Password for Ada Brennan"), named())
+
+
+def lock_bar():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "lockBar.mjs"), size="1440x900")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        lock_bar_checks(a)
+    finally:
+        a.stop()
+
+
+def liquid_checks(a):
+    """The overlay that comes out of the black bar (desktop/liquidOverlay.tsx, T226): a change
+    brings a status (a polite live region) named with the value, while the focus stays on the
+    button that made it; nothing in it can take the focus; the pill rests centered, 8 pt under the
+    28 pt bar, 232 by 44, its content inside it and moving with it; without a GPU it is the pill
+    alone, nothing else drawn; a second change updates it in place; it is gone after its time (1 s
+    after the last change in the test app, then 0.32 s going back)."""
+    check("liquid.absent-before", not node(a, "liquid-pill"), node(a, "liquid-pill"))
+    a.inspect.act("liquid-raise", "focus")
+    time.sleep(0.2)
+    key("space")
+    n = wait_for(lambda: node(a, "liquid-pill"))
+    check("liquid.status", bool(n) and n.get("role") == "status" and n.get("label") == "Volume, 63%" and "live-polite" in (n.get("states") or []),
+          [n and n.get("role"), n and n.get("label"), n and n.get("states")])
+    check("liquid.focus-stays", "liquid-raise" in focused(a), focused(a))
+    check("liquid.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n))
+          and not any(x.get("role") not in ("none", "group", "text", "image") or x.get("label") for x in walk(n)[1:]),
+          [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
+    b = [round(v) for v in (bounds(a, "liquid-pill") or [0, 0, 0, 0])]
+    check("liquid.rest-place", b == [384, 36, 232, 44], b)
+    # The content moves with the pill (owner, 2026-12-21): at sampled moments the middle of its
+    # ink (the white icon and the level's filled part) is within a point of the black pill's
+    # middle down, and as far from it across each time, read from the window's pixels. Here,
+    # with no GPU, the scene is not drawn and the pill stays at its place; on a GPU the scene
+    # moves the pill with its content inside it (kit_core::liquid, the_pill_follows_the_offset).
+    import tempfile
+    d = tempfile.mkdtemp(prefix="kit-t226-")
+
+    def middles(name):
+        p = os.path.join(d, f"{name}.png")
+        a.inspect.call("snapshot", path=p, rect=[360, 28, 280, 72])
+        im = Image.open(p).convert("RGB")
+        s = im.width / 280
+        px = [(x, y, im.getpixel((x, y))) for y in range(im.height) for x in range(im.width)]
+        dark = [(x, y) for x, y, c in px if max(c) < 40]
+        if not dark:
+            return None
+        x0, x1 = min(q[0] for q in dark), max(q[0] for q in dark)
+        y0, y1 = min(q[1] for q in dark), max(q[1] for q in dark)
+        # White inside the pill, away from its ends' corners (where the ground shows).
+        ink = [(x, y) for x, y, c in px if min(c) > 200 and x0 + 10 * s < x < x1 - 10 * s and y0 + 4 * s < y < y1 - 4 * s]
+        mid = lambda pts: None if not pts else ((min(q[0] for q in pts) + max(q[0] for q in pts) + 1) / 2 / s, (min(q[1] for q in pts) + max(q[1] for q in pts) + 1) / 2 / s)
+        pill, content = mid(dark), mid(ink)
+        return None if not pill or not content else (round(content[0] - pill[0], 2), round(content[1] - pill[1], 2))
+    seen = []
+    for i in range(3):
+        seen.append(middles(f"follow-{i}"))
+        time.sleep(0.05)
+    check("liquid.content-follows", all(m and abs(m[1]) < 1 and abs(m[0] - seen[0][0]) < 1 for m in seen), seen)
+    # Where scenes are not drawn (no GPU here), the plain form: the pill at rest and nothing else
+    # black below the bar (no neck, no bulge of the bar's edge), read from the window's pixels on
+    # a column through the pill's straight part between the icon and the level (x 422): the
+    # area's ground from the bar's edge (28) to the pill's top (36), black through the pill, the
+    # ground again under it (80); and either side of the pill's ends.
+    p = os.path.join(d, "plain.png")
+    a.inspect.call("snapshot", path=p, rect=[380, 28, 240, 72])
+    im = Image.open(p).convert("RGB")
+    s = im.width / 240
+    dark = lambda x, y: max(im.getpixel((int(x * s), int(y * s)))) < 40
+    column = [dark(42, y) for y in range(0, 72)]
+    edges = [dark(x, 22) for x in (3, 237)] + [dark(x, 22) for x in (8, 232)]
+    check("liquid.plain-is-the-pill", column[1:7] == [False] * 6 and all(column[9:51]) and column[53:71] == [False] * 18 and edges == [False, False, True, True],
+          ["".join("#" if v else "." for v in column), edges])
+    # A second change while it is out (within its 1 s): the same status, its new value.
+    key("space")
+    check("liquid.updates-in-place", wait_for(lambda: (node(a, "liquid-pill") or {}).get("label") == "Volume, 69%"), node(a, "liquid-pill"))
+    # Tab from the button goes on to the next button, never into the overlay.
+    key("Tab")
+    time.sleep(0.2)
+    check("liquid.tab-skips", "liquid-after" in focused(a), focused(a))
+    # 1 s after the last change it goes back (0.5 s), and is gone.
+    time.sleep(1.0)
+    check("liquid.gone-after", wait_for(lambda: not node(a, "liquid-pill")), node(a, "liquid-pill"))
+
+
+def bind_start_checks(a):
+    """A binding made after its shared value was set starts at that value (docs/protocol.md,
+    "Bindings on the drawing thread"; the liquid's pill depends on it): the value is set to 40,
+    then a red 20 pt square laid out at 900, 120 and bound to it (y) is added; it must be drawn at
+    900, 160, read from the window's pixels, not at 120."""
+    import tempfile
+    a.inspect.act("liquid-probe-set", "press")
+    a.inspect.idle(5)
+    a.inspect.act("liquid-probe-add", "press")
+    check("bind.added", wait_for(lambda: node(a, "liquid-probe")), node(a, "liquid-probe"))
+    a.inspect.idle(5)
+    time.sleep(0.2)
+    p = os.path.join(tempfile.mkdtemp(prefix="kit-t226-"), "probe.png")
+    a.inspect.call("snapshot", path=p, rect=[880, 100, 60, 100])
+    im = Image.open(p).convert("RGB")
+    s = im.width / 60
+    rows = [y for y in range(im.height) if any(im.getpixel((x, y))[0] > 200 and im.getpixel((x, y))[1] < 80 for x in range(im.width))]
+    top = (rows[0] / s + 100) if rows else None
+    check("bind.starts-at-source", top is not None and abs(top - 160) < 1 and abs((rows[-1] + 1) / s + 100 - 180) < 1, [top, rows and (rows[-1] + 1) / s + 100])
+
+
+def liquid():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "liquidOverlay.mjs"), size="1000x400")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        liquid_checks(a)
+        bind_start_checks(a)
+    finally:
+        a.stop()
+
+
+def now_playing_checks(a):
+    """The now-playing indicator in the black bar (desktop/nowPlayingIndicator.tsx, T313), with the
+    settled motion (NOW_PLAYING_GROW, the owner, 2026-12-21: "Ok. Let's ship it in the canvas like
+    that."): the item is a button named with what is playing, centered in the bar; a press brings
+    the panel out (a group named Now Playing; the item, faded out, leaves the tree) to its place,
+    centered 8 pt under the 28 pt bar, 320 by 90; Next in the panel changes the track, and a quick
+    second Next ends on the track after it with only its title in the panel; the pointer leaving
+    lets it go back and the item returns, named with the last track; the pointer coming over the
+    item brings it out again, its shape starting as a pill around the item (the bar's height, 6 pt
+    each side) and coming to rest on its spring (0.3 s, a bounce of 0.15) with its last step under
+    half a point and nothing past it by more than one. The shape itself has no role, so it is read
+    in the drawn frames; the panel, which fills it at rest, is read in the tree."""
+    rest = [340, 36, 320, 90]
+    item = node(a, "np-item")
+    ib = item.get("bounds") or [0, 0, 0, 0]
+    check("np.item", item.get("role") == "button" and item.get("label") == "Now Playing: Salt and Cedar, The Long Field"
+          and abs(ib[0] + ib[2] / 2 - 500) < 1 and ib[1] >= 0 and ib[1] + ib[3] <= 28 and not node(a, "np-expanded-panel"),
+          [item.get("role"), item.get("label"), ib, bool(node(a, "np-expanded-panel"))])
+
+    # A press (a keyboard, a touch) brings it out.
+    a.inspect.act("np-item", "focus")
+    time.sleep(0.2)
+    key("space")
+    panel = wait_for(lambda: node(a, "np-expanded-panel"))
+    check("np.press-opens", bool(panel) and panel.get("role") == "group" and panel.get("label") == "Now Playing",
+          [panel and panel.get("role"), panel and panel.get("label")])
+    a.inspect.idle(5)
+    time.sleep(0.6)
+    b = [round(v) for v in (bounds(a, "np-expanded-panel") or [0, 0, 0, 0])]
+    check("np.rest-place", b == rest, b)
+
+    # Next in the panel: the next track; two quick presses end on the one after, its title alone.
+    texts = lambda: [n.get("label") for n in walk(node(a, "np-expanded-panel") or {}) if n.get("label")]
+    click(a, "np-expanded-panel-next")
+    a.inspect.idle(5)
+    time.sleep(0.6)
+    check("np.next", "Tidewater" in texts() and "Salt and Cedar" not in texts(), texts())
+    # The pointer is still over Next.
+    pointer("click")
+    time.sleep(0.05)
+    pointer("click")
+    a.inspect.idle(5)
+    time.sleep(0.6)
+    now = texts()
+    check("np.quick-next-ends-on-the-last", "Orchard in March" in now and not any(t in now for t in ("Salt and Cedar", "Tidewater", "Night Ferry")), now)
+
+    # The pointer leaving: it goes back (90 ms, then its spring), and the item is back, named with
+    # the last track.
+    o = window_rect(a.p.pid)
+    pointer("move", int(o["x"] + 500), int(o["y"] + 300))
+    gone = wait_for(lambda: not node(a, "np-expanded-panel"))
+    back = wait_for(lambda: (node(a, "np-item") or {}).get("label"))
+    check("np.leaves", bool(gone) and back == "Now Playing: Orchard in March, Juno Hale", [bool(gone), back])
+
+    # The pointer over the item, frame by frame: the shape starts as a pill around the item and
+    # comes to rest at the panel's place.
+    a.inspect.idle(5)
+    time.sleep(0.3)
+    ib = node(a, "np-item").get("bounds") or [0, 0, 0, 0]
+    a.inspect.call("lists", record=True)
+    pointer("move", int(o["x"] + ib[0] + ib[2] / 2), int(o["y"] + ib[1] + ib[3] / 2))
+    time.sleep(0.9)
+    a.inspect.idle(5)
+    frames = [(f.get("at"), (f.get("nodes") or {}).get("np-expanded-shape")) for f in a.inspect.call("lists", record=False).get("drawn") or []]
+    rects = [(t, n["rect"]) for t, n in frames if n and n.get("rect")]
+    first = rects[0][1] if rects else None
+    # The pill around the item: the Place that holds it is the item's width (its padding included).
+    want_w = ib[2] + 12
+    check("np.starts-as-a-pill-around-the-item", bool(first) and abs(first[2] - want_w) < 1.5 and abs(first[3] - 28) < 0.5 and abs(first[1]) < 0.5
+          and abs(first[0] + first[2] / 2 - 500) < 1, {"first": first, "item": ib, "want width": want_w})
+    last = rects[-1][1] if rects else None
+    steps = [max(abs(r1[i] - r0[i]) for i in range(4)) for (_, r0), (_, r1) in zip(rects, rects[1:])]
+    moving = [s for s in steps if s > 0.01]
+    past = max((r[2] - rest[2] for _, r in rects), default=0), max((r[3] - rest[3] for _, r in rects), default=0)
+    check("np.comes-to-rest", bool(last) and all(abs(last[i] - rest[i]) < 0.5 for i in range(4)) and len(moving) >= 4
+          and moving[-1] <= 0.5 and max(past) <= 1.0,
+          {"frames": len(rects), "moving": len(moving), "last steps (pt)": [round(s, 2) for s in moving[-6:]], "past rest (w, h)": [round(v, 2) for v in past], "last": last})
+    pointer("move", int(o["x"] + 500), int(o["y"] + 300))
+    wait_for(lambda: not node(a, "np-expanded-panel"))
+
+
+def now_playing():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "nowPlaying.mjs"), size="1000x400", env={"KIT_WATCH_DRAWN": "np-expanded-shape"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        now_playing_checks(a)
+    finally:
+        a.stop()
+
+
+def grown_overlay_checks(a):
+    """The system change overlay grown with the now-playing motion (desktop/grownOverlay.tsx, T344),
+    with the settled values (the owner, 2026-12-21: "That's pretty good! Let's go with this for
+    now."): nothing is shown until a change; a change is announced as a status named with it while
+    the focus stays on the button that made it, and nothing in it can take the focus; the pill
+    starts at half its size in the middle of the bar (116 by 22) and comes to rest centered 8 pt
+    under it (232 by 44) on its spring, its last step under half a point and nothing past rest by
+    more than one, its content's middle on the pill's in every frame; a change to another kind
+    while it is out changes the content and its name while the pill keeps its shape (the content's
+    cross-fade is the library's CrossFade, as it ships: this reads what is seen, not how CrossFade
+    waits); it is gone after its time."""
+    rest = [384, 36, 232, 44]
+    check("go.hidden-at-first", not node(a, "go"), node(a, "go"))
+
+    def drawn(id):
+        frames = a.inspect.call("lists", record=False).get("drawn") or []
+        return [((f.get("nodes") or {}).get(id) or {}).get("rect") for f in frames], [((f.get("nodes") or {}).get("go-shape") or {}).get("rect") for f in frames]
+
+    # A change by the keyboard: it comes out from half its size.
+    a.inspect.act("go-volume", "focus")
+    time.sleep(0.2)
+    a.inspect.idle(5)
+    a.inspect.call("lists", record=True)
+    key("space")
+    n = wait_for(lambda: node(a, "go"))
+    check("go.announced", bool(n) and n.get("role") == "status" and n.get("label") == "Volume, 63%", [n and n.get("role"), n and n.get("label")])
+    check("go.focus-stays", "go-volume" in focused(a), focused(a))
+    check("go.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n)), n)
+    time.sleep(0.6)
+    a.inspect.idle(5)
+    contents, shapes = drawn("go")
+    rects = [r for r in shapes if r]
+    first = rects[0] if rects else None
+    check("go.starts-at-half", bool(first) and all(abs(first[i] - v) < 0.5 for i, v in enumerate([442, 3, 116, 22])), first)
+    last = rects[-1] if rects else None
+    steps = [max(abs(r1[i] - r0[i]) for i in range(4)) for r0, r1 in zip(rects, rects[1:])]
+    moving = [s for s in steps if s > 0.01]
+    past = max((r[2] - rest[2] for r in rects), default=0), max((r[3] - rest[3] for r in rects), default=0)
+    check("go.comes-to-rest", bool(last) and all(abs(last[i] - rest[i]) < 0.5 for i in range(4)) and len(moving) >= 4
+          and moving[-1] <= 0.5 and max(past) <= 1.0,
+          {"frames": len(rects), "moving": len(moving), "last steps (pt)": [round(s, 2) for s in moving[-6:]], "past rest (w, h)": [round(v, 2) for v in past], "last": last})
+    mid = lambda r: (r[0] + r[2] / 2, r[1] + r[3] / 2)
+    pairs = [(mid(c), mid(s)) for c, s in zip(contents, shapes) if c and s]
+    off = max((max(abs(c[0] - s[0]), abs(c[1] - s[1])) for c, s in pairs), default=None)
+    check("go.content-moves-with-the-pill", len(pairs) >= 4 and off is not None and off < 1, {"frames with both": len(pairs), "most apart (pt)": off})
+
+    # Another kind while it is out: the content and its name change, the pill keeps its shape.
+    a.inspect.call("lists", record=True)
+    click(a, "go-brightness")
+    renamed = wait_for(lambda: (node(a, "go") or {}).get("label") == "Brightness, 81%")
+    time.sleep(0.5)
+    a.inspect.idle(5)
+    _, shapes = drawn("go")
+    rects = [r for r in shapes if r]
+    moved = max((max(abs(r[i] - rest[i]) for i in range(4)) for r in rects), default=None)
+    check("go.another-kind-keeps-the-pill", bool(renamed) and len(rects) >= 2 and moved is not None and moved < 0.5,
+          {"renamed": bool(renamed), "frames": len(rects), "most off rest (pt)": moved})
+
+    # It goes back after its time (1 s here) and is gone: the status leaves the tree, and the shape
+    # (which has no role) is no longer drawn.
+    a.inspect.call("lists", record=True)
+    gone = wait_for(lambda: not node(a, "go"), tries=30)
+    time.sleep(1)
+    a.inspect.idle(5)
+    _, shapes = drawn("go")
+    check("go.leaves", bool(gone) and len(shapes) >= 2 and shapes[-1] is None, {"status gone": bool(gone), "frames": len(shapes), "last shape": shapes[-1] if shapes else None})
+
+
+def grown_overlay():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "grownOverlay.mjs"), size="1000x400", env={"KIT_WATCH_DRAWN": "go,go-shape"})
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        grown_overlay_checks(a)
+    finally:
+        a.stop()
+
+
+def combined_checks(a):
+    """The combined launcher (app-grid/combinedLauncher.tsx, T219) with the everyday set: 34 cells,
+    5 a row, 20 a page. The field has the focus on open and on reopen and keeps it; nothing is
+    selected until a key moves (Return opens nothing); Down enters the grid, the arrows move over
+    it as drawn, Up from its top row gives the selection back; typing shows the quick launcher's
+    results in place of the grid, their first row selected, Up and Down moving in them, Left and
+    Right moving the caret; Return opens the row on screen; Escape clears the text, back to the
+    grid, then closes; a group opens and Escape closes it first; a press outside leaves; the roles
+    and names say a dialog, a search field, a grid of apps and a list of results."""
+    sel = lambda: [n.get("id") for n in walk(node(a, "cl-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])] if node(a, "cl-grid") else None
+    has_field = lambda: "cl-field" in focused(a)
+
+    def options():
+        r = node(a, "cl-results")
+        return [(n.get("id"), n.get("label"), "selected" in (n.get("states") or [])) for n in walk(r) if n.get("role") == "option"] if r else []
+
+    def chosen():
+        return next((o[1] for o in options() if o[2]), None)
+
+    def reopen():
+        a.action("test-reopen")
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    def settle():
+        a.inspect.idle(5)
+        time.sleep(0.1)
+
+    check("combined.focus-on-open", wait_for(has_field), focused(a))
+    d, field, grid = node(a, "cl"), node(a, "cl-field"), node(a, "cl-grid")
+    cells = [n.get("label") for n in walk(grid) if n.get("role") == "button"]
+    check("combined.a11y", d.get("role") == "dialog" and d.get("label") == "Launcher" and field.get("role") == "textbox" and field.get("label") == "Search"
+          and grid.get("role") == "grid" and grid.get("label") == "Apps" and len(cells) == 20 and cells[:2] == ["Files", "Settings"],
+          {"dialog": [d.get("role"), d.get("label")], "field": [field.get("role"), field.get("label")], "grid": [grid.get("role"), grid.get("label")], "cells": cells[:2]})
+    check("combined.nothing-selected", sel() == [], sel())
+    key("Return")
+    settle()
+    check("combined.return-on-nothing-opens-nothing", out(a, "cl-open") == "true" and out(a, "cl-opened") == "", [out(a, "cl-open"), out(a, "cl-opened")])
+
+    # Down enters the grid; Right, Down, Up, Up: as drawn (Photos under Settings, 5 a row), then the field.
+    seen = []
+    for k in ("Down", "Right", "Down", "Up", "Up"):
+        key(k)
+        settle()
+        seen.append(sel())
+    check("combined.arrows", seen == [["cl-grid-files"], ["cl-grid-settings"], ["cl-grid-photos"], ["cl-grid-settings"], []] and has_field(), [seen, focused(a)])
+    b0, b1 = (node(a, i).get("bounds") or [0, 0, 0, 0] for i in ("cl-grid-settings", "cl-grid-photos"))
+    check("combined.arrows-match-the-picture", abs(b0[0] - b1[0]) < 0.5 and b1[1] > b0[1] + b0[3] - 0.5, {"settings": b0, "photos": b1})
+    key("Down")
+    key("Return")
+    settle()
+    check("combined.return-opens-selected", out(a, "cl-opened") == "Files|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+
+    # Typing: the results in place of the grid; one character finds apps only.
+    reopen()
+    check("combined.focus-on-reopen", wait_for(has_field), focused(a))
+    typed("m")
+    settle()
+    one = options()
+    check("combined.one-character-apps-only", len(one) > 0 and all(str(o[0]).startswith("cl-results-app-") for o in one) and not node(a, "cl-grid"),
+          [o[0] for o in one])
+    typed("a")
+    rows = wait_for(lambda: len(options()) > 2 and options())
+    names = [o[1] for o in rows or []]
+    lst = node(a, "cl-results")
+    check("combined.typing-shows-results", lst.get("role") == "listbox" and lst.get("label") == "Results" and names[:2] == ["Mail", "Maps"]
+          and any("." in str(n) for n in names[2:]) and chosen() == "Mail", [lst.get("role"), lst.get("label"), names[:6], chosen()])
+    key("Left")
+    settle()
+    check("combined.left-is-the-carets", chosen() == "Mail" and node(a, "cl-field").get("value") == "ma" and has_field(), [chosen(), node(a, "cl-field").get("value")])
+    key("Down")
+    settle()
+    check("combined.down-moves-in-results", chosen() == "Maps" and has_field(), [chosen(), focused(a)])
+    key("Return")
+    settle()
+    check("combined.return-opens-shown", out(a, "cl-opened") == "Maps|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+
+    # With text the field claims the quick launcher's chords: Command-Down and Command-Up move by
+    # section, Command-Return reveals (the field claims only the chords it names).
+    reopen()
+    wait_for(has_field)
+    typed("ma")
+    wait_for(lambda: len(options()) > 2 and chosen() == "Mail")
+    key("ctrl+Down")
+    to_files = wait_for(lambda: "." in str(chosen() or "") and chosen())
+    key("ctrl+Up")
+    back = wait_for(lambda: chosen() == "Mail" and chosen())
+    check("combined.mod-arrows-move-by-section", bool(to_files) and back == "Mail" and has_field(), [to_files, chosen(), focused(a)])
+    # An app always opens; a file is revealed.
+    key("ctrl+Down")
+    shown = wait_for(lambda: "." in str(chosen() or "") and chosen())
+    key("ctrl+Return")
+    settle()
+    got = out(a, "cl-opened")
+    check("combined.mod-return-reveals", bool(shown) and got.endswith("|reveal") and str(shown).split(",")[0] in got, [shown, got])
+
+    # Escape: the text first (back to the grid, nothing selected), then the launcher.
+    reopen()
+    wait_for(has_field)
+    typed("ca")
+    settle()
+    key("Escape")
+    settle()
+    first = [node(a, "cl-field").get("value"), out(a, "cl-open"), sel(), bool(node(a, "cl-results"))]
+    key("Escape")
+    settle()
+    check("combined.escape-clears-then-closes", first[0] in ("", None) and first[1] == "true" and first[2] == [] and not first[3] and out(a, "cl-open") == "false",
+          [first, out(a, "cl-open")])
+
+    # A group: Page Down to the second page, End to the group, Return opens it, Escape closes it first.
+    reopen()
+    wait_for(has_field)
+    key("Next")
+    settle()
+    page2 = [n.get("label") for n in walk(node(a, "cl-grid")) if n.get("role") == "button"]
+    key("End")
+    settle()
+    at_end = sel()
+    key("Return")
+    settle()
+    f = node(a, "cl-folder")
+    inner = [n.get("label") for n in walk(node(a, "cl-folder-grid")) if n.get("role") == "button" and "selected" in (n.get("states") or [])]
+    check("combined.page-down-turns", len(page2) == 14 and at_end == ["cl-grid-folder-utilities"], [len(page2), at_end])
+    check("combined.group-opens", f.get("role") == "group" and f.get("label") == "Utilities" and inner == ["Clock"], [f.get("role"), f.get("label"), inner])
+    key("Escape")
+    settle()
+    check("combined.escape-closes-the-group-first", not node(a, "cl-folder") and out(a, "cl-open") == "true", [bool(node(a, "cl-folder")), out(a, "cl-open")])
+
+    # The pointer: a press on an app opens it; a press outside the panel leaves.
+    reopen()
+    click(a, "cl-grid-calendar")
+    settle()
+    check("combined.press-opens", out(a, "cl-opened") == "Calendar|open" and out(a, "cl-open") == "false", [out(a, "cl-opened"), out(a, "cl-open")])
+    reopen()
+    o = window_rect(a.p.pid)
+    pointer("move", int(o["x"] + 24), int(o["y"] + 800))
+    pointer("click")
+    time.sleep(0.3)
+    settle()
+    check("combined.press-outside-leaves", out(a, "cl-open") == "false" and out(a, "cl-opened") == "Calendar|open", [out(a, "cl-open"), out(a, "cl-opened")])
+
+
+def combined():
+    a = App(bundle=os.path.join(HERE, "app", "dist", "combined.mjs"), size="1200x860")
+    try:
+        a.wait_first_frame()
+        a.wait_sockets()
+        a.inspect.idle(5)
+        time.sleep(0.3)
+        combined_checks(a)
+    finally:
+        a.stop()
+
+
 def main():
     files()
     files_ink()
@@ -2117,10 +3058,18 @@ def main():
     blur_keep()
     corners()
     overlay()
+    liquid()
+    now_playing()
+    grown_overlay()
     app_grid()
     launcher()
     notifications()
+    on_black()
+    appearance()
+    focus_within()
     lock()
+    lock_bar()
+    combined()
     print(f"{len(failures)} failures", flush=True)
     sys.exit(len(failures))
 

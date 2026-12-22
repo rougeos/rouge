@@ -1,30 +1,20 @@
 // A task's body drawn from its Markdown blocks (markdown.ts): headings, paragraphs, lists and
 // checklists (drawn, not clickable), code blocks and inline code in the monospace font, bold and
-// italic. A text node has one style, so a paragraph that mixes styles is drawn as a wrapping row
-// of words, each in its run's style; a paragraph in one style is one text that wraps. A gap for
-// the framework: runs of different styles inside one text.
+// italic. A paragraph is one text that wraps; a paragraph that mixes styles holds its runs as
+// texts inside it (kit/docs/proposals/inline-text.md). It was a row of words, a text each, which
+// made a long log thousands of elements and every key typed in the window cost a frame (T293).
 import { tiwi } from "@rouge-kit/style";
 import { check } from "@rouge-kit/icons";
-import { Icon } from "@rouge-kit/components";
+import { Column, Icon, Row } from "@rouge-kit/components";
 import { useMemo, type FC } from "react";
 import { parseMarkdown, withLogTimes, type Block, type Run } from "./markdown.ts";
-import { strings } from "./strings.ts";
+import { t } from "@rouge-kit/intl";
 
 //
 // Constants.
 //
 
 const LEVEL = ["one", "one", "two", "three", "three", "three", "three"] as const;
-
-function words(runs: readonly Run[]): { text: string; run: Run }[] {
-  const out: { text: string; run: Run }[] = [];
-  for (const run of runs) {
-    // Each word keeps the space after it; inline code stays whole where it is short.
-    const parts = run.code && run.text.length <= 40 ? [run.text] : run.text.split(/(?<=\s)/);
-    for (const p of parts) if (p) out.push({ text: p, run });
-  }
-  return out;
-}
 
 //
 // Props.
@@ -52,9 +42,7 @@ interface MarkdownProps {
 // Style.
 //
 
-const Blocks = tiwi.view`
-  flex
-  flex-col
+const Blocks = tiwi(Column)`
   w-full
   gap-2
 `;
@@ -90,32 +78,21 @@ const P = tiwi.text`
   text-primary
 `;
 
-const Words = tiwi.view`
-  flex
-  flex-row
-  flex-wrap
-  items-baseline
-  w-full
-`;
-
-const Word = tiwi.text`
-  text-xs
-  text-primary
-
+// A run of a paragraph in its own style, inside the paragraph's text. A run takes the
+// paragraph's line, so inline code sets text-code-xs's size alone, not its line height.
+const RunText = tiwi.text`
   ${{
     bold: "font-semibold",
     italic: "italic",
     code: `
       font-mono
-      text-code-xs
+      text-[12px]
     `,
     muted: "text-secondary",
   }}
 `;
 
-const Item = tiwi.view`
-  flex
-  flex-row
+const Item = tiwi(Row)`
   items-start
   w-full
   gap-2
@@ -139,12 +116,9 @@ const Marker = tiwi.text`
   text-end
 `;
 
-const ItemBody = tiwi.view`
-  flex
-  flex-col
+const ItemBody = tiwi(Column)`
   grow
   w-0
-  min-w-0
 `;
 
 const Box = tiwi.view`
@@ -207,11 +181,11 @@ const Inline: FC<InlineProps> = props => {
   const isPlain = runs.length <= 1 && !runs[0]?.bold && !runs[0]?.italic && !runs[0]?.code && !runs[0]?.muted;
   if (isPlain) return <Text>{runs[0]?.text ?? ""}</Text>;
   return (
-    <Words role="none">
-      {words(runs).map((w, i) => (
-        <Word key={i} $bold={!!w.run.bold} $italic={!!w.run.italic} $code={!!w.run.code} $muted={!!w.run.muted}>{w.text}</Word>
+    <Text>
+      {runs.map((r, i) => (
+        <RunText key={i} $bold={!!r.bold} $italic={!!r.italic} $code={!!r.code} $muted={!!r.muted}>{r.text}</RunText>
       ))}
-    </Words>
+    </Text>
   );
 };
 
@@ -223,15 +197,17 @@ const BlockView: FC<BlockViewProps> = props => {
       return <H testID={id} role="heading" $level={LEVEL[b.level]!}>{b.runs.map((r) => r.text).join("")}</H>;
     case "paragraph":
       return <Paragraph role="none" testID={id}><Inline runs={b.runs} /></Paragraph>;
-    case "item":
+    case "item": {
+      const item = b.runs.map((r) => r.text).join("");
       return (
-        <Item testID={id} role="listitem" $depth={String(b.depth) as "0"} aria-label={b.checked == null ? undefined : `${b.checked ? strings.checked : strings.unchecked}: ${b.runs.map((r) => r.text).join("")}`}>
+        <Item testID={id} role="listitem" $depth={String(b.depth) as "0"} aria-label={b.checked == null ? undefined : b.checked ? t`Done: ${item}` : t`Not done: ${item}`}>
           {b.checked == null ? <Marker>{b.marker}</Marker> : (
             <Box role="none" $on={b.checked ? "yes" : "no"}>{b.checked ? <Icon icon={check} size={10} stroke={3} /> : null}</Box>
           )}
           <ItemBody role="none"><Inline runs={b.runs} /></ItemBody>
         </Item>
       );
+    }
     case "code":
       return <Code testID={id} role="none"><CodeText>{b.text}</CodeText></Code>;
     case "rule":

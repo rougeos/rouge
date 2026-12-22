@@ -174,13 +174,22 @@ deltas, with the physics an `NSScrollView` draws by itself, from kit/docs/macos-
   carries the same flick about 2.5 times as far; it stays a switch away in the "Glide and
   stretch" entry, for the whole window (`{"op":"launch","launch":"native"|"chosen"}`; core
   `GlideLaunch`, default `Native`; the backend's `with_launch`, `platform.rs`).
+- **When a lift glides:** only when the fingers still move as they lift. A lift whose last
+  movement (its distance over the time since the movement before, those under 2 ms apart counted
+  together) is slower than 100 pt/s starts no glide, however fast the stroke was before: macOS
+  starts no momentum then, and a native list glides only on that momentum (below, "When a lift
+  glides"; the renderer's `ScrollPhysics::min_lift_speed`, set by the native list's preset).
 - **Stretch under the fingers:** `c x / (1 + c x / H)` with c 0.075 and H the list's own visible
   length on that axis, so a short list stretches less (600 pt: 17 for 240 pt of pull, 33 for
   480, 89 for 1400; 300 pt: 77; 900 pt: 94 for 1400). AppKit floors what it draws to whole
   points; we do not, the drawn offset is ours to snap.
 - **Return:** `(s0 + 0.31 u t) e^(-12.5 t)`, as AppKit's; from a still hold, `s0 e^(-12.5 t)`. A
   glide that reaches an end starts that return from the edge with its speed there: deepest
-  `0.31 u / (12.5 e) = 0.00912 u`.
+  `0.31 u / (12.5 e) = 0.00912 u`. Fingers that lift past an end while still pulling carry 0.273
+  of their speed, not 0.31: `(s0 + 0.273 u t) e^(-12.5 t)`, a native list's ("A lift past an
+  end", T331). The earlier 0.31 stays a switch away in the "Glide and stretch" entry
+  (`{"op":"lift-return","lift":"native"|"earlier"}`; core `LiftReturn`, default `Native`; the
+  backend's `with_lift`, the renderer's `ScrollPhysics::lift_carry`).
 - **Mouse wheel on macOS:** AppKit's line, 10 points, at once (the system has already
   accelerated the line count). Elsewhere the renderer's own wheel (120 points a line on Linux,
   eased) until the wheel is designed with our compositor.
@@ -217,9 +226,149 @@ are not a trackpad's (their timing jitters by 2 to 14 ms, and the view does not 
 them), and the average depends on exactly those timings and on which events arrive; the real
 trackpad, under real hands, is what a native list will meet, so it is taken as the reference.
 
-A native list stops its glide when the system's momentum events end, which in all 22 flicks came
-before its own curve's end (at 0.6 to 0.9 of T); ours runs to T. What that leaves is the curve's
-tail, under a thousandth of the distance.
+Where a glide ends: measured again on 60 flicks of the owner's on a native list (T220), a native
+list's own curve ends by itself at about 8 to 15 pt/s, 84 to 333 ms before the system's momentum
+events end; ours runs on to 1 pt/s, about 70 ms and 0.3 pt longer, which no hand feels. (This
+page said before that the momentum's end stops a native list at 0.6 to 0.9 of T: that is what
+fingers touching the trackpad during the glide do, "A plain list against AppKit" below.)
+
+### When a lift glides
+
+The owner, 2026-12-21, on the canvas's sidebar: "Still feels a little bit off compared to basic
+macOS." The difference a hand feels most (T220): a stroke that slows to a stop under the fingers
+before they lift. macOS sends no momentum after it, so a native list stays where the fingers left
+it; ours launched a glide from the average of the stroke's movements, which still carries its
+fast part (a 690 pt stroke ending in movements of 4, 3, 1, 0 and 1 pt launched at 1,059 pt/s and
+glided 170 pt). On 735 of the owner's real lifts (the canvas's recordings of 2026-12-16 to 21,
+the sidebar's of 2026-12-21 among them), macOS sent momentum after 550:
+
+| Rule for a glide | Agrees with macOS | Glides where macOS sent no momentum | No glide where it sent some |
+|---|---|---|---|
+| Before: the average over 40 pt/s, the last movement under 0.1 s old | 81% | 130 (median 24 pt of drift, up to 204) | 9 |
+| **Now: and the last movement at least 100 pt/s** | **94%** | **9** (median 9 pt, one over 20) | 38 (all but three would have glided under 20 pt) |
+| ... at least 80 pt/s | 94% | 11 | 35 |
+| ... at least 150 pt/s | 92% | 3 | 55 (ten over 20 pt) |
+
+On the sidebar's own gestures (the two recordings since the owner's remark, 103 lifts): 71%
+before (30 drifts, median 34 pt, up to 170), 93% with the rule (no drift left; 8 glides missed,
+all under 20 pt).
+
+The last movement alone decides as well as any average of the last few tried (the newest
+weighted 0.5 or 0.8, the last two movements); the launch, when there is a glide, is the fitted
+one, unchanged. macOS's momentum starts 6 ms after the lift (median; 17 ms at p90), so it is
+decided at the lift, from the fingers' last movements, as this rule decides it. Linux sends no
+momentum, so the rule is ours on every platform, one named value that moves with the rest of the
+trackpad's feel when our compositor takes it (D200).
+
+The checks `scroll.lift.stays` and `scroll.lift.glides` (in the `mac-list` group,
+`tests/lib/scroll_lift.py`) replay 80 of those lifts (`tests/data/scroll-lifts/lifts.json`, made
+by `tests/bench/scroll_lift_fixture.py`, numbers only): 40 after which macOS sent no momentum but
+the launch alone glides, of which at least 80% must stay within 2 pt of where the fingers left
+the list (2 of 40 did before, 35 with the rule), and 40 after which it sent momentum and the
+launch glides at least 20 pt, of which at least 90% must glide (39). The rule is in the renderer
+since pin-2026-12-21d (patches/rune/README.md, "Scrolling: one path for every view").
+
+### A lift past an end
+
+The owner, 2026-12-21: "I think out bounce scrolling, when at an edge, still allows us to go way
+farther than macOS." (T331.) Their canvas's recording of that morning holds four arrivals at an
+edge, all at the top of the canvas's sidebar (995 points tall, fitted from its held pulls within
+0.03 points): a glide into the top at about 2,000 pt/s (18.5 points deep; a native list gives
+`0.009 u`, 18), a slow pull (4.4), and, just before the remark, ten fast flicks at the top, each
+begun while the last one was still springing back and lifted past the edge at 6,000 to 20,000
+pt/s. Those went 62 to 278 points deep: most of it after the lift, from the return's speed term.
+
+A native list does the same with such flicks, a little less deep. The AppKit reference's
+recordings of the owner's fingers (2026-12-16 and 17, a list 480 points tall, its height read
+from its knob on 1,192 frames; one session 593) hold 37 lifts past its top of the same kind, 24
+of them begun during a return, the deepest 244 points. Replayed through our physics:
+
+| | Ours with 0.31 (before) | Ours with 0.273 (now) |
+|---|---|---|
+| Deepest stretch after the lift, ours over native: median (p10, p90) | 1.09 (1.06, 1.14), deeper on 36 of 37 | 1.00 (0.95, 1.02) |
+| Whole runs, every drawn frame (rms, median of the lifts) | 6.1 points | 1.2 points |
+| Under the fingers, before the lift (median, ours minus native) | +0.4 points (the stretch and the catch of a return match) | the same |
+
+The stretch under the fingers and the catch of a return were already the native list's; only
+the speed carried into the return after a lift differed. One factor on that speed term, fitted
+over the whole returns, gives 0.88 of 0.31: 0.273. The factor is the same at every speed (1,100
+to 20,000 pt/s, 0.82 to 0.92 for single lifts) and capped lifts show it as well, so it is a
+carry, not a lower speed limit. A glide that reaches an end keeps 0.31 (`0.009 u` against
+`0.00912 u`, T220, "A plain list against AppKit"), so the two are separate values in the
+renderer (`rebound_carry` for a glide, `lift_carry` for a lift).
+
+The owner's ten flicks on the sidebar, the deepest stretch after each lift, ours as recorded
+against the native list's for the same input. The native column is the model carried to the
+sidebar's height, not a recording: the stretch under the fingers by the view's length is read
+from the system's code and checked at 300, 600 and 900 points; the return has no length in it
+(AppKit's own function, called in-process); the 0.88 is fitted at 480 and 593 points only.
+
+| Flick | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Ours before (recorded) | 62 | 94 | 112 | 107 | 140 | 142 | 251 | 148 | 273 | 278 |
+| Native (model) | 55 | 84 | 102 | 95 | 125 | 130 | 231 | 135 | 257 | 260 |
+| Ratio | 1.12 | 1.12 | 1.11 | 1.12 | 1.12 | 1.09 | 1.09 | 1.10 | 1.07 | 1.07 |
+
+So the stretch after a flick at an end was 7 to 12% deeper than a native list's. The depth
+itself, up to about 250 points, is a native list's too: the speed term of a return from a lift
+at the speed limit is `0.273 x 20,000 = 5,460` pt/s.
+
+The check `scroll.edge.lifts` (in the `mac-list` group, `tests/lib/scroll_edge.py`) replays 34 of
+those native lifts in 10 runs (`tests/data/scroll-edge/native-lifts.json`, made by
+`tests/bench/scroll_edge_lifts.py`, numbers only) through `scroll_trace` over a list as tall as
+the native one: the deepest stretch after each lift must be within 4% of the native list's at
+the median and 10% for every lift, and every run within 2 points rms of what it drew.
+`scroll.edge.lifts.earlier` holds that the switch's other side still goes deeper (median at least
+1.05).
+
+Not measured:
+
+- **A native list as tall as the sidebar.** The AppKit reference takes any size:
+  `build/kit-mac/akref build/scroll/appkit-ref-tall-$(date +%Y%m%d-%H%M%S).jsonl --rows 300 --w 260
+  --h 995 --x 60 --y 40 --seconds 3600 --font 12 --title "AppKit list" --beside` (after
+  `kit/apps/canvas/dev/open-appkit-ref` has built it), then `tests/bench/scroll_edge_lifts.py
+  FILE:995` reads the lifts.
+- **A view whose content fits** (sidebars and the Tasks app's list bounce, T267). A native list
+  whose content fits stretches under a held pull about as at a long list's end (12 points down
+  and 15 up for 150 points in a 600-point view, scripted events in the macOS test VM; the
+  formula gives 11; "Bounce when the content fits"). A flick there, and any real trackpad, are
+  not measured; ours treats it as any end.
+
+### A plain list against AppKit, under the owner's fingers
+
+The review of 2026-12-21 (T220), phase by phase, ours against a native list on the owner's own
+gestures: the native reference's recordings (60 flicks on an `NSScrollView`) and our canvas's
+(2,853 lifts, our drawn offsets where a list was recorded: the long list and the stage). The
+canvas's sidebar was not among the recorded lists then (its list, `canvas-list`, is in
+`KIT_SCROLL_RECORD_KEYS`'s default since), so its gestures were read and its frames were not. Ranked by
+how much a hand feels it:
+
+| | Ours | AppKit | |
+|---|---|---|---|
+| 1. A stroke that slows to a stop under the fingers | glided on: 190 of 868 lifts, median 27 pt, up to 204 | stays | fixed, "When a lift glides" |
+| 2. Fingers that touch during a glide | it goes on until their next event (began or may-begin), 41 to 110 ms later, median about 60: a median 3 pt further, up to 40 (12 catches in our drawn frames; about 35 pt at 650 pt/s) | stops on the system's momentum-end event, which macOS sends at the touch | not fixed: "Follow-up" |
+| 3. Delay from an event to the screen (the sidebar's recording) | median 43.3 ms, p90 57; 18% of frames reach the screen two or more refreshes after the one aimed at | median 43.6 ms to its display link's frame | not fixed: the presenter's pacing, not scrolling; the stage's recordings are at 59 to 62 ms |
+| 4. A vertical stroke whose first movement is horizontal | the whole stroke scrolls nothing over a vertical list (the axis is picked from the first movement, and the cross axis is inert): 7 of 2,447 vertical strokes | not measured | reported |
+
+The same within what can be measured: tracking (1:1 on both; AppKit draws one event behind), a
+clean flick's launch (ratio 1.00, also for a flick during a glide: neither adds the glide's speed
+to the new flick), the glide's natural end (above), the stretch while pulled (96% of 27 frames
+within 1 pt of the curve), the return after a lift (38 returns: AppKit's speed term within 0.96
+to 1.06 of ours, saturating at 6,250 pt/s, which is 0.31 times 20,160; ours caps the launch at
+20,000; T331 found otherwise on 37 lifts past the top of the same recordings, 0.88 of ours,
+fitted over whole returns: "A lift past an end"), a glide into an end (deepest `0.009 u` at 76 ms; ours `0.00912 u` at 80 ms), slow drags
+(no points lost on either side: the first event's delta counts on both, all deltas are whole
+points) and frame pacing while scrolling (about 5% of refreshes doubled on both). Not measured:
+the sidebar's own frames, the scroll bar's fade under real fingers, and what AppKit does with a
+stroke that slows to a stop or starts horizontally (its recordings hold clean flicks only).
+
+**The catch (2), not fixed here.** macOS marks a touch during momentum with the momentum's end
+event; our backend drops the system's momentum events (`crates/backend-rune/src/platform.rs`,
+`on_scroll_event`) before the renderer sees them, so ours stops only on the next finger event.
+Stopping on it means passing that one event to the renderer as a touch that stops a glide in
+range and leaves a return past an end alone; at a natural end of the momentum the list has
+already stopped, so the same handling is harmless there. On Linux the touch has no such event
+at all: it is our compositor's to send (D200). Not in T220: see "Follow-up" at the end.
 
 **Checks.** `--only mac-list` (tests/conformance/mac_list.py): headless, through scroll_trace at 1000
 frames a second, against the formulas: 15 flicks from the owner's recording (300 to 4,700 pt/s
@@ -246,9 +395,21 @@ without a check saying so.
 system's scroll acceleration, and the fitted launch above is fitted to such deltas; on Linux libinput
 passes touchpad scrolling without acceleration, so the same hand would launch shorter glides.
 Three ways: accept the raw deltas (glides shorter than on a Mac for the same hand); give our
-compositor an acceleration curve for touchpad scrolling (a starting point is the open-source
-macOS HID event system's scroll acceleration tables); or add a gain to the launch in the
-physics. This is the owner's to decide; nothing here implements any of them.
+compositor a curve for touchpad scrolling; or add a gain to the launch in the physics. The
+second is what was built (T369, below): the compositor owns the mapping. Its values come from
+behavior seen from outside only (our own recordings of what our apps received, the measurement
+on Linux, public documents, the owner's trial on the hardware), never from another system's own
+tables (the owner's direction on T271: clean room).
+
+Measured since (T369): libinput gives a laptop's touchpad about 10.5 units a millimeter of finger
+travel, the same at every speed, and a finger's `wl_pointer.axis` is in surface points. The
+renderer multiplied it by 12 until the pin of 2026-12-22 (pin-2026-12-22a), so our apps moved about
+126 points a millimeter, which is what the owner felt as far too sensitive; they now move by the
+points the compositor sends. The compositor owns the mapping from finger travel to points (D200):
+`desktop/compositor/src/scroll.rs`, linear by default, its gain and a damping of slow strokes
+changed on a running session (the compositor's README, "Scrolling"). The checks that drive two
+fingers through a session's virtual pointer send 12 times what they sent before, so that the
+content travels what it did when they were written.
 
 **History.** Until the owner's choice (T020, 2026-12-17) this was list D of a canvas comparison
 of four, beside the classic physics (A: a stretch fitted to AppKit's drawn pulls, `c x / (1 +
@@ -449,15 +610,18 @@ ends is all of it). Details:
   pan recognizer begins wins); AppKit has no such option and was not compared.
 - A list's insets (`scroll-bar-inset-*`) still hold for the bar where there is one.
 - The virtual lists take it too, written on the list (`<TemplateList className="... bounce-always-y">`);
-  List and Table take a `shouldBounce` prop that puts it on their rows, Sidebar a `bounce` prop
-  (off by default).
+  List and Table take a `shouldBounce` prop that puts it on their rows (off by default), and
+  Sidebar the same prop, on by default: a sidebar stretches under a drag whether or not its rows
+  fit.
+- Which views stretch when their content fits, kind by kind, is in one table under "Both ways"
+  ("One behavior, one way or both").
 - AppKit: an `NSScrollView` whose content fits stretches under a two-finger drag by default.
   Its `verticalScrollElasticity` is `automatic` unless set, and that behaves as `allowed`; only
   `none` stops it. In the test VM, a five-row list in a 600-point view, pulled 150 points,
   stretched 12 points down and 15 up with `automatic`, 11 and 15 with `allowed`, and not at
   all with `none`.
 
-The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers drag 80 points
+The check `bounce.always` (entry "Scrolling / Bounce when it fits"): two fingers drag 960 points
 over a five-row list with `bounce-always-y`, the same list without it, and a 100 row list at its
 top, down and then up. The first stretches as far as the long list at its top, within 15%, both
 ways, shows no bar and comes back to rest; the second never moves. `bounce.always.lists` does
@@ -516,6 +680,116 @@ sent in the VM is scripted. `pan.live.locked` and `pan.live.free` (in the `scrol
 conformance run) drag diagonally over the canvas entry "Scrolling / Panning both ways" in a
 real session. The feel under a real trackpad has not been compared.
 
+### Both ways: at the edges
+
+The owner, 2026-12-18, on the canvas's stage: "It mostly works, but I think we need an agent to
+look into the behavior at the edges, it's kind of buggy. (When rubber banding and such)" (T220).
+Measured headless (`scroll_trace`'s two-way grid, 600 by 500 over 4,000 by 4,000, panning free)
+against AppKit's two-way scroll view with `usesPredominantAxisScrolling` off in the macOS test VM
+(`akref --both --free`, the same scripted gestures, 120 Hz), and by replaying the owner's own
+gestures on the canvas (a recording of 2026-12-18) against a 900 by 650 stage over a 1,400 by
+1,000 entry:
+
+| Gesture | AppKit | Ours before T220 | Ours with T220 |
+|---|---|---|---|
+| Pull 240 pt past the left edge while moving 160 pt down, held, lifted | x stretches to 17 pt while y follows the fingers exactly; x returns | x stays at 0 the whole way (y follows) | x to 17.5, y follows, x returns |
+| Pull 240 pt past a corner | 17 and 17, both return | nothing moves | 17.5 and 17.4, both return |
+| Pull 200 pt out, turn back 400 pt without lifting | the stretch shrinks as soon as the fingers turn | x still for the 200 pt the fingers come back, then it jumps into motion | the stretch within 1 pt of AppKit's at every frame |
+| Fingers back down during the return, still, lifted | holds where caught (-4), then returns | (no stretch to catch) | holds at -4.7, then returns |
+| Flick back towards the content from a stretch, lifted while still past the edge | glides on into the content | (no stretch) | glides on (282 pt in; 71 pt when only the stretch was fixed) |
+| A glide into an edge or a corner | y stretches about 20 pt and returns; x stops at its edge (below) | each axis stretches and returns on its own | unchanged |
+| The owner's 21 s of diagonal swirls on the stage | | 68 frames where the content did not follow the fingers, by up to 74 pt | 9, all on a lift (the glide's first frame) |
+
+The cause was in the renderer (`runtime/scroll/free_pan.rs`): a free pan wrote the stretched
+offset, but each frame's step then clamped an axis that was not gliding back into range, since
+nothing told it that fingers held the view (a pan locked to one axis is held by the touch's own
+state). A glide into an edge stretched, so it "mostly worked". The fix
+(on the fork since `pin-2026-12-18e`; kit/patches/rune/README.md, "Scrolling: free panning at
+the edges") keeps both axes where the fingers
+put them while they pan (and follows a change of the content's or the view's size then), and
+starts a return from a stretch that the fingers leave moving back towards the content at the
+speed that crosses the edge as a glide from the fingers would, so the content glides on. A view
+that scrolls one way and a two-way view locked to one axis do not go through it.
+
+The checks (conformance `pan-both`, `tests/lib/pan_edges.py`, fixtures in
+`tests/data/scroll-edges/`): `pan.edge.pull`, `pan.corner.pull`, `pan.edge.reverse`,
+`pan.edge.catch`, `pan.edge.flick-in`, `pan.corner.flick-in`.
+
+Differences kept:
+
+- **A glide into the left edge.** With scripted events AppKit's x stops at its edge, where y
+  stretches and returns; ours stretches either axis. AppKit's glides from scripted events are
+  its own (it glided 1,094 pt from finger events alone), so this is not taken as the reference.
+- **A size change while stretched.** AppKit keeps the stale offset while the fingers rest and
+  jumps to the new edge in one frame when they lift; ours springs back to it.
+A content that fits on an axis (the stage with a small entry) stretched both ways under free
+panning after that round. AppKit's default stretches vertically always and horizontally only
+when the content is wider than the view (measured: a 400 point wide document in a 600 point view
+does not move sideways; with elasticity allowed it stretches 17 pt). The owner chose AppKit's
+rule (2026-12-21: "Let's do the macOS thing where it's only vertically"), below.
+
+### One behavior, one way or both
+
+The owner, 2026-12-21: "I want the same behavior, the same values, and the same behavior between
+normal scroll views and dual axis scroll views. So we need to unify this." (T220.) A view that
+pans both ways is a view that scrolls one way with a second axis: the same stretch, return,
+glide, stop, catch and flick back out of a stretch, from the same values, on each of its axes.
+
+The values were already one set: one physics for every view, chosen in one place
+(`crates/backend-rune/src/platform.rs`, `ScrollPhysics::MacList`, the renderer's
+`APPKIT_NATIVE` with the fitted launch), and the stretch (`rubber_band_in` over the view's
+length), the return (`rebound`), the glide's curve (`glide_step`), the launch
+(`VelocityTrack::release_for`) and the hand-over from a glide to the return at an end were the
+same functions. The code around them was two paths in the renderer: a pan locked to one axis
+(`runtime/scroll/trackpad.rs` and `touch.rs`: the one-way views, and a two-way view locked to an
+axis) and a free pan (`runtime/scroll/free_pan.rs` and the elastic coast of `fling.rs`). Read at
+the pin 51400f37 and measured with the same finger events over each (`scroll.same.*`, below):
+
+| Where the paths differed (pin 51400f37) | One-way, and two-way locked | Two-way free | Now |
+|---|---|---|---|
+| A flick back out of a stretch: fingers lift past the edge while moving back towards the content (`touch.rs:498` against `free_pan.rs:226`) | the return alone: the content stops 71 pt in | glides on: 282 pt in | one function for both, `scroll_touch::lift_speed`: 282 pt in for both |
+| Where a glide stops in range (`touch.rs:621`: 1 pt/s; `fling.rs:168`: 10 pt/s) | runs to 1 pt/s | stopped 0.14 s sooner, 0.27 to 0.31 pt short | one coast function for both, `scroll_fling::step_elastic_coast`, its stop chosen by what let go: 1 pt/s for trackpad fingers on either path (`CoastBrake::Trackpad`), 10 pt/s for a touchscreen and `Tx::fling` (`Touch`) |
+| Two copies of the coast (`touch.rs:577` to `641`, `fling.rs:89` to `182`) | its own | its own | the one-way coast calls the shared one |
+| A return that fingers caught and let go without moving (`trackpad.rs:715`) | went back as from rest, `(s0 + 12.5 s0 t) e^(-12.5 t)` | `s0 e^(-12.5 t)`, as from any still hold | `s0 e^(-12.5 t)` for both (1.71 pt apart before) |
+| Content that fits (`free_pan.rs:79`, `109`, `163`, `204`) | the table below | stretched both ways | the table below |
+
+What is left differs because there is a second axis: a free pan counts an event that moves only
+the other axis as a still movement on this one (so a flick that turns from vertical to
+horizontal glides on horizontally), it does not lock to an axis, and a two-way view has no snap
+points. A two-way view locked to an axis takes the one-way path itself.
+
+**Content that fits: the rule for each kind of view**, after this change. AppKit's default
+elasticity, "automatic", stretches vertically always and horizontally only when the content is
+wider than the view; "allowed" stretches either way, "none" neither.
+
+| View | Pulled vertically, content fits | Pulled horizontally, content fits | Content larger than the view |
+|---|---|---|---|
+| Scrolls one way, vertically (`<scroll>`, List, Table, the virtual lists) | stretches only with `bounce-always-y` (List and Table: `shouldBounce`; Sidebar: on by default, T267) | | stretches at both ends |
+| Scrolls one way, horizontally (`<scroll horizontal>`) | | stretches only with `bounce-always-x` | stretches at both ends |
+| Both ways, locked (the default `panning`) | stretches only with `bounce-always-y` | stretches only with `bounce-always-x` | each axis at both ends |
+| Both ways, free (`panning="free"`, the canvas's stage) | **stretches, as AppKit's** | **never** (with `bounce-always-x`, it does) | each axis at both ends |
+
+The free two-way view follows AppKit's default, by the owner's choice above. The one-way views
+keep the opt-in, unlike AppKit's default, for two reasons that are the owner's to weigh: a view
+that stretches when its content fits takes the drag from a scrolling view around it ("Bounce when
+the content fits", nested), so a short code view inside a page would stop the page from
+scrolling under the fingers; and the owner asked for bouncing component by component (T267: the
+sidebars and the Tasks app's list).
+
+The checks (`pan-both` group, `tests/lib/pan_same.py`): `scroll.same.<gesture>` runs each of 16
+gestures over a one-way list (600 pt tall), a free two-way view and a locked one of the same
+length, and requires the same vertical offset within 0.01 pt at every frame: AppKit's scripted
+drags, pull past the top, regrab and glide into the top (`tests/data/scroll`), the two-way
+view's edge gestures turned onto the vertical axis (a pull, a turn back, a catch during the
+return, a flick back out of a stretch), three of the owner's real flicks and one after resting
+fingers, a touch that catches a glide, and a second flick during a glide. With the pin, the
+locked view matched the list on all 16 and the free view differed on 9 (the flick back, the
+caught return and every glide's end); with the change, all 16 match. `pan.fits.small` (a 400 by
+300 entry on a 600 by 500 stage, pulled diagonally: the stage stretches 11 pt vertically and
+does not move sideways; it moved 11 pt sideways before), `pan.fits.small-flick` (a sideways flick
+moves nothing; 17 pt before) and `pan.fits.wide` (a 1,000 by 300 entry stretches both ways). All of this is in the renderer
+since pin-2026-12-21d (patches/rune/README.md, "Scrolling: one path for every view").
+
 ## Frames on Linux: the sidebar check
 
 On the Linux build machine (CPU painter, headless compositor), a fling over the canvas's
@@ -553,3 +827,20 @@ starts it:
 A covered window draws nothing, by the system's and the renderer's design. Its inspect tree
 stays at the last frame, and the inspect `snapshot` renders offscreen instead. The `redraw`
 conformance check covers the first two rows on macOS and Linux.
+
+## Follow-up
+
+What T220's review of a plain list against AppKit found and left (2026-12-21), each to be placed
+as its own task:
+
+- **Fingers that touch during a glide.** Ours stops 41 to 110 ms later than AppKit (median about
+  60), so the list runs a median 3 pt further, up to 40. It needs the system's momentum-end event
+  passed through the backend (today `crates/backend-rune/src/platform.rs`, `on_scroll_event`,
+  drops it) to a renderer entry point that stops a glide in range and leaves a return past an end
+  alone. On our OS the event is the compositor's to send (D200).
+- **The delay from an event to the screen.** Its median matches AppKit's (43.3 against 43.6 ms),
+  but 18% of our frames reach the screen two or more refreshes after the one aimed at: the
+  presenter's pacing, not scrolling. For the weekly performance review.
+- **A vertical stroke whose first movement is horizontal** scrolls nothing over a vertical list,
+  because the axis is picked from the first movement: 7 of 2,447 of the owner's vertical strokes.
+  What AppKit does with such a stroke is not measured.

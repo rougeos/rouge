@@ -2,13 +2,16 @@
 // the task list and the selected task's details, each on a content card, and New Task.
 import { useMemo, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { Sidebar } from "@rouge-kit/components";
+import { CommandScope } from "@rouge-kit/commands";
+import { Column, Row, Sidebar } from "@rouge-kit/components";
 import type { Answerer } from "./choice.ts";
 import { Details } from "./details.tsx";
 import type { Creator } from "./folder.ts";
+import type { Previewer } from "./preview.ts";
+import type { Replier } from "./thread.ts";
 import { NewTaskDialog } from "./newTaskDialog.tsx";
 import type { View } from "./store.ts";
-import { strings } from "./strings.ts";
+import { t, Tr } from "@rouge-kit/intl";
 import { TaskList } from "./taskList.tsx";
 import { sectionsOf, type Panels, type TasksState } from "./tasks-state.ts";
 
@@ -27,16 +30,16 @@ interface TasksBodyProps {
   readonly card: (children: ReactNode, testID: string) => ReactNode;
   readonly onAnswer?: Answerer;
   readonly onCreate?: Creator;
+  readonly onReply?: Replier;
+  readonly onPreview?: Previewer;
 }
 
 //
 // Style.
 //
 
-const Body = tiwi.view`
+const Body = tiwi(Row)`
   relative
-  flex
-  flex-row
   w-full
   grow
   min-h-0
@@ -46,9 +49,7 @@ const Body = tiwi.view`
 // own). Its first row level with the first row inside the panels, not with the panels' top edge
 // (owner, T150): 7 pt down, as the task list's first row is (the list pane's pt-1 and the list's
 // own 3 pt content inset). The check tasks.sidebar-level-with-first-row holds the two together.
-const Lists = tiwi.view`
-  flex
-  flex-col
+const Lists = tiwi(Column)`
   w-[200px]
   shrink-0
   h-full
@@ -59,25 +60,19 @@ const Lists = tiwi.view`
 // instead of one segmented panel"): by default two cards, the task list's 300 pt wide and the
 // details', with the window's 8 pt between them (the list card's end inset, as round the card);
 // `panels="one"` keeps the single card with a line between the two, for the canvas's compare.
-const ListColumn = tiwi.view`
-  flex
-  flex-col
+const ListColumn = tiwi(Column)`
   w-[308px]
   shrink-0
   h-full
 `;
 
-const Split = tiwi.view`
-  flex
-  flex-row
+const Split = tiwi(Row)`
   w-full
   grow
   min-h-0
 `;
 
-const ListPane = tiwi.view`
-  flex
-  flex-col
+const ListPane = tiwi(Column)`
   shrink-0
   h-full
   pt-1
@@ -94,17 +89,12 @@ const ListPane = tiwi.view`
   }}
 `;
 
-const Main = tiwi.view`
-  flex
-  flex-col
+const Main = tiwi(Column)`
   grow
-  min-w-0
   h-full
 `;
 
-const Empty = tiwi.view`
-  flex
-  flex-col
+const Empty = tiwi(Column)`
   grow
   w-full
   items-center
@@ -140,10 +130,10 @@ const DetailsScroll = tiwi.scroll`
 //
 
 export const TasksBody: FC<TasksBodyProps> = props => {
-  const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate } = props;
+  const { s, folder, now, offset, panels, testID, card, onAnswer, onCreate, onReply, onPreview } = props;
   const isEmpty = s.total === 0;
   const sections = useMemo(() => sectionsOf(s), [s.waiting, s.areas]);
-  const listEmpty = isEmpty ? "" : s.search ? strings.noMatches : s.view === "inbox" ? strings.inboxEmpty : strings.noTasks;
+  const listEmpty = isEmpty ? "" : s.search ? t`No Matches` : s.view === "inbox" ? t`Nothing Waiting on You` : t`No Tasks`;
   // The task list, then the details: in their own cards, or both in one card.
   const list = (
     <ListPane role="none" $panels={panels}>
@@ -163,14 +153,14 @@ export const TasksBody: FC<TasksBodyProps> = props => {
     <Main role="none">
       {isEmpty ? (
         <Empty role="status" testID={`${testID}-empty`}>
-          <EmptyTitle>{strings.noTasks}</EmptyTitle>
-          <EmptyText>{strings.noTasksDetail}</EmptyText>
+          <EmptyTitle><Tr>No Tasks</Tr></EmptyTitle>
+          <EmptyText><Tr>Task files in this folder show here as they are written.</Tr></EmptyText>
         </Empty>
       ) : s.shown == null ? (
-        <Empty role="status" testID={`${testID}-none`}><EmptyTitle>{strings.noSelection}</EmptyTitle></Empty>
+        <Empty role="status" testID={`${testID}-none`}><EmptyTitle><Tr>No Task Selected</Tr></EmptyTitle></Empty>
       ) : (
         <DetailsScroll key={s.shown} testID={`${testID}-details-scroll`}>
-          <Details folder={folder} file={s.shown} now={now} offset={offset} testID={`${testID}-details`} onSelect={s.select} onAnswer={onAnswer} />
+          <Details folder={folder} file={s.shown} now={now} offset={offset} testID={`${testID}-details`} onSelect={s.select} onAnswer={onAnswer} onReply={onReply} onPreview={onPreview} />
         </DetailsScroll>
       )}
     </Main>
@@ -178,7 +168,7 @@ export const TasksBody: FC<TasksBodyProps> = props => {
   return (
     <Body role="none">
       <Lists role="none">
-        <Sidebar label={strings.sidebar} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
+        <Sidebar label={t`Lists`} sections={sections} selected={s.view} onSelect={(id) => s.setView(id as View)} testID={`${testID}-sidebar`} />
       </Lists>
       {panels === "two" ? (
         <>
@@ -187,8 +177,11 @@ export const TasksBody: FC<TasksBodyProps> = props => {
         </>
       ) : card(<Split role="none">{list}{details}</Split>, `${testID}-content`)}
       {s.isNewOpen ? (
-        <NewTaskDialog areas={s.areas} area={s.view.startsWith("area:") ? s.view.slice("area:".length) : null} files={s.files}
-          testID={`${testID}-new-task`} onCreate={onCreate} onDone={s.openNew} onCancel={() => s.setNewOpen(false)} />
+        // Modal for commands too: Command-Return in the dialog never sends the answer behind it.
+        <CommandScope name="new-task" isModal>
+          <NewTaskDialog areas={s.areas} area={s.view.startsWith("area:") ? s.view.slice("area:".length) : null} files={s.files}
+            testID={`${testID}-new-task`} onCreate={onCreate} onDone={s.openNew} onCancel={() => s.setNewOpen(false)} />
+        </CommandScope>
       ) : null}
     </Body>
   );

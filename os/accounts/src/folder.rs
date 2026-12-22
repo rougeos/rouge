@@ -1332,7 +1332,7 @@ impl Images for Disk {
         // smallest folder (that much may come out of the reserve, as for a
         // sign-in; the folder grows at its first sign-in when there is room).
         if let Ok((psize, pfree)) = crate::space::partition() {
-            let above = pfree.saturating_sub(crate::space::reserve(psize) + HEADER_BYTES as u64);
+            let above = pfree.saturating_sub(crate::space::kept(psize) + HEADER_BYTES as u64);
             fs = fs.min(above.max(crate::space::MIN_FS) & !(crate::space::PIECE - 1));
         }
         crate::space::allocate(&f, 0, HEADER_BYTES as u64 + fs).map_err(|e| format!("{n}: {e}"))?;
@@ -1351,9 +1351,10 @@ impl Images for Disk {
         let r = (|| -> Res<Vec<String>> {
             // -K: no trim of the device, which would punch the allocation
             // just made (measured, spec 31 E2); -b: the file system only as
-            // large as what is allocated.
+            // large as what is allocated; 4 KiB sectors: one layout for 4 KiB
+            // and 16 KiB page kernels (spec 36).
             let size = made_fs(&self.open_image(&n)?)?.to_string();
-            crate::util::must("mkfs.btrfs", &["-q", "-f", "-K", "-b", &size, "-L", user, &crate::dm::node(&dm)?])?;
+            crate::util::must("mkfs.btrfs", &["-q", "-f", "-K", "--sectorsize", "4096", "-b", &size, "-L", user, &crate::dm::node(&dm)?])?;
             let top = mount_top(user)?;
             layout(&top, rec)
         })();
@@ -1741,15 +1742,18 @@ mod tests {
             assert!(u >= 0, "userfaultfd: {}", std::io::Error::last_os_error());
             let mut api = [0xAAu64, 0, 0];
             assert_eq!(libc::ioctl(u, 0xC018_AA3F_u32 as _, api.as_mut_ptr()), 0, "UFFDIO_API");
-            let page = libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ | libc::PROT_WRITE,
+            // userfaultfd registers whole pages: the page size, not 4096 (16 KiB
+            // on Apple Silicon kernels, spec 36).
+            let ps = libc::sysconf(libc::_SC_PAGESIZE) as usize;
+            let page = libc::mmap(std::ptr::null_mut(), ps, libc::PROT_READ | libc::PROT_WRITE,
                                   libc::MAP_PRIVATE | libc::MAP_ANONYMOUS, -1, 0);
             assert_ne!(page, libc::MAP_FAILED);
-            let mut reg = [page as u64, 4096, 1, 0];
+            let mut reg = [page as u64, ps as u64, 1, 0];
             assert_eq!(libc::ioctl(u, 0xC020_AA00_u32 as _, reg.as_mut_ptr()), 0, "UFFDIO_REGISTER");
             let f = std::fs::File::create(path).unwrap().into_raw_fd();
             let addr = page as usize;
             let t = std::thread::spawn(move || {
-                let n = libc::write(f, addr as *const libc::c_void, 4096);
+                let n = libc::write(f, addr as *const libc::c_void, ps);
                 libc::close(f);
                 n
             });

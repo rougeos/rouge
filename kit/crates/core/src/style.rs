@@ -144,6 +144,33 @@ pub struct Style {
     /// How far before each edge the fade ends, clear from there to the edge, in points.
     pub fade_inset_s: Option<f32>,
     pub fade_inset_e: Option<f32>,
+    // The edge fade of any element (`edge-fade-*`; T315): what it contains fades to transparent
+    // toward an edge, as a soft clip. Sides are logical: s and e the start and end, t and b the
+    // top and bottom.
+    /// `true`: the lengths below apply; `false` (`edge-fade-none`): no edge fade.
+    pub edge_fade: Option<bool>,
+    /// The fade's length at each side, in points.
+    pub edge_fade_s: Option<f32>,
+    pub edge_fade_e: Option<f32>,
+    pub edge_fade_t: Option<f32>,
+    pub edge_fade_b: Option<f32>,
+    /// How far in from each side the clip and its fade end, clear between, in points.
+    pub edge_fade_inset_s: Option<f32>,
+    pub edge_fade_inset_e: Option<f32>,
+    pub edge_fade_inset_t: Option<f32>,
+    pub edge_fade_inset_b: Option<f32>,
+    /// The band of the other axis a side's fade and inset apply to, in points; elsewhere along
+    /// that side the element clips hard at its box.
+    pub edge_fade_band_s: Option<f32>,
+    pub edge_fade_band_e: Option<f32>,
+    pub edge_fade_band_t: Option<f32>,
+    pub edge_fade_band_b: Option<f32>,
+    /// Where each band is measured from: `"t"` or `"b"` for the start and end sides, `"s"` or
+    /// `"e"` for the top and bottom; without it, the other axis's start.
+    pub edge_fade_band_from_s: Option<String>,
+    pub edge_fade_band_from_e: Option<String>,
+    pub edge_fade_band_from_t: Option<String>,
+    pub edge_fade_band_from_b: Option<String>,
     // Text (inherited by descendants, as CSS does)
     pub size: Option<f32>,
     pub weight: Option<f32>,
@@ -165,9 +192,13 @@ pub struct Style {
     pub ul: Option<bool>,
     pub align: Option<TextAlign>,
     // Text (not inherited)
-    /// One line, cut with an ellipsis where it does not fit. Clipping to the element's box is
-    /// `clip`, which the `truncate` class also sets.
-    pub truncate: Option<bool>,
+    /// How a text that does not fit is cut ([`Truncate`]): one line with an ellipsis (`true`, the
+    /// `truncate` class, which also sets `clip`), or one line that fades out at its end where it
+    /// is cut (`"fade"`, `truncate-fade`). `false` turns either off.
+    pub truncate: Option<Truncate>,
+    /// The length of `truncate: "fade"`'s fade, in points (`truncate-fade-N`); without it, 1.5
+    /// times the text's size.
+    pub truncate_fade: Option<f32>,
     pub wrap_text: Option<bool>,
     pub lines: Option<usize>,
     pub select: Option<bool>,
@@ -185,6 +216,16 @@ pub struct Style {
     pub presence: Option<Tween>,
     pub enter: Option<Transition>,
     pub exit: Option<Transition>,
+    /// How this element's children leave when a batch removes them: instead of their own
+    /// `exit`, which was set before anyone knew why they would go. A counter's old digit leaves
+    /// the way the change that removes it goes, which only that change knows.
+    pub child_exit: Option<Transition>,
+    /// How much the element blurs as it fades in or out ([`BlurFade`]), in all three above.
+    pub blur_fade: Option<BlurFade>,
+    /// How the blur trails the fade (`blur-trail-*`): the blur is the full radius × (1 − the
+    /// fade's progress)^this, so the element has mostly faded before it blurs wide; 1 follows the
+    /// fade in a straight line. [`crate::theme::BLUR_TRAIL`] when absent.
+    pub blur_trail: Option<f32>,
     #[serde(rename = "loop")]
     pub loop_: Option<Loop>,
     /// Descendants' `hover` states follow this element's hover (Tailwind's `group`).
@@ -256,8 +297,10 @@ impl Style {
     pub fn merge(&mut self, o: &Style) {
         merge_fields!(self, o; dir wrap items justify self_ w h min_w max_w min_h max_h grow shrink aspect
             pt pr pb pl mt mr mb ml gap abs hidden fill grad radius corners curve bw bws bc bstyle opacity shadow
-            blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e size weight lh lhr tracking color italic mono liga tabular ul align truncate
-            wrap_text lines select caret ph sel motion presence enter exit loop_ group ring_off);
+            blur bblur bsat rot rotate_x rotate_y perspective transform_origin scale scale_x scale_y off clip ring bar_top bar_bottom bar_start bar_end bar_edge bar_corners bounce_x bounce_y fade fade_s fade_e fade_share fade_min_s fade_min_e fade_reveal_s fade_reveal_e fade_inset_s fade_inset_e edge_fade edge_fade_s edge_fade_e edge_fade_t edge_fade_b
+            edge_fade_inset_s edge_fade_inset_e edge_fade_inset_t edge_fade_inset_b edge_fade_band_s edge_fade_band_e edge_fade_band_t edge_fade_band_b
+            edge_fade_band_from_s edge_fade_band_from_e edge_fade_band_from_t edge_fade_band_from_b size weight lh lhr tracking color italic mono liga tabular ul align truncate truncate_fade
+            wrap_text lines select caret ph sel motion presence enter exit child_exit blur_fade blur_trail loop_ group ring_off);
         merge_boxes!(self, o; hover press group_press adjacent_press group_focus_visible focus focus_visible open checked selected highlighted invalid disabled
             dark inactive sm md lg xl xxl);
     }
@@ -359,15 +402,26 @@ pub struct Env {
     pub width: f32,
     /// Window height in points.
     pub height: f32,
-    /// The line scale text is drawn with (the host's, like the appearance).
-    pub lines: LineScale,
 }
 
 impl Env {
+    /// The environment an element and its subtree resolve in, inside `self`: as in an inactive
+    /// window when the element is marked `inactive`, and in the appearance it names, if any (the
+    /// innermost that names one wins).
+    pub fn within(self, p: &crate::props::Props) -> Env {
+        use crate::props::Appearance;
+        let dark = match p.appearance {
+            Some(Appearance::Dark) => true,
+            Some(Appearance::Light) => false,
+            None => self.dark,
+        };
+        Env { dark, inactive: self.inactive || p.inactive, ..self }
+    }
+
     /// A number that changes only when a resolved style could: the breakpoint, the
-    /// appearance, whether the window is active and the line scale. A resize within one breakpoint keeps it, so cached subtrees stay valid.
+    /// appearance and whether the window is active. A resize within one breakpoint keeps it, so cached subtrees stay valid.
     pub fn bucket(&self) -> u64 {
         let bp = BREAKPOINTS.iter().filter(|&&m| self.width >= m).count() as u64;
-        bp * 8 + self.dark as u64 + 2 * self.inactive as u64 + 4 * (self.lines == LineScale::MacOS) as u64
+        bp * 4 + self.dark as u64 + 2 * self.inactive as u64
     }
 }

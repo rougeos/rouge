@@ -1,0 +1,407 @@
+---
+id: T299
+title: A first dev image to play with windows: our compositor, our frames, a few of our apps
+status: queued
+owner: coordinator
+area: kit
+created: 2026-12-21
+updated: 2026-12-22T06:31Z
+---
+
+## Goal
+
+The owner, 2026-12-21: "How are we doing on the compositor? When do you expect that I'll be able to start playing with windows on actual hardware?"
+
+A first dev image the owner can boot and play with: the session starts our compositor, the desktop's background shows, and a few of our apps open as real windows with our window frames (moved, resized, maximized, closed, fullscreen and out of it), started by the session or by one key, with nothing copied in by hand.
+
+What it needs, each its own task:
+
+- the framework's JavaScript side, the launcher and the background piece in the image (T257, stages 3 and 4);
+- the real painter as a piece of the shell on the image, so frames have our look, and our apps declaring their shape (T258, T120);
+- the fullscreen way out with the three review findings closed (T263), then the compositor's pin in the image moved once;
+- a play set: which apps the dev image's session starts (the canvas, the Tasks app over a sample folder, the Files prototype, one app of another toolkit for the server-side frame), and one key that opens another window, since there is no launcher or dock yet;
+- a display scale setting for a dense screen (T292), without which everything is half size on a 2x panel.
+
+Then: looked at by the coordinator booted in a VM, before the owner is told; and on hardware by the way the base system's coordinator (an x86_64 machine) and the Apple Silicon coordinator give.
+
+## Done when
+
+- [ ] The dev image boots in a VM into our compositor with the background and the play set's windows, nothing copied by hand; pictures and the log read by the coordinator
+- [ ] Windows can be moved, resized, maximized, closed and taken in and out of fullscreen, with our frames
+- [ ] The owner is told how to put it on a machine, with what works and what does not
+- [ ] The owner has used it
+
+## Log
+
+- 2026-12-21T05:23Z Facts from the two other coordinators, 2026-12-21, as theirs:
+  - Base system: an installer (rouge-install, in the dev image, started from a USB stick) is on main since today, seen in VMs and CI, not yet on hardware; the public download (D189) is being built, roughly a day, then one install on the lab machine before it is called ready. Limits: Secure Boot off, a 16 GB stick, no sign-in screen. The session starts the example compositor by default today; the flip to ours is due and the base system's coordinator does it on its side today. The lab machine can be used through the KVM, with the KVM's delay; it follows main's green runs.
+  - Apple Silicon: its kernel is live on an M1 MacBook Air with the display, GPU, keyboard and trackpad; missing for our dev image there: its kernel repository published, the Apple variant in an arm64 dev build, and Mesa's driver for that GPU in the image; about one to two days after those, started over a cable with no installer. The panel is 2x: half size at scale 1.
+  - So display scale in the compositor (T292) is started now, stage one: a scale per output from the panel's density.
+- 2026-12-21T05:33Z The play set, ruled by the coordinator on the image agent's groundwork:
+  - the Tasks app over its sample folder and the demo app, one window each at session start; zenity (GTK 3, GTK_CSD=0) for the server-side frame; not the canvas (it runs only in dev mode, which is not on the image); the Files and Messages prototypes as windows of their own follow, as a kit change;
+  - no key: the compositor's shortcuts are not designed. Instead a dev-only piece of the shell, a plain strip of labelled buttons that each start another window, named as a development aid and looking like nothing we designed;
+  - stage 4 (the background piece) first, right after the image run's verdict.
+- 2026-12-21T05:46Z Proposal: the play set on the dev/TEST image (the image agent's; the coordinator's rulings applied). Nothing built yet.
+  - What: Tasks over a sample folder and demo, each one window at session start, over the background; zenity (GTK 3, GTK_CSD=0) for the server-side frame; a strip at the bottom edge with one plain button per app, each opening another window. web-demo is left out: no web engine in the image. The canvas is left out (dev mode only).
+  - Tasks reads TASKS_DIR = /usr/share/rouge/dev/tasks-sample, a copy of kit/apps/tasks/fixture, read-only; no task tool on the image, so the answer form fails plainly.
+  - The strip: a new app, kit/apps/dev-strip (a kit change on a kit/ branch, landed by the coordinator, then pinned): a ShellSurface named dev-strip, level aboveWindows, edge bottom, isSpaceReserved (maximized windows stop above it), keyboard never; a plain Row of the library's Buttons labelled "Tasks", "Demo", "GTK dialog". T242 already gives all of that; nothing is missing there.
+  - How a window starts: one dev-only script, /usr/libexec/rouge-dev/rouge-dev-app NAME, which asks the user manager for a transient unit in app.slice (systemd-run --user --slice=app.slice --collect --quiet). It is a transient service, not the scope spec 32 names: a scope would make the app a child of the caller and give it the caller's descriptors and environment. Coming from the strip, that would be the shell's connection. With a service, the user manager forks the app with its own environment (which holds WAYLAND_DISPLAY), so nothing of the strip's reaches it. To be settled with the base system's coordinator: whether a service in app.slice is acceptable for a dev aid, or a scope is required.
+  - May a piece start processes? The compositor does not forbid it. It passes a fixed environment (DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR among it, so systemd-run reaches the user manager). Its README makes the piece responsible for not handing its connection to a child. So the strip starts only systemd-run, with WAYLAND_SOCKET taken out of its environment. The VM check reads the app's /proc/PID/fd and environment for any trace of the shell's connection.
+  - At session start: a dev-only user unit, rouge-dev-apps.service (PartOf, After and WantedBy graphical-session.target, per spec 34 section 3; prefix rouge-), oneshot, runs rouge-dev-app tasks and rouge-dev-app demo. To be asked of the base system's coordinator: whether this unit belongs in the TEST session's files or in our element.
+  - Elements: kit/play.bst builds tasks, demo and dev-strip from the same pinned commit as the launcher (the same commit check), and installs /usr/lib/rouge/apps/{tasks,demo,dev-strip}/, the sample folder, the script, the unit, and dev-strip.shell (order 90). os/files/product-absent names kit/play.bst, so the lint fails a product image that carries it.
+  - Checked in a VM (a G test, with pictures): after rouge-session start with our compositor, the background, the strip and the two windows are on screen. A press on each button adds a window; zenity's has our server frame. Through the compositor's control socket (--control, dev only), each window is moved, resized, maximized, closed, and taken into and out of fullscreen, with a picture at each step. The strip holds no keyboard, and a maximized window stops above it.
+  - Where it meets other work: the TEST session's default flips to our compositor (T301, the base system's): until then the check uses --compositor rouge. The compositor's pin moves to 54089050 (fullscreen), also the base system's: the fullscreen checks need it. The real painter (after kit/t258-shape): until it is in, our apps draw their own frames and zenity gets the stand-in server frame. Display scale (T292): the check runs at scale 1.
+  - The Files and Messages prototypes as windows of their own: each needs a main.tsx that renders the prototype's screen with its fakes (they behave over fake data already), a package.json with kit.id, name and hasWindow true, and build and start scripts like Tasks'. Then they are added to kit/play.bst and the strip.
+- 2026-12-21T05:47Z The base system's coordinator's answers (2026-12-21T05:47Z, its own):
+  - Apps as transient services in app.slice: yes. Spec 32 section 3 allows app-<appid>-<random>.scope or app-<appid>@<random>.service for our own apps. Required: the name app-<appid>@<random>.service (the app id is read from the cgroup), in app.slice, --collect, and nothing that widens what app.slice gives (no Delegate, no slice of its own, no CPU or memory settings).
+  - rouge-dev-apps.service: in kit/play.bst, under /usr/lib/systemd/user with its graphical-session.target.wants link; PartOf and After graphical-session.target; oneshot with a start timeout of a few seconds. Its failure must not end or hold the session (nothing Requires it; G3 and G6 pass with it failing). Every file listed in os/files/product-absent; TEST stack only. The files under os/ are told to it before the push.
+- 2026-12-21T05:48Z The base system's coordinator, 2026-12-21, on the image side:
+  - the framework's branch (base/kit-build-tools) merges as it stands, about 06:15Z, after the one job is re-run;
+  - the background piece (stage 4) comes as a second small branch after the session starts our compositor and the pin is moved (its T301);
+  - apps started as transient services in app.slice are accepted, and not only as a dev aid: named app-<appid>@<random>.service, collected, nothing widened;
+  - the dev unit that opens the first windows lives in our element, in the TEST stack only, listed as absent from product images, and its failure must not hold the session.
+- 2026-12-21T05:49Z Started building (the coordinator's rulings, the base system's answers). The strip: kit/apps/dev-strip on branch kit/t299-dev-strip (72287713, pushed; kit's CI runs): a ShellSurface dev-strip, aboveWindows, bottom edge, isSpaceReserved, keyboard never; one library Button per line of /usr/lib/rouge/dev/apps.list; a press runs /usr/libexec/rouge-dev/rouge-dev-app NAME with a short environment (no Wayland variables), detached. Its type check and bundle are running on the remote machine.
+- 2026-12-21T05:50Z kit/t299-dev-strip at 72287713, on the remote machine: npm ci, the type check (tsconfig now includes apps/dev-strip/src) and lock-check pass; the strip bundles (239 KiB, no warnings); its piece is 'command = /usr/bin/kit-react start --app /usr/lib/rouge/apps/dev-strip --bundle .../dist/app.mjs', order 90; with no display it exits 69 with its one line. Not yet seen drawing: that is the VM check, with our compositor. The opener (rouge-dev-app), rouge-dev-apps.service and apps.list are drafted for kit/play.bst, which waits for the launcher's merge and stage 4.
+- 2026-12-21T05:51Z The coordinator's ruling on app ids applied: kit/apps/demo declares io.rouge.Demo (name Demo, a window) on kit/t299-dev-strip (7dc6a091, pushed; started from kit's root, as the checks do, it reads kit's package.json as before). The opener (drafted for kit/play.bst) now reads each app's id from its installed package.json, and the list holds per app its name, its label and any KEY=VALUE settings (Tasks: TASKS_DIR), so each fact is written once; gtk (zenity, GTK_CSD=0) is the one app named in the opener. Tasks' id comes from the typing agent's kit/t296-tasks-components.
+- 2026-12-21T05:51Z From T304, for the image (branch kit/t304-prototype-windows, not yet on main):
+  - two folders, each one window: kit/apps/prototypes/files and kit/apps/prototypes/messages, each with a package.json declaration (kit.id io.rouge.prototypes.Files and io.rouge.prototypes.Messages; names 'Files (prototype)' and 'Messages (prototype)'; hasWindow true) and a main.tsx;
+  - build, in each folder: kit-react build --entry main.tsx --css ../app.css --out dist/app.mjs (one app.css for both, in kit/apps/prototypes);
+  - install: the folder's package.json and dist/app.mjs (the bundle carries the fixture data; no other file is read, nothing is written);
+  - start: kit-react start --app <folder> --bundle dist/app.mjs --size 980x600 --min-size 840x420 --title-bar hidden for Files, and --size 980x640 --min-size 640x420 --title-bar hidden for Messages;
+  - --min-size is new in the launcher and the native module (KIT_MIN_SIZE); a native module older than this branch ignores it.
+- 2026-12-21T05:54Z Correction to T304's entry above (the coordinator's ruling): a window's minimum is declared once, in the app's package.json (kit.minSize), and the launcher reads it; there is no --min-size flag. So the start lines are:
+  - Files: kit-react start --app <folder> --bundle dist/app.mjs --size 980x600 --title-bar hidden (minimum 840x420, from its declaration);
+  - Messages: kit-react start --app <folder> --bundle dist/app.mjs --size 980x640 --title-bar hidden (minimum 640x420, from its declaration).
+  - Everything else in that entry stands (folders, ids, names, build line, what to install). A native module older than branch kit/t304-prototype-windows ignores the minimum.
+- 2026-12-21T06:03Z The play set rehearsed in the VM (this run's image; the bundles from kit/t299-dev-strip built on the remote machine; the image's files laid over /usr with overlays, as kit/play.bst will install them; synthetic input through QEMU's tablet, in the VM only):
+  - rouge-session start dev --compositor rouge: background, the strip at the bottom, and Tasks (the sample folder, 16 tasks) and Demo opened by rouge-dev-apps.service, which ends inactive (success).
+  - The strip's buttons: GTK dialog opens zenity with the compositor's server frame; Demo opens another Demo window. Each is app-<id>@<random>.service in app.slice (app-org.gnome.Zenity@..., app-io.rouge.Demo@..., app-io.rouge.Tasks@...), a child of the user manager, with WAYLAND_DISPLAY and no WAYLAND_SOCKET.
+  - Tasks: moved by its title bar (172,32 to 72,143), resized by its right edge (1000 to 827 wide), maximized by its button to 1280x768, stopping above the strip; a Demo window closed by its button.
+  - Found and fixed: the demo opened demo.db in its read-only folder and showed a blank window with no log line; the list now gives it DEMO_DB=$XDG_RUNTIME_DIR/rouge-dev-demo.db (the opener expands that one variable), and it draws.
+  - Not done: fullscreen (the image's compositor is before the pin that brings it, 54089050, and no app of the set asks for it yet); the GTK window's frame is the compositor's stand-in until the painter is a piece.
+  - Pictures: vm-play1.png to vm-play7.png, kept locally with the image agent; to be made by the G test once kit/play.bst exists.
+- 2026-12-21T06:04Z First pictures, read by the coordinator (the main checkout's build/t257/vm-play1.png to vm-play7.png): on this run's aarch64 image in a VM, with the play set's files laid over /usr as the element will install them, the session under our compositor shows the background, the development strip, the Tasks app over its sample folder and the demo app as real windows. Moved, resized, maximized (stopping above the strip) and closed all worked; fullscreen not tried (the image's compositor predates that pin).
+  - Each app runs as app-<id>@<random>.service in app.slice, a child of the user manager, with nothing passed from the strip.
+  - Seen in the pictures: our own apps carry the compositor's stand-in bar above their own toolbar, until our apps state their shape (T258) and the real painter is on the image; the strip's buttons are hard to read (told to the agent).
+  - Faults found: the demo's database in its read-only folder gave a blank window with no log (fixed for the set; the silent blank window is T305); a new window taller than the usable area goes under the strip (given to the compositor agent).
+- 2026-12-21T06:04Z Correction: the task for the silent blank window is T306, not T305 as the entry above says.
+- 2026-12-21T06:06Z The strip made legible (the coordinator's first point): the window chrome's colour, a 1 px separator above it, ordinary buttons, the caption in secondary text (kit/t299-dev-strip 2806f12c). Seen in the VM (vm-play8.png): readable; the Demo opened at session start now draws (DEMO_DB). Not to ship in the first image without (the coordinator's second point): our apps carry the compositor's stand-in bar and their own title bar both, until our apps state their shape (kit/t258-shape) and the real painter is a piece on the image; not worked around here.
+- 2026-12-21T06:11Z What the real painter as a piece needs from the image (from the framework agent): the module's element at a main commit after the shape branch lands; the compositor's element at 54089050 or later; an element for the painter like the background's (kit/apps/shell-painter installed under /usr/lib/rouge/apps/painter, its .shell declaration generated at build time, order 5, TEST-only); at run time the design fonts, Vulkan with a driver and the shell folders read. About 100 MB resident. Given to the image agent as its step after stage 4.
+- 2026-12-21T06:11Z Next after stage 4, as its own small step (the coordinator's word, the framework agent's needs): kit/painter element like the background's: builds kit/apps/shell-painter (io.rouge.Painter, hasWindow false, hasSurfaces false), installs it under /usr/lib/rouge/apps/painter/, writes /usr/share/rouge/shell.d/painter.shell (order 5, 0644) with kit-react shell-piece, from the same pinned commit as the launcher and the module, in product-absent. Waits for: node-host and launcher moved to a main commit after kit/t258-shape (painter client and shape code), and the compositor at 54089050 or later (the base system's T301). To check then: a Vulkan driver in the VM (lavapipe) and the painter's ~100 MB; the check is the GTK dialog framed by our painter, and our apps with no compositor bar.
+- 2026-12-21T06:29Z Files and Messages prototypes (T304, main at 7908d920) rehearsed in the VM, opened from the strip
+  - The list gained them, and a field that begins with -- is now passed to kit-react start: --size 980x600 (Files) and 980x640 (Messages), with --title-bar hidden. The opener reads their ids from their package.json: io.rouge.prototypes.Files and io.rouge.prototypes.Messages, units app-<id>@<hex>.service.
+  - Both draw their fixture data at their first size, with one bar: the compositor's stand-in.
+  - Their declared minimum is not held in the image: Files went down to 420 wide. KIT_MIN_SIZE arrived with 7908d920, after the module and launcher pin (cfbc1682). The play set needs the pin moved to 7908d920 or later.
+  - Pictures were taken with each window set by hand to 840x420 and 640x420 of content. Both lay out without clipping.
+  - Messages at 980x640 is placed with its bottom (the message field) past the strip, off screen: the placement fault already sent to the compositor's agent.
+- 2026-12-21T06:29Z Files and Messages (T304) seen under our compositor in the image agent's VM, opened from the development strip, pictures read by the coordinator (build/t257/vm-files-first.png, vm-messages-first.png in the main checkout): both draw their fixture at their first size, with one bar (the compositor's stand-in; title-bar hidden works).
+  - The declared minimum is not held on that image: its module and launcher predate 7908d920. The play set's element pins one main commit at or after it and after the shape branch.
+  - Messages' first place puts its field under the strip: the placement fault already with the compositor agent.
+- 2026-12-21T06:31Z Kit CI on kit/t299-dev-strip at 2806f12c failed one check, shell.app-id, on both architectures
+  - The cause: the test harness starts every app in the demo's folder, so once the demo declared io.rouge.Demo, that id replaced the shell test window's KIT_APP_ID.
+  - The fix, fbeb0119: the shell check's window starts in its own folder, which declares nothing. Pushed; a waiter is on the new run.
+- 2026-12-21T06:44Z kit/play.bst drafted on the local branch base/kit-play (e68b5c7a, from main, not pushed)
+  - What it does: builds tasks, demo, dev-strip and the two prototypes at the module's commit (checked like the launcher's). It installs them under /usr/lib/rouge/apps, with the list, the opener, the sample task folder, dev-strip.shell (order 90), and rouge-dev-apps.service with its graphical-session wants link. It also installs Lucide's licence.
+  - It is listed in product-absent, the TEST stack and the cache list.
+  - Waits on: the strip landing on main, stage 4 on main, and the one main commit the coordinator names (after e2a5325d and the animated number's pin) for the module, the launcher and the play set together.
+- 2026-12-21T06:54Z Kit CI on kit/t299-dev-strip at fbeb0119 (run 50743666121) passed: every arm64 job, shell.app-id included. Head sent to the coordinator for landing.
+- 2026-12-21T07:01Z The development strip is on main as 844436bf (run 50743666121, 12 of 12, its code read by the coordinator). The play set's element is drafted on a local branch and waits for the background piece (after the session's default flips to our compositor, the base system's T301) and for one main commit to pin, after the renderer pin's move.
+- 2026-12-21T07:01Z The development strip is on main as 844436bf (landed by the coordinator).
+  - kit/play.bst now waits on the animated number's pin (the commit the coordinator names) and on stage 4 (T301 on main).
+- 2026-12-21T07:01Z For the painter's element: the TEST image (aarch64) has the Vulkan loader and lavapipe (lvp_icd.aarch64.json), so the painter has a Vulkan device in the VM.
+- 2026-12-21T07:15Z kit/painter.bst drafted on the local branch base/kit-play (83477498, not pushed), following the painter agent's notes.
+  - It builds kit/apps/shell-painter, checks its declaration, and writes painter.shell (order 5) with its exact command line.
+  - It is listed in product-absent, the TEST stack and the cache list.
+  - It waits on: stage 4, the compositor at 54089050 or later (T301), and the coordinator's main commit.
+- 2026-12-21T08:03Z The base system's session change is on main (bd70f9ac, T301): a session on the TEST/dev image starts our compositor by default, at the pin with maximize and fullscreen. Stage 4 (the background piece) is pushed now; the play set and the painter follow on one commit after the animated number's renderer pin. Added to the VM checks: fullscreen and its way out in a session (never exercised on the image), and a stale control socket after a stop.
+- 2026-12-21T08:09Z Moved the module, the launcher, the play set and the painter to main 3242d26a, the commit the coordinator named (renderer pin 3c837460). This is on the local branch base/kit-play.
+  - BuildStream's git source cannot track a bare commit, so the crates were tracked at main db2544fe, whose Cargo inputs are identical to 3242d26a's. The git ref was then set back to 3242d26a; the fetch checks the digest.
+  - The new crate digest is d73d42cc.
+  - A local aarch64 build of kit/play.bst and kit/painter.bst is running under the heavy lock.
+- 2026-12-21T08:39Z For the pins of the play image: the window behaviors (b260992b) and the painter's spinner (86c74d7d) landed after the commit the play set is pinned at. The first play image goes out at its present pins; the compositor's and the framework's pins move together to a later main once it has been looked at.
+- 2026-12-21T08:49Z The local build of the play set and the painter ran out at the heavy lock's 40 minutes, still building Node (rouge/nodejs.bst, not in the local cache).
+  - Measured: fetches done by 08:15, Node's build had the rest. So the first build at 3242d26a will be the branch's CI run, once stage 4 is on main.
+- 2026-12-21T09:09Z base/kit-play pushed: the play set, the painter and the pin at 3242d26a, with the new check G7 and a by-file product check. Base run 50766574972 at 33dabb29.
+  - The first push (run 50766224388) was refused before any job: the product check had taken the lint step's run block over GitHub's 21,000-character limit for one expression. It is now a step of its own.
+- 2026-12-21T09:45Z From the base system's coordinator, 2026-12-21T09:45Z: the dev image is public and installable, and it followed its own guide (os/docs/install.md) on the lab PC today.
+  - Our compositor started there with 'rouge-session start dev' on the Nvidia card: OpenGL ES, 2560x1440 at scale 1, ready in 492 ms. That image is main before the background piece and before the play set.
+  - 'latest' moves with each green run of main, and an installed machine follows with an upgrade and a restart. So once the play set is merged and main's run is green, an installed machine gets it.
+  - Limits it names: Secure Boot off, a 16 GB stick, no sign-in screen, arm64 not tried on real hardware.
+  - Its ask: whoever next needs a machine or VM on the dev image follows the guide from the download, not a branch artifact, and reports every place where it was wrong or unclear. The coordinator's look at the play image is done that way.
+- 2026-12-21T09:57Z Followed the install guide (os/docs/install.md) in an aarch64 VM, from the release's download: it works end to end.
+  - The download took 66 s and its checksum matched. rouge-install finished in 116 s. After the first start, rouge-session start dev shows ours with the background.
+  - Four unclear places were sent to the OS coordinator: no VM command in section 8; whether --ssh-key may be omitted; the Release's notes and digest changing while its date stays; and install.md not saying how to start the desktop.
+- 2026-12-21T09:59Z From the base system's coordinator, 2026-12-21T09:59Z: the installed lab PC took main's next image (d3345665, with the background piece) by an upgrade in 4 s and a restart. There 'rouge-session start dev' shows our background on the RTX 5080: the compositor started the framework's background piece by itself (the React layer and the native module), ready in 457 ms, the gradient across the whole 2560x1440 screen with the pointer. It read the picture through the KVM. So the framework's first frame on real hardware and an Nvidia card is seen, by the base system's coordinator, not by this session (the lab machine is not ours to touch).
+- 2026-12-21T10:28Z First run of base/kit-play (50766574972, 76.7 min): both image jobs green, accounts, updates and the other integrity groups green. Two failures, both mine, now fixed in cfa11d38 (run 50780190681):
+  - lint: os/tools/service-check wants every rouge-* unit's name reserved in os/files/services/users; rouge-dev-apps added.
+  - G7: its pattern missed the compositor's 'painter: switched to set `rouge-1`' (backticks). Every other G7 check passed: Tasks and the demo opened by themselves, the strip and the painter ours' children, Files, Messages and GTK's dialog from the opener, a failing opener leaving the session up.
+  - The pictures G7-play.png and G7-opened.png show our apps with only their own toolbar and no compositor bar, and zenity framed by the painter.
+  - One painter refusal in the journal (a shadow's corner 58 with reach 104, badNumbers) went to the painter agent.
+- 2026-12-21T10:32Z The coordinator's reading of G7-opened.png (run 50766574972), answered:
+  - Tasks and the demo carry the compositor's frame (the painter's bar, title centered, controls gray). Cause: the play list started them with the title bar shown, the default; Files and Messages had --title-bar hidden. Tasks is made for a window without its title bar (TasksView is WindowFrame's isAppWindow; its own dev/open passes --title-bar hidden --size 1100x720), so its line in apps.list now carries those two options (local, pushed after run 50780190681 ends).
+  - The demo has no bar of its own (the conformance suite's app: tabs, no WindowFrame), so with its title bar hidden it would have no controls and nothing to move it by. It keeps the compositor's frame, like zenity; the coordinator rules whether it stays in the set.
+  - No shadow under any window: the painter's refusal (corner 58, reach 104) is the painter app's (it takes its reach from the shadow token, the compositor allows 48); the painter agent has passed it to the kit coordinator as a T258 follow-up. Not fixed at main's head: paint.tsx is unchanged there.
+  - Messages under the strip: at 54089050 a new window is centered in the usable area plus 32 points a step and never clamped; main's compositor source (b260992b, T120) fits a window too big and clamps it inside the area. But main's rouge/compositor.bst is still at 54089050, so only a move of that element to bac858f4 or later brings it.
+  - The strip is meant in the chrome tone (bg-chrome, ordinary buttons), so light beside light apps; it draws dark, so the appearance does not reach the shell surface as it reaches a window. Not yet traced further than the view's cx.system_dark().
+- 2026-12-21T10:32Z What can be run locally before a base push, and now is:
+  - os/tools/service-check users ROOT on a scratch root holding the play unit and its link (with a one-line etc/passwd and group): passes now; on the tree before cfa11d38 it names rouge-dev-apps.service as not covered by the reserved list, the first run's lint failure.
+  - A check's grep pattern against the producer's own format string: the compositor writes painter: switched to set with the name in backticks (desktop/compositor/src/painter.rs at 54089050); G7's pattern now matches it. The saved artifacts do not hold that journal line, so the source is the reference.
+  - The length of each workflow run block that holds expressions, dedented, against GitHub's 21,000: the refused version measures 21,208 (GitHub said 21,207); the lint step is 20,060 now, 940 to spare.
+  - integrity.py parsed with Python's ast.
+- 2026-12-21T10:34Z The coordinator opened G7-opened.png (first run) and ruled on what it shows:
+  - Tasks and Demo carried the compositor's bar because the play list started them with the title bar shown; Tasks now starts without it, as Files and Messages do. The demo keeps the compositor's frame: it has no controls of its own, and it shows one of our apps framed.
+  - No shadows: T329 (the painter's reach against the compositor's limit; the fallback drawing nothing).
+  - Messages under the strip: fixed in main's compositor since the image's pin; reaches the image when the compositor's element moves.
+  - The strip dark: T330 (the appearance does not reach shell surfaces).
+  - The pin: after the run in progress ends (it is not cancelled: a cancelled base run can leave an empty cache entry), the branch moves the compositor's and painter's pins to main's head, with the shadow fix if it has landed by then, in one push with the list's fix.
+- 2026-12-21T10:34Z Rulings of the kit coordinator (#539), in short:
+  - The demo stays in the set, framed by the compositor; Tasks without its bar (42516b57).
+  - Shadows are T329 (the compositor agent); the dark strip is T330 (the shell surfaces' owner).
+  - No push while run 50780190681 is in progress. When it is green, one push: 42516b57, the compositor and the painter at main's head (the kit pin with them), and G7 checks for what that pin makes checkable (a too-tall window fitted above the strip; a shadow once T329 is in).
+  - Then, by hand in the VM, the first click with a GTK window and one of ours.
+  - Found: neither Cargo input set moved since the pins, so only the git refs move; the commit to pin is asked of the kit coordinator.
+- 2026-12-21T10:35Z G7's new check written (local commit, not pushed): a Messages window asking 980x1400 on the 1280x800 screen must be listed within 60 s shorter than 1400, its top at 0 or below it and its bottom at or above the strip's top line, read from G7-play.png; picture G7-fitted.
+  - The strip's top read by the same scan on the saved G7-play.png and G7-opened.png: row 767 of 800 (strip 38,38,38, its line 60,60,60).
+  - On G7-opened.png Messages reaches row 800, so at 54089050 this check fails; it is meant for the compositor at main's head.
+- 2026-12-21T11:14Z Base run 50780190681 green (46.9 min; G7 seven of seven). The pin push is held for the shadow fix (T329, pushed, runs in progress): the first image the owner meets should have window shadows. By-hand VM checks on the green image go ahead meanwhile.
+- 2026-12-21T11:15Z Run 50780190681 (base/kit-play at cfa11d38): green, every job, accounts O included, 46.9 min. G7 passed its seven checks.
+  - Image jobs with the play set and the painter cached: x86_64 21.4 min, aarch64 19.9. The cold run (50766574972) was 50.6 and 32.4, of which node-host at the new pin 18m08s and 13m16s; launcher, play and painter 4 to 8 s each.
+  - TEST image against main's run 50771433539: +1.85 MB x86_64, +1.94 MB aarch64 (uncompressed tar). Product images the same size to the byte.
+  - The report os-coordinator asked for (#430) is sent: the opener's launch line, the failing-unit case, absence by name and by file, the costs, the pictures.
+  - The pin push is held for T329's shadow fix, by the kit coordinator's ruling.
+- 2026-12-21T11:29Z For T330 (the dark strip), asked by the painter agent, read in a session with ours on the play image (run 50780190681, VM):
+  - The image has xdg-desktop-portal 1.22.1 and no backend at all: no /usr/share/xdg-desktop-portal, no portals.conf, no impl.
+  - So the portal exports no org.freedesktop.portal.Settings: ReadOne of org.freedesktop.appearance color-scheme fails at once with 'No such interface'. Outside a session the portal does not start (it wants graphical-session.target) and the call times out after 25 s.
+  - The portal is started by D-Bus activation, asked for by a kit-react process of the shell, about 0.19 s after the strip's process started.
+  - A shell surface draws dark without an answer; a window falls back to light. Sent to the painter agent.
+- 2026-12-21T11:31Z By hand in the VM, on the image of run 50780190681 (compositor at 54089050, so the first click and the fit of a too-tall window wait for the pin push):
+  - Tasks opened as the coming list line opens it (--size 1100x720 --title-bar hidden): its own toolbar with the three controls, no second bar, radius 18, the drag region and controls declared. At this pin its bottom (row 775) is under the strip's top (767), which the compositor at main's head fits.
+  - Tasks' zoom control: maximized to the usable area, 0,0 1280x767, above the strip, no radius. The first press on an inactive window only activated it, as at this pin.
+  - Full screen: no app of ours can ask for it on Linux (the framework has no request for it), and zenity's dialog does not. A GTK 3 window from Python that asks for it: fullscreen at 0,0 1280x800 over the strip. The way out is a pointer press with Control and the logo key held (the keys alone do nothing): it came out at once to normal, 600x400 under the pointer, framed by the painter, flagged as taken out. Its close control then closed it.
+  - The control socket: none left after rouge-session stop (wayland-1, its .control and .lock all gone); after a kill of ours the restarted compositor makes wayland-1 again and the stop after leaves nothing.
+  - Pictures kept locally: Tasks without its bar, the GTK window in full screen and after the way out, Tasks zoomed.
+- 2026-12-21T11:54Z The pin is named to the image agent: main's f2016807, which holds the window shadows (T329) and the scroll edge fix's renderer pin; display scale (T292) is not waited for. One push, then the base run.
+- 2026-12-21T11:57Z The last push of base/kit-play (head 2bf98aec, run 50795208818), with the OS coordinator told its files first:
+  - 42516b57: Tasks opens without its title bar (--size 1100x720 --title-bar hidden).
+  - d35b0b2c: G7 checks that a window asking 980x1400 is fitted above the strip.
+  - 2bf98aec: the compositor, node-host, launcher, play and painter pinned to main's f2016807, the commit the kit coordinator named (the window behaviours, the first click, shadows; the renderer at d4eb1a3f). node-host's cargo-vendor digest moved with kit's Cargo.lock (tracked on main 91b4b01a, whose Cargo inputs are the same; a source fetch at the pinned refs passed). G7 also checks a shadow under the active window and no 'could not paint' line.
+  - Local checks before the push: integrity.py parses; the workflow is unchanged (lint block 20,060 characters).
+  - Waiter bounded at 90 minutes (the cold run took 77).
+- 2026-12-21T13:07Z Second image push prepared on base/kit-play, local only (two commits, not pushed):
+  - the five elements pinned to main 3fe20749; the node-host vendor digest recomputed (kit's Cargo inputs moved with the renderer at b928a1ff); a local source fetch of all five passes; desktop/compositor is the same as at f2016807.
+  - G7 adds: the strip light beside light windows (its colour against Tasks' sidebar), and a misspelled word typed in Messages' field marked in its inspect tree, with en_US.
+  - On today's image the strip reads 38,38,38 against the sidebar's 236,236,236, so the first check fails there as it should.
+  - It waits for run 50795208818 to end and for the kit coordinator's word that main's kit run on 3fe20749 is read.
+- 2026-12-21T13:10Z Second push's target moved to main 3b40a7a0 (kit coordinator, adds the cursor set, T312); the local pin commit now names it; vendored inputs unchanged from 3fe20749; a local source fetch of the five passes.
+  - The cursor line for G7 waits on one fact read on the first image: whether a QEMU screen dump shows the pointer at all (virtio-gpu may put it on its own cursor plane). The check is written from that.
+- 2026-12-21T13:13Z G7 cursor line written (local commit, not pushed), as the kit coordinator asked for the 3b40a7a0 push:
+  - G7's VM gains a USB tablet and keyboard so QMP input reaches the session (the spelling check types through it too).
+  - Two screen dumps per spot, the pointer there and then far away; the changed pixels around the spot give the cursor's box from its hot spot: the arrow over empty desktop, a resize shape 4 points outside a framed window's edge at a spot no other window covers; and no 'could not paint' line.
+  - A dump of the earlier image shows the pointer in the picture (seen in a by-hand picture), so dumps can read it.
+- 2026-12-21T13:25Z Run 50795208818: its x86_64 graphics job sat 38 minutes in an artifact download; the kit coordinator cancelled it and reran that job (attempt 2, the other 20 jobs kept as passed). Waiting on attempt 2, bounded at 40 minutes (the job took 13 minutes in the branch's previous run).
+- 2026-12-21T13:32Z Run 50795208818 attempt 2: every job green but integrity graphics, where G2 to G7 pass (G7 with all its checks) and G1 fails in one part, together:
+  - with anvil's four test clients at once, the shm client's colour covers 402 pixels against a floor of 2464; the shm window was covered by the others.
+  - The branch changes nothing G1 uses; the branch's previous run passed G1. Reported to both coordinators to decide on a rerun.
+  - The VM disk is being made from this run for the by-hand checks.
+- 2026-12-21T13:33Z The first push's run (50795208818, attempt 2 after a hung download) ended red on one check the branch does not touch: G1's four test clients together under the example compositor, where the shm client's window was covered by the others. G2 to G7 passed, G7 in full: the play set, the too-tall window fitted, the shadow under the active window, no could-not-paint line.
+  - Coordinator's reading: no rerun; this run's image is used for the by-hand checks and the coordinator's own boot; the merge rides on the second push's run, which names no job. The OS coordinator decides the merge.
+- 2026-12-21T13:33Z OS coordinator: the red job of run 50795208818 (attempt 2) is G1's part with four clients at once, and the fault is the check's: anvil places new windows at random, so one may lie under the others (402 of 49280 pixels of the first showing, all four drawing). The check is changed to ask for 5 frames from each and one colour over half a window; it rides on the branch's second push as its own commit. No rerun; the merge is judged on that push's run
+- 2026-12-21T13:58Z Main's kit and desktop runs on 3b40a7a0 are green and read by the coordinator, so the second push may go: the five elements pinned to 3b40a7a0 (the strip's appearance, spell checking, our cursors), three new checks on the image, and the OS coordinator's fix to its own check.
+- 2026-12-21T13:59Z Second push on base/kit-play: 343aeba4, run 50816662621, naming no job (the five pins at main 3b40a7a0; G7's strip colour, spelling and cursor lines; the OS coordinator's G1 commit). Waiter bounded at 100 minutes (the elements rebuild cold).
+  - First image's VM disk made from run 50795208818 (third try: the first two hit the loop-node race fixed on main; main's make-disk-subvol was used for the make only). Offered to the kit coordinator to boot first.
+- 2026-12-21T14:03Z Seen by the coordinator: the first image (run 50795208818, the pins at f2016807) started in a VM with no window, the session started as documented (rouge-session start dev).
+  - What shows: the background, the strip at the bottom (light, as the windows), Tasks with its sample folder (16 tasks) in front and Demo behind, each with its shadow; window buttons in the accent color, minimize off; no failed unit; warnings only of Bluetooth and two portals without a backend; 1.0 GB of 3.9 in use.
+  - Tried through the VM's own pointer: dragging Tasks by its bar moves it; pressing Files in the strip opens it in front, focused, above the strip.
+  - One fault: the two windows opened at the session's start are placed against the whole screen and sit 24 and 26 points behind the strip (T351).
+  - Not in this image, by its pins: our cursors and the strip's appearance fix (they are in the second push).
+- 2026-12-21T14:12Z By-hand checks on the first image (run 50795208818, compositor and apps at f2016807), Mac VM, input through the VM's own USB tablet and keyboard:
+  - First click, one of ours: a press on Demo's Motion tab while Tasks was in front left Demo behind while held; at the release Demo came forward and the tab had switched (the click reached it).
+  - First click, GTK: a press on a button of a GTK 3 window behind Demo left it behind while held; at the release it came forward and the button had counted the click.
+  - A menu at once: a right click on a row of Files behind Demo opened its context menu at once, and Files came forward with it.
+  - A drag out of a background window: a GTK text drag (drag-begin, drag-end) out of the GTK window behind Demo, dropped over Demo: the GTK window stayed behind during the drag and after the drop. A plain drag in Tasks' or Files' content (no system drag: our apps start none yet) brings the window forward at the release, as a click does.
+  - A window too tall: Messages asking 980x1400 opened at (278, 0) 980x767, exactly above the strip.
+  - Shadows: under each window, in the pictures (vm-p3-*.png in build/t257 of the main checkout, untracked).
+  - No failed unit; no 'could not paint' line.
+  - At the start the two windows sit behind the strip on 3 starts of 3 (T351, logged there).
+  - The cursor check's reading tried on this image: the built-in arrow reads as the arrow over the desktop (box 0,0 to 11,18 from the hot spot), and over Demo's left edge too, so the new G7 cursor line fails on this image as it should.
+  - One remark for the kit coordinator: a press 7 points above Tasks' top (on Demo's tab, behind) did nothing at all: it falls in the compositor's 8-point resize band around Tasks, which is drawn by nothing.
+- 2026-12-21T14:12Z By-hand checks on the first image, by the image agent: the first click in a window behind (ours and a GTK 3 one) acts and brings it forward at the release; a context menu opens at once; a text drag out of a window behind leaves it behind; a window asking 980 by 1400 is fitted above the strip; shadows under each window. Three starts of three show T351's fault.
+  - One remark kept for the owner's play: a press within 8 points outside a window's edge belongs to that window's resize, so what shows there of a window behind takes no click; our cursors (second image) show the resize shape there.
+- 2026-12-21T14:12Z Kit coordinator on the 8-point band: by design (a press there starts the window's resize; nothing showed it on the first image because its pointer is the built-in arrow). To check on the second image's disk: the pointer over the band shows the resize shape, 9 points above the edge over Demo's tab the arrow, and the tab takes the press.
+- 2026-12-21T14:27Z Third push of base/kit-play, queued: T352's session scale patch (the scale agent's, read by the OS coordinator with three changes asked); its G3 line needs the compositor's set_scale, on main from 23d8fd09, so the third push's pin must be at or after it. Waiting on run 50816662621 and the kit coordinator's target.
+- 2026-12-21T14:31Z Third push, prepared: the scale agent's revised T352 patch applied as local commit e9c4f001 (bash -n and ast parse pass); not pushed. Its pin moves to T351's landing when the kit coordinator names it.
+- 2026-12-21T14:38Z Run 50816662621: both images green (about 35 min); its test jobs queued for runners at 14:37. Making the VM disk from it now.
+  - Third push, prepared locally: T352's scale commit e9c4f001 and T351's G7 line 5f79be85 (start windows above the strip); pins to move to T351's landing when named.
+- 2026-12-21T14:54Z Second image (run 50816662621, pins at 3b40a7a0) in the Mac VM:
+  - The band: over Tasks' top band a resize shape, 9 points above it the arrow, and a press there switches Demo's tab and raises Demo at the release; over a left edge band an ew shape; over the desktop the arrow.
+  - The strip is light beside light windows; 'wrnog' is marked in Messages' field (picture and inspect tree); an I-beam over the field.
+  - Finding: Messages opens with no text field focused; typed keys go nowhere until a click (told the kit coordinator).
+  - My fault: the new G7 spelling line types without focusing, so it most likely fails in this run. Fixed locally in 8916c73b (G7 focuses messages-field through the inspect interface first; tried by hand), for the third push.
+- 2026-12-21T14:56Z Seen by the coordinator on the second image (run 50816662621's image, the pins at 3b40a7a0), in the VM with no window: our cursors (the arrow over content, the resize shape over a window's top band), the strip light, Messages opened from the strip in front and above the strip; no failed unit. Its message field has no focus at start (T353), and the session's first windows are still behind the strip, which T351 fixes.
+- 2026-12-21T15:04Z Run 50816662621 red in integrity graphics only:
+  - G7 red on the spelling line alone (typed without focus; fixed for the third push). Its strip-colour and cursor lines passed on the runner.
+  - G6 one check: our shm client drew 18 frames on a software anvil but the screen read showed none of its colour; nothing of G6 changed on this branch, and it passed on the two previous runs. Reported to the OS coordinator.
+  - No merge on this run, as both coordinators decided; the third push's run is the merge's.
+- 2026-12-21T15:05Z Third push, prepared locally: e9c4f001 (T352 scale), 5f79be85 (T351 G7 line), 8916c73b (G7 spelling focus), 64a478fa (the OS coordinator's G6 evidence on failure). Waits for the kit coordinator to name T351's landing for the pins.
+- 2026-12-21T15:21Z Third push prepared: pin commit aca5aaf1 moves the five elements to main 16fe7d76 (T351's landing); vendored inputs unchanged from 3b40a7a0; local source fetch of the five passes. Push waits for the kit coordinator's word on main's desktop run 50832497587.
+- 2026-12-21T15:40Z Third push on base/kit-play: aca5aaf1, run 50836546803, naming no job (the merge's run): pins at main 16fe7d76 (T351), T352's scale subcommand and G3 line, T351's G7 line, G7's focus fix, the G6 evidence commit. Waiter bounded at 100 minutes.
+- 2026-12-21T16:08Z Noted for the pin move after this merge (kit coordinator): T353 (a field that asks for focus at start gets it) is on main as 94a99040; with kit at or after it, G7 can type without focusing first, as a line proving T353 on the image.
+- 2026-12-21T16:47Z Run 50836546803 (aca5aaf1, pins at 16fe7d76) red on one line only: G7's first windows above the strip (T351). All else green: G6, G3's scale line, G7's spelling (with focus), strip colour and cursor lines.
+  - Demo's frame bottom 794 and Tasks' 792 against the strip's top 767, as before T351, although G3's session on the same runner logged READY=1 at 697 ms with every shell process in.
+  - Reported to both coordinators and the compositor agent; making the VM disk from this run to read the order of events.
+- 2026-12-21T16:48Z OS coordinator: run 50836546803 (base/kit-play at aca5aaf1, pins at 16fe7d76) read by me: red on one line of G7, 'the session's first windows lie above the strip' (bottoms 794 and 792 against the strip's top 767). Everything else passed, G6 included.
+  - The cause, from the log: the compositor counts the strip as in at its first layer surface and sends READY=1 at 697 ms, before the strip's zone counts; the first windows open in between. A product fault (T351), not the check's.
+  - Change of plan: the play set is not held for it. That line becomes a recorded known fault naming T351, pushed with one graphics group run; merge on the full run plus that one. The line goes back among the checks at the pin move that brings T351's fix
+- 2026-12-21T16:48Z The OS coordinator, who merges, does not hold the play set for the one red line (27 pixels of two windows behind the strip at start, T351): the line becomes recorded evidence marked as a known fault, judged again when the pins move to the fix, and the merge rides on the full run 50836546803 plus one narrowed graphics run. The kit coordinator agrees and withdrew its hold. The coordinator boots the merged tree's disk and looks before the owner is told.
+- 2026-12-21T16:49Z OS coordinator: the desktop's coordinator agrees to land the play set with the first-windows line recorded as a known fault (T351, reopened on its side).
+  - The branch is 169 commits behind main and cannot name jobs (it predates T327): the image agent merges main into it (one conflict, the workflow file), puts the recorded line on top and pushes once naming no job. That full run, of the tree that lands, is the one the merge goes on
+- 2026-12-21T16:50Z The way to main, settled between the coordinators (16:50Z): no further run on the branch. The one-file change (the first-windows line recorded, not judged) is pushed with no run; the OS coordinator reads it, merges into main itself and pushes that alone; main's own run, which is the first to build the dev disks with the play set, is the proof. If it is red because of the play set, the merge is reverted on main at once. The kit coordinator's look is at the dev disk from that run.
+- 2026-12-21T16:50Z Third push's follow-up: 9198a595 on base/kit-play (skip ci): G7's first-windows line recorded, not judged, as a known fault (T351), to be judged again when the pins move to its fix. The OS coordinator merges base/kit-play into main on run 50836546803 plus a reading of that one-file diff; main's run on the merge is the proof (reverted at once if red because of the play set).
+- 2026-12-21T16:51Z OS coordinator: base/kit-play at 9198a595 read whole (the two elements, the opener, the unit, the lint step, the pins, the session tool's scale command, G7 with its recorded line) and merged into main. The workflow file's conflict resolved as main's file plus the play set's lint step; on the merged tree the workflow parses, ci-plan prints a full run, the harness tests pass (32). Main's run on the merge is the proof; if it is red because of the play set the merge is reverted
+- 2026-12-21T16:51Z Merged into main by the OS coordinator as 583fd0dd (base/kit-play at 9198a595). Main's run on it: 50850819379; its dev-x86_64 and dev-aarch64 jobs give the dev disks. base/kit-play is kept, and not pushed to, until that run is read.
+- 2026-12-21T17:01Z The coordinator's own look at the third image (the disk from run 50836546803, the tree that merged; Mac VM, 1280x800, pixman), 17:00Z to 17:06Z:
+  - the session starts in about 0.45 s to READY, no failed unit, the only warnings Bluetooth and two portals;
+  - Tasks over Demo at start, both with their bottoms behind the strip (the known fault, T351);
+  - Messages opened from the strip is placed above it (980x640 at 214, 127), focused, with its shadow, the other windows dimmed; its field is not focused, as expected until the pins carry T353;
+  - the window controls are the accent's three shades with minimize off, as designed;
+  - rouge-session scale dev 1.5 works in both ways (exact at 1.5, shrink at 2 then scaled): text and the cursor are sharp the exact way and a little softer the shrink way, as expected; the strip stays at the bottom edge;
+  - found: at 1.5 the screen is 854x534 points and the Messages window, 980x640, keeps its size and runs past the right edge and behind the strip. A change of scale that makes the screen smaller in points does not bring the open windows back inside it. Filed with the placement work, to be asked of the owner with the question of windows and a panel that appears later.
+  - 'rouge-session scale --help' is read as a user named --help (a line for the OS coordinator's tool).
+  - The VM is stopped.
+- 2026-12-21T17:02Z Correction to the coordinator's look, the item marked found: it was misread. At 1.5 the windows ARE brought inside the smaller screen: the window list after the change shows all three at 853x500 points at (8, 8) or (8, 36), which is what the picture shows (Messages from the left margin to the right edge, above the strip). So a change of scale does fit the open windows.
+  - What remains true and is small: back at scale 1 the three windows keep that fitted size and sit on top of each other at the same corner; their earlier sizes and places are not kept. Noted for the placement work, not a fault of this image.
+- 2026-12-21T17:02Z OS coordinator: the desktop's coordinator booted the disk of run 50836546803 (the tree that merged) and found nothing new: session ready in 0.45 s, no failed unit, the known 27 pixels, a window from the strip placed above it, the scale command at 1.5 both ways.
+  - One small fault of the session tool, to fix with its next change: 'rouge-session scale --help' is read as a user named --help
+- 2026-12-21T17:03Z Next push plan (OS coordinator, #889): base/kit-play is deleted once main's run 50850819379 is read.
+  - The pin move after T351's fix, G7's T351 line back among the checks, and the scale --help fix go on a new branch cut from main (base/kit-pins or as named), using job words while iterating and none on the last push.
+- 2026-12-21T17:20Z Next pin move's floor (kit coordinator, #907): compositor at or after 572bc223 (T352's seams), with T351's fix once it lands, and kit at or after 94a99040 (T353).
+- 2026-12-21T22:31Z Resumed at 22:30Z after the usage-limit stop (17:47Z).
+  - Main's run 50850819379 on the merged play set (583fd0dd) is green.
+  - Next: the Mac VM disk from that run's dev aarch64 image, for the kit coordinator's look before the owner is told.
+- 2026-12-21T22:32Z OS coordinator: main's run 50850819379 on the play set's merge (583fd0dd) is green: every job, 84.5 min, the dev and lab tags moved. base/kit-play and its four cache entries (1.9 GB) deleted
+- 2026-12-21T22:32Z Making the Mac VM disk (build/mac-vm-kit) from main's run 50850819379, artifact image-aarch64.
+  - That artifact is the TEST/dev image (os/docs/dev-image.md: the TEST image is the development image); dev-disk-aarch64 is the installer disk made from the same image.
+- 2026-12-21T22:36Z OS coordinator: on the lab PC (the RTX 5080 machine), updated to the image of main's run on the merge and restarted: 0 failed units, start in 15.8 s; the session shows the background, Tasks over the demo, and the development strip along the bottom with its five buttons (picture read through the KVM); the compositor's journal has the painter, the background and the strip in and READY=1 at 755 ms. On that 2560x1440 screen the first windows are smaller than the space above the strip, so the known fault (T351) does not show there
+- 2026-12-21T22:41Z The Mac VM disk from main's run 50850819379 is made (build/mac-vm-kit, 5.2 GiB, 542 s), never booted, VM stopped; handed to the kit coordinator for the look.
+- 2026-12-21T22:44Z The coordinator's own look at main's image (base run 50850819379 on the merge 583fd0dd, the disk made from its image-aarch64 by the image agent), in the VM on the Mac with no window:
+  - Console login 21 s after the start; the system state is running, no failed unit.
+  - rouge-session start dev: the strip at the bottom with its five buttons, Tasks over Demo, both answering. Tasks is 720 tall from y 72, so its bottom is behind the strip: the known fault (T351), fixed on main since and carried by the next pin move.
+  - Messages opened from the strip at (214,127), 980 by 640, focused, with its shadow; dragged by its bar to (74,82); the windows behind dimmed.
+  - Memory in use about 1.06 GB of 3.9 GB with five framework processes (105 to 301 MB each) and the compositor at 73 MB.
+  - So the play set is on main and can be tried in the VM today; with the first windows fault and without focus at start in Messages until the pin move lands.
+- 2026-12-21T22:44Z Pushed base/kit-pins 5b8aa468 (cut from main 78a4999e), naming [integrity:graphics] [lint] [image].
+  - The five pins to 05105312 (T351's fix, T352's follow-ups, T353's focus at start); vendor digests unchanged.
+  - The strip's piece written with --reserves; G7's first-windows line a check again; Messages typed into without a focus action.
+  - rouge-session -h/--help prints the usage (exit 2); G3 checks it.
+  - Local: ci-plan (image x86_64, lint x86_64, integrity G1,G3,G6,G7), py_compile, test_harness 32 OK, sh -n.
+- 2026-12-21T22:45Z base/kit-pins run 50917466374 (5b8aa468) in progress; one waiter on it, bounded at 130 minutes.
+  - The merge waits for the kit coordinator's word that main's own kit and desktop runs on 05105312 are read.
+- 2026-12-21T23:12Z Main's own runs on the pinned commit 05105312 read by the coordinator: kit 50916347210 and desktop 50916346695, both green. The OS coordinator and the image agent told that base/kit-pins may merge on its last full run.
+- 2026-12-21T23:12Z Kit coordinator (#959): main's own kit and desktop runs on 05105312 are read and green; base/kit-pins may merge on its last full run as far as the pin goes.
+  - Not for this branch: main's 9c9e3d48 moves the renderer (kit/Cargo.lock changed), so the pin move after this one regenerates the vendored crates.
+- 2026-12-21T23:50Z Queued for a base/ branch (T106, D218): the cursor theme's image patch to rouge/compositor.bst, from the desktop's T106 agent.
+  - It installs /usr/share/icons/rouge, default/index.theme and environment.d's 60-rouge-cursor.conf.
+  - It waits for desktop/cursor-theme/ to land on main and the pin to move there.
+  - Read on the dev image: no /usr/share/icons/default, and the environment-d generator is present.
+- 2026-12-21T23:51Z Timing note (kit coordinator, #1022): a pin-move branch expected to be right the first time is pushed with no job named, so its first green run is the merge's.
+  - base/kit-pins' first push named jobs; its wall time from first push to merge will be logged here.
+- 2026-12-22T00:00Z base/kit-pins run 50917466374 failed on G7's first-windows line only (T351: READY at the 2 s bound before the strip's zone on the CI VM); details on T351. Waiting on the coordinators.
+- 2026-12-22T00:00Z OS coordinator: base/kit-pins' first full run (50917466374) failed on one line, G7's first windows above the strip: on CI's VM the strip's zone came after the compositor's 2 s bound, so Demo was placed against the whole screen. The branch waits; the line stays judged; the fix is the desktop coordinator's to choose. Said to them: a fix that does not depend on timing over a longer bound, since the line runs on every run of main
+- 2026-12-22T00:14Z Plan (kit coordinator, #1070): base/kit-pins' next pin is the main commit with both the first-windows re-placement fix (T361) and the trackpad scroll fix, at today's renderer pin; the kit coordinator names it.
+  - The renderer port (T042) comes after as a separate pin move: the vendored crates change wholesale, and libwayland-client, libxcb and libxkbcommon are loaded at run time.
+- 2026-12-22T00:15Z Local commits on base/kit-pins, not pushed, waiting for the pin the kit coordinator names:
+  - 5c365a0c: G7 reads the first windows once the strip's zone is in and they are still.
+  - e3a6b74d: our cursor theme installed by rouge/compositor.bst (T106, D218), and G7 checks it.
+  - They go out with the pin move, pushed with no job named.
+- 2026-12-22T00:37Z T106's --cursor-theme line (os/files/test-session/leader, the compositor's ExecStart) waits until the recognition is on main: a compositor without it refuses the flag and the session would not start (compositor agent, #1118).
+- 2026-12-22T00:54Z Queued after the play image's pin (kit coordinator, #1142): the renderer update's image step for kit/node-host.bst, on the kit coordinator's go.
+  - Run-time depends named: wayland, libxkbcommon and xkeyboard-config, the Vulkan loader, fontconfig, ICU.
+  - fontconfig and libxkbcommon out of build-depends; the vendored crates regenerated; libglvnd untouched.
+  - The licence step truthful with no MPL crate, its comment and the image's licence notes in the same commit.
+  - In the graphics run: the painter says gpu under lavapipe, a key typed into a field is read back, and a Japanese double-click selection.
+- 2026-12-22T00:55Z The renderer update's run-time list from its agent (#1145), for kit/node-host.bst's depends:
+  - components/wayland.bst, libxkbcommon.bst, xorg-data-xkeyboard-config.bst, vulkan-icd-loader.bst, fontconfig.bst and icu.bst (already a depend of rouge/nodejs.bst).
+  - Linked libraries unchanged: libc, libm, libgcc_s. libEGL and libwayland-egl are no longer loaded; libglvnd stays for the compositor.
+  - fontconfig and libxkbcommon move from build-depends to depends; wayland and pkg-config stay; no MPL crate.
+- 2026-12-22T02:09Z Pushed base/kit-pins 52e3d798 with no job named: full run 50951162474, waiter bounded at 150 minutes.
+  - The five pins to 80e6e928 (T361's re-placement, T369's scroll fix, the renderer at 8a60ba7f).
+  - node-host's cargo-vendor ref regenerated: 4345484d...
+  - Main merged in (07c2224e); the cursor theme installed and checked (T106); G7 waits for the strip's zone before reading the first windows.
+- 2026-12-22T03:13Z For the next pin's gate (the renderer update on the image), three readings in the image's graphics run: what drew a window (from an app's inspect interface), a typed word read back from a field, and a double-click on Japanese text selecting a word of two ideographs (it selects one when the text library's data is missing). The third needs a field holding Japanese in an app the image ships: the image agent adds one to the demo's text screen on a small branch of its own (kit/t299-demo-ja), agreed by the coordinator.
+- 2026-12-22T03:17Z Japanese field for the image's word-break reading (kit coordinator's go, #1259): kit/t299-demo-ja at 7db7bc99, kit run 50961717861.
+  - The demo's text screen gains a field testID ja-field holding 東京 five times; the demo's Field takes a localized label.
+  - On the remote machine: tsc clean, the demo's conformance groups all pass, and a double-click on the field then X typed reads 東京X東京東京東京.
+- 2026-12-22T03:22Z The play image's full run on the scroll fix's pin (50951162474, 52e3d798) ended red after 70 minutes on one check of the graphics group; every other job passed (the OS coordinator's reading, with the log kept).
+  - The failing line: the pointer over the demo window's right edge showed no cursor at all. The coordinator's reading of the log, to be confirmed by the image agent: a third window (the Messages prototype, typed into by the step before) covers that spot, so the check looked under another window. If so, a fault of the check's order, not of the cursor work.
+  - A second finding in the same log: the session sent READY at its 2-second bound without the strip's reserved space; the first windows were placed on the whole screen and moved when the space arrived. The check passed on what happened afterwards, and its wait matched the wrong log line. Why the strip needs more than 2 seconds to reserve its space is being measured by the compositor agent.
+- 2026-12-22T03:22Z Run 50951162474 on 52e3d798 (pins at 80e6e928): red on G7 only, 13 of 14 checks true; the first windows above the strip now pass.
+  - The failing line is the cursor check's geometry: after T361's re-placement Tasks and the demo cover the screen to within 40 points, so the check found no empty place and no place to move the pointer away to, and took no reading.
+  - Fixed locally: G7 closes Tasks before the cursor readings, and waits for the strip's own zone line (the first area line was the whole output, from the background).
+  - Next push carries these with the next pin.
+- 2026-12-22T03:23Z Correction, from the image agent's own reading of its check: the failing line never looked at a cursor. The check first needs a spot 40 points clear of every window to send the pointer away to, and found none: the first windows, placed again when the strip's space arrived, now cover the screen nearly edge to edge. So nothing is said by this run about the cursor work. Fixed in the check (unpushed, with the next pin): it closes the Tasks window before the cursor readings, and waits for the first usable area that is smaller than the screen. The coordinator's earlier reading (a third window over the spot) was wrong in its mechanism.
+- 2026-12-22T03:24Z Prepared on base/kit-pins, not pushed (waiting for the commit the kit coordinator names):
+  - kit/node-host.bst: the renderer update's run-time dependencies named (ICU new), fontconfig and libxkbcommon out of build-depends, libglvnd kept, the licence step with no MPL exception, vendored crates for the 280-package lock.
+  - The --cursor-theme line in the session's leader (T106).
+  - G7: drawnOn, the typed keys read back, a Japanese double-click on the demo's new field, ours reading the cursor theme; the cursor step's room; the strip's zone wait and timing; the first windows' places in order.
+  - main merged in (T320).
+- 2026-12-22T03:29Z G7, for the next pin (kit coordinator's ruling on the strip's zone): the strip starts with KIT_SHELL_TRACE=1 from an /etc/rouge/shell.d copy of its piece file, and the evidence gives its start beside ours' (ours' lines on it, its traced surface, first-frame lines, usable area, READY), in the journal's monotonic time. Committed locally, not pushed.
+- 2026-12-22T03:38Z kit/t299-demo-ja run 50961717861: the jobs that count passed (arm64 build, unit-pictures, conformance, three behaviour shards); x86_64 green so far. Reported to the kit coordinator for landing.
+- 2026-12-22T03:42Z kit/t299-demo-ja merged with main after localization stage 2: head 0b97b98f.
+  - Remote machine on that head: tsc clean, lock check clean, the demo's 18 conformance checks pass, and the Japanese field's double-click reads 東京X東京東京東京.
+  - Reported to the kit coordinator for landing.
+- 2026-12-22T03:43Z The next pin's commit is named: main at 3c5ef172, with the scroll fix, the touchpad's settings, cursor recognition, the hot-spot fix, the renderer update, localization stage 2 and the demo's Japanese field (landed on a merged head checked on the build machine: type check, lock check, 18 conformance checks, the double-click). The rounded corners are not in it; they come with the pin after, once seen on a real GPU. The image agent pushes once, no job named.
+- 2026-12-22T03:44Z Pushed base/kit-pins 9edc853c at 03:43:46Z with no job named: full run 50965668633.
+  - The five pins at 3c5ef172: the renderer update, cursor recognition and the theme flag, the hot-spot fix, touchpad settings, localization stage 2 and the demo's Japanese field.
+  - node-host's run-time dependencies and licence step for the renderer update; the --cursor-theme line; G7's new readings (drawnOn, typed keys read back, Japanese double-click, cursor recognition, the strip's trace) and its fixes.
+  - The branch's first push was 22:44:05Z on 2026-12-21.
+- 2026-12-22T04:25Z From the OS coordinator, 2026-12-22T04:24Z: Linux 7.4 is on main (the image moves from 7.3.8). The pin's run in progress was built on the earlier kernel; once the pin is merged, main's image carries both changes at once. So the coordinator's look at the image after the merge is on the new kernel, and a graphics or input difference seen there is first compared with the pin run's own gate before it is put down to the desktop.
+- 2026-12-22T04:36Z Run 50965668633 (base/kit-pins 9edc853c, pins 3c5ef172): red on integrity graphics only; every other job green. G7: 16 of 18 checks true.
+  - Passed: the typed words read back; the Japanese double-click; ours' cursor recognition line (188 frames of 17 cursors); the cursor step; the first windows above the strip; the tall window fitted.
+  - Failed: drawnOn on Messages read cpu with no reason given. Under the shipped painter setting kit's own check only reports this; the strip on the same image reads gpu-software on llvmpipe.
+  - Failed: the shadow, darker by 5.5 where 6 is asked. Messages' edge is now over the desktop; relatively it is the same shadow as before (5.7% now, 5.8% then).
+  - The strip reserved its space with the trace variable set: zone 4247 ms after ours started, READY at the 2 s bound.
+  - The VM booted Linux 7.3.8. The report and pictures are kept under build/ for the comparison with 7.4.
+  - Both readings sent to kit-coordinator and os-coordinator with a proposed fix for each; no change until they answer.
+- 2026-12-22T04:37Z The gate on the pin's run (50965668633, pins at 3c5ef172, the VM on the earlier kernel): 16 of 18 checks; every other job of the run green.
+  - Passed: the typed words and the spelling mark, the Japanese double-click, our cursor theme recognized, the cursor shapes, the first windows above the strip, the tall window fitted, the opener and the failing opener.
+  - Failed 1: what draws Messages' window read the CPU painter. Not a fault: with no GPU the shipped setting stays on the CPU. Ruled: the gate judges a window started with the GPU asked for (the path loads and names its adapter) and records the shipped reading.
+  - Failed 2: the shadow darkens by 5.5 where 6 was asked, because the window's edge now lies over the darker desktop; as a share it is the same shadow (5.7% against 5.8%). Ruled: at least 4% of the value before.
+  - The trace variable does not stop the strip from reserving (the earlier caution is closed).
+  - Seen, for later: the strip reserved 4.2 s after start (T390); a window placed again jumps to the top left (the fallback's fault); 40 lines of GPU probing in the journal from the strip (T420).
+  - The fix is pushed as a full run on the same pin; the pin is not moved.
+- 2026-12-22T04:39Z Pushed 39a88921 to base/kit-pins (G7: drawnOn judged with the GPU asked for, the shipped reading recorded; the shadow as a ratio). Full run 50973786937, no job named, main not merged, as both coordinators ordered.
+- 2026-12-22T04:42Z Next pin, after this one merges (kit-coordinator, #1446), no action until the pin's commit is named:
+  - T390: the strip declares 33. G7 prints the time from the session's start to the strip's reservation, which should be at its first commit, with READY well under the bound.
+  - The rounded window corners (6aec579e).
+  - The one-file launcher's start-failure behaviour (36ccbae7): a bundle that cannot load ends with one line and status 1.
+  - The root workspace move (T244 stage 2), already drafted.
+- 2026-12-22T05:18Z Run 50973786937 on base/kit-pins 39a88921 (pins 3c5ef172): green, every job, 37.7 min, no job named. Ready for the OS coordinator's merge.
+  - G7 passes all 18 checks.
+  - The demo window with the GPU asked for reads gpu-software on llvmpipe, adapter named.
+  - Messages under the shipped setting reads cpu (recorded).
+  - The shadow ratio is 0.943, where at most 0.96 is asked.
+- 2026-12-22T05:19Z The image run on the new framework pin is green and checked: run 50973786937 on 39a88921 (pin 3c5ef172), every job, read by the coordinator, who also looked at the gate's pictures from the image as booted in the run's virtual machine (the windows and the other toolkit's framed dialog above the strip, rounded window corners, the pointer drawn).
+  - The gate's 18 checks pass. A window started with the GPU asked for draws on the software GPU, with the adapter named; the shadow darkens the wallpaper by 5.7%.
+  - Given to the OS coordinator to merge.
+  - The next pin is one move, named when the scroll fix's renderer pin is on main.
+- 2026-12-22T05:19Z Kit-coordinator checked run 50973786937 and G7's pictures (#1492); the branch is the OS coordinator's to merge.
+  - The next pin is one move: its commit is named once the scroll fix (renderer pin de03c1af, kit/t404-flick) is on main.
+  - It carries T390, the rounded window corners, the launcher's start failure, the busy watcher (T416), T410 and the flick fix.
+  - build/t257/ is kept until the kit coordinator says.
+- 2026-12-22T05:19Z The OS coordinator read the branch's diff: it merges as it is (#1493).
+  - The merge is pushed to main once main's run has cached the 7.4 kernel, about 06:00 UTC. That is cheaper and earlier than starting a second cold kernel build now.
+  - Waiting on the OS coordinator's line that it is on main.
+- 2026-12-22T05:23Z Pushed the second pin to base/kit-pins: cbbe373d, the five refs to 8af969d2 (T390, T384, T416, T410, T404 with the renderer at de03c1af), and node-host's vendor digest. Full run 50980325407, no job named.
+  - Its merge waits for the kit coordinator's line that main's kit run judged the flick check; otherwise 39a88921 merges alone.
+- 2026-12-22T06:27Z Run 50980325407 on base/kit-pins cbbe373d (pins 8af969d2): green, every job, 65.0 min, no job named. G7 passes all 18 checks.
+  - T390 on the image: the strip's first commit holds its 33 points; READY went 1086 ms after start, where before it waited for the 2 s bound; no window was placed again.
+  - The shadow ratio is 0.950, where at most 0.96 is asked.
+  - Ready for the OS coordinator's merge of both pins.
+- 2026-12-22T06:30Z base/kit-pins merged to main as 4afb77d8 by the OS coordinator (06:29 UTC), with both pin moves (pins 8af969d2).
+  - The branch's wall time from its first push (2026-12-21 22:44 UTC) to the merge: about 7 h 45 min.
+- 2026-12-22T06:30Z The shadow's margin (0.943 then 0.950): the reading with Messages is the same in both runs (90.8). The reference moved.
+  - The spot lies inside Tasks' own shadow in G7-play, and that shadow was about 1 darker in the second run (Tasks 17 px higher).
+  - Proposed to the kit coordinator for later: a reference with Tasks closed, or the bare desktop beside the spot.
+- 2026-12-22T06:31Z For the next desktop pin (T244 stage 2's, named by the kit coordinator when it is on main):
+  - G7's shadow reference becomes the same spot with Tasks closed first, so the same pixels are read before and after (kit coordinator's choice, #1571).
+  - build/t257/ is kept until then.

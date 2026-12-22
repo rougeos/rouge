@@ -1,0 +1,321 @@
+# Where an app's logic lives
+
+An app's screens are written in two parts: **components**, which hold everything about the
+interface, and **controllers**, hooks that hold everything the screen does with the world outside
+it. A canvas entry, or a test, can replace a screen's controllers with fakes and keep every
+component as it is, so that a whole app can be shown with made-up data in any state.
+
+The owner set the rule on 2026-12-21, answering T161: "In general, let's also keep the idea of
+having the business logic in hooks that can be mocked, like in [the reference app]. This makes
+it possible to easily show even complex apps on canvas with fake data by just mocking the
+controller hooks but keeping 100% of the UI logic." The reference app is a private application
+whose structure the owner likes, and from which the component rules came (D94,
+[component-style.md](component-style.md)). What is written here is its idea restated for this
+framework; where its way does not fit ours, the section [Where this differs from the reference
+app](#where-this-differs-from-the-reference-app) says what we do instead and why.
+
+This file is the rule for apps and for every screen-sized piece of `kit/` that reaches outside
+itself. The mechanism (`controller()`, `<Fakes>`) and the conversion of the Tasks app were built
+in T287. A reviewer walks [review-checklist.md](review-checklist.md), which points here.
+
+## The rule
+
+- **A controller is a hook declared with `controller()`** (from `@rouge-kit/react`), in a file of
+  its own beside the component that calls it. It reads the app's data, runs its writes and
+  commands, and keeps the state of an operation it started (sending, failed and why). It returns
+  one object, typed `…Controller`: values, then handlers. It returns no JSX and no words.
+- **The component calls its controller directly,** at the top of its body, with the arguments it
+  has (an id, a query, a writer from the app's root). The controller is not a prop, and nothing
+  above the component needs to know it has one.
+- **The component keeps all the UI logic:** what is selected, typed, picked, open or focused; the
+  filter and the search; which list is shown and what is selected first; layout; keys, presses
+  and drags; every word the user reads. A fake replaces none of this.
+- **A canvas entry fakes a controller with `<Fakes>`** for the states its data cannot reach. The
+  components under it run as in the app, with their own state.
+
+## What goes where
+
+| In the controller | In the component |
+| --- | --- |
+| Live queries (`useLiveQuery`) and every other read of the app's data | What the data is turned into for the eye: formatting a time, parsing a body into parts, grouping, choosing an icon |
+| Writes to the database, to files, to other processes, to the network | Which control sends them, and when (a press, Return, a command's handler) |
+| The state of an operation it runs: in flight, done, failed and its reason; when it ends (for example when the data shows the change) | What the screen does when it ends: closing a dialog, selecting the new row |
+| Watching anything outside the tree (a folder, a socket, the platform) | Watching the tree: focus, hover, scroll, size |
+| A writer or service given by the app's root, passed in as an argument | Choosing a default from the data (the Tasks app opens on the inbox when something waits): that is UI logic over data |
+| | State shared by the parts of one window (a hook of its own, used by more than one component, that calls the controllers; the Tasks window's `useTasks` in `tasks-state.ts`) |
+| | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
+
+Two lines that are easy to cross:
+
+- **Words.** A controller returns states and data, never wording. A reason that comes from
+  outside the app (the task tool's one-line error, which the tool writes for people) is data: the
+  controller passes it on as it is and the component decides where it goes. Words the app
+  writes, such as "Send Answer" or "The canvas does not write files", are the component's.
+- **State that is about the outside.** The Choice form's picked option and written answer are
+  the component's (they exist only on the screen). "Sending" is the controller's: only it knows
+  when the send began and when the file showed the answer.
+
+## The template
+
+A list of notes, with the controller, the component, a fake and the canvas entries. Written for
+this page; the worked example in the repository is the Tasks app (below).
+
+The controller, `useNoteList.ts`:
+
+```ts
+// The notes of a folder, newest first, and removing one: the note list's controller
+// (kit/docs/app-structure.md).
+import { getDb, useLiveQuery } from "@rouge-kit/live-query";
+import { controller } from "@rouge-kit/react";
+
+export interface Note {
+  readonly id: number;
+  readonly title: string;
+  readonly editedAt: number;
+}
+
+export interface NoteListController {
+  readonly notes: readonly Note[];
+  readonly remove: (id: number) => void;
+}
+
+export const useNoteList = controller(function useNoteList(folder: string): NoteListController {
+  const notes = useLiveQuery<Note>(
+    "SELECT id, title, edited_at AS editedAt FROM notes WHERE folder = ? ORDER BY edited_at DESC", [folder], ["notes"]);
+  const remove = (id: number) => getDb().run("DELETE FROM notes WHERE id = ?", [id], ["notes"]);
+  return { notes, remove };
+});
+```
+
+The component, `noteList.tsx`, written to [component-style.md](component-style.md):
+
+```tsx
+import { useState, type FC } from "react";
+import { tiwi } from "@rouge-kit/style";
+import { Button, Column, Row } from "@rouge-kit/components";
+import { Tr } from "@rouge-kit/intl";
+import { useNoteList } from "./useNoteList.ts";
+
+//
+// Props.
+//
+
+interface NoteListProps {
+  readonly folder: string;
+  readonly testID: string;
+}
+
+//
+// Style.
+//
+
+const Layout = tiwi(Column)`
+  gap-1
+  p-3
+`;
+
+const NoteRow = tiwi(Row)`
+  items-center
+  gap-2
+  px-2
+  py-1
+  rounded-md
+
+  ${{
+    selected: `bg-fill-1`,
+  }}
+`;
+
+const Title = tiwi.text`
+  grow
+  text-sm
+  text-primary
+`;
+
+const Empty = tiwi.text`
+  text-sm
+  text-tertiary
+`;
+
+//
+// Component.
+//
+
+export const NoteList: FC<NoteListProps> = props => {
+  const { folder, testID } = props;
+  const { notes, remove } = useNoteList(folder);
+  const [selectedId, setSelectedId] = useState<number | undefined>(undefined);
+
+  return (
+    <Layout role="list" testID={testID}>
+      {notes.length === 0 ? <Empty><Tr>No Notes</Tr></Empty> : null}
+      {notes.map((note) => (
+        <NoteRow key={note.id} role="listitem" $selected={note.id === selectedId} testID={`${testID}-${note.id}`} onPress={() => setSelectedId(note.id)}>
+          <Title>{note.title}</Title>
+          <Button isDisabled={note.id !== selectedId} onPress={() => remove(note.id)}><Tr>Remove</Tr></Button>
+        </NoteRow>
+      ))}
+    </Layout>
+  );
+};
+```
+
+The canvas entries, `noteList.canvas.tsx`: the first with the real controller over a fixture
+database, the second with a fake.
+
+```tsx
+import { entry } from "@rouge-kit/canvas";
+import { fake, Fakes, type Fake } from "@rouge-kit/react";
+import { NoteList } from "./noteList.tsx";
+import { useNoteList } from "./useNoteList.ts";
+
+const FIXTURE = `
+  CREATE TABLE notes (id INTEGER PRIMARY KEY, folder TEXT, title TEXT, edited_at INTEGER);
+  INSERT INTO notes (folder, title, edited_at) VALUES ('notes', 'Groceries', 2), ('notes', 'Ideas for the trip', 1);`;
+
+// A thousand notes, more than a fixture is worth writing by hand.
+const MANY: readonly Fake[] = [
+  fake(useNoteList, () => ({
+    notes: Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, title: `Note ${i + 1}`, editedAt: 1000 - i })),
+    remove: () => {},
+  })),
+];
+
+export const Notes = entry("Note list", () => <NoteList folder="notes" testID="notes" />,
+  { group: "Prototypes/Notes", size: [320, 240], db: FIXTURE });
+
+export const ManyNotes = entry("Note list: a thousand notes", () => (
+  <Fakes fakes={MANY}>
+    <NoteList folder="notes" testID="notes-many" />
+  </Fakes>
+), { group: "Prototypes/Notes", size: [320, 480] });
+```
+
+What the example shows: the controller is the only file that names the database; the component
+holds the selection; the fake has the controller's own type, so TypeScript checks that it takes
+the same arguments and returns a whole `NoteListController`.
+
+## How fakes are supplied
+
+In two sentences: a controller looks for a fake for itself in the nearest `<Fakes>` above it and
+runs the fake if there is one, its own code if not. An entry wraps the screen in `<Fakes>` with
+the fakes it wants, and everything under it, the components and their state included, is the
+app's own code.
+
+The pieces, all in `@rouge-kit/react` (`packages/react/src/fakes.tsx`):
+
+| | |
+| --- | --- |
+| `controller(function useName(…): NameController { … })` | Declares a controller. The function is named so that stacks and errors name it. |
+| `fake(useName, (…) => value)` | A fake: a hook with the controller's arguments and result. It may call hooks of its own (state, a timer) like any hook. |
+| `<Fakes fakes={[…]}>` | Its children call these fakes. An inner `<Fakes>` adds to an outer one and wins for a controller both name. A change of which controllers are faked mounts the children again, so a component never mixes a real controller's hooks and a fake's in one life; a change to a fake alone keeps their state (hot reload of an entry). |
+| `realOf(useName)` | The real hook, for a fake that changes one part of what it returns (the Tasks app's long question: the real task with a longer body) and for tests that record it. |
+
+- **What it costs a shipped app:** one context read per controller call, and nothing else. With
+  no `<Fakes>` above, the real hook runs, with no other change to the tree.
+- **Prefer real data when it reaches the state.** An entry over a fixture database (the canvas's
+  `db` setting) runs the real controllers and so checks more of the app. A fake is for what the
+  data cannot reach: an operation in flight, a failure and its reason, an extreme (a very long
+  text, a thousand rows), a state that depends on time.
+- **Where fakes are written:** as constants (`readonly Fake[]`) in the canvas file, beside the
+  entries that use them, with a comment saying what state they make. A fake used by more than one
+  entry file is not needed yet; when it is, it goes beside the controller it fakes.
+- **Fake data is made up:** roles instead of names, as the Tasks fixture says of itself, and
+  nothing from the repository's real tasks or people.
+- **Writers stay at the root.** A controller that changes something outside takes its writer as
+  an argument from the app's root (the Tasks app's `onAnswer` and `onCreate`, made in `main.tsx`
+  from `tools/task`). The canvas gives writers that refuse, so an entry that fakes nothing still
+  cannot write.
+- **Tests use the same mechanism.** `apps/tasks/test/controllers.test.mjs` draws the Tasks window
+  over the fixture with its real controllers, records what each returned, and draws it again
+  over an empty database with fakes that return the recorded values: the two trees must be equal.
+  A component that read the database around its controller draws something else the second time
+  (seen: with Details reading its row itself, four of the five states fail).
+
+## Naming and files
+
+- **One controller a file,** named after the hook in lower camel case (`useTaskDetails.ts`), beside
+  the component that calls it. Its result's interface (`TaskDetailsController`) and the types it
+  hands out (`TaskFile`, `Answer`) are declared in the same file, above the hook.
+- **Named after what it gives the screen** (`useTaskDetails`, `useNewTask`), not after where it
+  reads (`useTaskQuery`), and after the component when it serves one (`NoteList` →
+  `useNoteList`).
+- **Arguments** are what the component has, from general to specific (the folder, then the
+  file), with a writer last. **Results** follow the props' rules: `readonly` fields, values
+  before handlers, every boolean a predicate (`isSending`, `canSend`), `undefined` for what is
+  absent in our own types. Rows read from SQLite keep its `null` for now.
+- **Each component calls its own.** A nested component that reaches outside (the Tasks details,
+  the choice inside them) calls its own controller rather than receiving one from its parent; a
+  parent that already holds what the child needs (the folder's files) passes that down instead
+  of the child querying it again.
+- **A file that is not a component is a `.ts` file.** Controllers have no JSX, so the component
+  structure check does not read them.
+
+## How it meets the other rules
+
+- **One component a file, props, no spreads** ([component-style.md](component-style.md)): unchanged.
+  A controller is not a component and not a prop.
+- **No helper used once** ([Files and parts](component-style.md#files-and-parts)): a controller
+  is called from one place in the app, but it is not a helper: it is the seam the canvas and the
+  tests replace, which is the non-obvious thing that rule allows a name for.
+- **Leaf components know nothing of the app** ([Files and parts](component-style.md#files-and-parts)):
+  rows, cells and bubbles take data and handlers; they call no controller. Controllers are called
+  by screens and by the components that own a piece of the outside (a details pane, a form that
+  sends).
+- **Live queries** (`@rouge-kit/live-query`): called in controllers. A component of new app code
+  does not import that package. The demo, the prototypes and the canvas's code examples were
+  written before this rule and still call `useLiveQuery` in components (`apps/demo`,
+  `apps/prototypes/files`, `apps/prototypes/messages`, `apps/canvas/examples/tsx/notesApp.tsx`);
+  they move when they are next changed.
+- **Commands** ([commands.md](commands.md)): the declarations, the shortcut table, the menus and
+  `useCommandHandler` stay in the component tree, where scopes are; a handler that changes data
+  calls the controller's handler, as a button's `onPress` does.
+- **Localization** ([proposals/localization.md](proposals/localization.md); D95, D217): because
+  controllers return no words, the words are all in components, written as messages
+  ([component-style.md](component-style.md#text)). The Tasks app was moved from its `strings.ts`
+  to them without a change to a controller (T170).
+
+## The worked example: the Tasks app
+
+The whole app was converted in T287 (it is one window and a dialog):
+
+| Controller | Called by | What it holds |
+| --- | --- | --- |
+| `useTaskFolder(folder)` | the window's state (`tasks-state.ts`) | the counts, the areas, every file and its task id |
+| `useTaskList(folder, view, filter, search)` | the window's state | the list's rows for a view, a filter and a search |
+| `useTaskDetails(folder, file)` | `Details` | the task's row, its parent, its area |
+| `useTaskAnswer(tid, raw, onAnswer)` | `Choice` | sending an answer through the writer; sending until the file changes; the writer's reason when it fails |
+| `useNewTask(files, onCreate)` | `NewTaskDialog` | creating a task through the writer; busy until the file is in; the reason when it fails |
+
+The window's own state (the list shown, the selection, which follows a renamed file, New Task
+being open) stayed in `useTasks`, used by both the app's window and the canvas's framed one. The
+canvas file `tasks.canvas.tsx` keeps its entries over the fixture and adds five with fakes: a
+folder with areas and no task, a very long question, an answer being sent, an answer that
+failed, and New Task failed.
+
+## In Rust
+
+The Rust interface is designed (spec 13, section 5, D64) and not built: components are functions
+that re-run, hold local state in small handles, and use the React interface's names. The same
+split applies when it is built: a controller is a function a component calls (`use_task_details(
+&folder, &file)`), returning a struct of values and handlers, declared through the runtime's
+equivalent of `controller()`, and replaceable for a subtree the way `<Fakes>` replaces it, so
+that the canvas can show a Rust screen over made-up data. Nothing of this exists in Rust yet;
+when the runtime is built, this is built with it, under the same names.
+
+## Where this differs from the reference app
+
+- **The swap happens at run time.** The reference app's canvas builds each frame separately and
+  swaps a controller's module for a fake's when it builds it. Ours puts every entry in one bundle
+  and switches between them in place, keeping the stage's state across hot reloads, so a module
+  cannot be swapped per entry. A context read in the controller does the same without changing the
+  component.
+- **Fakes live beside the entries.** The reference app keeps one file per fake in a folder of
+  their own. Ours are a few lines each, so they are constants in the canvas file that uses them.
+- **Services come from the root as arguments.** The reference app's controllers find their
+  services in a context of the app's environment. Ours read data through live queries, which the
+  framework provides, and receive the one kind of writer the Tasks app has from its root, as it
+  did before this change. A context for an app's services may come when an app needs several.
+- **A reason from outside is shown as it is.** The reference app never shows an error's own text.
+  The Tasks app shows the task tool's one-line reason, written for people by our own tool; that
+  is kept, and is the controller's data, not its wording.

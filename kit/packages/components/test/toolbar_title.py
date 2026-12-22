@@ -17,7 +17,8 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find  # noqa: E402
 
-# The gap between the title's baseline and the subtitle's cap height (Toolbar.tsx), in points.
+# The gap between the title's baseline and the subtitle's cap height (toolbar.tsx), in points: 4,
+# a 13 pt title over an 11 pt subtitle, the owner's choice of 2026-12-21 (T212).
 GAP = 4.0
 
 

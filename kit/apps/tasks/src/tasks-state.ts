@@ -1,13 +1,15 @@
-// The Tasks app's state (tasksView.tsx, tasksWindow.tsx): the list shown, the filter, the search,
-// the selection, read from the folder through live queries (store.ts).
-import { useLiveQuery } from "@rouge-kit/live-query";
+// The Tasks window's state (tasksView.tsx, tasksWindow.tsx): the list shown, the filter, the
+// search, the selection and New Task's being open. This is the window's UI logic, not a
+// controller: what it shows of the folder comes from the controllers useTaskFolder and
+// useTaskList (kit/docs/app-structure.md), so a canvas entry can fake them and keep all of this.
 import type { SidebarSection } from "@rouge-kit/components";
 import { folder as folderIcon, inbox, listTodo } from "@rouge-kit/icons";
 import { useMemo, useRef, useState } from "react";
-import { containsPattern } from "./format.ts";
-import { AREAS_SQL, COUNTS_SQL, listQuery, type AreaRow, type Filter, type ListRow, type View } from "./store.ts";
-import { strings } from "./strings.ts";
+import type { Filter, ListRow, View } from "./store.ts";
+import { t } from "@rouge-kit/intl";
 import type { TasksProps } from "./tasksView.tsx";
+import { useTaskFolder } from "./useTaskFolder.ts";
+import { useTaskList } from "./useTaskList.ts";
 
 export type Panels = "one" | "two";
 
@@ -22,21 +24,13 @@ export function useTasks(props: TasksProps) {
   const [isNewOpen, setNewOpen] = useState(isNewTaskInitiallyOpen);
   const [search, setSearch] = useState(initialSearch);
   const [filter, setFilter] = useState<Filter>(initialFilter);
-  const counts = useLiveQuery<{ id: number; waiting: number; total: number }>(
-    `SELECT 0 AS id, * FROM (${COUNTS_SQL})`, [folder, folder], ["task-counts", "tasks"])[0] ?? { id: 0, waiting: 0, total: 0 };
-  const areas = useLiveQuery<AreaRow>(AREAS_SQL, [folder], ["areas", "tasks"]);
+  const { waiting, total, areas, files } = useTaskFolder(folder);
   // The list shown: fixed at the start (the inbox if something waits, else all tasks), then the
   // sidebar's selection.
   const [chosenView, setChosenView] = useState<View | undefined>(initialView);
-  const view: View = chosenView ?? (counts.waiting > 0 ? "inbox" : "all");
+  const view: View = chosenView ?? (waiting > 0 ? "inbox" : "all");
   if (chosenView === undefined) setChosenView(view);
-  const pattern = containsPattern(search);
-  const q = listQuery(folder, view, filter, search, pattern);
-  const rows = useLiveQuery<ListRow>(q.sql, q.params, ["tasks", "areas"]);
-  // Every file of the folder, so a task stays shown when it leaves the list (answered in the
-  // inbox, or reached by its parent link from another list).
-  const files = useLiveQuery<{ id: number; file: string; tid: string | null }>(
-    "SELECT id, file, tid FROM tasks WHERE folder = ?", [folder], ["task-files", "tasks"]);
+  const { rows } = useTaskList(folder, view, filter, search);
 
   // The selection is a file; if the file goes, a file with the same task id takes its place (a
   // task renamed), else nothing is selected.
@@ -69,7 +63,7 @@ export function useTasks(props: TasksProps) {
     setChosen({ file, tid: tidOf.current.get(file) ?? null });
   };
 
-  return { search, setSearch, filter, setFilter, rows, files, total: counts.total, waiting: counts.waiting, areas, view, setView, shown, select,
+  return { search, setSearch, filter, setFilter, rows, files, total, waiting, areas, view, setView, shown, select,
     isNewOpen, setNewOpen, openNew };
 }
 
@@ -81,13 +75,13 @@ export function sectionsOf(s: TasksState): SidebarSection[] {
     {
       id: "lists",
       items: [
-        { id: "inbox", label: strings.inbox, icon: inbox, badge: s.waiting || undefined },
-        { id: "all", label: strings.allTasks, icon: listTodo },
+        { id: "inbox", label: t`Inbox`, icon: inbox, badge: s.waiting || undefined },
+        { id: "all", label: t`All Tasks`, icon: listTodo },
       ],
     },
     {
       id: "areas",
-      title: strings.areas,
+      title: t`Areas`,
       items: s.areas.map((a) => ({ id: `area:${a.aid}`, label: a.name, icon: folderIcon, badge: a.open || undefined })),
     },
   ];

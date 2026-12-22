@@ -1,0 +1,355 @@
+//! Scrolling: one way in for every scroll the seat gets, the input
+//! library's and the check's test input alike, so that what a client is
+//! sent for a scroll is decided in one place (D200: the compositor owns how
+//! far a scroll moves, for every app).
+//!
+//! What a client is sent is `wl_pointer.axis` in surface points, the
+//! protocol's unit: the same as a pointer motion, so a client takes it one
+//! for one.
+//!
+//! A finger's scroll goes through one function of the finger's speed
+//! (`Feel::factor`). The input library reports a trackpad's two-finger
+//! travel at a constant gain, about 10.5 of its units a millimeter at every
+//! speed (measured, T369). Whether slow strokes should be damped is a
+//! hypothesis from the owner's first trial ("even slow strokes moved way too
+//! much"); the two values are ours, settled by trial on the hardware. A
+//! wheel's clicks, a continuous source's amounts and a finger's stop are
+//! sent as they come.
+
+use std::collections::VecDeque;
+
+use smithay::{
+    backend::input::{Axis, AxisSource, InputTime},
+    input::pointer::AxisFrame,
+};
+
+use crate::state::Comp;
+
+/// One scroll event as a device reports it. Each array is the horizontal
+/// axis, then the vertical one.
+pub struct Scroll {
+    pub source: AxisSource,
+    /// The amount on each axis: for a finger or a continuous source, in the
+    /// input library's units (those of a pointer motion), with 0 at the end of
+    /// a finger scroll; for a wheel, the library's amount for its clicks.
+    pub amount: [Option<f64>; 2],
+    /// A wheel's clicks, in 120ths of a click.
+    pub v120: [Option<f64>; 2],
+    pub time: InputTime,
+}
+
+/// How a finger's travel becomes scroll distance: each movement of the
+/// fingers is multiplied by
+///
+/// `gain * v / (v + v_half) * (1 + (top - 1) * v² / (v² + v_grow²))`
+///
+/// where `v` is the fingers' speed (`Speed`), in the input library's units a
+/// second. The first part damps slow strokes: `v_half` is the speed at which
+/// half the gain is given (0: the gain at every speed). The second makes fast
+/// ones go further: the factor grows toward `gain * top` as the fingers speed
+/// up, half of that growth at `v_grow`; squared, so that it stays out of slow
+/// strokes (T404: a flick on macOS goes further than the finger moved, which
+/// a factor that only rises toward the gain cannot give). `top` 1 is no
+/// growth. The same factor goes on both axes, so a stroke keeps its
+/// direction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Feel {
+    pub gain: f64,
+    pub v_half: f64,
+    pub top: f64,
+    pub v_grow: f64,
+}
+
+impl Feel {
+    /// The built-in default until the owner settles it on the hardware
+    /// (T369, T404): linear, exactly the protocol's scale. Its `v_grow` is
+    /// the one a `top` set alone grows with.
+    pub const DEFAULT: Feel = Feel { gain: 1.0, v_half: 0.0, top: 1.0, v_grow: 1300.0 };
+    pub const GAIN_MAX: f64 = 10.0;
+    pub const V_HALF_MAX: f64 = 10_000.0;
+    pub const TOP_MAX: f64 = 5.0;
+    pub const V_GROW_MAX: f64 = 20_000.0;
+
+    /// A feel from the control socket's values: `gain` above 0 and at most
+    /// `GAIN_MAX`, `v_half` from 0 to `V_HALF_MAX`, `top` from 1 to
+    /// `TOP_MAX`, `v_grow` above 0 and at most `V_GROW_MAX`.
+    pub fn new(gain: f64, v_half: f64, top: f64, v_grow: f64) -> Result<Feel, String> {
+        if !(gain.is_finite() && gain > 0.0 && gain <= Self::GAIN_MAX) {
+            return Err(format!("gain is a number above 0 and at most {}", Self::GAIN_MAX));
+        }
+        if !(v_half.is_finite() && (0.0..=Self::V_HALF_MAX).contains(&v_half)) {
+            return Err(format!("v_half is a number from 0 to {}", Self::V_HALF_MAX));
+        }
+        if !(top.is_finite() && (1.0..=Self::TOP_MAX).contains(&top)) {
+            return Err(format!("top is a number from 1 to {}", Self::TOP_MAX));
+        }
+        if !(v_grow.is_finite() && v_grow > 0.0 && v_grow <= Self::V_GROW_MAX) {
+            return Err(format!("v_grow is a number above 0 and at most {}", Self::V_GROW_MAX));
+        }
+        Ok(Feel { gain, v_half, top, v_grow })
+    }
+
+    /// What a movement made at `speed` (units a second) is multiplied by.
+    pub fn factor(&self, speed: f64) -> f64 {
+        let v = speed.max(0.0);
+        // As before T404 when `top` is 1: the growth is then exactly 1.
+        let slow = if self.v_half <= 0.0 { self.gain } else { self.gain * v / (v + self.v_half) };
+        let fast = 1.0 + (self.top - 1.0) * v * v / (v * v + self.v_grow * self.v_grow);
+        slow * fast
+    }
+}
+
+/// The span the fingers' speed is measured over.
+const WINDOW_US: u64 = 40_000;
+/// A movement with none before it in its stroke: taken as made over one
+/// report of a trackpad (125 a second).
+const ONE_REPORT_US: u64 = 8_000;
+/// A pause longer than this starts a new stroke.
+const NEW_STROKE_US: u64 = 100_000;
+
+/// The fingers' recent movements, for their speed.
+#[derive(Debug, Default)]
+pub struct Speed {
+    /// Each movement in the window: when, and how long (its length over both
+    /// axes, in units).
+    recent: VecDeque<(u64, f64)>,
+    /// When the movement before the window's first was made: the window's
+    /// distance was travelled since then.
+    before: Option<u64>,
+}
+
+impl Speed {
+    pub fn reset(&mut self) {
+        self.recent.clear();
+        self.before = None;
+    }
+
+    /// A movement of `len` units at `t` microseconds; the fingers' speed, in
+    /// units a second, over the last `WINDOW_US`.
+    pub fn add(&mut self, t: u64, len: f64) -> f64 {
+        let last = self.recent.back().map(|m| m.0).or(self.before);
+        if last.is_some_and(|l| t < l || t - l > NEW_STROKE_US) {
+            self.reset();
+        }
+        self.recent.push_back((t, len.max(0.0)));
+        while self.recent.len() > 1 && self.recent.front().is_some_and(|m| t - m.0 >= WINDOW_US) {
+            self.before = self.recent.pop_front().map(|m| m.0);
+        }
+        let first = self.recent.front().map_or(t, |m| m.0);
+        let span = match self.before {
+            Some(b) => t - b,
+            None => t - first + ONE_REPORT_US,
+        }
+        .max(1_000);
+        let dist: f64 = self.recent.iter().map(|m| m.1).sum();
+        dist / (span as f64 / 1e6)
+    }
+}
+
+impl Comp {
+    /// A scroll from the seat, sent to the client under the pointer as one
+    /// axis frame.
+    pub fn scroll_input(&mut self, s: Scroll) {
+        let mut frame = AxisFrame::new(s.time).source(s.source);
+        let finger = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
+        let mut amount = s.amount;
+        // A finger's movement, through the feel: its factor from the
+        // fingers' speed, on both axes.
+        if s.source == AxisSource::Finger {
+            let moved = amount.map(|a| a.unwrap_or(0.0));
+            let len = moved[0].hypot(moved[1]);
+            if len > 0.0 {
+                let speed = self.scroll_speed.add(s.time.micros(), len);
+                let k = self.scroll_feel.factor(speed);
+                amount = amount.map(|a| a.map(|v| v * k));
+            } else {
+                self.scroll_speed.reset();
+            }
+        }
+        for (i, axis) in [Axis::Horizontal, Axis::Vertical].into_iter().enumerate() {
+            if let Some(v) = amount[i] {
+                // Fingers lifted: libinput's zero is the stop.
+                if finger && s.amount[i] == Some(0.0) {
+                    frame = frame.stop(axis);
+                    continue;
+                }
+                frame = frame.value(axis, v);
+                if let Some(d) = s.v120[i] {
+                    frame = frame.v120(axis, d as i32);
+                }
+            } else if let Some(d) = s.v120[i] {
+                frame = frame.value(axis, d * 15.0 / 120.0).v120(axis, d as i32);
+            }
+        }
+        let pointer = self.seat.get_pointer().unwrap();
+        pointer.axis(self, frame);
+        pointer.frame(self);
+    }
+
+    /// The feel of finger scrolling changed now (the control socket's
+    /// `set_scrolling`).
+    pub fn set_scroll_feel(&mut self, feel: Feel) {
+        self.scroll_feel = feel;
+        self.scroll_speed.reset();
+        tracing::info!("finger scrolling: gain {}, v_half {} units/s, top {}, v_grow {} units/s", feel.gain, feel.v_half, feel.top, feel.v_grow);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn factor_is_the_gain_at_full_speed_and_half_at_v_half() {
+        let f = Feel::new(1.5, 100.0, 1.0, 1300.0).unwrap();
+        assert_eq!(f.factor(100.0), 0.75);
+        assert!((f.factor(1e9) - 1.5).abs() < 1e-6);
+        assert_eq!(f.factor(0.0), 0.0);
+        assert_eq!(f.factor(-5.0), 0.0);
+        // Rises with the speed.
+        let mut last = 0.0;
+        for v in [1.0, 10.0, 50.0, 200.0, 500.0, 5000.0] {
+            let k = f.factor(v);
+            assert!(k > last, "{v}: {k} after {last}");
+            last = k;
+        }
+    }
+
+    #[test]
+    fn v_half_zero_is_a_constant_gain() {
+        let f = Feel::new(0.7, 0.0, 1.0, 1300.0).unwrap();
+        for v in [0.0, 1.0, 200.0, 1e6] {
+            assert_eq!(f.factor(v), 0.7);
+        }
+    }
+
+    #[test]
+    fn top_one_is_the_curve_without_growth() {
+        // Whatever v_grow: gain * v / (v + v_half), as before T404.
+        for grow in [1.0, 1300.0, 20_000.0] {
+            let f = Feel::new(1.5, 100.0, 1.0, grow).unwrap();
+            for v in [0.0, 3.0, 100.0, 777.0, 1e6] {
+                assert_eq!(f.factor(v), 1.5 * v / (v + 100.0), "{grow} {v}");
+            }
+        }
+    }
+
+    #[test]
+    fn growth_goes_above_the_gain_toward_gain_times_top() {
+        let f = Feel::new(1.0, 0.0, 2.0, 1000.0).unwrap();
+        assert_eq!(f.factor(0.0), 1.0);
+        // Half the growth at v_grow.
+        assert!((f.factor(1000.0) - 1.5).abs() < 1e-12);
+        assert!((f.factor(1e7) - 2.0).abs() < 1e-6);
+        assert!(f.factor(1e9) <= 2.0);
+        // Rises with the speed, and is continuous: no step between neighbours.
+        let mut last = f.factor(0.0);
+        let mut v = 1.0;
+        while v < 1e6 {
+            let k = f.factor(v);
+            assert!(k >= last, "{v}: {k} after {last}");
+            assert!(k - last < 0.01, "{v}: a step of {}", k - last);
+            last = k;
+            v *= 1.01;
+        }
+    }
+
+    #[test]
+    fn growth_stays_out_of_slow_strokes() {
+        // The first value T404 offers (top 2.5, v_grow 5000) and its earlier
+        // comparison (top 2, v_grow 1300) against the slow damping alone (E:
+        // v_half 130), at 10 and 30 mm/s of a trackpad's travel (about 10.5
+        // units a millimeter): within 1% and 6%.
+        let e = Feel::new(1.0, 130.0, 1.0, 1300.0).unwrap();
+        for (top, grow) in [(2.5, 5000.0), (2.0, 1300.0)] {
+            let p = Feel::new(1.0, 130.0, top, grow).unwrap();
+            for (v, within) in [(105.0, 0.01), (315.0, 0.06)] {
+                let r = p.factor(v) / e.factor(v);
+                assert!(r >= 1.0 && r - 1.0 < within, "{top} {grow} {v}: {r}");
+            }
+            // And above one at a flick's speed, where the damping alone is not.
+            assert!(e.factor(5000.0) < 1.0 && p.factor(5000.0) > 1.5, "{top} {grow}");
+        }
+    }
+
+    #[test]
+    fn the_default_is_linear() {
+        for v in [0.0, 10.0, 200.0, 1e5] {
+            assert_eq!(Feel::DEFAULT.factor(v), 1.0);
+        }
+    }
+
+    #[test]
+    fn values_out_of_bounds_are_refused() {
+        for (g, h) in [(0.0, 10.0), (-1.0, 10.0), (10.5, 10.0), (f64::NAN, 10.0), (1.0, -1.0), (1.0, 20_000.0), (1.0, f64::INFINITY)] {
+            assert!(Feel::new(g, h, 1.0, 1300.0).is_err(), "{g} {h}");
+        }
+        for (top, grow) in [(0.99, 1300.0), (5.5, 1300.0), (f64::NAN, 1300.0), (2.0, 0.0), (2.0, -5.0), (2.0, 30_000.0), (2.0, f64::INFINITY)] {
+            assert!(Feel::new(1.0, 130.0, top, grow).is_err(), "{top} {grow}");
+        }
+        assert!(Feel::new(10.0, 0.0, 1.0, 1300.0).is_ok());
+        assert!(Feel::new(0.01, 10_000.0, 5.0, 20_000.0).is_ok());
+    }
+
+    #[test]
+    fn an_isolated_movement_is_taken_over_one_report() {
+        // A movement with none before it in its stroke: over 8 ms.
+        let mut s = Speed::default();
+        assert!((s.add(3_000_000, 2.0) - 250.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_slow_restart_after_a_pause_does_not_inherit_the_speed() {
+        let mut s = Speed::default();
+        let mut t = 1_000_000;
+        for _ in 0..10 {
+            t += 8_000;
+            s.add(t, 40.0); // 5,000 units a second
+        }
+        // 150 ms of nothing, then a crawl: 1 unit every 8 ms.
+        t += 150_000;
+        assert!((s.add(t, 1.0) - 125.0).abs() < 1e-6);
+        t += 8_000;
+        assert!((s.add(t, 1.0) - 125.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn speed_of_a_steady_stroke() {
+        // 6 units every 8 ms: 750 units a second, from the first movement on.
+        let mut s = Speed::default();
+        for i in 0..20u64 {
+            let v = s.add(1_000_000 + i * 8_000, 6.0);
+            assert!((v - 750.0).abs() < 1e-6, "movement {i}: {v}");
+        }
+    }
+
+    #[test]
+    fn speed_follows_a_slowing_stroke_within_the_window() {
+        let mut s = Speed::default();
+        let mut t = 0;
+        for _ in 0..10 {
+            t += 8_000;
+            s.add(t, 8.0);
+        }
+        // Then 1 unit every 8 ms: after 40 ms, only the slow movements count.
+        let mut v = 0.0;
+        for _ in 0..5 {
+            t += 8_000;
+            v = s.add(t, 1.0);
+        }
+        assert!((v - 125.0).abs() < 1e-6, "{v}");
+    }
+
+    #[test]
+    fn a_pause_or_a_clock_going_back_starts_a_new_stroke() {
+        let mut s = Speed::default();
+        s.add(1_000_000, 50.0);
+        s.add(1_008_000, 50.0);
+        // 200 ms later: as a first movement, over one report.
+        assert!((s.add(1_208_000, 4.0) - 500.0).abs() < 1e-6);
+        // A time before the last: the same.
+        assert!((s.add(1_100_000, 4.0) - 500.0).abs() < 1e-6);
+        s.reset();
+        assert!((s.add(5, 8.0) - 1000.0).abs() < 1e-6);
+    }
+}

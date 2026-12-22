@@ -1,6 +1,6 @@
 # Notifications and the notification center: research and candidates
 
-Status: **a proposal, nothing decided** (task T203, first two items; written 2026-12-18). How other systems show a notification when it arrives (the banner) and where they keep the ones not yet acted on (the center); what each gets right and wrong; the candidates built in the canvas under Prototypes / Desktop; a recommendation and the questions proposed for the owner.
+Status: **decided in part** (2026-12-21; section 13): banners at the top end under the status items, and the notifications kept in the column on black beside the cropped desktop (section 11), opened from the clock; a notice's controls show on hover and with the keyboard, never behind a menu. The rest of this document is the research and the candidates as they were put to the owner (task T203, first two items; written 2026-12-18). How other systems show a notification when it arrives (the banner) and where they keep the ones not yet acted on (the center); what each gets right and wrong; the candidates built in the canvas under Prototypes / Desktop; a recommendation and the questions proposed for the owner.
 
 The canvas entries (file `kit/apps/prototypes/desktop/notifications.canvas.tsx`):
 
@@ -239,9 +239,202 @@ Smaller questions, for the list rather than the inbox:
 - In the prototype, an app's Tab can reach a banner's buttons, because the whole desktop is one window. In the shell, a banner is a surface of its own that an app's Tab never reaches; only the desktop key moves the focus there.
 - The keyboard's focus in a banner does not hold its time in the prototype (only the pointer does).
 
+## 11. A second direction: notifications and controls on black (T225)
+
+Status: **chosen by the owner on 2026-12-21** (section 13 says what changed after the answer; this section is the direction as first built, task T225, written 2026-12-18). After seeing the candidates above, the owner asked to try another direction: "If we look at the desktop option where the space UNDER the menu bar is rounded, with the menu bar itself black, we can try something in the same direction: The control center + notification center would be to the right, and would open by having the rounded area be cropped to the left. It wouldn't move the windows, it would crop instead. And the notification center/control center would be on the back space to the right." "Back space" is read as "black space".
+
+### What it is
+
+The starting point is T133's desktop with the black menu bar: a black band edge to edge at the top, and the desktop under it in an area of its own with rounded corners (`screen-corners.ts`, bar fit `black`). Opening the panel makes that rounded area narrower from its end: the end edge, with its two rounded corners, moves in by the panel's width. Nothing inside the area moves: the wallpaper, the windows and the dock stay exactly where they were and are clipped by the new edge. The black that appears at the end is one with the bar (an L of black), and on it, under the bar's status items and clock, sits one column: the quick controls (T193's) and the notifications (T203's), each a card. Closing gives the area its full width back.
+
+The canvas entries (file `kit/apps/prototypes/desktop/notificationsOnBlack.canvas.tsx`), all at 1440 by 900 unless said, with Messages in front, reaching under the crop, so a window is seen cropped, not moved (on the 1280 screen, Files alone):
+
+- **Desktop: notifications and controls on black (compare)**, live, with a switch for each open choice and buttons that post notices.
+- **…, closed, a banner in the area (compare)**: the full rounded area and one banner (T203's A).
+- **…, open with a few (compare)**: 360 pt, controls first.
+- **…, open with many (compare)**: groups open; the controls stay, the notices scroll in their own card.
+- **…, notifications first, Do Not Disturb (compare)**.
+- **…, a 1280 by 800 screen (compare)**: with a 400 pt column, nearly a third of the width.
+- **…, square screen corners (compare)**.
+- **…, banners in a bay (compare)**: the alternative place for banners described below.
+
+How it is built: the desktop takes an optional `crop` (`desktop.tsx`; without it nothing changes, and every earlier entry's pictures were compared before and after and are identical). The rounded area gets an end margin of the crop's width and its two end corners their own radius; its contents are held at the screen's full width, so the margin clips them instead of moving them. The column is `NotificationCenter` with the design `column`: no material, two cards on black. The slide, when chosen, is the renderer's own spring on the area's layout, not a script that steps a value; the contents keep their width during it, so the windows do not move while the edge does.
+
+### How it differs from the side panel over the desktop (A, section 3)
+
+- **Nothing is covered.** The side panel floats over the wallpaper and the windows at the screen's end and hides what is under it. Here what would be under it is clipped, and the edge says plainly that the desktop is still there, just narrower.
+- **No material.** The side panel is the popup material (a blur of what is behind it, a hairline, a shadow). Here the column is on black, so it has no blur and no shadow, and the cards need no edge to stand out. This also costs nothing to draw.
+- **The bar and the column are one piece.** The black of the bar continues down the side, so the clock and the status items are visibly the top of the column they open.
+- **It is not an overlay.** The side panel is modal: a press outside it closes it and goes nowhere. Here a press on a window's visible part goes to the window and leaves the column open; a press on the desktop's background closes it; Escape inside it closes it. The column is a place on the screen, like the bar, while it is open.
+
+### What the others do that is close
+
+From memory, not rechecked for this section: OS X 10.8 and 10.9 opened Notification Center by sliding the whole desktop, menu bar and windows included, to the start, uncovering the list on a textured ground underneath. That is the closest: a panel under the desktop rather than over it. It moved everything; this moves nothing but an edge. iPadOS's Stage Manager and Android's split screen shrink windows to make room; that is resizing, which the owner ruled out. We know of no system that crops the desktop in place.
+
+### Built, and what is the owner's to judge
+
+Each is a switch in the live entry.
+
+- **Order: controls first (proposed) or notifications first.** Controls first: the controls keep a fixed place under the status items that open them, whatever the notices do; the notices fill the rest and scroll in their own card. Notifications first puts the newest notice nearest the bar, as T203's banners, but moves the controls down as the list grows, unless the list has a fixed height.
+- **What scrolls with many notices:** the notices' card alone (built). Scrolling the whole column would send the controls away with the list.
+- **Motion: none (our rule, D70) or a slide of 0.22 s.** The owner's words ("open by having the rounded area be cropped") read as motion, and here motion carries meaning: it shows that the desktop did not go anywhere, it was cropped. Proposed: the slide, short and without bounce, as the one exception, with none when the user asks for reduced motion. The live entry shows both; the still pictures show none.
+- **Width: 320, 360 (proposed) or 400 pt.** 360 is T203's banner width, so a card in the column and a banner are the same width.
+- **The cropped edge's corners:** as the other corners (proposed: 16 pt, so the area keeps one shape), larger (32 pt), or square.
+- **The dock: stays (proposed, and what the owner's words imply for the windows), clipped if it reaches; or centers itself in what remains.** At 1440 with 360 the dock does not reach the crop; on a narrow screen with many apps it would.
+- **Screen corners:** rounded or square, as T133.
+
+### Appearance and contrast
+
+The black (the bar and the column's ground) is the same in the light and the dark appearance. The two cards follow the appearance: white (surface-1) in light, dark gray (surface-2) in dark, each with a hairline, and every text and control in them is the library's on its usual ground, so their contrast is that of every other panel. Nothing in the column draws text straight on the black except the bar's items, which T133 already measured. In the dark appearance the cards stand off the black by their gray and the hairline; this is the weaker of the two and is a thing to look at in the pictures.
+
+### Banners in this design
+
+The owner did not say. Built:
+
+- **A, in the area (default):** T203's banner at the area's top end, over the wallpaper. It does not crop anything: a banner is brief and should not move an edge for six seconds.
+- **On black, a bay from the bar:** the black at the bar's end grows down into a small bay with a rounded inner corner that holds the banners on black, as if the column had begun to open. It ties the banner to where it will be kept, but it covers the area's top end corner and part of what is under it, which a banner over the wallpaper also does, with less weight. Proposed: A.
+
+### Questions for the owner (proposed; the kit coordinator sends them)
+
+> **Notifications and controls on black: which details?** The canvas entry is "Desktop: notifications and controls on black (compare)"; section 11 of kit/design/notifications.md has the reasons.
+>
+> 1. **As built (recommended):** controls first, the notices scrolling in their own card; 360 pt; the edge's corners as the screen's; the dock stays; the edge slides in 0.22 s (none with reduced motion); banners in the area (A).
+> 2. **As 1, without motion:** the edge jumps.
+> 3. **As 1, notifications first.**
+> 4. **As 1, banners in a bay on black.**
+
+And against T203: **this direction or the side panel over the desktop (A)?** If this one, T203's center candidates are set aside; the cards and the banners carry over.
+
+### Not checked
+
+- The slide was not watched running: the canvas pictures are still, and no frame-by-frame capture was made. That the windows do not move during it follows from how it is built (the contents hold the screen's width), not from a recording.
+- On a 1280 screen the column keeps its width, so the area keeps 880 pt (with 400) and a window placed for 1440 is partly hidden (the entry shows Files alone: Messages, placed for 1440, would reach past a 1280 screen); whether the column should be narrower there is open.
+- The desktop key (Super+N) is a button in the live entry, as in T203.
+
+## 12. The overlay that comes out of the black bar (T226)
+
+The owner, 2026-12-18, after the desktop with a black menu bar and the desktop in a rounded area under it (T133): "could we try the sound overlay be a rounded pill that is centered on screen and 'comes out' of the black area with a sort of fluid animation (a little like what Apple does with liquid glass, but black instead) where it looks like the two shapes start merged, but then separate in a way that reminds of a liquid."
+
+In the canvas: "Desktop: overlay from the black bar (compare)" (live, with knobs and a hold slider) and "Desktop: overlay from the black bar, the motion in stills (compare)".
+
+**What it is.** T194's pill (232 by 44, an 18 pt icon and a 170 by 4 pt level), black, centered across the screen, its top 8 pt under the 28 pt bar, its ends the continuous curve of a full rounding (`corner-continuous`, a superellipse). The pill and the bar are one material, the bar's own black. It comes out in 0.4 s on a quartic ease-out, whose speed and acceleration both fade to nothing at the end, so it slows into its place with no settle, overshoot or step: at first it is a bulge of the bar; as it comes down a neck forms at the middle, its middle thinning slowly and then faster and faster (as the time left to the break to the power 2/3, the way a liquid neck pinches under surface tension), and it breaks at 60% of the time, pinched like an hourglass; the two cones left by the break are drawn back before the end. It goes back in 0.32 s on an ease-in-out: the content fades (0.1 s) as the pill rises, the two reach for each other at the middle and join, the bridge widening fast (as two drops that meet), and the pill is drawn in; the bar's edge swells a little where it went in and eases flat.
+
+The first version (2026-12-19) came out in 0.72 s, the pill carried 14 pt past its place by the neck and springing back beyond it, the bar's edge ringing; the content appeared in place when the neck broke. The owner, 2026-12-21: "Animation needs to be faster, with less bounce, and a smooth end. We also need the content to move with the pill (it can start appearing earlier). Also: the pill shape should use curvature continuity." The durations, the stretch (none) and when the content appears are proposals, each on a knob of the live entry.
+
+**How it is drawn.** The pill is an ordinary element: black, `rounded-full corner-continuous`, clipping its content. The framework's `liquid` scene (`kit/docs/scenes.md`) moves it, publishing its offset each frame as a shared value the pill follows with a `bind`, and draws by our own GPU code what lies around it: a distance field of the bar's edge, the pill (where the frame draws it, with the same superellipse ends) and the neck, the neck flared into each by a smooth minimum, the bar and the pill meeting each other only through a narrow fillet; antialiased from the distance. Once the neck is gone the outline is the pill's own, so its ends are continuous-curvature at rest and in motion, with no change of curve as it settles. The motion is worked out from the time alone, so the interface does no work per frame and any moment can be drawn on its own. Only what lies below the bar's edge is drawn; the bar and its items are the interface's.
+
+**The content.** The icon and the level are ordinary elements, white on the black, inside the pill: they travel with it and are clipped by its shape and by the bar's edge, so nothing of them shows outside the black. They start to fade in (100 ms) at 15% of the way out, while the pill is still leaving the bar, and on the way back fade out as the pill rises, gone before it meets the bar. They never stretch: the pill's shape does not.
+
+**What does not change from T194.** It stays 1.5 s after the last change (and at least 1 s once at rest); a change while it is out updates it in place, with no new motion; it is a status named with the whole change ("Volume, 56%"); it never takes the focus or a press; nothing in it changes on hover. With reduced motion, or without a GPU, it is simply there, a plain black pill in the same place.
+
+**A named exception.** The motion is an exception to "no entrance animation by default" (README), because the owner asked for it and because it says that the bar and the overlay are one thing outside the desktop.
+
+**Questions for the owner (proposed).**
+
+1. The motion: (a) as drawn, with the stretch and the springing back; (b) the same without the stretch, the pill going straight to its place as the neck breaks; (c) a shorter one (0.45 s out), for an overlay that is seen many times a day.
+2. Where the pill rests: (a) 8 pt under the bar (as T194's A); (b) further down (16 to 20 pt), for a longer neck and a clearer separation; (c) touching the bar, never quite separating (the neck stays as a thin waist).
+3. Whether other transient things leave the bar the same way: (a) the overlay only; (b) also notification banners (T203, T225), coming out of the bar at the top end; (c) also the bar's menus and the clock's panel.
+4. The way back: (a) as drawn, back into the bar; (b) a plain fade, keeping the liquid for the entrance only.
+5. Its size on the black: (a) T194's 232 by 44; (b) a little smaller (200 by 36), nearer the bar's own scale.
+
+## 13. The owner's choice, and what changed (2026-12-21)
+
+### The decision
+
+The owner answered T203's question with its first option, "Top end, as macOS: banners under the status items, a side panel from the clock", and went on: "I like the "on black" option. All controls show only on hover, but without dropdown like the macos notifications (too much clicks)." So:
+
+- **Banners appear at the top end, under the status items** (T203's A, section 3.2). It is the default of every entry; the other places stay reachable by their switches, for comparison.
+- **Notifications are kept in the column on black** (section 11), opened from the clock, not in a panel over the desktop. The column is the default; the earlier centers stay in T203's entries.
+- **A notice's controls show only under the pointer and with the keyboard**, and as buttons, never behind a menu (below).
+
+On the column, the owner added (T225, the same day): "Escape and click anywhere on desktop closes: yes (doesn't give the click to an app)." And asked for four changes: "The zone to the right should have an actual black background. No need to keep the controls and notifications in grey boxes. That will let us use more of the space." "Also, let's design better quick controls for action center. Let's maybe take some inspiration from Android for that." "Also: the open/exit animation doesn't feel good. I want a softer end for the curve of the movement, and I want the control under to be revealed with a zoom + fade in."
+
+The decision record is `decisions/D207-notifications-top-end-and-a-column-on-black.md`.
+
+### Controls on hover: an exception, named
+
+The design's general principle is that nothing changes on hover (D62). The owner said on 2026-12-18 that it is a principle and not an absolute rule ("No-hover is not a 100% rule. More of a general design principle. Notifications are not "normal" UI anyway."), and on 2026-12-21 chose hover for a notice's controls. So, as a named exception:
+
+- **What:** a notice's close control and its own actions (Reply, Mark as Read, Snooze, Join, Show in Files…) are absent at rest. They appear while the pointer is over the notice, and while the keyboard's focus is in it, on a banner and in the column alike. At rest a notice is its tile (or its app's name), its title, its body and its time.
+- **No menu, one press:** the actions are buttons on the notice, under its text. macOS shows "Options" and a menu when a banner has more than one action; here every action is its own button and one press does it. Reply opens its field in place, as before.
+- **How many:** at most three, the desktop's limit for an app (section 1). At the banner's and the column's width there is about 290 pt for them: two or three short labels fit on one line ("Reply", "Mark as Read", "Archive"); longer ones wrap to a second line, never to a menu. An app that asks for more gets the first three; the rest are in the app, opened by a press on the notice.
+- **Without a pointer:** the desktop key (Super+N) moves the focus to the newest banner, and the clock opens the column with the focus in it; with the focus in a notice, its controls show, Tab walks them, and they stay while the focus moves among them. Delete clears a notice, Escape closes a banner. The framework could not tell a part of a window that the focus had entered or left it (only the focused element heard it); a host prop `onFocusWithin` was added for it (`docs/protocol.md`, "Events": true when the focus enters the element or a descendant, false when it leaves, nothing between descendants; also false when the focused descendant is removed; nothing when the window loses the keyboard, where the focus stays; checked by `focuswithin.*`).
+- **What it costs:** a notice grows by one line of buttons when its actions appear, which pushes the notices under it down by about 30 pt while the pointer is on it. The pointer stays on the notice it is reading (it grows downward, away from the pointer's place). A banner also waits while the pointer is over it (section 5).
+- **Not on hover:** a group's header ("2 more", its clear control) stays visible; it is the list's own control, not a notice's.
+
+Checked by `notification_checks`: the controls absent at rest, present under the pointer and with the keyboard's focus (and still there after Tab), and an action done by one press.
+
+### The column on black, without boxes
+
+- **Black:** the column's ground is the bar's own black (`bg-black`), in the light and the dark appearance, continuous with the bar. Checked on the pixels in both appearances (`onblack.column-is-the-bar-black`).
+- **Always the dark treatment:** everything in the column is drawn in the dark appearance whatever the window's, as the bar is: the library's text, switches, sliders and buttons on the black with their dark values. The framework had no way to draw a part of a window in the other appearance; a host prop `appearance` (`"dark"` or `"light"`, absent for the window's) was added for it, beside `inactive` (`docs/protocol.md`, "Props"; the components' README, "A part of a window in the other appearance"). Popovers and menus opened from inside take it too. Checked: the heading's ink is light on the black in both appearances (`onblack.dark-treatment`); a dark box in a light window is drawn as the same box in a dark window, and a select's menu from inside it is dark (`appearance.*`). The bar's status items still set their light inks by hand; moving them to the prop is a follow-up, not done here.
+- **No boxes:** the two cards are gone. The quick controls and the notices sit straight on the black, 16 pt from the screen's edge and 4 pt from the cropped edge, plus a 12 pt gutter before every line for the unread mark: about 340 pt of the 360 for content, where the cards left about 300.
+- **How a notice reads without a card:** by space and type. 16 pt between one notice (or one app's group) and the next; the title semibold in the primary ink, the body in the secondary ink, four lines at most; the time in the tertiary ink. **Not yet seen:** a 6 pt dot in the accent color in the start gutter, level with the first line (a notice that arrived while the column was closed). Two ways, a switch in the live entry:
+  - **Under the app's name (proposed):** each app's notices under a line with its mark (an 18 pt tile) and its name, with "2 more" and the group's clear control when it has several; each notice without a tile, its time at the end of its title's line. It uses the most width and repeats nothing.
+  - **Each with its tile:** each notice keeps its 32 pt tile and its app's name and time on a line above the title, as a banner does, so a banner and its place in the column look the same; a group of one app's notices under a line with its name.
+- **Controls first** stays proposed; the notices scroll in their own region under the controls.
+
+### Closing: Escape, or a press anywhere on the desktop
+
+While the column is open, the cropped desktop is covered by a layer that takes every press: a press on the wallpaper, on a window's visible part or on the dock closes the column and **reaches nothing under it** (a window is not focused or brought to the front, and gets no click). A press inside the column acts as usual; the bar's items work as before. Escape inside the column closes it and gives the focus back to the clock. This replaces section 11's "a press on a window's visible part goes to the window". Checked: `onblack.press-on-window-closes` (the column closes, Messages keeps its cover and Files the focus).
+
+### The motion (proposed values)
+
+- **The edge:** a critically damped spring (no bounce) of 0.45 s, the renderer's own on the area's layout, where it was 0.22 s. A critically damped spring leaves at once and approaches rest exponentially, so it has no last step to see: 95% of the way at 0.34 s, within half a point of rest at 0.68 s, and its steps shrink frame by frame to nothing. The framework turns any CSS curve that settles inside 0..1 into a spring of its duration, so a spring is the curve; a longer duration is what makes the end soft. **Provisional:** the system's standard curves are being worked out (T291); this one is one constant, `CROP_MOTION` in `desktop.tsx`, to replace by the standard curve when there is one.
+- **The content:** revealed by a zoom from 96% to 100%, about its top, and a fade from 0 to 1, starting 60 ms after the edge, on the same spring. Closing, the reverse: the content zooms back to 96% and fades at once while the edge returns, and is removed when the edge has covered it. The framework has no delay in a curve (`delay-*` is an error), so the 60 ms is a timer in the desktop prototype that sets the content's state.
+- **Sliders** in the live entry: the duration (0.2 to 1 s), the zoom's start (90 to 100%), the fade's delay (0 to 200 ms); **Motion: None** lands everything at once, and is what reduced motion would give.
+- **Checked frame by frame** (`onblack.edge-eases-into-rest`): the area's width in every drawn frame while it opens; its speed falls from its peak to under a tenth of it, never rising by more than a quarter from one frame to the next, the last step under a point, and the width ends exactly 360 pt in. And `onblack.content-zooms-and-fades-in`: the content first seen after the edge has started, from under 97.5% to 100%, ending fully opaque.
+
+The feel is the owner's to judge: the checks say the end is smooth, not that it is pleasant.
+
+### Still open
+
+- The Control Center's layout and first set of tiles (section 14).
+- The width (320, 360 or 400), controls or notifications first, the cut edge's corners, the dock, banners in the area or in a bay: as in section 11, unanswered.
+- Under the app's name or each with its tile.
+- The values of the motion, until T291 sets the standard curves.
+
+## 14. The Control Center: the quick controls on the black (T203, stage two)
+
+The owner, 2026-12-21: "let's design better quick controls for action center. Let's maybe take some inspiration from Android for that." The same day, on the menu bar's status items (T193), they chose option 2, "Classic plus a Control Center: the same, but Bluetooth, brightness, night light, Do Not Disturb and accessibility are tiles in one gathered panel behind one icon, as macOS does today. Fewer icons, two presses to most controls.", and added: "Some icons that need quick access are directly in the menu bar, but they'll also get larger controls in the control center (another task tracks the control center I believe)." So the quick controls at the top of the column are that Control Center. Built in `desktop/quickControls.tsx`, `quickTile.tsx` and `levelBar.tsx`; the entries "Desktop: Control Center (compare)", "…, a tile's states (compare)" and "…, a detail open (compare)", and the Controls switch in "Desktop: notifications and controls on black (compare)".
+
+### What Android's quick settings do well (read for this; nothing of ours sent anywhere)
+
+- **A tile is a setting in one press.** A tile has three states: active, inactive and unavailable, the active one drawn the strongest; a tap toggles it, or, for a tile that is not a toggle, opens a small dialog. Each tile has an icon, a short label (Android asks for under about 18 characters) and a subtitle that says the state ("Home", "2 devices"), and its state description is read by assistive technology.
+- **More is one step away, without leaving.** The Internet and Bluetooth tiles open their list (networks, devices) in a panel over the shade, with the switch at the top and a link to the full settings at the bottom; a long press goes to the setting's page.
+- **Levels are bars.** The brightness is a bar the shade's width, thick, filled from the start, its icon inside the fill; a drag anywhere on it sets the level.
+- **Editable.** A pencil opens a grid where tiles are added, removed and moved; recent versions let a tile be wide or small.
+- **What we do not take:** the long press as the only way to the detail (a pointer user does not find it; D63 prefers a visible control), the pages of tiles swiped sideways, and Material's look and artwork.
+
+### Ours
+
+- **The set** (made-up values, none reaching the system): Wi-Fi (its network on the state line; detail: the networks), Bluetooth (its devices; detail: the devices), Do Not Disturb, Night Light ("Until 7:00 AM"), Accessibility (the aids that are on; its press opens its detail: Zoom, Increase Contrast, Reduce Motion, Screen Reader, each one press), Low Power (the battery's charge and time left on its state line; detail: Automatic or Low Power), Dark Mode (the dark appearance), Airplane Mode (turns Wi-Fi and Bluetooth off), Record Screen, Keep Awake ("For 1 hour"). Under them the brightness and the volume as bars, and beside the volume a round button showing the output device, which opens the list of outputs. Wi-Fi, the sound and the battery are the bar's own items as well (T193); here they get their larger controls.
+- **A tile:** 56 pt tall, rounded 18 pt with continuous corners; the icon in a 36 pt circle at its start, the name (12 pt semibold) and the state line (11 pt, 70% ink) beside it. **On:** filled with the accent, its ink the accent's ink. **Off:** the black's lightest fill (`fill-2`), primary ink. **Busy** (turning Wi-Fi or Bluetooth on, connecting): off, with a 1.5 pt accent edge, and the state line says what is happening ("Turning On…"); no spinner, no motion. **Unavailable** (no adapter, a policy): off and faded to the disabled opacity, and it takes no press. A press darkens the fill (the accent's pressed value on an on tile); nothing changes on hover.
+- **The detail, in the column:** a tile with more to it has a chevron at its end, a button of its own (32 pt wide, a hairline before it). It replaces the tiles by the detail, in the column: a way back with the title, the setting's switch (Wi-Fi, Bluetooth), the choices (the one in use filled with the accent and checked; a lock for a network with a password), and the setting's page in Settings. The bars and the notices stay where they are.
+- **The bars:** 36 pt tall, full width, the level in the accent from the start with a rounded end, the icon inside the fill so the fill is never shorter than its circle; a press or a drag anywhere sets the level there, the arrows move it by 5%, Home and End to its ends.
+- **The keyboard:** Tab enters the tiles once and the arrows move among the tiles and their chevrons (a focus group); Space toggles a tile; Space or Return on a chevron opens the detail and the focus goes to its way back; Escape in a detail returns to the tiles with the focus on the chevron that opened it (the column stays open); Escape elsewhere closes the column. For assistive technology each tile is a toggle button named with its state line ("Wi-Fi, Home") that reports pressed when on; a chevron is "Wi-Fi Details"; a bar is a slider named "Brightness" or "Volume".
+- **Two ways in:** the clock opens the column on its notifications (the focus on the column, as before); the Control Center's item, a sliders icon before the clock, opens the same column with the focus on the first tile. The item that opened it shows pressed; a press on it again closes the column, a press on the other moves the focus there and keeps it open, and closing gives the focus back to the item that opened it. This is the coordinator's proposal and is the owner's to confirm.
+
+### Three layouts (the owner's to choose)
+
+- **A. Two columns of wide tiles (proposed).** Every tile reads its name and state at a glance, and a chevron is always in the same place. Ten tiles take five rows (312 pt with the gaps): the most room, which leaves the notices less on a short screen.
+- **B. Wide tiles over round toggles.** The four with a state worth reading (Wi-Fi, Bluetooth, Low Power, Accessibility) wide; the six plain switches as 48 pt circles named under them. 264 pt; a round toggle says only on or off.
+- **C. Tiles of two sizes.** A grid of four: wide tiles for what has a state line or a detail, 56 pt squares with the icon alone for the rest (named for assistive technology). 256 pt, the densest; a square must be learned by its icon.
+
+I would pick **A**: it is the one where every control says what it is and what state it is in without learning icons, which is what the classic guidelines ask of a control (D63), and the column has the height for it at 900 pt. If the notices need more room, C is the fallback, not B.
+
+### Still open
+
+- The layout (A proposed), the tiles shown by default and their order.
+- An edit mode, as Android's: proposed in Settings first (add, remove, order), not in the column; not built.
+- Whether a press and hold on a tile also opens its detail, as on Android, besides the chevron.
+- The battery's power modes need a power-profiles service, which the image does not have (T193's inventory); Low Power is a placeholder for it.
+
 ## Sources
 
 Read 2026-12-18; nothing of this project was sent in any query.
+
+- Read 2026-12-21 for section 14: Android Developers, "Create custom Quick Settings tiles for your app" (developer.android.com/develop/ui/views/quicksettings-tiles): the tile's states, label, subtitle and state description, a tap and a long press, toggleable tiles, the edit mode. From knowledge, not read again: the Internet and Bluetooth tiles' panels, the brightness bar, the resizable tiles of recent versions.
 
 - Apple, Human Interface Guidelines, "Notifications" (developer.apple.com/design/human-interface-guidelines/notifications).
 - GNOME Shell, `js/ui/messageTray.js` on the main branch (github.com/GNOME/gnome-shell mirror): `NOTIFICATION_TIMEOUT`, `HIDE_TIMEOUT`, `LONGER_HIDE_TIMEOUT`, `MAX_NOTIFICATIONS_IN_QUEUE`, `MAX_NOTIFICATIONS_PER_SOURCE`, critical urgency.

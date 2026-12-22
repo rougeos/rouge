@@ -3,7 +3,7 @@
 // file of kit/ but the ones out of scope below.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyze, componentFiles } from "./component-structure.mjs";
+import { analyze, analyzeControllers, componentFiles } from "./component-structure.mjs";
 
 // Not judged, because they exercise class strings, spreads and odd shapes on purpose: Tiwi's own
 // tests (packages/style/test/), the fixture the two style resolvers are compared on
@@ -131,12 +131,41 @@ test("each rule catches what it names", () => {
   const generic = GOOD + "\nfunction SwitchRowListBody<T>(props: { readonly items: T[] }) { return <Label />; }\n";
   assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody) as typeof SwitchRowListBody;\n"), []);
   assert.deepEqual(rulesOf("x/switchRow.tsx", generic + "export const SwitchRowList = memo(SwitchRowListBody);\n"), ["shape"]);
-  // A menu's trigger props may be spread where they are given (the same open question), and only there.
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button {...t}>A</Button>} />")), []);
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button>A</Button>} /><Button {...t}>B</Button>")), ["spreads"]);
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button {...t} {...other}>A</Button>} />")), ["spreads"]);
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Row><Button {...t}>A</Button><Button {...t}>B</Button></Row>} />")), ["spreads"]);
-  // The pressable helper's host props may be spread (open for the owner).
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...pressable(p)}>")), []);
-  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("const { label, isChecked, isDisabled, onChange } = props;", "const { label, isChecked, isDisabled, onChange } = props;\n  const host = pressable(p);").replace("<Layout>", "<Layout {...host}>")), []);
+  // Nothing a menu or a menu bar gives is spread: their triggers and titles take it by themselves.
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><Menu trigger={(t) => <Button {...t}>A</Button>} />")), ["spreads"]);
+  assert.deepEqual(rulesOf("x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout><MenuBar title={(m, t) => <Button {...t}>A</Button>} />")), ["spreads"]);
+  // What usePressable returns may be spread, in the library's packages only: as the call, as a
+  // const holding it, or as a props field typed PressableHost.
+  const hook = GOOD.replace("const { label, isChecked, isDisabled, onChange } = props;", "const { label, isChecked, isDisabled, onChange } = props;\n  const host = usePressable(p);").replace("<Layout>", "<Layout {...host}>");
+  assert.deepEqual(rulesOf("packages/components/src/switchRow.tsx", hook), []);
+  assert.deepEqual(rulesOf("packages/components/src/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...usePressable(p)}>")), []);
+  assert.deepEqual(rulesOf("apps/x/switchRow.tsx", hook), ["spreads"]);
+  assert.deepEqual(rulesOf("apps/x/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...usePressable(p)}>")), ["spreads"]);
+  const field = GOOD.replace("readonly label: string;", "readonly label: string;\n  readonly host: PressableHost;").replace("const { label,", "const { host, label,").replace("<Layout>", "<Layout {...host}>");
+  assert.deepEqual(rulesOf("packages/components/src/switchRow.tsx", field), []);
+  assert.deepEqual(rulesOf("apps/x/switchRow.tsx", field), ["spreads"]);
+  assert.deepEqual(rulesOf("packages/components/src/switchRow.tsx", field.replace("readonly host: PressableHost;", "readonly host: Record<string, unknown>;")), ["spreads"]);
+  // The helper usePressable replaced is spread nowhere.
+  assert.deepEqual(rulesOf("packages/components/src/switchRow.tsx", GOOD.replace("<Layout>", "<Layout {...pressable(p)}>")), ["spreads"]);
+});
+
+// Controllers (kit/docs/app-structure.md): one a file, declared one way, in the file named after it.
+test("every controller is declared as the rule says", () => {
+  const files = componentFiles(undefined, [], [".ts", ".tsx"]).filter((f) => !OUT_OF_SCOPE.some((r) => r.test(f)));
+  const bad = files.map((f) => [f, analyzeControllers(f)]).filter(([, p]) => p.length).map(([f, p]) => `${f}\n  ${p.join("\n  ")}`);
+  assert.deepEqual(bad, [], `controllers that break the rule (kit/docs/app-structure.md):\n${bad.join("\n")}`);
+  // The check reads the controllers it is meant to: the Tasks app's, at least.
+  assert.ok(files.includes("apps/tasks/src/useTaskDetails.ts") && files.includes("apps/tasks/src/useNewTask.ts"));
+});
+
+test("the controller rule catches what it names", () => {
+  const ok = `import { controller } from "@rouge-kit/react";\n\nexport const useNoteList = controller(function useNoteList(folder: string) {\n  return { folder };\n});\n`;
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok), []);
+  assert.deepEqual(analyzeControllers("x/notes.ts", ok), ["controllers: useNoteList is not in useNoteList.ts"]);
+  const shape = ["controllers: not `export const useName = controller(function useName(…) { … })`"];
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("function useNoteList(folder: string) {", "(folder: string) => {")), shape, "an arrow, unnamed");
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("function useNoteList(", "function useNotes(")), shape, "a function named otherwise");
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace("export const", "const")), shape, "not exported");
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok + ok.split("\n\n")[1].replaceAll("useNoteList", "useNoteCount")), ["controllers: 2 in one file, one expected", "controllers: useNoteCount is not in useNoteCount.ts"]);
+  assert.deepEqual(analyzeControllers("x/useNoteList.ts", ok.replace('from "@rouge-kit/react"', 'from "./mine.ts"')), [], "another function named controller");
 });

@@ -287,6 +287,48 @@ pub enum AlignSelf {
     Auto,
 }
 
+/// How a text that does not fit is cut. JSON: `true` (an ellipsis), `false` (neither) or
+/// `"fade"`. Later wins, so `truncate truncate-fade` fades and `truncate-fade text-ellipsis`
+/// ends with an ellipsis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Truncate {
+    /// Not cut by this property.
+    Off,
+    /// One line, an ellipsis where it is cut.
+    Ellipsis,
+    /// One line, no ellipsis: it fades out over its last stretch, and only when it is cut.
+    Fade,
+}
+
+impl<'de> Deserialize<'de> for Truncate {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Flag(bool),
+            Mode(String),
+        }
+        match Raw::deserialize(d)? {
+            Raw::Flag(true) => Ok(Truncate::Ellipsis),
+            Raw::Flag(false) => Ok(Truncate::Off),
+            Raw::Mode(m) if m == "fade" => Ok(Truncate::Fade),
+            Raw::Mode(m) if m == "ellipsis" => Ok(Truncate::Ellipsis),
+            Raw::Mode(m) => Err(serde::de::Error::custom(format!("truncate {m:?} (true, false or \"fade\")"))),
+        }
+    }
+}
+
+impl Truncate {
+    /// The JSON name, for the inspect interface.
+    pub fn name(self) -> &'static str {
+        match self {
+            Truncate::Off => "off",
+            Truncate::Ellipsis => "ellipsis",
+            Truncate::Fade => "fade",
+        }
+    }
+}
+
 /// Horizontal alignment of text; `right` is `end`.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[serde(rename_all = "lowercase")]
@@ -350,8 +392,81 @@ pub enum Transition {
     /// The new element pushes the old one out, along the reading direction.
     Push,
     Blur,
+    /// A counter's roll upward: the element comes in from below by its own height and leaves
+    /// upward by its own height, the leaving one fading out before the entering one shows, so
+    /// that the two never read on top of each other.
+    RollUp,
+    /// The same roll downward: in from above, out below.
+    RollDown,
     #[serde(other)]
     Unknown,
+}
+
+/// How much an element blurs while it fades in or out (`blur_fade`): fully blurred when it is
+/// invisible and sharp when it is whole, on the same curve as its opacity. It applies to every
+/// entrance and exit of the element that fades (`enter`, `exit`, and its `child_exit`), a roll
+/// included; a backend that cannot blur fades alone, and reduced motion drops it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BlurFade {
+    /// By the element's size: an eighth of its smaller side, within
+    /// [`BlurFade::MIN`]..=[`BlurFade::MAX`] points (JSON `"auto"`).
+    BySize,
+    /// By the size of the element's text: [`BlurFade::TEXT_SHARE`] of its font size, within
+    /// [`BlurFade::MIN`]..=[`BlurFade::MAX`] points (JSON `"text"`). For text, whose strokes are
+    /// thin: an eighth of a digit's box is under the 2 points the eye notices at body sizes.
+    ByText,
+    /// A fixed radius (the Gaussian's standard deviation) in points; 0 is a plain fade (JSON a
+    /// number, or `"none"` for 0).
+    Points(f32),
+}
+
+impl BlurFade {
+    /// The share of the element's smaller side that [`BlurFade::BySize`] blurs by.
+    pub const SHARE: f32 = 0.125;
+    pub const MIN: f32 = 2.0;
+    pub const MAX: f32 = 12.0;
+    /// The share of the font size that [`BlurFade::ByText`] blurs by: 12 points at 18-point text,
+    /// the strength the owner found right (a proposal, T283).
+    pub const TEXT_SHARE: f32 = 2.0 / 3.0;
+
+    /// The rule with the element's font size known: [`BlurFade::ByText`] becomes its radius in
+    /// points; the others are unchanged.
+    pub fn for_text(self, size: f32) -> Self {
+        match self {
+            BlurFade::ByText if size.is_finite() && size > 0.0 => BlurFade::Points((size * Self::TEXT_SHARE).clamp(Self::MIN, Self::MAX)),
+            BlurFade::ByText => BlurFade::Points(Self::MIN),
+            b => b,
+        }
+    }
+
+    /// The radius for an element of this size, in points.
+    pub fn radius(self, w: f32, h: f32) -> f32 {
+        match self {
+            BlurFade::BySize => {
+                let side = w.min(h);
+                if side.is_finite() && side > 0.0 { (side * Self::SHARE).clamp(Self::MIN, Self::MAX) } else { Self::MIN }
+            }
+            BlurFade::ByText => Self::MIN,
+            BlurFade::Points(p) => if p.is_finite() { p.clamp(0.0, Self::MAX) } else { 0.0 },
+        }
+    }
+
+    /// Whether it blurs at all.
+    pub fn blurs(self) -> bool {
+        !matches!(self, BlurFade::Points(p) if !(p > 0.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for BlurFade {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        match serde_json::Value::deserialize(d)? {
+            serde_json::Value::String(s) if s == "auto" => Ok(BlurFade::BySize),
+            serde_json::Value::String(s) if s == "none" => Ok(BlurFade::Points(0.0)),
+            serde_json::Value::String(s) if s == "text" => Ok(BlurFade::ByText),
+            serde_json::Value::Number(n) => Ok(BlurFade::Points(n.as_f64().unwrap_or(0.0) as f32)),
+            v => Err(serde::de::Error::custom(format!("blur_fade: \"auto\", \"text\", \"none\" or points, not {v}"))),
+        }
+    }
 }
 
 /// A loop the renderer runs by itself, with no work from the interface per frame.

@@ -20,6 +20,7 @@ mod group_focus;
 mod group_press;
 mod host;
 mod icons;
+mod image;
 mod inspect;
 mod keys;
 mod live;
@@ -27,16 +28,23 @@ mod motion;
 mod multiline;
 mod overlay;
 mod paint;
+#[cfg(target_os = "linux")]
+mod painter;
 mod paragraph;
+mod picture;
 mod platform;
 mod present;
 mod pointer;
 mod range;
 mod scroll_bar;
 mod scroll_fade;
+mod edge_fade;
 mod scroll_record;
 pub mod surface;
 mod rows;
+mod scene;
+mod shape;
+mod shell;
 mod template;
 mod view;
 mod window;
@@ -55,9 +63,36 @@ use view::Host;
 // Shared between the threads
 
 static SINK: Mutex<Option<EventSink>> = Mutex::new(None);
-pub(crate) static HANDLE: OnceLock<AppHandle<Host>> = OnceLock::new();
-/// The line scale last asked for (request `lines`), for reading it back off the app's thread.
-static LINES_MACOS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
+/// The smallest size the window states to the platform, in points (run_loop), for the log line
+/// of a resize that was given less than it asked (inspect.rs).
+pub(crate) static MIN_SIZE: OnceLock<(f32, f32)> = OnceLock::new();
+
+/// Where work for the state that holds the tree goes: the app's, or, once a shell surface has
+/// been mounted, the overlay's the tree moved into (shell.rs).
+pub(crate) struct Handle {
+    pub app: AppHandle<Host>,
+}
+
+impl Handle {
+    pub fn update_if(&self, f: impl FnOnce(&mut Host, &mut Tx) -> bool + Send + 'static) {
+        if let Some(o) = shell::overlay() {
+            return o.update_if(f);
+        }
+        // Queued before the tree moved, run after: handed on to where the tree now is.
+        self.app.update_if(move |h, tx| match shell::overlay() {
+            Some(o) => {
+                o.update_if(f);
+                false
+            }
+            None => f(h, tx),
+        });
+    }
+
+    pub fn quit(&self) {
+        self.app.quit()
+    }
+}
 
 enum Start {
     Waiting,
@@ -131,6 +166,12 @@ pub fn with_launch(p: rune::ScrollPhysics, launch: kit_core::backend::GlideLaunc
     platform::with_launch(p, launch)
 }
 
+/// The same physics with a lift past an end returning as `lift` says (examples/scroll_trace.rs).
+#[doc(hidden)]
+pub fn with_lift(p: rune::ScrollPhysics, lift: kit_core::backend::LiftReturn) -> rune::ScrollPhysics {
+    platform::with_lift(p, lift)
+}
+
 /// Points one mouse-wheel line scrolls in the framework's own scrolling on macOS, shown at once
 /// (no easing), for the same example and check.
 #[doc(hidden)]
@@ -197,8 +238,20 @@ fn register_fonts(role: &str, files: &[String]) -> Option<String> {
 }
 
 fn run_loop(w: WindowSpec) {
+    if w.shell {
+        // Exits with status 69 where no shell surface can be had, before anything opens.
+        shell::start(w.app_id.clone());
+    }
+    if let Some(id) = &w.app_id {
+        rune::set_app_id(id.clone());
+    }
     let title: &'static str = Box::leak(w.title.clone().into_boxed_str());
     let mut spec = AppSpec::<Host> { poll: Some(view::poll), on_key: Some(view::on_key), ..AppSpec::new(title, (w.width, w.height), Host::default, view::view) };
+    // The smallest the window may be made: always kit's (the app's `kit.minSize`, else kit's
+    // default lowered to the window's size), never the renderer's own default.
+    let min_size = kit_core::backend::window_min_size(w.min_size, (w.width, w.height));
+    let _ = MIN_SIZE.set(min_size);
+    spec.min_size = Some(min_size);
     // The fonts of the two roles (kit_core::backend::Fonts), registered before the window opens
     // so the first frame uses them. Monospace text is shaped with ligatures off by the renderer.
     let interface = register_fonts("interface", &w.fonts.interface);
@@ -210,12 +263,23 @@ fn run_loop(w: WindowSpec) {
             code.map(|f| leak(format!("{f}, {mono}, monospace"))).unwrap_or(mono),
         );
     }
+    let _ = picture::FAMILIES.set(spec.families);
     // Each drawn frame is sampled for the lists' empty slots and its time (rows.rs), and
     // recorded with the scrolling (scroll_record.rs).
     // Presence is opt-in (docs/backend.md, "Motion"): an element that does not ask for an
     // entrance or exit, ours or one the renderer builds for us, appears and leaves at once.
-    let app = App::new(spec).presence_opt_in(true);
-    let app = window::apply(platform::apply(app, w.platform), w.title_bar).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
+    // Scene elements are drawn by our own GPU code on the renderer's device (scene.rs); a frame
+    // without one is the renderer's own pass.
+    // A fallback font that is not cached (a script no loaded font covers) loads before the frame
+    // that needs it is drawn: the first frame shows the text in it, never missing-glyph boxes
+    // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
+    let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
+    // An app of shell surfaces opens no window: its tree waits in the app's state until the
+    // first surface is mounted (shell.rs).
+    let app = if w.shell { app.windowless() } else { app };
+    // The window's frame first: on Linux it may ask the compositor (shape.rs), which the
+    // platform's frame hooks then need to know.
+    let app = platform::apply(window::apply(app, w.title_bar, w.shell), w.platform).args(rune_args(&w)).on_frame_encoded(|f: &rune::FrameEncoded| {
         rows::frame_encoded(f);
         scroll_record::encoded(f);
         drags::frame_encoded(f);
@@ -223,7 +287,7 @@ fn run_loop(w: WindowSpec) {
             present::frame_drawn(f.seq());
         }
     });
-    let _ = HANDLE.set(app.handle());
+    let _ = HANDLE.set(Handle { app: app.handle() });
     if let Some(path) = &w.inspect
         && let Err(e) = kit_core::inspect::serve(path, Arc::new(inspect::RuneInspector::new(path)))
     {
@@ -276,6 +340,25 @@ impl Backend for RuneBackend {
         Err("the drawing loop must run on the main thread on this platform".into())
     }
 
+    fn render_picture(&self, spec: kit_core::picture::Spec, batch: Batch, done: kit_core::picture::Done) {
+        picture::render(spec, batch, done)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn painter_serve(&self, set: &str, display: Option<i32>, sink: kit_core::painter::Sink) -> Result<(), String> {
+        painter::serve(set, display, sink)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn painter_set(&self, set: &str) -> Result<(), String> {
+        painter::set(set)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn painter_answer(&self, serial: u32, answer: Result<kit_core::painter::Answer, String>) {
+        painter::answer(serial, answer)
+    }
+
     fn set_sink(&self, sink: EventSink) {
         *SINK.lock().unwrap() = Some(sink);
         busy::connected();
@@ -316,6 +399,7 @@ impl Backend for RuneBackend {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
+            shell::after_batch(host);
             rows::applied(seq);
             present::applied(seq);
             rows::watch(host, seq);
@@ -360,28 +444,13 @@ impl Backend for RuneBackend {
                 }
                 json!(true)
             }
-            Request::Lines { scale } => {
-                // Like the appearance: the view runs again and every text resolves its line
-                // height under the new scale (kit_core::style::LineScale); no JavaScript render.
-                if let Some(scale) = scale {
-                    LINES_MACOS.store(scale == kit_core::style::LineScale::MacOS, std::sync::atomic::Ordering::Relaxed);
-                }
-                if let (Some(scale), Some(h)) = (scale, HANDLE.get()) {
-                    h.update_if(move |s: &mut Host, tx: &mut Tx| {
-                        let changed = s.lines != scale;
-                        s.lines = scale;
-                        if changed {
-                            tx.instant();
-                        }
-                        changed
-                    })
-                }
-                let macos = LINES_MACOS.load(std::sync::atomic::Ordering::Relaxed);
-                json!(if macos { kit_core::style::LineScale::MacOS } else { kit_core::style::LineScale::Ours }.name())
-            }
             Request::Drags => drags::report(),
             Request::Launch { launch } => {
                 platform::set_launch(launch);
+                json!(true)
+            }
+            Request::LiftReturn { lift } => {
+                platform::set_lift_return(lift);
                 json!(true)
             }
             Request::Marks => {

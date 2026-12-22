@@ -10,6 +10,12 @@
 # report, report-integrity-x86_64, and fails if any test did not pass, was
 # run by no job or by two, or if any job failed.
 #
+# base.yml calls it twice (task T320): the groups that boot only the TEST
+# image (half test) as soon as that image exists, and those that also boot
+# a product image (half product) once the product images are composed, in
+# a job of their own. Each call has its own verdict; the half product's
+# report is report-integrity-products-x86_64.
+#
 # The private keys exist only in each job's temporary directory and are
 # deleted at the end; nothing signed with them is trusted anywhere else.
 name: integrity
@@ -22,6 +28,9 @@ on:
       run-id: {type: string, required: true}
       kernel: {type: string, required: false, default: fdsdk}
       only: {type: string, required: false, default: ''}
+      # all, test or product: the groups of that half only
+      # (os/tests/integrity_groups.py).
+      half: {type: string, required: false, default: all}
       # The base run built rouge-nvidia (D142): its artifact must be there.
       nvidia-image: {type: boolean, required: false, default: false}
   workflow_dispatch:
@@ -47,6 +56,7 @@ env:
   RUN_ID: ${{ inputs.run-id }}
   KERNEL: ${{ inputs.kernel }}
   ONLY: ${{ inputs.only }}
+  HALF: ${{ inputs.half || 'all' }}
 
 defaults:
   run:
@@ -58,14 +68,17 @@ jobs:
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      once: ${{ steps.plan.outputs.once }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Groups
       id: plan
       run: |
-        m=$(python3 os/tests/integrity_groups.py plan --only "$ONLY")
+        m=$(python3 os/tests/integrity_groups.py plan --only "$ONLY" --half "$HALF")
         echo "$m" | python3 -m json.tool
         echo "matrix=$m" >> "$GITHUB_OUTPUT"
+        # Whether a group of this half does the once-per-run checks.
+        echo "once=$(echo "$m" | python3 -c 'import json,sys; print(str(any(i["once"] for i in json.load(sys.stdin)["include"])).lower())')" >> "$GITHUB_OUTPUT"
 
   integrity:
     needs: plan
@@ -92,7 +105,7 @@ jobs:
         # near 105 of the disk's 155 GB without one.
         CLEANUP=skip MIN_FREE_GB=50 os/tools/ci-prepare
         sudo os/tools/disk-sampler start /tmp/disk
-        sudo apt-get update -q
+        os/tools/ci-apt-update
         sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf swtpm swtpm-tools btrfs-progs \
           dosfstools fsverity sbsigntool skopeo zstd e2fsprogs python3-venv python3-cryptography python3-pefile
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -135,6 +148,24 @@ jobs:
         path: in
         run-id: ${{ inputs.run-id }}
         github-token: ${{ github.token }}
+    # Update test U3 (task T260): the TEST image of the newest successful
+    # base run on main, the image a machine updated to this one would have.
+    - name: Find main's newest green base run
+      if: contains(format(' {0} ', matrix.needs), ' imageold ')
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        old=$(gh run list -R "$GITHUB_REPOSITORY" -w base.yml -b main -s success -L 1 --json databaseId -q '.[0].databaseId')
+        [ -n "$old" ] || { echo "no successful base run on main" >&2; exit 1; }
+        echo "main's newest green base run: $old" | tee out/image-old.txt
+        echo "OLD_RUN=$old" >> "$GITHUB_ENV"
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: contains(format(' {0} ', matrix.needs), ' imageold ')
+      with:
+        name: image-x86_64
+        path: old
+        run-id: ${{ env.OLD_RUN }}
+        github-token: ${{ github.token }}
     - name: Throwaway test keys
       run: |
         os/tools/test-keys "$RUNNER_TEMP/keys" | tee out/test-key-fingerprints.txt
@@ -161,6 +192,17 @@ jobs:
           echo "load_seconds_$v=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         done
         rm -f in/*.zst
+        if [[ " $NEEDS " == *" imageold "* ]]; then
+          sudo os/tools/load-image old/rouge-test-x86_64.oci.tar.zst localhost/rouge-test-old:unsigned
+          # Main's image is sealed with main's own tools, from the same
+          # artifact: the relink kit of its kernel is there, and not in this
+          # run's tools once the kernel's version differs. Sealed with this
+          # run's, a 7.3.8 image got no module certificate and unsigned
+          # modules, and did not start (task T363, run 50946683362).
+          sudo mkdir -p /var/tmp/seal-tools-old
+          zstd -d -c old/seal-tools-x86_64.tar.zst | sudo tar -C /var/tmp/seal-tools-old -xf -
+          rm -rf old
+        fi
     - name: Seal (sign) the images
       run: |
         # One after another: side by side was slower on these four-processor
@@ -200,11 +242,36 @@ jobs:
           # Checked by the last step, so the tests still run and the evidence is kept.
           sudo podman run --rm localhost/rouge-test:sealed bootc container lint 2>&1 | tee out/lint-sealed.txt
         fi
+        if [[ " $NEEDS " == *" imageold "* ]]; then
+          sudo SEAL_OUT=out/seal-test-old os/tools/seal-image /var/tmp/seal-tools-old localhost/rouge-test-old:unsigned localhost/rouge-test-old:sealed "$RUNNER_TEMP/keys" "image of main" 2>&1 | tee out/seal-test-old.log
+          sudo rm -rf /var/tmp/seal-tools-old
+        fi
         if [[ " $NEEDS " == *" imageb "* ]]; then
           sudo SEAL_OUT=out/seal-test-b os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed-b "$RUNNER_TEMP/keys" "image B" 2>&1 | tee out/seal-test-b.log
         fi
         echo "seal_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         sudo chown -R "$(id -u)" out
+        # Task T218: credentials imported from outside the signed image.
+        # uki-cmdline.txt is the .cmdline section that seal-image reads back
+        # from the signed UKI file after ukify has built and signed it (not
+        # its inputs); os/tools/kargs.py reads it the way PID 1 does (it stops
+        # at the first NUL). The switch's occurrences must be exactly
+        # [systemd.import_credentials=no] in a product image and [=no, =yes]
+        # in the TEST image. The variants to check are the ones this step was
+        # asked to seal (the same conditions as above), not the files found.
+        sealed=""
+        [ "$TESTDISK" = true ] && sealed="$sealed test"
+        [[ " $NEEDS " == *" product "* ]] && sealed="$sealed product"
+        [ -n "${NVIDIA_IMAGE:-}" ] && sealed="$sealed nvidia"
+        for v in $sealed; do
+          f=out/seal-$v/uki-cmdline.txt
+          [ -s "$f" ] || { echo "$v: sealed, but no command line read back from its signed UKI ($f)" | tee -a out/credentials-switch.txt; exit 1; }
+          got=$(python3 -I os/tools/kargs.py cmdline "$f" | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print(j["import"], json.dumps(j["switch"]))')
+          want='off ["systemd.import_credentials=no"]'
+          [ "$v" = test ] && want='on ["systemd.import_credentials=no", "systemd.import_credentials=yes"]'
+          echo "$v: credential switch on the signed command line: $got (want $want)" | tee -a out/credentials-switch.txt
+          [ "$got" = "$want" ] || { echo "the $v image's signed command line does not carry the expected switch" | tee -a out/credentials-switch.txt; exit 1; }
+        done
     - name: Install (ESP plus one btrfs partition, OS in a subvolume)
       run: |
         t0=$(date +%s)
@@ -228,6 +295,11 @@ jobs:
           sudo mkfs.ext4 -q -L imageb -d /var/tmp/imageb out/imageb.raw 9G
           sudo rm -rf /var/tmp/imageb
         fi
+        if [[ " $NEEDS " == *" imageold "* ]]; then
+          # 24G as in updates.yml: bootc stages the whole new image beside the old.
+          sudo env PATH="$PATH" os/tools/make-disk-subvol localhost/rouge-test-old:sealed out/old.raw 24G 1G 2>&1 | tee out/install-old.log
+          sudo podman rmi localhost/rouge-test-old:sealed localhost/rouge-test-old:unsigned >/dev/null
+        fi
         echo "install_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/timing.txt
         sudo chown "$(id -u)" out/*.raw
     - name: Integrity and update tests
@@ -236,6 +308,7 @@ jobs:
         [ "$TESTDISK" = true ] && extra+=(--disk out/test.raw --dump out/seal-test/rootfs.dump.zst --uki-cmdline out/seal-test/uki-cmdline.txt)
         [[ " $NEEDS " == *" product "* ]] && extra+=(--product-disk out/product.raw --product-keys "$RUNNER_TEMP/keys-product")
         [[ " $NEEDS " == *" imageb "* ]] && extra+=(--image-b-disk out/imageb.raw)
+        [[ " $NEEDS " == *" imageold "* ]] && extra+=(--old-disk out/old.raw)
         if [[ " $NEEDS " == *" nvidia "* ]]; then
           extra+=(--product-keys "$RUNNER_TEMP/keys-product")
           if [ -n "${NVIDIA_IMAGE:-}" ]; then extra+=(--product-nvidia-disk out/product-nvidia.raw)
@@ -290,27 +363,42 @@ jobs:
     - name: Merge
       run: |
         mkdir -p out/results out/groups
+        # With one group (the input only), the one artifact is unpacked into
+        # groups/ itself, not into a folder of its name (as in accounts.yml's
+        # verdict): moved into that folder, named from its group.txt (base
+        # run 50782278896 found no result without this; task T327).
+        if [ -f groups/group.txt ]; then
+          g=$(sed -n 's/^group=\([^ ]*\).*/\1/p' groups/group.txt)
+          mkdir -p "groups/report-integrity-x86_64-$g"
+          find groups -mindepth 1 -maxdepth 1 ! -name 'report-integrity-x86_64-*' -exec mv {} "groups/report-integrity-x86_64-$g/" \;
+        fi
         # results/: the merged results.json and results.md and every test's
         # serial log, as before; groups/<group>/: everything else each job
         # wrote (its keys' certificates, sealing and install logs, timing).
-        python3 os/tests/integrity_groups.py merge --only "$ONLY" --out out/results groups/report-integrity-x86_64-* 2>&1 | tee out/merge.txt && rc=0 || rc=$?
-        for d in groups/report-integrity-x86_64-*; do
+        # Only this half's groups: the other half's, of the same run, match
+        # the same pattern when they are already uploaded.
+        dirs=()
+        for g in $(echo '${{ needs.plan.outputs.matrix }}' | python3 -c 'import json,sys; print(" ".join(i["group"] for i in json.load(sys.stdin)["include"]))'); do
+          [ -d "groups/report-integrity-x86_64-$g" ] && dirs+=("groups/report-integrity-x86_64-$g")
+        done
+        python3 os/tests/integrity_groups.py merge --only "$ONLY" --half "$HALF" --out out/results "${dirs[@]}" 2>&1 | tee out/merge.txt && rc=0 || rc=$?
+        for d in "${dirs[@]}"; do
           g=${d#groups/report-integrity-x86_64-}
           cp "$d"/results/serial-*.log out/results/ 2>/dev/null || true
           mkdir -p out/groups/$g && cp -r "$d"/. out/groups/$g/ && rm -rf out/groups/$g/results/serial-*.log
           cp "$d"/seal-determinism.txt out/ 2>/dev/null || true
           sed "s/^/$g /" "$d"/timing.txt >> out/timing.txt 2>/dev/null || true
         done
-        { cat out/seal-determinism.txt 2>/dev/null || echo "no sealing determinism result"; echo; cat out/results/results.md; } >> "$GITHUB_STEP_SUMMARY"
+        { cat out/seal-determinism.txt 2>/dev/null || echo "no sealing determinism result (in the other half's report when this half has no once-per-run group)"; echo; cat out/results/results.md; } >> "$GITHUB_STEP_SUMMARY"
         echo "jobs: plan ${{ needs.plan.result }}, integrity ${{ needs.integrity.result }}" | tee -a out/merge.txt
         exit "$rc"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
-        name: report-integrity-x86_64
+        name: ${{ env.HALF == 'product' && 'report-integrity-products-x86_64' || 'report-integrity-x86_64' }}
         path: out/
         retention-days: 14
     - name: Every job passed and sealing was deterministic
       run: |
         [ "${{ needs.plan.result }}" = success ] && [ "${{ needs.integrity.result }}" = success ]
-        grep -q '^sealing is deterministic' out/seal-determinism.txt
+        if [ "${{ needs.plan.outputs.once }}" = true ]; then grep -q '^sealing is deterministic' out/seal-determinism.txt; fi

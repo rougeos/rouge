@@ -5,9 +5,11 @@
 // update being presented.
 import { workerData } from "node:worker_threads";
 import { statSync, writeSync } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import RefreshRuntime from "react-refresh/runtime";
+import { failStart } from "./start-failure.mjs";
 
 const out = (o) => writeSync(2, JSON.stringify(o) + "\n");
 for (const k of ["log", "info", "warn", "error", "debug"]) console[k] = (...a) => writeSync(2, a.map((x) => (typeof x === "string" ? x : x instanceof Error ? x.stack : JSON.stringify(x))).join(" ") + "\n");
@@ -25,15 +27,20 @@ process.on("uncaughtException", appError("uncaughtException"));
 process.on("unhandledRejection", appError("unhandledRejection"));
 
 RefreshRuntime.injectIntoGlobalHook(globalThis);
+// The renderer mounts the app again when the host reports a node it does not hold (reconciler.ts,
+// "out of step"); a built app only logs it.
+globalThis.__kitDevMode = true;
 globalThis.__RefreshRuntime = RefreshRuntime;
 
 const { createServer, createServerModuleRunner, transformWithOxc } = await import("vite");
 const { styleCompiler } = await import("@rouge-kit/style/plugins");
 
-// The workspace root (kit/), so the app and the packages are both under Vite's root.
+// The framework's folder (kit/), so its apps and packages are under Vite's root. An app outside
+// it (an app of the repository's apps/) is loaded through Vite's /@fs/, and its folder watched.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const entry = workerData.entry;
 const appDir = dirname(entry);
+const isOutside = !entry.startsWith(root + "/");
 const JSX_SOURCE = "@rouge-kit/react";
 // Options for hosts built on dev mode (the canvas, kit/packages/canvas):
 // - refreshDirs: folders whose .tsx modules get React Fast Refresh (default: the app's folder);
@@ -94,7 +101,9 @@ globalThis.__scheduleRefresh = () => {
   armSaveTiming();
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    kit ??= await runner.import(JSX_SOURCE);
+    // The renderer as now loaded: a program reload loads it again (reconciler.ts, "the thread's
+    // window"), and the earlier load no longer holds the window.
+    kit = await runner.import(JSX_SOURCE);
     armSaveTiming();
     const t = Date.now();
     // A hot reload lands at once: a remounted component must not replay its entrance.
@@ -138,7 +147,7 @@ const server = await createServer({
   plugins: [...extraPlugins, styleCompiler({ css: workerData.css }), reactRefreshForRunner()],
   ssr: { external: ["react", "react-reconciler", "react-refresh", "clsx"], noExternal: [/^@rouge-kit\//] },
 });
-for (const d of workerData.watch ?? []) server.watcher.add(resolve(d));
+for (const d of [...(workerData.watch ?? []), ...(isOutside ? [appDir] : [])]) server.watcher.add(resolve(d));
 // A file replaced by a rename (as editors and file copiers save) can arrive as `add`.
 // Only saves that can update the app are timed: a module the app has loaded, a stylesheet (the
 // style compiler reads them), or a new file the host picks up itself (`bubble`: the canvas's
@@ -156,9 +165,26 @@ const saved = (file, added = false) => {
 };
 server.watcher.on("change", (f) => saved(f));
 server.watcher.on("add", (f) => saved(f, true));
-runner = createServerModuleRunner(server.environments.ssr, { hmr: { logger: false } });
+// The module runner's own lines: a program reload (an update that no module accepts loads every
+// module again, the entry's and the renderer's too) is logged, and so is an update that failed;
+// the rest of its chatter only with KIT_DEV_HMR_LOG=1.
+const hmrLogger = {
+  debug: (m) => {
+    const s = String(m);
+    if (s === "program reload") out({ event: "program-reload" });
+    else if (process.env.KIT_DEV_HMR_LOG) out({ event: "hmr-debug", message: s });
+  },
+  error: (m) => out({ event: "hmr-error", error: String(m?.stack ?? m) }),
+};
+runner = createServerModuleRunner(server.environments.ssr, { hmr: { logger: hmrLogger } });
 out({ event: "dev-ready", ms: Date.now() - workerData.launchedAt });
 // Loaded first: an entry module may not finish loading while the app runs (the canvas's does
 // not), and the save timing needs it from the first reload.
-kit = await runner.import(JSX_SOURCE);
-await runner.import("/" + entry.replace(root + "/", ""));
+// An entry that fails while loading ends the start (start-failure.mjs, T384): with nothing loaded
+// there is no app for a save to update, and the window would stay blank.
+try {
+  kit = await runner.import(JSX_SOURCE);
+  await runner.import(isOutside ? "/@fs" + entry : "/" + entry.replace(root + "/", ""));
+} catch (e) {
+  failStart(createRequire(import.meta.url)(process.env.KIT_ADDON), "dev", `the app's entry ${entry} failed to load`, e);
+}

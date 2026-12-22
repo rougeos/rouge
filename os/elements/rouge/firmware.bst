@@ -24,17 +24,31 @@ build-depends:
   config:
     location: /firmware-full
 
+# The kernel in the image: the same choice as in rouge/system.bst
+# (and rouge/seal-tools.bst; a variant's initramfs config is in rouge/initramfs.bst).
 (?):
-- kernel == "fdsdk":
+- kernel == "fdsdk" and variant not in ["pages16k", "apple"]:
     build-depends:
       (>):
       - filename: freedesktop-sdk.bst:components/linux.bst
         config:
           location: /kernel
-- kernel == "rouge":
+- kernel == "rouge" and variant not in ["pages16k", "apple"]:
     build-depends:
       (>):
       - filename: kernel/linux.bst
+        config:
+          location: /kernel
+- variant == "pages16k":
+    build-depends:
+      (>):
+      - filename: variants/pages16k/kernel.bst
+        config:
+          location: /kernel
+- variant == "apple":
+    build-depends:
+      (>):
+      - filename: variants/apple/kernel.bst
         config:
           location: /kernel
 

@@ -5,10 +5,50 @@ kind: stack
 depends:
 - oci/stack.bst
 - test/autologin.bst
+- test/flatpak-ceiling.bst
+# The development door: SSH with the key given to the machine, the test
+# account signed in (task T216).
+- test/dev.bst
+- test/machine-secret-none.bst
+# The install command (task T214): this image from a USB stick onto a disk.
+- test/install.bst
 - test/sleep-evidence.bst
 - test/memory-tests.bst
 # Graphics test tools: anvil, the test clients, kmscube (task T069).
 - test/graphics.bst
+# Node, built from source, with the native module and script of its test
+# (task T231); the desktop's shell and apps run on it. Not in the product
+# images: whether the product carries Node is the desktop's question.
+- rouge/nodejs.bst
+- test/node-addon.bst
+# freedesktop-sdk's Noto fonts (task T231): the fallbacks the desktop's
+# pictures are drawn with (Latin, Greek, Cyrillic, Arabic, Hebrew and the
+# rest; Chinese, Japanese and Korean; colour emoji).
+- freedesktop-sdk.bst:components/noto-fonts.bst
+- freedesktop-sdk.bst:components/noto-cjk.bst
+- freedesktop-sdk.bst:components/noto-emoji.bst
+# Our own compositor, rouge-compositor (task T240, stage one): in the
+# TEST/dev image only, started by nothing; never in a product image (the
+# lint job checks).
+- rouge/compositor.bst
+# The skeleton of a service (task T213, os/docs/service.md): in the
+# TEST/dev image only; never in a product image (os/files/product-absent).
+- services/example/example.bst
+# The framework's native module and fonts (task T257, stage 1), built
+# without the renderer's spell checking (the owner's open licence question):
+# TEST/dev image only, never in a product image (the lint job checks).
+- kit/node-host.bst
+# The framework's launcher, /usr/bin/kit-react, and the background app
+# installed under /usr/lib/rouge/apps (task T257, stage 3): TEST/dev image
+# only, never in a product image (the lint job checks).
+- kit/launcher.bst
+# The play set (task T299): apps to open windows with, the development
+# strip, and Tasks and the demo opened at the start of a session. dev/TEST
+# image only, never in a product image (the lint job checks).
+- kit/play.bst
+# The desktop's painter (tasks T258, T299): the frames of windows, drawn
+# by the framework. dev/TEST image only, never in a product image.
+- kit/painter.bst
 
 (?):
 # The account service with its test hook (spec 26 section 6.8), for the
@@ -17,6 +57,9 @@ depends:
     depends:
       (>):
       - test/accounts-test-hook.bst
+      # A signed-in user's graphical session (spec 34, T208): needs our
+      # PAM service, rouge-signin.
+      - test/session.bst
 # Nvidia's driver, as in rouge-nvidia, for the lab's machine (spec 28
 # section 10.6): x86_64, our kernel only.
 - arch == "x86_64" and kernel == "rouge":

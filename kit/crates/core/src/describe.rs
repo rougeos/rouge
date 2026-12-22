@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use crate::overrides::Overrides;
 use crate::style::{
-    AlignItems, AlignSelf, BorderStyle, Color, ColorValue, CornerCurve, Direction, Edge, Env, Inherited, Justify, Length, Style, TextAlign,
+    AlignItems, AlignSelf, BlurFade, BorderStyle, Color, ColorValue, CornerCurve, Direction, Edge, Env, Inherited, Justify, Length, Style, TextAlign, Truncate,
 };
 use crate::tree::Tree;
 use crate::{NodeId, ROOT};
@@ -164,10 +164,21 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     if let Some(c) = &s.color {
         put("color", color(c, dark));
     }
-    for (k, v) in [("italic", s.italic), ("mono", s.mono), ("ligatures", s.liga), ("tabular", s.tabular), ("underline", s.ul), ("truncate", s.truncate), ("wrapText", s.wrap_text), ("selectable", s.select), ("group", s.group), ("ringOff", s.ring_off)] {
+    for (k, v) in [("italic", s.italic), ("mono", s.mono), ("ligatures", s.liga), ("tabular", s.tabular), ("underline", s.ul), ("wrapText", s.wrap_text), ("selectable", s.select), ("group", s.group), ("ringOff", s.ring_off)] {
         if let Some(x) = v {
             put(k, json!(x));
         }
+    }
+    // As the wire has it: true for an ellipsis, false for neither, "fade".
+    if let Some(t) = s.truncate {
+        put("truncate", match t {
+            Truncate::Off => json!(false),
+            Truncate::Ellipsis => json!(true),
+            Truncate::Fade => json!("fade"),
+        });
+    }
+    if let Some(x) = s.truncate_fade {
+        put("truncateFade", json!(x));
     }
     if let Some(a) = s.align {
         put("textAlign", json!(match a {
@@ -190,6 +201,19 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
     }
     if let Some(t) = s.exit {
         put("exit", json!(format!("{t:?}")));
+    }
+    if let Some(t) = s.child_exit {
+        put("childExit", json!(format!("{t:?}")));
+    }
+    if let Some(b) = s.blur_fade {
+        put("blurFade", match b {
+            BlurFade::BySize => json!("auto"),
+            BlurFade::ByText => json!("text"),
+            BlurFade::Points(p) => json!(p),
+        });
+    }
+    if let Some(t) = s.blur_trail {
+        put("blurTrail", json!(t));
     }
     if let Some(l) = &s.loop_ {
         put("loop", json!({"kind": format!("{:?}", l.kind), "period": l.period}));
@@ -217,7 +241,7 @@ fn chain(tree: &Tree, id: NodeId) -> Vec<NodeId> {
 
 /// What a node inherits for its text (size, weight, line height ...), with overrides.
 pub fn inherited(tree: &Tree, ov: &Overrides, id: NodeId, env: &Env) -> Inherited {
-    let mut inh = Inherited { lines: env.lines, ..Inherited::default() };
+    let mut inh = Inherited::default();
     for at in chain(tree, id) {
         inh = inh.with(&ov.effective_style(tree, at, env).0);
     }

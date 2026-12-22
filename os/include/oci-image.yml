@@ -84,6 +84,19 @@ config:
   # Identical compiled locales stored once, as hard links (T095): BuildStream
   # keeps no hard links, so each copy would be a file of its own in the layer.
   - python3 %{libexecdir}/rouge/link-identical --expect-some /layer%{indep-libdir}/locale
+  # The font caches (T373). fontconfig's own integration command builds them
+  # with the font folders' times set to 0, while the image carries every
+  # folder at SOURCE_DATE_EPOCH, so every program found every cache stale and
+  # built its own in the user's cache folder at its first fontconfig call
+  # (about a second and 1.4 MB, measured on the dev image, for each user, at
+  # each start where that folder is in memory). Built again here against the
+  # times the image keeps; integration test F1 and the lint job check that a
+  # first call builds nothing.
+  - |
+    if [ -d /layer%{datadir}/fonts ]; then
+      find /layer%{datadir}/fonts -type d -exec touch -h --date="@${SOURCE_DATE_EPOCH}" {} +
+      fc-cache -rs --sysroot /layer
+    fi
   # bootc images must ship /etc only, never /usr/etc.
   - test ! -e /layer/usr/etc
   - |

@@ -10,7 +10,15 @@ updated: 2026-12-18T01:44Z
 
 ## Goal
 
-For the longer term, not for now. The owner, 2026-12-18: "For multi-monitor support, it should be as much as possible like macOS, where the connected monitors don't flash when plugging in a new one." (D171). The compositor's part: connecting, disconnecting or reconfiguring one monitor must not blank or re-set the mode of the others, which in practice means atomic mode setting that touches only the outputs that change, and no full reset of the display pipeline on a hotplug. The base system's part (OS coordinator): what each graphics driver does on a hotplug (the open-source drivers and Nvidia's), measured on the lab desktop when it has a second screen. Open points are Q166. Created by the OS coordinator from the owner's message; the kit coordinator owns it.
+For the longer term, not for now.
+
+The owner, 2026-12-18: "For multi-monitor support, it should be as much as possible like macOS, where the connected monitors don't flash when plugging in a new one." (D171).
+
+The compositor's part: connecting, disconnecting or reconfiguring one monitor must not blank or re-set the mode of the others, which in practice means atomic mode setting that touches only the outputs that change, and no full reset of the display pipeline on a hotplug.
+
+The base system's part (OS coordinator): what each graphics driver does on a hotplug (the open-source drivers and Nvidia's), measured on the lab desktop when it has a second screen.
+
+Open points are Q166. Created by the OS coordinator from the owner's message; the kit coordinator owns it.
 
 ## Done when
 

@@ -32,13 +32,21 @@ part_nodes() {
   for p in /sys/class/block/"$(basename "$1")"p*; do
     n="/dev/$(basename "$p")"; want=$(cat "$p/dev")
     if [ "$(stat -c '%Hr:%Lr' "$n" 2>/dev/null)" != "${want}" ]; then
-      rm -f "$n"; mknod "$n" b ${want%:*} ${want#*:}
+      # udev may make the node between the rm and the mknod (seen on a Mac's
+      # build machine, 2026-12-21): a node of the right device is what was
+      # wanted, whoever made it.
+      rm -f "$n"
+      mknod "$n" b ${want%:*} ${want#*:} 2>/dev/null \
+        || [ "$(stat -c '%Hr:%Lr' "$n" 2>/dev/null)" = "${want}" ] \
+        || { echo "make-disk-subvol: cannot make $n (block ${want})" >&2; exit 1; }
     fi
   done
 }
 part_nodes "${dev}"
 mkfs.vfat -F 32 -n EFI-SYSTEM "${dev}p1" >/dev/null
-mkfs.btrfs -q -L root "${dev}p2"
+# 4 KiB sectors, said and not left to the default: one disk layout for 4 KiB
+# and 16 KiB page kernels (spec 36).
+mkfs.btrfs -q --sectorsize 4096 -L root "${dev}p2"
 mount "${dev}p2" "${target}"
 btrfs -q subvolume create "${target}/@os"
 btrfs -q subvolume create "${target}/@homes"

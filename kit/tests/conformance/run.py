@@ -34,10 +34,15 @@ TESTS = {"mac-list": t_mac_list, "pan-both": t_pan_both, "first-frame": t_first_
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="inspect,assistive,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,pan-both,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install")
+    ap.add_argument("--only", default="inspect,assistive,functional,screens,canvas,switch,fixture-switch,first-frame,list-place,scroll-record,redraw,sidebar,scroll-replay,mac-list,pan-both,scroll-bar,motion,lists,busy,one-pass,no-async-load,canvas-control,clean-install,single")
     ap.add_argument("--out", default=os.path.join(RESULTS, "conformance.json"))
     args = ap.parse_args()
     results["load"] = loadavg()
+    # The runner's speed at a fixed workload, before anything else runs (speed.py): the timing
+    # checks print it beside their figures and are not judged when it is too slow.
+    from speed import runner_speed
+    from verdicts import report
+    report("runner.speed", runner_speed())
     for name in args.only.split(","):
         try:
             TESTS[name]()

@@ -36,7 +36,7 @@ const BigCard = tiwi(Card)`rounded-2xl ${{ size: { huge: "p-8" } }}`; // extensi
   So `shadow-red-200` in a variant recolours the base's `shadow-md` (Tailwind ties shadows, rings
   and gradient stops to their colours through shared variables), and `left-4` in a variant places
   an element the base made `absolute`.
-- Plain `className="…"` strings and the `tw\`…\`` tag still work for one-off styles.
+- Plain `className="…"` strings and the `tw\`…\`` tag still compile, but in components and apps an element's look is a Tiwi component, and `className` is only for one adjustment at the call site of another module's component (D94, `kit/docs/component-style.md`).
 
 ## What a class means here
 
@@ -67,9 +67,9 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   focus from the keyboard (the row a list's keyboard is on); only the ring may be set under it.
 - `corner-continuous` draws corners as continuous curves; `font-mono` turns ligatures off (the
   design's Fira Code); `tabular-nums` gives digits of equal width (OpenType `tnum`, inherited);
-  `truncate` is one line, clipped, with an ellipsis; `underline` underlines in the text's colour
-  (at the font's own position: `underline-offset-*`, `decoration-*`, `overline` and
-  `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
+  `truncate` is one line, clipped, with an ellipsis (`truncate-fade` fades it instead, below);
+  `underline` underlines in the text's colour (at the font's own position: `underline-offset-*`,
+  `decoration-*`, `overline` and `line-through` are errors) and `no-underline` turns it off. Inside a paragraph a text element
   is a run (`kit/docs/proposals/inline-text.md`): only the text classes apply there, and the core
   warns about the rest.
 - A scrolling element's scroll bar (ours, `utilities.css`), as a scroll indicator inset:
@@ -88,8 +88,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   content fits still stretches under a trackpad or touch drag and springs back, with the curve of
   an end, on that axis (UIKit's `alwaysBounceVertical`). A wheel notch does not bounce, no
   scroll bar shows, and such an element takes the drag rather than handing it to a scrolling
-  element around it. On `<scroll>` and on the lists (List and Table take a `shouldBounce`
-  prop for it, Sidebar a `bounce` prop). Off by default.
+  element around it. On `<scroll>` and on the lists (List, Table and Sidebar take a
+  `shouldBounce` prop for it). Off by default, except in Sidebar.
 - **Scroll fade** (ours, `utilities.css`; T149): `scroll-fade` on `<scroll>` or a list makes its
   content fade to transparent toward each end along the scroll axis, in place of a hard edge.
   It is an alpha fade of the content (not a color laid over it), so it is right over a
@@ -115,13 +115,70 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   second variant for opaque backgrounds, which paints the fade as the background's color over
   the content so that things pinned inside the scroller are not faded; it is the alternative if
   the mask proves expensive.
+- **Fade truncation** (ours, `utilities.css`; T315): `truncate-fade` keeps a text to one line
+  and, where it is cut, fades its last stretch to transparent in place of an ellipsis (a title
+  or a band name in a narrow row). A text that fits is drawn whole, with no fade. The fade is at
+  the end of the text's own direction, so a Hebrew or Arabic line fades at its left and keeps its
+  first words whole; it is 1.5 times the text's size long, or `truncate-fade-N` (spacing values
+  or `[24px]`). Like the scroll fade it is an alpha fade of the glyphs, so it is right over a
+  translucent material, and it is worked out with the text's layout, not each frame. The text
+  is not clipped down the page (descenders and accents keep their room), and the whole string
+  stays the element's: the accessible name, copying and the inspect tree have all of it. Later
+  wins between the modes: `truncate` or `text-ellipsis` after it brings back the ellipsis,
+  `text-clip` turns both off. Inline: `truncate: "fade"` (beside `true` for the ellipsis and
+  `false`), and `truncate_fade` for the length in points. With `line-clamp-*` the text wraps and
+  keeps that many lines, and when more would follow, the last line it keeps fades out over its
+  own last stretch (where that line ends, its left for a Hebrew or Arabic line) in place of the
+  ellipsis; the lines past it are not drawn but stay the element's text. Not on a text field.
+- **Edge fade** (ours, `utilities.css`; T315): on any element but a scroller (which has the scroll
+  fade), `edge-fade-*` makes what it contains (a box's children, a text's glyphs) fade to
+  transparent toward one or more of its sides, and clips it to its box at the others, as
+  `overflow-hidden` does. `edge-fade-N` fades all four sides over N; `edge-fade-s-N`, `-e-`,
+  `-t-`, `-b-` one side (start, end, top, bottom: the start and end mirror in right-to-left).
+  `edge-fade-inset-<side>-N` ends that side's clip and fade N before the edge, clear between: room
+  for something pinned over that edge. `edge-fade-band-<side>-<from>-N` limits that side's fade
+  and inset to a band N long of the other axis, measured from its top or bottom (`t`, `b`) for
+  the start and end sides and from its start or end (`s`, `e`) for the top and bottom ones;
+  elsewhere along that side the element clips hard at its box. A notification's text fading
+  under the controls on its last line: `edge-fade-e-6 edge-fade-inset-e-[60px]
+  edge-fade-band-e-b-5`. Whether a piece of the content is within a band is decided once for
+  the piece, by its centre, when the frame is built: a line of text, a row or an icon is in or
+  out whole, so **a single box that straddles the band's edge fades whole or not at all** (a
+  paragraph's lines are pieces; a box with a fill is one). Spacing values or `[24px]`;
+  `edge-fade-none` turns it off. Like the scroll fade, it is an alpha fade of the content, right
+  over a translucent material, computed when the frame is built, not by the app. Inline:
+  `edge_fade` (true or false), `edge_fade_s`, `_e`, `_t`, `_b`, `edge_fade_inset_*`,
+  `edge_fade_band_*` and `edge_fade_band_from_*` (`"t"`, `"b"`, `"s"` or `"e"`).
 - Motion is opt-in. An element without a motion class appears whole in the frame it is added,
   is gone in the frame it is removed, and takes every change (size, place, colour, opacity,
   transform) at once; nothing fades or slides by default, whatever draws it (docs/protocol.md,
   "Motion"; D70). It moves only when its classes ask: `transition` and `transition-all` animate
   every change (with `duration-*` and `ease-*`), `spring-*` sets a spring, `enter-*` and
-  `exit-*` play an entrance and an exit, `loop-*` repeats (the last four are ours,
-  `utilities.css`). Property-scoped transitions are errors.
+  `exit-*` play an entrance and an exit, `exit-children-*` says how the children a change
+  removes leave (a counter's roll), `blur-fade-*` blurs whatever of these fades, `loop-*`
+  repeats (the last six are ours, `utilities.css`). Property-scoped transitions are errors.
+- A blur fade (ours, `utilities.css`; the owner, 2026-12-21: "It should blur fade and not just
+  fade. That will be the case for many animations"): with `blur-fade`, every entrance and exit
+  of the element that fades (`enter-*`, `exit-*`, and its `exit-children-*`, a roll included)
+  also blurs, fully when the element is invisible and not at all when it is whole, on the
+  opacity's curve and timing. Its radius (the Gaussian's standard deviation, in points):
+
+  | Class | Radius |
+  | --- | --- |
+  | `blur-fade` | by size: an eighth of the element's smaller side, 2 to 12 points (a line of 13 pt digits 2, a 100 pt popover 12) |
+  | `blur-fade-1`, `-2`, `-3`, `-4`, `-6`, `-8`, `-12` | that many points |
+  | `blur-fade-none` | none: a plain fade (also turns off the blur of `enter-blur` and `exit-blur`) |
+
+  `enter-blur` and `exit-blur` are a fade with a blur by size (`enter-fade blur-fade`), unless a
+  `blur-fade-*` class gives another radius. The style property is `blur_fade`: `"auto"`, a
+  number of points, or `"none"`. Reduced motion drops the blur and keeps the fade. The radius
+  rule is a proposal for the owner to judge in the canvas (Foundations/Motion, "Blur fade").
+  What it costs a frame while it plays (measured 2026-12-21, T283): on the GPU (the macOS test
+  VM) nothing seen, for a line of digits or a 300 by 200 point panel at 12 points: the frames
+  stay 16.3 ms apart, with 0.3 to 0.4 ms more of the frame's own work. On the software painter a
+  line of digits costs about 0.1 ms (Linux) to 1 ms (macOS) more, but a 300 by 200 point panel
+  costs 7 to 13 ms more (Linux) and 7 ms more on macOS, where its frames went from 25 to 33 ms
+  apart: on a large surface without a GPU it is not free.
 - 3D turns, one-axis scales and the transform origin are inline style properties for now, not
   classes: `style={{ rotateX: -6, perspective: 1200, transformOrigin: "top", scaleY: 0.95 }}`
   (also `rotateY` and `scaleX`; meanings, units and what moves on a spring in

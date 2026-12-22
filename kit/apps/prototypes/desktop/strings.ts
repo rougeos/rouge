@@ -1,6 +1,7 @@
 // The desktop prototype's English strings (D75: strings live here, not in the components).
 export const strings = {
   desktop: "Desktop",
+  screen: "Screen",
   menuBar: "Menu Bar",
   dock: "Dock",
   taskbar: "Taskbar",
@@ -72,6 +73,10 @@ export const strings = {
   // T203). The notices themselves are made up, in notifications.ts.
   notifications: {
     center: "Notification Center",
+    /** The column on black beside the cropped desktop (T225). */
+    centerAndControls: "Controls and Notifications",
+    /** The cropped desktop while the column is open: a press on it closes the column. */
+    closeColumn: "Close Controls and Notifications",
     notifications: "Notifications",
     banners: "Notification banners",
     clearAll: "Clear All",
@@ -106,5 +111,53 @@ export const strings = {
     sound: "Sound",
     display: "Display",
     settings: "Notification Settings…",
+  },
+  /** The quick controls on the column on black (T203, stage two; quickControls.tsx). */
+  quick: {
+    controlCenter: "Control Center",
+    tiles: "Quick Controls",
+    on: "On",
+    off: "Off",
+    wifi: "Wi-Fi",
+    bluetooth: "Bluetooth",
+    devices: (count: number) => (count === 1 ? "1 device" : `${count} devices`),
+    doNotDisturb: "Do Not Disturb",
+    dark: "Dark Mode",
+    nightLight: "Night Light",
+    untilMorning: "Until 7:00 AM",
+    airplane: "Airplane Mode",
+    recording: "Record Screen",
+    recordingNow: "Recording",
+    keepAwake: "Keep Awake",
+    forAnHour: "For 1 hour",
+    brightness: "Brightness",
+    volume: "Volume",
+    output: "Sound Output",
+    outputOf: (device: string) => `Sound Output: ${device}`,
+    detailOf: (name: string) => `${name} Details`,
+    back: (title: string) => `Back from ${title}`,
+    wifiSettings: "Wi-Fi Settings…",
+    bluetoothSettings: "Bluetooth Settings…",
+    soundSettings: "Sound Settings…",
+    turningOn: "Turning On…",
+    accessibility: "Accessibility",
+    accessibilitySettings: "Accessibility Settings…",
+    lowPower: "Low Power",
+    battery: "82%, 4:10 left",
+    batteryTitle: "Battery",
+    batterySettings: "Battery Settings…",
+  },
+  /** The now-playing indicator in the middle of the black bar (T313; nowPlaying.ts). */
+  nowPlaying: {
+    nowPlaying: "Now Playing",
+    playing: (title: string, artist: string) => `Now Playing: ${title}, ${artist}`,
+    paused: (title: string, artist: string) => `Paused: ${title}, ${artist}`,
+    artwork: (album: string) => `Artwork: ${album}`,
+    previous: "Previous",
+    next: "Next",
+    play: "Play",
+    pause: "Pause",
+    position: "Position",
+    from: (app: string) => `From ${app}`,
   },
 };

@@ -31,8 +31,8 @@ export const DeleteConfirmation: FC = () => {
       <Status>Deleted {deleted} times</Status>
       {isOpen ? (
         <Dialog
-          title="Delete “Report”?"
-          description="This cannot be undone."
+          title="Delete File?"
+          description="“Report” will be deleted. You can't undo this."
           confirmLabel="Delete"
           isDestructive
           onConfirm={() => {

@@ -7,9 +7,8 @@ import { tiwi } from "@rouge-kit/style";
 import { useControl } from "./control.ts";
 import type { EntryFile } from "./entries.ts";
 import { Frame } from "./frame.tsx";
-import { frameSize } from "./frame-size.ts";
+import { frameSize, isContentFit } from "./frame-size.ts";
 import { DEFAULTS, saveSettings, type Settings } from "./state.ts";
-import { LineScaleContext } from "@rouge-kit/components";
 import { useEntries } from "./use-entries.ts";
 
 //
@@ -58,25 +57,24 @@ export const AgentCanvas: FC<AgentCanvasProps> = props => {
   const set = useCallback((p: Partial<Settings>) => setSettings((s) => { const n = { ...s, ...p }; saveSettings(n); return n; }), []);
   const items = loaded.items;
   const current = items.find((i) => i.id === settings.selected) ?? items[0];
+  // An entry sized `content` is drawn at its own size, and the window is fitted to it as drawn
+  // (packages/canvas/node/control/stage.mjs, fitWindow); any other entry without a size gets FREE.
+  const isFitted = current ? isContentFit(current, settings) : false;
   const size = current ? frameSize(current, settings) ?? FREE : FREE;
-  useControl({ loaded, version, settings, current, frameSize: size, set });
+  useControl({ loaded, version, settings, current, frameSize: isFitted ? null : size, isContentFit: isFitted, set });
   useEffect(() => { request({ op: "appearance", dark: settings.dark }); }, [settings.dark]);
-  // The line scale, like the appearance: the core draws all text under it, and the controls that
-  // compute from their line take it from LineScaleContext (T212).
-  useEffect(() => { request({ op: "lines", scale: settings.lines }); }, [settings.lines]);
   const z = settings.scale;
-  const frameSettings = useMemo(() => ({ ...settings, size: frameSize(current ?? ({ entry: {} } as any), settings) ? settings.size : ([...FREE] as any) }), [settings, current]);
+  const frameSettings = useMemo(() => ({ ...settings, size: isFitted || frameSize(current ?? ({ entry: {} } as any), settings) ? settings.size : ([...FREE] as any) }), [settings, current, isFitted]);
   return (
-    <LineScaleContext.Provider value={settings.lines}>
     <Shell>
       {current ? (
-        <view style={{ abs: [MARGIN, MARGIN], w: size[0] * z, h: size[1] * z }}>
+        // An entry is a preview: its fields do not take the focus at start (T353).
+        <view ignoresAutoFocus style={isFitted ? { abs: [MARGIN, MARGIN] } : { abs: [MARGIN, MARGIN], w: size[0] * z, h: size[1] * z }}>
           <Frame key={current.id} item={current} settings={frameSettings} version={version} />
         </view>
       ) : (
         <Message>{version === 0 ? "Loading entries…" : loaded.errors.length ? `${loaded.errors[0].rel}: ${loaded.errors[0].message}` : "No entries found."}</Message>
       )}
     </Shell>
-    </LineScaleContext.Provider>
   );
 };

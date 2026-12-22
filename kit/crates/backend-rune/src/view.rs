@@ -78,6 +78,10 @@ pub(crate) fn build(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Optio
         // A surface's popup, cursor and caret are element properties its producer changes
         // outside the tree; any such change invalidates what was built (they are rare).
         ver = mix(ver, crate::surface::revision());
+        // A scene element is an effect slot or its plain form, by whether scenes are drawn (scene.rs).
+        ver = mix(ver, crate::scene::revision());
+        // A picture settled or was asked for again (image.rs).
+        ver = mix(ver, crate::image::revision());
         ver = mix(ver, row_root as u64);
         // An element beside groups starts as their forced press says (a preview's pressed
         // neighbour), which its own version does not see.
@@ -109,8 +113,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     h.built.set(h.built.get() + 1);
     let n = &h.tree.nodes[&id];
     let p = &n.props;
-    // An element marked inactive draws itself and its subtree as in an inactive window.
-    let env = if p.inactive { Env { inactive: true, ..env } } else { env };
+    // An element marked inactive draws itself and its subtree as in an inactive window, and one
+    // that names an appearance in it (overlays opened from inside included: they are built here).
+    let env = env.within(p);
     // tw, then style, resolved for the environment and states, with the forced interaction
     // states (the `force` prop and review requests, joined in the core) painted in.
     let (mut st, forced_ring) = h.overrides.effective_style(&h.tree, id, &env);
@@ -128,6 +133,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         Kind::View => {
             if st.dir == Some(Direction::Row) { row() } else { col() }
         }
+        Kind::ShellSurface => crate::shell::element(id, p.shell.as_ref(), st.dir == Some(Direction::Row)),
+        Kind::Image => crate::image::element(id, &n.key, p.image.as_ref(), p.ev, st.dir == Some(Direction::Row), st.radius.unwrap_or(0.0)),
         Kind::Scroll => {
             let s = match (p.horizontal, p.vertical) {
                 // Both ways: a trackpad gesture moves its dominant axis, or with `panning="free"`
@@ -201,6 +208,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .child(list)
         }
         Kind::Surface => crate::surface::element(p.source.as_deref().unwrap_or("")),
+        Kind::Scene => crate::scene::element(id, p.scene.as_deref(), p.params.as_ref(), p.shape.as_deref()),
         Kind::TList => crate::template::list(h, id, n.ver, &n.key, &inh2, env),
         // A text with runs inside: one paragraph (paragraph.rs). Its runs are drawn by it and
         // never built on their own.
@@ -261,6 +269,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if p.secure {
                 e = e.secure()
             }
+            // Spelling: only when asked, and never in a secure field (the core's rule, T317).
+            // `Correct` marks as `Check` does until the correcting rule exists (T343, D216).
+            if p.effective_spelling() != kit_core::props::Spelling::Off {
+                e = e.spellcheck(true)
+            }
             if !p.multiline {
                 e = e.single_line()
             } else if p.return_submits {
@@ -291,6 +304,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
     };
     e = e.key(n.key.clone());
+    // An element a scene takes the shape of: its instances carry a mark the scene finds.
+    if let Some(mark) = crate::scene::shape_mark(&n.key) {
+        e = e.mark(mark);
+    }
     if p.id.is_some() {
         e = e.test_id(n.key.clone())
     }
@@ -308,11 +325,14 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, id, c.start)
     }
+    // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
+    // keeps its presses there, where the controls go.
+    e = crate::shape::element(e, h, n, id);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
     }
-    let mut plan = kit_core::motion::plan(p, &st, flow);
+    let mut plan = kit_core::motion::plan(p, &st, flow).with_text_size(inh2.size.unwrap_or(kit_core::style::DEFAULT_TEXT_SIZE));
     if row_root {
         // A list's row appears and leaves at once, whatever its classes ask (D62, docs/lists.md).
         plan.enter = None;
@@ -338,7 +358,20 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let slot = match sh.targets.get(&k) {
                 Some((old, slot)) if old == b => slot.clone(),
                 _ => {
-                    let slot = if matches!(b.target, BindTarget::X | BindTarget::Y) { Slot::Offset(sh.offset(id)) } else { Slot::Scalar(Live::new(scalar(b, cur))) };
+                    // A new binding starts at its source's current value, as if it had been there
+                    // when the source last moved: an element bound to a value set before it was
+                    // built is drawn there from its first frame, not at its place and then moved.
+                    let slot = if matches!(b.target, BindTarget::X | BindTarget::Y) {
+                        let l = sh.offset(id);
+                        if sh.values.contains_key(&b.src) {
+                            let out = kit_core::bindings::interpolate(b, cur);
+                            let c = l.get();
+                            l.snap(if b.target == BindTarget::X { [out, c[1]] } else { [c[0], out] });
+                        }
+                        Slot::Offset(l)
+                    } else {
+                        Slot::Scalar(Live::new(scalar(b, cur)))
+                    };
                     sh.targets.insert(k, (b.clone(), slot.clone()));
                     slot
                 }
@@ -473,7 +506,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let Some(key) = key_name(&k.key) else { return false };
             // `*` stands for any character typed (type-to-select in a menu or a list).
             let typed = matches!(&k.key, rune::Key::Text(t) if !t.trim().is_empty()) && !k.mods.cmd && !k.mods.ctrl;
-            if !keys.iter().any(|x| *x == key || (x == "*" && typed)) {
+            // A chord the element does not name goes on to the window (`claims_key`).
+            if !kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed) {
                 return false;
             }
             emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
@@ -517,6 +551,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if p.listens(listen::FOCUS) {
         e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::Focus { id, on }));
+    }
+    if p.listens(listen::FOCUS_WITHIN) {
+        e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));
     }
     if p.listens(listen::HOVER) {
         e = e.on_hover_change(move |_h: &mut Host, on: bool, tx: &mut Tx| {
@@ -589,7 +626,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if group {
         e = crate::group_press::group(e, id);
     }
-    if matches!(n.kind, Kind::View | Kind::Scroll) {
+    if matches!(n.kind, Kind::View | Kind::Scroll | Kind::ShellSurface | Kind::Image) {
         let flow = kit_core::motion::flow(&plan, n.children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
         if group {
             crate::group_press::enter(id, p.forced().press);
@@ -616,6 +653,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         if let Some(f) = kit_core::scroll_fade::ScrollFade::of(&st) {
             e = crate::scroll_fade::apply(e, &f)
         }
+    } else if let Some(f) = kit_core::edge_fade::EdgeFade::of(&st) {
+        // Any other element's content fades toward the edges it asks (edge-fade-*): a soft clip
+        // of what it contains (a text's glyphs, a box's children).
+        e = crate::edge_fade::apply(e, &f)
     }
     // Every scrolling element draws the overlay scroll bar unless it says not to; the wrapper
     // takes the element's outer size and place, so it comes last.
@@ -646,14 +687,26 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height, lines: h.lines };
+    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, width, height };
+    // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
+    // renderer then drops travel and keeps a short fade, as it does for the real setting.
+    if let Some(on) = h.reduced_motion_override {
+        cx.reduced_motion(on);
+    }
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
     crate::window::before_build(cx);
-    let inh = Inherited { lines: env.lines, ..Inherited::default() };
+    let inh = Inherited::default();
     // The window's background lands at once when the appearance changes (motion.rs).
-    let mut root = col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark))).motion(Spring::NONE)
+    let mut root = if crate::shell::active() {
+        // A shell surface: transparent, and as large as the surface's element on the axes the
+        // display does not decide (shell.rs).
+        crate::shell::root(h)
+    } else {
+        col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)))
+    }
+    .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render.
         .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| h.window_inactive = !focused);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
@@ -666,6 +719,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         root = root.child(crate::busy::layer(env.dark));
     }
     crate::window::after_build(h, cx);
+    crate::image::prune(h);
     let us = t0.elapsed().as_secs_f64() * 1e6;
     let mut s = STATS.lock().unwrap();
     s.views += 1;
@@ -676,6 +730,21 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     root
 }
 
+
+/// The view of an off-screen picture (picture.rs): the tree alone, on a transparent root, with
+/// none of the window's own layers or bookkeeping (no window background, overlay or busy layer,
+/// no window hooks, no pruning of the window's pictures, no stats).
+pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
+    let (width, height) = cx.window_size();
+    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, width, height };
+    let inh = Inherited::default();
+    let mut root = col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE);
+    let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
+    for &c in &h.tree.root {
+        root = child(h, root, c, &inh, env, flow)
+    }
+    root
+}
 
 pub fn poll(_h: &mut Host, _now: f64, _tx: &mut Tx) -> bool {
     false

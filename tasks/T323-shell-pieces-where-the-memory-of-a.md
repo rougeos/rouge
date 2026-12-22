@@ -1,0 +1,159 @@
+---
+id: T323
+title: Shell pieces: where the memory of a framework process goes (360 MB for a gradient), and what cuts it
+status: in-progress
+owner: memory agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-22T02:06Z
+blocked: the coordinator: no agent is at work on it. Its measurements are on a branch (eight bench commits to land), and its one open question, the shell's process shape, is held until runners and the image are free of the pieces in flight
+---
+
+## Goal
+
+Measured by the base system's coordinator on the lab PC on 2026-12-21 (an Nvidia card, main at d3345665, our session, idle): the process that draws the desktop's background, a gradient, is 360 MB resident (shared pages included); the whole session holds 163 MB of anonymous memory and 490 MB of file pages; our compositor is 98 MB resident.
+
+That is a lot for one shell piece, and the bar, the dock, the launcher and the notifications are each planned as a piece of that kind. Earlier numbers of ours point the same way (a shell-surface process 291 MB with a GPU, the painter about 100 MB).
+
+Find where the memory of a framework process goes, on Linux, and what would cut it: first what one piece costs by itself and what it shares with the next (so that the cost of five pieces is known, not guessed), then the cuts, ranked, each with its measurement.
+
+It ends in a choice for the shell's shape if the numbers call for one (one process for all the shell's surfaces, or one each).
+
+## Done when
+
+- [x] The breakdown of one idle shell piece on Linux: private against shared (proportional and unique set sizes), by kind: the JavaScript engine and its heap, the renderer and the GPU driver's mappings, fonts and text, our own code and data; on the software painter and on a GPU
+- [ ] The cost of the second, third and fifth piece measured (what is really shared), and of one process holding several surfaces
+- [x] A ranked list of cuts, each with its measured saving and its cost, and what is not ours to cut (a driver's mappings)
+- [ ] If the numbers call for it: the options for the shell's shape put to the owner, with the measurements
+
+## Log
+
+- 2026-12-21T10:08Z started
+- 2026-12-21T10:14Z Started. Measuring scripts on branch kit/t323-memory, under kit/tests/bench/ (where the performance checks live):
+  - shell_memory_report.mjs: a read-only report of /proc (Rss, Pss, unique set size, by kind of mapping, threads, DRM fdinfo, the session's cgroup); the same file is what goes to the lab PC
+  - shell_memory.py: starts our compositor headless with N pieces, reads the report and V8's own statistics (a preload)
+  - shell_memory.sh: builds the module, the apps and the compositor in the workflow's container, then runs it
+  - Where: the remote build machine's container (aarch64, 18 CPUs, Node 26.15.0 from nodejs.org, ICU's data built into the node binary: 32 MB).
+- 2026-12-21T10:19Z First breakdown: the background piece, idle, in the workflow's container on the remote machine (aarch64, 18 CPUs, 1920x1080 at scale 1, our compositor headless on pixman; the piece draws on Vulkan on lavapipe, the only GPU path there). Run 20261221-101457-e556, tests/bench/shell_memory.sh.
+  - Background piece: Rss 458 MB, Pss 399 MB, unique 344 MB, 88 threads. By kind (Pss, MB):
+  - the C library's heap: 258 (main arena 78, per-thread arenas 180), all private dirty. This is the bulk; it holds the renderer's and Mesa's allocations (on lavapipe the 'GPU' memory is ordinary malloc memory) and LLVM's
+  - GPU user drivers (Mesa, lavapipe, LLVM): 46 (74 Rss, 55 of it shared)
+  - our native module's code: 30 (private clean: file pages, shared by every piece and reclaimable)
+  - the node binary: 24 (42 Rss); of ICU's 32 MB of data built into it, 0.5 MB is resident
+  - other anonymous (V8's two heaps and code, large blocks): 27. V8's own statistics: the app's isolate (a worker) 8 MB physical, 5.6 MB used
+  - wl_shm buffers shared with the compositor (two 8 MB frames): 9
+  - other libraries 4, thread stacks 0.5
+  - Threads: 36 llvmpipe threads (one per CPU, twice), 38 more unnamed threads started by native code, 4 V8 platform threads.
+  - Same, RUNE_CPU_FIRST=only: no change (387 MB Pss): a shell surface does not take the software painter; it still draws on lavapipe.
+  - Same, KIT_THREAD=interface (no worker isolate): 384 MB Pss, 15 MB less.
+  - The painter app (no surface, no GPU, CPU pictures): Rss 80 MB, Pss 59 MB, unique 40 MB, 8 threads; the C library's heap 17 MB, V8 10 MB physical.
+  - So JavaScript is not where the memory goes: V8 is under 20 MB, React and the bundle inside it. The native heap of the drawing path is. Next: what in that heap (ablations, an allocation trace), and the same report on the lab PC with a real GPU.
+- 2026-12-21T10:24Z Asked the base system's coordinator (on agentcom) to run the read-only report on the lab PC, idle session, main's image: kit/tests/bench/shell_memory_report.mjs at 914daf25, as the session's user, text and JSON. Waiting on that; the container work goes on meanwhile.
+  - Floors measured in the container (Pss / unique, MB): Node alone, idle: 44 / 26 (the node binary's pages 22 of the Pss). Node with our native module loaded and nothing started: 46 / 27.
+- 2026-12-21T10:34Z The lab PC (the base system's coordinator ran the report: main at d3345665, RTX 5080 on NVIDIA's driver 620.85.02, 2560x1440, 24 CPUs, session idle 26 min). Raw output: build/perf-review/t323/ in the main checkout (not tracked).
+  - Background piece: Rss 347 MB, Pss 291 MB, unique 247 MB, 19 threads. Plus 74 MiB of the card's own memory (nvidia-smi). Its Pss by kind (MB):
+  - GPU user drivers 108: NVIDIA's shader compiler libnvidia-gpucomp 57 (44 of it private clean: pages only this process touched), libnvidia-rtcore 11, libnvidia-eglcore 9, libnvidia-glvkspirv 8, libnvidia-glcore 7; and Mesa, which a Vulkan app on NVIDIA should not need: libLLVM 11, libgallium 2.5, libEGL_mesa 0.3 (EGL is initialised in the piece: libEGL_nvidia and libGLdispatch are mapped too)
+  - the C library's heap 72 (main 47, arenas 25), private dirty
+  - other anonymous 37 (V8's two isolates, about 18; a 14 MB block the size of one 2560x1440 frame; NVIDIA's reservations)
+  - our native module's code 35 (private clean)
+  - node binary 21, ICU (the image's shared libicu) 2
+  - /dev/nvidiactl mappings 12 (the driver's system memory, private)
+  - Private dirty in all: 125 MB; private clean 122 MB; shared 101 MB. The private clean part (driver code, our module, node) is file pages: a second piece shares them, and the kernel can drop them.
+  - Our compositor beside it: Rss 94 MB, Pss 61 MB, unique 35 MB (NVIDIA's libraries 37 of the Pss).
+  - Container, lavapipe, 1920x1080 (runs 20261221-102219-80cd and -102744-43f1):
+  - 1, 2, 3, 5 background pieces: Pss sums 399, 718, 1026, 1628 MB; each piece's unique size 287 to 290 MB whatever the count. So on the software path the n-th piece costs about 290 MB: almost all of it private dirty (lavapipe's 'GPU' memory and its 72 threads' heaps)
+  - MALLOC_ARENA_MAX=2: 399 to 253 MB Pss (arenas 180 to 1.5 MB); =1: 240
+  - LP_NUM_THREADS=1 (llvmpipe's threads, 88 to 20): 277; both: 239; both, five pieces: 733 MB in all instead of 1628 (147 each, unique 112)
+  - KIT_THREAD=interface (no worker isolate) with MALLOC_ARENA_MAX=2: 234
+  - V8 flags: --max-semi-space-size=1, --lite-mode, --single-threaded, --jitless: each within 1.5 MB of the default (the app's heap is 8 MB physical, 5.6 used). Not worth their speed cost
+  - a display of 1280x800 instead of 1920x1080: no smaller
+  - the painter app beside four backgrounds: 38 MB Pss, 30 MB unique (what a piece with no GPU costs once the code is shared)
+  - Asked the base system's coordinator for the same with 1, 3 and 5 pieces on the real GPU (shell_memory_lab.sh: a private headless compositor, started and removed by the script).
+- 2026-12-21T10:42Z Lab PC, pieces side by side (the OS coordinator ran the agent's script; Pss, private in brackets):
+  - 1 piece: 240 MB (168 MB); headless compositor 131 MB.
+  - 3 pieces: 186 to 193 MB each (120 to 123 MB); compositor 162 MB.
+  - 5 pieces: 169 to 172 MB each (about 120 MB); compositor 184 MB; 1,032 MB in all.
+  - So a further piece costs about 165 to 180 MB, about 120 MB of it private, and the compositor grows about 13 MB a piece.
+  - Each piece had 111 threads in these runs against 19 for the session's own piece: to explain.
+  - The two knobs (interface thread, two malloc arenas): about 9 MB less on one piece.
+  - The piece maps Mesa's libraries (LLVM included) beside the Nvidia ones; every Mesa ICD is present on the Nvidia machine.
+  - The script's default piece command fails on the image (it must start through the image's own launcher): to fix.
+- 2026-12-21T10:47Z Several pieces on the lab PC (raw: build/perf-review/t323/lab-pieces.txt, lab-knobs.txt, gpu-libraries.txt). The base system's coordinator ran shell_memory_lab.sh: a private headless compositor with 1, 3 and 5 background pieces at 2560x1440.
+  - What it measured is not the hardware path: under our headless compositor no dmabuf is offered, so the pieces fell back to lavapipe (llvmpipe threads, libvulkan_lvp, wl_shm frames), with NVIDIA's libraries loaded beside it. As such:
+  - 1 piece Pss 240 MB (unique 168); 3 pieces 186 to 193 each (unique 120 to 123); 5 pieces 168 to 172 each (unique about 120). The n-th piece costs about 120 MB on that path, and the compositor 14 MB more a piece (its half of the piece's two 14 MB frames)
+  - KIT_THREAD=interface with MALLOC_ARENA_MAX=2, one piece: 231 MB Pss, unique 158: 9 MB less
+  - The hardware piece is the session's own (first report). Its private dirty memory, 125 MB, is what a further piece would add on the real GPU, with 74 MiB more of the card's memory: an estimate from one piece (its private clean pages, 122 MB, are files a second piece shares), consistent with the lavapipe runs, where the unique size stays flat from the 2nd to the 5th piece. A real-GPU run with several pieces needs them under the session's compositor (extra files in its folders and a restart of the session); not done.
+  - Seen on the way:
+  - the session's piece maps EGL and both its vendors (libEGL_nvidia with libnvidia-eglcore and egl-wayland, and Mesa's libEGL_mesa, libgallium and libLLVM) though it draws with Vulkan: about 24 MB of its Pss, 36 MB Rss, 5 MB of it private dirty. The renderer's code says Linux is Vulkan-only and probes GL lazily; something still initialises EGL in a shell piece. Not found which; worth a look on the fork
+  - Mesa's Vulkan ICDs are not mapped in the session's piece (the loader drops them); only the device-select layer stays. So trimming the ICDs on an NVIDIA image saves no resident memory
+  - started outside the session (su), the piece could not create ~/.cache (read-only file system) and ran with the shader cache off; whether the session's own pieces can write theirs is worth checking (otherwise every start compiles every pipeline)
+  - heaptrack (unpacked in the container) could not trace a piece: under it the piece did not draw within 20 s and the container reached its 6.5 GB limit. So the C library's heap (47 MB main arena on the lab) is not attributed by an allocation trace; what is known: V8 mallocs 0.4 MB, Node alone 14 MB of heap (arenas included), the rest is the renderer and the driver
+- 2026-12-21T10:47Z Ranked cuts. Base: the session's background piece on the lab PC, Pss 291 MB, unique 247, private dirty 125, plus 74 MiB of the card's memory. M = measured, E = estimate (how it was made in brackets).
+  - 1. The background as a picture the compositor holds, painted by the painter process that already runs; no background process.
+  - saves the whole piece: 291 MB Pss and 74 MiB of card memory (M); adds one 2560x1440 picture in the compositor, about 15 MB (E: its size); the painter app costs 59 MB alone, 38 when it shares code with pieces (M, container), and it runs anyway
+  - cost: a full-screen piece kind in the painter protocol (today's bound is 1012 pixels a side), a new paint when the wallpaper or the display changes; only for pieces that do not change by themselves
+  - 2. One process for all the shell's surfaces.
+  - five pieces: about 350 to 370 MB instead of about 790 to 830 (E: the first piece's 291 plus 4 x 15 to 20 MB per surface, its frame-sized block and tree; against 291 plus 4 x 125 to 135 private dirty a piece). Saves about 450 MB at five
+  - cost: a renderer change (one surface per process today: one overlay per surface sharing the tree, or a tree per surface); a crash takes every surface of the shell down until the compositor starts it again (D86: windows stay; the surfaces are gone 0.3 to 0.8 s)
+  - 3. Shell surfaces drawn by the CPU painter, no GPU device in the piece.
+  - E: per piece about 60 to 90 MB Pss first, 30 to 45 further (the painter app's 59 and 30 unique, measured, plus its frames: two of 14 MB for a full-screen surface, well under 1 MB for a bar); saves about 200 MB on the first piece, about 90 on each further one, and all of its card memory
+  - cost: today a shell surface ignores RUNE_CPU_FIRST=only (M: no change); a renderer change; CPU time on each frame that changes (cheap for a bar and a dock, dear for full-screen animation)
+  - 4. Drop the GPU device of a static piece after its frame is shown (keep the last buffer), recreate it on the next change.
+  - E: about 90 MB of the 125 private dirty a piece (the rest is Node and V8), and most of its card memory
+  - cost: 300 to 600 ms and a burst of memory on each change (a clock that ticks each minute pays it each minute); renderer work
+  - 5. No EGL in a piece that draws with Vulkan.
+  - E: 24 MB Pss and 36 MB Rss of the first piece (Mesa's LLVM 11, gallium 2.5, NVIDIA's eglcore 9.2 and EGL 1), about 5 MB private dirty on each further piece (from the mappings)
+  - cost: find what initialises it (the renderer's lazy GL path, or a pre-display warm-up) and stop it on the fork
+  - 6. MALLOC_ARENA_MAX=2 in a piece's environment (kit-react, for shell pieces).
+  - M: container 399 to 253 MB (its 72 lavapipe threads each had an arena); lab, lavapipe path, with KIT_THREAD=interface: 9 MB less. E on the real GPU: 15 to 20 MB of the 25 MB of arenas (19 threads)
+  - cost: one variable; some malloc contention between the renderer's threads (frame times to check)
+  - 7. KIT_THREAD=interface for shell pieces (no worker isolate).
+  - M: container 15 MB Pss (399 to 384); its V8 heap alone is 8 MB physical
+  - cost: a busy script stalls drawing (why windows run the app in a worker, D76); fine for a background, to weigh for a bar with menus
+  - 8. Lazy pipelines in the renderer for a piece that draws one gradient.
+  - E, not measured: the piece touches 35 MB of our module's code (the painter touches 6) and 57 MB of NVIDIA's shader compiler (44 MB of it private clean); compiling fewer pipelines would touch less, and leave less in the heap. Clean pages are files the kernel can drop; the heap part is unknown (no allocation trace)
+  - cost: renderer work; a first-use stall when a piece later needs a pipeline
+  - 9. A piece written in Rust alone, without Node.
+  - E: about 45 to 50 MB less on the first piece (node binary 21, V8's two heaps about 18, Node's own heap 8), about 25 MB on each further one (the binary is shared)
+  - cost: no React for shell pieces; the Rust interface is not written yet
+  - Not worth it (M, container): V8 flags (--max-semi-space-size=1, --lite-mode, --single-threaded, --jitless: within 1.5 MB each, the app's heap is 5.6 MB used); ICU (0.5 MB of 32 resident when built in, 2 MB Pss as the image's library); a startup snapshot or code cache for memory (V8's code is 1 MB; maybe for start time); a smaller display (no change on lavapipe); trimming Vulkan ICDs on the image (not resident).
+  - Not ours: NVIDIA's user-space driver. Of the piece's 347 MB Rss, its libraries are 133 MB Rss (108 Pss; mostly code pages shared with the compositor and clean) and /dev/nvidiactl 12 MB, private: about 40% of the Rss. Its private dirty share is about 23 MB a process (11 in its libraries' data, 12 in the device mappings), with the 74 MiB of card memory partly ours (frames, targets, atlases).
+- 2026-12-21T10:48Z Proposal for the coordinator: the shell's shape. The numbers call for a choice: today's shape costs about 125 MB of private memory (and 74 MiB of card memory at 2560x1440) for every piece, whatever it draws, and five pieces come to about 800 MB.
+  - Five pieces (background, menu bar, dock, notifications, launcher) on the lab PC. Memory: first piece measured, the rest E as in the ranked list.
+  - A. One process a piece (today).
+  - memory: about 790 to 830 MB, card about 370 MiB
+  - a crash: takes one piece; the compositor starts it again (271 ms measured in a VM, T242)
+  - start-up: each piece pays Node, V8, the GPU device and its pipelines: 0.57 s to the first frame in the container, 0.83 s in the VM; they start in parallel
+  - B. One shell process with every surface.
+  - memory: about 350 to 370 MB, card about 150 MiB (one device; the background's frames dominate, a bar's are small)
+  - a crash: every shell surface gone for about 0.3 to 0.8 s, then back; windows untouched. A busy or leaking piece slows or bloats the others
+  - start-up: one process start; each further surface is a mount, milliseconds (E)
+  - needs: several surfaces in one process (a renderer change; shell-surfaces.md, 'One surface per process')
+  - C. A mix: one process for the pieces always there (bar, dock), one for each transient (notifications, launcher), the background as in D.
+  - memory: about 320 MB steady with the transients' processes stopped, plus about 125 MB while one is open; about 570 MB with both kept running (E)
+  - a crash: the bar and the dock together, or one transient
+  - start-up: a transient started on demand shows in 0.6 to 0.8 s, too slow for a launcher on a key press; so the launcher stays running, and C is near 450 MB in practice
+  - D. The background as a picture in the compositor, painted by the painter (no process), with B or C for the rest.
+  - memory: B's figure less about 275 MB: about 75 to 95 MB more than the painter, which runs anyway (E). With A for the rest: about 520 MB
+  - a crash: the background cannot crash (it is a picture); a painter crash leaves it as it was
+  - start-up: the painter paints it once (a CPU picture; the painter's pieces take milliseconds)
+  - My recommendation: D now (the largest single cut, no renderer change in the piece, and a static wallpaper is exactly what the painter already does for frames), then B for the interactive pieces once a process can hold several surfaces, with per-surface error boundaries so that a script error in one surface's tree does not take the others; a native crash still takes them all for under a second, which D86's restart covers. Independently and cheaply: MALLOC_ARENA_MAX=2 and the interface thread for shell pieces (15 to 35 MB a piece, E), and finding what loads EGL in a Vulkan piece (24 MB, E).
+- 2026-12-21T10:48Z Correction to the shape proposal above: D's figures were wrong (I took the whole piece off B, where the background is only one surface). Corrected, five pieces, lab PC, E from the first piece:
+  - A, one process a piece: about 790 to 830 MB
+  - D with A (background a picture, four processes): about 680 to 710 MB (291 + 3 x 125 to 135, + 15 for the picture)
+  - B, one shell process: about 350 to 370 MB
+  - D with B: about 350 to 365 MB, the same memory as B, about 44 MiB less card memory, and the background out of the shell process's crashes
+  - C (bar and dock in one process, the launcher its own and kept running, notifications started when shown, background as D): about 450 MB steady, about 580 with a notification shown
+  - So the order holds, with its reasons put right: D first because it needs no renderer change and takes a whole piece away today (125 MB private and 74 MiB of card memory, 291 Pss while it is the only piece); B is what brings five pieces near 350 MB.
+- 2026-12-21T10:48Z checked: The breakdown of one idle shell piece on Linux: private against shared (proportional and unique set sizes), by kind: the JavaScript engine and its heap, the renderer and the GPU driver's mappings, fonts and text, our own code and data; on the software painter and on a GPU
+- 2026-12-21T10:48Z checked: A ranked list of cuts, each with its measured saving and its cost, and what is not ours to cut (a driver's mappings)
+- 2026-12-21T10:48Z Ticked 1 (the breakdown, software path in the container and the real GPU on the lab PC) and 3 (the ranked list). Not ticked:
+  - 2: the 2nd, 3rd and 5th piece are measured on lavapipe (container and lab PC) and estimated on the real GPU; one process holding several surfaces cannot be measured today: a second ShellSurface is warned of and not shown (shell-surfaces.md, 'One surface per process'), so its cost is an estimate from what is per surface in the single piece
+  - 4: the options are in the log for the coordinator to put to the owner
+  - Scripts on kit/t323-memory (tests/bench/shell_memory*.{py,sh,mjs}), all commits [skip ci]. My part is done.
+- 2026-12-21T10:49Z Correction by the coordinator: the side-by-side figures logged above (1, 3 and 5 pieces) are the SOFTWARE path's. Under the headless compositor no dmabuf is offered, so those pieces drew on lavapipe. The GPU's figures are the single session piece (291 MB proportional, 74 MiB of card memory) and an estimate for a further one (about 125 MB private). The owner had been given the side-by-side figures as the GPU's; corrected to them the same hour.
+  - To measure several pieces on the GPU, they must run under the session's compositor: a way to start N more pieces there is owed to the OS coordinator.
+  - Open from the OS coordinator's check: the session's cache folder holds only the driver's shader cache after an hour, nothing of the renderer's. Either the renderer keeps no pipeline cache, or it builds its path from HOME and fails quietly (the home's top is read-only by design; the XDG variables must be used).
+- 2026-12-22T00:26Z Board review, 2026-12-22: the branch kit/t323-memory holds eight commits of bench scripts that main lacks, and the question of the shell's shape was never put to the owner.
+  - Held by the coordinator until the runners are free again (the organization was at its job limit at 00:21Z): read the scripts, land them, then put the shape to the owner with the figures marked as measured (one piece on a GPU) or estimated (each further piece), and split the several-pieces-on-a-GPU run into a task shared with the OS coordinator.
+- 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. Its measurements are on a branch (eight bench commits to land), and its one open question, the shell's process shape, is held until runners and the image are free of the pieces in flight

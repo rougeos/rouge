@@ -217,6 +217,22 @@ italic
 not-italic
 truncate
 text-ellipsis
+truncate-fade
+truncate-fade-6
+truncate-fade-[20px]
+truncate truncate-fade
+truncate-fade text-ellipsis
+truncate-fade line-clamp-2
+edge-fade-4
+edge-fade-e-6
+edge-fade-s-[12px]
+edge-fade-t-2 edge-fade-b-2
+edge-fade-inset-e-[60px]
+edge-fade-e-6 edge-fade-inset-e-[60px] edge-fade-band-e-b-5
+edge-fade-band-t-s-10
+edge-fade-band-s-t-[30px]
+edge-fade-none
+edge-fade-e-6 edge-fade-none
 line-clamp-2
 line-clamp-none
 select-none
@@ -276,6 +292,19 @@ exit-scale
 exit-blur
 exit-push
 exit-slide-down
+enter-roll-up
+enter-roll-down
+exit-roll-up
+exit-roll-down
+exit-children-roll-up
+exit-children-roll-down
+blur-fade
+blur-fade-none
+enter-blur blur-fade-3
+enter-roll-up exit-children-roll-up blur-fade-12
+enter-roll-down exit-children-roll-down blur-fade-text blur-trail-3
+exit-fade blur-fade blur-trail-1
+enter-fade blur-fade-4 blur-trail-4
 loop-pulse
 loop-ping
 loop-bounce

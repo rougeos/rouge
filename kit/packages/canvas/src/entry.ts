@@ -53,6 +53,9 @@ export interface EntrySettings {
    *  keys unless the canvas's "Show hidden" setting is on. The control API still lists it (with
    *  `hidden: true`) and opens it, and `snapshot` still draws it. Default: false. */
   hidden?: boolean;
+  /** Other words the sidebar's filter finds the entry by, besides its group and title (the
+   *  owner's "dropdown" for the menus and selects, T337). Default: none. */
+  keywords?: readonly string[];
 }
 
 export interface Entry extends EntrySettings {

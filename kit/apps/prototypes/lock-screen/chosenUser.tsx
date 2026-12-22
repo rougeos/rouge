@@ -29,7 +29,7 @@ const Layout = tiwi(Column)`
 
 const Name = tiwi.text`
   text-[22px]
-  leading-[28px]
+  leading-[26px]
   font-semibold
   text-white
 `;

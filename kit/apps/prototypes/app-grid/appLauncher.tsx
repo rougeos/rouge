@@ -291,6 +291,7 @@ export const AppLauncher: FC<AppLauncherProps> = props => {
           label={strings.searchApps}
           placeholder={design === "overview" ? strings.typeToSearch : strings.search}
           value={query}
+          spelling="off"
           leading={search}
           isClearable
           size={design === "panel" ? "regular" : "large"}

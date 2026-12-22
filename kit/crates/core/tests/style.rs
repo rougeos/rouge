@@ -30,6 +30,33 @@ fn decodes_what_the_compiler_emits() {
 }
 
 #[test]
+fn decodes_the_truncation_modes() {
+    // `true` and `false` as before, and the fade (T315), with its length in points.
+    assert_eq!(style(json!({"truncate": true})).truncate, Some(Truncate::Ellipsis));
+    assert_eq!(style(json!({"truncate": false})).truncate, Some(Truncate::Off));
+    let f = style(json!({"truncate": "fade", "truncate_fade": 24}));
+    assert_eq!((f.truncate, f.truncate_fade), (Some(Truncate::Fade), Some(24.0)));
+    assert!(serde_json::from_value::<Style>(json!({"truncate": "middle"})).is_err());
+    // Later wins between the modes: `truncate truncate-fade` fades, `truncate-fade text-ellipsis`
+    // ends with an ellipsis.
+    let mut a = style(json!({"truncate": true}));
+    a.merge(&style(json!({"truncate": "fade"})));
+    assert_eq!(a.truncate, Some(Truncate::Fade));
+    a.merge(&style(json!({"truncate": true})));
+    assert_eq!(a.truncate, Some(Truncate::Ellipsis));
+}
+
+#[test]
+fn decodes_rolls_and_how_removed_children_leave() {
+    let s = style(json!({"enter": "roll-up", "exit": "roll-down", "child_exit": "roll-down"}));
+    assert_eq!((s.enter, s.exit, s.child_exit), (Some(Transition::RollUp), Some(Transition::RollDown), Some(Transition::RollDown)));
+    // Later wins, as for every property.
+    let mut a = style(json!({"child_exit": "roll-up"}));
+    a.merge(&style(json!({"child_exit": "roll-down"})));
+    assert_eq!(a.child_exit, Some(Transition::RollDown));
+}
+
+#[test]
 fn decodes_a_turn_with_perspective_and_merges_it() {
     // An inline style's 3D turn (T146): degrees, the perspective distance in points, the origin
     // as CSS's transform-origin.
@@ -97,7 +124,7 @@ fn adjacent_press_merges_and_survives_resolve() {
     assert_eq!(p.fill.unwrap().resolve(false).a, 0);
     assert_eq!(p.bc.unwrap().resolve(false), Color::rgb(0x111111));
     assert!(a.group_press.is_none());
-    let env = |dark| Env { lines: Default::default(), dark, inactive: false, width: 800.0, height: 600.0 };
+    let env = |dark| Env { dark, inactive: false, width: 800.0, height: 600.0 };
     let light = a.resolve(&env(false), States::default());
     assert_eq!(light.adjacent_press.unwrap().bc.unwrap().resolve(false), Color::rgb(0x111111));
     let dark = a.resolve(&env(true), States::default());
@@ -107,21 +134,21 @@ fn adjacent_press_merges_and_survives_resolve() {
 #[test]
 fn resolves_breakpoints_dark_and_disabled() {
     let s = style(json!({"pt":1,"sm":{"pt":2},"lg":{"pt":3},"dark":{"opacity":0.5,"lg":{"pt":4}},"disabled":{"opacity":0.4}}));
-    assert_eq!(s.resolve(&Env { lines: Default::default(), dark: false, inactive: false, width: 500.0, height: 600.0 }, States::default()).pt, Some(1.0));
-    assert_eq!(s.resolve(&Env { lines: Default::default(), dark: false, inactive: false, width: 800.0, height: 600.0 }, States::default()).pt, Some(2.0));
-    assert_eq!(s.resolve(&Env { lines: Default::default(), dark: false, inactive: false, width: 1100.0, height: 600.0 }, States::default()).pt, Some(3.0));
-    let d = s.resolve(&Env { lines: Default::default(), dark: true, inactive: false, width: 1100.0, height: 600.0 }, States::default());
+    assert_eq!(s.resolve(&Env { dark: false, inactive: false, width: 500.0, height: 600.0 }, States::default()).pt, Some(1.0));
+    assert_eq!(s.resolve(&Env { dark: false, inactive: false, width: 800.0, height: 600.0 }, States::default()).pt, Some(2.0));
+    assert_eq!(s.resolve(&Env { dark: false, inactive: false, width: 1100.0, height: 600.0 }, States::default()).pt, Some(3.0));
+    let d = s.resolve(&Env { dark: true, inactive: false, width: 1100.0, height: 600.0 }, States::default());
     assert_eq!((d.pt, d.opacity), (Some(4.0), Some(0.5)));
     // Tailwind's order: states, then breakpoints, then dark (dark:opacity-50 wins over disabled:opacity-40).
     let off = States { disabled: true, ..States::default() };
-    assert_eq!(s.resolve(&Env { lines: Default::default(), dark: false, inactive: false, width: 500.0, height: 600.0 }, off).opacity, Some(0.4));
-    assert_eq!(s.resolve(&Env { lines: Default::default(), dark: true, inactive: false, width: 500.0, height: 600.0 }, off).opacity, Some(0.5));
+    assert_eq!(s.resolve(&Env { dark: false, inactive: false, width: 500.0, height: 600.0 }, off).opacity, Some(0.4));
+    assert_eq!(s.resolve(&Env { dark: true, inactive: false, width: 500.0, height: 600.0 }, off).opacity, Some(0.5));
     // Buckets change with breakpoints and appearance only.
-    let b = |dark, width| Env { lines: Default::default(), dark, inactive: false, width, height: 600.0 }.bucket();
+    let b = |dark, width| Env { dark, inactive: false, width, height: 600.0 }.bucket();
     assert_eq!(b(false, 700.0), b(false, 770.0 - 10.0));
     assert_ne!(b(false, 700.0), b(false, 770.0));
     assert_ne!(b(false, 700.0), b(true, 700.0));
-    assert_ne!(b(false, 700.0), Env { lines: Default::default(), dark: false, inactive: true, width: 700.0, height: 600.0 }.bucket());
+    assert_ne!(b(false, 700.0), Env { dark: false, inactive: true, width: 700.0, height: 600.0 }.bucket());
 }
 
 #[test]
@@ -130,7 +157,7 @@ fn resolves_inactive_window() {
     // and dark inside inactive still applies.
     let s = style(json!({"selected":{"opacity":1},"inactive":{"selected":{"opacity":0.5},"dark":{"pt":2}}}));
     let on = States { selected: true, ..States::default() };
-    let env = |dark, inactive| Env { lines: Default::default(), dark, inactive, width: 500.0, height: 600.0 };
+    let env = |dark, inactive| Env { dark, inactive, width: 500.0, height: 600.0 };
     assert_eq!(s.resolve(&env(false, false), on).opacity, Some(1.0));
     assert_eq!(s.resolve(&env(false, true), on).opacity, Some(0.5));
     assert_eq!(s.resolve(&env(false, true), States::default()).opacity, None);
@@ -209,7 +236,7 @@ fn shadows_insets_window_lengths_and_corner_curves() {
     assert_eq!(s.bstyle, Some(BorderStyle::Dashed));
     assert_eq!(s.min_h, Some(Length::Fraction(0.5)));
     assert!(s.uses_window());
-    let r = s.resolve(&Env { lines: Default::default(), dark: false, inactive: false, width: 900.0, height: 600.0 }, States::default());
+    let r = s.resolve(&Env { dark: false, inactive: false, width: 900.0, height: 600.0 }, States::default());
     assert_eq!(r.max_w, Some(Length::Points(868.0)));
     assert!(!Inherited::default().with(&s).text_style().ligatures);
     assert!(Inherited::default().text_style().ligatures);
@@ -219,13 +246,13 @@ fn shadows_insets_window_lengths_and_corner_curves() {
 fn component_states_merge_in_order_and_disabled_last() {
     let s = style(json!({"fill":"#000000","open":{"fill":"#111111"},"checked":{"fill":"#222222"},"dark":{"checked":{"fill":"#333333"}},
         "highlighted":{"fill":"#444444"},"disabled":{"opacity":0.4},"focus_visible":{"ring":[2,0,"#ff0000"]}}));
-    let env = Env { lines: Default::default(), dark: false, inactive: false, width: 800.0, height: 600.0 };
+    let env = Env { dark: false, inactive: false, width: 800.0, height: 600.0 };
     let fill = |st: States| s.resolve(&env, st).fill.unwrap().resolve(false);
     assert_eq!(fill(States::default()), Color::BLACK);
     assert_eq!(fill(States { open: true, ..Default::default() }), Color::rgb(0x111111));
     assert_eq!(fill(States { open: true, checked: true, ..Default::default() }), Color::rgb(0x222222));
     assert_eq!(fill(States { checked: true, highlighted: true, ..Default::default() }), Color::rgb(0x444444));
-    let d = s.resolve(&Env { lines: Default::default(), dark: true, ..env }, States { checked: true, ..Default::default() });
+    let d = s.resolve(&Env { dark: true, ..env }, States { checked: true, ..Default::default() });
     assert_eq!(d.fill.unwrap().resolve(true), Color::rgb(0x333333), "a dark part inside a state applies in dark");
     assert_eq!(s.resolve(&env, States { disabled: true, ..Default::default() }).opacity, Some(0.4));
     assert!(s.resolve(&env, States::default()).focus_visible.is_some(), "focus is painted by the backend, not merged");
@@ -234,33 +261,24 @@ fn component_states_merge_in_order_and_disabled_last() {
 }
 
 #[test]
-fn macos_line_heights_as_measured() {
-    // AppKit's line for Inter and Fira Code (macOS 27.0.1, tests/bench/appkit/lines.swift).
-    for (size, line) in [(10.0, 12.0), (11.0, 14.0), (12.0, 15.0), (13.0, 16.0), (14.0, 17.0), (15.0, 19.0), (16.0, 20.0), (18.0, 21.0), (20.0, 24.0), (24.0, 29.0), (28.0, 34.0), (36.0, 44.0)] {
-        assert_eq!(macos_line_height(size, false), line, "Inter {size}");
-    }
-    for (size, line) in [(11.0, 13.0), (12.0, 15.0), (13.0, 16.0), (14.0, 17.0)] {
-        assert_eq!(macos_line_height(size, true), line, "Fira Code {size}");
-    }
-}
-
-#[test]
-fn macos_line_scale_maps_lines_in_points_only() {
-    let mac = Inherited { lines: LineScale::MacOS, ..Inherited::default() };
-    // A line in points takes macOS's for its size, after inheritance.
-    let t = mac.with(&style(json!({"size": 13, "lh": 18}))).text_style();
-    assert_eq!(t.line_height, Some(16.0));
-    let child = mac.with(&style(json!({"size": 20, "lh": 28}))).with(&style(json!({"size": 12, "lh": 16})));
-    assert_eq!(child.text_style().line_height, Some(15.0));
-    // Code: Fira Code's.
-    assert_eq!(mac.with(&style(json!({"size": 12, "lh": 18, "mono": true}))).text_style().line_height, Some(15.0));
-    // A ratio and the normal line are left alone.
-    assert_eq!(mac.with(&style(json!({"size": 14, "lhr": 1.0}))).text_style().line_height, Some(14.0));
-    assert_eq!(mac.with(&style(json!({"size": 14}))).text_style().line_height, None);
-    // Ours is what was written.
-    assert_eq!(Inherited::default().with(&style(json!({"size": 13, "lh": 18}))).text_style().line_height, Some(18.0));
-    // The scale is part of what cached subtrees are keyed on.
-    let e = Env { lines: LineScale::Ours, dark: false, inactive: false, width: 800.0, height: 600.0 };
-    assert_ne!(e.bucket(), Env { lines: LineScale::MacOS, ..e }.bucket());
-    assert_ne!(Inherited::default().hash(), mac.hash());
+fn an_element_may_name_its_appearance() {
+    use kit_core::props::{Appearance, Props};
+    let window = |dark| Env { dark, inactive: false, width: 800.0, height: 600.0 };
+    let named = |a: Option<Appearance>, inactive: bool| Props { appearance: a, inactive, ..Props::default() };
+    // Absent: the window's appearance.
+    assert!(!window(false).within(&named(None, false)).dark);
+    assert!(window(true).within(&named(None, false)).dark);
+    // Named: that appearance, in a window of either.
+    assert!(window(false).within(&named(Some(Appearance::Dark), false)).dark);
+    assert!(!window(true).within(&named(Some(Appearance::Light), false)).dark);
+    // Nested: the innermost wins; and `inactive` is kept through it.
+    let outer = window(false).within(&named(Some(Appearance::Dark), true));
+    let inner = outer.within(&named(Some(Appearance::Light), false));
+    assert!(outer.dark && outer.inactive && !inner.dark && inner.inactive);
+    // A colour and a `dark:` variant resolve as in the named appearance.
+    let s = style(json!({"fill":{"l":"#ffffff","d":"#121212"},"dark":{"opacity":0.5}}));
+    let r = s.resolve(&outer, States::default());
+    assert_eq!((r.fill.unwrap().resolve(outer.dark), r.opacity), (Color::rgb(0x121212), Some(0.5)));
+    // The appearance is part of the cache's bucket, so a named subtree is rebuilt, not reused.
+    assert_ne!(window(false).bucket(), outer.bucket());
 }

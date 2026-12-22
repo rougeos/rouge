@@ -64,6 +64,13 @@ export const PAGES: PageInfo[] = [
     }],
   },
   {
+    id: "commands", title: "Commands", examples: [{
+      id: "commands", title: "Commands, their shortcuts, a menu bar and a context menu",
+      says: "Three commands declared once, with a shortcut table, a scope with its handlers, a command button and icon button, a menu, a menu bar and a context menu all built from them (kit/docs/commands.md).",
+      tsx: "noteCommands.tsx", rust: "proposed", rustFile: "commands.rs.txt", needs: "the commands interface (command, the shortcut table as a macro, scopes, handlers as hooks), the command controls; menus and overlays",
+    }],
+  },
+  {
     id: "toggles", title: "Switch and checkbox", examples: [{
       id: "toggles", title: "A switch and a checkbox bound to state",
       says: "Two settings, each a boolean in state, with their labels as part of the click target.",
@@ -109,7 +116,7 @@ export const PAGES: PageInfo[] = [
   {
     id: "dialog", title: "Dialog", examples: [{
       id: "dialog", title: "A dialog opened from a button",
-      says: "A destructive confirmation: rendered while open; Return and Escape press its buttons.",
+      says: "A destructive confirmation: rendered while open; Return and Escape press its buttons. Its title is a fixed phrase on one line, the file's name is in the description, and its buttons are large, as every control in a dialog is.",
       tsx: "deleteConfirmation.tsx", rust: "proposed", rustFile: "delete_confirmation.rs.txt", needs: "Dialog; modal overlays",
     }],
   },
@@ -118,6 +125,13 @@ export const PAGES: PageInfo[] = [
       id: "tooltip", title: "Tooltips",
       says: "A tooltip on an icon button, and one below its control with a shortcut.",
       tsx: "tooltips.tsx", rust: "proposed", rustFile: "tooltips.rs.txt", needs: "Tooltip; overlays",
+    }],
+  },
+  {
+    id: "animated-number", title: "Animated number", examples: [{
+      id: "animated-number", title: "A countdown whose digits roll",
+      says: "Seconds left as a clock (m:ss), rolling down as they change, with steady width so the text does not shift; the timer wakes when the shown second changes, timed from a deadline.",
+      tsx: "countdown.tsx", rust: "proposed", rustFile: "countdown.rs.txt", needs: "AnimatedNumber and its format; use_effect with a timer",
     }],
   },
   {

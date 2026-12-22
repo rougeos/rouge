@@ -34,9 +34,12 @@ export function snapped(box, scale) {
 /** Failures printed but not held, with why. */
 export const NOT_HELD = [
   [/,20: (label|text) -?[\d.]+ pt off centre vertically/, "20 pt controls (12 pt labels and field text, lowered half a point, scale.ts `lower`): the ink box depends on the letters (an ascender or a digit at the top) and is off by up to 0.6 pt for the same placement, and the placeholder's 0.3 pt renderer offset assumed for fields does not show at 12 pt; held by test/cap-centring.mjs, which measures the cap height and baseline: 0.13 pt low at scale 2 and 1"],
+  [/lock-screen-(square-and-rounded-screen|one-person-a-bar-at-the-top-right)-compare (light|dark) button "(Keyboard Layout: [^"]+" #lock-layout|\d+ more people" #lock-others-more) @.*: label -0\.3[0-9] pt off centre vertically/, "the lock screen's keyboard layout button, a regular pill whose label is capitals and periods (\"U.S.\"): on macOS's lines (D98) its ink reads 0.36 pt high at scale 2, the drawing main's macOS line setting gave (pictures identical, T212); on the earlier 18 pt line it read within 0.3. The same in layout D's bar (T232), for that pill and for the \"+n\" pill beside the people (a plus and a digit, no letter below the cap height: 0.35 to 0.38 pt at scale 2, centred at scale 1). Held until the regular size's offset is measured on a pill at that place"],
   [/lists-the-focus-ring-and-the-selection (light|dark) option "Summer Photos" #fr-l-accent-photos @.*: text -?[\d.]+ pt off centre vertically/, "a list's row on the accent's rounded fill, in no other components entry: the fill's corners, white against it, fall in the measured area and are taken for the label's ink (-1 pt at scale 2); the label is on the same device rows as on the gray row above it, which passes"],
   [/desktop-menus-in-the-window-and-a-taskbar-compare (light|dark) button "[^"]+" #desktop-taskbar-[a-z]+ @.*: label -?[\d.]+ pt off centre vertically/, "a taskbar button holds an app's icon beside its label, on the bar's translucent material over the wallpaper's gradient: the measure takes the colour farthest from the material for the label's ink, and the icon's blue and the label's black are about as far, so one level of change in the material (the wallpaper's gradient toward a corner took the box's proportions, T151) moves the band from the label to the icon (5 pt off). The label and the icon are centred on the button, 0.5 pt apart, measured on the picture (T168). Held again when the measure reads the label against a fixed ground: the button's fill sampled beside the label rather than the material's average, or the entry's taskbar on an opaque bar for the check"],
-  [/desktop--lock-screen-(a-b-and-c-over-each-background|one-three-and-twelve-people)-compare (light|dark) button "[^"]+" #lock-(user-[a-z]+|more-[a-z]+|layout) @.*: label -?[\d.]+ pt off centre vertically/, "the lock screen's people (T205) in whole screens drawn at 30% and 34% for comparison: a person is a button 150 pt or more tall holding a picture over a name, which the scaling brings under the 32 pt of a text button, so the picture and the name are measured as if they were one label; and the keyboard layout's 12 pt label drawn at 34% (4 pt) is off by a third of a point, under a pixel; at full size (the other lock screen entries) the check does not apply"],
+  [/desktop--lock-screen-(a-b-and-c-over-each-background|one-three-and-twelve-people|the-dust-s-depth-of-field-and-density|the-scene-in-each-person-s-color|the-rays-three-ways)-compare (light|dark) button "[^"]+" #lock-(user-[a-z]+|more-[a-z]+|layout) @.*: label -?[\d.]+ pt off centre vertically/, "the lock screen's people (T205) in whole screens drawn at 24% to 40% for comparison: a person is a button 150 pt or more tall holding a picture over a name, which the scaling brings under the 32 pt of a text button, so the picture and the name are measured as if they were one label; and the keyboard layout's 12 pt label drawn at 34% (4 pt) is off by a third of a point, under a pixel; at full size (the other lock screen entries) the check does not apply"],
+  [/desktop--desktop-now-playing-in-the-black-bar-every-state-compare (light|dark) button "[^"]+" #np-still-held-item @.*: label -?[\d.]+ pt off centre vertically/, "the now-playing item in the bar held part way through the panel's growth (T313, the stills with the test id np-still-held): its mover scales it and moves it toward the panel's middle while it fades with a blur, so its ink is no longer where the tree's box (its place at rest) says; the item at rest (np-still) is held in the same entry's first stills"],
+  [/desktop--lock-screen-signing-in-over-the-gold-held-at-four-moments-compare (light|dark) /, "signing in held part way (T232): each picture is the desktop scaled to 94% to 98% under the lock screen at 75% to 25% opacity, so every control is measured through the other screen's controls and the scene: what the check reads is the blend of two screens, not a control. The screens are checked whole in their own entries"],
 ];
 /** Icons drawn symmetric on their grid: only these must centre exactly (others carry their drawing's own offset, reported). */
 export const SYMMETRIC = new Set(["Settings", "Add", "Clear", "Close", "More", "Search"]);
@@ -182,7 +185,9 @@ export function sliderCentring(pic, box, bg) {
   return null;
 }
 
-function nodes(tree) {
+/** The controls and rows of a tree that the picture checks measure; `.hidden` on the result
+ *  counts those a declared viewport hides. */
+export function nodes(tree) {
   const out = [];
   // A node a scroll view clips (wholly or in part) is not measured: not all of it is drawn.
   const inside = ([x, y, w, h], [cx, cy, cw, ch]) => x >= cx - 0.5 && y >= cy - 0.5 && x + w <= cx + cw + 0.5 && y + h <= cy + ch + 0.5;
@@ -196,29 +201,76 @@ function nodes(tree) {
     if (kids.some((c) => (c.states ?? []).includes("expanded"))) for (const c of kids) if ((c.states ?? []).includes("collapsed")) beside.add(c);
     for (const c of kids) sib(c);
   })(tree);
-  (function walk(n, clip) {
+  // A control that a declared viewport hides (wholly outside its box: nothing of it is drawn) is
+  // not measured either, and counted, so that a mistake that hides half an entry shows in the
+  // summary; one the viewport only cuts is measured as any control.
+  let hidden = 0;
+  (function walk(n, clip, viewport) {
     if (clip && !inside(n.bounds, clip)) return;
+    if (hiddenByViewport(n.bounds, viewport)) {
+      hidden += [n, ...allBelow(n)].filter((x) => ROLES.has(x.role)).length;
+      return;
+    }
     if (ROLES.has(n.role) && !beside.has(n)) out.push(n);
-    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip);
-  })(tree, null);
+    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip, isViewport(n) ? n.bounds : viewport);
+  })(tree, null, null);
+  out.hidden = hidden;
   return out;
 }
+
+/** Every node under `n`. */
+const allBelow = (n) => (n.children ?? []).flatMap((c) => [c, ...allBelow(c)]);
 
 const CONTROLS = new Set(["button", "switch", "checkbox", "radio", "radiogroup", "textbox", "slider"]);
 const hasControl = (n) => CONTROLS.has(n.role) || (n.children ?? []).some(hasControl);
 
-/** Nodes that reach outside the stage (the tree's root box): the picture would clip them. */
+/**
+ * The test id prefix of a declared viewport: a view onto something taller or wider than what it
+ * shows, which the overflow rule honours as it does a scroll view. Only the desktop prototypes'
+ * ScreenMask declares one (an entry that shows a strip of a whole screen, T313); an ordinary box
+ * that clips its content does not, so content it cuts off is still caught.
+ */
+export const VIEWPORT_PREFIX = "viewport-";
+
+/** Whether `n` is a declared viewport (VIEWPORT_PREFIX). */
+export const isViewport = (n) => (n.id ?? "").startsWith(VIEWPORT_PREFIX);
+
+/**
+ * Whether a box is hidden by the declared viewport it lies in (`viewport`, that viewport's box,
+ * or null when it lies in none): wholly outside the viewport's box, so nothing of it is drawn.
+ * One the viewport only cuts is not hidden. The one rule for both the overflow check and the
+ * measurement of controls.
+ */
+export const hiddenByViewport = ([x, y, w, h], viewport) => {
+  if (!viewport) return false;
+  const [vx, vy, vw, vh] = viewport;
+  return x >= vx + vw || x + w <= vx || y >= vy + vh || y + h <= vy;
+};
+
+/**
+ * Nodes that reach outside the stage (the tree's root box): the picture would clip them. What a
+ * scroll view holds beyond its edges is clipped by it, so not judged. In a declared viewport
+ * (VIEWPORT_PREFIX), what it hides is not judged and what it cuts is judged by its drawn part
+ * (the part inside the viewport); the scroll view or viewport itself is judged like any node.
+ */
 export function overflow(tree, tol = 0.5) {
   const [fx, fy, fw, fh] = tree.bounds, out = [];
   const outside = ([x, y, w, h], [cx, cy, cw, ch]) => x < cx - tol || y < cy - tol || x + w > cx + cw + tol || y + h > cy + ch + tol;
-  (function walk(n, clip) {
+  const within = ([x, y, w, h], [vx, vy, vw, vh]) => {
+    const x0 = Math.max(x, vx), y0 = Math.max(y, vy);
+    return [x0, y0, Math.min(x + w, vx + vw) - x0, Math.min(y + h, vy + vh) - y0];
+  };
+  (function walk(n, clip, viewport) {
     // What a scroll view holds beyond its edges is clipped by it (a list's rows built ahead of
     // the scroll position): not drawn, so not reaching outside the stage.
     if (clip && outside(n.bounds, clip)) return;
+    // What a declared viewport (a strip of a taller screen) hides is not drawn either.
+    if (hiddenByViewport(n.bounds, viewport)) return;
+    const drawn = viewport ? within(n.bounds, viewport) : n.bounds;
     const [, , w, h] = n.bounds;
-    if (w > 0 && h > 0 && outside(n.bounds, tree.bounds)) out.push(n);
-    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip);
-  })(tree, null);
+    if (w > 0 && h > 0 && outside(drawn, tree.bounds)) out.push(n);
+    for (const c of n.children ?? []) walk(c, n.role === "scroll" ? n.bounds : clip, isViewport(n) ? n.bounds : viewport);
+  })(tree, null, null);
   return out;
 }
 
@@ -332,6 +384,8 @@ export function multilineFields(tree) {
 
 export function checkFolder(dir) {
   const rows = [], failures = [];
+  // Controls hidden by a declared viewport, not measured: printed in the summary line.
+  let hidden = 0;
   // The snapshot's scale (its index.json); pictures are in device pixels at that scale.
   const scale = JSON.parse(readFileSync(join(dir, "index.json"), "utf8")).scale ?? 2;
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".tree.json")).sort()) {
@@ -343,6 +397,7 @@ export function checkFolder(dir) {
     const proto = slug.startsWith("prototypes-");
     const tree = JSON.parse(readFileSync(join(dir, f), "utf8"));
     const [ox, oy] = tree.bounds;
+    hidden += nodes(tree).hidden;
     for (const n of overflow(tree)) failures.push(`${slug}: ${n.role} "${n.label ?? n.id}" reaches outside the stage (${n.bounds.map(round).join(",")} in ${tree.bounds.map(round).join(",")})`);
     if (slug === "foundations-layout--control-sizes") {
       // Every control at every size of the scale in use is that scale's height (a checkbox or
@@ -472,7 +527,10 @@ export function checkFolder(dir) {
             row.label = c;
             if (Math.abs(c.dy) > TEXT_TOL[scale]) failures.push(`${what}: text ${c.dy} pt off centre vertically`);
           }
-        } else if (n.role === "slider") {
+        } else if (n.role === "slider" && box[3] < 30) {
+          // The library's slider: a 4 pt track under a knob, never 30 pt tall. A taller slider is
+          // a level bar drawn as one thick track with no knob of the library's (the Control
+          // Center's brightness and volume, T203), not held to these.
           const c = sliderCentring(pic, box, under);
           if (c) {
             row.track = c;
@@ -511,11 +569,11 @@ export function checkFolder(dir) {
   // Measured and printed, not held, each for the reason given (to fix, then remove from here).
   const held = [], notes = [];
   for (const f of failures) (NOT_HELD.find(([re]) => re.test(f)) ? notes : held).push(f);
-  return { rows, failures: held, notes };
+  return { rows, failures: held, notes, hidden };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
-  const { rows, failures, notes } = checkFolder(process.argv[2]);
+  const { rows, failures, notes, hidden } = checkFolder(process.argv[2]);
   for (const r of rows) {
     const parts = [];
     if (r.label) parts.push(`label dy ${r.label.dy} sides ${r.label.left}/${r.label.right}`);
@@ -526,7 +584,8 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
     if (parts.length) console.log(`${r.what}: ${parts.join("; ")}`);
   }
   if (notes.length) console.log(`\n${notes.length} measured, not held:\n  ${notes.join("\n  ")}\n  (why: ${NOT_HELD.map(([re, why]) => `${re}: ${why}`).join("; ")})`);
-  console.log(failures.length ? `\n${failures.length} failures:\n  ${failures.join("\n  ")}` : "\nall checks pass");
+  const skipped = `${hidden} control${hidden === 1 ? "" : "s"} hidden by a declared viewport, not measured`;
+  console.log(failures.length ? `\n${failures.length} failures (${skipped}):\n  ${failures.join("\n  ")}` : `\nall checks pass (${skipped})`);
   // One line per failure that starts with FAIL, as the other suites print, so that summaries
   // (tests/ci/summary.py, tools/ci status) show them: checks.<entry>: what failed.
   for (const f of failures) console.log(`FAIL checks.${f.split(/[ :]/)[0]}: ${f}`);

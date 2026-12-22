@@ -1,0 +1,19 @@
+# TEST/dev IMAGE ONLY (task T216): the test account dev, made if missing and
+# signed in at every start, its user manager running (rouge-dev user;
+# os/docs/dev-image.md). Only on a machine that was given a developer key:
+# the TEST image's other tests boot it many times with no key and no account.
+[Unit]
+Description=TEST/dev IMAGE: the test account dev, signed in
+Requires=rouge-accounts.service
+After=rouge-accounts.service rouge-machine-area.service rouge-dev-keys.service sshd.service systemd-logind.service systemd-user-sessions.service
+ConditionPathExists=/run/rouge-dev/keys-given
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/rouge-test/dev/rouge-dev user
+StandardOutput=journal+console
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

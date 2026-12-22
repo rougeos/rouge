@@ -1,23 +1,38 @@
 // A dialog, in the window's overlay layer (components.md, sections 4 and 13; docs/overlays.md).
 // It does not move in or out: it is complete in the frame it appears and gone in the frame after
 // it closes (D70).
+//
+// Two guidelines of the owner's, 2026-12-21 (T286): "in dialogs (not small popovers), let's use
+// the large controls. Also, let's have the title stay on one line (fixed), and let's have the
+// variable part (e.g. file name) be in the description."
+//   - Every control in the dialog that is given no size is large, its own buttons included
+//     (scale.ts, ControlSizeContext); a size written on a control wins, and a popover opened
+//     inside the dialog is regular again.
+//   - The title is one line: a short, fixed phrase with no variable in it, so that it is the same
+//     length in every use and is translated as one message ("Delete File?", "Rename", "New
+//     Task"). A title too long for the dialog is cut at its end, never wrapped; the whole of it
+//     stays the dialog's accessible name. The variable part (a file's name, a count, a person)
+//     goes in the description: "“Quarterly Report.pdf” will be deleted. You can't undo this."
 import { tiwi } from "@rouge-kit/style";
 import type { FC, ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { useInPreview } from "./preview.tsx";
-import { strings } from "./strings.ts";
+import { ControlSizeContext, DIALOG_SIZE } from "./scale.ts";
+import { t, type Text } from "@rouge-kit/intl";
 
 //
 // Props.
 //
 
 export interface DialogProps {
-  readonly title: string;
-  readonly description?: string;
-  /** The default button's label (strings.ts: "OK"); Return presses it. */
-  readonly confirmLabel?: string;
-  /** The cancel button's label (strings.ts: "Cancel"); Escape presses it. */
-  readonly cancelLabel?: string;
+  /** A short, fixed phrase, one line: no file name, count or person in it (see above). */
+  readonly title: Text;
+  /** Where the variable part goes: what is acted on, and what follows. */
+  readonly description?: Text;
+  /** The default button's label (default: "OK"); Return presses it. */
+  readonly confirmLabel?: Text;
+  /** The cancel button's label (default: "Cancel"); Escape presses it. */
+  readonly cancelLabel?: Text;
   /** The default button cannot be pressed (an incomplete form). */
   readonly isConfirmDisabled?: boolean;
   /** A destructive confirmation: the default button is then Cancel, as the Mac's guidelines ask. */
@@ -69,10 +84,12 @@ const Panel = tiwi.view`
   }}
 `;
 
+// One line, cut at its end when too long (the owner, 2026-12-21: "let's have the title stay on
+// one line (fixed)").
 const Title = tiwi.text`
   text-xl
   font-semibold
-  whitespace-normal
+  truncate
 `;
 
 const Description = tiwi.text`
@@ -102,25 +119,28 @@ const Actions = tiwi.view`
 //
 
 /** A modal question: the window behind is dimmed and inert until it is answered. Render it while
- *  open. Focus goes to its first control and stays inside; Return presses the default button,
- *  Escape the cancel button; focus goes back to where it was when it closes. In a preview it
- *  draws in place, over its container, and is not modal. */
+ *  open. Its controls are large unless given a size; its title is one line. Focus goes to its
+ *  first control and stays inside; Return presses the default button, Escape the cancel button;
+ *  focus goes back to where it was when it closes. In a preview it draws in place, over its
+ *  container, and is not modal. */
 export const Dialog: FC<DialogProps> = props => {
   const {
-    title, description, confirmLabel = strings.ok, cancelLabel = strings.cancel, isConfirmDisabled, isDestructive, isWide, testID,
+    title, description, confirmLabel = t`OK`, cancelLabel = t`Cancel`, isConfirmDisabled, isDestructive, isWide, testID,
     children, onConfirm, onCancel,
   } = props;
   const isPreview = useInPreview();
   return (
     <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
-        <Title>{title}</Title>
-        {description ? <Description>{description}</Description> : undefined}
-        {children ? <Body>{children}</Body> : undefined}
-        <Actions>
-          <Button size="large" isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
-          <Button size="large" variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
-        </Actions>
+        <ControlSizeContext.Provider value={DIALOG_SIZE}>
+          <Title>{title}</Title>
+          {description ? <Description>{description}</Description> : undefined}
+          {children ? <Body>{children}</Body> : undefined}
+          <Actions>
+            <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
+            <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
+          </Actions>
+        </ControlSizeContext.Provider>
       </Panel>
     </Scrim>
   );

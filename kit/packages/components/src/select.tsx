@@ -3,13 +3,14 @@ import { chevronsUpDown } from "@rouge-kit/icons";
 import { native } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useRef, useState, type FC } from "react";
-import { pressable } from "./pressable.ts";
+import { PressableContext, usePressable } from "./usePressable.ts";
 import { Icon } from "./icon.tsx";
 import type { MenuEntry } from "./menu-entry.ts";
 import { useAnchorKey, useHold } from "./menu-hold.ts";
 import { MenuList } from "./menuList.tsx";
-import { useForced, type ForcedState } from "./preview.tsx";
+import type { ForcedState } from "./preview.tsx";
 import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -17,7 +18,7 @@ import { controlStyle, labelStyle, useControlSize, useMetrics, type ControlSize 
 
 export interface SelectOption {
   readonly value: string;
-  readonly label: string;
+  readonly label: Text;
   readonly isDisabled?: boolean;
 }
 
@@ -37,7 +38,7 @@ const LABEL_INSET = 0.5 + 4 + 10;
 
 export interface SelectProps {
   /** The accessible name (a visible label is the caller's). */
-  readonly label: string;
+  readonly label: Text;
   readonly options: (SelectOption | { readonly separator: true } | { readonly group: string })[];
   readonly value?: string;
   readonly defaultValue?: string;
@@ -110,7 +111,6 @@ const Point = tiwi.view`
  */
 export const Select: FC<SelectProps> = props => {
   const { label, options, value, defaultValue, size: sizeGiven, width, isDisabled, isInitiallyOpen, forceState, testID, onChange } = props;
-  const forced = useForced(forceState);
   const size = useControlSize(sizeGiven);
   const m = useMetrics(size);
   const [own, setOwn] = useState(defaultValue ?? value ?? "");
@@ -142,10 +142,10 @@ export const Select: FC<SelectProps> = props => {
     above += "separator" in o ? 8.5 : m.height;
   }
   const at = { abs: [m.pad - LABEL_INSET, -(LIST_PAD + above)] };
-  const host = pressable({
-    label, isDisabled, forceState, testID, popup: "listbox", isOpen: !!open || forced.open,
+  const host = usePressable({
+    label, isDisabled, forceState, testID, popup: "listbox", isOpen: !!open,
     onPress: () => { if (!hold.isOurs()) show(); }, onTrack: hold.onTrack,
-  }, forced);
+  });
 
   return (
     <>
@@ -156,7 +156,9 @@ export const Select: FC<SelectProps> = props => {
         {...host}
         testID={key}
       >
-        <Value style={labelStyle(m)}>{chosen?.label ?? ""}</Value>
+        <PressableContext.Provider value={undefined}>
+          <Value style={labelStyle(m)}>{chosen?.label ?? ""}</Value>
+        </PressableContext.Provider>
         <Chevron><Icon icon={chevronsUpDown} size={m.icon} stroke={1.75} /></Chevron>
         <Point style={at} testID={`${key}-at`} role="none" />
       </Trigger>

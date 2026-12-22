@@ -3,9 +3,17 @@
 // Names are lower-case like React Native's core components in spirit, but short, because they are
 // host primitives, not components: <view> (a box: a flex column unless a class says `flex`/`flex-row`),
 // <text>, <input>, <scroll>, and <vlist> (a virtualised list; use <VirtualList> rather than this).
-// There is no <image> yet (see README, gaps).
+// <image> draws a picture; use <Image> (image.tsx) rather than this.
 import type { Key, ReactNode, Ref } from "react";
 import type { HostNode } from "./reconciler.ts";
+
+/** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
+ *  reconciler makes a string where it is sent. */
+export interface MessageText {
+  readonly message: string;
+  toString(): string;
+}
+export type HostText = string | MessageText;
 
 /** The compiled form of `className`, produced at build time by @rouge-kit/style. */
 export type CompiledStyle = Readonly<Record<string, unknown>>;
@@ -68,7 +76,7 @@ export interface BaseProps {
   testID?: string;
   id?: string;
   role?: Role;
-  "aria-label"?: string;
+  "aria-label"?: HostText;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
@@ -89,6 +97,11 @@ export interface BaseProps {
    *  `inactive:` styles inside it), as a preview of an inactive window does. A real window
    *  needs nothing: the backend follows its activation. */
   inactive?: boolean;
+  /** Draw this element and its contents in this appearance, whatever the window's (selects or
+   *  leaves out `dark:` styles and the matching value of every colour inside it, in the popovers
+   *  and menus opened from inside too; the innermost that says wins): content on a surface that
+   *  is black in both appearances, or a light island in a dark window. Absent: the window's. */
+  appearance?: "dark" | "light";
   /** Shown against the row (the nearest `group`) around it: `hover`, hidden at rest and shown
    *  while the pointer is over the row or the row is the selected one of a list focused from the
    *  keyboard (a sidebar row's disclosure chevron); `rest`, the other way round (what the
@@ -140,6 +153,11 @@ export interface BaseProps {
   onDoublePress?: (e: unknown) => void;
   onFocus?: (e: unknown) => void;
   onBlur?: (e: unknown) => void;
+  /** The focus entered this element or a descendant (true), or left them all (false): moved
+   *  elsewhere in the window, or the focused descendant went away. A move between two
+   *  descendants sends nothing, nor does the window losing the keyboard (the focus stays where it
+   *  is in the window). The element does not become focusable. */
+  onFocusWithin?: (isWithin: boolean) => void;
   onHoverChange?: (hovered: boolean) => void;
   onHoverIn?: () => void;
   onHoverOut?: () => void;
@@ -167,12 +185,21 @@ export interface BaseProps {
    *  does (an app's own bar); the controls and fields inside it keep their presses, and a double
    *  press does what the platform does on a title bar. Elsewhere it does nothing. */
   movesWindow?: boolean;
+  /** A field inside this element, at any depth, that asks for the focus at start (`autoFocus`)
+   *  does not take it as it appears: for a preview of an app's screen (the canvas's stage).
+   *  A press on the field takes the focus as everywhere. Tab moves it as everywhere. A focus
+   *  the app asks for (`native.focus`) is given as everywhere. A dialog's own focus as it
+   *  opens is given as everywhere. */
+  ignoresAutoFocus?: boolean;
   /** In a window opened without its title bar: the window's own controls (macOS's three
    *  buttons) go here, the first one's start edge at `start` and their vertical center at
    *  `center`, in window points from the window's top and start edge. The element is as wide as
    *  they are, and takes no room when the window has none over its content (a title bar of the
    *  platform's, full screen, a platform where the request changes nothing). */
   windowControls?: { start: number; center: number };
+  /** In a window opened without its title bar: the window's corners are this round, in points,
+   *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
+  windowRadius?: number;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
@@ -287,11 +314,17 @@ export interface IconProps extends BaseProps {
 export interface InputProps extends BaseProps {
   value?: string;
   defaultValue?: string;
-  placeholder?: string;
+  placeholder?: HostText;
   secure?: boolean;
   multiline?: boolean;
   /** A multi-line field where Return submits and Shift+Return or Option+Return starts a new line. */
   returnSubmits?: boolean;
+  /** What the field does with misspelled words, with the platform's spell checker: nothing
+   *  (`off`, the default here), mark them (`check`), or also correct a typing slip when the
+   *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
+   *  secure field does nothing, whatever it is given. */
+  spelling?: "off" | "check" | "correct";
+  /** Takes the keyboard focus as it appears when nothing in the window has it (T353). */
   autoFocus?: boolean;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;
@@ -358,6 +391,49 @@ export interface SurfaceProps extends BaseProps {
   source: string;
 }
 
+/** A moving picture drawn on the GPU by one of the framework's built-in scenes (a lock screen's or
+ *  a wallpaper's background), chosen by name with numbers by name; each scene documents the
+ *  numbers it reads (docs/scenes.md). It takes no input; where there is no GPU it draws a still
+ *  picture of itself. */
+export interface SceneProps extends BaseProps {
+  scene: string;
+  params?: Readonly<Record<string, number>>;
+  /** The id (`testID`) of another element whose shape the scene takes: the gold draws around it
+   *  (docs/scenes.md). */
+  shape?: string;
+}
+
+/** A surface of an app with no window, attached to the display (shellSurface.tsx): only at the
+ *  top of the tree. `shell` is its place, on the wire as docs/protocol.md gives it. */
+export interface ShellSurfaceElementProps extends BaseProps {
+  shell: {
+    name: string;
+    level: string;
+    edge?: string;
+    align?: string;
+    offset?: number;
+    reserves?: boolean;
+    keyboard?: string;
+    pointer?: string;
+    display?: string;
+  };
+}
+
+/** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
+ *  its bytes already replaced by their number. */
+/** Why a picture cannot be drawn (docs/images.md). */
+export type ImageErrorKind = "notFound" | "unreadable" | "unsupported" | "corrupt" | "tooLarge";
+
+export interface ImageElementProps extends BaseProps {
+  image: {
+    source: { path: string } | { bytes: Uint8Array };
+    fit?: string;
+    align?: string;
+  };
+  onLoad?: (e: { width: number; height: number }) => void;
+  onLoadFailed?: (e: { kind: ImageErrorKind; detail: string }) => void;
+}
+
 /** A text element. A text element inside another is a run of the same paragraph, not a box
  *  (docs/proposals/inline-text.md): it may carry text styles and handlers, and `slot`. */
 export interface TextProps extends BaseProps {
@@ -368,6 +444,9 @@ export interface TextProps extends BaseProps {
 
 export interface Intrinsics {
   surface: SurfaceProps;
+  scene: SceneProps;
+  shell_surface: ShellSurfaceElementProps;
+  image: ImageElementProps;
   view: BaseProps;
   text: TextProps;
   input: InputProps;

@@ -95,6 +95,36 @@ Object.assign(exampleCases, (() => {
 Object.assign(exampleCases, (() => {
   const Layout = tiwi(Column)`
     items-start
+    gap-3
+  `;
+  const Controls = tiwi(Row)`
+    items-center
+    gap-3
+  `;
+  const Area = tiwi(Row)`
+    items-center
+    justify-center
+    w-48
+    h-20
+    rounded-lg
+    corner-continuous
+    bg-fill-2
+  `;
+  const Caption = tiwi.text`
+    text-xs
+    text-secondary
+  `;
+  return {
+    "commands.Layout.default": <Layout />,
+    "commands.Controls.default": <Controls />,
+    "commands.Area.default": <Area />,
+    "commands.Caption.default": <Caption />,
+  };
+})());
+
+Object.assign(exampleCases, (() => {
+  const Layout = tiwi(Column)`
+    items-start
     gap-2
   `;
   return {
@@ -219,6 +249,23 @@ Object.assign(exampleCases, (() => {
   `;
   return {
     "tooltip.Layout.default": <Layout />,
+  };
+})());
+
+Object.assign(exampleCases, (() => {
+  const Layout = tiwi(Row)`
+    items-center
+    gap-1.5
+    text-lg
+    text-primary
+  `;
+  const Label = tiwi.text`
+    text-lg
+    text-primary
+  `;
+  return {
+    "animated_number.Layout.default": <Layout />,
+    "animated_number.Label.default": <Label />,
   };
 })());
 

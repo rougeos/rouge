@@ -1,0 +1,409 @@
+//! The two backends behind one type, and the headless one: an output with
+//! no screen, drawn into a buffer of our own, for checks.
+
+use std::time::Instant;
+
+use smithay::{
+    backend::{
+        allocator::{Fourcc, dmabuf::Dmabuf, format::FormatSet},
+        drm::DrmNode,
+        egl::{EGLContext, EGLDevice, EGLDisplay, native::EGLSurfacelessDisplay},
+        renderer::{
+            Bind, ImportDma, Offscreen, Renderer,
+            damage::OutputDamageTracker,
+            gles::{GlesRenderbuffer, GlesRenderer},
+            pixman::PixmanRenderer,
+        },
+    },
+    reexports::{
+        pixman,
+        wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
+    },
+    utils::{Physical, Size},
+    wayland::presentation::Refresh,
+};
+
+use crate::{
+    scene_input,
+    render::{BG, ShrinkCache, compose_gles, compose_pixman, read_back, snapshot},
+    state::Comp,
+    udev::{ScreenRenderer, Udev},
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RendererChoice {
+    /// OpenGL ES through EGL (a GPU, or a software device such as
+    /// llvmpipe), else pixman.
+    Auto,
+    Gles,
+    Pixman,
+}
+
+pub enum Backend {
+    Headless(Headless),
+    Udev(Udev),
+}
+
+impl Backend {
+    /// linux-dmabuf is offered only with a hardware render node.
+    pub fn dmabuf_offer(&self) -> Option<(DrmNode, FormatSet)> {
+        match self {
+            Backend::Headless(_) => None,
+            Backend::Udev(u) => {
+                let node = u.render_node?;
+                let ScreenRenderer::Gles(r) = &u.renderer else { return None };
+                Some((node, r.dmabuf_formats()))
+            }
+        }
+    }
+
+    pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => renderer.import_dmabuf(dmabuf, None).is_ok(),
+                HeadlessGfx::Pixman { renderer, .. } => renderer.import_dmabuf(dmabuf, None).is_ok(),
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => r.import_dmabuf(dmabuf, None).is_ok(),
+                ScreenRenderer::Pixman(r) => r.import_dmabuf(dmabuf, None).is_ok(),
+            },
+        }
+    }
+
+    /// Whether the screen is ours (always, headless).
+    pub fn is_active(&self) -> bool {
+        match self {
+            Backend::Headless(_) => true,
+            Backend::Udev(u) => u.active,
+        }
+    }
+
+    /// The next frame drawn in full (a change of scale).
+    pub fn redraw_all(&mut self) {
+        match self {
+            Backend::Headless(h) => {
+                h.age = 0;
+                h.shrink.reset();
+            }
+            Backend::Udev(u) => u.redraw_all(),
+        }
+    }
+
+    /// The renderer's largest texture side (OpenGL ES's
+    /// GL_MAX_TEXTURE_SIZE; pixman has none of its own).
+    pub fn max_texture(&mut self) -> i32 {
+        let gles = |r: &mut GlesRenderer| {
+            r.with_context(|gl| {
+                let mut v = 0;
+                // SAFETY: one integer written by GL into `v`, the context current.
+                unsafe { gl.GetIntegerv(smithay::backend::renderer::gles::ffi::MAX_TEXTURE_SIZE, &mut v) };
+                v
+            })
+            .ok()
+            .filter(|v| *v > 0)
+            .unwrap_or(4096)
+        };
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => gles(renderer),
+                HeadlessGfx::Pixman { .. } => i32::MAX,
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => gles(r),
+                ScreenRenderer::Pixman(_) => i32::MAX,
+            },
+        }
+    }
+
+    /// Whether windows' corners are cut in a shader: OpenGL ES, with its
+    /// program compiled (render.rs, `round_program`); never pixman.
+    pub fn round_program(&mut self) -> bool {
+        match self {
+            Backend::Headless(h) => match &mut h.gfx {
+                HeadlessGfx::Gles { renderer, .. } => crate::render::round_program(renderer),
+                HeadlessGfx::Pixman { .. } => false,
+            },
+            Backend::Udev(u) => match &mut u.renderer {
+                ScreenRenderer::Gles(r) => crate::render::round_program(r),
+                ScreenRenderer::Pixman(_) => false,
+            },
+        }
+    }
+
+    pub fn describe(&self) -> String {
+        match self {
+            Backend::Headless(h) => format!("headless, {}", h.desc),
+            Backend::Udev(u) => format!("{} on {}, {}", u.connector_name, u.device_path, u.renderer_desc),
+        }
+    }
+}
+
+/// A drawn frame's damage, in pixels (the sum of its rectangles; None: the
+/// frame drew nothing).
+fn damaged(d: Option<&Vec<smithay::utils::Rectangle<i32, Physical>>>) -> Option<u64> {
+    d.map(|d| d.iter().map(|r| r.size.w.max(0) as u64 * r.size.h.max(0) as u64).sum())
+}
+
+// One value for the life of the process: boxing a variant buys nothing.
+#[allow(clippy::large_enum_variant)]
+pub enum HeadlessGfx {
+    Gles { renderer: GlesRenderer, fb: GlesRenderbuffer },
+    Pixman { renderer: PixmanRenderer, fb: pixman::Image<'static, 'static> },
+}
+
+pub struct Headless {
+    pub gfx: HeadlessGfx,
+    pub desc: String,
+    pub size: Size<i32, Physical>,
+    damage: OutputDamageTracker,
+    age: usize,
+    last_frame: Option<Instant>,
+    seq: u64,
+    /// The shrink way's picture (render.rs).
+    shrink: ShrinkCache,
+    /// Test only (ROUGE_COMPOSITOR_TEST_FAIL_RENDERS=N, headless only): the
+    /// next N renders fail, for the check that frames still come after.
+    fail_renders: u32,
+}
+
+impl Headless {
+    /// The output's damage follows its scale (`from_output`).
+    pub fn new(choice: RendererChoice, size: Size<i32, Physical>, output: &smithay::output::Output) -> Result<Headless, String> {
+        let gfx = match choice {
+            RendererChoice::Pixman => pixman_gfx(size)?,
+            RendererChoice::Gles => gles_gfx(size)?,
+            RendererChoice::Auto => gles_gfx(size).or_else(|e| {
+                tracing::warn!("OpenGL ES unavailable ({e}); drawing with pixman");
+                pixman_gfx(size)
+            })?,
+        };
+        let mut gfx = gfx;
+        let desc = match &mut gfx {
+            HeadlessGfx::Gles { renderer, .. } => format!("OpenGL ES on {}", crate::udev::gl_name(renderer)),
+            HeadlessGfx::Pixman { .. } => "pixman".to_string(),
+        };
+        Ok(Headless {
+            gfx,
+            desc,
+            size,
+            damage: OutputDamageTracker::from_output(output),
+            age: 0,
+            last_frame: None,
+            seq: 0,
+            shrink: ShrinkCache::default(),
+            fail_renders: std::env::var("ROUGE_COMPOSITOR_TEST_FAIL_RENDERS").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+        })
+    }
+}
+
+fn gles_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
+    // Any EGL device (a GPU's render node, or Mesa's software device);
+    // else the surfaceless platform, which picks llvmpipe with no GPU.
+    let devices: Vec<EGLDevice> = EGLDevice::enumerate().map_err(|e| format!("EGL devices: {e}"))?.collect();
+    let display = match devices.into_iter().find(|d| !d.is_software()).or_else(|| {
+        EGLDevice::enumerate().ok().and_then(|mut it| it.find(|d| d.is_software()))
+    }) {
+        Some(dev) => unsafe { EGLDisplay::new(dev) }.map_err(|e| format!("EGL display: {e}"))?,
+        None => unsafe { EGLDisplay::new(EGLSurfacelessDisplay) }.map_err(|e| format!("EGL surfaceless: {e}"))?,
+    };
+    let context = EGLContext::new(&display).map_err(|e| format!("EGL context: {e}"))?;
+    let mut renderer = unsafe { GlesRenderer::new(context) }.map_err(|e| format!("GLES: {e}"))?;
+    let fb = Offscreen::<GlesRenderbuffer>::create_buffer(&mut renderer, Fourcc::Abgr8888, (size.w, size.h).into())
+        .map_err(|e| format!("offscreen buffer: {e}"))?;
+    Ok(HeadlessGfx::Gles { renderer, fb })
+}
+
+fn pixman_gfx(size: Size<i32, Physical>) -> Result<HeadlessGfx, String> {
+    let mut renderer = PixmanRenderer::new().map_err(|e| format!("pixman: {e}"))?;
+    let fb = Offscreen::<pixman::Image<'static, 'static>>::create_buffer(&mut renderer, Fourcc::Abgr8888, (size.w, size.h).into())
+        .map_err(|e| format!("pixman buffer: {e}"))?;
+    Ok(HeadlessGfx::Pixman { renderer, fb })
+}
+
+impl Comp {
+    pub fn render_headless(&mut self) {
+        let frame = self.frame_duration();
+        let Backend::Headless(h) = &mut self.backend else { return };
+        // Paced at the output's refresh, as a screen would be.
+        if let Some(last) = h.last_frame
+            && let Some(wait) = frame.checked_sub(last.elapsed()).filter(|w| !w.is_zero())
+        {
+            if !self.render_after(wait) {
+                tracing::error!("cannot pace the next frame");
+            }
+            return;
+        }
+        self.dirty = false;
+        let t = Instant::now();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Headless(h) = &mut self.backend else { return };
+        let age = h.age;
+        let injected = h.fail_renders > 0;
+        h.fail_renders = h.fail_renders.saturating_sub(1);
+        let mut failed = None;
+        let result = if injected { Err("injected failure (test)".to_string()) } else { match &mut h.gfx {
+            HeadlessGfx::Gles { renderer, fb } => {
+                let mut c = compose_gles(renderer, &input, &mut h.shrink, true);
+                failed = c.failed.take();
+                let inner = c.inner.take();
+                let age = if c.whole { 0 } else { age };
+                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
+                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
+                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
+            }
+            HeadlessGfx::Pixman { renderer, fb } => {
+                // SAFETY: `c` lives only in this arm: its elements go to this
+                // frame's `render_output`, which keeps no texture (the damage
+                // tracker keeps ids and commits), and it is dropped before
+                // `h.shrink` is used again.
+                let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink, true) };
+                failed = c.failed.take();
+                let inner = c.inner.take();
+                let age = if c.whole { 0 } else { age };
+                let mut target = renderer.bind(fb).map_err(|e| e.to_string());
+                target.as_mut().map_err(|e| e.clone()).and_then(|target| {
+                    h.damage.render_output(renderer, target, age, &c.elems, BG).map(|r| (damaged(r.damage), r.states)).map_err(|e| format!("{e:?}"))
+                }).map(|(d, st)| (d, crate::render::merged(st, inner)))
+            }
+        } };
+        // A failed pass leaves the buffer as it was: the next is drawn whole.
+        h.age = if result.is_ok() { 1 } else { 0 };
+        self.frames.sharp = h.shrink.sharp_seen();
+        h.last_frame = Some(Instant::now());
+        if let Ok((Some(px), _)) = &result {
+            h.seq += 1;
+            self.frames.damaged_px += *px;
+        }
+        let result = result.map(|(d, st)| (d.is_some(), st));
+        let seq = h.seq;
+        if let Some(why) = failed {
+            self.shrink_failed(why);
+            // The next frame, at the exact scale; a failed frame's own retry
+            // keeps its backoff (frame_failed).
+            if result.is_ok() {
+                self.schedule_redraw();
+            }
+        }
+        match result {
+            Ok((drawn, states)) => {
+                self.update_primary_outputs(&states);
+                if drawn {
+                    let mut fb = self.take_feedback(&states);
+                    fb.presented(self.clock.now(), Refresh::fixed(frame), seq, wp_presentation_feedback::Kind::empty());
+                    let (ms, hw) = (self.ms_since_start(), self.has_window());
+                    self.frames.drawn(ms, t.elapsed(), hw);
+                } else {
+                    self.frames.empty += 1;
+                }
+                self.after_frame(drawn);
+            }
+            Err(e) => self.frame_failed(&format!("headless frame: {e}")),
+        }
+    }
+
+    /// The check's timing (test input only, headless): `n` frames of the
+    /// whole scene drawn in full, each waited for; their times in ms.
+    pub fn bench_frames(&mut self, n: usize) -> Result<Vec<f64>, String> {
+        let output = self.output.clone();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
+        let mut times = Vec::with_capacity(n);
+        let mut failed = None;
+        let run = (|| -> Result<(), String> {
+            for _ in 0..n {
+                let mut tracker = OutputDamageTracker::from_output(&output);
+                // Whole frames: the shrink way's picture drawn in full too.
+                h.shrink.reset();
+                let t = Instant::now();
+                match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, fb } => {
+                        let mut c = compose_gles(renderer, &input, &mut h.shrink, false);
+                        failed = c.failed.take();
+                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
+                        renderer.wait(&res.sync).map_err(|e| format!("{e:?}"))?;
+                    }
+                    HeadlessGfx::Pixman { renderer, fb } => {
+                        // SAFETY: `c` lives only in this arm: its elements go
+                        // to this pass's `render_output` (keeping no texture)
+                        // and it is dropped before `h.shrink` is used again.
+                        let mut c = unsafe { compose_pixman(renderer, &input, &mut h.shrink, false) };
+                        failed = c.failed.take();
+                        let mut target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                        let res = tracker.render_output(renderer, &mut target, 0, &c.elems, BG).map_err(|e| format!("{e:?}"))?;
+                        res.sync.wait().map_err(|e| format!("{e:?}"))?;
+                    }
+                }
+                // The shrink way's picture could not be made: no more tries.
+                if let Some(why) = &failed {
+                    return Err(format!("the shrink way's picture: {why}"));
+                }
+                times.push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            Ok(())
+        })();
+        // The real frame after, whatever happened: the damage tracker of the
+        // output is not told of these, nor the picture's.
+        if let Backend::Headless(h) = &mut self.backend {
+            h.age = 0;
+            h.shrink.reset();
+        }
+        if let Some(why) = failed {
+            self.shrink_failed(why);
+        }
+        self.schedule_redraw();
+        run.map(|()| times)
+    }
+
+    /// The output as RGBA8 rows from the top: what was composed last
+    /// (headless), or the scene drawn again in full with the screen's
+    /// renderer (on a screen, whose buffers belong to KMS).
+    pub fn picture(&mut self) -> Result<(u32, u32, Vec<u8>), String> {
+        let scale = self.output.current_scale().fractional_scale();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        match &mut self.backend {
+            Backend::Headless(h) => {
+                let size = h.size;
+                let data = match &mut h.gfx {
+                    HeadlessGfx::Gles { renderer, fb } => {
+                        let target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                        read_back(renderer, &target, size)?
+                    }
+                    HeadlessGfx::Pixman { renderer, fb } => {
+                        let target = renderer.bind(fb).map_err(|e| e.to_string())?;
+                        read_back(renderer, &target, size)?
+                    }
+                };
+                Ok((size.w as u32, size.h as u32, data))
+            }
+            Backend::Udev(u) => {
+                let size = u.mode_size;
+                let failed;
+                let data = match &mut u.renderer {
+                    ScreenRenderer::Gles(r) => {
+                        let mut c = compose_gles(r, &input, &mut u.shrink, false);
+                        failed = c.failed.take();
+                        snapshot::<_, GlesRenderbuffer>(r, size, scale, &c.elems)
+                    }
+                    ScreenRenderer::Pixman(r) => {
+                        // SAFETY: `c` lives only in this arm: its elements go
+                        // to `snapshot` (keeping no texture), and it is
+                        // dropped before `u.shrink` is used again.
+                        let mut c = unsafe { compose_pixman(r, &input, &mut u.shrink, false) };
+                        failed = c.failed.take();
+                        snapshot::<_, pixman::Image<'static, 'static>>(r, size, scale, &c.elems)
+                    }
+                };
+                if let Some(why) = failed {
+                    self.shrink_failed(why);
+                    self.schedule_redraw();
+                }
+                Ok((size.w as u32, size.h as u32, data?))
+            }
+        }
+    }
+}

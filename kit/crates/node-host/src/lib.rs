@@ -15,7 +15,8 @@
 //!
 //! Environment: `KIT_INSPECT=PATH` serves the inspect interface (kit_core::inspect) on PATH;
 //! `KIT_FONT_INTERFACE` and `KIT_FONT_CODE` name the font files (kit_core::backend::Fonts);
-//! `KIT_TITLE_BAR=hidden` opens the window without its title bar (kit_core::backend::TitleBar).
+//! `KIT_TITLE_BAR=hidden` opens the window without its title bar (kit_core::backend::TitleBar);
+//! `KIT_MIN_SIZE=WxH` is the smallest the window may be made (kit_core::backend::min_size_from_env).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -40,11 +41,16 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         title,
         width: width as f32,
         height: height as f32,
+        // The launcher sets it from the app's declaration (`kit.minSize`).
+        min_size: kit_core::backend::min_size_from_env(),
         inspect: std::env::var("KIT_INSPECT").ok().filter(|s| !s.is_empty()),
         fonts: Fonts::from_env(),
         backend_args: args,
         platform: PlatformBehavior::from_env(),
         title_bar: TitleBar::from_env(),
+        // The launcher sets these from the app's declaration (`kit` in package.json).
+        app_id: std::env::var("KIT_APP_ID").ok().filter(|s| !s.is_empty()),
+        shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
     }
 }
 
@@ -118,19 +124,35 @@ pub fn pong(seq: f64) {
     backend().pong(seq as u64)
 }
 
+// The shared styles of the interface on this thread (kit_core::styles): one table per
+// JavaScript thread, so a worker started again begins with an empty one. A picture's batch
+// shares the window's table: both are decoded on the thread that encoded them.
+thread_local! {
+    static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
+}
+
 /// JavaScript thread: one commit. Decoded here, applied before the next frame. Returns the
 /// number of ops.
 #[napi]
 pub fn apply(batch: String) -> Result<u32> {
-    // The shared styles of the interface on this thread (kit_core::styles): one table per
-    // JavaScript thread, so a worker started again begins with an empty one.
-    thread_local! {
-        static STYLES: std::cell::RefCell<kit_core::styles::StyleTable> = Default::default();
-    }
     let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(Error::from_reason)?;
     let n = b.ops.len() as u32;
     backend().submit(b).map_err(Error::from_reason)?;
     Ok(n)
+}
+
+/// JavaScript thread: bytes an image element draws from (`kit_core::image`, `docs/images.md`),
+/// handed over once beside the batches and named by `id` in its `image` prop. Copied here, so
+/// the interface may let its buffer go.
+#[napi]
+pub fn put_bytes(id: f64, data: napi::bindgen_prelude::Uint8Array) {
+    kit_core::image::put_bytes(id as u64, std::sync::Arc::from(&data[..]));
+}
+
+/// JavaScript thread: no element uses the bytes under `id` any more.
+#[napi]
+pub fn drop_bytes(id: f64) {
+    kit_core::image::drop_bytes(id as u64);
 }
 
 /// Any thread, synchronous: values the drawing thread publishes (docs/protocol.md, requests).
@@ -159,8 +181,120 @@ fn interactive_thread() {
     }
 }
 
-/// Close the window (the launcher then exits the process).
+/// A picture rendered off screen (`kit_core::picture`): premultiplied B, G, R, A bytes.
+#[napi(object)]
+pub struct RenderedPicture {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Buffer,
+}
+
+/// JavaScript thread: renders a tree off screen (docs/pictures.md). `batch` holds the whole
+/// tree's operations, decoded here with this thread's shared styles; the picture renders on the
+/// backend's own thread, and the promise settles with it or is rejected with `"KIND: DETAIL"`.
+/// Nothing of Node's own thread pool waits for it.
+#[napi(ts_return_type = "Promise<RenderedPicture>")]
+pub fn render_picture<'a>(env: &'a Env, spec: String, batch: String) -> Result<Object<'a>> {
+    let (deferred, promise) = env.create_deferred::<RenderedPicture, _>()?;
+    // The batch first, always: the styles it shares are then known to the window's later batches
+    // whatever becomes of the picture.
+    let b = STYLES.with(|t| decode_batch_with(&mut t.borrow_mut(), &batch)).map_err(|e| format!("failed: {e}"));
+    let decoded = b.and_then(|b| kit_core::picture::Spec::decode(&spec).map(|spec| (spec, b)).map_err(|f| f.message()));
+    match decoded {
+        Err(message) => deferred.reject(Error::from_reason(message)),
+        Ok((spec, b)) => backend().render_picture(
+            spec,
+            b,
+            Box::new(move |r| match r {
+                Ok(p) => deferred.resolve(move |_env| Ok(RenderedPicture { width: p.width, height: p.height, pixels: p.pixels.into() })),
+                Err(f) => deferred.reject(Error::from_reason(f.message())),
+            }),
+        ),
+    }
+    Ok(promise)
+}
+
+/// JavaScript thread: serve as the desktop's painter under `set` (`kit_core::painter`,
+/// docs/painter.md). Each event (a piece asked for, a piece that failed, the link's end) is
+/// handed to `on_event` as JSON. The callback keeps Node's loop alive while the link lasts.
+/// `display`: the shell's connection as the launcher took it (owned from here on); none, the
+/// environment's `WAYLAND_SOCKET`.
+#[napi]
+pub fn painter_serve(set: String, on_event: Function<String, ()>, display: Option<i32>) -> Result<()> {
+    let tsfn: Arc<EventFn> = Arc::new(on_event.build_threadsafe_function().callee_handled::<false>().build()?);
+    backend()
+        .painter_serve(
+            &set,
+            display,
+            Arc::new(move |e: kit_core::painter::Event| {
+                tsfn.call(e.encode(), ThreadsafeFunctionCallMode::NonBlocking);
+            }),
+        )
+        .map_err(Error::from_reason)
+}
+
+/// JavaScript thread: name another set while serving.
+#[napi]
+pub fn painter_set(set: String) -> Result<()> {
+    backend().painter_set(&set).map_err(Error::from_reason)
+}
+
+/// JavaScript thread: the answer to the piece numbered `serial`: its tree's batch (decoded here
+/// with this thread's shared styles, as a picture's is) and its two numbers in points, or, with
+/// `batch` undefined, the reason it cannot be painted.
+#[napi]
+pub fn painter_answer(serial: u32, batch: Option<String>, a: f64, b: f64, reason: Option<String>) {
+    let answer = match batch {
+        Some(batch) => STYLES
+            .with(|t| decode_batch_with(&mut t.borrow_mut(), &batch))
+            .map(|batch| kit_core::painter::Answer { batch, a: a as f32, b: b as f32 })
+            .map_err(|e| format!("the piece's tree: {e}")),
+        None => Err(reason.unwrap_or_else(|| "the painter gave no tree".into())),
+    };
+    backend().painter_answer(serial, answer)
+}
+
+/// Marks an inherited descriptor close-on-exec (`FD_CLOEXEC`), so that no program the process
+/// starts holds it: a shell piece's display connection and the compositor's feed
+/// (docs/shell-surfaces.md, "What a piece hands its children"). The launcher calls it in the main
+/// thread before anything else can start a child. Node marks inherited descriptors so at its own
+/// start today (seen on Linux, T431); this does not rely on it. False when the descriptor is not
+/// open, or on a system without descriptors.
+#[napi]
+pub fn close_on_exec(fd: i32) -> bool {
+    #[cfg(unix)]
+    {
+        // SAFETY: `fcntl` with F_GETFD and F_SETFD reads and sets one descriptor's flags; a number
+        // that is not an open descriptor makes it fail with EBADF, which is returned as false.
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+            flags >= 0 && libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) == 0
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = fd;
+        false
+    }
+}
+
+/// Close the window (the renderer then ends the process, with status 0).
 #[napi]
 pub fn quit() {
     backend().quit()
+}
+
+/// Any thread: end the process at once with `status`, after the caller has written why (a start
+/// whose app cannot load, T384: `packages/cli/node/start-failure.mjs`). Closing the window would
+/// end it with 0, and a worker's `process.exit` ends only its thread. `_exit`, not
+/// `std::process::exit`: the teardown that `exit` runs on the calling thread can fault while
+/// another thread still uses what it tears down, as `kit_backend_rune::shell::unavailable` says.
+#[napi]
+pub fn exit_now(status: i32) {
+    unsafe extern "C" {
+        fn _exit(status: i32) -> !;
+    }
+    // SAFETY: `_exit` is in every C library this builds against, takes any status, and does not
+    // return.
+    unsafe { _exit(status) }
 }

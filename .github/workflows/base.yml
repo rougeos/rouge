@@ -1,26 +1,38 @@
 # The from-source base: cache coverage, the product and TEST images and the
-# sealing tools on both architectures; then, beside each other, lint and
-# measurements on both architectures and, on x86_64, the integrity tests
-# (integrity.yml). Images pass between jobs as
-# workflow artifacts; nothing is published to a registry.
+# sealing tools on both architectures (on x86_64 the product images in a job
+# of their own, after the TEST image: task T320); then, beside each other,
+# lint and measurements on both architectures and, on x86_64, the integrity
+# tests (integrity.yml). Images pass between jobs as
+# workflow artifacts. Published, on main only: the lab's image (lab.yml,
+# ghcr.io/rougeos/rouge-lab) and the TEST/dev image with its installer disks
+# (dev.yml and the job dev-tag: ghcr.io/rougeos/rouge-dev and the Release
+# rouge-dev, D189).
 #
 # Our own elements' artifacts are kept between runs with GitHub's cache
 # (os/tools/own-cache); freedesktop-sdk's come from its public cache.
+#
+# A push to a work branch may name the jobs it wants with words in square
+# brackets in its head commit's message ([integrity], [updates], [accounts],
+# [lint], [aarch64], [image], [all]); with none, everything runs. The job
+# plan decides (os/tools/ci-plan) and says what it skipped; on main, on pull
+# requests and on runs started by hand the words do nothing (task T327,
+# os/docs/ci.md).
 name: base
 
 on:
   # main gets its own runs, so that it has a tested head and a warm cache
   # that every branch can restore from. A work branch that needs builds adds
-  # its own name here, on that branch only.
+  # its own name here, on that branch only. A push that changes only
+  # Markdown under os/ starts no run (the pattern with `!`).
   push:
     branches: [main]
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
+    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   # Pull requests, forks included, build and test with the read-only token
   # and no secrets (there are none). They may restore our cache but never
   # save to it (OWN_CACHE_SAVE below), so a pull request cannot put
   # artifacts in front of main's builds.
   pull_request:
-    paths: [os/**, .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/lab.yml]
+    paths: [os/**, '!os/**/*.md', .github/workflows/base.yml, .github/workflows/integrity.yml, .github/workflows/accounts.yml, .github/workflows/updates.yml, .github/workflows/lab.yml, .github/workflows/dev.yml]
   workflow_dispatch:
     inputs:
       kernel:
@@ -54,6 +66,15 @@ on:
         description: Seal the TEST image with the lab key (D133) and publish it installed on a disk, for the hardware lab
         type: boolean
         default: false
+      variant:
+        description: 'Hardware variant (os/docs/hardware-variant.md): one more aarch64 job builds its TEST image, checks it against the generic one, seals it with throwaway keys and uploads it. none: no variant job'
+        type: choice
+        options: [none, pages16k, apple]
+        default: none
+      variant-only:
+        description: 'With a variant: run its job alone (and the plan), no other image, lint or test (task T320)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,15 +84,25 @@ defaults:
   run:
     shell: bash
 
-# A new push cancels the run in progress on a branch, but never on main:
-# every change to main gets a complete run. Runs on main do not wait for
-# one another either (the group is the commit there): on 2026-12-18 a merge
-# waited 52 minutes for the run of the merge before it to finish, and the
-# next one 35. Two runs at once share nothing but GitHub's cache, whose
-# entries are named by tree or by run, and the moving tag `lab`, which
-# lab.yml moves only for the newest commit.
+# A new push cancels the run in progress on a branch, but never on main.
+# On main, runs go one at a time, and at most one waits: a push that
+# arrives while a run is in progress waits for it, and a newer push
+# replaces the one that waits (GitHub shows the replaced run as cancelled;
+# the run that follows covers its changes). So main is built once per
+# state that matters, not once per push.
+#
+# Why (owner, 2026-12-21: "we should still take steps to ensure we don't
+# do builds for 0 reason"): from 2026-12-18 each commit of main had its
+# own run, side by side, because a merge had waited 52 minutes for the
+# run before it. Measured over the two days after: 22 of main's 31 runs
+# started while an earlier one was still going, 17 were followed by a
+# newer one within 45 minutes, and two runs side by side each compiled
+# the same heavy element cold (the aarch64 kernel, 87 to 122 minutes,
+# four runs in a row). What this costs: a merge's own verdict can come a
+# run later, and a red run may cover several merges; each branch's own
+# run says which.
 concurrency:
-  group: base-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
+  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
@@ -86,11 +117,46 @@ env:
   FDSDK_ALL_RESAVE_MIN: 10
 
 jobs:
+  # Which of the jobs below this run has (os/tools/ci-plan, task T327): on
+  # a push to a work branch, those its head commit's message names in square
+  # brackets, or all of them when it names none; everywhere else all of them.
+  # Its self-test runs first, so a fault in the tool fails the run at once.
+  # The x86_64 image does not wait for it (it always runs); every job it
+  # decides needs it and reads needs.plan.outputs.NAME, and a job it skips
+  # is shown as skipped, with the reason in this job's summary.
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      aarch64: ${{ steps.plan.outputs.aarch64 }}
+      lint-x86_64: ${{ steps.plan.outputs.lint-x86_64 }}
+      lint-aarch64: ${{ steps.plan.outputs.lint-aarch64 }}
+      integrity: ${{ steps.plan.outputs.integrity }}
+      integrity-only: ${{ steps.plan.outputs.integrity-only }}
+      integrity-product: ${{ steps.plan.outputs.integrity-product }}
+      products-x86_64: ${{ steps.plan.outputs.products-x86_64 }}
+      updates: ${{ steps.plan.outputs.updates }}
+      accounts: ${{ steps.plan.outputs.accounts }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Self-test of os/tools/ci-plan
+      run: python3 -I os/tools/ci-plan self-test
+    - name: The plan
+      id: plan
+      env:
+        MESSAGE: ${{ github.event.head_commit.message }}
+        VARIANT: ${{ inputs.variant }}
+        VARIANT_ONLY: ${{ inputs.variant-only }}
+      run: python3 -I os/tools/ci-plan plan
+
   # One job per architecture, so that the x86_64 tests start as soon as the
   # x86_64 image is built; a failed aarch64 image still fails the run. The
   # steps are written once (the anchor image-steps) and shared by both.
   image-x86_64:
     name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
+    # Skipped only by hand, for a variant alone (the input variant-only).
+    if: github.event_name != 'workflow_dispatch' || !inputs.variant-only
     strategy:
       matrix:
         include:
@@ -112,23 +178,31 @@ jobs:
         echo "BST=os/tools/bst --option arch ${{ matrix.arch }} --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}" >> "$GITHUB_ENV"
         # The product images: rouge, and on x86_64 with our kernel also
         # rouge-nvidia, the product image plus Nvidia's driver (D142, spec 28
-        # section 8). Built from the same artifacts in this one job; either
-        # failing fails the run.
+        # section 8). Built from the same artifacts; either failing fails
+        # the run.
         if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then
           echo "NVIDIA_IMAGE=oci/nvidia/image.bst" >> "$GITHUB_ENV"
+        fi
+        # Where they are composed (task T320): on x86_64, in the job
+        # image-products-x86_64, from the entries this job saves, so that
+        # the tests that need only the TEST image start without waiting for
+        # them (about 6 minutes, base run 50915238670); here when this run
+        # saves no entry (a pull request, or own-cache off), and on aarch64,
+        # whose image is not on the run's critical path.
+        if [ "${{ matrix.arch }}" = x86_64 ] && [ "${OWN_CACHE_SAVE}" = true ]; then
+          echo "PRODUCT_IMAGES=" >> "$GITHUB_ENV"
+          echo "products: composed in the job image-products-x86_64"
+        else
+          echo "PRODUCT_IMAGES=oci/image.bst $([ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ] && echo oci/nvidia/image.bst)" >> "$GITHUB_ENV"
         fi
         # Cache keys, computed once before anything writes under os/.
         h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
         echo "OWN_KEY=own-${{ matrix.arch }}-${KERNEL}-${ACCOUNTS_SERVICE}-$(h os)" >> "$GITHUB_ENV"
-        echo "KERNEL_KEY=own-${{ matrix.arch }}-kernel-$(h os/elements/kernel os/files/kernel os/elements/freedesktop-sdk.bst os/project.conf os/include)" >> "$GITHUB_ENV"
-        # freedesktop-sdk's own elements: their keys depend only on the junction
-        # and the options our project passes to it.
-        # Our local plugins (os/plugins, declared in project.conf) do not
-        # change them, so their declaration is left out of the hash.
-        hf() { { git ls-files -s os/elements/freedesktop-sdk.bst os/elements/plugins
-                 printf '100644 %s 0\tos/project.conf\n' "$(sed '/^# Our own:/,/^  - file-owners$/d' os/project.conf | git hash-object --stdin)"; } | sha256sum | cut -c1-20; }
-        echo "FDSDK_KEY=fdsdk-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
-        echo "FDSDK_ALL_KEY=fdsdk-all-${{ matrix.arch }}-$(hf)" >> "$GITHUB_ENV"
+        # KERNEL_KEY, FDSDK_KEY, FDSDK_ALL_KEY, NODE_KEY, KIT_KEY and KIT_TOOLS_KEY: os/tools/ci-keys, which
+        # leaves out of project.conf what changes none of those artifacts
+        # (the declaration of our local plugins, and the option `variant`;
+        # T228, T243).
+        os/tools/ci-keys ${{ matrix.arch }} >> "$GITHUB_ENV"
         # The image job's peak use of disk is above what is free before the
         # cleanup, so the cleanup is needed; it runs while the caches are
         # restored and the build starts (task T084).
@@ -146,6 +220,39 @@ jobs:
         path: own-cache-kernel
         key: ${{ env.KERNEL_KEY }}
         restore-keys: own-${{ matrix.arch }}-kernel-
+    # Node, like the kernel: an hour or more to build, in an entry of its
+    # own so that a change elsewhere under os/ restores it. A branch's first
+    # run restores main's entry by the prefix.
+    - name: Restore Node from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: node-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
+        restore-keys: own-${{ matrix.arch }}-node-
+    # The framework's native module (task T257), like Node: the renderer's
+    # compile, in an entry of its own keyed on its element (whose pin moves
+    # by hand), so a change elsewhere under os/ restores it.
+    - name: Restore the framework's native module from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: kit-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
+        restore-keys: own-${{ matrix.arch }}-kit-
+    # The framework's build tools (task T257: the parser's binding from Rust,
+    # esbuild from Go, the npm packages as text), build-only: an entry of
+    # their own, keyed on their elements, as the module's.
+    - name: Restore the framework's build tools from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: kitbuild-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
+        restore-keys: own-${{ matrix.arch }}-kitbuild-
     - name: Restore our other elements from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: own-cache
@@ -155,8 +262,7 @@ jobs:
         key: ${{ env.OWN_KEY }}
         restore-keys: own-${{ matrix.arch }}-${{ env.KERNEL }}-
     # freedesktop-sdk artifacts its public cache lists but can no longer
-    # serve, built by an earlier run (spec 08 section 4.3). Exact key only:
-    # the entry holds what that run had to build.
+    # serve, built by an earlier run (spec 08 section 4.3).
     - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
       if: env.OWN_CACHE == 'true'
       id: fdsdk-cache
@@ -171,7 +277,16 @@ jobs:
         # key, and never a newer one (seen 2026-12-18: every run built the
         # same 71 elements again).
         key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: ${{ env.FDSDK_KEY }}-run-
+        # Else the newest entry of the architecture, whatever its hash, as
+        # for the entry below: a stale artifact is harmless (BuildStream's
+        # keys), and the hash moves with any line added to project.conf or
+        # to the plugins, which moves none of freedesktop-sdk's own keys. A
+        # branch that added two source aliases compiled 174 freedesktop-sdk
+        # elements again, 112 minutes, while main's entry held them all
+        # (base run 50711493999, 2026-12-21, task T259).
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-${{ matrix.arch }}-
     # Every freedesktop-sdk artifact this build used, which it would
     # otherwise pull from freedesktop-sdk's public cache (437 artifacts,
     # about 3 minutes, on 2026-12-17; task T084). Saved when nothing for
@@ -200,6 +315,9 @@ jobs:
       run: |
         t0=$(date +%s)
         sudo -E os/tools/own-cache import own-cache-kernel
+        sudo -E os/tools/own-cache import own-cache-node
+        sudo -E os/tools/own-cache import own-cache-kit
+        sudo -E os/tools/own-cache import own-cache-kitbuild
         sudo -E os/tools/own-cache import own-cache
         sudo -E os/tools/own-cache import fdsdk-cache
         sudo -E os/tools/own-cache import fdsdk-all-cache
@@ -207,7 +325,94 @@ jobs:
         echo "fdsdk_cache_hit=${{ steps.fdsdk-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "fdsdk_all_cache_hit=${{ steps.fdsdk-all-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "kitbuild_cache_hit=${{ steps.kitbuild-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
         echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }}" | tee -a out/cache-${{ matrix.arch }}.txt
+    # The product images' absence list (os/files/product-absent, task T257):
+    # before anything builds, so a mistake costs seconds. BuildStream lists
+    # each product image's full dependencies; a listed element in one, a
+    # listed name that is not an element, or a failed listing fails the job.
+    - name: Check what the product images must not carry
+      run: |
+        set -o pipefail
+        imgs=(oci/image.bst)
+        [ -n "${NVIDIA_IMAGE:-}" ] && imgs+=("${NVIDIA_IMAGE}")
+        BST_SHOW="sudo -E $BST" os/tools/product-absent check "${imgs[@]}" 2>&1 | grep -v '^\[' | tee -a out/image-${{ matrix.arch }}.txt
+    # Node first and alone (task T231): its compile needs most of the
+    # runner's memory, so nothing else of the image builds or is pulled
+    # beside it; restored from its own entry, this step takes seconds. Its
+    # entry is saved at once, so that a later failure in this job never
+    # costs a second compile. The element chooses its parallel jobs from
+    # the memory available when it starts (rouge/nodejs.bst).
+    - name: Build Node alone
+      id: node-build
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst-fetch-retry $BST build rouge/nodejs.bst
+        echo "node_build_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+    # With the kernel's guards: never an empty entry (only artifacts that
+    # BuildStream holds complete are exported, so a failed or cut compile
+    # leaves nothing), never from a cancelled run, and only when the
+    # restore missed its exact key.
+    - name: Export Node for GitHub's cache
+      if: (success() || steps.node-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-node ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} node) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache-node 2>/dev/null || true
+        { du -sh own-cache-node 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "node_entry_bytes=$(du -sb own-cache-node 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-node
+      if: (success() || steps.node-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.node-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-node/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
+    # The framework's native module next and alone, for the same reason as
+    # Node (its renderer's compile peaked at about 9 GiB on a 16 GB runner,
+    # T074), with the same guards on its entry.
+    - name: Build the framework's native module alone
+      id: kit-build
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst-fetch-retry $BST build kit/node-host.bst
+        echo "kit_build_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+    - name: Export the framework's native module for GitHub's cache
+      if: (success() || steps.kit-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kit-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-kit ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kit) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache-kit 2>/dev/null || true
+        { du -sh own-cache-kit 2>/dev/null || true; } | tee -a out/cache-${{ matrix.arch }}.txt
+        echo "kit_entry_bytes=$(du -sb own-cache-kit 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-kit
+      if: (success() || steps.kit-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kit-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-kit/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
+    # The framework's build tools next (the launcher's build dependencies),
+    # timed one by one for their cold cost, with the same guards on their
+    # entry.
+    - name: Build the framework's build tools
+      id: kitbuild-build
+      run: |
+        for e in oxc-parser esbuild npm-packages; do
+          t0=$(date +%s)
+          sudo -E os/tools/bst-fetch-retry $BST build kit/tools/$e.bst
+          echo "kitbuild_${e//-/_}_step_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-${{ matrix.arch }}.txt
+        done
+    - name: Export the framework's build tools for GitHub's cache
+      if: (success() || steps.kitbuild-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kitbuild-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-kitbuild ${{ matrix.arch }} $(os/tools/own-elements ${{ matrix.arch }} ${KERNEL} ${ACCOUNTS_SERVICE} kitbuild) -- --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tail -3
+        sudo chown -R "$(id -u)" own-cache-kitbuild 2>/dev/null || true
+        echo "kitbuild_entry_bytes=$(du -sb own-cache-kitbuild 2>/dev/null | cut -f1)" | tee -a out/cache-${{ matrix.arch }}.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-kitbuild
+      if: (success() || steps.kitbuild-build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.kitbuild-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-kitbuild/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
     - name: Cache coverage
       run: |
         sudo -E os/tools/coverage ${{ matrix.arch }} oci/test/image.bst out --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE} | tee out/coverage-summary-${{ matrix.arch }}.txt
@@ -222,7 +427,7 @@ jobs:
         # Run again, up to three attempts in all, when it failed while
         # fetching sources: what was fetched, pulled and built is kept
         # (bst-fetch-retry; run 50210484107 failed on one crate, task T138).
-        sudo -E os/tools/bst-fetch-retry $BST build oci/image.bst oci/test/image.bst ${NVIDIA_IMAGE:-} rouge/seal-tools.bst
+        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES} oci/test/image.bst rouge/seal-tools.bst
         echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
     # freedesktop-sdk's public cache lists artifacts it can no longer serve,
     # so some of its elements are built here from source (spec 08 section
@@ -377,16 +582,26 @@ jobs:
         f=out/cache-${{ matrix.arch }}.txt; a=${{ matrix.arch }}
         if [ "${{ steps.save-own.outcome }}" = success ]; then os/tools/gh-cache check "$OWN_KEY" own_cache | tee -a $f; fi
         if [ "${{ steps.save-kernel.outcome }}" = success ]; then os/tools/gh-cache check "$KERNEL_KEY" kernel_cache | tee -a $f; fi
+        if [ "${{ steps.save-node.outcome }}" = success ]; then os/tools/gh-cache check "$NODE_KEY" node_cache | tee -a $f; fi
+        if [ "${{ steps.save-kit.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_KEY" kit_cache | tee -a $f; fi
+        if [ "${{ steps.save-kitbuild.outcome }}" = success ]; then os/tools/gh-cache check "$KIT_TOOLS_KEY" kitbuild_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_cache | tee -a $f; fi
         if [ "${{ steps.save-fdsdk-all.outcome }}" = success ]; then os/tools/gh-cache check "$FDSDK_ALL_KEY-run-${{ github.run_id }}-${{ github.run_attempt }}" fdsdk_all_cache | tee -a $f; fi
         os/tools/gh-cache prune "own-$a-${KERNEL}-${ACCOUNTS_SERVICE}-" 2
         os/tools/gh-cache prune "own-$a-kernel-" 2
+        os/tools/gh-cache prune "own-$a-node-" 2
+        os/tools/gh-cache prune "own-$a-kit-" 2
+        os/tools/gh-cache prune "own-$a-kitbuild-" 2
         # Cumulative (each holds all before it, or all this build used):
         # the newest is enough. On main this deletes the entry a resave
         # superseded, unless it is under two hours old (then the next run's
-        # prune or the housekeeping job does).
-        os/tools/gh-cache prune "fdsdk-$a-" 1
-        os/tools/gh-cache prune "fdsdk-all-$a-" 1
+        # prune or the housekeeping job does). Pruned within this build's
+        # own freedesktop-sdk key only: an entry under another key is left
+        # to GitHub (deleted after 7 days unused). Pruning across keys once
+        # deleted main's good entry when a key moved by mistake and moved
+        # back, and every aarch64 build then rebuilt 71 elements (T228).
+        os/tools/gh-cache prune "$FDSDK_KEY-" 1
+        os/tools/gh-cache prune "$FDSDK_ALL_KEY-" 1
     - name: Record the cache's use
       if: always()
       continue-on-error: true
@@ -401,7 +616,11 @@ jobs:
       run: |
         a=${{ matrix.arch }}
         pids=()
-        for e in "rouge oci/image.bst" "rouge-test oci/test/image.bst" ${NVIDIA_IMAGE:+"rouge-nvidia $NVIDIA_IMAGE"}; do
+        images=("rouge-test oci/test/image.bst")
+        for t in ${PRODUCT_IMAGES}; do
+          case $t in oci/image.bst) images+=("rouge $t") ;; oci/nvidia/image.bst) images+=("rouge-nvidia $t") ;; esac
+        done
+        for e in "${images[@]}"; do
           set -- $e
           sudo rm -rf os/.checkout-$1
           sudo -E $BST artifact checkout --deps none --directory /src/.checkout-$1 $2
@@ -411,8 +630,34 @@ jobs:
         sudo -E $BST artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
         sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-$a.tar.zst
         sudo rm -rf os/.seal-tools
+        # Each service's elements (os/elements/services/NAME/ and the folders
+        # below it) against what the service rouge-NAME may install, and
+        # against the element the registry names for it
+        # (os/tools/service-check; T213). An element directly in
+        # os/elements/services/, and a linked one, belong to no service: they
+        # fail here rather than go unchecked.
+        stray=$(find os/elements/services -mindepth 1 \( -type l -o ! -type d ! -path 'os/elements/services/*/*' \) -print)
+        if [ -n "$stray" ]; then
+          echo "not in a service's folder, or a link (T213): $stray" >&2; exit 1
+        fi
+        for d in os/elements/services/*/; do
+          name=$(basename "$d")
+          found=$(cd os/elements && find "services/$name" -name '*.bst' -type f | sort)
+          want=$(awk -v n="rouge-$name" '{sub(/#.*/, "")} $1 == n {print $3}' os/files/services/users)
+          if [ -z "$want" ] || ! grep -qxF "$want" <<<"$found"; then
+            echo "service rouge-$name: the registry names '${want:-nothing}', not one of: $found" >&2; exit 1
+          fi
+          for el in $found; do
+            sudo rm -rf os/.svc-check
+            sudo -E $BST artifact checkout --deps none --directory /src/.svc-check "$el"
+            # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
+            os/tools/service-check paths "rouge-$name" os/.svc-check "$el" | tee -a out/archives-svc.txt
+            sudo rm -rf os/.svc-check
+          done
+        done
         for p in "${pids[@]}"; do wait "$p"; done
         cat out/archive-*.txt | tee out/archives-$a.txt
+        cat out/archives-svc.txt >> out/archives-$a.txt 2>/dev/null; rm -f out/archives-svc.txt
         rm out/archive-*.txt
         echo "seal_tools_zst_bytes=$(stat -c %s out/seal-tools-$a.tar.zst)" | tee -a out/archives-$a.txt
     - name: Record time and disk
@@ -450,7 +695,10 @@ jobs:
         retention-days: 5
         compression-level: 0
         if-no-files-found: ignore
+    # The product images, when composed here (PRODUCT_IMAGES); else the
+    # job image-products-x86_64 uploads them under the same names.
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: env.PRODUCT_IMAGES != ''
       with:
         name: image-product-${{ matrix.arch }}
         path: out/rouge-${{ matrix.arch }}.oci.tar.zst
@@ -459,7 +707,7 @@ jobs:
         if-no-files-found: ignore
     # rouge-nvidia apart, so that only the jobs that test it download it.
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      if: env.NVIDIA_IMAGE != ''
+      if: env.NVIDIA_IMAGE != '' && contains(env.PRODUCT_IMAGES, 'nvidia')
       with:
         name: image-nvidia-${{ matrix.arch }}
         path: out/rouge-nvidia-${{ matrix.arch }}.oci.tar.zst
@@ -477,6 +725,8 @@ jobs:
 
   image-aarch64:
     name: image (${{ matrix.arch }}, kernel ${{ inputs.kernel || 'rouge' }})
+    needs: plan
+    if: needs.plan.outputs.aarch64 == 'true'
     strategy:
       matrix:
         include:
@@ -491,6 +741,489 @@ jobs:
       contents: read
       actions: write
     steps: *image-steps
+
+  # The x86_64 product images, rouge and (with our kernel) rouge-nvidia,
+  # composed after the TEST image (task T320): the integrity and accounts
+  # tests that boot only the TEST image start as soon as it exists, and only
+  # the lint and the integrity groups that boot a product image wait for
+  # this job. Nothing is built twice: the product images need nothing that
+  # the TEST image does not (oci/test/stack.bst holds oci/stack.bst and
+  # nvidia/stack.bst), and this job restores the entries the image job has
+  # just saved, under the same keys, so that it composes only the product
+  # images and their layers; it checks so before composing. It saves
+  # nothing. When the run saves no entry (a pull request, or own-cache
+  # off), the image job composes them as before and this job does nothing.
+  image-products-x86_64:
+    name: image products (x86_64, kernel ${{ inputs.kernel || 'rouge' }})
+    # It starts with the run, not after the image job: it restores and
+    # imports freedesktop-sdk's entries (about five minutes) while the image
+    # job builds, then waits for that job's saves (the step "Wait for the
+    # image job's saves") and restores our entries, which hold what that job
+    # has just built. A failed image job fails it.
+    needs: [plan]
+    if: needs.plan.outputs.products-x86_64 == 'true'
+    runs-on: ubuntu-24.04
+    # The image job's limit (300, a kernel built cold) and this job's own.
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      actions: read
+    # Every step below runs when this run saves cache entries
+    # (OWN_CACHE_SAVE, the image job's own test for composing them apart).
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Composed by the image job
+      if: env.OWN_CACHE_SAVE != 'true'
+      run: echo "This run saves no cache entry, so the image job composed the product images and uploaded them."
+    - name: Prepare runner
+      if: env.OWN_CACHE_SAVE == 'true'
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        echo "BST=os/tools/bst --option arch x86_64 --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}" >> "$GITHUB_ENV"
+        imgs="oci/image.bst"
+        [ "${KERNEL}" = rouge ] && imgs="$imgs oci/nvidia/image.bst"
+        echo "PRODUCT_IMAGES=$imgs" >> "$GITHUB_ENV"
+        # The image job's keys, computed the same way.
+        h() { git ls-files -s "$@" | sha256sum | cut -c1-20; }
+        echo "OWN_KEY=own-x86_64-${KERNEL}-${ACCOUNTS_SERVICE}-$(h os)" >> "$GITHUB_ENV"
+        os/tools/ci-keys x86_64 >> "$GITHUB_ENV"
+        # Measured peak of the image job: 18 GB above its start; this job
+        # holds less (two images, no compile), so no cleanup.
+        CLEANUP=skip MIN_FREE_GB=40 os/tools/ci-prepare
+        sudo os/tools/disk-sampler start /tmp/disk
+        mkdir -p out
+    # freedesktop-sdk's entries first, while the image job builds: the image
+    # job saves one of them again only when it built or pulled freedesktop-
+    # sdk elements that they lacked, and then the step after the wait
+    # restores that entry too.
+    - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: fdsdk-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-x86_64-
+    - name: Restore freedesktop-sdk's artifacts from GitHub's cache
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: fdsdk-all-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_ALL_KEY }}-run-
+          fdsdk-all-x86_64-
+    - name: Import freedesktop-sdk's entries
+      if: env.OWN_CACHE_SAVE == 'true'
+      run: |
+        t0=$(date +%s)
+        for d in fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        echo "fdsdk_import_seconds=$(( $(date +%s) - t0 ))" | tee out/cache-products-x86_64.txt
+        # The TEST image's elements and their keys, read now (no cache is
+        # needed for a key): the check after the build compares them with
+        # what this job built.
+        sudo -E $BST show --deps all --format '%{full-key} %{name}' oci/test/image.bst rouge/seal-tools.bst | sort -u > /tmp/test-keys
+        echo "test_elements=$(wc -l < /tmp/test-keys)" | tee -a out/cache-products-x86_64.txt
+    # One call to the API every 20 seconds with the job's token, until the
+    # image job has passed its step that checks its saves (or has ended).
+    # The image job's name and that step's name are read here: a change to
+    # either changes this step.
+    - name: Wait for the image job's saves
+      if: env.OWN_CACHE_SAVE == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        IMAGE_JOB: image (x86_64, kernel ${{ inputs.kernel || 'rouge' }})
+        SAVES_STEP: Check the saves and prune older entries of GitHub's cache
+      run: |
+        t0=$(date +%s); calls=0
+        while :; do
+          calls=$((calls + 1))
+          # A failed call is "not known": asked again at the next pass.
+          if r=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" 2>/dev/null); then
+            read -r status conclusion step <<<"$(jq -r --arg j "$IMAGE_JOB" --arg s "$SAVES_STEP" \
+              'first(.jobs[] | select(.name == $j)) | "\(.status) \(.conclusion // "-") \(first((.steps // [])[] | select(.name == $s) | .status) // "-")"' <<<"$r")"
+            case "$status $conclusion $step" in
+              "completed success "*|"in_progress - completed") break ;;
+              completed*) echo "::error::the image job ended with $conclusion: the product images are not composed"; exit 1 ;;
+            esac
+          fi
+          sleep 20
+        done
+        echo "waited_seconds=$(( $(date +%s) - t0 )) api_calls=$calls" | tee -a out/cache-products-x86_64.txt
+    # The image job's restores, with its keys: each now matches the entry
+    # that job saved in this run, or the one it restored itself.
+    - name: Restore our kernel from GitHub's cache
+      if: env.OWN_CACHE_SAVE == 'true' && env.KERNEL == 'rouge'
+      id: kernel-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kernel
+        key: ${{ env.KERNEL_KEY }}
+        restore-keys: own-x86_64-kernel-
+    - name: Restore Node from GitHub's cache
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: node-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
+        restore-keys: own-x86_64-node-
+    - name: Restore the framework's native module from GitHub's cache
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: kit-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
+        restore-keys: own-x86_64-kit-
+    - name: Restore our other elements from GitHub's cache
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: own-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache
+        key: ${{ env.OWN_KEY }}
+        restore-keys: own-x86_64-${{ env.KERNEL }}-
+    # freedesktop-sdk's entries that the image job saved in this run, if any
+    # (exact keys only; restored above under the older ones).
+    - name: Look for freedesktop-sdk's entry of this run
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: fdsdk-new
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache-new
+        key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        lookup-only: true
+    - name: Restore freedesktop-sdk's entry of this run
+      if: env.OWN_CACHE_SAVE == 'true' && steps.fdsdk-new.outputs.cache-hit == 'true' && steps.fdsdk-cache.outputs.cache-matched-key != steps.fdsdk-new.outputs.cache-matched-key
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache-new
+        key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+    - name: Look for freedesktop-sdk's full entry of this run
+      if: env.OWN_CACHE_SAVE == 'true'
+      id: fdsdk-all-new
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache-new
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        lookup-only: true
+    - name: Restore freedesktop-sdk's full entry of this run
+      if: env.OWN_CACHE_SAVE == 'true' && steps.fdsdk-all-new.outputs.cache-hit == 'true' && steps.fdsdk-all-cache.outputs.cache-matched-key != steps.fdsdk-all-new.outputs.cache-matched-key
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache-new
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+    - name: Import the cache
+      if: env.OWN_CACHE_SAVE == 'true'
+      run: |
+        t0=$(date +%s)
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache fdsdk-cache-new fdsdk-all-cache-new; do sudo -E os/tools/own-cache import $d; done
+        {
+          echo "cache_import_seconds=$(( $(date +%s) - t0 ))"
+          echo "own_cache_hit=${{ steps.own-cache.outputs.cache-matched-key || 'none' }} exact=${{ steps.own-cache.outputs.cache-hit || 'false' }}"
+          echo "kernel_cache_hit=${{ steps.kernel-cache.outputs.cache-matched-key || 'none' }}"
+          echo "node_cache_hit=${{ steps.node-cache.outputs.cache-matched-key || 'none' }}"
+          echo "kit_cache_hit=${{ steps.kit-cache.outputs.cache-matched-key || 'none' }}"
+          echo "fdsdk_cache_hit=${{ steps.fdsdk-cache.outputs.cache-matched-key || 'none' }} this_run=${{ steps.fdsdk-new.outputs.cache-hit || 'false' }}"
+          echo "fdsdk_all_cache_hit=${{ steps.fdsdk-all-cache.outputs.cache-matched-key || 'none' }} this_run=${{ steps.fdsdk-all-new.outputs.cache-hit || 'false' }}"
+        } | tee -a out/cache-products-x86_64.txt
+    - name: Build
+      if: env.OWN_CACHE_SAVE == 'true'
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst-fetch-retry $BST build ${PRODUCT_IMAGES}
+        echo "BUILD_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+    # What this job built: only the product images' own elements, none that
+    # the TEST image also uses (those were built by the image job and are in
+    # its entries). Any other is named in a warning: it was built a second
+    # time in this run. Read from the build logs (each named after the
+    # element's key), against the keys read before the wait.
+    - name: What was built here
+      if: env.OWN_CACHE_SAVE == 'true'
+      run: |
+        sudo find "$BST_CACHE/buildstream/logs" -name '*-build.*.log' -printf '%f\n' | cut -d- -f1 | sort -u > /tmp/built-short
+        awk 'NR == FNR { b[$1] = 1; next } (substr($1, 1, 8) in b) { print $2 }' /tmp/built-short /tmp/test-keys | sort -u > /tmp/twice
+        { echo "products_built=$(wc -l < /tmp/built-short)"
+          echo "products_shared_built=$(wc -l < /tmp/twice)"; sed 's/^/  shared /' /tmp/twice; } | tee -a out/cache-products-x86_64.txt
+        if [ -s /tmp/twice ]; then
+          echo "::warning title=Built twice::the product images needed $(wc -l < /tmp/twice) element(s) that the TEST image also uses and that the image job's entries did not bring: $(tr '\n' ' ' < /tmp/twice)"
+        fi
+    # As in the image job: each image checked out, then packed and
+    # compressed in the background while the next is checked out.
+    - name: Export the product images
+      if: env.OWN_CACHE_SAVE == 'true'
+      run: |
+        t0=$(date +%s)
+        pids=()
+        for e in "rouge oci/image.bst" ${NVIDIA_IMAGE:+"rouge-nvidia oci/nvidia/image.bst"}; do
+          set -- $e
+          sudo rm -rf os/.checkout-$1
+          sudo -E $BST artifact checkout --deps none --directory /src/.checkout-$1 $2
+          { sudo os/tools/pack-oci os/.checkout-$1 out/$1-x86_64.oci.tar.zst > out/archive-$1.txt && sudo rm -rf os/.checkout-$1; } &
+          pids+=($!)
+        done
+        for p in "${pids[@]}"; do wait "$p"; done
+        # Read by the lint job beside the image job's archives-x86_64.txt.
+        cat out/archive-*.txt | tee out/archives-products-x86_64.txt
+        rm out/archive-*.txt
+        echo "EXPORT_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+      env:
+        NVIDIA_IMAGE: ${{ (inputs.kernel || 'rouge') == 'rouge' && 'oci/nvidia/image.bst' || '' }}
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: env.OWN_CACHE_SAVE == 'true'
+      with:
+        name: image-product-x86_64
+        path: out/rouge-x86_64.oci.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: error
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: env.OWN_CACHE_SAVE == 'true' && env.KERNEL == 'rouge'
+      with:
+        name: image-nvidia-x86_64
+        path: out/rouge-nvidia-x86_64.oci.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: error
+    - name: Record time and disk
+      if: always() && env.OWN_CACHE_SAVE == 'true'
+      run: |
+        {
+          echo "job=image-products arch=x86_64 kernel=${KERNEL} accounts=${ACCOUNTS_SERVICE}"
+          echo "build_seconds=${BUILD_SECONDS:-unknown} export_seconds=${EXPORT_SECONDS:-unknown}"
+          echo "job_seconds=$(( $(date +%s) - JOB_START ))"
+          sudo os/tools/disk-sampler stop /tmp/disk
+          echo "bst_cache_bytes=$(sudo du -sb "$BST_CACHE" | cut -f1)"
+        } | tee out/metrics-image-products-x86_64.txt
+        cat out/metrics-image-products-x86_64.txt out/cache-products-x86_64.txt out/archives-products-x86_64.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        sudo tar -C "$BST_CACHE" -czf out/bst-logs-products-x86_64.tar.gz buildstream/logs 2>/dev/null || true
+    # Always, so that the lint job finds it: the product archives' sha256 and
+    # sizes, or a line saying the image job made them.
+    - name: The report when the image job composed them
+      if: env.OWN_CACHE_SAVE != 'true'
+      run: mkdir -p out && echo "products=composed by the image job (archives-x86_64.txt)" > out/products-x86_64.txt
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-image-products-x86_64
+        path: |
+          out/*.txt
+          out/bst-logs-*.tar.gz
+        retention-days: 14
+
+  # A hardware variant's TEST image (os/docs/hardware-variant.md, T243): by
+  # hand only (the input `variant`), aarch64, beside the other jobs. Built
+  # from the same caches as the image job, the variant's kernel from an
+  # entry of its own (os/tools/ci-keys: own-aarch64-vkernel-NAME-...).
+  # Checked: its kernel against what our user space needs
+  # (os/tools/kernel-check), its files against the generic TEST image's
+  # (os/tools/variant-check, on the two owners maps), bootc's lint and the
+  # initramfs guard; sealed with throwaway TEST keys by the unchanged
+  # seal-image. Uploaded unsealed, with the sealing tools, as
+  # image-VARIANT-aarch64, the same two files as image-aarch64, so that
+  # `os/tools/mac-vm make RUN_ID --artifact image-VARIANT-aarch64` starts
+  # it. Nothing is published.
+  variant-aarch64:
+    name: variant ${{ inputs.variant }} (aarch64)
+    if: github.event_name == 'workflow_dispatch' && inputs.variant != 'none'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: write
+    env:
+      VARIANT: ${{ inputs.variant }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Prepare runner
+      run: |
+        echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+        echo "BST=os/tools/bst --option arch aarch64 --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}" >> "$GITHUB_ENV"
+        os/tools/ci-keys aarch64 "${VARIANT}" >> "$GITHUB_ENV"
+        CLEANUP=background os/tools/ci-prepare
+        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        sudo os/tools/disk-sampler start /tmp/disk
+        mkdir -p out
+    # The generic kernel (the generic TEST image's owners map is the
+    # reference), our other elements and freedesktop-sdk's: restored as the
+    # image job does, never saved here. The variant's kernel: its own entry.
+    - name: Restore our kernel from GitHub's cache
+      if: env.OWN_CACHE == 'true' && env.KERNEL == 'rouge'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kernel
+        key: ${{ env.KERNEL_KEY }}
+        restore-keys: own-aarch64-kernel-
+    # Node: the variant's images carry it as the generic ones do, and it
+    # takes an hour or more to build (found when the variant job built it
+    # cold after Node landed: run 50475241811).
+    - name: Restore Node from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
+        restore-keys: own-aarch64-node-
+    # The framework's native module (task T257): the variant's TEST image
+    # carries it as the generic one does; cold, its compile is about 15
+    # minutes per build.
+    - name: Restore the framework's native module from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
+        restore-keys: own-aarch64-kit-
+    - name: Restore the framework's build tools from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
+        restore-keys: own-aarch64-kitbuild-
+    - name: Restore the variant's kernel from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      id: vkernel-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-vkernel
+        key: ${{ env.VARIANT_KERNEL_KEY }}
+        restore-keys: own-aarch64-vkernel-${{ inputs.variant }}-
+    - name: Restore our other elements from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache
+        key: own-aarch64-${{ env.KERNEL }}-${{ env.ACCOUNTS_SERVICE }}-variant-never-exact
+        restore-keys: own-aarch64-${{ env.KERNEL }}-${{ env.ACCOUNTS_SERVICE }}-
+    - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache
+        key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        # With the image job's fallback, and for its reason.
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-aarch64-
+    - name: Restore freedesktop-sdk's artifacts from GitHub's cache
+      if: env.OWN_CACHE == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_ALL_KEY }}-run-
+          fdsdk-all-aarch64-
+    - name: Import the cache
+      if: env.OWN_CACHE == 'true'
+      run: |
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-kitbuild own-cache-vkernel own-cache fdsdk-cache fdsdk-all-cache; do sudo -E os/tools/own-cache import $d; done
+        echo "vkernel_cache_hit=${{ steps.vkernel-cache.outputs.cache-matched-key || 'none' }}" | tee out/cache-variant.txt
+    - name: Build
+      id: build
+      run: |
+        t0=$(date +%s)
+        sudo -E os/tools/bst-fetch-retry $BST --option variant generic build oci/test/owners.bst
+        sudo -E os/tools/bst-fetch-retry $BST --option variant "${VARIANT}" build oci/test/image.bst oci/test/owners.bst rouge/seal-tools.bst
+        echo "build_seconds=$(( $(date +%s) - t0 ))" | tee -a out/cache-variant.txt
+    # The variant's kernel only, also after a failed build (an hour of
+    # work), never an empty entry and never over an exact hit.
+    - name: Save the variant's kernel to GitHub's cache
+      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.vkernel-cache.outputs.cache-hit != 'true'
+      run: |
+        sudo -E os/tools/own-cache export own-cache-vkernel aarch64 $(os/tools/own-elements aarch64 ${KERNEL} ${ACCOUNTS_SERVICE} kernel "${VARIANT}") -- --option kernel ${KERNEL} --option variant "${VARIANT}" | tail -3
+        sudo chown -R "$(id -u)" own-cache-vkernel
+        du -sh own-cache-vkernel | tee -a out/cache-variant.txt
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: save-vkernel
+      if: (success() || steps.build.outcome == 'failure') && env.OWN_CACHE_SAVE == 'true' && steps.vkernel-cache.outputs.cache-hit != 'true' && hashFiles('own-cache-vkernel/buildstream/artifacts/refs/**') != ''
+      with:
+        path: own-cache-vkernel
+        key: ${{ env.VARIANT_KERNEL_KEY }}
+    - name: Check the save and prune older entries of the variant's kernel
+      if: always() && env.OWN_CACHE_SAVE == 'true'
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        if [ "${{ steps.save-vkernel.outcome }}" = success ]; then os/tools/gh-cache check "$VARIANT_KERNEL_KEY" vkernel_cache | tee -a out/cache-variant.txt; fi
+        os/tools/gh-cache prune "own-aarch64-vkernel-${VARIANT}-" 2
+    - name: Export the image, the sealing tools and the owners maps
+      run: |
+        sudo -E $BST --option variant generic artifact checkout --deps none --directory /src/.owners-generic oci/test/owners.bst
+        sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps none --directory /src/.owners-variant oci/test/owners.bst
+        sudo cp os/.owners-generic/owners.json out/owners-generic-aarch64.json
+        sudo cp os/.owners-variant/owners.json "out/owners-${VARIANT}-aarch64.json"
+        sudo chown "$(id -u)" out/owners-*.json
+        sudo rm -rf os/.owners-generic os/.owners-variant
+        sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps none --directory /src/.checkout-test oci/test/image.bst
+        sudo os/tools/pack-oci os/.checkout-test out/rouge-test-aarch64.oci.tar.zst | tee out/archives-variant.txt
+        sudo rm -rf os/.checkout-test
+        sudo -E $BST --option variant "${VARIANT}" artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
+        sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools-aarch64.tar.zst
+        sudo rm -rf os/.seal-tools
+    # Uploaded before the checks: load-image consumes its archive.
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: image-${{ inputs.variant }}-aarch64
+        path: |
+          out/rouge-test-aarch64.oci.tar.zst
+          out/seal-tools-aarch64.tar.zst
+        retention-days: 5
+        compression-level: 0
+        if-no-files-found: error
+    - name: Check the variant against the generic image
+      run: |
+        os/tools/variant-check "${VARIANT}" out/owners-generic-aarch64.json "out/owners-${VARIANT}-aarch64.json" 2>&1 | tee out/variant-check.txt
+        sudo os/tools/load-image out/rouge-test-aarch64.oci.tar.zst localhost/rouge-test:unsigned
+        # The kernel, against what our user space needs.
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/config' > out/kernel-config.txt
+        os/tools/kernel-check out/kernel-config.txt 2>&1 | tee out/kernel-check.txt
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'ls /usr/lib/modules; grep -E "^(PRETTY_NAME|VARIANT_ID)=" /usr/lib/os-release' | tee -a out/kernel-check.txt
+        sudo podman run --rm localhost/rouge-test:unsigned bootc container lint 2>&1 | tee out/lint-variant.txt
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/initramfs.img' > /tmp/initramfs.img
+        sudo podman run --rm localhost/rouge-test:unsigned sh -c 'cat /usr/lib/modules/*/modules.dep' > /tmp/modules.dep
+        # The variant's own list of storage drivers if it has one, as sealing
+        # does (os/tools/seal-image).
+        req=os/files/bootc/initramfs-required-aarch64
+        [ -f "os/files/variants/${VARIANT}/initramfs-required" ] && req="os/files/variants/${VARIANT}/initramfs-required"
+        echo "initramfs_required=$req" | tee out/initramfs-variant.txt
+        python3 -I os/tools/initramfs-check --required "$req" \
+          --modules-dep /tmp/modules.dep --list out/initramfs-files-variant.txt /tmp/initramfs.img | tee -a out/initramfs-variant.txt
+    - name: Seal with throwaway TEST keys
+      run: |
+        os/tools/test-keys "$RUNNER_TEMP/keys"
+        sudo mkdir -p /var/tmp/seal-tools
+        zstd -d -c out/seal-tools-aarch64.tar.zst | sudo tar -C /var/tmp/seal-tools -xf -
+        sudo SEAL_OUT=out/seal-variant os/tools/seal-image /var/tmp/seal-tools localhost/rouge-test:unsigned localhost/rouge-test:sealed "$RUNNER_TEMP/keys" 2>&1 | tee out/seal-variant.log
+        sudo chown -R "$(id -u)" out
+        rm -rf "$RUNNER_TEMP/keys"
+    - name: Record time and disk
+      if: always()
+      run: |
+        {
+          echo "job=variant variant=${VARIANT} arch=aarch64 kernel=${KERNEL}"
+          echo "job_seconds=$(( $(date +%s) - JOB_START ))"
+          sudo os/tools/disk-sampler stop /tmp/disk
+        } | tee out/metrics-variant.txt
+        cat out/metrics-variant.txt out/cache-variant.txt out/variant-check.txt out/kernel-check.txt >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        sudo tar -C "$BST_CACHE" -czf out/bst-logs-variant.tar.gz buildstream/logs 2>/dev/null || true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
+      with:
+        name: report-variant-${{ inputs.variant }}-aarch64
+        path: |
+          out/*.txt
+          out/*.json
+          out/seal-variant/*.txt
+          out/seal-variant.log
+          out/bst-logs-variant.tar.gz
+        retention-days: 14
 
   # GitHub's cache: the entries of branches deleted or merged into main and
   # of closed pull requests are deleted (os/tools/gh-cache). On main only;
@@ -520,7 +1253,8 @@ jobs:
   # check is published.
   lint-x86_64:
     name: lint (${{ matrix.arch }})
-    needs: image-x86_64
+    needs: [image-x86_64, image-products-x86_64, plan]
+    if: needs.plan.outputs.lint-x86_64 == 'true'
     strategy:
       matrix:
         include:
@@ -533,13 +1267,52 @@ jobs:
       actions: read
     steps: &lint-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    # The services checker against its planted faults (T213), as a user
+    # (an unreadable folder) and as root (a device node, a file capability).
+    - name: Self-test of the services checker
+      run: |
+        python3 -I os/tools/service-check-test
+        sudo python3 -I os/tools/service-check-test
+    # The absence list's own check (os/tools/product-absent, task T257): it
+    # must pass a clean image and fail on a listed element carried, on a
+    # failed listing and on a listed name that is not an element.
+    - name: Self-test of the product absence check
+      run: os/tools/product-absent self-test
+    # Which keepers of the machine's secret an image carries (T260): each
+    # case must fail on a made-up root, a good one of each kind must pass.
+    - name: Self-test of os/tools/keepers-check
+      run: python3 -I os/tools/keepers-check self-test
+    # The lab tag's decisions on each case (task T214), with no registry.
+    - name: Self-test of os/tools/lab-tag
+      run: os/tools/lab-tag self-test
+    # Every element of ours is in a cache list, or of a kind that is not
+    # cached on purpose (task T411): one that is in none is built again in
+    # every run and nobody sees it.
+    - name: Every element is in os/tools/own-elements
+      run: os/tools/own-elements check
+    # The Flatpak ceiling's lint (task T277): its verdict on each case.
+    - name: Self-test of os/tools/flatpak-ceiling-lint
+      run: python3 -I os/tools/flatpak-ceiling-lint self-test
+    # rouge-install's decisions on each case, with no disk (task T214).
+    - name: Unit tests of rouge-install
+      run: python3 os/tests/rouge-install-unit.py
+    # The dev image's publishing and start check (D189, task T214): where it
+    # may write, the index, what is pruned; what a clean start is.
+    - name: Self-test of os/tools/dev-publish
+      run: python3 -I os/tools/dev-publish self-test
+    - name: Self-test of os/tests/dev-start.py
+      run: python3 -I os/tests/dev-start.py self-test
+    # rouge-update's decisions (task T262): what bootc adds up, the refusal
+    # said for a person, the order of its steps.
+    - name: Self-test of rouge-update
+      run: python3 -I os/files/update/rouge-update self-test
     - name: Prepare runner
       run: |
         echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
         # As in the image job: rouge-nvidia on x86_64 with our kernel.
         if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then echo "NVIDIA_IMAGE=1" >> "$GITHUB_ENV"; fi
         CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
-        command -v skopeo >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -561,8 +1334,18 @@ jobs:
       with:
         name: report-image-${{ matrix.arch }}
         path: in/report
+    # x86_64: the product archives' lines, from the job that composed them
+    # (task T320).
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: matrix.arch == 'x86_64'
+      with:
+        name: report-image-products-${{ matrix.arch }}
+        path: in/report-products
     - name: Load the images
       run: |
+        if [ -f in/report-products/archives-products-${{ matrix.arch }}.txt ]; then
+          cat in/report-products/archives-products-${{ matrix.arch }}.txt >> in/report/archives-${{ matrix.arch }}.txt
+        fi
         products=rouge; [ -n "${NVIDIA_IMAGE:-}" ] && products="rouge rouge-nvidia"
         echo "PRODUCTS=$products" >> "$GITHUB_ENV"
         for v in $products rouge-test; do
@@ -595,6 +1378,107 @@ jobs:
             echo "the product image $v carries test-only files" >&2; exit 1
           fi
         done
+        # The development door (task T216, os/docs/dev-image.md): in the
+        # TEST/dev image only. A product image has the SSH server off (no
+        # enable link, no drop-in of ours), none of the dev units, script or
+        # sshd settings, and no image has systemd's SSH generator unmasked
+        # (it would bind sshd on a local socket and, in a VM, on vsock).
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-test/dev/rouge-dev /usr/lib/systemd/system/rouge-dev-*.service /usr/lib/systemd/system/sshd.service.d/50-rouge-dev.conf /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/rouge-dev-*.service; grep -E "^(PRETTY_NAME|VARIANT)=" /usr/lib/os-release' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $products rouge-test; do
+          [ "$(sudo podman run --rm localhost/$v:${{ matrix.arch }} readlink /etc/systemd/system-generators/systemd-ssh-generator)" = /dev/null ] || { echo "$v: systemd's SSH generator is not masked" >&2; exit 1; }
+        done
+        for v in $products; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/lib/systemd/system/rouge-dev-* /usr/lib/systemd/system/sshd.service.d /etc/ssh/sshd_config.d/50-rouge-dev.conf /etc/systemd/system/*.wants/sshd.service /etc/systemd/system/*.wants/sshd*.socket /etc/systemd/system/*.wants/rouge-dev-* /usr/lib/bootc/kargs.d/90-rouge-test-credentials.toml 2>/dev/null; grep -rls "rouge.dev.authorized_keys" /usr/lib/systemd /etc/systemd /usr/libexec 2>/dev/null' | grep .; then
+            echo "the product image $v carries the development door (SSH on, dev units or the test account)" >&2; exit 1
+          fi
+          echo "dev_door_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # The install command (task T214, os/docs/install.md): it erases a
+        # disk by design, so it is in the TEST/dev image only. Its absence
+        # from the product images is os/files/product-absent's (by element,
+        # checked before the build); here, that the TEST image has it.
+        out=$(sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'test -x /usr/bin/rouge-install && echo PRESENT || echo ABSENT')
+        [ "$out" = PRESENT ] || { echo "the TEST image has no executable rouge-install ($out)" >&2; exit 1; }
+        echo "install_command_in_rouge-test=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        # Credentials from outside the signed image (task T218): the kernel
+        # arguments bootc puts on the command line, read from each image's
+        # kargs.d by os/tools/kargs.py the way bootc 1.17.6 joins them (TOML,
+        # file names in byte order, match-architectures, one line) and judged
+        # the way PID 1 reads systemd.import_credentials= (unit tests:
+        # os/tests/test_kargs.py, run here first). Beyond the verdict, the
+        # switch's occurrences must be exactly the expected list, so that any
+        # odd spelling fails the build whatever a later systemd makes of it:
+        # a product image [systemd.import_credentials=no]; the TEST image
+        # [=no, =yes] (its dev door). No bootc install configuration may name
+        # the switch. The sealed command line, read back from the signed UKI,
+        # is checked again in integrity.yml.
+        python3 -I os/tests/test_kargs.py
+        # When the machine ID and the machine area wait for a TPM (task T260).
+        python3 -I os/tests/test_machine_id.py
+        # machine-secret (T260): its HKDF and its refusals; it runs on Python,
+        # which every image must then carry.
+        python3 -I os/tests/test_machine_secret.py
+        # Where a variant's keeper may be (os/tools/variant-check, rule 4).
+        python3 -I os/tests/test_variant_check.py
+        for v in $products rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '/usr/bin/python3 -I -c "import hmac, hashlib" && test -x /usr/libexec/rouge/machine-secret && test -x /usr/libexec/rouge/machine-secret.d/tpm2 && cat /usr/lib/rouge/machine-secret/backends' | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # A product image's keepers are tpm2 alone: no stand-in keeper, no
+        # TEST list, no variant's keeper unless the product is named as
+        # having one; the TEST image adds none after tpm2 (T260;
+        # os/tools/keepers-check, run on the image's own files).
+        for v in $products rouge-test; do
+          kind=product; [ "$v" = rouge-test ] && kind=test
+          sudo podman run --rm -v "$PWD/os/tools/keepers-check:/tmp/keepers-check:ro" localhost/$v:${{ matrix.arch }} \
+            /usr/bin/python3 -I /tmp/keepers-check "$kind" / | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its keepers are not what a $kind image carries" >&2; exit 1; }
+        done
+        for v in $products rouge-test; do
+          r=$(mktemp -d)
+          cid=$(sudo podman create localhost/$v:${{ matrix.arch }} true)
+          for p in usr/lib/bootc usr/local/lib/bootc etc/bootc run/bootc; do
+            mkdir -p "$r/$(dirname $p)"
+            # A folder the image does not have is fine; any other error fails.
+            if ! err=$(sudo podman cp "$cid:/$p" "$r/$(dirname $p)/" 2>&1); then
+              echo "$err" | grep -qi "no such file or directory" || { echo "$v: podman cp /$p: $err" >&2; exit 1; }
+            fi
+          done
+          sudo podman rm -f "$cid" >/dev/null
+          j=$(sudo python3 -I os/tools/kargs.py image "$r" --arch ${{ matrix.arch }})
+          sudo rm -rf "$r"
+          got=$(echo "$j" | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print(j["import"], json.dumps(j["switch"]), "install:", json.dumps(j["install_switch"]))')
+          want='off ["systemd.import_credentials=no"] install: {}'
+          [ "$v" = rouge-test ] && want='on ["systemd.import_credentials=no", "systemd.import_credentials=yes"] install: {}'
+          echo "import_credentials_$v=$got" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "$got" = "$want" ] || { echo "$v: credential switch is [$got], not [$want]" >&2; exit 1; }
+        done
+        # System and configuration extensions (task T218, spec 21 section
+        # 2.7), in every image: every unit whose name holds sysext or confext
+        # masked (so a unit a later systemd adds fails here); no unit file
+        # using ExtensionImages= or ExtensionDirectories=; our ImagePolicy=~
+        # drop-ins (no image at all) in place and no other sysext.conf* or
+        # confext.conf* file.
+        for v in $products rouge-test; do
+          sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c '
+            set -e
+            units=$(ls /usr/lib/systemd/system /etc/systemd/system /usr/lib/systemd/user | grep -E "sysext|confext" | sort -u)
+            [ -n "$units" ] || { echo "no sysext or confext unit found: the check would see nothing"; exit 1; }
+            for u in $units; do
+              [ "$(readlink /etc/systemd/system/$u)" = /dev/null ] || { echo "$u not masked"; exit 1; }
+            done
+            echo "masked: $(echo $units)"
+            if grep -rlIE "^[[:space:]]*(ExtensionImages|ExtensionDirectories)=" /usr/lib/systemd/system /usr/lib/systemd/user /etc/systemd/system /etc/systemd/user 2>/dev/null; then echo "a unit uses extension images"; exit 1; fi
+            confs=$(find /usr /etc -path "*/systemd/sysext.conf*" -o -path "*/systemd/confext.conf*" | sort)
+            want="/usr/lib/systemd/confext.conf.d
+          /usr/lib/systemd/confext.conf.d/50-rouge-no-images.conf
+          /usr/lib/systemd/sysext.conf.d
+          /usr/lib/systemd/sysext.conf.d/50-rouge-no-images.conf"
+            [ "$confs" = "$(echo "$want" | sed "s/^ *//")" ] || { echo "sysext/confext configuration is: $confs"; exit 1; }
+            grep -qx "ImagePolicy=~" /usr/lib/systemd/sysext.conf.d/50-rouge-no-images.conf || { echo "no sysext policy"; exit 1; }
+            grep -qx "ImagePolicy=~" /usr/lib/systemd/confext.conf.d/50-rouge-no-images.conf || { echo "no confext policy"; exit 1; }' \
+            | tee -a out/image-${{ matrix.arch }}.txt || { echo "$v: extensions not shut" >&2; exit 1; }
+          echo "extensions_shut_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
         # Nvidia's files (spec 28): in rouge-nvidia and in the x86_64 TEST
         # image with our kernel, always beside Nvidia's licence (D156); never
         # in the product image rouge.
@@ -614,9 +1498,14 @@ jobs:
                 if grep "not found" /tmp/l; then echo "$l: a library it needs is missing"; exit 1; fi
                 echo "$l: all needed libraries found"
               done' | tee -a out/image-${{ matrix.arch }}.txt
+            # The driver's device nodes for a user's session (task T234):
+            # the udev rule and its program, and the program's logic run in
+            # the image itself against a fake /proc (no Nvidia card needed).
+            sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -l /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes && udevadm verify --resolve-names=never /usr/lib/udev/rules.d/60-rouge-nvidia.rules' | tee -a out/image-${{ matrix.arch }}.txt
+            sudo podman run --rm --cap-add=MKNOD -v "$PWD/os/tests:/t:ro" localhost/$v:${{ matrix.arch }} sh /t/nvidia-device-nodes.sh /usr/libexec/rouge/nvidia-device-nodes | tee -a out/image-${{ matrix.arch }}.txt
           done
         fi
-        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi 2>/dev/null' | grep .; then
+        if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/lib/modules/*/extra/nvidia*.ko /usr/lib/firmware/nvidia/[0-9]* /usr/bin/nvidia-smi /usr/lib/udev/rules.d/60-rouge-nvidia.rules /usr/libexec/rouge/nvidia-device-nodes 2>/dev/null' | grep .; then
           echo "the product image carries Nvidia's files" >&2; exit 1
         fi
         # The graphics test tools (task T069): in the TEST image, never in the
@@ -625,6 +1514,26 @@ jobs:
         if sudo podman run --rm localhost/rouge:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-test /usr/bin/rouge-test-graphics /usr/lib/systemd/system/rouge-test-gpu-driver.service /usr/lib/systemd/system/sysinit.target.wants/rouge-test-gpu-driver.service 2>/dev/null' | grep .; then
           echo "the product image carries the graphics test tools" >&2; exit 1
         fi
+        # Our own compositor (task T240, stage one): in the TEST/dev image,
+        # never in a product image until that is a deliberate change.
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-compositor /usr/share/licenses/rouge-compositor' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $products; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/libexec/rouge-compositor 2>/dev/null' | grep .; then
+            echo "the product image $v carries rouge-compositor (T240)" >&2; exit 1
+          fi
+          echo "rouge_compositor_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Services (task T213, os/docs/service.md): the skeleton is in the
+        # TEST/dev image only; every image's service users have their fixed
+        # numbers (os/files/services/users) and nothing else takes the range.
+        # The checker reads the registry and the elements from /os (its own
+        # folder's repository), mounted read-only.
+        for v in $products rouge-test; do
+          # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
+          sudo podman run --rm -v "$PWD/os:/os:ro" localhost/$v:${{ matrix.arch }} python3 -I /os/tools/service-check users / | tee -a out/image-${{ matrix.arch }}.txt
+        done
+        # Not a hidden failure: steps run as bash -eo pipefail (defaults.run.shell).
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -l /usr/libexec/rouge-example /usr/lib/systemd/system/rouge-example.socket' | tee -a out/image-${{ matrix.arch }}.txt
         # logind is the only owner of seats and devices, and gamemode's daemon
         # is not shipped (T140): neither seatd (program, unit, preset, socket
         # library) nor gamemoded (program, units, settings, polkit helpers) in
@@ -683,6 +1592,68 @@ jobs:
             --modules-dep /tmp/modules.dep --list out/initramfs-files-$v-$arch.txt /tmp/initramfs.img \
             | tee out/initramfs-$v-$arch.txt | tee -a out/image-$arch.txt
           rm -f /tmp/initramfs.img /tmp/modules.dep
+          # No systemd-sysext in the initrd (task T218): it would merge the
+          # unsigned extension images systemd-stub packs from the ESP.
+          [ -s out/initramfs-files-$v-$arch.txt ] || { echo "$v: no initramfs file list to check" >&2; exit 1; }
+          rc=0; grep -E 'systemd-(sysext|confext)' out/initramfs-files-$v-$arch.txt || rc=$?
+          case $rc in
+            0) echo "$v: the initramfs carries systemd-sysext" >&2; exit 1 ;;
+            1) echo "initramfs_extensions_absent_$v=yes" | tee -a out/image-$arch.txt ;;
+            *) echo "$v: could not read the initramfs file list" >&2; exit 1 ;;
+          esac
+        done
+    # The Flatpak permission ceiling (task T277, os/docs/flatpak-ceiling.md),
+    # a step of its own: "Lint and measure" is near GitHub's limit of 21,000
+    # characters for a step's script, past which the whole file is refused.
+    # The TEST image carries one, whose OPEN-ANY, #open and #yes lines are
+    # reported; a product image carries none (no app is granted anything)
+    # or one with none of them and no raw bus socket. On both, the folders
+    # above the ceiling and the grants' folders are root's alone.
+    - name: Flatpak ceiling of each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          kind=product; [ "$v" = rouge-test ] && kind=test
+          sudo podman run --rm -v "$PWD/os/tools/flatpak-ceiling-lint:/tmp/flatpak-ceiling-lint:ro" localhost/$v:${{ matrix.arch }} \
+            sh -c "if [ -e /usr/share/rouge/flatpak/ceiling ]; then /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind /usr/share/rouge/flatpak/ceiling; else /usr/bin/python3 -I /tmp/flatpak-ceiling-lint $kind --absent; fi && /usr/bin/python3 -I /tmp/flatpak-ceiling-lint folders /" \
+            2>&1 | sed "s/^/$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its Flatpak ceiling is not what a $kind image carries" >&2; exit 1; }
+        done
+    # The font preferences (task T373, os/docs/fonts.md) in every image: the
+    # file under /usr, linked from /etc/fonts/conf.d and read by fontconfig
+    # with nothing on stderr; and the image's font caches valid, so that a
+    # first call with an empty cache folder writes no cache. Integration test
+    # F1 checks what they give in the booted TEST image. A step of its own:
+    # "Lint and measure" is at GitHub's limit for one run block.
+    - name: Font preferences and caches of each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          if ! fonts=$(sudo podman run --rm --network none localhost/$v:${{ matrix.arch }} sh -c '
+              f=/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf
+              [ "$(readlink -e /etc/fonts/conf.d/52-rouge-fonts.conf)" = "$f" ] || { echo "no link to $f"; exit 1; }
+              t=$(mktemp -d); export HOME=$t XDG_CACHE_HOME=$t/cache XDG_CONFIG_HOME=$t/config
+              fam=$(fc-match -f "%{family[0]}" sans-serif 2> $t.err)
+              n=$(ls -A $t/cache/fontconfig 2>/dev/null | wc -l)
+              fc-conflist 2>> $t.err | grep -q "^+ /etc/fonts/conf.d/52-rouge-fonts.conf:" || { echo "fc-conflist does not read it"; exit 1; }
+              [ ! -s $t.err ] || { echo "fontconfig wrote: $(cat $t.err)"; exit 1; }
+              [ "$n" = 0 ] || { echo "a first call wrote $n cache files"; exit 1; }
+              echo "sans-serif=$fam fonts=$(fc-list | wc -l)"'); then
+            echo "$v: the font preferences or caches: $fonts" >&2; exit 1
+          fi
+          echo "fonts_$v: $fonts" | tee -a out/image-${{ matrix.arch }}.txt
+        done
+    # The play set and the painter (task T299, kit/play.bst and
+    # kit/painter.bst) in the TEST/dev image only: by file, beside the
+    # element names in os/files/product-absent. A step of its own: the step
+    # above is at GitHub's limit for one run block with expressions.
+    - name: The play set and the painter, TEST image only
+      run: |
+        products="$PRODUCTS"
+        sudo podman run --rm localhost/rouge-test:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps/* /usr/lib/rouge/dev/apps.list /usr/libexec/rouge-dev/rouge-dev-app /usr/share/rouge/shell.d/* /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/graphical-session.target.wants/rouge-dev-apps.service' | tee -a out/image-${{ matrix.arch }}.txt
+        for v in $products; do
+          if sudo podman run --rm localhost/$v:${{ matrix.arch }} sh -c 'ls -d /usr/lib/rouge/apps /usr/lib/rouge/dev /usr/libexec/rouge-dev /usr/share/rouge/shell.d/dev-strip.shell /usr/share/rouge/shell.d/painter.shell /usr/lib/systemd/user/rouge-dev-apps.service /usr/lib/systemd/user/*.wants/rouge-dev-apps.service 2>/dev/null' | grep .; then
+            echo "the product image $v carries the play set or the painter" >&2; exit 1
+          fi
+          echo "play_set_absent_$v=yes" | tee -a out/image-${{ matrix.arch }}.txt
         done
     - name: Record time and disk
       if: always()
@@ -703,7 +1674,8 @@ jobs:
 
   lint-aarch64:
     name: lint (${{ matrix.arch }})
-    needs: image-aarch64
+    needs: [image-aarch64, plan]
+    if: needs.plan.outputs.lint-aarch64 == 'true'
     strategy:
       matrix:
         include:
@@ -716,9 +1688,12 @@ jobs:
       actions: read
     steps: *lint-steps
 
+  # The integrity groups that boot only the TEST image (half test), as soon
+  # as it exists; those that boot a product image too wait for the product
+  # images, in integrity-product below (task T320).
   integrity:
-    needs: image-x86_64
-    if: github.event_name != 'workflow_dispatch' || inputs.integrity
+    needs: [image-x86_64, plan]
+    if: (github.event_name != 'workflow_dispatch' || inputs.integrity) && needs.plan.outputs.integrity == 'true'
     permissions:
       contents: read
       actions: read
@@ -726,14 +1701,31 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
       kernel: ${{ inputs.kernel || 'rouge' }}
+      half: test
+      # Empty (every test) unless the head commit of a branch push named
+      # [integrity:TEST,GROUP].
+      only: ${{ needs.plan.outputs.integrity-only }}
+
+  integrity-product:
+    needs: [image-x86_64, image-products-x86_64, plan]
+    if: (github.event_name != 'workflow_dispatch' || inputs.integrity) && needs.plan.outputs.integrity-product == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/integrity.yml
+    with:
+      run-id: ${{ github.run_id }}
+      kernel: ${{ inputs.kernel || 'rouge' }}
+      half: product
       # This run builds rouge-nvidia with our kernel: its tests are required.
       nvidia-image: ${{ (inputs.kernel || 'rouge') == 'rouge' }}
+      only: ${{ needs.plan.outputs.integrity-only }}
 
   # What an update downloads, and lab/update.sh against images that do not
   # boot (spec 29).
   updates:
-    needs: image-x86_64
-    if: github.event_name != 'workflow_dispatch' || inputs.integrity
+    needs: [image-x86_64, plan]
+    if: (github.event_name != 'workflow_dispatch' || inputs.integrity) && needs.plan.outputs.updates == 'true'
     permissions:
       contents: read
       actions: read
@@ -758,9 +1750,234 @@ jobs:
     with:
       run-id: ${{ github.run_id }}
 
+  # The lab's moving tag (task T214): rouge-lab:lab moves to the digest that
+  # this run's lab job pushed, only on a run of main started by a push or by
+  # hand at main's head, only when every image (the product images' job
+  # too), lint, integrity (both halves), updates, accounts and lab job of
+  # the run has passed (skipped is not passed), and
+  # only when every commit holding the tag is older in main's history
+  # (os/tools/lab-tag, which stops with an error on anything it cannot read
+  # for certain). One at a time across runs: the group cancels nothing in
+  # progress (a third run waiting replaces the second's waiting job, which
+  # then shows as cancelled; the newer commit decides). On any other ref it
+  # only prints its decision. It needs registry rights, not the lab key: no
+  # environment.
+  lab-tag:
+    name: lab tag
+    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab]
+    # It runs whenever the lab image was pushed, so that it says why it does
+    # not move the tag; lab-tag itself requires every job to have passed.
+    if: always() && !cancelled() && needs.lab.result == 'success'
+    concurrency:
+      group: rouge-lab-tag
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Move the lab tag, or say why not
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DIGEST: ${{ needs.lab.outputs.digest }}
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        set -o pipefail
+        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The TEST/dev image for anyone (D189, task T214): dev.yml, called once an
+  # architecture, pushes rouge-dev:SHA-x86_64 (the lab job's image, copied)
+  # and rouge-dev:SHA-aarch64 (sealed there with throwaway TEST keys), makes
+  # the installer disks, starts the arm64 one and makes its Release file.
+  # The arm64 half waits only for its image and lint, so that it is done by
+  # the time the tests are. On main (x86_64 after the lab job); on any other
+  # ref only with [dev] in the head commit's message, as a rehearsal against
+  # a registry on the runner (nothing is published from a branch).
+  dev-x86_64:
+    needs: [image-x86_64, lint-x86_64, lab]
+    if: >-
+      always() && !cancelled()
+      && needs.image-x86_64.result == 'success' && needs.lint-x86_64.result == 'success'
+      && (inputs.kernel || 'rouge') == 'rouge'
+      && ((github.ref == 'refs/heads/main' && needs.lab.result == 'success')
+          || (github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[dev]')))
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/dev.yml
+    with:
+      run-id: ${{ github.run_id }}
+      arch: x86_64
+      lab-digest: ${{ github.ref == 'refs/heads/main' && needs.lab.outputs.digest || '' }}
+
+  dev-aarch64:
+    needs: [image-aarch64, lint-aarch64]
+    if: >-
+      (inputs.kernel || 'rouge') == 'rouge'
+      && (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[dev]'))
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/dev.yml
+    with:
+      run-id: ${{ github.run_id }}
+      arch: aarch64
+
+  # The dev image's moving tag and its Release (D189, task T214). On main:
+  # the index rouge-dev:SHA of the two images; `latest` moved to it by
+  # os/tools/lab-tag --profile dev, the lab tag's rule (only when every job
+  # of the run passed, never backwards, anything unreadable stops it); only
+  # then the Release rouge-dev replaced with this run's installer disks and
+  # its git tag moved to this commit (no workflow of ours starts on a tag,
+  # and a tag pushed with the job's token starts none); then versions older
+  # than 30 days pruned (os/tools/dev-publish). Anywhere else, the
+  # rehearsal: the same steps against a registry on this runner, the
+  # Release and the pruning printed, not done. One at a time across runs.
+  dev-tag:
+    name: dev tag
+    needs: [image-x86_64, image-products-x86_64, image-aarch64, lint-x86_64, lint-aarch64, integrity, integrity-product, updates, accounts, lab, dev-x86_64, dev-aarch64]
+    if: always() && !cancelled() && needs.dev-x86_64.result == 'success' && needs.dev-aarch64.result == 'success'
+    concurrency:
+      group: rouge-dev-tag
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+    env:
+      SHA: ${{ github.sha }}
+      PUBLISH: ${{ github.ref == 'refs/heads/main' }}
+      REGISTRY_IMAGE: docker.io/library/registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Prepare runner
+      run: |
+        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        mkdir -p out release image
+        S=out/summary.md
+        { echo "## The dev image, commit $SHA"; echo; if [ "$PUBLISH" = true ]; then echo "Main: ghcr.io/rougeos/rouge-dev and the Release rouge-dev."; else echo "A rehearsal ($GITHUB_REF): a registry on this runner; nothing is published, the Release and the pruning are plans."; fi; echo; } > $S
+    # The Release's files: the x86_64 disk as its job made it, the aarch64
+    # one made again at a stronger level (dev.yml, release-aarch64).
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dev-disk-x86_64
+        path: release
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: dev-release-aarch64
+        path: release
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: env.PUBLISH != 'true'
+      with:
+        pattern: dev-rehearsal-image-*
+        path: image
+        merge-multiple: true
+    - name: The images in the runner's registry (rehearsal)
+      if: env.PUBLISH != 'true'
+      run: |
+        set -o pipefail
+        docker run -d --name registry -p 127.0.0.1:5000:5000 "$REGISTRY_IMAGE" > /dev/null
+        for i in $(seq 30); do curl -sf http://127.0.0.1:5000/v2/ > /dev/null && break; sleep 1; done
+        # x86_64 as on main: the lab image's stand-in first, then the copy
+        # registry to registry under the second name.
+        os/tools/dev-publish push oci-archive:image/rouge-dev-x86_64.oci.tar localhost:5000/rouge-lab:$SHA | tee out/push.txt
+        lab=$(sed -n 's/.* @ //p' out/push.txt | tail -1)
+        os/tools/dev-publish push "docker://localhost:5000/rouge-lab@$lab" localhost:5000/rouge-dev:$SHA-x86_64 | tee -a out/push.txt
+        os/tools/dev-publish push oci-archive:image/rouge-dev-aarch64.oci.tar localhost:5000/rouge-dev:$SHA-aarch64 | tee -a out/push.txt
+        rm -rf image
+        for a in x86_64 aarch64; do
+          got=$(grep "rouge-dev:$SHA-$a @" out/push.txt | sed 's/.* @ //')
+          want=$(cat release/rouge-dev-$a.digest)
+          [ "$got" = "$want" ] || { echo "$a: pushed $got here, $want in the disk job"; exit 1; }
+        done
+        { echo '### Pushed (to the runner'"'"'s registry)'; echo '```'; cat out/push.txt; echo '```'; } >> out/summary.md
+    - name: The index rouge-dev:${{ github.sha }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        if [ "$PUBLISH" = true ]; then REG=ghcr.io/rougeos; else REG=localhost:5000; fi
+        echo "REG=$REG" >> "$GITHUB_ENV"
+        os/tools/dev-publish index $REG/rouge-dev $SHA | tee out/index.txt
+        idx=$(tail -1 out/index.txt | sed 's/.* @ \([^ ]*\) .*/\1/')
+        echo "INDEX=$idx" >> "$GITHUB_ENV"
+        # The one name resolves per architecture.
+        tls=; [ "$PUBLISH" = true ] || tls=--tls-verify=false
+        for a in amd64 arm64; do
+          got=$(skopeo inspect $tls --override-os linux --override-arch $a --config docker://$REG/rouge-dev:$SHA | jq -r .architecture)
+          echo "$REG/rouge-dev:$SHA for linux/$a resolves to an image of $got" | tee -a out/index.txt
+          [ "$got" = "$a" ]
+        done
+        { echo '### Index'; echo '```'; cat out/index.txt; echo '```'; } >> out/summary.md
+    - name: Move the tag latest, or say why not
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        set -o pipefail
+        if [ "$PUBLISH" = true ]; then
+          os/tools/lab-tag --profile dev move "$SHA" "$INDEX" | tee out/tag.txt
+        else
+          echo "# the decision the real package gives this run (read only):" > out/tag.txt
+          # Before main's first push the package does not exist, and the
+          # registry's answer for it is not "no such tag": the check stops.
+          # (Its error line is printed as text, not as the run's annotation.)
+          os/tools/lab-tag --profile dev check "$SHA" "$INDEX" | sed 's/^::error[^:]*::/error: /' | tee -a out/tag.txt \
+            || echo "(the check stopped: read only, not judged here)" | tee -a out/tag.txt
+          echo "# the rehearsal, against the runner's registry (this checkout's head stands for main's):" >> out/tag.txt
+          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" | tee -a out/tag.txt
+          echo "# again: the tag already holds it" >> out/tag.txt
+          LAB_TAG_REF=localhost:5000/rouge-dev os/tools/lab-tag --profile dev rehearse "$SHA" "$INDEX" | tee -a out/tag.txt
+          got=$(skopeo inspect --raw --tls-verify=false docker://localhost:5000/rouge-dev:latest | sha256sum | cut -d' ' -f1)
+          echo "localhost:5000/rouge-dev:latest @ sha256:$got" | tee -a out/tag.txt
+          [ "sha256:$got" = "$INDEX" ]
+        fi
+        if grep -q '^dev_tag=moved' out/tag.txt; then echo "MOVED=true" >> "$GITHUB_ENV"; fi
+        { echo '### The tag latest'; echo '```'; cat out/tag.txt; echo '```'; } >> out/summary.md
+    - name: The Release rouge-dev
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        if [ "$PUBLISH" = true ] && [ "${MOVED:-}" = true ]; then
+          os/tools/dev-publish release "$SHA" "$INDEX" release --apply | tee out/release.txt
+        elif [ "$PUBLISH" = true ]; then
+          echo "release=not changed (the tag latest did not move)" | tee out/release.txt
+        else
+          os/tools/dev-publish release "$SHA" "$INDEX" release | tee out/release.txt
+        fi
+        { echo '### The Release'; echo '```'; cat out/release.txt; echo '```'; } >> out/summary.md
+    - name: Prune
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -o pipefail
+        if [ "$PUBLISH" = true ] && [ "${MOVED:-}" = true ]; then
+          os/tools/dev-publish prune ghcr.io/rougeos/rouge-dev --apply | tee out/prune.txt
+        elif [ "$PUBLISH" = true ]; then
+          echo "prune=nothing deleted (the tag latest did not move)" | tee out/prune.txt
+        else
+          os/tools/dev-publish prune ghcr.io/rougeos/rouge-dev | tee out/prune.txt
+        fi
+        { echo '### Pruning'; echo '```'; cat out/prune.txt; echo '```'; } >> out/summary.md
+    - name: One page
+      if: always()
+      run: cat out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
   accounts:
-    needs: image-x86_64
-    if: github.event_name != 'workflow_dispatch' || inputs.accounts
+    needs: [image-x86_64, plan]
+    if: (github.event_name != 'workflow_dispatch' || inputs.accounts) && needs.plan.outputs.accounts == 'true'
     permissions:
       contents: read
       actions: read

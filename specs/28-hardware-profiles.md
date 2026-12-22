@@ -87,6 +87,8 @@ Every hardware-specific addition with a real case found, sorted by class. "Verif
 
 On x86_64, **Nvidia with the open modules is the only candidate that needs its own image.** The closed 580 driver for older cards would be a second one, optional and time-limited. On aarch64, nothing needs its own image today: the Apple Silicon image comes from its kernel, not from an addition. A few small closed parts (Broadcom `wl`, DisplayLink) are borderline. They are small, so their question is licence and maintenance, not image count; the owner may prefer to leave them out.
 
+**Apple Silicon and the page size (T211, 2026-12-18).** The page size does not make Apple Silicon a separate user space. Our aarch64 TEST image, unchanged but for a kernel built with 16 KiB pages and its modules, starts and passes the checks and suites that were run ([spec 36](36-page-sizes.md)). So the Apple image is a hardware variant on the shared aarch64 user space: its own kernel element, modules and signed kernel image, everything else the same. One disk layout serves both page sizes if every on-disk block stays at 4 KiB: btrfs sectors (now passed explicitly to `mkfs.btrfs`), erofs blocks and fs-verity blocks. How to try another kernel on our image: [os/docs/another-kernel.md](../os/docs/another-kernel.md). Recording this as the variant decision is pending.
+
 ## 5. Kernel builds
 
 | Target | One kernel with a broad configuration? | Why | Status |
@@ -212,7 +214,7 @@ Module options, quirks, power and sleep tuning, udev rules, mixer settings and s
 
 Kernel command-line options are avoided per machine: the command line is signed into the UKI and is the same for every machine running an image. Where a module option or a sysfs setting does the same job, it is used instead. If a machine ever needs an early boot option that cannot be set otherwise, the choices are a signed UKI add-on or a change for everyone. That is an open question.
 
-On aarch64, device trees for laptops go into the one UKI, chosen by systemd-stub (`.dtbauto`).
+On aarch64, device trees for laptops whose firmware supplies none go into the one UKI, chosen by systemd-stub (`.dtbauto`). A machine family whose own boot loader hands the kernel its device tree carries none in the UKI: Apple Silicon is such a family by the account of the project that supports it (not tested by us), and our UKI carries no device tree today.
 
 ### 8.7 CI: building and testing both
 
@@ -355,7 +357,7 @@ Station01 was updated from the lab image of `main` to the stage-1 image in 48 se
 Found on the way:
 
 - **Reproducible after a fix.** As first built, Nvidia's modules embedded the build time, user and host (`Release Build (@buildbox) Tue Dec 15 11:55:24 UTC 2026`), written by Nvidia's `utils.mk` into each module's identification string. `nvidia/kernel-modules.bst` now gives them the kernel's fixed values (`NV_BUILD_USER`, `NV_BUILD_HOST`, `DATE`), and the string reads `Release Build (rouge@rouge) Thu Nov 10 15:00:00 UTC 2011`. The repro workflow (two builds from scratch on two runners, CI run 49693921007) found both builds identical: every element including `nvidia/kernel-modules.bst` and `nvidia/userspace.bst`, the TEST image with them, and, sealed with one set of test keys, the same composefs digest, initramfs and UKI. No other variable input showed up in Nvidia's build. The repro workflow checks out each artifact without running its integration commands (Nvidia's `depmod` needs a shell the artifact alone does not have), and its build jobs were given 330 minutes: on hosted runners with the older CPU, a build with Nvidia's elements passed the earlier 240.
-- **Device nodes.** `/dev/nvidia0`, `/dev/nvidiactl` and `/dev/nvidia-uvm` appeared only when `nvidia-smi` ran as root, which creates them. Nvidia's userspace normally relies on `nvidia-modprobe` (setuid) or udev rules. For the desktop, a udev rule or a small unit has to create them.
+- **Device nodes (T234).** The driver registers its character devices but creates no nodes. Nvidia's libraries make them only as root, and the image has no `nvidia-modprobe`, so a signed-in user's compositor found no card. A udev rule of ours, `60-rouge-nvidia.rules`, runs `/usr/libexec/rouge/nvidia-device-nodes` when `nvidia`, `nvidia_modeset` or `nvidia_uvm` loads, when a card binds to `nvidia`, and when the card's DRM nodes are added. The program makes `nvidiactl`, `nvidiaN`, `nvidia-modeset`, `nvidia-uvm` and `nvidia-uvm-tools` as `nvidia-modprobe` would, with the driver's owner and mode: by default `root:root 0666`, so any local user can open them. That is Nvidia's default and a known width: `uaccess` cannot apply to nodes udev does not manage, and a narrower choice (a group, through the driver's own `NVreg_DeviceFile*` settings, which the program follows) has not been shown to work for a compositor, a Flatpak app and a container. Only in the Nvidia images; Nvidia's files are unchanged. Tested without a card by `os/tests/nvidia-device-nodes.sh` in lint. On the lab desktop (RTX 5080, 2026-12-19), with the rule and program loaded by hand: each of the three events made the five nodes, and a user's session then started the compositor on the card ("GL Renderer: NVIDIA GeForce RTX 5080") with an EGL and a Vulkan client at 60 frames a second. Not yet seen: the order at a real start, a driver reload, a resume.
 - **The image's size.** The lab image grew by 144 MB uncompressed: about 36 MB of modules, 103 MB of GSP firmware, 4.4 MB of `nvidia-smi` and `libnvidia-ml`.
 - **Build cost.** On a hosted runner, `nvidia/kernel-modules.bst` takes 4 minutes, `nvidia/userspace.bst` 7 seconds. The kernel itself was rebuilt once, for `Module.symvers`.
 - **Signing count.** The lab seal signed 2179 modules, against 2175 in `main`'s lab image.
@@ -443,3 +445,21 @@ What did not work, on Nvidia's driver only, and neither is in the compositor's p
 Not tested: input devices, more than one screen, variable refresh and HDR, sleep and wake with a compositor running, load and frame timing, video decoding, XWayland, the desktop's own compositor (the next step, D167 and task T074), and any of this on the integrated Intel graphics or on aarch64.
 
 In a VM without a graphics card the same tools run on Mesa's software drivers (llvmpipe and lavapipe), and that run is a test in every build since 2026-12-18 (G1, with the driver switch as G2, in the integrity suite's group "graphics"; first green on run 50189100761).
+
+## 11. Hardware variants that replace the kernel (D177, T243)
+
+Sections 6 to 8 describe a variant that only adds files, as Nvidia's does. A machine family that brings its own kernel is built in another form, decided in [D177](../decisions/D177-hardware-variants-in-our-tree.md):
+
+- a value of the build option `variant` (default `generic`), which chooses the kernel under `rouge/system.bst`, `rouge/firmware.bst` and the sealing tools, and adds the variant's own stack;
+- its element files in `os/elements/variants/<name>/` and `os/files/variants/<name>/`, its sources in its own project by pinned ref;
+- built by our workflow in a job of its own (started by hand today), checked by `os/tools/variant-check` against the generic image's map of files and owners, checked by `os/tools/kernel-check` against what our user space needs from a kernel, and sealed by the unchanged `os/tools/seal-image`.
+
+The worked example is `pages16k`: our kernel's recipe with 16 KiB pages. It was built, checked, sealed and started under a Mac's hypervisor on 2026-12-19 (kernel `7.3.8-pages16k`, page size 16384, no failed unit, the machine area open, the root with verity required, lockdown and module signatures enforced). The guide for a project that brings a variant is [os/docs/hardware-variant.md](../os/docs/hardware-variant.md), which also lists what is not built yet: builds on push, publishing, a variant's own initramfs driver list, and the seams a machine without a TPM or without UEFI Secure Boot needs.
+
+**Decided since (D186, the owner, 2026-12-21):** the Mac project's kernel tree and patches may be made public; its coordinator owns its folders here and the base system's coordinator merges them when the variant's build is green; the installer may take Apple's firmware from the Mac's own macOS partition at install time, never redistributed by us; a variant image is sealed with the product's keys.
+
+**Decided since (D193, the owner, 2026-12-21):** the Mac hardware work lives in this repository, in `hardware/apple/`, owned by its coordinator (board area `mac`, decisions D300 to D399); its kernel is built from a fork of our own of the third-party Apple Silicon kernel tree, with our patches as commits there, pinned by commit and rebased from time to time, each time as a task (D195, the owner the same day: that tree differs from the upstream kernel by 55 MB, too much to vendor as patch files, so the first answer, patches in a GPL folder here, was replaced; this repository holds no GPL folder); its notes on Apple's interfaces are kept in a private repository and never in a public one. The variant's element files stay under `os/elements/variants/` and `os/files/variants/`.
+
+**Decided since (D187, the owner, 2026-12-21):** two arm64 kernels, ours (4 KiB pages) for arm64 machines in general, laptops that are not Macs among them, and the Mac project's (16 KiB pages, Apple's drivers) for Macs; a Mac image for development may be published once the Mac project's own tests show it starts; for the graphics library, a newer version for everyone is preferred to a copy for the Mac alone, when one is needed.
+
+**Open:** how a start on Apple hardware is checked automatically (Q173: the build service's Apple Silicon runners cannot do it); the Nvidia image in this form.

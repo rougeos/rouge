@@ -1,0 +1,440 @@
+---
+id: T313
+title: Desktop: a centered now-playing indicator in the black bar (prototype)
+status: done
+owner: now-playing prototype agent
+area: kit
+created: 2026-12-21
+updated: 2026-12-21T16:23Z
+preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
+---
+
+## Goal
+
+The owner, 2026-12-21:
+
+"Idea to prototype: with the black menu/status bar, let's imagine what a centered 'now playing' indicator could look like."
+
+"(Taking inspiration from the overlays too)."
+
+A prototype in the canvas, as a design round (kit/docs/design-rounds.md): candidates for an indicator in the middle of the black bar that shows what is playing, in the manner of the overlay that comes out of the black bar (T226). The owner looks in the focused canvas from this task and answers in its thread; nothing is checked or landed before the owner says which direction is right.
+
+## Thread
+
+- 2026-12-21T09:30Z agent, iteration 1: Three rough candidates for a now-playing indicator in the middle of the black bar, live on the desktop, then every state side by side, then on a 1280 pt screen.
+  - A. In the bar: an item like a menu title, with the artwork, the title, the artist and a tiny live level; a press drops a black panel joined to the bar.
+  - B. A tab from the bar: the bar's black comes down 12 pt in the middle with the artwork, the title and a progress line; it narrows when paused, goes back into the bar when nothing plays, and grows into the panel when pressed.
+  - C. A line on the edge: the title alone in the bar and the position as a thin line along the bar's lower edge; a press drops a pill apart from the bar, like the volume overlay.
+  - Try them with the Candidate switch, Previous, Next and Play or Pause, and press the indicator.
+  - Waiting for: which direction, and what to change.
+- 2026-12-21T09:32Z owner: The "in the bar" option is not bad. We need to blurfade when the text changes, and flip the album art like Apple does, and we need to fade-truncate the end of the title/band name if too long.
+- 2026-12-21T09:32Z agent, state: seen
+- 2026-12-21T09:34Z agent, iteration 2: A track change now flips the artwork over and blur-fades the text; a long title or artist fades out at its end.
+  - Flip: the old artwork turns away to its edge (160 ms) and the new one turns in from the other edge (160 ms), drawn with perspective.
+  - Text: the new title and artist blur-fade in where the old ones blur-fade out (0.3 s), with no travel.
+  - Long text: the title or the artist fades out over its last 16 pt instead of an ellipsis. The title takes up to 62% of the width, the artist the rest.
+  - To see it: press Next in the first entry; Long title shows the fade. The second entry holds a moment of the flip. All three candidates share this, A included.
+  - Waiting for: what to change next, or which direction.
+- 2026-12-21T09:39Z owner: Ok, multiple things:
+  - 1. For the spec: the flip should only be when the art changes.
+  - 2. The blurcrossfade is a good effect, we should have a standard control for this, other than animated number.
+  - 3. The option I like is A, and we can go with this for now, but we'll need a special case for macbooks with notches. Can you prototype that case? Maybe more a dynamic island kind of feel, where we show the art on the left of the notch and the visualizer on the right, and when the song changes it expands for just a little bit under the notch so that we can see the title or something?
+  - We'll need the visualizer to be real, not just a stack animation.
+- 2026-12-21T09:39Z agent, state: seen
+- 2026-12-21T09:39Z agent, state: working on it: the flip only when the artwork changes, then the notch case (a new entry)
+- 2026-12-21T09:45Z agent, iteration 3: Iteration 3, after your note of 09:39.
+  - The notch: a new entry, the first in the preview, "Desktop: now playing around a notch". It is a 14-inch laptop's screen (1512 by 982 pt) with a 200 pt notch in the middle of the bar.
+  - The artwork sits just before the notch and the level just after it, so the title is not in the bar at all.
+  - On a track change, the black under the notch grows down 40 pt and a little wider, joined to the bar, shows the new title and artist for 3 s, then goes back up. It moves on a spring with no bounce; the text comes in with the blur fade.
+  - A press on either side opens the panel, joined under the notch.
+  - The switch "Notch outlined / As it is seen" draws the notch's edge, or leaves it black like the real one.
+  - The flip: only when the artwork changes. Next now goes through two songs of the same album (no flip) and then another album (a flip). Written for the spec.
+  - The visualizer: no longer a random stack. It reads a spectrum, 26 bands by frequency from bass to treble, the shape of the data the system will give.
+  - Until that exists, the spectrum is made up from each track's tempo: a kick on the beat in the bass, a snare on the off-beat, hats on top.
+  - It is read 20 times a second and the bars move between readings (a proposal). The "Readings a second" switch tries 10, 15, 20 and 30, to find the lowest that still reads in time.
+  - The real spectrum needs a system service; that is with the coordinator, as is your point about a standard blur cross-fade control.
+  - In the bar (the second entry), the candidate switch now starts on A.
+  - Your turn: open the preview again (it now holds the notch entry) and say whether the notch case is the right direction: the drop under the notch, how long it stays, and the spectrum's look and rate.
+- 2026-12-21T09:45Z agent, state: your turn: the notch case, in the preview's first entry
+- 2026-12-21T09:50Z owner: There's no point in keeping options B and C, I already picked A.
+  - But the expanded state is interesting.
+  - I think the full expanded state could be on hover, and it would hide the part that's in the bar. We would have a crossblurfade animation to transition between these two states, and re-use the liquid animation from the overlays. And also tightten the UI. Too much white space. Also, use filled icons.
+  - For the notch on song change we need something more subtle, maybe the option "title under notch" you have, but with the art and visualizer moved too.
+- 2026-12-21T09:50Z agent, state: seen
+- 2026-12-21T09:50Z agent, state: working on it: A only, the panel on hover with the liquid motion, a tighter panel, the notch's song change
+- 2026-12-21T10:00Z agent, iteration 4: Iteration 4, after your note of 09:50. B and C are gone; the entries are A and the notch.
+  - The panel on hover, in the bar (first entry, live): the pointer over the item brings the panel out of the bar with the overlays' liquid motion, at the panel's size.
+  - It swells out under the item, necks, pinches off and settles 8 pt under the bar in 0.4 s; it goes back in 0.32 s.
+  - The item leaves the bar with a blur fade as the panel's content blur-fades in, and the reverse on the way back.
+  - It goes back a quarter of a second after the pointer has left both the panel and the middle of the bar, so crossing the gap does not close it.
+  - The second entry shows the way out and back in stills (15%, 35%, 60%, at rest, back at 50%).
+  - The panel is tighter: 320 by 86 pt. One row holds the artwork, the title over the artist, and previous, play or pause, next; under it the position with the times. The app's name is gone. The icons are filled; a filled previous was added to the icon set for it.
+  - The notch (its own entry): a track change now shows the black growing down only 26 pt, a little wider than the notch with its sides. The artwork and the level move down into it, on either side of the title and artist on one line, for 3 s. Hovering either side brings the same panel out under the notch.
+  - One thing I know: under the notch the artist's share of the line is small, so it fades early ("The Long Fie").
+  - Your turn: hover the item in the first entry and say how the panel's coming out and going back feel (speed, the neck, the cross-fade), and whether the notch's change is subtle enough.
+- 2026-12-21T10:35Z agent, iteration 5: Iteration 5, a small one: the title and the artist now change with the library's new CrossFade, the standard control you asked for. Before, they used a cross-fade written by hand. It works the same: the old text leaves and the new one comes in, each with a blur fade, in place, over 0.3 s. It is used in the bar, in the notch's drop and in the panel.
+  - Iteration 4 (the panel on hover with the liquid motion, the tighter panel, the notch's quieter change) is unchanged otherwise.
+  - Your turn: press Next in the first entry to see the text change, and answer on iteration 4 when you have looked.
+- 2026-12-21T10:59Z owner: For the notch: that's better. But there's too much space on each side of the text. There's no reason for that. Also, the animation is bugger (the black corners are glitchy, and we should crossblurfade the elements: they start moving down, but crossblurfade into the pill).
+  - For the hover: we need better animations.
+  - On the way down, have the content in the bar start moving down and crossblurfade with the pill, opposite on the way back. Also, it takes too long to trigger when removing cursor.
+- 2026-12-21T10:59Z agent, state: seen
+- 2026-12-21T11:00Z agent, state: working on it: the notch's spacing and corners, the cross-blur-fade from the bar into the pill, a quicker close
+- 2026-12-21T11:04Z agent, iteration 6: Iteration 6, after your fourth note (commit be3867a6, no rebuild: close and reopen the preview, or it reloads by itself).
+  - Notch, track change:
+  - The pill under the notch is as wide as what it holds and no wider: 12 pt at each end, 10 pt between the artwork, the title and the level. A short title makes a narrow pill.
+  - Its inside curves now travel with its sides on the same spring and fade in and out with it, instead of popping in at their end place.
+  - The artwork and the level beside the notch no longer travel themselves: they start moving down 8 pt and cross-fade with a blur (0.2 s) into the pill's own. On the way back the pill's fade out as the bar's come back up.
+  - Hover panel, bar and notch:
+  - As the panel comes out, the item in the bar (or the notch's artwork and level) starts moving down toward it and fades with a blur, while the panel's content fades in with a blur. On the way back, the reverse.
+  - The panel now goes back 90 ms after the pointer has left the item and the panel, just enough to cross the 8 pt gap (it was 250 ms, and the whole middle of the bar kept it out).
+  - The stills entries show these moments held. The 8 and 10 pt moves, 0.2 s and 90 ms are proposals.
+  - your turn: does the notch's change and the panel's way in and out feel right now?
+- 2026-12-21T11:07Z owner: For the notch, on previous next: expand first, then switch the track title/art.
+  - For the hover: keep the area in the menu bar + the space between the menu bar and pill as active hover trigger in addition to the pill. The margins in the pill need to be reworked a little so that the elements appear to be more in the center of the corner radius circles.
+- 2026-12-21T11:07Z agent, state: seen
+- 2026-12-21T11:07Z agent: working on it: the notch expands before the track switches, the bar and the gap keep the panel out, the panel's margins around its corners
+- 2026-12-21T11:10Z agent, iteration 7: Iteration 7, after your fifth note (commit fa5ffbd0, no rebuild: it reloads by itself, or close and reopen the preview).
+  - Notch, Previous or Next:
+  - The pill first comes out with the song that was playing.
+  - Only once it is nearly out (0.3 s) does the artwork flip and the title change with a blur fade. Its width then follows the new title on the same spring.
+  - Hover, bar and notch:
+  - While the panel is out, the bar above it and the 8 pt between the bar and the panel keep it out too, besides the item and the panel. It still goes back 90 ms after the pointer has left all of them.
+  - The panel's margins, so what is in its corners sits on the corners' 22 pt circles:
+  - The artwork is 14 pt in, so its 8 pt corner turns around the same middle as the panel's.
+  - Next and the two times are centered across on their corners' circles (8 pt from the sides). The times are also centered down on them (16 pt from the bottom).
+  - The panel is 4 pt taller for it: 320 by 90.
+  - The 0.3 s and the margins are proposals.
+  - your turn: does the switch after the expand read right, and are the panel's margins what you meant?
+- 2026-12-21T11:12Z owner: The two step notch thing looks glitchy. Let's go back to just showing the new song.
+  - For the hover pill exit animation: the items in the menu bar reappear too early. In the same way that they're at the leading edge of the entrance animation, they should be on the trailing edge of the exit.
+- 2026-12-21T11:12Z agent, state: seen
+- 2026-12-21T11:12Z agent: working on it: back to showing the new song at once under the notch; the bar's items come back at the end of the panel's way back
+- 2026-12-21T11:13Z owner: Also, in addition to just slide down, I think the pill could scale up during entrance.
+- 2026-12-21T11:13Z owner: The text with the times (left and right) are too close to the sides of the pill.
+- 2026-12-21T11:14Z agent, iteration 8: Iteration 8, after your sixth note (commit 89eca1a2, no rebuild).
+  - Notch:
+  - Back to showing the new song at once: the two steps are gone. The pill comes out with the new artwork, title and level, as in iteration 6.
+  - Hover panel's way back, bar and notch:
+  - The items in the bar now come back on the trailing edge, as they leave on the leading edge of the way out.
+  - The panel goes back in 0.32 s. The items wait 0.12 s, then come up and in with a blur over the last 0.2 s, so they are back as the black meets the bar.
+  - The stills entry shows it held at 50% of the way back: the panel's content gone, the item only starting to come back.
+  - your turn: do the items now come back at the right moment?
+- 2026-12-21T11:15Z owner: Let's try a different effect: instead of sliding down: let's give the impression that it's the element in the menu bar that zooms and grows and becomes the pill. With its content blurcrossfading to the new content. More like the Apple dynamic island.
+- 2026-12-21T11:15Z agent, state: seen
+- 2026-12-21T11:16Z agent: working on it: the item in the bar grows into the panel, its content blur-cross-fading into the panel's
+- 2026-12-21T11:16Z owner: Also, the space of the notch itself should count as hover (the real notch doesn't affect the software space here).
+- 2026-12-21T11:16Z owner: Oh I guess that's already the case.
+- 2026-12-21T11:19Z agent, iteration 9: Iteration 9, after your seventh note (commit a3b684d7, no rebuild).
+  - The island effect, in the bar and at the notch:
+  - A black shape starts as the item's own box in the bar (at the notch: the notch with its two sides), black on black so it is not seen.
+  - It grows on a spring (0.5 s, a little bounce) to the panel's place 8 pt under the bar.
+  - The item grows with it toward the panel's middle and fades out with a blur, while the panel's content grows from the item's size and fades in with a blur. So the one blur-cross-fades into the other.
+  - Let go, it shrinks back into the item the same way, and the item's content comes back as the panel's fades.
+  - The item's size is read as the pointer comes over it, so the shape starts exactly on it.
+  - The liquid motion is gone from these entries; it stays in the branch's history if you want it back. The stills entry shows the growth held at 10%, 25%, 50%, at rest, and halfway back. The spring's 0.5 s and its bounce are proposals.
+  - your turn: is this the island feel you meant?
+- 2026-12-21T11:20Z owner: That's much better for the animation, but it should be a fade to black instead of a cross fade.
+  - Also, the animation needs to be more snapping (shorter total time, and strong curve to ease in and out).
+- 2026-12-21T11:20Z agent, state: seen
+- 2026-12-21T11:21Z agent: working on it: fade to black between the item and the panel, and a shorter, snappier curve
+- 2026-12-21T11:21Z owner: The notch expanded state (next song) should have the same height as the menu bar, and a bit more space around the content.
+- 2026-12-21T11:22Z owner: During the zoom animation, the initial content doesn't appear to be growing at the same rate as the pill. Check the freeze frames to see what I mean.
+- 2026-12-21T11:22Z owner: The content should be inside the pill at all times.
+- 2026-12-21T11:26Z agent, iteration 10: Iteration 10, after your eighth note (commit f1b302a7, no rebuild).
+  - Fade to black:
+  - The item fades out with a blur in the first 0.1 s. The panel's content fades in with a blur only from halfway, so in between there is only black.
+  - On the way back it is the other way round: the panel's content fades first, and the item comes back from halfway.
+  - Snappier:
+  - The growth now takes 0.3 s, eased in and out strongly (it was a 0.5 s spring with a little bounce).
+  - A new Panel row of switches tries 0.2, 0.3 and 0.4 s, and three strengths of the curve: medium, strong (the default) and strongest.
+  - One thing to watch for:
+  - The eased curve is a stand-in until the framework has a real ease-in-out for moves (T339).
+  - Unlike the spring, it does not keep its speed when it is turned around half-way. So if the pointer goes in and out quickly, the panel may jump.
+  - The times and curves are proposals.
+  - your turn: which time and curve feel right, and is the fade to black what you meant?
+- 2026-12-21T11:30Z owner: Let's have a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap. Also, the curves are still not good. Look up the dynamic island curves online (and timing).
+  - Notch version is pretty good for now.
+- 2026-12-21T11:30Z agent, state: seen
+- 2026-12-21T11:34Z agent, iteration 11: Iteration 11, after your ninth note (commit 789ba652, no rebuild). The notch is left as it was.
+  - The curve, looked up:
+  - Apple publishes no curve or timing for the Dynamic Island. What it does publish (its WWDC 2023 talk on springs) is that its system motion is springs, given by a time and a bounce. Our springs are given the same way.
+  - So the bar's panel now grows on a spring: 0.4 s with a bounce of 0.15. That is my guess at the island, not a published value. It overshoots by about 2 pt and settles.
+  - A spring leaves at speed instead of easing in, and keeps its speed when the pointer turns it around, so a quick in-and-out no longer jumps.
+  - The cross-fade:
+  - The item and the panel's content each fade over 0.2 s, half over each other: the content starts 0.1 s in, as the item is half gone. On the way back it is the reverse.
+  - New switches in the Panel row:
+  - spring time: 0.3, 0.4 or 0.5 s
+  - bounce: none, 0.15 or 0.3
+  - overlap: 0, 25, 50 or 75%
+  - All values are proposals. The stills show 40, 100 and 160 ms in, at rest, and 160 ms back.
+  - your turn: does the spring feel closer to the island, and which time, bounce and overlap?
+- 2026-12-21T11:39Z agent, iteration 12: Iteration 12 (commit f8a36d2a, no rebuild): the reference app's timings for its pill, as you asked the coordinator.
+  - The bar entry and the notch entry each have a new Motion switch: Current (the default, unchanged) or Reference app's.
+  - Reference app's:
+  - The shape (its size, place and corners) moves both ways in 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1). That curve does not overshoot, so our style resolver plays it as its spring equivalent: 0.3 s with no bounce.
+  - Going out: the item fades out over 100 ms from the start, and the panel's content fades in over 180 ms from 100 ms.
+  - Going back: the content fades out over 120 ms from the start, and the item fades in over 140 ms from 100 ms.
+  - Its fades are plain. A second switch, With blur, adds our blur to them.
+  - The panel still goes back 90 ms after the pointer leaves, as ours does.
+  - The pictures still show Current.
+  - your turn: flip Motion in each entry and compare. Which is closer to what you want, and should the fades be plain or blurred?
+- 2026-12-21T11:44Z owner: That's much better. A few questions:
+  - What are the "Panel" controls you've added? What does "with blur" mean in this context?
+  - The scaling of the initial content still appears wrong, if you look at the frame by frame, the overflows the pill. The pill initial size should be as if it was around our menu bar content.
+  - The next/previous crossblurfade is more glitchy than it was before. What changed? Is it the standard control swap? It was way better before.
+- 2026-12-21T11:44Z agent, state: seen
+- 2026-12-21T11:44Z owner: The "Current" animation curve feels good.
+- 2026-12-21T11:46Z owner: 0.3s is the right duration, with bounce 0.15 and 50% overlap.
+- 2026-12-21T11:49Z agent, iteration 13: Iteration 13 (commit 248a49bf, no rebuild). Answers first, then what changed.
+  - What the Panel controls are:
+  - Motion switches the whole panel motion between Current (ours: the spring, with its time, bounce and overlap switches on the Current row) and Reference app's (the timings you asked to try).
+  - With blur only matters for Reference app's. That app's fades are plain opacity. With blur adds our blur to them, so the item and the panel's content blur as they fade, as ours do.
+  - The overflow, fixed in two ways:
+  - The shape now starts as a pill around the item: the bar's full height, 6 pt wider on each side. The item grows inside it and stays inside to the end.
+  - The item used to start moving 30 ms before the shape, so for the first frames it ran ahead of the pill. That is the overflow you saw. It now waits for the shape.
+  - Next and Previous:
+  - Two things changed since the version you liked.
+  - The title moved to the library's CrossFade (iteration 5). That control holds a second change until the first one ends, so on quick presses the title lags behind the artwork.
+  - Since the island (iterations 9 and 10), the item in the bar sits in an element that moves on the panel's curve. So a new title's different width made the whole item slide and stretch.
+  - Now the item only moves while the panel comes out or goes back: a new title at rest lands at once.
+  - The title is back to its own blur fade from before.
+  - A Title change switch (As before / Library's CrossFade) lets you compare, in both entries. I will pass the difference on for the standard control.
+  - your turn: is the start right now, and is Next and Previous back to how you liked it?
+- 2026-12-21T11:50Z agent, iteration 14: Iteration 14, a small addition to 13 (commit 7012fa00): the Title change switch now has three positions, in both entries.
+  - As before (the default): the blur fade as first written here. Each Next starts at once: the new title comes in while the old one leaves from wherever it is.
+  - CrossFade: the library's standard control as it ships. A Next that arrives while a change is still playing waits for it to end, then goes to the latest title.
+  - CrossFade, at once: the same control told to start each change at once, like As before.
+  - If CrossFade, at once feels like As before on quick presses, the standard control's default is what felt glitchy, and that gets fixed in the control, not here.
+  - your turn: same questions as in 13, plus how the three Title change positions compare on quick Next presses.
+- 2026-12-21T11:53Z owner: Transition feels good now (0.3s timing).
+  - Still off:
+  - We need to be able to use the standard crossfade control.
+  - When expanded, the pill layout looks kind of bad. Let's try having only one font size, and the tiiming texts are too close to the edges (I already said that).
+- 2026-12-21T11:53Z agent, state: seen
+- 2026-12-21T11:57Z agent, iteration 15: Iteration 15, after your note of 11:53.
+  - The bar's spring is now 0.3 s by default, since that felt good.
+  - Which Motion were you on: Current at 0.3 s, or Reference app's (also 0.3 s)? I set Current to 0.3 s and kept its bounce of 0.15.
+  - The title change uses the standard CrossFade by default, in both entries ("CrossFade, at once": the control told to start each Next at once).
+  - CrossFade as it ships waits for a change in progress to end before starting the next one, which is what read as glitchy on quick presses.
+  - If the standard control should behave like this without being told, that is a change to CrossFade itself; I have passed it to the coordinator and not touched the control here.
+  - "As before" and "CrossFade" stay on the switch to compare.
+  - The panel's text is one size: the title, the artist and the two times are all 12 pt. The title is told apart by its weight and its brighter ink.
+  - The times are 16 pt in from the panel's sides (they were 8), the played time aligned to its start and the time left to its end.
+  - The time left now starts with a true minus sign; the hyphen stood apart from the digits.
+  - your turn: does the panel read better with one size and the times further in, and does the standard CrossFade (at once) feel right on quick Next presses?
+- 2026-12-21T11:58Z owner: For the content of the pill: this is better, bet let's try two font sizes. One bigger for title/artist, and one smaller for the times.
+- 2026-12-21T11:58Z agent, state: seen
+- 2026-12-21T11:59Z agent, iteration 16: Iteration 16, after your note of 11:58.
+  - Two sizes in the panel now:
+  - the title and the artist at 13 pt (the title in its heavier weight and brighter ink, the artist quieter);
+  - the two times at 11 pt, still 16 pt in from the sides.
+  - Everything else as in 15: the spring at 0.3 s and the standard CrossFade (at once) by default.
+  - your turn: is this the right pair of sizes, or should the times go smaller still (10 pt, as they first were)?
+- 2026-12-21T12:01Z owner: Ok. Let's ship it in the canvas like that. Actual implementation will come later.
+  - Let's also have an agent try a version of the system overlays using this same animation instead of the liquid pills.
+- 2026-12-21T12:01Z agent, state: seen
+
+## Done when
+
+- [x] Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
+- [x] The first iteration in the owner's inbox with the focused canvas
+- [x] The owner's remarks answered in the thread; the chosen direction and its values in the log
+- [x] Only then: checks, a run, landing
+
+## Log
+
+- 2026-12-21T09:20Z Placed under the plan's row for the desktop's pieces chosen from candidates in the canvas (a prototype only; nothing is built into the shell from it before the owner chooses). Given to the agent that built the overlay's pill, as a design round.
+- 2026-12-21T09:20Z started
+- 2026-12-21T09:30Z preview: canvas kit/t313-now-playing: Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
+- 2026-12-21T09:30Z Iteration 1 posted (local commit 82ffddef on kit/t313-now-playing, not pushed):
+  - three entries: the live desktop with a candidate switch, every state side by side, a 1280 pt screen
+  - candidates: A in the bar, B a tab from the bar, C a line on the edge, each with its panel
+- 2026-12-21T09:34Z The owner, 2026-12-21T09:32Z, in the thread:
+  - "The \"in the bar\" option is not bad. We need to blurfade when the text changes, and flip the album art like Apple does, and we need to fade-truncate the end of the title/band name if too long."
+  - Done in local commit 4fdef94c (iteration 2):
+  - the artwork flips over on its vertical axis: 160 ms out, 160 ms in, with perspective
+  - the text blur-fades in place (0.3 s)
+  - a long title or artist fades out over its last 16 pt
+  - the fade is a stand-in: an end-only, sideways scroller fade, since the framework has no fade for truncated text (listed in kit/design/gaps.md)
+- 2026-12-21T09:39Z The owner, 2026-12-21T09:39Z, in the thread:
+  - "Ok, multiple things:
+  - 1. For the spec: the flip should only be when the art changes.
+  - 2. The blurcrossfade is a good effect, we should have a standard control for this, other than animated number.
+  - 3. The option I like is A, and we can go with this for now, but we'll need a special case for macbooks with notches. Can you prototype that case? Maybe more a dynamic island kind of feel, where we show the art on the left of the notch and the visualizer on the right, and when the song changes it expands for just a little bit under the notch so that we can see the title or something?
+  - We'll need the visualizer to be real, not just a stack animation."
+  - Settled: A (in the bar) is the direction for now. The artwork flips only when the artwork changes. Point 2, a standard blur cross-fade control, is framework work and was passed to the coordinator. Next: the notch case, as a new entry.
+- 2026-12-21T09:40Z Owner, 2026-12-21T09:39Z, in the thread: chose A ('in the bar') for now. Two points outside the prototype, passed to the coordinator:
+  - 'The blurcrossfade is a good effect, we should have a standard control for this, other than animated number.' Becomes a framework task of its own (T318).
+  - 'We'll need the visualizer to be real, not just a stack animation.' In the shell that needs the audio output's levels from the system (only levels reach the shell, never the audio), and what is playing and its controls from the players: a service piece, told to the base system's coordinator as a coming need. The prototype uses a made-up signal meanwhile and says so.
+- 2026-12-21T09:42Z Owner, 2026-12-21, on the visualizer: 'It's not just output level. We need a breakdown by frequency so that we can properly animate that.' So what the shell needs from the system is the output's spectrum (the energy in each of a set of frequency bands, many times a second), not one level; the audio itself still never reaches the shell. Passed to the base system's coordinator and to the prototype's agent.
+- 2026-12-21T09:43Z Owner, 2026-12-21, on the visualizer's data: 'It doesn't have to be display rate, we can animate in between points. But enough that it reads accurate on cursory glance.' So the spectrum arrives at a modest rate and the shell animates between points; the rate is whatever still reads as in time with the sound at a glance (the coordinator's guess to try: 20 to 30 a second; not the owner's number).
+- 2026-12-21T09:44Z preview: canvas kit/t313-now-playing: Desktop: now playing around a notch (compare); Desktop: now playing in the black bar (compare); Desktop: now playing in the black bar, every state (compare); Desktop: now playing in the black bar, a 1280 pt screen (compare)
+- 2026-12-21T09:45Z Iteration 3 (local commit 44c2a500): the notch case as a new entry; the flip only when the artwork changes; the level reads a made-up spectrum by frequency band at 20 readings a second (10 to 30 to try); A is the default candidate.
+- 2026-12-21T09:50Z The owner, 2026-12-21T09:50Z, in the thread:
+  - "There's no point in keeping options B and C, I already picked A.
+  - But the expanded state is interesting.
+  - I think the full expanded state could be on hover, and it would hide the part that's in the bar. We would have a crossblurfade animation to transition between these two states, and re-use the liquid animation from the overlays. And also tightten the UI. Too much white space. Also, use filled icons.
+  - For the notch on song change we need something more subtle, maybe the option "title under notch" you have, but with the art and visualizer moved too."
+  - Settled: A only (B and C removed). The panel opens on hover (the owner's own call, an exception to nothing on hover), replacing the item in the bar with a blur cross-fade and the overlays' liquid motion. The panel is tighter, with filled icons. On the notch, a song change shows the title under the notch with the artwork and the level moved down beside it.
+- 2026-12-21T10:00Z Iteration 4 (local commits a46aa20f, merge of main f78b5480):
+  - A only; the panel comes out of the bar on hover with the T226 liquid scene at the panel's size (320 by 86), the item and the panel's content cross-fading with a blur.
+  - Tighter panel with filled icons; a filled twin of skip-back added to the icon set (kit/design/icons/lucide-filled/twins.mjs, generated into packages/icons): a framework change for the coordinator to read.
+  - The notch: a quieter track change, the artwork and the level moving down beside the title.
+  - The liquid scene's capsule shape did not need a corner radius: the panel element (corners 22 pt) covers the scene's capsule, and the neck joins on the flat top; checked in held stills at 15, 35, 60 and 100% out and 50% back.
+- 2026-12-21T10:00Z Coordinator: the round's agent reported rule slips on the owner's Mac during iteration 4: it ran node and perl for the icon mirror and regeneration, and once a search that started at the root of the file system instead of the repository. Asked what the search was for and whether its output held paths outside the repository; told that searches stay inside the repository. Reported to the owner.
+- 2026-12-21T10:35Z Iteration 5 (local commit 98d008e3, after merging main 63784d8a): the title's live change uses the library's CrossFade (D214) instead of the hand-written cross-fade. The held moment in the stills is still drawn by hand, since a cross-fade cannot be held.
+- 2026-12-21T11:00Z The owner, 2026-12-21T10:59Z, in the thread:
+  - "For the notch: that's better. But there's too much space on each side of the text. There's no reason for that. Also, the animation is bugger (the black corners are glitchy, and we should crossblurfade the elements: they start moving down, but crossblurfade into the pill).
+  - For the hover: we need better animations.
+  - On the way down, have the content in the bar start moving down and crossblurfade with the pill, opposite on the way back. Also, it takes too long to trigger when removing cursor."
+- 2026-12-21T11:04Z Iteration 6 (be3867a6, local): notch pill hugs its content, its inside curves travel and fade with it, bar art and level move down and blur-fade into the pill; the bar item moves down and blur-fades into the panel and back; close after 90 ms (was 250). tsc clean; snapshots at scale 2, light and dark, looked at.
+- 2026-12-21T11:07Z Owner, 2026-12-21 11:07Z, in the thread:
+  - "For the notch, on previous next: expand first, then switch the track title/art."
+  - "For the hover: keep the area in the menu bar + the space between the menu bar and pill as active hover trigger in addition to the pill. The margins in the pill need to be reworked a little so that the elements appear to be more in the center of the corner radius circles."
+- 2026-12-21T11:10Z Iteration 7 (fa5ffbd0, local):
+  - notch pill expands with the old song, then switches at 0.3 s
+  - the bar above the panel and the 8 pt gap keep it out while it is out
+  - panel corners: artwork 14 pt in (concentric), next and times centered on the corner circles, panel 320 by 90
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:12Z Owner, 2026-12-21 11:12Z, in the thread:
+  - "The two step notch thing looks glitchy. Let's go back to just showing the new song."
+  - "For the hover pill exit animation: the items in the menu bar reappear too early. In the same way that they're at the leading edge of the entrance animation, they should be on the trailing edge of the exit."
+- 2026-12-21T11:14Z Iteration 8 (89eca1a2, local):
+  - notch back to showing the new song at once (the two-step switch removed)
+  - the bar's items come back over the last 0.2 s of the panel's 0.32 s way back
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:16Z Owner, 2026-12-21 11:15Z, in the thread:
+  - "Let's try a different effect: instead of sliding down: let's give the impression that it's the element in the menu bar that zooms and grows and becomes the pill. With its content blurcrossfading to the new content. More like the Apple dynamic island."
+- 2026-12-21T11:19Z Iteration 9 (a3b684d7, local):
+  - hover panel is now an island: a black shape grows from the item's box (the notch with its sides at the notch) to the panel on a 0.5 s spring with a little bounce
+  - the item and the panel's content blur-cross-fade as it grows; the reverse on the way back
+  - the liquid motion is removed from these entries
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:21Z Owner, 2026-12-21 11:20Z, in the thread:
+  - "That's much better for the animation, but it should be a fade to black instead of a cross fade."
+  - "Also, the animation needs to be more snapping (shorter total time, and strong curve to ease in and out)."
+- 2026-12-21T11:26Z Iteration 10 (f1b302a7, local):
+  - fade to black: the item fades out first (0.1 s), the panel's content only from halfway; reversed on the way back
+  - grow on a timed ease-in-out, 0.3 s by default; Panel switches for 0.2/0.3/0.4 s and three curve strengths
+  - the curve is a stand-in with a hair of dip so the resolver plays it exactly; replaced when T339 lands (the coordinator's ruling, agentcom #624)
+  - checked that the resolver turns the curves into timed motion (d 0.3, e [0.8,-0.001,0.2,1]); tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:30Z Owner, 2026-12-21 11:30Z, in the thread:
+  - "Let's have a little more of a crossfade, but with not full cross timing. Maybe like 50% overlap. Also, the curves are still not good. Look up the dynamic island curves online (and timing)."
+  - "Notch version is pretty good for now."
+- 2026-12-21T11:34Z Iteration 11 (789ba652, local), after the owner's 11:30Z note:
+  - looked up the island's motion: no published curve or timing; Apple's system motion is springs given by a time and a bounce (its 2023 talk on springs), which is how ours are given
+  - the bar's panel grows on a spring of 0.4 s, bounce 0.15 (a guess); switches for 0.3/0.4/0.5 s, bounce 0/0.15/0.3, overlap 0-75%
+  - the item and the panel's content each fade over 0.2 s, the second starting 0.1 s in (50% overlap)
+  - the notch keeps its eased 0.3 s curve and fade to black, as the owner said it is good for now
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:36Z Owner, 2026-12-21, to the coordinator: 'For the now playing pill: can we try the [reference app's] timings/curves (or spring equivalent) for the versions pill?'
+  - The coordinator read that pill's motion in the reference app (read only, on the owner's instruction) and gave the agent its values as numbers:
+  - the shape (width, height, place, corner radius, fill, shadow): 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1), an ease-out, the same both ways
+  - opening: the small content fades out over 100 ms from the start; the panel's content fades in over 180 ms after a 100 ms delay
+  - closing: the panel's content fades out over 120 ms from the start; the small content fades in over 140 ms after a 100 ms delay
+  - fades are plain (ease-out, no blur); the corners go from 13 pt to the panel's radius with the shape; no delay before opening or closing on hover; no motion with reduced motion
+- 2026-12-21T11:39Z Iteration 12 (f8a36d2a, local), after the owner's request through the coordinator (agentcom #636) to try the reference app's timings for its pill:
+  - a Motion switch (Current, the default / Reference app's) in the bar and notch entries
+  - Reference app's: the shape in 300 ms on cubic-bezier(0.22, 0.61, 0.36, 1), which the style resolver plays as a spring of 0.3 s, no bounce (checked: motion d 0.3, b 0)
+  - fades going out: 100 ms out from 0, 180 ms in from 100 ms; going back: 120 ms out from 0, 140 ms in from 100 ms; plain, with a With blur switch
+  - the 90 ms close delay kept
+  - tsc clean; snapshots at scale 2, light and dark, looked at (the notes were shortened to fit)
+- 2026-12-21T11:49Z Owner, 2026-12-21 11:44Z, in the thread:
+  - "That's much better. A few questions:"
+  - "What are the \"Panel\" controls you've added? What does \"with blur\" mean in this context?"
+  - "The scaling of the initial content still appears wrong, if you look at the frame by frame, the overflows the pill. The pill initial size should be as if it was around our menu bar content."
+  - "The next/previous crossblurfade is more glitchy than it was before. What changed? Is it the standard control swap? It was way better before."
+- 2026-12-21T11:49Z Iteration 13 (248a49bf, local):
+  - answered what the Panel switches and With blur are
+  - the shape starts as a pill around the item (the bar's height, 6 pt each side); the item grows inside it and now starts with the shape (it led it by 30 ms)
+  - the item's mover and fade move only while the panel comes out or goes back, so a new title's width lands at once at rest
+  - the title's blur fade is the hand-written one again; a Title change switch tries the library's CrossFade
+  - tsc clean; snapshots at scale 2, light and dark, looked at
+- 2026-12-21T11:50Z Iteration 14 (7012fa00, local), after the coordinator's #647: the Title change switch is three-way (the prototype's own keyed fade / CrossFade as shipped, waiting / CrossFade with whileChanging interrupt), so the comparison tells whether the control's default is the cause; tsc clean, snapshots looked at.
+- 2026-12-21T11:54Z Owner, 2026-12-21 11:53Z, in the thread:
+  - "Transition feels good now (0.3s timing)."
+  - "Still off:"
+  - "We need to be able to use the standard crossfade control."
+  - "When expanded, the pill layout looks kind of bad. Let's try having only one font size, and the tiiming texts are too close to the edges (I already said that)."
+- 2026-12-21T11:57Z Iteration 15 (local commit 918824a9), after the owner's 11:53Z note:
+  - The bar's spring defaults to 0.3 s (bounce 0.15 kept).
+  - The library's CrossFade, told to start each change at once, is the default title change in both entries; the other two stay on the switch.
+  - The panel's text is one size (12 pt for title, artist and times); the times sit 16 pt in, aligned to their sides; the time left uses a minus sign.
+  - Type check clean; four entries rendered off-screen, none failed, read in light and dark.
+- 2026-12-21T11:58Z Owner, 2026-12-21 11:58Z, in the thread:
+  - "For the content of the pill: this is better, bet let's try two font sizes. One bigger for title/artist, and one smaller for the times."
+- 2026-12-21T11:59Z Iteration 16 (local commit 42f0, see git log), after the owner's 11:58Z note:
+  - Title and artist at 13 pt, times at 11 pt; the rest as in iteration 15.
+  - Type check clean; four entries rendered off-screen, none failed, read in dark at scale 2.
+- 2026-12-21T11:59Z Correction to the last entry: iteration 16 is local commit d86bf6d9.
+- 2026-12-21T12:01Z Owner, 2026-12-21 12:01Z, in the thread:
+  - "Ok. Let's ship it in the canvas like that. Actual implementation will come later."
+  - "Let's also have an agent try a version of the system overlays using this same animation instead of the liquid pills."
+  - The design is declared right at iteration 16 (d86bf6d9). Settled values:
+  - Bar: the item grows from a pill around it (bar height, 6 pt each side) into the 320 by 90 pt panel 8 pt under the bar, on a spring of 0.3 s with a bounce of 0.15; the item and the content each fade over 0.2 s, half over each other, with a blur; back 90 ms after the pointer leaves.
+  - Notch: 0.3 s on the strong eased stand-in curve (T339), a fade to black from halfway.
+  - Title change: the library's CrossFade, 0.3 s, each change starting at once.
+  - Panel text: title and artist 13 pt, times 11 pt and 16 pt in from the sides; time left with a minus sign.
+  - The switches (Motion, fades, Title change, times, bounce, overlap, curve) stay in the entries.
+  - The second request (overlays on this animation) is passed to the coordinator: it is outside this change.
+- 2026-12-21T12:02Z The owner declared the design right at 12:01Z: 'Ok. Let's ship it in the canvas like that. Actual implementation will come later.' (read in the task file by the coordinator). Verification started on the coordinator's word. The owner's further request in the same message is T344.
+- 2026-12-21T12:04Z Verification started, with the coordinator's word (#659):
+  - Merged main into the branch (clean); pushed kit/t313-now-playing at 284def50 with [skip ci].
+  - New checks: test app apps/prototypes/test/app/nowPlaying.tsx and now_playing_checks in apps/prototypes/test/behaviour.py (the item's name and place, a press opens the panel to its place, Next and a quick double Next, the pointer leaving, the shape starting as a pill around the item and coming to rest with its last step under half a point).
+  - Running the prototypes' behaviour part on the remote machine first; the workflow run follows once they pass.
+- 2026-12-21T12:11Z Remote run of the prototypes' behaviour part on 284def50:
+  - Passed: np.item, np.starts-as-a-pill-around-the-item (first frame 247.8 pt wide for an item of 235.8 + 12, 27.8 pt high, at the bar's top), np.comes-to-rest (35 frames, last steps 0.09 to 0.03 pt, 0.44 pt past rest at most, ending at 340, 36, 320, 90), all liquid checks.
+  - Failed, faults of the checks: the shape has no role, so it is not in the tree (rest place read as nothing), and the item, faded out while the panel is out, is not in it either (its states and name read as nothing). Fixed in 540c487969: the panel is read in the tree, the titles in the panel, and the item's name once it is back.
+  - Also failed: onblack.edge-eases-into-rest (T225's check, not touched here; one rise between frames on the loaded remote machine). To be read again in the workflow run.
+  - Rerunning on the remote machine.
+- 2026-12-21T12:18Z Remote rerun on 540c4879: all eight np checks pass, 0 failures in the prototypes' part (onblack.edge-eases-into-rest passed this time).
+  - np.starts-as-a-pill-around-the-item: first frame 247.6 by 28 at the bar's top, for an item 235.6 wide.
+  - np.comes-to-rest: last steps 0.09, 0.06, 0.06, 0.03, 0.05, 0.03 pt; at most 0.44 pt past rest; ends at 340, 36, 320, 90.
+  - main has no kit change since the merge; workflow run 50798907054 started by hand on 540c4879 (the head commit carries [skip ci]).
+- 2026-12-21T12:46Z Workflow run 50798907054 (540c4879) failed two jobs; everything else that had finished passed (build, behaviour-1).
+  - unit-pictures: the structure check refused nowPlayingFade.tsx's fade variants written on one line (one utility a line).
+  - conformance, first-frame.entries: 4 failures, the first the bar's live entry. Both live entries play by themselves (the level moves, the time counts), which the check reads as a frame that does not settle.
+  - Fixed in 68f7ed1b-era commit below: the variants one class a line, and the two live entries declared moving: true (as the lock screen's entry is).
+  - main merged in (9932921a, the renderer's pin fa381538 from main, no conflict); type check clean; pushed, run 50803775608 started 12:46Z.
+- 2026-12-21T12:46Z Correction to the entry above: the fixes are dd379172 (not "68f7ed1b-era"); the branch head is 9932921a.
+- 2026-12-21T13:21Z Run 50803775608 (9932921a): the fixes held (the fade's variants pass; the two live entries are skipped as moving), and two more faults showed.
+  - conformance, first-frame: the every-state and 1280 pt entries drew the bar's item fading in on a switch to them; its place entered with a blur fade on mount. It now enters only when something starts playing after nothing was (as CrossFade's first layer is drawn at rest).
+  - unit-pictures: the picture checks measured the desktop's windows under the 1280 pt strip's clip, outside its 200 pt picture (it failed the same way in the first run, hidden behind the structure failure). The strip shows only the bar, so its desktop draws no windows: a previews-only hasWindows on Desktop, as hasDock. Rendered off-screen: the bar, the menus, the item and the status as before, the wallpaper under it.
+  - aa7042e2 pushed; run 50809748309 started 13:20Z.
+- 2026-12-21T13:50Z Run 50809748309 (aa7042e2): all green but unit-pictures. Its picture checks reached T313's entries for the first time (earlier runs stopped before them): 60 failures in three kinds.
+  - Captions and the panel's times read as labels of the buttons beside them: each still is now a group named by its caption, the panel's position row a group (Position) holding the times. 7e84a2cf.
+  - The notch entry's notes ran 36 pt past its 1000 pt size: the entry is 1064 pt tall. 7e84a2cf.
+  - Screens shown as a strip (the notch entry, the 1280 pt strip) draw a whole desktop inside a clipping box, which the check's overflow rule does not honor (it honors a scroll view's clip only). Asked the coordinator whether the check should honor such a clip or the screens be made as short as what is shown (which changes the wallpaper's colors in the strip).
+- 2026-12-21T13:50Z Fourth verification run: everything green but the picture checks, which reached this task's entries for the first time: captions read as labels of neighbouring controls and a notes column past its size (the agent's, being fixed), and screens shown as a strip, whose desktop is taller than the strip and cut by its mask.
+  - Ruled by the coordinator on the third: not a shorter mask (it changes colors in entries the owner settled) and not every clipping box honoured (content cut by a box is usually a fault the check should catch), but a declared viewport: the screen's mask is a named group the check treats as a clip, as it does a scroll view, with a case proving an ordinary cut label still fails.
+- 2026-12-21T13:52Z Coordinator's ruling on the clipped screens: a declared viewport, not a wider rule and not shorter screens.
+  - ScreenMask is now a group named Screen with the test id viewport-screen, shown down to a new shownHeight; checks.mjs overflow() honours a node whose id starts with VIEWPORT_PREFIX (viewport-) as it does a scroll view, and judges the viewport itself against the stage.
+  - overflow.test.mjs: a viewport and a scroll view clip what they hold; an ordinary clipping box declares nothing, so what it cuts off is still reported; a cut label is reported; a viewport that reaches outside the stage is reported. Documented in the components README.
+  - The notch entry and the 1280 pt strip use shownHeight. Their pictures, and the other two now-playing entries', are byte for byte as before.
+  - 2d5fcb4e pushed; run started 13:52Z.
+- 2026-12-21T14:18Z Run 50815585549 (2d5fcb4e): everything green but two picture failures, the viewport and the groups having cleared the rest.
+  - Left: the item in the 150 ms still, scaled and moved by its mover while it fades, read 2.09 pt off centre against its box at rest (light and dark).
+  - Fix 19efeb50: the held stills have their own test id (np-still-held), and that item is on checks.mjs's measured-not-held list with the reason; the item at rest stays held.
+  - Run started 14:18Z.
+- 2026-12-21T14:19Z Fifth run green but for two picture failures: an item held part way through the panel's growth read off centre against its box at rest; such a still is now named apart and not judged for centring, with the reason (the item at rest stays judged).
+  - For the overlays (T344), ruled by the coordinator: the per-control measurement skips a control wholly hidden by a declared viewport, by the same helper as the overflow rule, with unit cases and the count of skipped controls printed.
+- 2026-12-21T14:22Z Coordinator's ruling on controls a viewport hides (asked for T344's strips, put in T313 since its run was not yet green): the same narrow rule for the measurement of controls.
+  - One helper, hiddenByViewport, decides it for both overflow() and nodes(): wholly outside the viewport's box, nothing of it drawn. overflow() judges what a viewport cuts by its drawn part; the measurement skips a control it hides and counts it, and measures one it cuts as any control. The summary line prints the count.
+  - overflow.test.mjs, 6 cases, all pass on the remote machine: hidden is skipped and counted, cut is measured, an ordinary clipping box hides nothing.
+  - np-still-held accepted as done.
+  - 93a94520 pushed 14:21Z; it replaced the run on 19efeb50.
+- 2026-12-21T14:50Z Run 50820963776 (93a94520) passed, every arm64 job. The picture checks' summary: 0 controls hidden by a declared viewport on the components, 20 on the prototypes (the notch entry's windows under its strip, at scale 1 and 2).
+  - main had moved (renderer pin b928a1ff, CrossFade's blur trail, menus); merged it: c4c9d20c, no conflict, type check clean; its run started 14:50Z.
+- 2026-12-21T15:17Z Run 50826647324 on c4c9d20c (main merged, renderer pin b928a1ff) passed, every arm64 job. Ready to land: head c4c9d20c, run 50826647324; reported to the coordinator.
+- 2026-12-21T15:19Z Landed on main as 038c485a (branch head c4c9d20c, run 50826647324 green on every arm64 job; the owner's word in the thread: 'Ok. Let's ship it in the canvas like that. Actual implementation will come later.').
+  - Checked by the coordinator before landing: 28 pictures of the other entries that use the screen mask (the lock screen's square and rounded screen, a menu bar menu open, the twelve notifications-on-black entries, light and dark) rendered off-screen from main and from the branch are byte for byte the same.
+- 2026-12-21T16:23Z checked: Two or three candidates in one canvas entry, at rest and in use (a track playing, paused, changing track, nothing playing), in the desktop with the black bar
+- 2026-12-21T16:23Z checked: The first iteration in the owner's inbox with the focused canvas
+- 2026-12-21T16:23Z checked: The owner's remarks answered in the thread; the chosen direction and its values in the log
+- 2026-12-21T16:23Z checked: Only then: checks, a run, landing
+- 2026-12-21T16:23Z done
+
+## Result
+
+The now-playing item in the black bar, as a prototype in the canvas: one candidate, a panel on hover, the notch's song change. Landed as 038c485a after the owner's word; the real implementation comes later.

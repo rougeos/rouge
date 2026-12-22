@@ -19,28 +19,20 @@
 // Icon buttons in a toolbar carry the standard button's fill, as classic macOS toolbars gave their
 // buttons a shape (owner, 2026-12-15); `bare` keeps the fill-less look for comparison. Ours, to
 // judge in the canvas: 10 pt between items; the title 13 pt
-// semibold in primary ink with the subtitle 13 pt in tertiary under it, 4 pt from the title's
-// baseline to the subtitle's cap height, as macOS 27 draws its own pair (measured, T166; it was
-// 8); the two lines keep their 18 pt line boxes, which overlap by 4 (a tighter leading would cut
-// the descenders, since `truncate` clips each line to its box), and the pair is centred on the
-// controls' line, as the title alone is; `subtitleSize` is a trial ("Toolbar title: subtitle
-// size (compare)"); in an inactive window the
+// semibold in primary ink with the subtitle 11 pt on a 14 pt line in tertiary under it, 4 pt from
+// the title's baseline to the subtitle's cap height, as macOS draws its own pair (the owner's
+// choice among twelve, 2026-12-21, T212; measured from the pixels, test/toolbar_title.py); the
+// pair is centred on the controls' line, as the title alone is; in an inactive window the
 // title turns tertiary and the subtitle stays tertiary, and the controls' ink dims to tertiary
 // (icon buttons and segments to tertiary, a field's text to secondary; fills stay), as macOS dims them (toolbar-context.ts).
 //
 // Dragging the window by the toolbar's empty areas is the core's to provide (a region that moves
 // the window when pressed and dragged, by meaning); until it exists the toolbar marks nothing.
 import { tiwi } from "@rouge-kit/style";
-import type { FC, ReactNode } from "react";
+import { useContext, type FC, type ReactNode } from "react";
+import { ControlSizeContext, ToolbarSizeContext } from "./scale.ts";
 import { InToolbar } from "./toolbar-context.ts";
-
-//
-// Types.
-//
-
-/** The subtitle's size: regular, 13 pt on an 18 pt line (the default); on trial (T166), small,
- *  12 on 16 (the small controls' text), and smaller, 11 on 16. */
-export type ToolbarSubtitleSize = "regular" | "small" | "smaller";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -48,15 +40,14 @@ export type ToolbarSubtitleSize = "regular" | "small" | "smaller";
 
 export interface ToolbarProps {
   /** The toolbar's accessible name. */
-  readonly label?: string;
+  readonly label?: Text;
   readonly testID?: string;
   readonly children?: ReactNode;
 }
 
 export interface ToolbarTitleProps {
-  readonly title: string;
-  readonly subtitle?: string;
-  readonly subtitleSize?: ToolbarSubtitleSize;
+  readonly title: Text;
+  readonly subtitle?: Text;
   readonly testID?: string;
 }
 
@@ -90,33 +81,13 @@ const Title = tiwi.text`
   inactive:text-tertiary
 `;
 
-// Each size's line box is the ladder's, and its top margin brings its cap height 4 pt under the
-// title's baseline (T166, measured from the pixels: test/toolbar_title.py).
+// 11 pt on a 14 pt line; the top margin brings its cap height 4 pt under the title's baseline.
 const Subtitle = tiwi.text`
+  text-[11px]
+  leading-[14px]
+  -mt-[2px]
   text-tertiary
   truncate
-
-  ${{
-    size: {
-      regular: `
-        text-xs
-        -mt-1
-      `,
-      small: `
-        text-[12px]
-        leading-[16px]
-        -mt-[3px]
-      `,
-      smaller: `
-        text-[11px]
-        leading-[16px]
-        -mt-1
-      `,
-    },
-    $defaultVariants: {
-      size: "regular",
-    },
-  }}
 `;
 
 const Space = tiwi.view`
@@ -131,21 +102,24 @@ const Space = tiwi.view`
 /** The toolbar's row: groups, a title, spaces and fields, 10 pt apart. */
 export const Toolbar: FC<ToolbarProps> = props => {
   const { label, testID, children } = props;
+  const size = useContext(ToolbarSizeContext);
   return (
     <InToolbar.Provider value={true}>
-      <Bar role="toolbar" aria-label={label} testID={testID}>{children}</Bar>
+      <ControlSizeContext.Provider value={size}>
+        <Bar role="toolbar" aria-label={label} testID={testID}>{children}</Bar>
+      </ControlSizeContext.Provider>
     </InToolbar.Provider>
   );
 };
 
 /** The window's title in the toolbar, with an optional subtitle under it; it is cut before any control is. */
 export const ToolbarTitle: FC<ToolbarTitleProps> = props => {
-  const { title, subtitle, subtitleSize, testID } = props;
+  const { title, subtitle, testID } = props;
   return (
     // A group, so the title and subtitle stay together (and apart from the controls) for assistive technology.
     <TitleBlock role="group" testID={testID}>
       <Title role="heading">{title}</Title>
-      {subtitle ? <Subtitle $size={subtitleSize}>{subtitle}</Subtitle> : undefined}
+      {subtitle ? <Subtitle>{subtitle}</Subtitle> : undefined}
     </TitleBlock>
   );
 };

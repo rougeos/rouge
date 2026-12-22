@@ -19,4 +19,6 @@ A Finder-like window built only from the component library, over a fixture datab
 
 ## Result
 
-On `main` as the workspace package `kit/apps/prototypes`; canvas entries under Prototypes/Files. Checked on Linux (24 behavior checks, snapshots at both scales) and seen in the owner's canvas. Not verified: the keyboard shortcuts with Command on macOS.
+On `main` as the workspace package `kit/apps/prototypes`; canvas entries under Prototypes/Files. Checked on Linux (24 behavior checks, snapshots at both scales) and seen in the owner's canvas.
+
+Not verified: the keyboard shortcuts with Command on macOS.

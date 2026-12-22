@@ -119,6 +119,12 @@ def t_interact(args, res):
 
 
 def t_click(args, res):
+    """From an inspect `act` on the counter's button to the frame that shows the new count presented.
+    Not a user's press latency: the renderer answers the act only once the frame of the press itself
+    is presented (0.7 to 45 ms, median 23, on the remote build machine; T422), and the app's commit
+    then waits for a frame of its own (median 20 ms more), each paced by the headless output's
+    60 Hz. Hence a median near 55 ms with a minimum near 3. A press as a user makes it is
+    threads.py's `press` (until the new state is in the tree)."""
     a = App(args, tab="basics")
     a.wait_first_frame()
     a.wait_sockets()
