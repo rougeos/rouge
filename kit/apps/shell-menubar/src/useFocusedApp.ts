@@ -10,6 +10,10 @@
 // slow reader is not blocked: only the latest state waits for it. A key the bar does not know is
 // ignored, never an error: later versions add to the lines.
 //
+// What the feed says of a window (its app id, its title) is that window's claim, set by its
+// client: shown, never trusted (focusedAppName.tsx). A window mapped again comes back with an
+// empty app id until its client sets it: that is no app, and nothing is shown.
+//
 // Without the variable (the canvas, a process the compositor did not start), the bar knows of no
 // focused window and shows nothing. A feed of another version is said once and not read.
 //

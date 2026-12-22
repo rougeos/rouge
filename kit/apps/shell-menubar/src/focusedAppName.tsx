@@ -7,6 +7,12 @@
 // an app outside it is shown by its id as the window gave it, which is true if not pretty. The
 // table goes when an app's declared name reaches the shell (from its installed declaration, or
 // from a desktop file for an app that is not ours).
+//
+// The id is the window's claim, not a fact: any client may set any app id on its window, ours
+// included, and the bar only shows it. Nothing is decided from it (no trust, no action), and it is
+// drawn in a text element of its own, a paragraph laid out alone, never a run inside another text:
+// whatever its characters, it cannot change the direction or the order of its neighbours. The
+// compositor also strips control characters and the bidirectional controls from it (T431).
 import type { FC } from "react";
 import { Row } from "@rouge-kit/components";
 import { t, type Text } from "@rouge-kit/intl";
