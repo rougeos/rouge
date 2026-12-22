@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:06Z
+updated: 2026-12-22T10:19Z
 ---
 
 ## Goal
@@ -63,3 +63,12 @@ Find which change did it (the renderer's move to upstream's head, T042, and the 
   - The wheel path's use of the host trackpad: the same reader, fixed.
   - Not a choice over ours: shift does not turn the wheel sideways on macOS, because the system does it. Frame pacing for precise scrolls is timing only.
   - The scroll bar's fade: nothing macOS-specific in the renderer's scroll bar.
+- 2026-12-22T10:19Z The check after the fix of its waits: 50 PASS in a row in the macOS test VM, no attempt unjudged.
+  - The glide matched our physics for the launch each run measured within 0.4 pt; launches ranged 3,382 to 6,067 pt/s, because the system merges and re-times posted events.
+  - It now judges within 5% of that, and that every momentum event was dropped. Unpatched: FAIL 3 of 3, glide 0.
+- 2026-12-22T10:19Z The owner's strokes, three ways:
+  - The 16 lifts of the failing recording, replayed through a real window in the VM: 0 pt after every lift at the port's pin without the patch; 250 to 1,650 pt past the fingers with it (the system's momentum for those lifts summed 350 to 2,600).
+  - Against the older pin: in the owner's recording at that pin, 11 fast lifts went on, until the next touch, within 10% of what our physics gives for the movements the window took; the fixed window matches that physics within a point. Lifts where the list's end came first went on less.
+  - A replay re-times events, so some replayed lifts went further than the recording's (up to 5,900 pt for a 14,000 pt/s flick).
+- 2026-12-22T10:19Z Upstream's f7b14de30 (2026-12-15) brought in host trackpad momentum, with the per-wheel write. Written in the patch note and as a paragraph in the upstream reading's directions to watch.
+  - Main merged (T371), the pin at h. Run 51032323639 started by hand with every job, since a docs-only head starts none.

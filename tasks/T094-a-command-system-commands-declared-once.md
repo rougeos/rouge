@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T10:04Z
+updated: 2026-12-22T10:15Z
 ---
 
 ## Goal
@@ -201,3 +201,5 @@ Three choices are yours; the options here are the recommended set and the main a
   - Not on the command system yet, noted and not holding this: Messages, the desktop prototype's own menus, and the Tasks app beyond its one command.
 - 2026-12-22T10:04Z The coordinator holds the landing for one merge: T436 and T438 first (T436 turns behaviour.sh's parts into part files), then merge origin/main, commands as a part file, one real [x86_64] commit and its run.
   - Waiting for the coordinator's word that T436 and T438 are on main.
+- 2026-12-22T10:15Z Merged kit/t436-parts (e82ee46e: main, T436, T438) at 971b7113; commands is a part file (440-commands.sh, shard 1).
+  - Run 51031503346 on 23f13ca4 ([x86_64]) started, in parallel with T436's, as the coordinator asked.

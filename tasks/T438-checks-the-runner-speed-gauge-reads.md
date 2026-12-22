@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:11Z
+updated: 2026-12-22T10:13Z
 ---
 
 ## Goal
@@ -96,3 +96,4 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
   - arm64: steady 5.21 ms, 0.88; cold 8.03, 0.67; judged steady 0.88. Panning 1.05 (assistive) and 1.04 (switch).
   - x86_64: steady 6.95, 1.16; cold 14.97, 1.45; judged larger 1.45. Panning 1.41 and 1.24.
   - Against Done when item 1 (within 15% of Panning): x86_64's judged ratio is within it (1.45 against 1.24 to 1.41); arm64's steady 0.88 is 16% under Panning's 1.05 in this job, just outside. The arm64 cold figure (0.67) is still the one that wanders. Two jobs so far; item 1 stays open for main's runs.
+- 2026-12-22T10:13Z Landing run is now 51031106516 (e82ee46e, with T436 and main's T371).

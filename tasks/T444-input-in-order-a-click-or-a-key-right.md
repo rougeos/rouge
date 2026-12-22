@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:05Z
+updated: 2026-12-22T10:25Z
 ---
 
 ## Goal
@@ -122,3 +122,19 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T10:05Z The patch and its Linux checks are reported done (kit/t444-held-input 6c68cee1; remote run, as reported by the agent): all nine back-to-back cases pass, the three formerly known ones included; typing at 15 keys a second holds 0 of 45 keys, idle and loaded; a double click held through a stall still counts right; key repeat gives one repeat per answer.
   - Not accepted yet by the coordinator: one frame of 17 to 21 ms at the start of two of three flings with the hold, 6 ms without. To be explained, with a rule for scroll input and bare pointer motion (they may not need holding at all), before the patch goes on the fork.
   - macOS on the test VM follows the macOS scrolling fix's work there, one build at a time; text composition must never be split by the hold.
+- 2026-12-22T10:17Z The long fling frame the coordinator asked about (20261222-100905-f314): ten fling launches each way, on the fork's head with the patch, with the hold's debug trace.
+  - With the hold, the hook was never asked about any input in any of the ten launches, and nothing was queued. A fling has no discrete input, and its scroll events pass at once.
+  - Frame work, the median of each launch's median: 2.18 ms with the hold and 2.13 ms without. The worst frame: 5.3 to 10.1 ms with the hold and 4.9 to 9.8 ms without.
+  - The longest frames on both sides are the ones that moved 480 points (a new stroke's first frames) or had a long encode, at the same places in the stroke.
+  - No frame of 17-21 ms in any of the twenty launches. The earlier two are not reproduced, and the hold was not in their path.
+  - The coordinator's guess (the lift held behind an answer) is refuted: no input was held.
+- 2026-12-22T10:24Z Changes after the coordinator's review (branch at 65b0b3b5; remote run 20261222-101725-c054, on the fork's head i with the patch; everything passes):
+  - A release (a button's, a key's, a touch's end) is never dropped. Once the window is drawn busy, a held release goes at once, so a drag's release waits at most the busy limit.
+  - Its guard, held-drag.release-in-stall, also passes without the rule, because the busy layer ends a drag itself. So the rule is argued, not proven.
+  - The pointer's movement (motion, scrolling, gestures) waits only behind a held pointer input, and passes held keys.
+  - A click fed after the view scrolled would land on what is there now, so behind a click the movement must wait.
+  - The patch applies unchanged on the fork's head, pin-2026-12-22i.
+- 2026-12-22T10:25Z The long frame at a fling's start is refuted (agent, twenty traced launches on the fork's head with the patch): the hold is never asked during a fling, scroll and lift events go straight through, and frame work is the same with and without (median 2.18 against 2.13 ms; no frame of 17 to 21 ms). The two earlier long frames did not go through the hold.
+  - Rule settled by the coordinator: scrolling and pointer motion never start a hold and pass held keys; they wait behind a held click only, so the click lands on what was under the pointer; bounded by the busy limit.
+  - Found and fixed by the agent: a held release was dropped when the window was judged busy, which for a key would have left it down. A release is never dropped now.
+  - macOS, two risks found by reading the code, fixes approved in principle: a held key must carry its command or composed text with it (dead keys, input methods), and a held press must not break first-click, a title-bar drag or a drag out. Each is to be proven on the test VM, after the scrolling fix's work there.

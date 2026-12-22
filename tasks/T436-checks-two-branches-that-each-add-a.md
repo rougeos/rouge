@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:12Z
+updated: 2026-12-22T10:13Z
 ---
 
 ## Goal
@@ -91,3 +91,7 @@ What would lift it: a part declares itself (its name, its shard) in a file of it
 - 2026-12-22T10:12Z The landing run for this and T438 together (51022860708 on dce716d3) passed on both architectures, as reported: four shards, 1,665 PASS, no FAIL, nothing UNJUDGED; arm64 verdict 16 minutes after the push, x86_64 at 31.
   - Not landed on it: the coordinator landed the fonts fix twelve minutes before the run ended, and it touched the very files this change replaces, so the branch no longer merges. The coordinator's ordering fault. The branch merges main once more and runs once more; nothing else of kit lands before it.
   - The command system's branch (T094) merges this branch's new head and runs in parallel, so that it can land right after without a third run.
+- 2026-12-22T10:13Z Merged main (318841ca, T371 fonts) as e82ee46e [x86_64]; run 51031106516 is the landing run for T436 and T438.
+  - image-fonts is a part file, 225-image-fonts.sh, in shard 2 (the shortest: 9m09s arm64, 8m03s x86_64).
+  - kit.yml's fonts step now reads its shard from that file, so moving the part moves the fetch; a missing declaration fails the job.
+  - Head given to t094-commands before the run.

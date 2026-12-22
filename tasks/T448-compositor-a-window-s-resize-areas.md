@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:07Z
+updated: 2026-12-22T10:21Z
 ---
 
 ## Goal
@@ -114,3 +114,7 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
   - headless grip_band and corner_grips, pixman, at 1x, 1.5x, 1.75x and 2x: 137 FAIL and 121 PASS lines; every band, corner, drag, leave, set_grips-moves-a-line and flush-edge check fails; the guards pass (our controls' presses, the front window, maximized, refusals).
   - The toolbar's end control at its smallest size is 1.25 points clear of the diagonal (the study's 1.3 was for a circular corner); the check holds it above 1.
 - 2026-12-22T10:07Z The rule on kit/t448-grips (b9df7da7, with set_grips, grips and the docs); on the remote build machine at 551aa7d04a: 87 of 87 unit tests pass, clippy clean, headless grip_band, corner_grips and cursors on pixman 316 PASS and 0 FAIL (272 of them T448's). The desktop run on ea515df1 is started.
+- 2026-12-22T10:21Z Desktop run 51030100298 on ea515df1 failed on three faults of my checks, none of the rule:
+  - the probe's pointer line gained a leave count at its end, and two older checks read the place from its last two numbers; leaves now have their own probe command;
+  - the close-button and lights checks read the client's close count without reading its connection; they now wait for it.
+  - Fixed on 0aef9ea1 (remote: 354 PASS, 0 FAIL in grip_band, corner_grips, cursors, popup_grabs, scales); the run on the new head is started.
