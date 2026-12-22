@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:20Z
+updated: 2026-12-22T12:40Z
 ---
 
 ## Goal
@@ -149,3 +149,6 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 - 2026-12-22T12:20Z The default's first kit run (51052829267): only the flick check moved, as designed: paced travels 4,569.8, 3,178.1 and 842.9 pt against the linear 2,099, 1,650 and 679. Its frames and burst comparisons still pass.
   - Scroll-points PASS at 1x and 2x with linear set. Desktop run 51052829619 green.
   - The new numbers are in flick.py (b46bd1c3); the next run judges them.
+- 2026-12-22T12:40Z The default's second kit run (51055919986 on b46bd1c3): every arm64 job green with the new expected travels.
+  - Main merged with T449 (d9978041): the hold's checks beside the new default. On the build machine: 95 of 95 unit tests, and the headless scrolling and holds steps 0 failed on both renderers.
+  - Kit and desktop runs on d9978041 started; the hold check will run under the new default for the first time.

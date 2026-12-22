@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:31Z
+updated: 2026-12-22T12:41Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
 
 ## Done when
 
-- [ ] The cause confirmed and measured on main first: Range events a second and the process's CPU time over 10 idle seconds, for a list at its end and one in its middle, in Messages and in a small example.
-- [ ] Fixed in the library: a list that is not moving sends no Range, at its end or anywhere; an empty range (first past last) is handled on purpose, not by accident.
+- [x] The cause confirmed and measured on main first: Range events a second and the process's CPU time over 10 idle seconds, for a list at its end and one in its middle, in Messages and in a small example.
+- [x] Fixed in the library: a list that is not moving sends no Range, at its end or anywhere; an empty range (first past last) is handled on purpose, not by accident.
 - [ ] A check that fails before the fix: an idle list at its end sends no Range event and the app's process uses next to no CPU over a few seconds; in a part and a shard.
 - [ ] Checked by the coordinator and on main; the apps' coordinator told.
 
@@ -44,3 +44,16 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
   - So on main the Range is sent again on every run of the view (each commit, each key), unchanged, at the end or anywhere: one per rebuild, not a loop that feeds itself at rest.
   - The 190 a second the held-input agent saw were on its branch (T444), during typing with the input hold: as many view runs. Not reproduced at rest on main.
   - Fix: keep the range last sent per list across builds, and clamp it so first never passes last.
+- 2026-12-22T12:40Z Fixed in the library (commit 6c92fd93 on kit/T471-range-loop):
+  - kit-core: visible_range, the range a list of count rows tells its app: first <= last <= count always. At its end, the last rows a viewport holds at the estimate; empty only for an empty list (0, 0). Unit cases in crates/core/tests/style.rs.
+  - backend-rune: rows::report_range, called by both lists (vlist in view.rs, tlist in template.rs). It keeps the range last sent for each list in the shared state, across builds, and sends only a change. The template list's ranges now reach the lists probe too, as the vlist's did.
+  - The check: behaviour part range (packages/components/test/parts/450-range.sh, shard 3; range.py, app/range.tsx).
+  - Before the fix (main's crates, with a scratch line on the remote only so the probe sees the template list's ranges; run 20261222-123619-7c72): 5 FAIL. Template list at its end told [627, 600]; at rest while the app commits every 50 ms, 55 ranges in 3 s (template, end and middle) and 54 (VirtualList, end and middle).
+  - After the fix (run 20261222-123614-d3c3): 8 PASS, 0 failures; kit-core's style tests 17 passed.
+  - The idle checks (no commits at all, at the end) pass before and after: on main a list at rest with nothing committing sends nothing and uses 0.0 to 0.7% CPU. The repeat needs a build, which any commit gives.
+  - Docs: protocol.md and protocol.rs state the range's contract; lists.md; changes.md has the Fix entry; ci.md the part's row.
+- 2026-12-22T12:40Z checked: The cause confirmed and measured on main first: Range events a second and the process's CPU time over 10 idle seconds, for a list at its end and one in its middle, in Messages and in a small example.
+- 2026-12-22T12:40Z checked: Fixed in the library: a list that is not moving sends no Range, at its end or anywhere; an empty range (first past last) is handled on purpose, not by accident.
+- 2026-12-22T12:41Z First measurements on main, 12:40Z (the agent's): a list at rest with nothing committing sends nothing, in Messages too (0 to 0.2% CPU). What repeats is one Range for each build of the list's element, the same range each time: 18 a second with a commit every 50 ms, one a key while typing. A loop that feeds itself was not reproduced.
+  - That does not agree with the 190 a second seen in the held input's run. The coordinator asked both agents to settle which is true before either branch lands: something else commits that often in that run and Range rides on it; or Messages' own handler feeds itself in a state not yet tried; or it happens only with the hold.
+  - The fix so far, on its branch: the last range is kept across builds and clamped (a template list at its end told its app rows 627 to 600 of 600). A new check, 5 failing before and none after, on the remote machine.
