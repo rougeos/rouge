@@ -685,6 +685,9 @@ pub(crate) fn has_popups() -> bool {
 }
 
 pub(crate) fn parent_focus(focused: bool) {
+    if tracing() {
+        eprintln!("kit: overlay-window-focus focused={focused} wall={:.1}", crate::now_ms());
+    }
     ST.with(|s| {
         if let Some(host) = s.borrow_mut().host.as_mut() {
             host.handle_parent_focus_changed(focused)
