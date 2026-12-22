@@ -11,6 +11,8 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 stage() { "$here/stage.sh" "$@"; }
 failed=0
+# T417's probe branch only (deleted after): every test job fails at once, to show that a red arm64 run starts no x86_64 job.
+[ "$1" = build ] || { echo "FAIL t417-probe: this job fails on purpose"; exit 1; }
 set_up=
 setup() {
   [ -n "$set_up" ] && return 0
