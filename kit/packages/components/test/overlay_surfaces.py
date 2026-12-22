@@ -357,6 +357,11 @@ def run(work, surfaces, offsets):
         # Rows added while it is open, with no press meanwhile: it grows to show them. The press
         # on Longer is the inspect interface's, made before the menu opens; the rows change 1.5 s
         # later (LONGER_AFTER_MS in the app).
+        # The press on the desktop took the window's focus: the next press on the trigger only
+        # gives it back (open_menu presses again, 5 s later). Take that press first, so that the
+        # menu opens before the rows change.
+        open_menu(a, ctl, w)
+        close_menu(a, ctl)
         a.action("longer")
         _, f = open_menu(a, ctl, w)
         # Its height as it opened: in a popup, the popup's first placement (the check's settle
