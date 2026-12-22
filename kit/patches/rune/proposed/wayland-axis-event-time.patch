@@ -111,10 +111,10 @@ index f072a927..6fe55738 100644
  pub(crate) const WAYLAND_DEVICE_ID: DeviceId = DeviceId(1);
  
 diff --git a/crates/rune-window/src/unix/wayland/seat/axis.rs b/crates/rune-window/src/unix/wayland/seat/axis.rs
-index 5470b0d2..9e47c200 100644
+index 5470b0d2..57d5410e 100644
 --- a/crates/rune-window/src/unix/wayland/seat/axis.rs
 +++ b/crates/rune-window/src/unix/wayland/seat/axis.rs
-@@ -44,6 +44,47 @@ pub(crate) struct PendingAxisFrame {
+@@ -44,6 +44,27 @@ pub(crate) struct PendingAxisFrame {
      pub(crate) horizontal: AxisFrame,
      pub(crate) vertical: AxisFrame,
      pub(crate) source: Option<AxisSource>,
@@ -122,48 +122,28 @@ index 5470b0d2..9e47c200 100644
 +    pub(crate) at: Option<std::time::Instant>,
 +}
 +
-+/// The compositor's event times (milliseconds, of a base the protocol leaves undefined) on this
-+/// process's clock. An event happened at its time plus the shortest delay yet seen between an
-+/// event's time and the moment it was read: events read late, together, after a long frame,
-+/// keep their own spacing, and none is placed after the moment it was read.
-+#[derive(Clone, Copy, Debug, Default, PartialEq)]
-+pub(crate) struct EventClock {
-+    /// The newest time seen, and it in microseconds on a line that carries on past the 32-bit
-+    /// wrap.
-+    last: Option<(u32, i64)>,
-+    /// The shortest delay seen: the moment read, in microseconds since `origin`, less the time.
-+    offset: Option<i64>,
-+}
-+
-+impl EventClock {
-+    /// The moment an event stamped `time` happened, read at `now`.
-+    pub(crate) fn at(&mut self, time: u32, now: std::time::Instant) -> std::time::Instant {
-+        static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-+        let origin = *ORIGIN.get_or_init(|| now);
-+        let Some(read) = now.checked_duration_since(origin).and_then(|d| i64::try_from(d.as_micros()).ok()) else {
-+            return now;
-+        };
-+        let line = match self.last {
-+            // A time far behind the newest is another clock: start again.
-+            Some((t, line)) if (time.wrapping_sub(t) as i32) > -1000 => line + i64::from(time.wrapping_sub(t) as i32) * 1000,
-+            _ => {
-+                self.offset = None;
-+                i64::from(time) * 1000
-+            }
-+        };
-+        if self.last.is_none_or(|(_, l)| line >= l) {
-+            self.last = Some((time, line));
-+        }
-+        let offset = self.offset.map_or(read - line, |o| o.min(read - line));
-+        self.offset = Some(offset);
-+        let ahead = u64::try_from(read - (line + offset)).unwrap_or(0);
-+        now.checked_sub(std::time::Duration::from_micros(ahead)).unwrap_or(now)
++/// The moment, on this process's clock, of an event the compositor stamped `time` (milliseconds),
++/// read at `now`. Compositors stamp input with `CLOCK_MONOTONIC`, the input library's clock and
++/// the one `Instant` reads on Linux, so the event happened that clock's reading less `time`
++/// before `now`, however late it was read. The protocol leaves the base undefined: a time ahead
++/// of the clock, or more than a second behind it, is another clock's, and gives no moment.
++#[allow(unsafe_code)]
++pub(crate) fn event_instant(time: u32, now: std::time::Instant) -> Option<std::time::Instant> {
++    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
++    // SAFETY: `ts` is a valid, writable timespec for the duration of the call.
++    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) } != 0 {
++        return None;
 +    }
++    let clock_us = u64::try_from(ts.tv_sec).ok()?.checked_mul(1_000_000)?.checked_add(u64::try_from(ts.tv_nsec).ok()? / 1000)?;
++    // The protocol's time wraps every 2^32 ms; the clock's milliseconds are cut the same way.
++    let clock_ms = (clock_us / 1000) as u32;
++    let ago_us = u64::from(clock_ms.wrapping_sub(time)) * 1000 + clock_us % 1000;
++    (ago_us <= 1_000_000).then(|| now.checked_sub(std::time::Duration::from_micros(ago_us))).flatten()
  }
  
  /// Converts a Wayland `wl_pointer::axis_value120` delta into `LineDelta` detents.
 diff --git a/crates/rune-window/src/unix/wayland/seat/pointer.rs b/crates/rune-window/src/unix/wayland/seat/pointer.rs
-index a0db6ec4..55c5bbf4 100644
+index a0db6ec4..edf1d0e6 100644
 --- a/crates/rune-window/src/unix/wayland/seat/pointer.rs
 +++ b/crates/rune-window/src/unix/wayland/seat/pointer.rs
 @@ -42,7 +42,7 @@ use super::super::shm::ShmBuffer;
@@ -171,28 +151,11 @@ index a0db6ec4..55c5bbf4 100644
  use super::super::window::WindowPointerRef;
  use super::super::{WAYLAND_DEVICE_ID, make_window_id};
 -use super::axis::{PendingAxisFrame, translate_axis_frame};
-+use super::axis::{EventClock, PendingAxisFrame, translate_axis_frame};
++use super::axis::{PendingAxisFrame, event_instant, translate_axis_frame};
  
  /// User data attached to each `WlPointer`.
  #[derive(Debug, Clone)]
-@@ -66,6 +66,8 @@ pub(crate) struct PointerState {
-     pub(crate) pending_axis: PendingAxisFrame,
-     pub(crate) has_pending_axis: bool,
-     pub(crate) scroll_phase: TouchPhase,
-+    /// The compositor's times for this pointer's events, on this process's clock.
-+    pub(crate) clock: EventClock,
- }
- 
- impl PointerState {
-@@ -91,6 +93,7 @@ impl PointerState {
-             pending_axis: PendingAxisFrame::default(),
-             has_pending_axis: false,
-             scroll_phase: TouchPhase::Ended,
-+            clock: EventClock::default(),
-         }
-     }
- 
-@@ -180,10 +183,11 @@ fn flush_axis_frame(state: &mut WaylandState, seat_id: &rune_wayland::backend::O
+@@ -180,10 +180,11 @@ fn flush_axis_frame(state: &mut WaylandState, seat_id: &rune_wayland::backend::O
      if let Some((delta, phase, source)) =
          translate_axis_frame(frame, scale, framed, &mut ptr.scroll_phase)
      {
@@ -208,42 +171,25 @@ index a0db6ec4..55c5bbf4 100644
      }
  }
  
-@@ -308,13 +312,15 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
-                     }
-                 }
-             }
--            wl_pointer::Event::Motion { surface_x, surface_y, .. } => {
-+            wl_pointer::Event::Motion { time, surface_x, surface_y } => {
-                 let position = LogicalPosition::new(surface_x, surface_y);
-                 let window_id = state
-                     .seats
-                     .get_mut(&seat_id)
-                     .and_then(|s| s.pointer.as_mut())
-                     .and_then(|p| {
-+                        // Every timed event teaches the clock, so that a scroll read late has it.
-+                        p.clock.at(time, std::time::Instant::now());
-                         p.position = position;
-                         p.surface
-                     });
-@@ -381,8 +387,9 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
+@@ -381,8 +382,9 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
                      window_id,
                  );
              }
 -            wl_pointer::Event::Axis { axis: WEnum::Value(axis), value, .. } => {
 +            wl_pointer::Event::Axis { time, axis: WEnum::Value(axis), value } => {
                  if let Some(ptr) = state.seats.get_mut(&seat_id).and_then(|s| s.pointer.as_mut()) {
-+                    ptr.pending_axis.at = Some(ptr.clock.at(time, std::time::Instant::now()));
++                    ptr.pending_axis.at = event_instant(time, std::time::Instant::now());
                      match axis {
                          Axis::HorizontalScroll => ptr.pending_axis.horizontal.add_absolute(value),
                          Axis::VerticalScroll => ptr.pending_axis.vertical.add_absolute(value),
-@@ -400,8 +407,9 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
+@@ -400,8 +402,9 @@ impl Dispatch<WlPointer, PointerData> for WaylandState {
                      ptr.has_pending_axis = true;
                  }
              }
 -            wl_pointer::Event::AxisStop { axis: WEnum::Value(axis), .. } => {
 +            wl_pointer::Event::AxisStop { time, axis: WEnum::Value(axis) } => {
                  if let Some(ptr) = state.seats.get_mut(&seat_id).and_then(|s| s.pointer.as_mut()) {
-+                    ptr.pending_axis.at = Some(ptr.clock.at(time, std::time::Instant::now()));
++                    ptr.pending_axis.at = event_instant(time, std::time::Instant::now());
                      match axis {
                          Axis::HorizontalScroll => ptr.pending_axis.horizontal.stop = true,
                          Axis::VerticalScroll => ptr.pending_axis.vertical.stop = true,
