@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T02:06Z
+updated: 2026-12-22T02:32Z
 ---
 
 ## Goal
@@ -92,3 +92,6 @@ This stage: measure what a finger's travel gives on each system, then give the c
 - 2026-12-22T02:05Z On main (80e6e928, from 9a4dfdca). Read by the coordinator: the compositor run on that head, green on its four parts; the kit run on the previous head, green on both architectures (only the workflow, its tool and its doc changed under kit's paths since). The play image's pins move to this commit next; the owner settles the feel on the laptop from the control socket's two values.
 - 2026-12-22T02:05Z checked: In the compositor: finger scrolling goes through one mapping (distance from physical travel and speed), with its parameters changeable on a running session by one short command; unit checks of the mapping; a wheel is untouched
 - 2026-12-22T02:06Z Main merged again after the check's warm-up fix: head 9a4dfdca. Desktop run 50948564854 green on all four parts; with kit run 50942717880 (green on both architectures, the same kit tree), the branch is ready for the coordinator to land.
+- 2026-12-22T02:31Z The scroll fix landed on main (80e6e928) and the touchpad settings too (439a132f). The two trial messages for the hardware (defaults first; then a grid of six values: gain 1, 0.7, 0.5 linear, and v_half 60, 130, 300 at gain 1) are with the coordinator, to go to the Mac coordinator when an image holding both reaches the laptop.
+- 2026-12-22T02:32Z The two trial messages for the laptop are written by the trackpad agent and held by the coordinator (kept outside tracked files): first the defaults alone (is two-finger scrolling sane at slow, medium and flick; does a tap click; the direction), then a grid of six scroll settings changed on the running session, one at a time. They go to the Mac coordinator when an image whose pin holds the touchpad settings is on the laptop.
+- 2026-12-22T02:32Z The agent's final report is in; the scrolling notes in kit/docs no longer suggest another system's tables as a starting point (3fea3a10). Not run: the two benches changed to the new distances. Open with the owner: the scratch branch kit/t369-scratch (unmerged, so not deleted without their word).
