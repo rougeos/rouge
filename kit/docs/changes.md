@@ -35,6 +35,10 @@ Each entry says what changed, and one of:
   rest and while a change plays (both texts are cut to the box). Remove a `shrink` passed for
   this. An element shown in a `CrossFade` does not shrink below its own size, and
   `AnimatedNumber` is unchanged (its digits never truncate).
+  - For a row's author: while the text grows into all the room it has, the box and what follows
+    it (a header's button) pass the room's end by the spring's own overshoot, 0.63% of the way,
+    under a point for a title, for a few frames. Where a row clips its content, give it a point
+    of room or do not clip it.
 - **Note. The menu bar, an early version** (T430; `apps/shell-menubar`). Nothing to change.
   - A new shell piece: a black band 28 pt high along the top of the screen, its height reserved,
     never taking the keyboard. At its start, the system menu's place (the icon set's asterisk, a

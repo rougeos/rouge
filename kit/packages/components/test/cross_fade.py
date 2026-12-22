@@ -47,11 +47,13 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   and the row's picture is the picture of the same text in a plain text that shrinks and
   truncates (at most 1% of its pixels differ). `.long`, `.shorter`, `.longer`: in every frame of
   a change to another long text, to a short one and back to a long one, every text drawn (both
-  layers) is inside the row; at rest a long text fills the row and a short one is whole. Printed:
-  how far the box itself passes the row while it grows on its spring (a point at most).
-  `.long.tail`, `.shorter.tail`, `.longer.tail`: in a row holding the same text and, at its end,
-  a fixed 24 point box (a header's title and its button), the box is never drawn past the row's
-  end, in any frame. Printed: how far it went past its rest in the way it travels.
+  layers) is inside the row; at rest a long text fills the row and a short one is whole.
+  The cross-fade's box, and in `.long.tail`, `.shorter.tail`, `.longer.tail` a fixed 24 point box
+  at the end of a row holding the same text (a header's title and its button), pass the row's end
+  by no more than spring-settle's own overshoot of the distance they travel (its bounce read from
+  the theme: damping ratio 1 - bounce, overshoot exp(-ratio pi / sqrt(1 - ratio^2)), 0.63% for
+  0.15) plus 0.25 pt. `.long.seeded`, `.longer.seeded`: the same row with the cross-fade's box kept
+  from shrinking (shrink-0, as before T547) passes that bound: the check sees the fault.
 - `cross-fade.quick.latest`, `.continues`, `.layers`, `.width` (T342): three changes 60 ms apart,
   inside one fade, as quick presses make (see `quick`). Printed frame by frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
@@ -246,8 +248,8 @@ def truncate(a):
     """cross-fade.truncate.*: see the header."""
     # A text longer than its row: inside it, with an ellipsis, at rest and in every frame of a
     # change (T547).
-    # The texts drawn are judged; the box draws nothing, and on its spring (`spring-settle`,
-    # overshoot under 1%) it may pass the row by a point while it grows: printed.
+    # The texts drawn, strictly. The box and what follows it are judged against their spring's own
+    # overshoot (past_end).
     def outside(frames, which="texts"):
         out = []
         for t, f in frames:
@@ -280,36 +282,49 @@ def truncate(a):
         frames = record(a, lambda: press(a, "c-long"))
         w, out = shown_width(frames), outside(frames)
         both = sum(1 for _, f in frames if sum(1 for k, n in f.items() if k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01) == 2)
-        over = max((x1 - r1 for _, _, _, x1, _, r1 in outside(frames, "box")), default=0)
-        seen = {"frames": len(frames), "with both texts": both, "outside": out[:6], "text width at rest": w, "the box past the row at most (points)": round(over, 1)}
+        box = past_end(frames, "ct-box", "ct")
+        seen = {"frames": len(frames), "with both texts": both, "outside": out[:6], "text width at rest": w, "the box": box}
         print(f"MEASURE cross-fade.truncate.{name}: {json.dumps(seen)}", flush=True)
         fits = w is not None and (170 <= w <= 200.5 if is_long else w < 120)
-        check(f"cross-fade.truncate.{name}", both > 0 and not out and fits, seen)
-        # The header's case: a title and, at the row's end, a fixed 24 point box (ctb-tail). The
-        # box takes part in layout, so if the cross-fade's box overshoots its room on its spring,
-        # the tail is pushed past its place: in every frame it is never right of where it rests,
-        # nor past its row (printed: how far it went past its rest, and its places).
-        rest = frames[-1][1].get("ctb-tail")
-        row = frames[-1][1].get("ctb-box")
-        xs = [round(f["ctb-tail"]["rect"][0], 2) for _, f in frames if "ctb-tail" in f]
-        if rest and row and xs:
-            x_rest = rest["rect"][0]
-            # Past its rest in the way it travels (a spring's overshoot), and past the row's end.
-            way = 1 if x_rest >= xs[0] else -1
-            past = max(way * (x - x_rest) for x in xs)
-            past_row = max(x + rest["rect"][2] for x in xs) - (row["rect"][0] + row["rect"][2])
-            seen = {"tail at rest": round(x_rest, 2), "most past its rest": round(past, 2), "most past the row's end": round(past_row, 2), "places": len(set(xs)), "first and last": [xs[0], xs[-1]]}
-            ok = past_row <= 0.25
-        else:
-            seen, ok = {"tail frames": len(xs)}, False
-        print(f"MEASURE cross-fade.truncate.{name}.tail: {json.dumps(seen)}", flush=True)
-        check(f"cross-fade.truncate.{name}.tail", ok, seen)
+        check(f"cross-fade.truncate.{name}", both > 0 and not out and fits and box["within"], seen)
+        # The header's case: a title and, at the row's end, a fixed 24 point box (ctb-tail), which
+        # follows the text's box on its spring. Neither passes the row's end by more than that
+        # spring's own overshoot; the seeded case, the same row with the cross-fade's box kept from
+        # shrinking (className shrink-0, as before T547), must pass it by far more.
+        for case, id, must in (("tail", "ctb", True), ("seeded", "ctx", False)):
+            seen = past_end(frames, f"{id}-box", f"{id}-tail")
+            print(f"MEASURE cross-fade.truncate.{name}.{case}: {json.dumps(seen)}", flush=True)
+            if case == "tail" or is_long:
+                check(f"cross-fade.truncate.{name}.{case}", seen["within"] == must and seen["frames"] > 0, seen)
+
+
+def settle_overshoot():
+    """The share of its travel spring-settle passes its rest by: its bounce, from the design's
+    theme (--spring-settle: duration bounce), as a damping ratio of 1 - bounce, and an
+    underdamped spring's first overshoot, exp(-ratio * pi / sqrt(1 - ratio^2))."""
+    css = open(os.path.join(KIT, "design", "theme.css")).read()
+    bounce = float(re.search(r"--spring-settle:\s*[\d.]+\s+([\d.]+)", css).group(1))
+    ratio = 1 - bounce
+    return math.exp(-ratio * math.pi / math.sqrt(1 - ratio * ratio)) if ratio < 1 else 0.0
+
+
+def past_end(frames, row_id, id):
+    """How far `id`'s end passes `row_id`'s end, in any frame, against the bound: spring-settle's
+    overshoot of the distance its end travels, plus 0.25 pt for the frame's reading."""
+    rows = [(f[id]["rect"][0] + f[id]["rect"][2], f[row_id]["rect"][0] + f[row_id]["rect"][2]) for _, f in frames if id in f and row_id in f]
+    if not rows:
+        return {"frames": 0, "within": False}
+    travel = abs(rows[-1][0] - rows[0][0])
+    past = max(e - r for e, r in rows)
+    bound = settle_overshoot() * travel + 0.25
+    return {"frames": len(rows), "travel": round(travel, 1), "most past the row's end": round(past, 2), "bound": round(bound, 2), "within": past <= bound}
+
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
-    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ct", "ctb", "ce", "cm", "ca-start", "ca-center", "ca-end"))
-    a = App(bundle=bundle, size="720x1080", env={"KIT_WATCH_DRAWN": watch})
+    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ct", "ctb", "ctx", "ce", "cm", "ca-start", "ca-center", "ca-end"))
+    a = App(bundle=bundle, size="720x1120", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
         a.wait_sockets()
