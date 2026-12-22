@@ -1392,15 +1392,21 @@ This is the renderer's part of the running list of patches that their own projec
 
 ### Input: a discrete input held in order while the app has an answer outstanding (proposed)
 
-- **What**: `proposed/input-hold.patch`, made on `pin-2026-12-22f` (28df50bc); it applies unchanged on the fork's head `pin-2026-12-22i` (cb0f6aa1). About 250 lines in
-  six files, most of it one new module, `rune-host/src/input/hold.rs`:
+- **What**: `proposed/input-hold.patch`, made on the fork's head `pin-2026-12-22i` (cb0f6aa1).
+  309 lines added in 7 files: 280 in one new module, `rune-host/src/input/hold.rs`, and 28 in
+  files upstream has (most of them two calls in `window/handler.rs`):
   - `set_input_hold(fn(HoldInput) -> InputHold)`, unset by default: a process-wide hook the
     window host asks, for each discrete input (a pointer button, a key, input-method text, a
-    touch's start or end), whether it goes now, waits or is dropped.
+    touch's start or end), whether it goes now, waits or is dropped. Linux only for now:
+    elsewhere it does nothing, because on macOS and Windows a handler reads what the platform
+    keeps beside the event being dispatched (AppKit's key commands, direct commits and current
+    event), which a held event would find gone (the framework's `docs/threads.md`, "macOS, not
+    held yet").
   - A held input waits with every input of its window after it, in order. Motion behind it keeps
     its last position, and a key's repeats coalesce to one until that key's next press or
     release. Lifecycle, focus, geometry, redraws and close requests never wait; motion,
-    scrolling and gestures never start a hold. Past 256 held inputs, new input is dropped.
+    scrolling and gestures never start a hold, wait only behind a held pointer input, and pass
+    held keys. A release is never dropped. Past 256 held inputs, new input is dropped.
   - A discrete input also waits while its window has handlers of earlier input queued and not
     run (`Runtime::has_input_waiting`).
   - The host's window event handler (`window/handler.rs`) has two calls: `hold::take` at the top
@@ -1442,11 +1448,23 @@ This is the renderer's part of the running list of patches that their own projec
     after the 10 s of type-ahead would leave the key down), not proven.
   - The pointer's movement passing held keys has no check of its own: argued (a key does not
     depend on where the pointer is); `back-to-back` and `held-drag` pass with it.
+  - behaviour `held-scroll` (shard 2): a click held behind a 150 ms answer, then a flick: the
+    click lands on the row that was under the pointer (with scrolling passing held clicks, no
+    row is pressed in 6 of 6), and the flick travels as far as one alone (1586.6 pt both ways,
+    within 0.2, the flicks stamped on the compositor's clock).
+  - behaviour `held-typing.ime` and `ime-composition`: an input method's commit between held
+    keys lands between them ("abéc"; with input-method events outside the hold, "aébc"), and a
+    composition, a key while it shows and its commit end the same sent at once as spaced out.
+  - behaviour `held-typing.key-past-limit`: a key held through a 13 s stall comes up, and its
+    next press types once.
+  - behaviour `held-bar` (shard 2, our compositor): a drag of a shaped window's bar right after
+    a slow click moves the window by exactly the drag, as the same drag alone.
 - **Upstream**: ours, worth offering: any host whose app answers input on another thread meets
   the same fault.
-- **Rebase**: touches `window/handler.rs` (`window_event`'s top and `about_to_wait`),
-  `input/time.rs`, `input.rs`'s module list, `press.rs` (two lines) and `rune/src/lib.rs`'s
-  exports; not the pointer's gestures file or the scroll physics, where T457's patch is.
+- **Rebase**: touches `window/handler.rs` (`window_event`'s top and `about_to_wait`: 17 lines),
+  `input/time.rs` (5), `input.rs`'s module list (2), `press.rs` (two lines changed) and
+  `rune/src/lib.rs`'s exports (2); not the pointer's gestures file or the scroll physics, where
+  T457's patch is.
 - **In the pin**: not yet.
 
 ## Open

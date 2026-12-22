@@ -133,6 +133,11 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     is never dropped, so nothing stays pressed; once the window is drawn busy it goes at once.
     Lifecycle, focus, geometry and close never wait, nor does what the compositor does with a
     press before any client sees it.
+  - A press on a window's bar needs no rule of its own: under sway a kit window has no
+    client-side move region (`.window_drag()` only where our compositor's shape protocol is,
+    `crates/backend-rune/src/window.rs`), and under ours the bar is the compositor's, which moves
+    the window itself, even from an app that reads nothing (`held-bar`, `shape`). Kit has no drag
+    out yet.
   - `KIT_INPUT_HOLD=0` turns it off: a diagnostic, to measure without it, not a setting for an
     app or a person. The renderer's side is the patch
     `patches/rune/proposed/input-hold.patch` until it is carried on the fork.

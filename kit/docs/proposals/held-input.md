@@ -7,6 +7,10 @@ owner is told the rule and may change it.
 **How claims are marked.** **(D)** read in the source, with the path. **(B)** believed: our
 reading, not confirmed in a source or a run. **(M)** measured, with the run or the check.
 
+Linux only for now (the coordinator's decision while building): on macOS the hold does nothing,
+until what AppKit keeps beside an event is carried with it or checked not to matter
+([threads.md](../threads.md), "macOS, not held yet").
+
 ## 1. The fault
 
 In the worker model (the default, [threads.md](../threads.md)) the interface thread decides where a
