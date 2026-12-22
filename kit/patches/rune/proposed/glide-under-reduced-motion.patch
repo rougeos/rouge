@@ -1,0 +1,201 @@
+scroll: a scroll physics can keep a gesture's own motion under Reduce Motion
+
+Under the system's Reduce Motion the runtime routed a trackpad pan as plain wheel deltas, with no
+stretch past an end, and stopped every trackpad and touch glide at the lift: a flick stopped dead
+where the fingers left it. That glide is the person's own gesture, not an animation the app
+starts.
+
+ScrollPhysics::glide_under_reduced_motion, off in every preset, makes the readers of Reduce Motion
+on a gesture's own path (the trackpad pan's routing, its lift, the catch of a return, a held
+stretch, a touch or trackpad coast, a free pan) read it as off. What the app or the runtime
+starts on its own keeps reading the setting: a scroll asked by code, a scroll into view, a
+wheel click's smooth step, a fling asked by code, a settle onto a snap point, and the host
+momentum path. Nothing changes for an app that does not set it.
+
+Against f3f5be97 (tag pin-2026-12-22k).
+
+diff --git a/crates/rune-runtime/src/runtime/scroll/free_pan.rs b/crates/rune-runtime/src/runtime/scroll/free_pan.rs
+index 605065c1..74d0ac09 100644
+--- a/crates/rune-runtime/src/runtime/scroll/free_pan.rs
++++ b/crates/rune-runtime/src/runtime/scroll/free_pan.rs
+@@ -122,7 +122,7 @@ impl RuntimeCore {
+         self.wheel_input_begins();
+         let now = self.input_clock();
+         let id = pan.id;
+-        let instant = self.reduced_motion || self.settled;
++        let instant = self.gesture_reduced_motion() || self.settled;
+         let rubber = [self.free_pan_stretches(id, true) && !instant, self.free_pan_stretches(id, false) && !instant];
+         let (track_hand, clock) = (self.tracks_hand_scroll_hover(), self.now_clock());
+         let mut moved = false;
+@@ -176,7 +176,7 @@ impl RuntimeCore {
+     #[doc(hidden)] pub fn free_pan_hold(&mut self, id: NodeId, horizontal: bool, overflow: f64) -> Option<bool> {
+         let mut pan = self.scroll.free_pan.filter(|f| f.id == id)?;
+         let axis = usize::from(!horizontal);
+-        let instant = self.reduced_motion || self.settled;
++        let instant = self.gesture_reduced_motion() || self.settled;
+         let rubber = self.free_pan_stretches_with(id, horizontal, overflow) && !instant;
+         let st = self.scroll.scrolls.get_mut(&id)?;
+         let len = st.rubber_len[axis];
+@@ -209,7 +209,7 @@ impl RuntimeCore {
+         let id = pan.id;
+         let now = self.input_clock();
+         let release = crate::scroll_physics::scroll_physics().release;
+-        let instant = self.reduced_motion || self.settled;
++        let instant = self.gesture_reduced_motion() || self.settled;
+         let stick = self.tree.node_index.get(&id)
+             .and_then(|&i| self.tree.node(i).scroll)
+             .is_some_and(|s| s.stick_bottom);
+diff --git a/crates/rune-runtime/src/runtime/scroll/touch.rs b/crates/rune-runtime/src/runtime/scroll/touch.rs
+index 57f832e8..5367ba93 100644
+--- a/crates/rune-runtime/src/runtime/scroll/touch.rs
++++ b/crates/rune-runtime/src/runtime/scroll/touch.rs
+@@ -791,6 +791,7 @@ impl RuntimeCore {
+                     let allow_rubber = self.allows_rubber_band(id, horizontal);
+                     let trackpad_hold = self.scroll.trackpad_state().holds_viewport(id, horizontal, self.pointer.touch_scroll());
+                     let len = self.rubber_len(id, horizontal);
++                    let gesture_reduced = self.gesture_reduced_motion();
+                     let correction = {
+                         let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue };
+                         let (offset, old_max) = st.axis(horizontal);
+@@ -803,7 +804,7 @@ impl RuntimeCore {
+                         // Direct finger drag stays rubber-banded under reduced motion so
+                         // pull-to-refresh still sees overscroll; trackpad holds, per-viewport
+                         // `OverscrollBehavior::None`, and deliberate settle cuts clamp while held.
+-                        if self.settled || !allow_rubber || (self.reduced_motion && trackpad_hold) {
++                        if self.settled || !allow_rubber || (gesture_reduced && trackpad_hold) {
+                             *offset = offset.clamp(0.0, max);
+                         }
+                         // Bounds can expand or shrink past the elastic edge mid-drag. Rebase the
+@@ -823,6 +824,7 @@ impl RuntimeCore {
+                     let curve = self.pointer.touch_scroll().map_or(StretchCurve::Touch, TouchScroll::curve);
+                     let allow_rubber = self.allows_rubber_band(id, horizontal);
+                     let (track_hand, now) = (self.tracks_hand_scroll_hover(), self.clock);
++                    let gesture_reduced = self.gesture_reduced_motion();
+                     let (moving, hand_stepped) = 'coast: {
+                         let Some(st) = self.scroll.scrolls.get_mut(&id) else { continue 'effects };
+                         let max = clamp_max(overflow);
+@@ -843,7 +845,7 @@ impl RuntimeCore {
+                                 max,
+                                 dt,
+                                 allow_rubber,
+-                                self.reduced_motion || self.settled,
++                                gesture_reduced || self.settled,
+                                 scroll_fling::CoastBrake::Touch,
+                                 coast_stop_vel(touch_origin),
+                             );
+@@ -854,7 +856,7 @@ impl RuntimeCore {
+                         }
+                         let host_impact = curve == StretchCurve::HostTrackpad
+                             && ((*offset == 0.0 && v < 0.0) || (*offset == max && v > 0.0));
+-                        let source = if self.reduced_motion || self.settled {
++                        let source = if gesture_reduced || self.settled {
+                             *offset = edge;
+                             v = 0.0;
+                             if (*offset - before).abs() > 1e-6 { crate::ScrollSource::EdgeReturn } else { crate::ScrollSource::None }
+diff --git a/crates/rune-runtime/src/runtime/scroll/trackpad.rs b/crates/rune-runtime/src/runtime/scroll/trackpad.rs
+index 42d2de93..f4dcd991 100644
+--- a/crates/rune-runtime/src/runtime/scroll/trackpad.rs
++++ b/crates/rune-runtime/src/runtime/scroll/trackpad.rs
+@@ -472,6 +472,12 @@ impl RuntimeCore {
+     }
+     #[inline]
+     #[doc(hidden)] pub fn host_trackpad_momentum(&self) -> bool { self.scroll.host_trackpad_momentum() }
++    /// Reduce Motion as it applies to the motion a person's own gesture gives: the system's
++    /// setting, unless the physics keeps that motion (`ScrollPhysics::glide_under_reduced_motion`).
++    #[inline]
++    #[doc(hidden)] pub fn gesture_reduced_motion(&self) -> bool {
++        self.reduced_motion && !crate::scroll_physics::scroll_physics().glide_under_reduced_motion
++    }
+     #[inline]
+     #[doc(hidden)] pub fn uses_host_trackpad(&self) -> bool {
+         self.scroll.trackpad_momentum() && self.host_trackpad_momentum()
+@@ -624,7 +630,7 @@ impl RuntimeCore {
+                     interrupted = true;
+                 }
+                 if interrupted {
+-                    if self.reduced_motion || self.settled || !self.scroll.trackpad_momentum() {
++                    if self.gesture_reduced_motion() || self.settled || !self.scroll.trackpad_momentum() {
+                         if horizontal {
+                             crate::runtime::hooks::paint::snap_rigid_x(&mut self.paint, id);
+                         } else {
+@@ -780,7 +786,7 @@ impl RuntimeCore {
+             if overscrolled
+                 && self.scroll.trackpad_momentum()
+                 && self.allows_rubber_band(id, horizontal)
+-                && !self.reduced_motion
++                && !self.gesture_reduced_motion()
+                 && !self.settled
+             {
+                 // A return caught and let go without moving starts as a free pan's does when its
+@@ -844,7 +850,7 @@ impl RuntimeCore {
+     }
+ 
+     fn trackpad_end_pan(&mut self, id: NodeId, horizontal: bool, velocity: f32) {
+-        if self.reduced_motion || self.settled {
++        if self.gesture_reduced_motion() || self.settled {
+             self.interrupt_scroll_coast(Some((id, horizontal)));
+             self.snap_at_rest(id, horizontal);
+             return;
+diff --git a/crates/rune-runtime/src/runtime/scroll/x.rs b/crates/rune-runtime/src/runtime/scroll/x.rs
+index 1255d8d9..d0b49a1f 100644
+--- a/crates/rune-runtime/src/runtime/scroll/x.rs
++++ b/crates/rune-runtime/src/runtime/scroll/x.rs
+@@ -433,7 +433,7 @@ impl RuntimeCore {
+                 self.trackpad_began(self.input_clock());
+             }
+             if apply_delta {
+-                if self.reduced_motion || self.settled {
++                if self.gesture_reduced_motion() || self.settled {
+                     self.cancel_trackpad_pan_clamped();
+                     self.wheel_scroll_axes(gesture, x, y, ev, phased, start, sub_detent);
+                 } else {
+diff --git a/crates/rune-runtime/src/scroll_physics.rs b/crates/rune-runtime/src/scroll_physics.rs
+index 3098f39c..3f5f3016 100644
+--- a/crates/rune-runtime/src/scroll_physics.rs
++++ b/crates/rune-runtime/src/scroll_physics.rs
+@@ -56,6 +56,13 @@ pub struct ScrollPhysics {
+     /// taken, and an app that sets this drops the platform's momentum events itself. Off in
+     /// every preset: the host decides, as before.
+     pub own_glide: bool,
++    /// Under the system's Reduce Motion, the motion a person's own trackpad or touch gesture gives
++    /// runs as it does without it: the stretch past an end while the fingers pull, the glide after
++    /// they lift, and the return from past an end. What the app or the runtime starts on its own
++    /// (a scroll asked by code, a scroll into view, a wheel click's smooth step, a fling asked by
++    /// code, a settle onto a snap point) is still cut short as before. Off in every preset: Reduce
++    /// Motion stops a gesture's glide, as before.
++    pub glide_under_reduced_motion: bool,
+ }
+ 
+ /// The shape of the glide after the fingers lift (a fling's momentum).
+@@ -120,6 +127,7 @@ impl ScrollPhysics {
+         min_lift_speed: 0.0,
+         cross_axis_inert: false,
+         own_glide: false,
++        glide_under_reduced_motion: false,
+     };
+ 
+     /// The classic AppKit model with WebKit's published constants (`rubberbandStiffness` 20,
+@@ -141,6 +149,7 @@ impl ScrollPhysics {
+         min_lift_speed: 0.0,
+         cross_axis_inert: true,
+         own_glide: false,
++        glide_under_reduced_motion: false,
+     };
+ 
+     /// How a native macOS list (`NSScrollView`) draws a trackpad flick, a pull past an end and its
+@@ -168,8 +177,15 @@ impl ScrollPhysics {
+         min_lift_speed: 100.0,
+         cross_axis_inert: true,
+         own_glide: false,
++        glide_under_reduced_motion: false,
+     };
+ 
++    /// This physics with [`Self::glide_under_reduced_motion`] set to `on`.
++    pub const fn with_glide_under_reduced_motion(mut self, on: bool) -> Self {
++        self.glide_under_reduced_motion = on;
++        self
++    }
++
+     /// This physics with [`Self::own_glide`] set to `on`.
+     pub const fn with_own_glide(mut self, on: bool) -> Self {
+         self.own_glide = on;
