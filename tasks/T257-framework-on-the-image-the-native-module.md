@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T18:32Z
+updated: 2026-12-22T18:53Z
 ---
 
 ## Goal
@@ -492,6 +492,7 @@ Lean: 1
   - The lock's 127 outside paths are 125 top-level packages and 2 nested copies of @oxc-project/types 0.161.0 (under rolldown and @rolldown/binding-wasm32-wasi). The stand-in holds the 125, as the resolver links only the tools folder's top level.
 - 2026-12-22T18:32Z Its run was cancelled while it waited in the queue (about 20 jobs at once for the whole repository, eight runs waiting). It is checked with three other landings in one run on a combined branch (kit/train-1222a, run 51137026675), which the coordinator reads and lands from.
 - 2026-12-22T18:32Z The kit coordinator cancelled run 51135823742 and put the guard with the apps' fix (97f60cb7) on one train, kit/train-1222a (run 51137026675), which they read and land from themselves. Nothing more to push from the guard branch.
+- 2026-12-22T18:53Z The image's agent has written nothing since about 18:06Z and reads no message; no command of its own is running. Nothing waits on it now: its pin's commit rides the OS coordinator's integration branch unchanged, and the resolver guard went to another agent. If the combined image run fails in something of the desktop's and it is still silent, the coordinator puts another agent on the branch.
 
 ## Result
 

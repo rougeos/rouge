@@ -5,7 +5,7 @@ status: in-progress
 owner: painter agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:41Z
+updated: 2026-12-22T18:55Z
 ---
 
 ## Goal
@@ -56,3 +56,9 @@ What is not known: what Settings needs first (the apps coordinator's list), what
   - The helper: the app +0.8 MB and 0 wakeups; the helper 3.7 MB private and 4 threads; the first value 7.1 ms after the spawn.
   - The 2 wakeups a second, in both: one thread of the D-Bus library's thread pool for blocking work (the blocking crate), which wakes every 500 ms. A fourth job (20261222-184054-c918) reads why it does not end, and tries the same library on a Tokio runtime instead.
   - The volume's monitor: 0 wakeups at rest again; its memory differed between runs (0.9 and 2.8 MB) because the measure may have read the shell around it; measured again, three times, without one.
+- 2026-12-22T18:55Z Fourth job (20261222-184054-c918):
+  - Why the D-Bus library wakes 2 times a second: its pool for blocking work (the blocking crate, 1.7) keeps an idle thread that waits with a 500 ms timeout and ends only when the pool holds more threads than its limit, so it never ends. It is in zbus's default executor (async-io).
+  - The same library on a Tokio runtime instead: 0 wakeups at rest in the app with the module, and in the helper (no thread woke in 10 s; a thread or two of the runtime's pool ended in the window). 77 crates against 102; the module 1.92 MB, the helper 1.78 MB.
+  - Memory: the measure's private total counted the Node binary's pages when no other Node ran; the anonymous private memory (Private_Dirty) is the one to read, and the module's adds less than the spread between runs (about 1.5 MB).
+  - The volume's monitor, three times: 0 wakeups at rest each time; 0.9, 0.9 and 2.8 MB private.
+  - One more short job (20261222-185544-90be) measures the baseline with a stand-in package of the same shape, so that 'an app that asks for neither' is compared with like.

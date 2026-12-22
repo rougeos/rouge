@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T18:44Z
+updated: 2026-12-22T18:56Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material
 ---
 
@@ -234,3 +234,7 @@ Lean: 1
 - 2026-12-22T18:18Z The coordinator read the sample (18:17Z) and gave its word for the workflow run. Merged origin/main (3d16cefd) and pushed 7fe07d02 with [x86_64-now]; cargo's lock untouched. Owed before landing: the app-grid launcher's picture explained, ci pictures against main compared with the 181, each job's conclusion and the two checks' lines on both architectures.
 - 2026-12-22T18:44Z Step 2 is on main as 3365bb2c, from run 51134071792 at 7fe07d02, read by the coordinator: every job that ran passed on both architectures; unit and pictures 837 PASS and 18 KNOWN on each; the material-buttons and window-layout lines pass, the two edited checks included; no FAIL. One line is unjudged on x86_64 (the canvas switching, on a runner 1.5 times slower than its reference), which passed on arm64.
   - Pictures against main: 186 of 808 differ, each an entry with a light window chrome or buttons on the material. The launchers' faint difference (at most 3 levels in dark, 6 in light, over the whole panel) is the panel's blur of the windows behind it.
+- 2026-12-22T18:56Z Landed on main by the coordinator as 3365bb2c (run 51134071792, both architectures).
+  - My read of the run matched: material-buttons 120 lines and window-layout 38 on each architecture, no FAIL; 186 of 808 pictures differ against main's run (the same set as the remote count, plus window-edge's 9 light pictures it did not render, less apps/files' 2 the workflow does not draw).
+  - The app-grid launcher: every differing pixel lies inside the desktop's screen box, behind the full-screen launcher's material (none on the tiles or the switches), so the blurred windows' chrome and buttons seen through it.
+  - Cleaned: build/t185 in my worktree (410 MB) and /src/build/t185 in remote slot 1 (364 MB). Left: /src/build/t185 in remote slot 2 from the first remote job (two entries' snapshots, a few MB), which the machine removes after 3 days.

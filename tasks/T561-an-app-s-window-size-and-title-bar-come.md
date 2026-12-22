@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:46Z
+updated: 2026-12-22T19:02Z
 ---
 
 ## Goal
@@ -46,3 +46,8 @@ The fix is in the framework, not in the generated files: an app says its window'
   - Our compositor built there; the lifetime part run again under it: the same lines PASS.
   - Waiting for the coordinator's word for the workflow run.
 - 2026-12-22T18:46Z Merged main (c13c7949; only kit/docs/changes.md conflicted, both sides kept) with [x86_64-now]. The push started workflow run 51139930792.
+- 2026-12-22T19:02Z Workflow run 51139930792 at c13c7949 passed, every job green on arm64 and x86_64 (macOS not run: no Rust changed).
+  - No FAIL line in any job. The launcher's tests 26/26 on both.
+  - The declared lines pass on both, our compositor's on arm64.
+  - UNJUDGED only the 11 known compositor lines on x86_64. KNOWN only T444's three and T098's one.
+  - Reported to the coordinator for landing.

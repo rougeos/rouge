@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:46Z
+updated: 2026-12-22T18:50Z
 ---
 
 ## Goal
@@ -85,3 +85,8 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - The core's own counts stay right (0 nodes after a close); only the table's capacity is kept.
 - 2026-12-22T18:46Z The native 14 MB block is named: the core tree's own map of nodes. Each entry is 3,464 bytes, the node's props stored inline being 3,360 of them; the map never shrinks, so it keeps room for the largest tree ever shown, and it grew once when removed entries' marks filled it. Proven from the block's size (4,096 and 8,192 buckets give exactly the 13.9 and 27.7 MB seen), the one pointer into it, and the measured size of an entry.
   - Ruled: when the tree is empty the map is replaced by an empty one, and memory is given back to the system after the last window's close (3.7 ms, no cost to the next open), now; the node boxed in the map next, on a measurement of frame times; the props' own size is a task of its own (T566).
+- 2026-12-22T18:50Z Cut 1 and the release, as the coordinator ruled (#2808), committed as c76307a7 on kit/t541-release-tree ([skip ci]).
+  - kit-core: when an Op::Remove leaves the tree with no node, Tree.nodes is replaced by an empty map. New core test a_tree_left_with_no_node_gives_its_map_back.
+  - backend-rune: when a batch empties the tree of an app kept with no window, closing::tree_emptied starts a thread that calls malloc_trim(0) 200 ms later, unless the window is open again by then.
+  - Where it runs: after close_requested has answered Close and the window has been torn down, and never inside a frame's commit. It is compiled for glibc only, and nothing runs on other targets.
+  - lifetime.py gains the cycles case: 1,000 buttons, 30 cycles. Its rooms are provisional until job 7 (run 20261222-184954-e235) measures five runs at 4 CPUs and two at 2, then the seed with the map kept.
