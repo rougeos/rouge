@@ -1408,7 +1408,12 @@ This is the renderer's part of the running list of patches that their own projec
     `stall` (keys typed through a stall land in order; a click on the busy window is not
     delivered), `repeat` (a key held against a slow handler stops typing within 450 ms of its
     release).
-  - behaviour `held-drag` (shard 2): `no-jump`, and the release's delay as numbers.
+  - behaviour `held-drag` (shard 2): `no-jump`, and the release's delay as numbers;
+    `release-in-stall` is a guard: it passes without the rule that a release is never dropped,
+    because the busy layer ends a drag itself. That rule is argued (a key's release dropped
+    after the 10 s of type-ahead would leave the key down), not proven.
+  - The pointer's movement passing held keys has no check of its own: argued (a key does not
+    depend on where the pointer is); `back-to-back` and `held-drag` pass with it.
 - **Upstream**: ours, worth offering: any host whose app answers input on another thread meets
   the same fault.
 - **Rebase**: touches `window/handler.rs` (`window_event`'s top and `about_to_wait`),

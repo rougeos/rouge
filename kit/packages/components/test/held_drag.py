@@ -13,9 +13,10 @@ the hold on, or off (`KIT_INPUT_HOLD=0`), launches alternating.
   a drag (the app's own readout, in thousandths of its range) is no larger than without it, but
   for one motion step. Motion the hold coalesced would make the knob jump.
 - `held-drag.release-in-stall`: with the slider stalling the app for 1.6 s as it passes the
-  middle (past the busy limit), the pointer goes up during the stall. The release is never
-  dropped: once the app is back, the pointer moving with no button down leaves the slider where
-  it was let go.
+  middle (past the busy limit), the pointer goes up during the stall: once the app is back, the
+  pointer moving with no button down leaves the slider where it was let go. A guard, not a proof
+  of the renderer's rule that a release is never dropped: it passed with that rule taken out too
+  (T444's log), because the busy layer, drawn over the window, ends the drag itself.
 - `held-drag.release`: the release's delay, from its arrival to the first frame that shows the
   app's answer to it (the backend's drag trace, `drags`), and the frames drawn meanwhile,
   with the hold and without: the numbers, not judged.
