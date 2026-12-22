@@ -34,7 +34,7 @@ Linux:
     python3 packages/components/test/launches.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, subprocess, sys, tempfile, time
+import json, os, socket, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -132,6 +132,77 @@ def pause():
     time.sleep(1.1)
 
 
+def raw_call(sock, serial, dest, path, iface, member, sig="", body=b""):
+    """One message on a bus connection, marshalled by hand (the container has no bus library for
+    Python): little-endian, its header fields, its body."""
+    b = bytearray(b"l\x01\x00\x01")
+    pad = lambda n: b.extend(b"\0" * ((-len(b)) % n))
+    def u32(v):
+        pad(4)
+        b.extend(struct.pack("<I", v))
+    def text(v):
+        u32(len(v.encode()))
+        b.extend(v.encode() + b"\0")
+    def sig_(v):
+        b.append(len(v))
+        b.extend(v.encode() + b"\0")
+    u32(len(body))
+    u32(serial)
+    u32(0)
+    start = len(b)
+    for code, kind, value in [(1, "o", path), (2, "s", iface), (3, "s", member), (6, "s", dest)] + ([(8, "g", sig)] if sig else []):
+        pad(8)
+        b.append(code)
+        sig_(kind)
+        (sig_ if kind == "g" else text)(value)
+    b[12:16] = struct.pack("<I", len(b) - start)
+    pad(8)
+    b.extend(body)
+    sock.sendall(bytes(b))
+
+
+def zombie_call(member="Activate"):
+    """A call on a connection whose connecting process has exited and is not reaped (a zombie):
+    the bus's process descriptor still names it, its group can still be read, its root cannot.
+    The child connects, authenticates and says Hello, hands its socket over and exits; this
+    process makes the call on it. What the bus answered, as bytes."""
+    path = os.environ["DBUS_SESSION_BUS_ADDRESS"].split("unix:path=", 1)[1].split(",")[0]
+    here, there = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    pid = os.fork()
+    if pid == 0:
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.connect(path)
+            s.sendall(b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n")
+            s.recv(256)
+            s.sendall(b"BEGIN\r\n")
+            raw_call(s, 1, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello")
+            s.settimeout(2)
+            s.recv(4096)
+            socket.send_fds(there, [b"x"], [s.fileno()])
+        finally:
+            os._exit(0)
+    try:
+        _, fds, _, _ = socket.recv_fds(here, 1, 1)
+        wait_for(lambda: open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0] == "Z", 5, 0.01)
+        s = socket.socket(fileno=fds[0])
+        raw_call(s, 2, ID, PATH, "org.freedesktop.Application", member, "a{sv}", b"\0" * 8)
+        s.settimeout(0.5)
+        said, end = b"", time.monotonic() + 3
+        while time.monotonic() < end and b"Launch." not in said and b"l\x02" not in said:
+            try:
+                chunk = s.recv(4096)
+            except socket.timeout:
+                continue
+            if not chunk:
+                break
+            said += chunk
+        s.close()
+        return said
+    finally:
+        os.waitpid(pid, 0)
+
+
 def gv_strings(xs):
     return "[" + ", ".join("'" + x.replace("\\", "\\\\").replace("'", "\\'") + "'" for x in xs) + "]"
 
@@ -182,6 +253,11 @@ def plain(work):
         for label, name, call in cases:
             code, said = gdbus(*call)
             check(f"launches.refused.{label}", code != 0 and f"com.rougeos.Launch.{name}" in said, {"status": code, "said": said[-200:]})
+        # A caller whose connecting process is a zombie: its root cannot be read, so it is not known.
+        pause()
+        said = zombie_call()
+        check("launches.refused.zombie", b"com.rougeos.Launch.UnknownCaller" in said,
+              {"said": said.decode("latin-1")[-160:]})
         time.sleep(0.3)
         check("launches.refused.none-reached", len(s.launches()) == before, {"launches": s.launches()[before:]})
 

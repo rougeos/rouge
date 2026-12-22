@@ -48,3 +48,13 @@ test("a unit name over systemd's 255 bytes is refused when the files are made", 
   assert.throws(() => serviceFiles({ id: `com.rougeos.a${"-b".repeat(60)}` }, { installed: "/a" }), /255/);
   assert.doesNotThrow(() => serviceFiles({ id: `com.rougeos.${"a".repeat(230)}` }, { installed: "/a" }));
 });
+
+test("every unit runs in app.slice, the group the owner check names (kit_core::launch::unit_cgroup)", () => {
+  // A second start hands its launch only to a process in exactly
+  // /user.slice/user-UID.slice/user@UID.service/app.slice/app-ID.service: without Slice=app.slice
+  // the user manager would put the unit elsewhere, and every launch on the image would be refused.
+  for (const decl of [{ id: "com.rougeos.Files", runsWithoutWindow: true }, { id: "com.rougeos.Tasks" }]) {
+    const unit = serviceFiles(decl, { installed: "/a" })[`systemd/user/app-${decl.id}.service`];
+    assert.match(unit, /^Slice=app\.slice$/m);
+  }
+});

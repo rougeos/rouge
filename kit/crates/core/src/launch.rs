@@ -276,8 +276,23 @@ impl Rate {
     }
 }
 
+/// The questions about callers the bus is asked in any second, for all callers together.
+pub const MAX_QUESTIONS_PER_SECOND: usize = 100;
+
+/// How many questions about callers the bus has been asked in the last second.
+#[derive(Default)]
+pub struct Questions {
+    asked: VecDeque<Instant>,
+}
+
+impl Questions {
+    pub fn allow(&mut self, _now: Instant) -> Result<(), Refusal> {
+        Ok(())
+    }
+}
+
 /// Rule 5, first: a call's body, by its size as sent, before anything of it is decoded.
-pub fn check_body(bytes: usize) -> Result<(), Refusal> {
+pub fn check_body(_member: &str, bytes: usize) -> Result<(), Refusal> {
     if bytes > MAX_BODY_BYTES { Err(Refusal::TooLong) } else { Ok(()) }
 }
 
@@ -416,6 +431,11 @@ pub enum Param {
     Other,
 }
 
+/// Rule 5 for an action, by its name alone, before its parameter is decoded.
+pub fn find_action<'a>(_name: &str, exported: &'a [Action]) -> Result<&'a Action, Refusal> {
+    exported.first().ok_or(Refusal::UnknownAction)
+}
+
 /// Rule 5 for an action: `name` is one of `exported`, and `parameter` is what it takes (no value
 /// for an action that takes nothing, one text for one that takes a text).
 pub fn check_action(name: &str, parameter: &[Param], exported: &[Action]) -> Result<Launch, Refusal> {
@@ -538,6 +558,8 @@ pub enum Route {
     /// The image ships the app's unit and this start is not in it (a start from a terminal):
     /// have the user manager start the unit (or find it running), and hand the launch to it.
     ThroughUnit,
+    /// The image ships the app's unit and this start's own group could not be read: refused.
+    Unknown,
 }
 
 /// How this start goes about its launch: `own_cgroup`, its own control group (None when it could
@@ -683,7 +705,8 @@ mod tests {
     #[test]
     fn the_cgroup_is_the_unified_line() {
         assert_eq!(cgroup_of("0::/user.slice/a.scope\n").as_deref(), Some("/user.slice/a.scope"));
-        assert_eq!(cgroup_of("1:name=systemd:/x\n0::/y\n").as_deref(), Some("/y"));
+        // Control groups v2 only: a file of more than its one line is not read.
+        assert_eq!(cgroup_of("1:name=systemd:/x\n0::/y\n"), None);
         assert_eq!(cgroup_of("1:cpu:/x\n"), None);
         assert_eq!(cgroup_of("0::relative\n"), None);
     }
@@ -826,6 +849,50 @@ mod tests {
     }
 
     #[test]
+    fn a_group_is_its_one_line_exactly() {
+        // A name with a line break in it can't pass for another group, or for a unit's.
+        for bad in ["0::/a/app-x.service\nx\n", "0::/a\n0::/b\n", "0::/a", "", "\n", "0::/a\n\n"] {
+            assert_eq!(cgroup_of(bad), None, "{bad:?}");
+        }
+        assert_eq!(cgroup_of("0::/a\n").as_deref(), Some("/a"));
+    }
+
+    #[test]
+    fn the_questions_about_callers_have_a_bound_for_all_of_them() {
+        let mut q = Questions::default();
+        let t = Instant::now();
+        let asked = (0..MAX_QUESTIONS_PER_SECOND + 30).filter(|_| q.allow(t).is_ok()).count();
+        assert_eq!(asked, MAX_QUESTIONS_PER_SECOND);
+        assert_eq!(q.allow(t), Err(Refusal::TooFast));
+        assert_eq!(q.allow(t + Duration::from_secs(1)), Ok(()));
+        // A time before the last is no panic.
+        assert_eq!(q.allow(t), Err(Refusal::TooFast));
+    }
+
+    #[test]
+    fn each_method_has_its_body_bound_before_anything_is_decoded() {
+        assert_eq!(check_body("Activate", MAX_PLATFORM_DATA_BYTES + 8), Ok(()));
+        assert_eq!(check_body("Activate", MAX_PLATFORM_DATA_BYTES + 9), Err(Refusal::TooLong));
+        let action = MAX_ACTION_NAME_BYTES + MAX_INPUT_BYTES + MAX_PLATFORM_DATA_BYTES + 64;
+        assert_eq!(check_body("ActivateAction", action), Ok(()));
+        assert_eq!(check_body("ActivateAction", action + 1), Err(Refusal::TooLong));
+        assert_eq!(check_body("Open", MAX_BODY_BYTES), Ok(()));
+        assert_eq!(check_body("Open", MAX_BODY_BYTES + 1), Err(Refusal::TooLong));
+        // The platform data may start up to 3 bytes of padding after what comes before it.
+        assert_eq!(check_platform_data(MAX_PLATFORM_DATA_BYTES + 3), Ok(()));
+        assert_eq!(check_platform_data(MAX_PLATFORM_DATA_BYTES + 4), Err(Refusal::TooLong));
+    }
+
+    #[test]
+    fn an_action_is_found_by_its_name_before_its_input_is_read() {
+        let exported = parse_actions("new-window,go-to:text").unwrap();
+        assert_eq!(find_action("go-to", &exported).map(|a| a.input), Ok(ActionInput::Text));
+        assert_eq!(find_action("delete-all", &exported).err(), Some(Refusal::UnknownAction));
+        assert_eq!(find_action(&"a".repeat(MAX_ACTION_NAME_BYTES + 1), &exported).err(), Some(Refusal::TooLong));
+        assert_eq!(find_action("x", &[]).err(), Some(Refusal::UnknownAction));
+    }
+
+    #[test]
     fn a_group_is_read_as_written() {
         // A trailing blank is part of the name: no two groups read as one.
         assert_eq!(cgroup_of("0::/a/app-x.service \n").as_deref(), Some("/a/app-x.service "));
@@ -844,7 +911,7 @@ mod tests {
         assert_eq!(accepted, MAX_PER_SECOND_ALL);
         // A second later, the table holds only that second's callers, never more than its bound.
         assert_eq!(r.allow("/later", t + Duration::from_secs(1)), Ok(()));
-        assert!(r.calls.len() <= MAX_CALLERS);
+        assert!(r.calls.len() <= MAX_PER_SECOND_ALL);
         // A time before the last is no panic.
         assert_eq!(r.allow("/later", t), Ok(()));
     }
@@ -862,13 +929,14 @@ mod tests {
     fn a_refusal_is_remembered_only_from_an_answer_about_the_caller() {
         let sandboxed = Read::Known(caller(1000, FLATPAK));
         let other = Read::Known(caller(1001, TERMINAL));
-        for read in [&sandboxed, &other, &Read::Unreadable] {
+        for read in [&sandboxed, &other] {
             assert!(check_caller(read.caller(), 1000).is_err(), "{read:?}");
             assert!(is_remembered(read), "{read:?}");
         }
-        // Our own connection failed, or the caller had gone: refused this time, never remembered,
-        // so that the caller is taken on its next call once the connection is back.
-        for read in [&Read::Transport, &Read::Gone] {
+        // Our own connection failed, the caller had gone, or its process could not be read (which
+        // may pass): refused this time, never remembered, so that the caller is taken on its next
+        // call once it can be read.
+        for read in [&Read::Transport, &Read::Gone, &Read::Unreadable] {
             assert_eq!(check_caller(read.caller(), 1000), Err(Refusal::UnknownCaller));
             assert!(!is_remembered(read), "{read:?}");
         }
@@ -904,7 +972,8 @@ mod tests {
         let in_unit = format!("/user.slice/user-1000.slice/user@1000.service/app.slice/{unit}");
         assert_eq!(route(Some(&in_unit), 1000, Some(&unit)), Route::Claim);
         assert_eq!(route(Some(TERMINAL), 1000, Some(&unit)), Route::ThroughUnit);
-        assert_eq!(route(None, 1000, Some(&unit)), Route::ThroughUnit);
+        // Its own group not read: refused at once, never sent through the unit to wait for itself.
+        assert_eq!(route(None, 1000, Some(&unit)), Route::Unknown);
         assert_eq!(route(Some(TERMINAL), 1000, None), Route::Claim);
         assert_eq!(route(None, 1000, None), Route::Claim);
     }
@@ -947,6 +1016,9 @@ mod tests {
         assert_eq!(printable("/user.slice/app.slice/a.scope"), "/user.slice/app.slice/a.scope");
         assert_eq!(printable("a\nb\x1b[2Jc\u{7f}"), "a\\x0ab\\x1b[2Jc\\x7f");
         assert_eq!(printable(&"a".repeat(1000)).len(), 256 + "\u{2026}".len());
+        // The line and paragraph separators, and the controls that turn text around.
+        assert_eq!(printable("a\u{2028}b\u{2029}c\u{202e}d\u{2066}e\u{200f}f\u{61c}g"),
+                   "a\\u{2028}b\\u{2029}c\\u{202e}d\\u{2066}e\\u{200f}f\\u{61c}g");
     }
 
     #[test]

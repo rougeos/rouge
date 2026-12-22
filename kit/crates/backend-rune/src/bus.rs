@@ -434,7 +434,7 @@ impl Interface for Application {
         // Who calls, before anything of the call is read; then its size, before it is decoded.
         let cgroup = self.caller(unique).map_err(|(why, cgroup)| self.refuse(member, why, unique, &cgroup))?;
         let refuse = |why: Refusal| self.refuse(member, why, unique, &cgroup);
-        launch::check_body(args.remaining()).map_err(refuse)?;
+        launch::check_body(member, args.remaining()).map_err(refuse)?;
         let launch = match member {
             "Activate" => Launch::Activate,
             "Open" => launch::check_open(&Vec::<String>::decode(args)?).map_err(refuse)?,
