@@ -14,7 +14,7 @@ changes ("kit: the window is drawn on: ...").
 
 Linux, in the headless session (tests/lib/session.sh).
   python3 drawn_on.py"""
-import os, sys
+import os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -26,7 +26,11 @@ from behaviour import check, failures  # noqa: E402
 def read(painter, n):
     a = App(painter=painter, n=n, size="640x480")
     try:
-        a.wait_first_frame()
+        # On the GPU from the first frame, a software GPU builds its pipelines before that frame:
+        # a few seconds on a large machine, more on the workflow's four-processor runners.
+        start = time.time()
+        a.wait_first_frame(90)
+        print(f"MEASURE drawn-on.{painter}.first-frame: {time.time() - start:.1f} s waited for it", flush=True)
         a.wait_sockets()
         a.inspect.idle(5)
         # The reading is taken at each build: one more build, after the window has settled.
