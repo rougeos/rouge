@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:59Z
+updated: 2026-12-22T20:11Z
 ---
 
 ## Goal
@@ -144,3 +144,10 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Wrote the macOS check, overlay_surfaces_mac.py, with the same steps under the same names. Gave macpointer a right-click and a Command key whose flag rides on the key's own events.
   - Run 20261222-195540-bf79.
 - 2026-12-22T19:59Z Remote run 20261222-195540-bf79 never ran: slot 2 of the remote machine was broken by another job. The coordinator holds all new remote jobs until it is repaired. My job script runs no git worktree, gc or prune; it only clones and checks out its own renderer copy.
+- 2026-12-22T20:04Z Remote run 20261222-195940-960e (5f3edbfb): on the window path the submenu checks pass, opening flipped inside the window and picking Make Upper Case.
+  - On the popup path the context menu stayed in the window: only node-anchored overlays went to popups, and a context menu is placed against a point. Now a point-placed overlay opens in a popup against its stand-in.
+  - The popup-path submenu check had passed on the edge menu's place, so it now requires the step's own popups.
+  - os.surface.desktop failed again on the CPU painter only (2 of 2 runs today), so the job now keeps that run's popup trace.
+  - The coordinator agreed to the macOS check as a step of the workflow's macOS job, in the commit that turns the feature on. UNJUDGED there is a warning with its reason.
+  - Run 20261222-200422-11e9.
+- 2026-12-22T20:11Z The safe triangle across surfaces needs the window's invisible copy of the menu to go: the copy and the popup report the same items in two frames of reference. Ruled by the coordinator: go ahead on the switched-on path only, with what the copy gave shown by checks (keyboard use, the accessibility tree with each item once in window points, a menu that changes size, the anchor followed, a menu the compositor moved at the screen's edge), and open time and memory measured again. With the switch off nothing changes.

@@ -5,7 +5,7 @@ status: in-progress
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:59Z
+updated: 2026-12-22T20:09Z
 ---
 
 ## Goal
@@ -72,3 +72,16 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
   - The apps coordinator found a gap (#2971): Files registers onLaunch before the first commit, so a second activate reached it before the close was told.
   - c3e25ba1 fixes it: launches are held from the close itself, and a commit with no <Window> releases them. The unit test now covers Files' order.
   - Job 20261222-195941-a21a.
+- 2026-12-22T20:01Z The fix is in its third form (c3e25ba1): an early close holds the launches that come after it until the app has been told, by its first commit's window or not at all when that commit has none. Found by the apps side: Files registers its launch handler before its first commit, and the second form let an activate reach it before the close was told.
+  - The apps side's probe with the real Files start passes on c3e25ba1 (8 of 8 unit cases, 4 of 4 Files sequences); it failed on the second form.
+  - Read whole by the coordinator, design accepted, three cases asked before the run: the hold must end when the holding window is unmounted before it was told; strict mode's double mount; three pieces of state that should live with the rest.
+- 2026-12-22T20:04Z Job 20261222-195941-a21a passed at c3e25ba1: react unit tests 20 of 20; lifetime 45 PASS, 0 FAIL in each round; launches and closing 39 PASS, 0 FAIL.
+  - Landing head 52a06db3 (main merged), pushed with [x86_64-now]: kit workflow run 51156778952; the desktop run 51156778871 passed.
+  - Head sent to the apps coordinator for early.py.
+- 2026-12-22T20:07Z The kit coordinator's three points (#2994), in 09184387:
+  - the close stays the thread's until a <Window> has really told it, so strict mode's second mount tells it once;
+  - the wait ends when the <Window> to be told is removed first;
+  - the hold's state is on the thread's object.
+  - Unit cases under StrictMode, and for a Window removed before it told. Remote job 20261222-200726-4ff3.
+- 2026-12-22T20:07Z The coordinator's three cases are done (09184387) and read: an early close stays with the app until a window has really told it, so strict mode's double mount tells it once and asks for no window; a window removed before it told ends the wait; the state lives with the rest of the window's. The apps side's probes passed on the head before these; they run again on the final one.
+- 2026-12-22T20:09Z The apps side accepts the sources at 09184387: the original test five of five on a real compositor, four orders with the real Files start (full component and minimal view), 26 of 26 unit tests with the strict mode and early removal cases.
