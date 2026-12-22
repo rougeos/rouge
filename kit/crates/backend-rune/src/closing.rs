@@ -28,10 +28,14 @@ static CLOSE_ASKED: AtomicBool = AtomicBool::new(false);
 /// A signal asked the app to end.
 static ENDED: AtomicBool = AtomicBool::new(false);
 
-/// The renderer's hook for a close the person asked for: noted, and the close goes on.
-pub(crate) fn close_requested(_: &mut Host, _: &mut Tx) -> CloseResponse {
+/// The renderer's hook for a close the person asked for: noted, and made a quit. An app has one
+/// window, so its close ends the process either way; as a quit the window is hidden for the wait
+/// rather than gone, and with it the way to run the app's JavaScript on the interface thread
+/// (node-host's here.rs posts each run of Node's loop through the window's state).
+pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
     CLOSE_ASKED.store(true, Ordering::Relaxed);
-    CloseResponse::Close
+    tx.quit();
+    CloseResponse::Defer
 }
 
 /// The renderer's quit-cleanup hook: the process is about to end.
