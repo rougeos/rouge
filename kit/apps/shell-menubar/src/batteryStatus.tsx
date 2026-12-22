@@ -20,9 +20,11 @@ import { useBattery } from "./useBattery.ts";
 //
 
 // On the icon set's 24 unit grid. The set's battery is a body from 2,6 to 18,18 with corners of 2
-// and a tip from 22,10 to 22,14; its stroke lies half either side of the line.
-const BODY = { x0: 2, y0: 6, x1: 18, y1: 18, r: 2 };
-const TIP = { x: 22, y0: 10, y1: 14 };
+// and a tip from 22,10 to 22,14; its stroke lies half either side of the line. This one is wider
+// (owner, 2026-12-22, in T430's thread: "Also if possible: make battery icon slightly wider."):
+// a body from 1 to 19.5, its tip a unit nearer at 22.5, as high as the set's.
+const BODY = { x0: 1, y0: 6, x1: 19.5, y1: 18, r: 2 };
+const TIP = { x: 22.5, y0: 10, y1: 14 };
 
 /** The space between the body's inner edge and the bar. */
 const GAP = 1.25;
@@ -34,7 +36,8 @@ const BAR_RADIUS = 0.5;
 const MIN_BAR = 1.5;
 
 // The bolt, wound against the bar: where the two overlap the shape is a hole.
-const BOLT = "M11 7.5L6.5 12.6L9.6 12.6L9 16.5L13.5 11.4L10.4 11.4Z";
+// Centred on the body, at 10.25,12.
+const BOLT = "M11.25 7.5L6.75 12.6L9.85 12.6L9.25 16.5L13.75 11.4L10.65 11.4Z";
 
 //
 // Helpers.

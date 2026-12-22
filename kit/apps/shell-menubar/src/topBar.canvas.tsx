@@ -8,13 +8,15 @@
 // few of the icon set's, the status icons' size among 16, 18 and 20 pt, and Wi-Fi and sound can be
 // put beside the battery to judge the scale. Those two are the canvas's only: the bar on the
 // screen has no network or sound item yet. Then (owner, 2026-12-22: "Let's try a filled icon for
-// sound, and a thicker icon for Wifi (with only 3 bands).") sound is the set's filled twin, and
-// Wi-Fi has three bands, either the set's dot and two arcs or its three arcs without the dot, at a
-// heavier stroke than the set's 1.75; the battery's outline can follow it (the icon context's
-// stroke, which the outline marks follow too).
+// sound, and a thicker icon for Wifi (with only 3 bands).") sound is the set's filled twin; the
+// battery's outline can be made heavier (the icon context's stroke, which the outline marks follow
+// too). Then (owner, 2026-12-22: "Wifi icon looks ridiculous. Take inspiration from macOS wifi
+// icon, and adapt to our icon library.") Wi-Fi is a glyph of our own in that shape: a wedge and two
+// bands on one centre, all on the same angle, as filled shapes with the set's round ends, on its
+// 24 unit grid with its margins.
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { aperture, asterisk, circleDot, flower, hexagon, volume2, wifi, wifiHigh, type Icon as IconData } from "@rouge-kit/icons";
+import { aperture, asterisk, circleDot, flower, hexagon, volume2, wifi, type FilledIcon } from "@rouge-kit/icons";
 import { Icon, IconContext, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
@@ -34,8 +36,7 @@ type Wallpaper = "dark" | "light";
 type Mark = "hexagon" | "circleDot" | "aperture" | "flower" | "asterisk";
 type IconSize = "16" | "18" | "20";
 type Extras = "shown" | "hidden";
-type WifiForm = "dot" | "arcs";
-type WifiStroke = "1.75" | "2.25" | "2.5";
+type Stroke = "1.75" | "2.25" | "2.5";
 
 interface State {
   readonly label: string;
@@ -85,10 +86,51 @@ const MARKS: Readonly<Record<Mark, { readonly label: string; readonly mark: Syst
   asterisk: { label: "Asterisk", mark: { icon: asterisk, isFilled: false } },
 };
 
-/** Wi-Fi in three bands: the set's dot and two arcs, or its three arcs without the dot. */
-const WIFI: Readonly<Record<WifiForm, IconData>> = {
-  dot: wifiHigh,
-  arcs: { name: "wifi-arcs", o: wifi.o.replace("M12 20h0.01 ", "") },
+// Wi-Fi as a fan: on the 24 unit grid, a centre at 12,19 and a half angle of 45 degrees either
+// side of straight up; a wedge out to 4.8, then two bands 2.8 thick with gaps of 1.8, the outer
+// reaching 14 (so from 5 to 19 high, 12 in the middle, and 1.7 to 22.3 wide with its round ends).
+// The wedge's corners are rounded at 0.9; each band ends in a half circle, as a stroke's round cap.
+const FAN = { cx: 12, cy: 19, half: Math.PI / 4, wedge: 4.8, band: 2.8, gap: 1.8, round: 0.9 };
+
+const at = (cx: number, cy: number, r: number, angle: number) =>
+  `${(cx + r * Math.sin(angle)).toFixed(3)} ${(cy - r * Math.cos(angle)).toFixed(3)}`;
+
+/** One band: an arc of `mid` radius and `band` thickness over the fan's angle, round at its ends. */
+const bandPath = (mid: number): string => {
+  const { cx, cy, half, band } = FAN;
+  const h = band / 2;
+  const outer = mid + h;
+  const inner = mid - h;
+  return `M${at(cx, cy, outer, -half)}A${outer} ${outer} 0 0 1 ${at(cx, cy, outer, half)}`
+    + `A${h} ${h} 0 0 1 ${at(cx, cy, inner, half)}A${inner} ${inner} 0 0 0 ${at(cx, cy, inner, -half)}`
+    + `A${h} ${h} 0 0 1 ${at(cx, cy, outer, -half)}Z`;
+};
+
+/** The wedge: a sector of the fan's angle, its three corners rounded. A smaller sector, moved up
+ *  so that its sides are `round` inside the wedge's, grown by `round` all round. */
+const wedgePath = (): string => {
+  const { cx, cy, half, wedge, round } = FAN;
+  const ay = cy - round / Math.sin(half);
+  const s = wedge - round - round / Math.sin(half);
+  const n = (x: number, y: number) => `${(x).toFixed(3)} ${(y).toFixed(3)}`;
+  const [sin, cos] = [Math.sin(half), Math.cos(half)];
+  const left = { x: cx - s * sin, y: ay - s * cos };
+  const right = { x: cx + s * sin, y: ay - s * cos };
+  return `M${n(cx - round * cos, ay + round * sin)}`
+    + `L${n(left.x - round * cos, left.y + round * sin)}`
+    + `A${round} ${round} 0 0 1 ${n(left.x - round * sin, left.y - round * cos)}`
+    + `A${s + round} ${s + round} 0 0 1 ${n(right.x + round * sin, right.y - round * cos)}`
+    + `A${round} ${round} 0 0 1 ${n(right.x + round * cos, right.y + round * sin)}`
+    + `L${n(cx + round * cos, ay + round * sin)}`
+    + `A${round} ${round} 0 0 1 ${n(cx - round * cos, ay + round * sin)}Z`;
+};
+
+const WIFI_FAN: FilledIcon = {
+  name: "wifi-fan",
+  o: wifi.o,
+  f: wedgePath()
+    + bandPath(FAN.wedge + FAN.gap + FAN.band / 2)
+    + bandPath(FAN.wedge + 2 * FAN.gap + 1.5 * FAN.band),
 };
 
 const MARK_ORDER: readonly Mark[] = ["hexagon", "circleDot", "aperture", "flower", "asterisk"];
@@ -123,9 +165,6 @@ interface ScreenProps {
   readonly iconSize: number;
   /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
   readonly hasExtras: boolean;
-  readonly wifiForm?: WifiForm;
-  /** The Wi-Fi's stroke, in units of the icon's 24 unit grid. */
-  readonly wifiStroke?: number;
   /** The icon context's stroke: the battery's outline, and an outline mark's. */
   readonly outlineStroke?: number;
 }
@@ -232,10 +271,10 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height, mark, iconSize, hasExtras, wifiForm = "arcs", wifiStroke = 2.25, outlineStroke = 1.75 } = props;
+  const { state, wallpaper, height, mark, iconSize, hasExtras, outlineStroke = 1.75 } = props;
   const extras = hasExtras ? (
     <>
-      <Icon icon={WIFI[wifiForm]} stroke={wifiStroke} label="Wi-Fi" />
+      <Icon icon={WIFI_FAN} isFilled label="Wi-Fi" />
       <Icon icon={volume2} isFilled label="Sound" />
     </>
   ) : undefined;
@@ -263,9 +302,7 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
     mark: knob<Mark>("hexagon", MARK_ORDER),
     iconSize: knob<IconSize>("16", ["16", "18", "20"]),
     extras: knob<Extras>("shown", ["shown", "hidden"]),
-    wifiForm: knob<WifiForm>("arcs", ["arcs", "dot"]),
-    wifiStroke: knob<WifiStroke>("2.25", ["1.75", "2.25", "2.5"]),
-    batteryStroke: knob<WifiStroke>("1.75", ["1.75", "2.25", "2.5"]),
+    batteryStroke: knob<Stroke>("1.75", ["1.75", "2.25", "2.5"]),
   });
   return (
     <Page>
@@ -276,8 +313,6 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         mark={k.mark}
         iconSize={Number(k.iconSize)}
         hasExtras={k.extras === "shown"}
-        wifiForm={k.wifiForm}
-        wifiStroke={Number(k.wifiStroke)}
         outlineStroke={Number(k.batteryStroke)}
       />
       <Controls>
@@ -340,28 +375,6 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
         </Control>
       </Controls>
       <Controls>
-        <Control>
-          <Label>Wi-Fi</Label>
-          <SegmentedControl
-            label="Wi-Fi"
-            options={[{ value: "arcs", label: "Three arcs" }, { value: "dot", label: "Dot and two arcs" }]}
-            value={k.wifiForm}
-            size="small"
-            testID="menu-bar-wifi-form"
-            onChange={(v) => setKnobs({ wifiForm: v })}
-          />
-        </Control>
-        <Control>
-          <Label>Wi-Fi stroke</Label>
-          <SegmentedControl
-            label="Wi-Fi stroke"
-            options={[{ value: "1.75", label: "1.75 (the set's)" }, { value: "2.25", label: "2.25" }, { value: "2.5", label: "2.5" }]}
-            value={k.wifiStroke}
-            size="small"
-            testID="menu-bar-wifi-stroke"
-            onChange={(v) => setKnobs({ wifiStroke: v })}
-          />
-        </Control>
         <Control>
           <Label>Battery outline</Label>
           <SegmentedControl
