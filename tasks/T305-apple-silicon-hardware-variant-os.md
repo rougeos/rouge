@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T02:07Z
+updated: 2026-12-22T03:53Z
 ---
 
 ## Goal
@@ -34,3 +34,5 @@ Public kernel ref pinning and variant Rust crates (machine-secret keeper, Touch 
   - Handed to OS coordinator for merge onto main; Stage B (base/apple-machine-secret, hardware/apple/sep/) queued next.
 - 2026-12-22T02:06Z Mac coordinator: Stage B (hardware/apple/sep/ + variants/apple/machine-secret.bst at 1b145281) passed variant apple (aarch64) GREEN in run 50945073962 (21.6 min, warm vkernel cache hit, variant-check apple pass, rule 4 pass, seal pass). Handed to OS coordinator for merge onto main.
 - 2026-12-22T02:07Z Mac coordinator: Stage B merged onto main as 575b47a1 (hardware/apple/sep/ + variants/apple/machine-secret.bst).
+- 2026-12-22T03:39Z Trial compositor swap on bare-metal M1 laptop (T369/T370, per os-coordinator #1304 and kit-coordinator #1307): built desktop/compositor at main commit c4222a494baa in BuildStream and started it from /run/rouge-compositor-trial via a runtime drop-in under /run/user/1000/systemd/user/rouge-compositor.service.d/99-trial.conf (nothing written under /usr or to the disk deployment; not the image's compositor). Verified live on Apple SPI Trackpad: tap_to_click=true, tap_and_drag=true, natural_scrolling=true, disable_while_typing=true, scale 1.75 (1463x915 pt), and set_scrolling gain=0.0833 v_half=0 (canceling the older kit renderer's 12x factor for trial feel testing).
+- 2026-12-22T03:53Z Updated trial compositor in /run/rouge-compositor-trial on the live M1 laptop from c4222a49 to 6aec579e (T377 GPU rounded corners; still /run/-only, /usr untouched, not the image's compositor). Verified at scale 1.75 on Apple M1 GPU (GLES/dmabuf): clean antialiased rounded corners with zero fringe and curved shadow on both light and dark GPU windows, 1.08-1.13 ms/frame steady (168 flips, 0 overdue wakes), preset G active.
