@@ -25,7 +25,8 @@ ELEMENTS = [("-close", "Close"), ("-minimize", "Minimize"), ("-zoom", "Zoom"), (
             ("-clear", "Clear"), ("-confirm", "OK"), ("-cancel", "Cancel"), ("-empty", "No Items"),
             ("-copy", "Copy"), ("-copy", "Copied"), (re.compile(r"-resize-[^-]+$"), "{name} Width")]
 # Words the library writes wherever they are: a row's disclosure button, a search field's
-# placeholder, a key's name in a shortcut ("Ctrl+Shift+P").
+# placeholder; and a key's name in a shortcut's group of caps ("Ctrl+Shift+P"; an entry writes
+# shortcuts in the notation as its own labels, "Alt+Enter", so only the group is read).
 ANYWHERE = ["Expand {name}", "Collapse {name}"]
 PLACEHOLDER = ["Search"]
 KEYS = ["Space", "Ctrl", "Alt", "Shift", "Super", "Esc", "Enter", "Backspace", "Delete", "Tab", "Page Up", "Page Down", "Insert"]
@@ -36,13 +37,13 @@ def pattern(word):
     return re.compile("^" + re.escape(word).replace(re.escape("{name}"), ".+") + "$")
 
 
-def library_words(id, key, text):
+def library_words(id, role, key, text):
     """The library's own words this text could be, from where it is."""
     words = [w for end, w in ELEMENTS if id and (re.search(end, id) if isinstance(end, re.Pattern) else id.endswith(end))]
     words += ANYWHERE
     if key == "placeholder":
         words += PLACEHOLDER
-    if "+" in text:
+    if role == "group" and "+" in text:
         words += KEYS
     return [pattern(w) for w in words]
 
@@ -85,7 +86,7 @@ def main():
                         if not isinstance(v, str) or not v:
                             continue
                         bracketed += "⟦" in v
-                        words = library_words(n.get("id") or "", k, v)
+                        words = library_words(n.get("id") or "", n.get("role"), k, v)
                         for piece in english(v):
                             if any(w.match(piece) for w in words):
                                 found.append([entry, n.get("id"), k, piece])
