@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:43Z
+updated: 2026-12-22T06:56Z
 ---
 
 ## Goal
@@ -21,7 +21,7 @@ With apps keeping their working state in the database (D501), an app must have o
 ## Done when
 
 - [ ] It is decided and written in the framework's docs what an app may rely on when its last window closes (a last event with a bound on its time, or nothing and writes are always made as they happen), agreed with the apps' coordinator.
-- [ ] The canvas control server leaves no socket file behind when its window closes; a check holds it.
+- [x] The canvas control server leaves no socket file behind when its window closes; a check holds it.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -95,3 +95,10 @@ With apps keeping their working state in the database (D501), an app must have o
   - interface: close 0/208/closed, Command-Q 0/120/quit, the three signals 0/76 to 78/ended.
   - A handler that never settles: 401 ms (worker) and 405 ms (interface); one that never returns: 397 ms (worker) and 914 ms (interface, ended from the bound's thread).
   - Not shown there: a logout, restart or shutdown asked by macOS. The renderer skips its cleanup step on a session end, so such an exit gives no event today.
+- 2026-12-22T06:56Z checked: The canvas control server leaves no socket file behind when its window closes; a check holds it.
+- 2026-12-22T06:56Z Full run 50991951164 on ec94beec (arm64, with macOS and the painter's job): passed, 11 jobs.
+  - behaviour-2: 441 PASS, 0 FAIL, 0 UNJUDGED; all 13 closing checks pass, our compositor's included (closing.ours.closed, 64 ms). The part takes about 2 s.
+  - conformance: canvas-control.close.socket-gone passes (63 ms); 250 PASS, 0 FAIL, 0 UNJUDGED; its one KNOWN is T098, not this work.
+  - The macOS job compiles the backend with the signal catch.
+  - x86_64 was not run: nothing that differs between architectures changed.
+  - 9d6d0328 only adds the part's time to kit/docs/ci.md (Markdown, no run). Ready for the coordinator to read and land.
