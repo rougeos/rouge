@@ -341,8 +341,8 @@ to the app as the power read does, so the package has one way to read every fami
 
 **The monitor's cost at rest (M).** PipeWire's own monitor (`pw-dump --monitor`, in the image
 **(OS)**), connected to the server and listening for every change, under PipeWire 1.6.12 with
-WirePlumber and a null output (the measuring container's version; the image carries 1.6.11
-**(OS)**):
+WirePlumber and a null output (the version the measuring job fetched from a distribution's packages; the
+workflow's container has no sound server of its own, and the image carries 1.6.11 **(OS)**):
 
 | | Result |
 |---|---|
