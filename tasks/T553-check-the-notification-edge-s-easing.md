@@ -5,7 +5,7 @@ status: in-progress
 owner: notifications agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:47Z
+updated: 2026-12-22T17:50Z
 ---
 
 ## Goal
@@ -41,3 +41,7 @@ Related: T546 (checks judge the frames presented).
   - Seeded, simulated with every third frame 25 ms slow: a spring passes (0 ms slack); run 51116698218 rebuilt passes (0 ms); held three frames fails (36 ms); a 40 pt jump near the end fails (36 ms); a second push of 20% fails (13.5 ms); straight to rest fails (last step 45 pt). The old verdict called all four faults unjudged on those frames and failed the rebuilt run.
   - In 2400 simulated springs at 60 and 30 Hz with frames up to 25 ms slow, none failed.
   - Mistake: the merge commit's message had no [skip ci], so its push started kit run 51127203528; cancelled within a minute.
+- 2026-12-22T17:49Z Proof started on the remote build machine: run 20261222-174803-2f3c (one batched job, no --proof; its first line is this task's script). Ten rounds of the on-black checks pinned to 2 CPUs, ten to 4, three to 4 with four busy loops on the same 4 CPUs, then the prototypes' whole part once. Queued behind two others.
+- 2026-12-22T17:50Z The agent's first report, read by the coordinator. The cause: a frame's position is computed when the frame starts and stamped when it is drawn, so a late frame reads slow and the next one fast; the failing step was the frame recorded 38.9 ms after the one before, under the old guard's own rule for uneven pacing.
+  - The new verdict uses no speeds: is there a spring without bounce and a start such that each frame's position is the curve's at a moment inside that frame's own window. Uneven pacing only widens the windows. Four seeded faults fail it (a hold of three frames, a jump near the end, a second push, straight to rest); the old verdict called all four unjudged.
+  - The coordinator asked for the fitted duration to be bound to the design's spring, with a seeded spring twice as long that must fail, and for proof that printing whole lines changes no verdict. The remote proof is queued.

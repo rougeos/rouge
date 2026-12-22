@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:32Z
+updated: 2026-12-22T17:50Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -308,3 +308,7 @@ The first step is a design, not code: what waits for what (presses and keys held
 - 2026-12-22T17:32Z Main's own settled parts on 2 CPUs: ten of ten clean, 37 PASS each (remote 20261222-170815-f72a). So the trouble does not predate the hold.
   - This round, ten times on 2 CPUs, is running (remote 20261222-173151-8910).
 - 2026-12-22T17:32Z Main's own settled checks, ten times at 2 CPUs (remote 170815-f72a, main c54ecc49): 37 PASS and nothing else in every round. So the failures of this round do not predate the held input. The pressed-look rule is written with its two seeded cases; the round is running ten times at 2 CPUs, then ten at 4.
+- 2026-12-22T17:50Z This round on 2 CPUs: ten of ten clean, 43 PASS each (remote 20261222-173151-8910).
+  - The four seeded failures fail every time; the plain click and the pressed look alone pass.
+  - Every click sampled through passes, the folder's double click and the conversation change included.
+  - Main merged again (0898df56). Ten runs on 4 CPUs are running on that head (remote 20261222-175005-5746).

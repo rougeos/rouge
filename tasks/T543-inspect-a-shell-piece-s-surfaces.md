@@ -5,7 +5,7 @@ status: in-progress
 owner: shell surfaces agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:43Z
+updated: 2026-12-22T17:49Z
 ---
 
 ## Goal
@@ -68,3 +68,9 @@ Wanted: a shell app's inspect tree describes each surface's content as a window'
   - The battery: Battery 57% from a fake power-supply folder; none with only the mains and a mouse's own battery.
   - Kept as pixels: the one check that the bar is drawn (black, the mark's ink).
   - Remote job 20261222-174335-7598: build, the part once, then ten runs at 2 CPUs and ten at 4.
+- 2026-12-22T17:48Z Remote job 20261222-174335-7598 at e09dcb47 passed.
+  - Build passed in 38 s; behaviour --only menubar,shell: 22 PASS, 0 FAIL in 26 s.
+  - The part ten times at 2 CPUs and ten at 4: 140 PASS, 0 FAIL (7 checks each run). The whole job took 167 s; the per-run times were not printed (the container has no bc).
+  - Words seen: name Tasks, then org.example.Other, then none; Battery 57%; no battery node with only the mains and a mouse's battery; clocks Tue Dec 22 11:16 PM and 5:46 PM (UTC), each as the check computed it.
+  - The tree keeps the clock's two spaces before the time; the check compares word by word all the same.
+- 2026-12-22T17:49Z Workflow run 51127922717 started by hand on kit/t543-bar-text at e09dcb47 (the pushes were [skip ci]), on the coordinator's word.

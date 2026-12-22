@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:46Z
+updated: 2026-12-22T17:50Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - 2026-12-22T17:46Z assigned: performance agent
 - 2026-12-22T17:46Z started
 - 2026-12-22T17:46Z started
+- 2026-12-22T17:50Z The apps side's control run, 2026-12-22 (the test's inspection turned off, to rule the instrumentation out): the same growth, 51.0 MB of private memory after the first close and 160.3 MB after the thirty-first, unchanged after 4 s at rest. So the inspection is not the cause.
+  - The same run read the JavaScript heap: 12.9 MB before the first reopen, 23.1 MB before the thirtieth. So of about 109 MB of growth, about 10 MB is in JavaScript (the reconciler's map is there) and about 99 MB is native: the core's tree, the renderer's kept host, or what they hold (text, images, layers). The coordinator's reading: the reconciler's leak is real and the smaller part; the native side is where the measurement goes first.
