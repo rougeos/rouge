@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:23Z
+updated: 2026-12-22T14:36Z
 ---
 
 ## Goal
@@ -106,3 +106,9 @@ Lean: 1
   - Asked of others as tasks: T518 (session: the unit's name, Files at sign-in, the memory guard's order) and T519 (image: the launch files per app, the system apps' list, the image test), both area os; T511 (activation tokens, compositor) was already queued.
   - The agent has the go for step 1 (the kept process). Its reading that every app of ours with an id owns its bus name at step 2 (point 5: every app single-instance) is accepted; that widens what any local process can call, so step 2 goes to both outside readers before it merges.
 - 2026-12-22T14:23Z The kit coordinator gave the go for step 1 (a kept process); main merged into the branch. Step 2 waits for its reading of step 1.
+- 2026-12-22T14:36Z Step 1 started on kit/t486-app-lifetime (d9d285e7, a first cut, [skip ci]):
+  - kit.runsWithoutWindow in the declaration; the launcher starts itself once again with MALLOC_ARENA_MAX=2 (execve, the same process), and refuses --windowless without the field and the interface thread with it.
+  - The backend: keep_running and release_gpu_when_closed; the person's close sends windowclosed, never closing; a window request opens and closes it behind the batches before it.
+  - @rouge-kit/react: <Window onClose>, one at a time, and isWindowlessStart().
+  - A part lifetime (shard 2), on sway and under our compositor.
+  - Proving it on the remote machine (run 20261222-143643-10ba): the lifetime and closing parts, the typecheck, the protocol tests.
