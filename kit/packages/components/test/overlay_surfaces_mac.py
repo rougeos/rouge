@@ -154,7 +154,7 @@ def close_menu(a):
 
 def menu_rect(a, w, node=MENU, id=None):
     if a.surfaces:
-        p = placed(a, id)
+        p = placed(a, id) if (id or node == MENU) else None
         return [w["x"] + p["x"], w["y"] + p["y"], p["w"], p["h"]] if p else None
     n = find(a.tree(), node)
     return [w["x"] + n["bounds"][0], w["y"] + n["bounds"][1], n["bounds"][2], n["bounds"][3]] if n else None

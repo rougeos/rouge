@@ -145,10 +145,10 @@ pub(crate) fn bind(window: &WindowHandle) {
     ST.with(|s| s.borrow_mut().host = Some(host));
 }
 
-/// Whether `o` opens in a popup: an anchored overlay that lets the pointer in, while the switch
-/// is on and the window has a popup host.
+/// Whether `o` opens in a popup: an overlay placed against a node or a point (a context menu)
+/// that lets the pointer in, while the switch is on and the window has a popup host.
 pub(crate) fn wants(o: &Overlay) -> bool {
-    enabled() && o.anchor.is_some() && !o.passive && ST.with(|s| s.borrow().host.is_some())
+    enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive && ST.with(|s| s.borrow().host.is_some())
 }
 
 /// Before the view builds the tree: what it asks for is gathered again.
@@ -160,11 +160,11 @@ pub(crate) fn before_build() {
     });
 }
 
-/// The overlay `id`, built as `content` (with its `modal` behavior), goes to a popup. Returns
-/// what the window keeps in its overlay layer: the same element, drawn transparent and taking no
-/// input, laid out against its anchor so that its size is known.
-pub(crate) fn want(id: NodeId, o: &Overlay, content: El, measured: El) -> El {
-    let Some(anchor) = o.anchor.clone() else { return measured };
+/// The overlay `id`, built as `content` (with its `modal` behavior), goes to a popup placed
+/// against the element keyed `anchor` (its node, or a point's stand-in). Returns what the window
+/// keeps in its overlay layer: the same element, drawn transparent and taking no input, laid out
+/// against its anchor so that its size is known.
+pub(crate) fn want(id: NodeId, o: &Overlay, anchor: String, content: El, measured: El) -> El {
     // Inside an overlay that goes to a popup: built by `child` for that overlay's content.
     let parent = BUILDING.with(|b| b.borrow().last().filter(|(_, popup)| *popup).map(|(p, _)| *p));
     ST.with(|s| {

@@ -231,7 +231,8 @@ def submenu(a, ctl, w, surfaces, offsets):
 
     def rect(id, n):
         if surfaces:
-            p = placed(a, id)
+            # Only a popup opened by this step: never the edge menu's last place.
+            p = placed(a, id) if id else None
             return [w["x"] + p["x"], w["y"] + p["y"], p["w"], p["h"]] if p else None
         node = find(a.tree(), n)
         return [w["x"] + node["bounds"][0], w["y"] + node["bounds"][1], node["bounds"][2], node["bounds"][3]] if node else None
