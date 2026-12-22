@@ -7325,6 +7325,29 @@ def corners_review(renderer, target, work):
             finally:
                 finish(comp, log, probes)
 
+        # A client's lever (the coordinator's reading): many opaque
+        # subsurfaces stacked over one corner cost no more than the same
+        # stacked in the middle of the window.
+        N = 2000
+        times = {}
+        for where, (x, y) in (("in the middle", (146, 96)), ("over a corner", (0, 0))):
+            comp, ctl, cenv, log = comp_at(1)
+            probes = []
+            try:
+                pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+                made = pr(f"subsurfaces {N} {x} {y} 8 8")
+                settled(ctl)
+                ask(ctl, {"cmd": "bench", "frames": 5}, timeout=120)
+                ms = sorted(ask(ctl, {"cmd": "bench", "frames": 30}, timeout=120)["ms"])
+                times[where] = (made, ms[len(ms) // 2])
+            finally:
+                finish(comp, log, probes)
+        (mm, mid), (mc, cor) = times["in the middle"], times["over a corner"]
+        print(f"MEASURE gles: {N} opaque 8x8 subsurfaces stacked in the middle of a window ({mm}): a frame drawn whole {mid:.2f} ms (median of 30); "
+              f"over its corner ({mc}): {cor:.2f} ms (T377 overlap bound)", flush=True)
+        check(mm == mc == f"ok {N}" and cor <= 2 * mid + 1,
+              f"gles: {N} opaque subsurfaces over a corner draw within twice the time of the same in the middle, plus 1 ms: {cor:.2f} against {mid:.2f} ms (T377 overlap bound)")
+
         # Damage: a radius flip, and a resize step.
         comp, ctl, cenv, log = comp_at(1)
         probes = []
