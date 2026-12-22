@@ -84,7 +84,7 @@ def t_clean_install():
     p = subprocess.run([NODE, os.path.join(copy, "kit", "packages", "canvas", "node", "cli.mjs"), "snapshot", os.path.join(copy, "kit"), os.path.join(copy, "apps"),
                         "--out", out, "--scale", "1"], cwd=os.path.join(copy, "kit"), capture_output=True, text=True, timeout=420)
     idx = json.load(open(os.path.join(out, "index.json"))) if os.path.exists(os.path.join(out, "index.json")) else {}
-    siblings = [r["title"] for r in idx.get("results", []) if "/apps/clean-install-sibling/" in r.get("file", "")]
+    siblings = [r["title"] for r in idx.get("results", []) if r.get("group") == "Apps/Clean Install Sibling" and r.get("file", "").startswith("clean-install-sibling/")]
     check("clean-install", p.returncode == 0 and idx.get("entries", 0) >= 20 and not idx.get("fileErrors") and idx.get("failed") == 0 and len(siblings) >= 3,
           {"npm_ci_s": ci_s, "snapshot_s": round(time.time() - t, 1), "entries": idx.get("entries"), "failed": idx.get("failed"),
            "sibling_entries": len(siblings), "fileErrors": idx.get("fileErrors"), "stderr": "" if p.returncode == 0 else p.stderr[-600:]})
