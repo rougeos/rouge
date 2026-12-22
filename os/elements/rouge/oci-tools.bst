@@ -9,6 +9,10 @@ sources:
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 
+# fc-cache, for the image step's font caches (include/oci-image.yml, T373).
+runtime-depends:
+- freedesktop-sdk.bst:components/fontconfig.bst
+
 variables:
   strip-binaries: ''
 

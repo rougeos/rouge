@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T00:33Z
+updated: 2026-12-22T02:32Z
 ---
 
 ## Goal
@@ -60,3 +60,14 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
   - os/tools/kernel-check: no required option missing on either arch
 - 2026-12-21T23:49Z The EXPERT recheck of linux.bst's comment is done for 7.4: x86_64 configured with and without the watchdog block differs only in EXPERT, the four DPM_WATCHDOG options, ARCH_HAS_ZONE_DMA_SET and MEDIA_HIDE_ANCILLARY_SUBDRV, as on 7.3.8; the comment saying 7.4 is now true
 - 2026-12-22T00:33Z Run 50928728272 still building at 00:33Z (the kernels cold on both arches); waiting
+- 2026-12-22T01:39Z Run 50928728272: both images built on 7.4
+  - x86_64 image job 102 min, its kernel 64 min cold; aarch64 91 min, kernel 63 min; kernel cache entries saved on both
+  - The relink kit rebuilt the boot image bit for bit on both arches; the Nvidia modules built against 7.4 (vermagic 7.4.0, depmod clean)
+  - Every sealing step then failed: initramfs-check, required module vub300 missing (its driver is gone in 7.4); that stopped lint, integrity, updates and accounts
+- 2026-12-22T01:39Z Pushed ba09b0a5: vub300 removed from the three initramfs-required lists (x86_64, aarch64, pages16k); full run to follow
+- 2026-12-22T01:41Z Full run 50946683362 started on ba09b0a5 (kernels should come from the saved cache entries)
+- 2026-12-22T02:31Z Run 50946683362 (images from the cache, 22 and 18 min): lint, accounts, updates and every integrity group green but machine
+  - U3 failed: main's 7.3.8 image never reached a login, before any update
+  - Cause: integrity.yml sealed main's image with this run's seal tools, which hold only the 7.4 relink kit; seal-image then skipped the kernel steps silently (no certificate, unsigned modules) and the image could not load its modules
+  - Fix pushed: main's image is sealed with the seal tools from its own run's artifact
+- 2026-12-22T02:32Z Full run 50954672245 started on 7daff857

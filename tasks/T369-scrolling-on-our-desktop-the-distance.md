@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:39Z
+updated: 2026-12-22T02:32Z
 ---
 
 ## Goal
@@ -24,7 +24,7 @@ This stage: measure what a finger's travel gives on each system, then give the c
 
 - [ ] Measured on the hardware, with the Mac coordinator: scroll amount per millimeter of finger travel as the compositor receives it, at slow, medium and fast strokes; and what our apps do with it (any factor in the framework's Linux path)
 - [ ] The same for macOS as far as it can be had without the owner's time: from our recordings of the owner's own strokes, and what is public about the system's scaling; what cannot be known without a measurement on a Mac is said
-- [ ] In the compositor: finger scrolling goes through one mapping (distance from physical travel and speed), with its parameters changeable on a running session by one short command; unit checks of the mapping; a wheel is untouched
+- [x] In the compositor: finger scrolling goes through one mapping (distance from physical travel and speed), with its parameters changeable on a running session by one short command; unit checks of the mapping; a wheel is untouched
 - [ ] A first default, with the reasoning; the owner has tried it on the hardware and said what to change (a design round on the machine)
 - [ ] D200's record and Q97 updated by the coordinator; landed on main
 
@@ -72,3 +72,26 @@ This stage: measure what a finger's travel gives on each system, then give the c
   - Commit e8bc1b4d pushed: the renderer's pin moves to 8a60ba7f (the fork's tag pin-2026-12-22a, the patch exactly), the patch is carried in kit/patches/rune with its record.
 - 2026-12-22T00:39Z The check seen to fail at today's pin, by the workflow's own script in its container on the build machine, against our compositor: 48 points of finger scroll moved the list 576 at scale 1 and at scale 2; a wheel click moved 120, as it must.
   - The pin move to the fork's 8a60ba7f is pushed (e8bc1b4d on kit/t369-scroll-distance), with the compositor's mapping (linear by default, a gain and a speed term adjustable on the control socket). Its run is the one the coordinator lands on.
+- 2026-12-22T00:53Z The pin move's run shows what was foreseen: the conformance checks that drive two fingers through the compositor (the scroll bar's shrink past an end, the bounce of a short list) now send a twelfth of what they sent, and fall under their thresholds; everything else passed on the port's run, the new scroll-points check included.
+  - Ruled by the coordinator: each check keeps its meaning by sending 12 times its old amounts, written as real distances, and no threshold is loosened. Changed once, on this branch, for every finger-driven check; the renderer update's branch merges it.
+- 2026-12-22T00:56Z The coordinator's ruling: the checks that drive two fingers through the session's virtual pointer send 12 times what they sent, written as real distances at each caller, no threshold moved.
+  - Changed from the list of callers (commit e15381ce, not pushed yet): scroll_bar.py, mac_list.py, list_checks.py, canvas_checks.py, the components' lists.py and blur.py, the canvas's pan.py, the lists and threads benches; vinput's help says points.
+  - Running them on the remote machine at pin 8a60ba7f before the push (run 20261222-005609-99d9, from a scratch copy that starts no workflow).
+- 2026-12-22T01:10Z Commit e15381ce pushed: the finger-driven checks send 12 times what they sent.
+  - At pin 8a60ba7f before the change (run 50936933338), four conformance checks failed: scroll-bar.shrinks-past-an-end.bar-long.top and .bottom (no shrink), bounce.always and bounce.always.lists (deepest 5.9 points); all behaviour shards passed.
+  - After the change, on the remote machine (run 20261222-005637-a46e): 227 checks pass, none fail; the four again shrink (8 frames) and stretch 60.2 points.
+  - The desktop run for the mapping (50935670381) is green.
+- 2026-12-22T01:15Z Merged main into the branch (debf9f44), as the coordinator asked before landing: the scroll step kept beside main's split of the compositor check (with a time for it), the scroll-points part beside main's template part.
+  - Checked on a build machine: compositor build, unit tests, clippy, and the headless check's cursors, scrolling and pieces steps on both renderers.
+  - Runs: kit 50942717880, desktop 50942717909.
+- 2026-12-22T01:23Z Desktop run 50942717909: one timing check failed in a part that does not run the scroll step (gles layer_first, a first frame in 70 ms where it asks 50); the failed job is rerun.
+- 2026-12-22T01:23Z The merged head's compositor run (50942717909): parts 1, 3 and 4 green; part 2 failed one timing check that the branch does not touch (the first frame of a background on the GPU renderer, 70 ms against a 50 ms bound). The same check had failed once before the split into parts. The failed job is run again; the check itself goes to the desktop checks agent, to be given an honest form, not a larger bound.
+- 2026-12-22T01:33Z Kit run 50942717880 green on arm64. The desktop run's part 2 failed the same timing check again on the rerun: with the scroll step added, the check's split into four parts puts the OpenGL layer_first step first after its warm-up, and its first frame takes about 70 ms where it asks 50. Not in this change's step; put to the coordinator.
+- 2026-12-22T01:34Z The compositor run's one failure is not chance: it failed again on a second run of the same job, the same check (68 ms against 50). The new scroll step changed how the check's steps are shared between the four parts, and the first-frame check of a layer surface now comes first on the GPU renderer in its part, where the warm-up added with the four parts does not cover it. Any new step could have brought it out. The coordinator's ruling: fixed where it belongs (the check's warm-up, by the desktop checks agent, on its own branch, landed first), not hidden by nudging the split from this branch, and not landed on as a known failure. This branch then merges main once more. Its kit run (50942717880) is green on every arm64 job; x86_64 is finishing.
+- 2026-12-22T01:39Z Kit run 50942717880 (debf9f44) is green on both architectures. Waiting on the fix of the compositor check's warm-up (another agent's) before merging main again for the landing run; the coordinator said to change nothing meanwhile.
+- 2026-12-22T02:05Z On main (80e6e928, from 9a4dfdca). Read by the coordinator: the compositor run on that head, green on its four parts; the kit run on the previous head, green on both architectures (only the workflow, its tool and its doc changed under kit's paths since). The play image's pins move to this commit next; the owner settles the feel on the laptop from the control socket's two values.
+- 2026-12-22T02:05Z checked: In the compositor: finger scrolling goes through one mapping (distance from physical travel and speed), with its parameters changeable on a running session by one short command; unit checks of the mapping; a wheel is untouched
+- 2026-12-22T02:06Z Main merged again after the check's warm-up fix: head 9a4dfdca. Desktop run 50948564854 green on all four parts; with kit run 50942717880 (green on both architectures, the same kit tree), the branch is ready for the coordinator to land.
+- 2026-12-22T02:31Z The scroll fix landed on main (80e6e928) and the touchpad settings too (439a132f). The two trial messages for the hardware (defaults first; then a grid of six values: gain 1, 0.7, 0.5 linear, and v_half 60, 130, 300 at gain 1) are with the coordinator, to go to the Mac coordinator when an image holding both reaches the laptop.
+- 2026-12-22T02:32Z The two trial messages for the laptop are written by the trackpad agent and held by the coordinator (kept outside tracked files): first the defaults alone (is two-finger scrolling sane at slow, medium and flick; does a tap click; the direction), then a grid of six scroll settings changed on the running session, one at a time. They go to the Mac coordinator when an image whose pin holds the touchpad settings is on the laptop.
+- 2026-12-22T02:32Z The agent's final report is in; the scrolling notes in kit/docs no longer suggest another system's tables as a starting point (3fea3a10). Not run: the two benches changed to the new distances. Open with the owner: the scratch branch kit/t369-scratch (unmerged, so not deleted without their word).

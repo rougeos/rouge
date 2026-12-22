@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T00:37Z
+updated: 2026-12-22T02:21Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ Apps on our framework are not fixed by this file (their renderer's fallback goes
 
 ## Done when
 
-- [ ] The file is in the image through an element of ours, in /etc/fonts/conf.d or the image's own equivalent, and nothing of freedesktop-sdk is patched
-- [ ] A test in the VM suite asks fc-match for each generic family and for ja, ko, zh-cn, zh-tw, zh-hk, bare zh, ar, he, th and hi, and fails on main's image without the file
+- [x] The file is in the image through an element of ours, in /etc/fonts/conf.d or the image's own equivalent, and nothing of freedesktop-sdk is patched
+- [x] A test in the VM suite asks fc-match for each generic family and for ja, ko, zh-cn, zh-tw, zh-hk, bare zh, ar, he, th and hi, and fails on main's image without the file
 - [ ] Merged on a full run
 
 ## Log
@@ -38,3 +38,20 @@ Apps on our framework are not fixed by this file (their renderer's fallback goes
 - 2026-12-22T00:37Z Found on main's image: every font cache in /usr/lib/fontconfig/cache is stale. fontconfig's integration builds them with the font folders at time 0; the image keeps them at SOURCE_DATE_EPOCH.
   - So each program's first fontconfig call rebuilds all 11 folders into the user's cache: about 1 to 1.4 s and 1.4 MB per user (measured on the dev image), at every start where that folder is in memory.
   - Fix on the branch: the image step rebuilds the caches against the image's folder times (include/oci-image.yml; fc-cache from rouge/oci-tools.bst). Shown on the VM: caches built that way make a first call write nothing.
+- 2026-12-22T01:04Z Run 50936093450 (test only, main's image content, x86_64): F1 fails as it should. 31 of 43 cases off (DejaVu for the generics, Noto Sans CJK KR for ja, zh-cn, zh-tw, zh-hk, bare zh; DejaVu or FreeSerif for Arabic, Hebrew, Thai), no link, and a first call rebuilt all 11 font caches.
+- 2026-12-22T01:07Z Pushed the element, the file, the cache rebuild, the lint check and os/docs/fonts.md (eea95a83). GitHub refused the workflow (run 50941192716): the lint step's script passed the 21,000-character limit. Check moved to a step of its own (bf7d99d5); run 50941449325 with [integrity:F1] [lint] [aarch64].
+- 2026-12-22T01:24Z Run 50941449325 failed in rouge/fonts.bst's own check: the build sandbox has no grep. Fixed with a shell loop, built on the Mac's build machine (aarch64), pushed.
+- 2026-12-22T01:57Z Run 50944095372 (base/fonts 7dc006ab, [integrity:F1] [lint] [aarch64]): green. Images on both architectures, lint on both, integrity memory with F1 only.
+  - F1 passes: 43 of 43 fc-match cases as the file means, the link and a clean read, a first call writes no cache (it rebuilt all 11 folders on main), no fontconfig line in the journal.
+  - Lint, every image: link, clean read and valid caches. sans-serif is Noto Sans in rouge-test (739 fonts); DejaVu Sans in rouge and rouge-nvidia (88 fonts, no Noto in the product images).
+  - Families the file names that rouge-test lacks: Inter, Inter Variable. The product images lack every Noto family.
+  - Ready for the coordinator: a full run is still owed before a merge (this one named its jobs).
+- 2026-12-22T01:57Z checked: The file is in the image through an element of ours, in /etc/fonts/conf.d or the image's own equivalent, and nothing of freedesktop-sdk is patched
+- 2026-12-22T01:57Z checked: A test in the VM suite asks fc-match for each generic family and for ja, ko, zh-cn, zh-tw, zh-hk, bare zh, ar, he, th and hi, and fails on main's image without the file
+- 2026-12-22T01:58Z Coordinator: the agent's report and the branch's diff read (base/fonts, head 7dc006ab; run 50944095372 with its jobs named is green: both images, both lints, F1). The file is in the image as rouge/fonts.bst, numbered 52 so that a person's and the machine's own preferences come first, with rules added for bare zh.
+  - F1 on main: 31 of 43 match cases wrong; on the branch all 43 right.
+  - A fault found on the way and fixed in the branch: every font cache in the image was stale (built with folder times of 0 while the image keeps another), so each user's first fontconfig call rebuilt 11 caches: 1.0 to 1.4 s and 1.4 MB per user. The image step now builds them against the image's own times; F1 checks that a first call writes none.
+  - Owed before the merge: a full run, which this branch shares with T362's. Not verified: that the rebuilt caches are identical from build to build (the reproducibility check on main will say).
+  - Found and not in this task: the product images (rouge, rouge-nvidia) carry no Noto family at all, only the TEST stack does; noted on T374
+- 2026-12-22T02:16Z Coordinator: this branch and the other small one (T362's core-dump fix, T373's fonts) are merged together on base/small-1 (2cb025b3, on main at 575b47a1) for one full run, pushed with no job named. I merge both on that run
+- 2026-12-22T02:21Z Coordinator: the CI cuts (base/ci-cuts, 02725f95, its own full run 50945892855 green in 41.0 min) are folded into the combined branch with the fonts and the core-dump fix: base/small-1 at ec8222c7, one full run for the three, then one merge and one run of main. The run that had started on the two alone was replaced after ten minutes. Local checks on the merged tree: the workflows parse, lab-tag's and ci-plan's self-tests pass, the harness's and the dispatcher's host tests pass

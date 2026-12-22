@@ -5,13 +5,28 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:46Z
+updated: 2026-12-22T01:33Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T165
 ---
 
 ## Goal
 
 Stage 1 of the localization build plan (kit/docs/proposals/localization.md, section 9.2; D95): from the day it lands, every new text is written as <Tr> or t. Waits on the owner's four choices (T165).
+
+## Choice
+
+Localization, stage 1 is on main: text is written in English where it is shown, and the Tasks app and the app template are on it. Nothing looks different in English.
+
+One question it raised: is an app's name translated?
+
+- macOS translates the display names of its own apps (Notes is Notizen in German); third-party names stay as they are
+- today the window titles 'Tasks' and 'Template' are written as messages, so they could be translated
+
+1. An app's name is a message: our own apps' names can be translated, as macOS does
+2. An app's name is fixed: the same in every language
+3. Decide per app, later
 
 ## Done when
 
@@ -76,3 +91,42 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
 - 2026-12-22T00:44Z checked: The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
 - 2026-12-22T00:46Z Stage 1 landed on main as 53e531bf (from kit/t170-intl at 97932bdf; kit run 50932728747 green on arm64 and x86_64, pictures unchanged, the pseudo-language check passing). The coordinator read the package's interface and README, the reconciler and style-transform changes, and the run.
 - 2026-12-22T00:46Z Run 50932728747 passed on x86_64 as well: every job is green on both architectures.
+- 2026-12-22T00:48Z asked: Localization, stage 1 is on main: text is written in English where it is shown, and the Tasks app and the app template are on it. Nothing looks different in English. One question it raised: is an app's name translated? - macOS translates the display names of its own apps (Notes is Notizen in German); third-party names stay as they are - today the window titles 'Tasks' and 'Template' are written as messages, so they could be translated (1: An app's name is a message: our own apps' names can be translated, as macOS does; 2: An app's name is fixed: the same in every language; 3: Decide per app, later)
+- 2026-12-22T00:49Z Stage 2 started (kit/t170-stage2 from main 335ce7d2), after the coordinator's word:
+  - the library's own words (packages/components/src/strings.ts) and the command titles;
+  - the pseudo check no longer excuses the library's words.
+  - Open question 14 (unwrapped text) has gone to the coordinator, since this stage needs it.
+- 2026-12-22T01:05Z Stage 2 on kit/t170-stage2. The library's own words are messages:
+  - packages/components/src/strings.ts and its export are gone; each default is a t at its use (closeLabel = t`Close`, t`Expand ${name}`, t`${title} Width`);
+  - every text prop in the library is typed Text, and template rows are made text with String();
+  - the Sidebar's unused strings override prop is removed (nothing passed it);
+  - commands: command and menu titles take Text, the standard commands' titles and the key words (KEY_WORDS, context key) are messages, and the commands document sent to the core holds them written as text;
+  - a menu's value and test id come from its title's English (new: sourceOf in @rouge-kit/intl), so they are the same in every language;
+  - the Tasks app's Send Answer title is a message.
+  - Unwrapped text (question 14, built as recommended, pending the owner's word): the build reports text outside a message, as an error in the component library and a warning in an app, nothing in a canvas entry or a test. The level is decided in one place (unwrappedLevel). The library's unit test now runs that check on every source.
+  - The Tasks pseudo check no longer excuses the library's words, and passes (69 texts bracketed).
+  - New behaviour part pseudo-entries (shard 3): every canvas entry of the library and the Tasks app in the pseudo-language, with no library word left in English where the library writes it.
+  - 15 s of snapshots.
+  - Proven by a revert: with the Close, Zoom and No Items defaults put back in English, it failed with 34 findings.
+  - Remote: tsc clean; unit tests of intl (49), commands (25), components (62), style, cli and tasks pass.
+- 2026-12-22T01:09Z Stage 2 is complete on kit/t170-stage2 at 383d42dd.
+  - On the remote machine, pseudo-entries passes as it is (library: 88 entries, Tasks: 16).
+  - It was proven twice by a revert: with the Close, Zoom and No Items defaults back in English, it failed; and with the key words back in English, it failed again.
+  - A scan of the whole tree found no unwrapped text in the library, the Tasks app or the template. It warns in apps/canvas (17 warnings, its own interface: question 16 is open), apps/demo (40), the prototypes (26), dev-strip (2) and web-demo (3).
+  - Workflow run started with the x86_64 jobs: the npm lock changed, since commands now depends on intl.
+  - Waiting on runners: the organization's limit was reached tonight.
+- 2026-12-22T01:32Z Stage 2: workflow run 50941861758 on 383d42dd passed every job, on arm64 and x86_64.
+  - Pictures are unchanged in English, and pseudo-entries ran in shard 3.
+  - macOS was not asked for: no Rust changed.
+  - kit/package-lock.json changed: @rouge-kit/commands now depends on @rouge-kit/intl.
+  - Ready for the coordinator to read and land.
+- 2026-12-22T01:32Z Stage 2 is ready on kit/t170-stage2 (383d42dd; kit run 50941861758 green on both architectures, pictures unchanged): the library's own words and the command titles are messages. Held by the coordinator until the scroll fix and the renderer update are on main, so that their runs are not on a stale tree a third time; it then merges main and lands on a run at the new renderer. Its lock file changes, so the owner's canvas and Tasks app are reopened at that landing.
+- 2026-12-22T01:33Z Stage 2 is held by the coordinator until the scroll fix and the renderer update are on main.
+  - Once they land: merge origin/main into kit/t170-stage2, push once, and the coordinator lands on that run.
+  - Stage 3 is not started.
+- 2026-12-22T01:33Z What stage 3 (formatting in the core: numbers, dates, lists, plural rules for every language) needs, from the agent's report, kept here for when it starts:
+  - it starts after the renderer update lands, because the Unicode crates it adds must match the versions the renderer pins, and the update moves them
+  - new crates in the image's vendored set (ICU4X's plurals, decimal, date and time, list; relative time is not yet stable upstream), licence Unicode-3.0, already in the tree
+  - one decision with the base system's coordinator: formatting data compiled into each program (about 1.3 MB for all languages) or one shared file in the image; it can start compiled-in
+  - the owner's questions it waits on: build time against run time for catalogs (the proposal's question 8), and the file format before the stage ends (question 6)
+  - The unwrapped-text check is built at the proposal's recommended level (an error in the library, a warning in apps); that level is the owner's question 14, not yet asked.

@@ -70,8 +70,45 @@ pub(crate) fn frameless() -> bool {
     FRAMELESS.load(Ordering::Relaxed)
 }
 
+/// What draws the window, as the inspect's `window` request reports it and the log says when it
+/// changes: `on` is "gpu", "gpu-software" (a GPU that is a software rasterizer, such as a VM's),
+/// "cpu" (the software painter) or "pending" (not settled yet: the first frames are drawn on the
+/// CPU while the GPU is made); `gpu` names the GPU adapter once one was made; `why` is the reason
+/// the GPU was given up, when it was.
+#[derive(Clone, Default, PartialEq)]
+struct DrawnOn {
+    on: &'static str,
+    gpu: Option<&'static str>,
+    why: Option<&'static str>,
+}
+
+static DRAWN_ON: std::sync::Mutex<Option<DrawnOn>> = std::sync::Mutex::new(None);
+
+/// Reads what draws the window, at each build: the renderer settles it per window and says why it
+/// gave the GPU up. One line on the log when it changes.
+fn read_drawn_on(cx: &Cx<Host>) {
+    let on = match cx.render_tier() {
+        None => "pending",
+        Some(rune::RenderTier::HardwareGpu) => "gpu",
+        Some(rune::RenderTier::SoftwareGpu) => "gpu-software",
+        Some(rune::RenderTier::SoftwareCpu) => "cpu",
+        Some(_) => "other",
+    };
+    let notes = rune::marks::notes();
+    let note = |key: &str| notes.iter().find(|(k, _)| *k == key).map(|(_, v)| *v);
+    let now = DrawnOn { on, gpu: note("adapter"), why: note("gpu.window.why") };
+    let mut last = DRAWN_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if last.as_ref() != Some(&now) {
+        let gpu = now.gpu.map(|g| format!(" (GPU: {g})")).unwrap_or_default();
+        let why = now.why.map(|w| format!("; the GPU was given up: {w}")).unwrap_or_default();
+        eprintln!("kit: the window is drawn on: {on}{gpu}{why}");
+        *last = Some(now);
+    }
+}
+
 /// Before the tree is built: what the window's controls take, for the elements that hold them.
 pub(crate) fn before_build(cx: &Cx<Host>) {
+    read_drawn_on(cx);
     crate::shape::window_view();
     // On our compositor, the controls are over the content except in full screen (none there).
     let inset = if frameless() {
@@ -132,12 +169,14 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
 }
 
 /// The inspect interface's `window` request: the title bar the app asked for, whether that
-/// changed the window here (`frameless`), and the frames of its own controls over the content.
+/// changed the window here (`frameless`), the frames of its own controls over the content, and
+/// what draws it (`drawnOn`, as of the last build).
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "macos")]
     let (controls, full_screen) = macos::controls();
     #[cfg(not(target_os = "macos"))]
     let (controls, full_screen): (Vec<[f32; 4]>, bool) = (Vec::new(), false);
+    let drawn = DRAWN_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or_default();
     serde_json::json!({
         "titleBar": if ASKED_HIDDEN.load(Ordering::Relaxed) { "hidden" } else { "shown" },
         "frameless": frameless(),
@@ -145,6 +184,7 @@ pub(crate) fn report() -> serde_json::Value {
         "shape": crate::shape::report(),
         "controls": controls,
         "fullScreen": full_screen,
+        "drawnOn": { "on": if drawn.on.is_empty() { "pending" } else { drawn.on }, "gpu": drawn.gpu, "why": drawn.why },
     })
 }
 

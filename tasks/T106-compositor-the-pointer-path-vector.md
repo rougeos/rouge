@@ -5,7 +5,8 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:46Z
+updated: 2026-12-22T02:20Z
+blocked: the coordinator: the work is on main; what is left is the coordinator's look on a booted image whose pin holds it (another toolkit's program with the debug mark on: green squares for the standard cursors), which comes with the pin after the one now building
 parent: T101
 ---
 
@@ -46,8 +47,8 @@ Lean: 1
 ## Done when
 
 - [x] A measurement of what X11 programs and the common toolkits send for a themed cursor (exact pixels or rescaled), with Q98 put to the owner.
-- [ ] The compositor draws the standard kinds from the vector set at scale 1, 1.5 and 2, the busy cursors turning at the display's rate.
-- [ ] A program's bitmap of a standard cursor is replaced; a custom picture and a hidden pointer are honoured.
+- [x] The compositor draws the standard kinds from the vector set at scale 1, 1.5 and 2, the busy cursors turning at the display's rate.
+- [x] A program's bitmap of a standard cursor is replaced; a custom picture and a hidden pointer are honoured.
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -122,3 +123,27 @@ Lean: 1
 - 2026-12-22T00:46Z Review findings received: the first reader's four (correctness) and the second reader's seven (security), plus the debug mark the owner asked for (a mark on each cursor showing whether it was recognized).
   - All go in one push: each with a check first, seen failing where a check can show it; then the local suite, the run, and a line per finding to the coordinator.
   - Done so far: finding 1 (the two parts of the progress cursor published together; the path cannot be reached today, so no check can fail) and finding 2 (an ambiguous picture is refused at load; its unit test failed first).
+- 2026-12-22T01:01Z Review fixes and the debug mark committed on kit/t106-recognize as 972612cb (not pushed yet; the full local suite is running first).
+  - Seen failing first, against the old code: shared pictures, a FIFO in the theme, 1024 entries over one image, frame callbacks of a recognized cursor (0 in 0.5 s), a miss logged every frame (11 lines over ten frames), and the mark.
+  - Pass either way, as expected: the cut pool (the guard already held in this build), the offsets far off (cannot wrap on 64-bit), the buffer transform (the code already refused it; only the docs lacked it), and buffer release (the same in both cases at the pin).
+  - Clippy is clean, 32 unit tests pass, and the cursor steps pass on pixman and gles (247 checks).
+- 2026-12-22T01:40Z Pushed kit/t106-recognize 972612cb: both outside readings answered and the debug mark added. Desktop run 50943942230 is green (pixman, gles).
+  - The full local suite passes: 0 failed of 1,419. A line per finding went to the coordinator for the merge.
+  - Open, proposed as a follow-up: fold a cursor surface's buffer offset into its hot spot on commit, as anvil does. That gap also affects cursors drawn as sent.
+- 2026-12-22T01:40Z The compositor agent's answer to both outside readings is on kit/t106-recognize (972612cb), with the debug mark; its run (50943942230) is green on both renderers, on the workflow as it was before the four-part split.
+  - First reading's four: fixed or documented, each with a test (a picture owned by two kinds is refused at load; the theme test now counts owners).
+  - Second reading's seven: the read barrier added (the built code was already in the right order, shown from the assembly); the theme files opened once, regular files only, bounded read (a FIFO hung the old loader for 5 s in the test); shared images bounded by the file's length; frame callbacks now sent to a recognized cursor surface as to one drawn as sent (0 in half a second before, 20 after); log lines no longer every frame; a poisoned lock recognizes nothing. Two were not reachable at our pin and are fixed anyway.
+  - The three things the reader could not see: a focus change resets the cursor (yes); the painter's hot spot is within half a pixel of the theme's; wl_surface.offset is not folded into the hot spot, for drawing as sent either: a follow-up.
+  - The debug mark: off by default; ROUGE_CURSOR_DEBUG=on or the control socket's cursor_debug; an 8-point square by the hot spot, green when recognized, magenta when drawn as sent, blue for a named cursor or our own; misses logged once each.
+  - Not merged yet: the branch is 27 commits behind main, so it merges main after the check's warm-up fix lands and takes one four-part run.
+- 2026-12-22T01:54Z Merged main with the warm-up fix (T380) and pushed kit/t106-recognize fa1f2719, no job named, for the four-part run.
+  - STEP_SECONDS gets cursor_pictures (43, 44), scaled from local times against cursors'.
+  - On the merge: layer_first, cursors and cursor_pictures pass on both renderers; clippy is clean; 32 unit tests pass.
+- 2026-12-22T02:07Z kit/t106-recognize fa1f2719 green on the four-part desktop run 50948877156; reported to the coordinator for landing.
+- 2026-12-22T02:11Z Merged main again (the scroll fix, 80e6e928). The conflicts were the control requests and the step list; both sides kept.
+  - On the merge: layer_first, cursors, cursor_pictures and scrolling pass on both renderers; clippy is clean; 41 unit tests pass.
+  - Pushed 6943df86, no job named.
+- 2026-12-22T02:20Z On main (a68e1c49, from 6943df86). Read by the coordinator: the four-part compositor run on that head, merged with the scroll fix, green on every part; the two outside readings answered finding by finding before it. Still open: the session's leader passes the theme's folder to the compositor only from an image whose pin holds this commit (the image agent has the line); a hot spot moved by a buffer offset is T382.
+- 2026-12-22T02:20Z checked: The compositor draws the standard kinds from the vector set at scale 1, 1.5 and 2, the busy cursors turning at the display's rate.
+- 2026-12-22T02:20Z checked: A program's bitmap of a standard cursor is replaced; a custom picture and a hidden pointer are honoured.
+- 2026-12-22T02:20Z blocked: the coordinator: the work is on main; what is left is the coordinator's look on a booted image whose pin holds it (another toolkit's program with the debug mark on: green squares for the standard cursors), which comes with the pin after the one now building

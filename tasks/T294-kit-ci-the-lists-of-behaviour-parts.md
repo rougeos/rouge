@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:22Z
+updated: 2026-12-22T02:30Z
 ---
 
 ## Goal
@@ -48,3 +48,6 @@ To do: one part a line (or one file a part) in both places, so that two branches
 - 2026-12-22T00:22Z 2026-12-22 00:21Z, measured by the OS coordinator: the organization's 60-job limit reached, 34 jobs waiting, 20 runs in flight (5 base, 15 kit and desktop); kit runs created at 00:12 to 00:17 still waiting to start.
   - On the desktop's side: three of its 16 runs tested nothing their branch changed, because a merge of main into a branch starts the other workflow's run (the path filter reads the push's files). Cancelled by hand; the cause is T375.
   - Also asked of agents: one push for several changes while the queue is long.
+- 2026-12-22T00:48Z A landing that adds a workspace package broke the owner's open canvas for about three minutes on 2026-12-22 (T170's localization package): the main checkout was leveled with main, the canvas hot-reloaded the new sources, and the package they import was not installed ('Cannot find module' on every entry). Found by the coordinator reading the canvas's inspect tree before restarting the Tasks app; fixed by reopening both (the launcher reinstalls when the lock file changed). The board helper now prints a warning when the lock file moved under an open canvas.
+- 2026-12-22T01:57Z 2026-12-22 01:57Z: three compositor runs of 7 minutes each (the scroll fix, cursor recognition, the rounded corners) sat queued for more than five minutes with no runner. Seven runs were in progress at that moment: four of the base system's (each up to 24 jobs), the kit run on main, the renderer update's full run on both architectures, and the compositor run on main; the organization's limit is 60 jobs at once. What the coordinator did: cancelled the scroll branch's second kit run, which was not needed (the earlier head's kit run was green on both architectures, and the only kit files changed since are the workflow, its tool and its doc, tested on their own branch). What would lift it: a higher job limit for the organization, or the short compositor jobs on a runner of our own (the remote build machine cannot build the compositor today: its container lacks the libraries).
+- 2026-12-22T02:30Z A check that passes on one machine by accident: the renderer update's new check named an app bundle that its job never builds; the build machine held an old copy, the runners none, and an app started on a missing bundle shows a blank window with no error. Cost: two full runs and about an hour, read as a fault in the renderer. What lifts it: T384 (a missing bundle fails the start loudly).

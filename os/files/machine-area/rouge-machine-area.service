@@ -11,6 +11,10 @@ RemainAfterExit=yes
 ExecStart=/usr/libexec/rouge/machine-area start
 ExecStop=/usr/libexec/rouge/machine-area stop
 StandardOutput=journal+console
+# No core dumps (T362): the script and cryptsetup read the machine area's
+# key from machine-secret; a crash of either must leave no dump of it
+# (os/docs/sealing.md section 5.5).
+LimitCORE=0
 
 [Install]
 WantedBy=multi-user.target

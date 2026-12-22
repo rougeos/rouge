@@ -1,18 +1,18 @@
 75 name="node" states= ifaces=Accessible,Application
-  23 name="Demo" states=1,8,24,25,30 ifaces=Accessible,Component
+  23 name="Demo" states=1,8,24,25,30 ifaces=Accessible,Collection,Component
     39 name="" states=8,24,25,30 ifaces=Accessible,Component
       39 name="" states=8,24,25,30 ifaces=Accessible,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
-          23 name="Window" states=8,24,25,30 ifaces=Accessible,Component
+          23 name="Window" states=8,24,25,30 ifaces=Accessible,Collection,Component
             39 name="" states=8,24,25,30 ifaces=Accessible,Component
               39 name="Window Controls" states=8,24,25,30 ifaces=Accessible,Component
                 43 name="Close" states=8,24,25,30 ifaces=Accessible,Action,Component
                 43 name="Minimize" states=8,24,25,30 ifaces=Accessible,Component
                 43 name="Zoom" states=8,24,25,30 ifaces=Accessible,Component
-              39 name="" states=8,24,25,30 ifaces=Accessible,Component
+              39 name="" states=8,24,30 ifaces=Accessible,Component
               29 name="Window" states=8,24,25,30 ifaces=Accessible,Component
-              39 name="" states=8,24,25,30 ifaces=Accessible,Component
-              39 name="" states=8,24,25,30 ifaces=Accessible,Component
+              39 name="" states=8,24,30 ifaces=Accessible,Component
+              39 name="" states=8,24,30 ifaces=Accessible,Component
             39 name="" states=8,24,25,30 ifaces=Accessible,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           43 name="Press Me" states=8,11,24,25,30 ifaces=Accessible,Action,Component
@@ -39,10 +39,10 @@
             79 name="Name" states=7,8,11,12,24,25,26,30,38 ifaces=Accessible,Action,Component,EditableText,Text text="Hello" caret=5
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
-            79 name="Search" states=7,8,11,24,25,26,30,38 ifaces=Accessible,Action,Component
+            79 name="Search" states=7,8,11,24,25,26,30,38 ifaces=Accessible,Action,Component,EditableText,Text text="" caret=0
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
-          39 name="" states=8,24,25,30 ifaces=Accessible,Component
-            79 name="Notes" states=7,8,11,17,24,25,30,38 ifaces=Accessible,Action,Component
+          39 name="" states=8,24,25,30 ifaces=Accessible,Collection,Component
+            79 name="Notes" states=7,8,11,17,24,25,30,38 ifaces=Accessible,Action,Component,EditableText,Text text="" caret=0
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           43 name="Actions" states=8,11,24,25,30 ifaces=Accessible,Action,Component
           43 name="Size" states=8,11,24,25,30 ifaces=Accessible,Action,Component
@@ -91,9 +91,9 @@
           54 name="out-arr=" states=8,24,25,30 ifaces=Accessible,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           62 name="Play sounds" states=8,11,24,25,30 ifaces=Accessible,Action,Component
-        39 name="" states=8,24,25,30 ifaces=Accessible,Component
-          39 name="" states=8,24,25,30 ifaces=Accessible,Component
-            39 name="" states=8,24,25,30 ifaces=Accessible,Component
-              79 name="Report" states=7,8,11,24,25,26,30,38 ifaces=Accessible,Action,Component
+        39 name="" states=8,24,30 ifaces=Accessible,Component
+          39 name="" states=8,24,30 ifaces=Accessible,Component
+            39 name="" states=8,24,30 ifaces=Accessible,Component
+              79 name="Report" states=7,8,11,24,26,30,38 ifaces=Accessible,Action,Component,EditableText,Text text="" caret=0
       39 name="" states=8,24,25,30 ifaces=Accessible,Component
     54 name="" states=8,24,25,30 ifaces=Accessible,Component

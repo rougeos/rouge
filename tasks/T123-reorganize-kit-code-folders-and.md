@@ -5,7 +5,8 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T21:12Z
+updated: 2026-12-22T02:06Z
+blocked: the coordinator: no agent is at work on it. The first reorganization review's stages are done but for its written review, which sits on a branch; the next weekly review is owed and replaces it
 ---
 
 ## Goal
@@ -344,3 +345,4 @@ A change to what a developer writes (names of components, properties, the Rust i
   - the reconciler and build_inner splits (wait for T119's next rework of the event path, the coordinator's decision (c)); candidate 16, icon-fit (waits for the owner);
   - and candidate 17, the rest of tests/bench (goes to the next weekly review). Stage 12 of the candidates, the single thread model, is T200 (the coordinator's).
 - 2026-12-18T21:12Z Stage 8 is proven on main's run 50383719277 (on 9d3d1e43): passed, both architectures.
+- 2026-12-22T02:06Z blocked: the coordinator: no agent is at work on it. The first reorganization review's stages are done but for its written review, which sits on a branch; the next weekly review is owed and replaces it
