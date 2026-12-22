@@ -41,6 +41,14 @@ pub struct WindowSpec {
     /// to the display ([`crate::shell`]). Where none can be had, the process exits with
     /// [`crate::shell::UNAVAILABLE_EXIT`].
     pub shell: bool,
+    /// The app runs without a window (`kit.runsWithoutWindow` in its declaration;
+    /// docs/app-structure.md, "An app that runs without a window"): the person's close of its
+    /// window closes the window and leaves the process ([`crate::protocol::Event::WindowClosed`]),
+    /// and the app opens and closes its window itself ([`crate::protocol::Request::Window`]).
+    pub runs_without_window: bool,
+    /// With `runs_without_window`, the process starts with no window (`kit-react start
+    /// --windowless`): the app opens one when it wants it.
+    pub starts_windowless: bool,
 }
 
 /// The window's title bar (docs/protocol.md, "The window's title bar").

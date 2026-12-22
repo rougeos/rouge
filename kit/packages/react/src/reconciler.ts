@@ -61,6 +61,10 @@ interface ThreadWindow {
   stats: typeof statsInit;
   /** The window closed: this thread is ending because it should. */
   windowClosed: boolean;
+  /** An app that runs without a window (window.tsx): the `<Window>` elements mounted, and
+   *  whether the backend has the window open. */
+  windows: Set<WindowClaim>;
+  windowShown: boolean;
   connected: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
@@ -70,7 +74,7 @@ const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 // Filled field by field: a later version of this module may find the object an earlier one made.
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
-  stats: {}, windowClosed: false, connected: false,
+  stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
 
@@ -199,6 +203,7 @@ function flush(force = false) {
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
     pendingAnimate = undefined;
+    syncWindow();
     return;
   }
   const seq = ++thread.seq;
@@ -251,7 +256,60 @@ function flush(force = false) {
   stats.lastBridgeMs = dt;
   if (process.env.KIT_DEBUG) log(`[commit ${seq}] ${ops.length} ops, ${batch.length} bytes`);
   ops = [];
+  syncWindow();
   for (const cb of [...commitListeners]) cb(seq);
+}
+
+// ------------------------------------------------------------------ the window
+// An app that runs without a window (kit.runsWithoutWindow; docs/app-structure.md, "An app that
+// runs without a window") has its window open while a `<Window>` it renders is open (window.tsx).
+// The backend is told after the batch that mounts or removes the window's content, so the
+// window's first frame draws it. Any other app's window is its process's: a `<Window>` there only
+// renders its content.
+
+/** A mounted `<Window>`: open until the person closes it; `closed` tells it they did. */
+export interface WindowClaim {
+  isOpen: boolean;
+  readonly closed: () => void;
+}
+const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
+let saidSecond = false;
+
+/** A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). */
+export function claimWindow(closed: () => void): WindowClaim | undefined {
+  if (thread.windows.size > 0) {
+    if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
+    saidSecond = true;
+    return undefined;
+  }
+  const claim = { isOpen: true, closed };
+  thread.windows.add(claim);
+  scheduleFlush();
+  return claim;
+}
+
+/** A `<Window>` is removed: its window closes. */
+export function releaseWindow(claim: WindowClaim) {
+  thread.windows.delete(claim);
+  scheduleFlush();
+}
+
+function syncWindow() {
+  if (!keepsProcess) return;
+  const isWanted = [...thread.windows].some((c) => c.isOpen);
+  if (isWanted === thread.windowShown) return;
+  thread.windowShown = isWanted;
+  host.request(JSON.stringify({ op: "window", open: isWanted }));
+}
+
+/** The person closed the window (`windowclosed`): the window is gone, the process stays. */
+function windowClosedByPerson() {
+  thread.windowShown = false;
+  for (const c of [...thread.windows]) {
+    if (!c.isOpen) continue;
+    c.isOpen = false;
+    c.closed();
+  }
 }
 
 // ------------------------------------------------------------------ props -> wire
@@ -519,6 +577,7 @@ function handle(m: any, traced = false) {
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
+  if (m.t === "windowclosed") return windowClosedByPerson();
   // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
   if (m.t === "closing") {
     thread.windowClosed = true;
