@@ -1,0 +1,16 @@
+[package]
+name = "kit-autocorrect"
+version = "0.0.1"
+description = "The rule that corrects a typed word, with its word lists and their loader; names no renderer (kit/docs/proposals/autocorrect.md)"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+# The word lists under data/ and the test sample under tests/data/ are under their own licences
+# (data/NOTICE, tests/data/NOTICE); the code is MIT.
+
+[dependencies]
+flate2 = "1"
+
+[dev-dependencies]
+# The floors (tests/floors.rs) check with the same Hunspell reader the bench used (=0.4.2).
+spellbook = "=0.4.2"
