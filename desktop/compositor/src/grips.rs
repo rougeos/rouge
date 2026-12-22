@@ -92,19 +92,14 @@ fn inside(r: Rectangle<i32, Logical>, p: Point<f64, Logical>) -> bool {
 /// radius in points (bounded here by half the smaller side), `bar` the
 /// bar's rectangle if it has one, `resizable` false while maximized.
 pub fn grip(g: &Grips, rect: Rectangle<i32, Logical>, radius: f64, bar: Option<Rectangle<i32, Logical>>, resizable: bool, p: Point<f64, Logical>) -> Option<Part> {
-    // (Main's rule, b77a9d70, under the new signature: the checks first.)
-    let _ = g;
-    const EDGE_BAND: f64 = 8.0;
-    const TOP_GRIP: f64 = 4.0;
-    const INSIDE: f64 = 0.0;
-    const CORNER_MIN: f64 = 8.0;
     let (w, h) = (rect.size.w as f64, rect.size.h as f64);
     if w <= 0.0 || h <= 0.0 {
         return None;
     }
     let (x0, y0) = (rect.loc.x as f64, rect.loc.y as f64);
     let (x1, y1) = (x0 + w, y0 + h);
-    if !(p.x >= x0 - EDGE_BAND && p.x < x1 + EDGE_BAND && p.y >= y0 - EDGE_BAND && p.y < y1 + EDGE_BAND) {
+    // The outline is inside the rectangle: nothing past `out` of it.
+    if !(p.x >= x0 - g.out && p.x < x1 + g.out && p.y >= y0 - g.out && p.y < y1 + g.out) {
         return None;
     }
     let in_bar = bar.is_some_and(|b| inside(b, p));
@@ -113,14 +108,13 @@ pub fn grip(g: &Grips, rect: Rectangle<i32, Logical>, radius: f64, bar: Option<R
     }
     let (hx, hy) = (w / 2.0, h / 2.0);
     let r = radius.max(0.0).min(hx.min(hy));
+    let d = crate::corners::sd_continuous(p.x - x0 - hx, p.y - y0 - hy, hx, hy, r);
+    // Inside the rectangle (half open, as a pixel's place is).
     let in_rect = p.x >= x0 && p.x < x1 && p.y >= y0 && p.y < y1;
-    let outside = !in_rect || crate::corners::sd_continuous(p.x - x0 - hx, p.y - y0 - hy, hx, hy, r) > -INSIDE;
-    if !outside && !(in_bar && p.y < y0 + TOP_GRIP) {
-        return in_bar.then_some(Part::Bar);
-    }
+    // The corner squares, along each side from the rectangle's corner.
     let m = hx.min(hy);
     let span = if r >= m { m } else { (1.25 * r).min(m) };
-    let reach = |side: f64| ((1.25 * r).max(CORNER_MIN) + EDGE_BAND).min(side / 3.0).max(span);
+    let reach = |side: f64| g.corner_reach.unwrap_or((1.25 * r).max(g.corner_min)).min(side / 3.0).max(span);
     let (rx, ry) = (reach(w), reach(h));
     let mut edges = 0;
     if p.x < x0 + rx {
@@ -133,7 +127,23 @@ pub fn grip(g: &Grips, rect: Rectangle<i32, Logical>, radius: f64, bar: Option<R
     } else if p.y >= y1 - ry {
         edges |= BOTTOM;
     }
-    (edges != 0).then_some(Part::Edges(edges))
+    let corner = edges & (LEFT | RIGHT) != 0 && edges & (TOP | BOTTOM) != 0;
+    let is_grip = if corner {
+        // (Never less deep than an edge's band beside it.)
+        (-g.corner_inside.max(g.inside)..=g.out).contains(&d) || (in_rect && d > 0.0)
+    } else {
+        (-g.inside..=g.out).contains(&d)
+    };
+    if !is_grip {
+        return in_bar.then_some(Part::Bar);
+    }
+    if edges == 0 {
+        // A side shorter than its band (a reach of a third of a tiny side):
+        // the nearest edge.
+        let near = [(p.x - x0, LEFT), (x1 - p.x, RIGHT), (p.y - y0, TOP), (y1 - p.y, BOTTOM)];
+        edges = near.iter().min_by(|a, b| a.0.abs().total_cmp(&b.0.abs())).map_or(0, |n| n.1);
+    }
+    Some(Part::Edges(edges))
 }
 
 #[cfg(test)]

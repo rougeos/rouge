@@ -18,6 +18,8 @@ This document covers four things:
 
 Section 1 holds the pick. Written 2026-12-22.
 
+**Status: accepted, 2026-12-22.** The coordinator chose the pick as the defaults, with no question put to the owner first: the owner asked for best practice and for what macOS changed, and `set_grips` lets them move every value on the laptop, `inside` 0 included. Built on the same branch (`src/grips.rs`). `"show": true` (section 8) comes as a second change, after the first is on the laptop.
+
 Sources are marked:
 
 - **(P)** primary: the vendor's documentation, release notes or source code;
