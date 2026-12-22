@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:04Z
+updated: 2026-12-22T06:16Z
 ---
 
 ## Goal
@@ -111,3 +111,12 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - Only a layer surface that takes the keyboard keeps the window before it as the focus; anything else the keyboard lands on (a window not mapped, a dead surface) is no focus. A state is sent at most every 16 ms: 5,000 title changes built 9 lines in 172 ms, where they built 5,000 before.
   - A piece that closed its end is dropped even with nothing left to send, and our end is shut before it is dropped.
   - Not landed yet: the branch conflicts with main in two compositor files since the scroll curve landed, and the coordinator lands only a tree a run has seen. The agent merges main and sends that run.
+- 2026-12-22T06:15Z Merged origin/main into the branch (README and control.rs conflicts with the scroll curve; both sides kept): merge commit fef4bd76.
+  - Desktop run 50987015853 on fef4bd76 is green in all four parts:
+  - corners: 132 checks pass;
+  - feed: 50 checks pass;
+  - none fail.
+  - The state.rs trace found a real path that leaves the keyboard on no window: a window's menu open while the window unmaps or its app quits. It is now T441, after T431 lands.
+- 2026-12-22T06:16Z The compositor's side is on main as 649c1e10: the rounded desktop corners and the focus feed, from head fef4bd76 on desktop run 50987015853, read by the coordinator (132 corner lines and 50 feed lines pass, none fail, on both renderers).
+  - The feed's other end, the framework's launcher and the function a piece reads it with, is on its own branch with its run in progress; the second item is ticked when that lands and the bar reads it.
+  - Found on the way and made its own task (T441): the keyboard is left on no window when an app goes away with a menu open.

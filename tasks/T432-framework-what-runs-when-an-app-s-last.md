@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:13Z
+updated: 2026-12-22T06:14Z
 ---
 
 ## Goal
@@ -55,3 +55,11 @@ With apps keeping their working state in the database (D501), an app must have o
   - The rule: an app relies on nothing at exit and writes as the user works. The framework still gives one last event, bounded at 200 ms, the same on a closed last window, an app quit and a request to end, with the reason (closed, quit, ended). The window is hidden at once.
   - Added by the coordinator: an interrupt and a hang-up go the same way; the handler can be removed; the doc says which exits give no event (a crash, a kill, a power cut, a failed start).
   - The apps' coordinator is asked what its apps hold in memory between writes; the bound is argued again if anything holds longer than 100 ms.
+- 2026-12-22T06:14Z The kit coordinator agreed to the five points; build. Its additions:
+  - SIGINT and SIGHUP go the same way as SIGTERM (reason ended).
+  - onClosing returns a function that removes the handler. Several handlers may be registered; the wait ends when all have settled or at the bound. A handler that throws is logged in one line.
+  - The event is the process's, not a window's.
+  - The start failure of T384 keeps no event; the doc says which exits give the event and which do not.
+  - The reason is a closed set of three strings.
+  - The rule goes in app-structure.md with a controller template; first, in bold: an app correct only with the event is not correct.
+  - The macOS quit paths are checked where the test VM can show them.
