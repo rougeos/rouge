@@ -20,9 +20,10 @@ export interface WindowProps {
    *  windows (D501: a close the person asks for retires it). Until it is removed and rendered
    *  again, it draws nothing. */
   readonly onClose: () => void;
-  /** Whether the app shows the window; default true. False hides it, and keeps the window the
-   *  process started with from showing at a visible start (the app wants none for that start).
-   *  Set again to true, it shows the window, unless the person closed it. */
+  /** Whether the app shows the window; default true. False hides it, and its content is not
+   *  mounted meanwhile (the children render only while it is shown); at a visible start it keeps
+   *  the window the process started with from showing (the app wants none for that start). Set
+   *  again to true, it shows the window and mounts its content, unless the person closed it. */
   readonly isShown?: boolean;
   /** The window's content, mounted while the window is open. */
   readonly children?: ReactNode;

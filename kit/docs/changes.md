@@ -37,6 +37,16 @@ Each entry says what changed, and one of:
   a visible start uses `<Window isShown={false}>` (new: `isShown`, default true; turned true, it
   shows the window). A windowless start is unchanged.
 
+- **Note. An open menu, popover, select or context menu closes when its window stops being the
+  focused one** (T560), as on the Mac: a press on the desktop, on another window or on a shell
+  piece that takes the keyboard, or a window that opens and takes it. Each is asked to close as a
+  press outside asks it (`onClose`), so nothing in an app changes. A dialog stays open (only
+  Escape or its buttons close it), and a select inside it closes. A window that never had the
+  focus (a picture, an off-screen snapshot) closes nothing. Under our compositor a press on the
+  desktop, where no window or shell piece is, or on the background piece, now makes the window
+  inactive (`inactive:` styles), where it changed nothing before; a press on the menu bar still
+  leaves the focus where it is.
+
 - **Note. Fix: a window closed before the app's first render** (T569). An app that renders late,
   after preparing its data (Files reads its first folder first), needs no change. Before, a close
   the person made before the app's first `render()` was lost: a kept app's first `<Window>` counted

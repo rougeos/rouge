@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:51Z
+updated: 2026-12-22T21:08Z
 ---
 
 ## Goal
@@ -114,3 +114,26 @@ Two parts, the first small:
   - the bound did not run: the session's bus had gone after the behaviour part. The next job starts a fresh session first.
   - Second job 20261222-202925-05b7 at e600ecd5.
 - 2026-12-22T20:51Z From the apps side's early integration on main at 2eaf47ee: an app whose first commit at a visible start holds no window, then renders its window later, has it reopened even though the person closed the start window in between. The coordinator's rule: that close stays owed to the first window that claims it, whenever it comes; only a launch after the close shows a window. The agent reproduces it and fixes it as its own small commit ahead of this task's landing.
+- 2026-12-22T20:53Z The null first commit, read from the code by the agent: on main a visible start whose first commit holds no window hides the start window, and a window rendered later shows it again, so an app whose root returns nothing while it loads flashes at its start; the close the apps side saw reopened can only land in the short gap before that hide. The coordinator's earlier reading (a dropped close) is replaced by this one. Approved fix, its own commit ahead of this task's: at a visible start the start window waits for the first window claim; an app that wants none says so with a claim that is not shown.
+  - The first part's remote job passed at 3fc653a2: the core's 34 unit cases, the launcher's 30, launches 41 PASS 0 FAIL.
+- 2026-12-22T20:58Z Null first commit (coordinator's #3086), its own branch kit/t569-null-first-commit, b4e2e8c5 [skip ci].
+  - At a visible start the start window waits for the first <Window>: a first render of nothing no longer hides it and shows it again, and a close made meanwhile is told to that <Window>.
+  - New: <Window isShown={false}> hides the start window for a start that wants none, and shows it when isShown turns true.
+  - Checks: 5 unit cases, and 3 lifetime lines on each compositor (no-flash, a close in the delay, hidden-start).
+  - The remote job 20261222-205837-e218 runs them on the fix and again on main's reconciler.
+- 2026-12-22T21:05Z Part 1 revised, ea0bda3a on kit/t558-opens [skip ci], after main merged (8bcf6688).
+  - Names: a name that is not UTF-8 is refused on the bus as NotText, with nothing of the call opened; a real U+FFFD is delivered. The command line still refuses U+FFFD; the doc and open-paths.mjs say so.
+  - Exec: the desktop entry's Exec ends with --files %F when kit.opens is not empty. The new launcher flag --files takes every argument after it as a path, none included.
+  - FIRST_CALL_WITHIN is 250 ms, with the four figures in its comment; the lifetime part's time in ci.md is 71 s.
+  - First launches, route by route, read from the code: none lacks one. New lines launches.first.open, first.new-instance and first.dev.
+  - New: launches.opens.name.*, launches.exec.* (none, one and two paths, refused cold and running, two paths cold).
+  - Docs: kit.opens in app-structure.md, the guarantee sentence, and an Act entry in changes.md.
+  - Files' reopen.py: its unsupported-open check now expects Kit's refusal.
+  - Its remote job waits for my slot (the null-first job is running).
+- 2026-12-22T21:08Z Null first commit: remote job 20261222-205837-e218 passed at b4e2e8c5.
+  - The fix: react 31 of 31; lifetime 53 PASS, 0 FAIL, two rounds.
+  - Main's reconciler with the same checks: the 5 new unit cases fail, and no-flash fails on sway (window=false then true; the window mapped in 33 of 83 samples).
+  - T558: the apps review's two points are done at 737d66fe.
+  - The Files check allows only the namespace advisory beside its one refusal.
+  - --open, --files and --app are made absolute once, before chdir; a kept app's start again gets those paths. New launches.first.relative lines.
+  - Remote job 20261222-210842-fa86 is queued.
