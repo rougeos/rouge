@@ -30,6 +30,37 @@ def cpu_seconds(pid):
     return round((int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK"), 1)
 
 
+def threads(pid):
+    """Each thread of the app that is not asleep in a poll: its name, state and what it waits in."""
+    seen = {}
+    for t in os.listdir(f"/proc/{pid}/task"):
+        try:
+            name = open(f"/proc/{pid}/task/{t}/comm").read().strip()
+            state = open(f"/proc/{pid}/task/{t}/stat").read().rsplit(")", 1)[1].split()[0]
+            wchan = open(f"/proc/{pid}/task/{t}/wchan").read().strip()
+        except OSError:
+            continue
+        key = f"{name} {state} {wchan}"
+        seen[key] = seen.get(key, 0) + 1
+    return seen
+
+
+def windows():
+    """What the compositor shows: each window's app, pid, whether it is visible, and the focus."""
+    import json, subprocess
+    try:
+        tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
+    except Exception as e:  # noqa: BLE001
+        return repr(e)
+    out, stack = [], [tree]
+    while stack:
+        n = stack.pop()
+        if n.get("type") in ("con", "floating_con") and n.get("pid"):
+            out.append({k: n.get(k) for k in ("app_id", "pid", "visible", "focused", "fullscreen_mode", "rect")})
+        stack += n.get("nodes", []) + n.get("floating_nodes", [])
+    return out
+
+
 def read(painter, n):
     a = App(painter=painter, n=n, size="640x480")
     try:
@@ -43,7 +74,11 @@ def read(painter, n):
                 a.wait_first_frame(1)
                 break
             except RuntimeError as e:
-                if "no first frame" not in str(e) or time.time() - start > 90:
+                if "no first frame" not in str(e):
+                    raise
+                if time.time() - start > 90:
+                    print(f"MEASURE drawn-on.{painter}.no-first-frame: {time.time() - start:.1f} s, {cpus} processors; "
+                          f"[s, processor s] {steps[::5]}; threads {threads(a.p.pid)}; windows {windows()}", flush=True)
                     raise
                 steps.append([round(time.time() - start), cpu_seconds(a.p.pid)])
         print(f"MEASURE drawn-on.{painter}.first-frame: {time.time() - start:.1f} s, the app's processor time "
