@@ -125,6 +125,20 @@ const Place = tiwi.view`
   }}
 `;
 
+// The level's place after the title: with the item taking a new width on the spring, it moves on
+// that spring itself (a box beside one that grows does not follow it on its own: the frames of
+// 2026-12-22 show the artist's place jumping where it had no curve of its own).
+const LevelPlace = tiwi.view`
+  flex
+
+  ${{
+    resize: {
+      animated: `spring-settle`,
+      instant: ``,
+    },
+  }}
+`;
+
 const Item = tiwi(Pressable)`
   flex
   flex-row
@@ -214,7 +228,9 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
               <Item label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-item`} onPress={onPress}>
                 <NowPlayingArtwork track={track} size={16} flip={change} />
                 <NowPlayingTitle track={track} lines="one" maxWidth={ITEM_MAX - 16 - 16 - 8 - 8 - 10} isDim={!isPlaying} change={change} testID={`${testID}-text`} />
-                <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
+                <LevelPlace role="none" $resize={resize} testID={`${testID}-level`}>
+                  <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={3} height={12} rate={rate} />
+                </LevelPlace>
               </Item>
             </NowPlayingAway>
           </Place>
