@@ -494,6 +494,9 @@ pub enum Request {
     Value { name: String },
     /// Test only: stands in for the desktop's colour-scheme signal. `None` follows the system.
     Appearance { dark: Option<bool> },
+    /// The app's language as a BCP 47 tag (D217), for the whole process: the text engine shapes
+    /// and falls back in it (Han's regional forms, a script's own font). `None`: no language.
+    Language { tag: Option<String> },
     /// The backend's own start-up marks, as wall-clock milliseconds by name (measurements).
     Marks,
     /// How fast a flick's glide starts, for the whole process (T080; the default is `native`):
@@ -517,6 +520,7 @@ impl Request {
             "scroll" => Request::Scroll { id },
             "value" => Request::Value { name: v.get("name").and_then(Value::as_str).unwrap_or("").to_string() },
             "appearance" => Request::Appearance { dark: v.get("dark").and_then(Value::as_bool) },
+            "language" => Request::Language { tag: v.get("tag").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) },
             "marks" => Request::Marks,
             "drags" => Request::Drags,
             "launch" => {

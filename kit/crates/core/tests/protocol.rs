@@ -149,6 +149,9 @@ fn decodes_requests() {
     assert_eq!(Request::decode(r#"{"op":"value","name":"feed"}"#).unwrap(), Request::Value { name: "feed".into() });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":true}"#).unwrap(), Request::Appearance { dark: Some(true) });
     assert_eq!(Request::decode(r#"{"op":"appearance","dark":null}"#).unwrap(), Request::Appearance { dark: None });
+    assert_eq!(Request::decode(r#"{"op":"language","tag":"ja"}"#).unwrap(), Request::Language { tag: Some("ja".into()) });
+    assert_eq!(Request::decode(r#"{"op":"language","tag":null}"#).unwrap(), Request::Language { tag: None });
+    assert_eq!(Request::decode(r#"{"op":"language","tag":""}"#).unwrap(), Request::Language { tag: None });
     assert!(Request::decode(r#"{"op":"nope"}"#).is_err());
     assert!(Request::decode(r#"{"op":"scrolling","mode":"own"}"#).is_err());
     assert_eq!(Request::decode(r#"{"op":"launch","launch":"native"}"#).unwrap(), Request::Launch { launch: GlideLaunch::Native });

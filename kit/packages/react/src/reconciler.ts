@@ -3,6 +3,7 @@
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import { createContext, type ReactNode } from "react";
+import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
 
@@ -831,6 +832,11 @@ export function render(element: ReactNode) {
     reportThreadEnd();
     // Events go to the load of this module that holds the window (the thread's, above).
     host.connect((json) => thread.dispatch?.(json));
+    // The text engine draws in the app's language (D217): Han's regional forms and the font a
+    // script falls back to follow it. Sent before the first commit, and again on each change.
+    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()) }));
+    sendLanguage();
+    onLanguageChange(sendLanguage);
     // Report when React's first tree is on screen (launch time comes from the launcher).
     const launched = Number(process.env.KIT_LAUNCHED_AT ?? 0);
     notifyOnNextCommit().then(({ ms }) => {
