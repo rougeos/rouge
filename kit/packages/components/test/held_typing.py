@@ -15,9 +15,10 @@ and how long after that the app had answered everything sent before it.
   (test/app/backToBack.tsx): the numbers.
 - `repeat`: a key held down for 1.6 s in that field (sway's repeat: after 600 ms, 25 a second), its handler working for 150 ms a change,
   longer than the 40 ms between a key's repeats: the repeats that wait for the app's answer
-  coalesce to one, so the typing stops within `REPEAT_STOP_MS` of the key's release. Without the
-  hold (`repeat-without`, `KIT_INPUT_HOLD=0`, the numbers) the app is sent every repeat and goes
-  on typing after the release.
+  coalesce to one, so the field takes a repeat an answer, and the typing stops within
+  `REPEAT_STOP_MS` of the key's release: a release held behind an answer leaves nothing
+  repeating. Without the hold (`repeat-without`, `KIT_INPUT_HOLD=0`, the numbers) the field
+  takes every repeat as it comes (its text is its own; the app answers later).
 - `stall`: "!" stalls the app for 1.6 s, past the busy limit (1 s): the keys typed meanwhile are
   kept and land after it, in order, and a click made while the window is drawn busy is not
   (the busy layer takes it, as before the hold).
