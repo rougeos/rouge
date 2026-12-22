@@ -38,7 +38,8 @@ id=$(kit/tests/tools/remote start kit/t061-menu-keys -- 'npm ci && npm test')
 kit/tests/tools/remote status "$id"    # queued, running, passed, failed, lost, unknown
 kit/tests/tools/remote wait "$id"      # prints the output as it comes, exits with the run's status
 kit/tests/tools/remote log "$id"       # the whole output so far
-kit/tests/tools/remote list            # the newest runs, the machine's free disk and kit's own use
+kit/tests/tools/remote list            # the newest runs (a waiting one with its place), the free disk,
+                                       # kit's own use and the remote session's windows
 kit/tests/tools/remote stop "$id"
 ```
 
@@ -58,8 +59,33 @@ kit/tests/tools/remote stop "$id"
   without a status (the machine's Linux VM was restarted, for instance): start it again.
   `unknown` means the machine's docker did not answer that time; `wait` keeps asking.
 - Exit status: the run's own for `run`, `suite` and `wait`; 2 for a usage or configuration
-  error; 3 when the machine cannot be reached; for `status`, 0 passed, 1 failed or lost, 4 still
-  going.
+  error; 3 when the machine cannot be reached; 5 when the remote-access tool kept refusing the
+  call for three to five minutes (the machine is up: try again later); for `status`, 0 passed,
+  1 failed or lost, 4 still going.
+- A call that the remote-access tool refuses before it runs anything is asked again, with waits
+  that grow (T540). A run's start is never given twice: when its answer is lost after it was
+  given, the tool asks the machine whether the run exists. On 2026-12-22 every call was refused
+  for about an hour, "the session already has its maximum of 64 windows": 56 windows left open
+  by a finished task's agent. Each call now closes, besides its own windows left by a killed
+  caller, any window of the session over a day old whose programs have all ended, and `list`
+  prints the session's window count against its 64.
+
+### The line for a slot
+
+Two runs hold the two slots; the others wait, and take a slot in the order they were started
+(their run id begins with the time it was made), not whichever asks first when one frees (T540;
+on 2026-12-22 a run of 16:01 still waited while one of 16:12 ran). `list` and `status` give a
+waiting run's place, and the run's log says it as it changes.
+
+- A run in the line touches its `runs/ID/queued` every 2 s. One not touched for 10 s is taken for
+  dead (its container killed, the machine's VM restarted) and passed over, so a dead run holds
+  the line 10 s at most. A run that ended, stopped included, has its exit file and leaves it.
+- `--proof` (after `run`, `start` or `suite`) marks a landing's proof: it goes before the others
+  that wait, never before a running one. It is used on the coordinator's word only.
+- A run started by a copy of the tool older than this (a branch that has not merged main since)
+  does not join the line: it waits as before and takes a slot whenever it finds one free, ahead
+  of the line. `list` shows it as "outside the line (started by an older tool)". Merge main to
+  wait in turn.
 
 ## Building the compositor there
 
@@ -139,6 +165,14 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   passes within the 6.5 GB limit). Were the macOS test VM stopped, three slots of 7 GB would fit.
   The values are at the top of the script's machine side; `build/kit-remote/limits.env` on the
   machine overrides them.
+- What a third slot would cost (measured 2026-12-22, T540; not built):
+  - Disk: about 11 GB, what each slot holds today (11.0 and 11.7 GB, its target 7.2 and 7.8),
+    at most 13.4 by the tool's bounds. With 24 GB free and no run starting under 15, it does not
+    fit until about 2 GB more is freed (3.1 GB of the machine's images are unused).
+  - Memory: up to 6.5 GB more at once. Of 1,840 runs, the median peaked at 1.0 GB, one in four
+    over 3.8, one in ten at the 6.5 GB limit. Three at the limit (19.5 GB) fit in the Linux VM's
+    31.4 GB, but the host's 36 GB already held 21.7 GB compressed with the macOS test VM up.
+  - Processors: three runs of 6 cargo jobs fill the VM's 18.
 - The suites are bound by waiting, not by the processors: the components behaviour suite took
   the same 11 minutes alone and with two other runs beside it.
 - Disk: kit keeps within about 35 GB there, by the tool itself (T456), and no run starts with
