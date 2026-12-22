@@ -29,6 +29,16 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A flick on Linux can go further than the finger moved** (T404): our compositor's
+  mapping of a finger's travel can now grow with the fingers' speed (`set_scrolling`'s `top` and
+  `v_grow`, desktop/compositor/README.md). Its default is unchanged until the owner has tried it on
+  the hardware. Nothing to change in an app: the app still glides from what it receives.
+- **New. A behaviour check of a flick read late** (`flick`, shard 2,
+  `packages/components/test/flick.py`): a flick sent under our compositor must travel as far when
+  the app reads its movements a frame late, or all at once after the lift, as when it reads them at
+  once. It fails until the renderer takes the compositor's time for each Wayland scroll event
+  (`patches/rune/proposed/wayland-axis-event-time.patch`, T404); nothing in an app changes.
+
 - **Note. The renderer moved to a newer upstream** (T042). Nothing in what an app writes changed.
   On Linux a window can now be drawn by the GPU through Vulkan; the inspect interface's `window`
   answer says what drew it (`drawnOn`). Spell checking uses the renderer's own engine.
