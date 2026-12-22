@@ -10,6 +10,9 @@
 //   launch({ ..., windowless })     an app that runs without a window (kit.runsWithoutWindow)
 //                                   started with none (KIT_WINDOWLESS; docs/app-structure.md, "An
 //                                   app that runs without a window")
+//   launch({ ..., fromBus })        started by the session's bus for a call it holds (its unit's
+//                                   start, `--from-bus`): that call is the launch, and one refused
+//                                   ends the start with 0 before any of the app's code runs (T558)
 //
 // Where the app's JavaScript runs (docs/threads.md):
 //
@@ -217,7 +220,7 @@ function newInstanceAllowed(decl, { dev, newInstance }) {
  * app's, or that does not answer, it says so and ends with 1, having sent nothing. A piece of the
  * desktop, an app without an id, a second instance for tests and macOS (not yet) own nothing.
  */
-function claimInstance(host, decl, { open, windowless, isNewInstance }) {
+function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus }) {
   if (decl.actions) process.env.KIT_ACTIONS = decl.actions.map((a) => (a.input === "text" ? `${a.name}:text` : a.name)).join(",");
   else delete process.env.KIT_ACTIONS;
   const isSingle = process.platform === "linux" && !!process.env.KIT_APP_ID && decl.hasWindow !== false && !isNewInstance;
@@ -227,12 +230,14 @@ function claimInstance(host, decl, { open, windowless, isNewInstance }) {
   }
   let claim;
   try {
-    claim = host.claimInstance(process.env.KIT_APP_ID, open, windowless, isSingle);
+    claim = host.claimInstance(process.env.KIT_APP_ID, open, windowless, isSingle, fromBus);
   } catch (e) {
     process.stderr.write(`kit-react start: ${e.message}\n`);
     process.exit(1);
   }
-  if (claim === "forwarded") process.exit(0);
+  // Forwarded: the running app has the launch. Answered: started by the bus for a call that was
+  // refused, and answered; nothing was shown and none of the app's code ran (T558).
+  if (claim === "forwarded" || claim === "answered") process.exit(0);
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name
@@ -245,7 +250,7 @@ function workerEnv() {
  *  `minSize` ([width, height] in points) is a launcher's own statement of the smallest its window
  *  may be, for a window that is not an app's declared one (the agent canvas's stage, which may be
  *  any size); an app states its own in its declaration (`kit.minSize`). */
-export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, open = [], newInstance = false, minSize, backendArgs = [], devOptions = {} }) {
+export async function launch({ bundle, dev, css, size, single = false, thread, titleBar, windowless = false, fromBus = false, open = [], newInstance = false, minSize, backendArgs = [], devOptions = {} }) {
   // KIT_THREAD chooses for production bundles; dev mode runs in a worker.
   thread ??= single ? "single" : dev ? "worker" : process.env.KIT_THREAD || "worker";
   const file = resolve(dev ?? bundle);
@@ -283,7 +288,8 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   defaultFonts();
   defaultAutocorrect();
   applyDeclaration(decl, { dev: !!dev });
-  claimInstance(host, decl, { open, windowless, isNewInstance });
+  if (fromBus && (dev || isNewInstance || !decl.id)) throw new Error("--from-bus is for an installed app's own start by the session's bus: it needs an id, and no dev mode or second instance");
+  claimInstance(host, decl, { open, windowless, isNewInstance, fromBus });
   if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
   process.env.KIT_ADDON = addon; // the worker finds it here
   const title = process.env.KIT_TITLE ?? "kit";
