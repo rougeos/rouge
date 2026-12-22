@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T03:38Z
+updated: 2026-12-22T03:42Z
 ---
 
 ## Goal
@@ -346,3 +346,6 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - main merged in (T320).
 - 2026-12-22T03:29Z G7, for the next pin (kit coordinator's ruling on the strip's zone): the strip starts with KIT_SHELL_TRACE=1 from an /etc/rouge/shell.d copy of its piece file, and the evidence gives its start beside ours' (ours' lines on it, its traced surface, first-frame lines, usable area, READY), in the journal's monotonic time. Committed locally, not pushed.
 - 2026-12-22T03:38Z kit/t299-demo-ja run 50961717861: the jobs that count passed (arm64 build, unit-pictures, conformance, three behaviour shards); x86_64 green so far. Reported to the kit coordinator for landing.
+- 2026-12-22T03:42Z kit/t299-demo-ja merged with main after localization stage 2: head 0b97b98f.
+  - Remote machine on that head: tsc clean, lock check clean, the demo's 18 conformance checks pass, and the Japanese field's double-click reads 東京X東京東京東京.
+  - Reported to the kit coordinator for landing.
