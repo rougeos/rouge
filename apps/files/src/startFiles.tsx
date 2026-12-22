@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import type { LiveDb } from "@rouge-kit/live-query";
-import { isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason } from "@rouge-kit/react";
+import { isWindowlessStart, log, onClosing, onLaunch, render, Window, type ClosingReason, type Launch } from "@rouge-kit/react";
 import { Files } from "./files.tsx";
 import { FolderCache } from "./folderCache.ts";
 import { FolderCacheContext } from "./useFolder.ts";
@@ -12,14 +12,23 @@ import { FilesWindows } from "./windowState.ts";
 export async function startFiles(home: string, db: LiveDb, key?: string) {
   const cache = new FolderCache(home);
   let active: ReturnType<FilesWindows["open"]> | undefined;
+  // A verified request holds its listing until the screen subscribes.
+  let pending: { pin: AbortController; path?: string; restoreKey?: string } | undefined;
   let dispose = () => {};
   let stopLaunches = () => {};
   let finished = false;
+  const requests: Launch[] = [];
+  const cancel = () => {
+    requests.length = 0;
+    pending?.pin.abort();
+    pending = undefined;
+  };
   const finish = (reason: ClosingReason) => {
     if (finished) {
       return;
     }
     finished = true;
+    cancel();
     stopLaunches();
     dispose();
     cache.close();
@@ -33,9 +42,18 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
   try {
     const windows = new FilesWindows(db);
     dispose = onClosing(finish);
+    const windowless = isWindowlessStart();
+    let lifetime = 0;
+    let markClaimed!: () => void;
+    const claimed = new Promise<void>(resolve => { markClaimed = resolve; });
 
-    // Kit schedules each render. A mount error arrives after render returns.
+    // A visible start must claim Kit's initial window even if the first
+    // request is refused before React has committed anything.
     class FilesRoot extends Component<{ readonly children: ReactNode }> {
+      componentDidMount() {
+        markClaimed();
+      }
+
       componentDidCatch(error: Error) {
         finish("ended");
         throw error;
@@ -46,87 +64,156 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
       }
     }
 
-    const open = async (restoreKey?: string) => {
-      if (finished || active) {
+    // Finish the current visit before checking another one. A refusal cannot
+    // supersede an accepted request or swallow a later Activate.
+    const advance = () => {
+      while (!finished && !pending && requests.length) {
+        const launch = requests.shift()!;
+        const restoreKey = launch.kind === "activate" ? key : undefined;
+        key = undefined;
+        void open(restoreKey, launch.kind === "open" ? launch.paths : undefined)
+          .catch(() => log("[Files] Unable to open a window"));
+      }
+    };
+    const release = () => {
+      pending?.pin.abort();
+      pending = undefined;
+      if (requests.length) {
+        queueMicrotask(advance);
+      }
+    };
+    const source = {
+      get: cache.get.bind(cache),
+      preload: cache.preload.bind(cache),
+      subscribe(path: string, notify: () => void) {
+        const unsubscribe = cache.subscribe(path, notify);
+        if (pending?.path === path) {
+          release();
+        }
+        return unsubscribe;
+      },
+    };
+    const dismiss = () => {
+      lifetime++;
+      render(null);
+    };
+    const close = () => {
+      if (finished) {
         return;
       }
-      const current = windows.open(restoreKey);
-      active = current;
-      const initialPath = current.get().path;
-      // Pin a large listing until this particular window subscribes to it.
-      let release: (() => void) | undefined;
-      const source = {
-        get: cache.get.bind(cache),
-        preload: cache.preload.bind(cache),
-        subscribe(path: string, notify: () => void) {
-          const unsubscribe = cache.subscribe(path, notify);
-          if (path === initialPath) {
-            release?.();
-            release = undefined;
-          }
-          return unsubscribe;
-        },
-      };
-      const close = () => {
-        if (finished || active !== current) {
-          return;
-        }
-        release?.();
-        current.finish("closed");
+      const restoring = pending?.restoreKey ?? key;
+      cancel();
+      key = undefined;
+      if (active) {
+        active.finish("closed");
         active = undefined;
-        render(null);
-      };
+      } else if (restoring !== undefined) {
+        windows.retire(restoring);
+      }
+      dismiss();
+    };
+    const show = (visit?: (go: (path: string) => void) => void) => render(
+      <FilesRoot>
+        <Window key={lifetime} onClose={close}>
+          {active && (
+            <FilesWindowContext.Provider value={active}>
+              <FolderCacheContext.Provider value={source}>
+                <Files isAppWindow testID="files" onVisit={visit} />
+              </FolderCacheContext.Provider>
+            </FilesWindowContext.Provider>
+          )}
+        </Window>
+      </FilesRoot>,
+    );
 
+    const open = async (restoreKey?: string, paths?: readonly string[]) => {
+      if (finished || pending || (!paths && active)) {
+        return;
+      }
+      const pin = new AbortController();
+      pending = { pin, restoreKey };
+      const current = active;
+      let created: string | undefined;
       try {
-        release = cache.subscribe(initialPath, () => {});
-        if (initialPath !== "") {
-          void cache.preload("");
+        const before = current?.get();
+        let path: string | undefined;
+        if (paths) {
+          path = await cache.prepareRequest(paths, pin.signal);
+        } else {
+          path = restoreKey === undefined ? "" : windows.get(restoreKey)?.path;
+          if (path === undefined) {
+            throw new Error("Unknown Files window");
+          }
+          pin.signal.addEventListener("abort", cache.subscribe(path, () => {}), { once: true });
+          await cache.prepareForOpen(path);
         }
-        await cache.prepareForOpen(initialPath);
-        if (finished) {
+        if (pin.signal.aborted || path === undefined || before?.path === path || active?.get() !== before) {
           return;
         }
-        render(
-          <FilesRoot>
-            <Window key={current.key} onClose={close}>
-              <FilesWindowContext.Provider value={current}>
-                <FolderCacheContext.Provider value={source}>
-                  <Files isAppWindow testID="files" />
-                </FolderCacheContext.Provider>
-              </FilesWindowContext.Provider>
-            </Window>
-          </FilesRoot>,
-        );
+        if (active) {
+          // The screen owns its history and search. Check again at commit
+          // in case a newer request or local navigation won the race.
+          const target = path;
+          show(go => {
+            if (!pin.signal.aborted && active?.get() === before) {
+              go(target);
+            } else if (pending?.pin === pin) {
+              cancel();
+            }
+          });
+        } else {
+          if (path !== "") {
+            void cache.preload("");
+          }
+          if (restoreKey === undefined) {
+            created = windows.create(path);
+          }
+          active = windows.open(restoreKey ?? created);
+          active.subscribe(() => {
+            // A local visit wins over an external read still in progress.
+            if (pending && pending.path !== active?.get().path) {
+              cancel();
+            }
+          });
+          show();
+        }
+        pending.path = path;
       } catch (error) {
-        release?.();
-        if (!finished) {
-          current.finish(restoreKey === undefined ? "closed" : "ended");
+        if (pending?.pin === pin && !current && active) {
+          active.finish(created ? "closed" : "ended");
           active = undefined;
+        } else if (created) {
+          windows.retire(created);
         }
         throw error;
+      } finally {
+        if (pending?.pin === pin && pending.path === undefined) {
+          if (!active && !windowless && !requests.length) {
+            await claimed;
+          }
+          if (pending?.pin === pin) {
+            release();
+            if (!active && !windowless && !requests.length) {
+              dismiss();
+            }
+          }
+        }
       }
     };
 
-    if (isWindowlessStart()) {
+    if (windowless) {
       render(null);
-      await cache.preload("");
     } else {
-      await open(key);
+      show();
     }
-    if (!finished) {
-      // Kit delivers the initial launch too. Repeated activation while the
-      // window is open brings it forward without changing its saved view.
-      stopLaunches = onLaunch(launch => {
-        if (launch.kind === "action") {
-          return;
-        }
-        if (launch.kind === "open") {
-          // Until Files handles external folders, activate without touching
-          // the supplied paths or printing them in a diagnostic.
-          log(`[Files] Open unsupported, path count ${launch.paths.length}`);
-        }
-        void open().catch(() => log("[Files] Unable to open a window"));
-      });
+    stopLaunches = onLaunch(launch => {
+      if (launch.kind !== "action") {
+        requests.push(launch);
+        advance();
+      }
+    });
+    if (windowless && !finished) {
+      await cache.preload("");
     }
     return { cache, open };
   } catch (error) {
