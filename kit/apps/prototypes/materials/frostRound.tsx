@@ -12,7 +12,7 @@ import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
-import { FROST_LOOKS, FROST_PHRASES, CONTENT_DARK, CONTENT_DARK_START, FROST_CHOSEN, FROST_START, frostPaint, frostValues, liftOf, liftTone, type FrostLook, type FrostTunings, type FrostView, type FrostValues } from "./frost-round.ts";
+import { FROST_LOOKS, FROST_PHRASES, CONTENT_DARK, CONTENT_DARK_START, FROST_CHOSEN, FROST_START, frostPaint, frostValues, liftOf, liftTone, opaqueOver, type FrostBehind, type FrostLook, type FrostTunings, type FrostView, type FrostValues } from "./frost-round.ts";
 import { FrostSlider } from "./frostSlider.tsx";
 import { FrostScene } from "./frostScene.tsx";
 import { FrostMenu } from "./frostMenu.tsx";
@@ -28,6 +28,13 @@ import { MaterialsDesktop } from "./materialsDesktop.tsx";
 const TINT_MIN = 0.3, TINT_MAX = 1;
 const clamp = (v: number) => Math.min(TINT_MAX, Math.max(TINT_MIN, v));
 
+const BEHIND: { value: FrostBehind; label: Text }[] = [
+  { value: "blurred", label: t`Blurred (needs the compositor)` },
+  { value: "gray", label: t`Not blurred: today's gray` },
+  { value: "opaque", label: t`Not blurred: the material, opaque` },
+];
+const TODAY_CHROME = { fill: { l: "#ececec", d: "#262626" } };
+
 const VIEWS: { value: FrostView; label: Text }[] = [
   { value: "surfaces", label: t`Surfaces` },
   { value: "windows", label: t`Windows` },
@@ -40,6 +47,7 @@ const VIEWS: { value: FrostView; label: Text }[] = [
 interface FrostRoundProps {
   readonly defaultLook: FrostLook;
   readonly defaultView: FrostView;
+  readonly defaultBehind: FrostBehind;
 }
 
 //
@@ -67,6 +75,18 @@ const Tuners = tiwi(Row)`
   gap-6
 `;
 
+const Behind = tiwi(Row)`
+  items-center
+  gap-3
+  pb-3
+`;
+
+const BehindLabel = tiwi.text`
+  text-[13px]
+  font-semibold
+  text-primary
+`;
+
 const Scenes = tiwi(Row)`
   flex-wrap
   gap-6
@@ -77,9 +97,10 @@ const Scenes = tiwi(Row)`
 //
 
 export const FrostRound: FC<FrostRoundProps> = props => {
-  const { defaultLook, defaultView } = props;
+  const { defaultLook, defaultView, defaultBehind } = props;
   const [look, setLook] = useState(defaultLook);
   const [view, setView] = useState(defaultView);
+  const [behind, setBehind] = useState(defaultBehind);
   const [tunings, setTunings] = useState<FrostTunings>(FROST_CHOSEN);
   const [contentLift, setContentLift] = useState(CONTENT_DARK_START);
 
@@ -99,6 +120,10 @@ export const FrostRound: FC<FrostRoundProps> = props => {
   const onDarkTone = (lift: number) => tune((v, start) => ({ ...v, base: { ...v.base, d: liftTone(start.base.d, lift) } }));
 
   const contentDark = liftTone(CONTENT_DARK, contentLift);
+  const content = { l: "#ffffff", d: contentDark };
+  // The windows' chrome: the material over the wallpaper, or opaque as a real window draws today.
+  const chrome = behind === "blurred" ? frostPaint(look, tunings, "menuBar")
+    : behind === "gray" ? TODAY_CHROME : opaqueOver(frostValues(look, tunings, "menuBar"), content);
   const darkTone = current.base.d;
   const darkLift = candidate === undefined ? 0 : liftOf(darkTone, FROST_START[candidate].base.d);
   const tintLight = Math.round(current.tint.l * 100);
@@ -129,8 +154,14 @@ export const FrostRound: FC<FrostRoundProps> = props => {
         </Button>
       </Tuners>
       {view === "windows" ? (
-        <MaterialsDesktop bar={frostPaint(look, tunings, "menuBar")} hasPlainChrome={isToday} windowPaint={frostPaint(look, tunings, "menuBar")}
-          contentFill={{ fill: { l: "#ffffff", d: contentDark } }} shouldHideSwitches />
+        <Column>
+          <Behind>
+            <BehindLabel><Tr>Behind the window</Tr></BehindLabel>
+            <SegmentedControl label={t`Behind the window`} options={BEHIND} value={behind} isDisabled={isToday} testID="frost-behind" onChange={setBehind} />
+          </Behind>
+          <MaterialsDesktop bar={frostPaint(look, tunings, "menuBar")} hasPlainChrome={isToday} windowPaint={chrome}
+            contentFill={{ fill: content }} shouldHideSwitches />
+        </Column>
       ) : (
         <Scenes>
           <FrostScene title={t`A popup menu over a picture`} testID="frost-scene-menu">

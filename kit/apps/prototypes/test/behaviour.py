@@ -626,11 +626,11 @@ def header_checks(a):
     title = node(a, "messages-header-title")
     check("messages.header-names-the-conversation", on_two and on_two.get("label") == "Theo Lindqvist" and on_two.get("role") == "heading"
           and title and title.get("label") == "Maya Okafor", [on_two and on_two.get("label"), title and title.get("label")])
-    # Its paint: the card's own surface at 80% (frosted-1) over a 12 pt backdrop blur, no line
-    # under it (T150), whatever the window's material.
+    # Its paint: the card's own colour at 80% (window-content, T061) over a 12 pt backdrop blur,
+    # no line under it (T150), whatever the window's material.
     st = (a.inspect.call("node", id="messages-header") or {}).get("style") or {}
     fill = (st.get("fill") or "").lower()
-    check("messages.header-is-frosted-1", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
+    check("messages.header-is-the-content-at-80", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
           and not st.get("borderBottom") and not st.get("borderWidth"),
           {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate", "borderBottom", "borderWidth")})
 

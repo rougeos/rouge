@@ -14,6 +14,10 @@ export type FrostCandidate = Exclude<FrostLook, "today">;
 export type FrostSurface = "menu" | "toolbar" | "sidebar" | "menuBar";
 /** What the round shows: the four surfaces, or the desktop with its windows. */
 export type FrostView = "surfaces" | "windows";
+/** What a window's chrome shows behind it: the wallpaper blurred (needs the compositor's blur
+ *  behind a window, not built: T530), or nothing of it, as a real window today, in today's
+ *  chrome gray or the material's own colour made opaque over the content's. */
+export type FrostBehind = "blurred" | "gray" | "opaque";
 
 /** A material's values: its tint's color and opacity (light and dark), its blur and the
  *  backdrop's saturation. */
@@ -94,6 +98,16 @@ const TODAY: Readonly<Record<FrostSurface, FrostValues>> = {
 //
 // Paint.
 //
+
+/** The material's colour laid over the content's, opaque: what the chrome shows when nothing of
+ *  the window is behind it. */
+export function opaqueOver(values: FrostValues, content: { readonly l: string; readonly d: string }) {
+  const over = (top: string, alpha: number, under: string) => {
+    const channel = (i: number) => Math.round(parseInt(top.slice(i, i + 2), 16) * alpha + parseInt(under.slice(i, i + 2), 16) * (1 - alpha)).toString(16).padStart(2, "0");
+    return `#${channel(1)}${channel(3)}${channel(5)}`;
+  };
+  return { fill: { l: over(values.base.l, values.tint.l, content.l), d: over(values.base.d, values.tint.d, content.d) } };
+}
 
 /** `hex` (#rrggbb) with `by` added to each channel, kept within 0 to 255: the same hue, lighter
  *  or darker. */

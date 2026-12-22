@@ -60,8 +60,8 @@ interface SystemOverlayProps {
 const Surface = tiwi(Row)`
   items-center
   text-primary
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
   corner-continuous

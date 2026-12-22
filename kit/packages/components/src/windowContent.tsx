@@ -1,6 +1,7 @@
 // The window's content area (windowFrame.tsx). Divided, the rest of the window; unified, a
-// rounded card inset 8 px at the right and the bottom (and at the left without a sidebar), its
-// corner concentric with the window's: the window radius less the inset, 10
+// rounded card inset 8 px at the right and the bottom (and at the left without a sidebar), on
+// the window-content colour (white, #040404 in dark; T061; divided keeps the frame's surface-1),
+// its corner concentric with the window's: the window radius less the inset, 10
 // (`rounded-window-card`), with a 0.5 px line-1 hairline (a ring, taking no room) unless a
 // preview leaves it out.
 import { tiwi } from "@rouge-kit/style";
@@ -37,7 +38,7 @@ const Content = tiwi.view`
         mb-2
         rounded-window-card
         corner-continuous
-        bg-surface-1
+        bg-window-content
         overflow-hidden
       `,
     },
