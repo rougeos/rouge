@@ -119,12 +119,18 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
 - **Input in order** (T444; [proposals/held-input.md](proposals/held-input.md)). On Linux only
   for now: on macOS the hold does nothing (below, "macOS, not held yet"). A discrete
   input (a pointer button, a key, input-method text, a touch's start or end) that comes while
-  the app has an answer outstanding waits in the renderer, with every input of its window after
-  it, until the app has answered and the tree is rebuilt from that answer; then it is judged
-  against that tree, with the time it was made. Nothing waits while nothing is outstanding:
-  typing at 15 keys a second into the Tasks app holds no key, idle or with every core busy.
+  the app's answer to the input before it is outstanding waits in the renderer, with every input
+  of its window after it, until the app has answered and the tree is rebuilt from that answer;
+  then it is judged against that tree, with the time it was made. Nothing waits while that answer
+  is in: typing at 15 keys a second into the Tasks app holds no key, idle or with every core busy.
+  - The answer waited for is to the events a person's press, key or text made (`busy.rs`,
+    `input_made`), and the batches the app sent with it; never to the streams the renderer sends
+    because something scrolled, loaded or was laid out (a list's ranges and rows, scrolling,
+    hovering, a drag's moves). An app can be sent those without pause, and an input that waited
+    for all of them would wait for a lull: Messages' thread list sends about 190 ranges a second
+    while at its end (T471), and its keys waited up to 2.9 s that way (T444's log).
   - The question is `busy::hold_verdict`, asked by the renderer for each such input: go when
-    nothing is outstanding; once the window is drawn busy, a press is dropped (the layer took it
+    that answer is in; once the window is drawn busy, a press is dropped (the layer took it
     before) and a key waits up to 10 s more (type-ahead through a stall); otherwise wait, and the
     app is pinged at once, so the wait is its answer time.
   - Motion behind a held input is kept to its last position, and a key's repeats to one; motion,
@@ -138,6 +144,10 @@ The thread that is stuck cannot draw, so who draws the loader depends on the mod
     `crates/backend-rune/src/window.rs`), and under ours the bar is the compositor's, which moves
     the window itself, even from an app that reads nothing (`held-bar`, `shape`). Kit has no drag
     out yet.
+  - `KIT_HOLD_TRACE` logs each held input (busy.rs). It changes the timing it observes: it pings
+    the app after every event, so answers are known sooner than without it. A pass with the
+    trace on says nothing about the same check without it; that is how the wait for a lull
+    above passed on the remote machine and failed in the workflow.
   - `KIT_INPUT_HOLD=0` turns it off: a diagnostic, to measure without it, not a setting for an
     app or a person. The renderer's side is `patches/rune/input-hold.patch`, in the pin since
     `pin-2026-12-22j`.

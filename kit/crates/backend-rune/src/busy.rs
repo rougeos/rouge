@@ -92,6 +92,12 @@ fn end() {
 
 /// Events sent to the app (not counting pings, `presented`, `error` and `closed`).
 static SENT: AtomicU64 = AtomicU64::new(0);
+/// The count of the last event an input made (`input_made`), and the batches the app had
+/// submitted when it answered it: what a held input waits for.
+static INPUT_SENT: AtomicU64 = AtomicU64::new(0);
+static INPUT_BATCHES: AtomicU64 = AtomicU64::new(0);
+/// The input whose answer `INPUT_BATCHES` was read at.
+static INPUT_ANSWERED: AtomicU64 = AtomicU64::new(0);
 /// The highest count the app has answered.
 static ANSWERED: AtomicU64 = AtomicU64::new(0);
 /// Since when (wall clock, ms) events have waited for the app, or 0.
@@ -107,7 +113,10 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
     if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. }) {
         return false;
     }
-    SENT.fetch_add(1, Ordering::AcqRel);
+    let n = SENT.fetch_add(1, Ordering::AcqRel) + 1;
+    if input_made(e) {
+        INPUT_SENT.store(n, Ordering::Release);
+    }
     ANSWERED_ALL.store(false, Ordering::Release);
     let _ = WAITING_SINCE.compare_exchange(0, now_ms() as u64, Ordering::AcqRel, Ordering::Acquire);
     // With the app on the interface thread these events arm nothing ([`armed`]).
@@ -120,13 +129,14 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
 /// The app answered the ping numbered `seq`: it has handled every event sent before it.
 pub fn pong(seq: u64) {
     ANSWERED.fetch_max(seq, Ordering::AcqRel);
+    input_answered(ANSWERED.load(Ordering::Acquire));
     if ANSWERED.load(Ordering::Acquire) >= SENT.load(Ordering::Acquire) {
         WAITING_SINCE.store(0, Ordering::Release);
     }
     if !GONE.load(Ordering::Acquire) && SHOWN.swap(false, Ordering::AcqRel) {
         end();
         redraw();
-    } else if held_input() && outstanding() == (0, 0) {
+    } else if held_input() && input_outstanding() == (0, 0) {
         // Input waits in the renderer for this answer: the loop goes on with it.
         redraw();
     }
@@ -174,6 +184,57 @@ pub fn ask() {
     }
 }
 
+/// The answer to the last input the app was sent: whether it is still to come (none while the
+/// app is gone, or runs on the interface thread, where nothing pings it), then the batches it
+/// had sent by that answer that are not applied yet (the input hold, and `act` and `idle`).
+pub fn input_outstanding() -> (u64, u64) {
+    if GONE.load(Ordering::Acquire) || crate::rows::js_here() {
+        return (0, 0);
+    }
+    let answered = ANSWERED.load(Ordering::Acquire);
+    if answered < INPUT_SENT.load(Ordering::Acquire) {
+        return (1, 0);
+    }
+    input_answered(answered);
+    (0, INPUT_BATCHES.load(Ordering::Acquire).saturating_sub(APPLIED.load(Ordering::Acquire)))
+}
+
+/// The app has answered every event up to `answered`: once that covers the last input, the
+/// batches it had sent by then are read, once an input. The batches answering an event come
+/// before the pong that says it was answered, on the same path; read later (the count of the
+/// input set just after a ping took it), the count only grows.
+fn input_answered(answered: u64) {
+    let input = INPUT_SENT.load(Ordering::Acquire);
+    if input <= answered && INPUT_ANSWERED.fetch_max(input, Ordering::AcqRel) < input {
+        INPUT_BATCHES.store(SUBMITTED.load(Ordering::Acquire), Ordering::Release);
+    }
+}
+
+/// The event is one a person's press, key or text directly causes. Anything the renderer sends
+/// because something scrolled, loaded, moved or was laid out is a stream (a list's ranges and
+/// rows, scrolling, hovering, the pointer's place, a drag's moves, a pinch, a picture's load),
+/// which an input never waits for: an app is sent those without pause while a list or a drag
+/// moves, and an input waiting for all of them would wait for a lull.
+fn input_made(e: &kit_core::protocol::Event) -> bool {
+    use kit_core::protocol::Event;
+    match e {
+        Event::Press { .. }
+        | Event::DoublePress { .. }
+        | Event::Context { .. }
+        | Event::Row { .. }
+        | Event::Key { .. }
+        | Event::KeyDown { .. }
+        | Event::Input { .. }
+        | Event::Submit { .. }
+        | Event::Focus { .. }
+        | Event::FocusWithin { .. }
+        | Event::Adjust { .. }
+        | Event::Dismiss { .. } => true,
+        Event::Track { phase, .. } => *phase != "move",
+        _ => false,
+    }
+}
+
 /// The events the app has not answered (none while it is gone, or runs on the interface thread,
 /// where nothing pings it), and the batches it sent that are not applied yet.
 pub fn outstanding() -> (u64, u64) {
@@ -189,8 +250,9 @@ pub fn outstanding() -> (u64, u64) {
 //
 // T444 (docs/proposals/held-input.md): the renderer asks, for each discrete input (a button, a
 // key, input-method text), whether it must wait; a held input waits with everything after it, in
-// order, and is judged once the app has answered every event sent before it and the tree is
-// rebuilt from that answer. Nothing waits while nothing is outstanding. The bound is the busy
+// order, and is judged once the app has answered the last input sent before it (`input_made`:
+// not the streams a list or a drag sends meanwhile) and the tree is rebuilt from that answer.
+// Nothing waits while that answer is in. The bound is the busy
 // limit: once the window is drawn busy, presses are dropped (the busy layer took them before;
 // the renderer never drops a release, which then goes at once), and keys wait for the answer
 // (type-ahead through a stall), for at most `TYPE_AHEAD_MS` more.
@@ -215,13 +277,13 @@ pub fn input_waiting() -> bool {
     held_input()
 }
 
-/// The highest event count a ping of the hold's own has asked about.
+/// The highest input's count a ping of the hold's own has asked about.
 static ASKED: AtomicU64 = AtomicU64::new(0);
 
 /// The renderer's question: may this input go now?
 pub fn hold_verdict(kind: rune::HoldInput) -> rune::InputHold {
     use rune::{HoldInput, InputHold};
-    if outstanding() == (0, 0) {
+    if input_outstanding() == (0, 0) {
         return InputHold::Go;
     }
     if shown() {
@@ -232,10 +294,10 @@ pub fn hold_verdict(kind: rune::HoldInput) -> rune::InputHold {
             HoldInput::Key => InputHold::Wait,
         };
     }
-    // Ask the app now whether it has reached what was sent, once a count: its answer, not the
+    // Ask the app now whether it has reached the last input, once for it: its answer, not the
     // watchdog's next ping (at most every 50 ms), lets the input go.
-    let sent = SENT.load(Ordering::Acquire);
-    if ASKED.fetch_max(sent, Ordering::AcqRel) < sent {
+    let input = INPUT_SENT.load(Ordering::Acquire);
+    if ASKED.fetch_max(input, Ordering::AcqRel) < input {
         ask();
     }
     InputHold::Wait

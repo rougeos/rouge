@@ -77,12 +77,13 @@ fn our_role(rune: &str) -> String {
     }
 }
 
-/// Waits, until `until`, for the app to have answered every event sent to it and every batch it
-/// sent to be applied, and for no input to wait in the renderer's hold; returns what is still
-/// outstanding (busy.rs). The app is asked itself, so that the wait is its answer time (a few
-/// ms), not the watchdog's pace: a check's presses in a row keep their own pace.
+/// Waits, until `until`, for the app to have answered the last input it was sent and the batches
+/// it sent with that answer to be applied, and for no input to wait in the renderer's hold;
+/// returns what is still outstanding (busy.rs, `input_outstanding`: not the streams a list or a
+/// drag sends, which may never pause). The app is asked itself, so that the wait is its answer
+/// time (a few ms), not the watchdog's pace: a check's presses in a row keep their own pace.
 fn answers(until: Instant) -> (u64, u64) {
-    let mut o = crate::busy::outstanding();
+    let mut o = crate::busy::input_outstanding();
     let mut asked: Option<Instant> = None;
     // Input the renderer holds for the app's answer came before what waits here, as a person's
     // click before the next: it goes first.
@@ -92,7 +93,7 @@ fn answers(until: Instant) -> (u64, u64) {
             asked = Some(Instant::now());
         }
         std::thread::sleep(Duration::from_millis(2));
-        o = crate::busy::outstanding();
+        o = crate::busy::input_outstanding();
     }
     o
 }
@@ -148,7 +149,7 @@ impl Inspector for RuneInspector {
             Action::Press => "click",
             Action::Focus => "focus",
         };
-        // An act names the node as it is once the app has answered every event sent before it,
+        // An act names the node as it is once the app has answered the input sent before it,
         // as a person sees it before aiming (T440). The renderer only queues a press and hands
         // it to the app; until the app's answer is applied its tree is the one from before, and
         // a press on a control that answer enables is refused: two acts back to back, the first
@@ -192,8 +193,8 @@ impl Inspector for RuneInspector {
             let quiet = answered_at.map(|t| t.elapsed()).unwrap_or_default();
             if start.elapsed() >= ANSWER_WAIT || (o == (0, 0) && quiet >= REFUSED_FOR) {
                 return Err(match o {
-                    (0, 0) => format!("{e} (still refused {} ms after the app had answered every earlier event)", quiet.as_millis()),
-                    (ev, b) => format!("{e} (the app had not answered after {} ms: {ev} events unanswered, {b} batches not applied)", start.elapsed().as_millis()),
+                    (0, 0) => format!("{e} (still refused {} ms after the app had answered the input before it)", quiet.as_millis()),
+                    (ev, b) => format!("{e} (the app had not answered after {} ms: the last input {}, {b} batches not applied)", start.elapsed().as_millis(), if ev > 0 { "unanswered" } else { "answered" }),
                 });
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -282,7 +283,7 @@ impl Inspector for RuneInspector {
             answers(end);
             let left = end.saturating_duration_since(std::time::Instant::now()).as_secs_f64().max(0.5);
             self.call("wait", json!({"idle": true, "timeout": left}), Duration::from_secs_f64(left + 5.0))?;
-            if (crate::busy::outstanding() == (0, 0) && !crate::busy::input_waiting()) || std::time::Instant::now() >= end {
+            if (crate::busy::input_outstanding() == (0, 0) && !crate::busy::input_waiting()) || std::time::Instant::now() >= end {
                 break;
             }
         }

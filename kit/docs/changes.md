@@ -50,6 +50,9 @@ Each entry says what changed, and one of:
     come one an answer.
   - Two clicks made 600 ms apart are two single clicks even when the app's answer let both go
     at once: clicks are counted by when they were made.
+  - An input waits for the app's answer to the input before it, never for the events sent
+    because something scrolled, loaded or was laid out: a list that sends its ranges without
+    pause does not hold the keys typed beside it. `act` and `idle` wait the same way.
   - Checks: the inspect interface's `idle` waits for the app's answers and for held input
     (docs/backend.md). The test pointer tool (`tests/tools/vinput`) has a keyboard whose keys
     repeat (`key CODE down|up`).
