@@ -5,7 +5,10 @@ status: in-progress
 owner: toolkit look agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:38Z
+updated: 2026-12-22T01:43Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: page The pictures
 ---
 
 ## Goal
@@ -22,6 +25,37 @@ What it must answer:
 - what a theme of ours can change beyond that (colors, radii, control sizes, the header bar), how much each toolkit allows, and what its developers say about it
 - what breaks: apps that ship their own styles, updates of the toolkit, the sandbox
 - what it costs to keep up
+
+## Choice
+
+How far should apps built on other toolkits be made to look like ours?
+
+You asked (2026-12-21): "to what extend we can pass a custom theme to GTK apps so that they match our design a little more (font size, colors)."
+
+What the study found, with pictures (Open Preview):
+
+- Settings reach almost every app: our font and size, light or dark, the window buttons on the left in our order. They go through one channel (the settings portal), Flatpak apps included.
+- Our colors reach libadwaita apps exactly, through a 45-line stylesheet made from our tokens. COSMIC and KDE ship the same thing. libadwaita's developers call it unsupported.
+- Without that stylesheet, libadwaita rounds our accent to one of its own nine: its yellow in light, its orange in dark.
+- Our shapes (corner radii, control heights, our three lights) cannot be kept: each release of three projects can break them.
+- Qt apps take our font and colors from one file that Qt reads itself.
+
+Not tried: apps inside a Flatpak sandbox (argued from Flatpak's source), Electron, Firefox.
+
+The smaller questions follow the agent's leans unless you say otherwise in your answer:
+
+- no third-party theme for GTK 3 and plain GTK 4 apps for now (it is LGPL)
+- GTK's window buttons keep the toolkit's look
+- Qt through that one file
+
+The document: desktop/docs/proposals/other-toolkits-look.md
+
+1. Settings everywhere, plus our colors in libadwaita apps behind a switch, off at first
+2. Settings, and our colors on by default
+3. Settings only
+4. Full themes, shapes included
+
+Lean: 1
 
 ## Done when
 
@@ -45,3 +79,11 @@ What it must answer:
   - A 60-line gtk.css of our tokens gives libadwaita exactly our colors (sampled: #ececec, #ffffff, #f0b100; dark #262626, #121212, #d08700); with the adw-gtk3 theme it reaches plain GTK 4 and GTK 3 too.
   - Qt: the built-in kde platform theme with a kdeglobals of our tokens gives Qt 6 and Qt 5 our font and colors; the portal platform theme gives Qt 6 dark only.
   - Precedence: with a portal on the bus GTK 4 ignores settings.ini; without one it reads it. GTK 3 on Wayland takes font and button layout from gsettings (schema defaults) over settings.ini, and has no dark without a theme named -dark.
+- 2026-12-22T01:41Z Document finished and pushed: desktop/docs/proposals/other-toolkits-look.md on kit/t378-toolkit-look (commit d8bc1d2b, signed, Markdown only, no run).
+  - Recommendation (the agent's): settings everywhere through a portal backend of ours, the light accent sent in both schemes, kdeglobals for Qt; our colors in libadwaita apps through a generated gtk.css behind a switch, off at first; no full themes.
+  - Six questions for the owner are in its last section, each with a lean.
+  - The base system's coordinator has been told what the image would need. Pictures stay outside the repository.
+  - Ready for the kit coordinator's review.
+- 2026-12-22T01:43Z preview: page The pictures
+- 2026-12-22T01:43Z The study is on main (661626f1): desktop/docs/proposals/other-toolkits-look.md. The coordinator read it and looked at sixteen of its pictures; they are on a private page, opened from this task's Open Preview.
+- 2026-12-22T01:43Z asked: How far should apps built on other toolkits be made to look like ours? You asked (2026-12-21): "to what extend we can pass a custom theme to GTK apps so that they match our design a little more (font size, colors)." What the study found, with pictures (Open Preview): - Settings reach almost every app: our font and size, light or dark, the window buttons on the left in our order. They go through one channel (the settings portal), Flatpak apps included. - Our colors reach libadwaita apps exactly, through a 45-line stylesheet made from our tokens. COSMIC and KDE ship the same thing. libadwaita's developers call it unsupported. - Without that stylesheet, libadwaita rounds our accent to one of its own nine: its yellow in light, its orange in dark. - Our shapes (corner radii, control heights, our three lights) cannot be kept: each release of three projects can break them. - Qt apps take our font and colors from one file that Qt reads itself. Not tried: apps inside a Flatpak sandbox (argued from Flatpak's source), Electron, Firefox. The smaller questions follow the agent's leans unless you say otherwise in your answer: - no third-party theme for GTK 3 and plain GTK 4 apps for now (it is LGPL) - GTK's window buttons keep the toolkit's look - Qt through that one file The document: desktop/docs/proposals/other-toolkits-look.md (1: Settings everywhere, plus our colors in libadwaita apps behind a switch, off at first; 2: Settings, and our colors on by default; 3: Settings only; 4: Full themes, shapes included)

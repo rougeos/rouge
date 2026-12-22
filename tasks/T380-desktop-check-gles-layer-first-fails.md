@@ -5,7 +5,7 @@ status: in-progress
 owner: t365-desktop-time
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:40Z
+updated: 2026-12-22T01:43Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ Find what the first use is, make the warm-up pay it if it is a cost of the test 
 
 - [x] Reproduced on main: gles, the warm-up, then layer_first first; the failing line pasted.
 - [x] The first use named, from the compositor's frame log or another measurement; if a real session pays it too, said so.
-- [ ] The warm-up covers it, and layer_first passes when first after the warm-up.
+- [x] The warm-up covers it, and layer_first passes when first after the warm-up.
 - [ ] A mode or proof that every step with a first-frame bound passes when first after the warm-up.
 - [ ] One desktop run green on the branch's head.
 
@@ -36,3 +36,10 @@ Find what the first use is, make the warm-up pay it if it is a cost of the test 
   - The warm-up's 64-pixel window never paid it. Mesa keeps the result in its shader cache on disk, which is why the step passed whenever an earlier gles step (run, shell) had drawn something full-size.
   - A real session: smithay links its GL programs when the renderer starts; llvmpipe compiles per draw state at first use. On a GPU this is most likely small, but it is not measured here.
 - 2026-12-22T01:40Z checked: The first use named, from the compositor's frame log or another measurement; if a real session pays it too, said so.
+- 2026-12-22T01:43Z The fix, on kit/layer-first-warm-up (44acf064, merged with main as cc508570, pushed; one desktop run):
+  - The warm-up maps a background layer over the whole output, as layer_first does, after its window, and takes a picture of each.
+  - Each step starts from its own copy of Mesa's shader cache as its renderer's warm-up left it, and from nothing an earlier step compiled. So the order of the steps, which the parts change whenever a step is added or weighed, cannot change a step's timings: every step is, for the cache, first after the warm-up, on every run. This is the property for the future, held by every run rather than by a separate mode.
+  - Shown locally: with the old warm-up and the new per-step caches, layer_first after run and shell pays 26 ms (it was 0 when shell's compile carried over). With the new warm-up, layer_first alone and first: 4 ms, then 0.
+  - scale_after's weight is added (from T375), which puts gles layer_first first in part 1: the run exercises the order that failed.
+  - A full local run of both renderers with the per-step caches is going, to see whether any other step leaned on an earlier one's compile.
+- 2026-12-22T01:43Z checked: The warm-up covers it, and layer_first passes when first after the warm-up.
