@@ -1770,15 +1770,56 @@ def mark_told_new(folder, name, tid):
             path = os.path.join(where, f"{slug}.json")
             state = read_json(path, {})
             state.setdefault("name", name)
-            state.setdefault("told", {})[tid] = {"new": True}
+            state.setdefault("told", {})[tid] = {"new_ids": [NEW_CREATED]}
             write_json(path, state)
     except OSError as e:
         raise TaskError(f"{tid} created, but it could not be recorded as told for {name!r}: {(e.strerror or str(e)).lower()}")
 
 
+NEW_CREATED = "created"
+KEEP_MARKS = 20  # the most recent marks kept per task and kind; older ones cannot come back
+
+
+def unassigned_since(t):
+    """What identifies the task's present spell without an owner: the time of its last
+    'assigned: unassigned' log entry, or 'created' when it has had none."""
+    lines, start, end = t.section("Log")
+    if start is not None:
+        for i in range(end - 1, start, -1):
+            m = re.match(r"^- (\S+) assigned: (.*?)\s*$", lines[i])
+            if m:
+                return m.group(1) if m.group(2).strip().lower() == UNASSIGNED else NEW_CREATED
+    return NEW_CREATED
+
+
+def quiet_eligible(t, named):
+    """Whether a task can be quiet: in progress, not blocked, not waiting on the owner; and, for an
+    area's task (not one named with --task), with an agent at work: not unassigned, not a
+    coordinator's."""
+    if t.get("status") != "in-progress" or t.get("blocked") or is_waiting(t):
+        return False
+    owner = (t.get("owner") or "").strip()
+    return named or (owner.lower() != UNASSIGNED and not is_coordinators(owner))
+
+
 def listen_events(tasks, told, areas, task_ids, now, quiet_after, unread_after):
     """The events for one pass: (events, new told, number of tasks seen for the first time and not
-    reported). `tasks` are the tasks read; `told` the name's record, which is not changed."""
+    reported). `tasks` are the tasks read; `told` the name's record, which is not changed.
+
+    The record never goes back. The files can: a `git pull --rebase` in the main checkout puts
+    them back to the pushed state for a moment, and an older file must not read as news when the
+    newer one returns (seen 2026-12-22 on T042 and T207). So each thing told is kept by what
+    identifies it in the file, and the rest as high-water marks:
+      answers    the answer lines told ('<time> <text>'); an answer not among them is news
+      new_ids    the spells without an owner told (unassigned_since)
+      done       told once, kept
+      thread     how many of the owner's thread messages were told; only grows
+      act        the latest sign of work ever read (last_activity); quiet is measured from it
+      quiet      the activity mark of the quiet spell told
+      agent_at   the latest agent entry ever read in the thread; an owner's message not after it
+                 is not unread
+      unread     the time of the owner's message told as unread
+    A key that is missing means never seen: then watch's rule decides."""
     events, out, taken = [], dict(told), 0
     for t in tasks:
         tid = t.get("id")
@@ -1797,54 +1838,67 @@ def listen_events(tasks, told, areas, task_ids, now, quiet_after, unread_after):
             found.append({"id": tid, "kind": kind, "title": title, "area": t.get("area") or "",
                           "owner": owner, "at": at, "text": text})
 
-        if in_tasks:
-            if done and not cur.get("done"):
+        # Records written before the record kept marks ('answered', 'new' as a flag) are read as
+        # the same facts in the new form.
+        if "answered" in cur:
+            old = cur.pop("answered")
+            cur.setdefault("answers", [old] if old else [])
+        legacy_new = cur.pop("new", None)
+
+        if done:
+            if in_tasks and not cur.get("done"):
                 event("done", t.get("updated"), "")
-            cur["done"] = done
-        if not done:
-            if in_area:
-                unassigned = owner.strip().lower() == UNASSIGNED
-                if unassigned and not cur.get("new"):
-                    event("new", t.get("created"), "")
-                cur["new"] = unassigned
+            cur["done"] = True if in_tasks else cur.get("done", False)
+        else:
+            if in_tasks:
+                cur.setdefault("done", False)
+            if in_area and owner.strip().lower() == UNASSIGNED:
+                spell = unassigned_since(t)
+                ids = list(cur.get("new_ids") or [])
+                if spell not in ids:
+                    if not legacy_new:
+                        event("new", t.get("created"), "")
+                    ids.append(spell)
+                cur["new_ids"] = ids[-KEEP_MARKS:]
+            elif in_area:
+                cur.setdefault("new_ids", [])
             answer = last_answer(t)
-            mark = f"{answer[0]} {answer[1]}" if answer else None
-            if "answered" not in cur:
+            answers = list(cur.get("answers") or [])
+            if answer and f"{answer[0]} {answer[1]}" not in answers:
                 # never seen: watch's rule, the answer is news while nobody has acted on it
-                if answer and last_log(t)[1].startswith("answered:"):
+                if "answers" in cur or last_log(t)[1].startswith("answered:"):
                     event("answered", answer[0], answer[1])
-            elif answer and mark != cur["answered"]:
-                event("answered", answer[0], answer[1])
-            cur["answered"] = mark
+                answers.append(f"{answer[0]} {answer[1]}")
+            cur["answers"] = answers[-KEEP_MARKS:]
             entries = thread_entries(t)
+            agent_at = max([cur.get("agent_at") or ""] + [e[0] for e in entries if e[1] == "agent"])
+            if agent_at:
+                cur["agent_at"] = agent_at
             if in_tasks:
                 owners = [e for e in entries if e[1] == "owner"]
                 new = unread_by_agent(t) if "thread" not in cur else owners[cur["thread"]:]
                 for e in new:
                     event("thread", e[0], "\n".join(e[4]))
-                cur["thread"] = len(owners)
+                cur["thread"] = max(cur.get("thread", 0), len(owners))
             if in_area and unread_after:
-                unread = unread_by_agent(t)
+                unread = [e for e in unread_by_agent(t) if e[0] > agent_at]
                 waited = minutes_since(unread[0][0], now) if unread else None
-                if waited is not None and waited >= unread_after and cur.get("unread") != unread[0][0]:
+                if waited is not None and waited >= unread_after and unread[0][0] > (cur.get("unread") or ""):
                     event("unread", unread[0][0], f"the owner wrote in the thread {age_text(waited)} ago "
                                                   "and no agent entry has followed")
                     cur["unread"] = unread[0][0]
-            # Quiet: an area's task with an agent at work (summary's rule: not a coordinator's, not
-            # blocked, not waiting on the owner, quiet for less than ABANDONED_AFTER), or a task
-            # named with --task whatever its owner, at its own limit when it has one.
+            # Quiet: an area's task with an agent at work, quiet for less than ABANDONED_AFTER (an
+            # abandoned one is for `status`), or a task named with --task whatever its owner, at
+            # its own limit when it has one. Measured from the latest activity ever read.
+            act = max(cur.get("act") or "", last_activity(t) or "")
+            if act:
+                cur["act"] = act
             limit = (task_ids[tid] or quiet_after) if in_tasks else quiet_after
-            s = summary(t, now, limit) if limit else None
-            if in_tasks:
-                quiet = bool(s) and s["minutes_since"] is not None and s["minutes_since"] >= limit and \
-                    t.get("status") == "in-progress" and not t.get("blocked") and not is_waiting(t)
-            else:
-                quiet = bool(s) and "quiet" in s["flags"]
-            if quiet:
-                act = s["last_activity"]
-                if cur.get("quiet") != act:
-                    event("quiet", act, f"{owner}, no entry for {age_text(s['minutes_since'])} (last {act})")
-                    cur["quiet"] = act
+            since = minutes_since(act, now)
+            if limit and since is not None and since >= limit and quiet_eligible(t, in_tasks) and \
+                    (in_tasks or since < ABANDONED_AFTER) and act > (cur.get("quiet") or ""):
+                event("quiet", act, f"{owner}, no entry for {age_text(since)} (last {act})")
+                cur["quiet"] = act
         if prev is None and not found:
             taken += 1
         events += found
@@ -1972,11 +2026,13 @@ def cmd_listen(folder, args):
             # (quiet, unread) every 15 seconds even when nothing changed.
             if now_key != key or not ok or time.monotonic() - last_pass >= 15:
                 if now_key != key or not ok:
+                    # The key is taken before the files are read: a change made while they are
+                    # read differs from it, and is read at the next pass.
+                    key = now_key
                     try:
                         ok = refresh_cache(folder, cache)
                     except OSError:
                         ok = False
-                    key = folder_key()
                 last_pass = time.monotonic()
                 tasks = [e[1] for e in cache.values() if e[1] is not None]
                 now = _dt.datetime.now(_dt.timezone.utc)

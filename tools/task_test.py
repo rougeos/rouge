@@ -1161,6 +1161,91 @@ class ListenTest(unittest.TestCase):
         self.assertEqual(self.lines(r), [f"{b} answered: Gaps: option 1: a"])
         self.assertRegex(r.stderr, r"first run for 'fresh': 1 task\(s\) in scope taken as already told, 1 reported")
 
+    # A `git pull --rebase` in the main checkout puts the task files back to the pushed state for a
+    # moment (it checks out origin/main, then picks the local commit), writing them in place. A
+    # listener that reads then must not take the older file as news when the newer one comes back
+    # (T366, seen 2026-12-22 at 00:23Z on T042 and T207).
+
+    def test_an_answer_told_is_not_told_again_after_the_file_goes_back_in_time(self):
+        a = self.new("Pin")
+        self.ok("ask", a, "Move the pin?", "--option", "Yes", "--option", "Hold")
+        path = self.ok("path", a).stdout.strip()
+        before_answer = self.read(path)
+        self.ok("answer", a, "--option", "1")
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [f"{a} answered: Pin: option 1: Yes"])
+        after_answer = self.read(path)
+        with open(path, "w") as f:      # the rebase's checkout: the answer is not there
+            f.write(before_answer)
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        with open(path, "w") as f:      # the pick: it is back
+            f.write(after_answer)
+        self.ok("log", a, "moving the pin")
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+
+    def test_an_ask_that_replaces_an_answered_question_does_not_bring_the_old_answer_back(self):
+        a = self.new("Selection")
+        self.ok("ask", a, "Round where?", "--option", "Ends", "--option", "Every line")
+        self.ok("answer", a, "--text", "Round only at first and last line.")
+        self.ok("log", a, "built it")   # acted on long ago
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        path = self.ok("path", a).stdout.strip()
+        old = self.read(path)
+        self.ok("ask", a, "Right as it is?", "--option", "Yes", "--option", "Change something")
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        asked = self.read(path)
+        with open(path, "w") as f:      # the rebase's checkout: the old question and its answer
+            f.write(old)
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        with open(path, "w") as f:
+            f.write(asked)
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+        self.ok("answer", a, "--option", "1")   # the new answer is news, once
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [f"{a} answered: Selection: option 1: Yes"])
+        self.assertEqual(self.lines(self.listen("--as", "k", "--area", "kit")), [])
+
+    def test_nothing_is_told_twice_when_files_go_back_in_time(self):
+        # new: assigned since the push; the older file shows it unassigned
+        a = self.new("Given out", owner="unassigned")
+        pa = self.ok("path", a).stdout.strip()
+        unassigned = self.read(pa)
+        self.assertEqual(len(self.lines(self.listen("--as", "k", "--area", "kit"))), 1)
+        self.ok("assign", a, "--owner", "kit agent")
+        # done: marked done since the push
+        b = self.new("Finished")
+        pb = self.ok("path", b).stdout.strip()
+        open_b = self.read(pb)
+        self.assertEqual(self.lines(self.listen("--as", "agent", "--task", b, "--quiet-after", "0")), [])
+        self.ok("done", b, "--by", "coordinator")
+        self.assertEqual(self.lines(self.listen("--as", "agent", "--task", b)), [f"{b} done: Finished"])
+        # quiet: an entry since the push; the older file shows the task silent for hours
+        c, pc = self.put(30, "Working", log=[(ago(300), "started")])
+        silent = self.read(pc)
+        with open(pc, "a") as f:
+            f.write(f"- {ago(1)} built it\n")
+        # unread: the agent's 'seen' since the push; the older file shows the owner's message alone
+        d, pd = self.put(31, "Round", log=[(ago(2), "started")],
+                         body=f"\n## Thread\n\n- {ago(40)} agent, iteration 1: rounder\n- {ago(30)} owner: rounder still\n")
+        alone = self.read(pd)
+        self.ok("thread", "state", d, "seen")
+        k = ["--as", "k", "--area", "kit"]
+        self.assertEqual(self.lines(self.listen(*k)), [])
+        news = {p: self.read(p) for p in (pa, pc, pd)}
+        for p, older in ((pa, unassigned), (pc, silent), (pd, alone)):
+            with open(p, "w") as f:
+                f.write(older)
+        with open(pb, "w") as f:
+            f.write(open_b)
+        self.assertEqual(self.lines(self.listen(*k)), [])
+        self.assertEqual(self.lines(self.listen("--as", "agent", "--task", b)), [])
+        for p, newer in news.items():
+            with open(p, "w") as f:
+                f.write(newer)
+        self.assertEqual(self.lines(self.listen(*k)), [])
+        # a task really given back is news again
+        self.ok("assign", a, "--owner", "unassigned")
+        self.assertEqual(self.lines(self.listen(*k)), [f"{a} new: Given out (unassigned, nobody has it yet)"])
+
     def test_a_thread_message_for_the_agent_and_unread_for_the_coordinator(self):
         a = self.new("Lock screen")
         self.ok("start", a)
