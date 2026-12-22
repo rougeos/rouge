@@ -2571,7 +2571,7 @@ def shapes(renderer, target, work):
 # T448: the corner radius of a server frame (decorations.rs, FRAME_RADIUS)
 # and of the checks' shaped windows, the one place each is said here; what
 # follows from a radius is computed (corner_cross, corner_reach).
-FRAME_RADIUS = 10
+FRAME_RADIUS = 18
 SHAPE_RADIUS = 10
 
 
