@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T13:29Z
+updated: 2026-12-22T13:46Z
 ---
 
 ## Goal
@@ -68,3 +68,4 @@ Lean: 1
 - 2026-12-22T13:29Z Commit 2a17af14 on base/versions, pushed with [updates] [lint] [dev]: run 51069679756.
   - rouge_version.py (parse, order, show, compute; self-test), oci-labels (label rewrite of config and manifest; self-test), seal-image's SEAL_VERSION and composefs label, the plan job's version, lab-tag's version tag, the Release's title, rouge-update's labels and same-files rule, updates R1 and the arm64 dev start read the version.
   - Checked before the push: self-tests of rouge-update, rouge_version, oci-labels, lab-tag, dev-publish, dev-start, ci-plan all pass; lab-tag's version tag rehearsed against a registry in a Linux machine (written, kept on a second pass, a wrong label stops); skopeo reads a config by digest as rouge-update now does.
+- 2026-12-22T13:46Z Waiting: run 51069679756 has been queued since 13:29Z (16 minutes at 13:45Z), no job started; likely the organization's runner limit. Writing the docs meanwhile.

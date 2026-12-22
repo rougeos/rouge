@@ -1,13 +1,11 @@
 ---
 id: T429
 title: Two old trial branches: delete or keep
-status: queued
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T04:30Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T13:42Z
 ---
 
 ## Goal
@@ -26,10 +24,18 @@ Two old OS branches hold trials that were never meant to merge: base/kit-element
 1. Yes, delete both
 2. Keep both
 
+## Answer
+
+- 2026-12-22T13:42Z option 1: Yes, delete both
+
 ## Done when
 
-- [ ] The owner has said delete or keep, and it is done
+- [x] The owner has said delete or keep, and it is done
 
 ## Log
 
 - 2026-12-22T04:30Z asked: Two old OS branches hold trials that were never meant to merge: base/kit-element (the first trial of the framework's module as an element, replaced by the elements on main) and base/bootc-cuts (the power-cut trial behind the updater fix, whose results are in T270's log). May I delete both, with their cache entries? Nothing on main or on a branch in work uses them. (1: Yes, delete both; 2: Keep both)
+- 2026-12-22T13:42Z answered: option 1 (Yes, delete both)
+- 2026-12-22T13:42Z Coordinator: the owner's answer read here ('Yes, delete both'). Deleted on GitHub with their cache entries: base/kit-element (its head was fb64ba06) and base/bootc-cuts (1a113836). The commits stay reachable by those ids for as long as GitHub keeps them; nothing on main used them
+- 2026-12-22T13:42Z checked: The owner has said delete or keep, and it is done
+- 2026-12-22T13:42Z done
