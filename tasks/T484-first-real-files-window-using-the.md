@@ -5,7 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T14:54Z
+updated: 2026-12-22T15:04Z
 waiting: the owner
 parent: T117
 preview: canvas kit/files-window: Browse Home
@@ -35,6 +35,14 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T14:54Z agent, iteration 3: The table now uses white text in dark mode and black in light mode. Folders are gold and files stay neutral.
   - Try both appearances. The table has 4 pt above and below the rows, and each row is 2 pt taller. Image thumbnails are on the roadmap.
   - your turn: How do the spacing and folder color feel?
+- 2026-12-22T14:58Z owner: - More y padding.
+  - Have the table bounce scroll always.
+  - Sort all folders before files.
+- 2026-12-22T14:58Z agent, state: Received your feedback on padding, scrolling and folder order.
+- 2026-12-22T15:00Z agent, state: Increasing vertical padding and turning on bounce for short lists. Folders will stay above files in both sort directions.
+- 2026-12-22T15:00Z agent, iteration 4: Folders now come first in both sort directions. The scrolling list has 8 pt of padding at the top and bottom, up from 4 pt.
+  - Try clicking Name and scrolling the short Home list. Bounce is enabled even when all rows fit.
+  - your turn: Does this leave enough space around the list?
 
 ## Done when
 
@@ -81,3 +89,12 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T14:54Z Signed preview changes cea0d093 for Table and dcc436d7 for Files. Regular rows are 26 pt with a 4 pt vertical inset around the list. Folder icons use the accent at rest.
   - The app type check passed. The Browse Home fixture drew in both themes with the existing native module. Stopped a native rebuild from an initial theme token trial and used existing utilities instead.
 - 2026-12-22T14:54Z Coordinator checked both appearances in iteration 3. Sent Kit the inset, row height and icon tone choices. T524 tracks image thumbnails.
+- 2026-12-22T14:58Z The board listener woke on the 14:58Z owner reply. Acknowledged in the thread at 14:58:20Z.
+  - The owner, 2026-12-22
+  - “More y padding.”
+  - “Have the table bounce scroll always.”
+  - “Sort all folders before files.”
+- 2026-12-22T15:00Z Trying an 8 pt inset inside the scrolling list. Files sets row height to 26 pt and enables bounce. The shared row height defaults are unchanged. Folder order precedes the name comparison in both directions.
+  - Sent the proposed values to the Kit coordinator and table agent.
+- 2026-12-22T15:00Z Signed the shared preview 27488466 and Files 47680d6e. Type check passed. Off-screen Home shows five folders first in light and dark. No interaction or workflow checks during design.
+- 2026-12-22T15:04Z Waiting on owner feedback for iteration 4. Kit confirmed the proposed 8 pt inset and the separate Files row height. Both listeners are active.
