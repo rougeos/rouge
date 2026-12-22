@@ -748,15 +748,12 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
             }
             #[cfg(feature = "overlay-surfaces")]
             crate::popups::parent_focus(focused);
-            // Nothing the view draws changed: no view and no frame for it (a frame of the whole
-            // window on a slow painter, before the press that gave the focus is handled). With
-            // the popups' switch off, as before.
-            #[cfg(feature = "overlay-surfaces")]
-            if crate::popups::enabled() && h.window_inactive == was_inactive {
+            // A focus event runs a view, and so a frame, only when the window's shown look
+            // changes (active or inactive): the focus=true after its own popup held the keyboard
+            // changes nothing, and drew a whole frame on a slow painter before the press.
+            if h.window_inactive == was_inactive {
                 _tx.live_only();
             }
-            #[cfg(not(feature = "overlay-surfaces"))]
-            let _ = was_inactive;
         });
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {

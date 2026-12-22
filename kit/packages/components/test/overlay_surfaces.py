@@ -18,6 +18,7 @@ What it reports, for each path:
 - `os.<path>.outside`: a press on a button of the window closes it, and the button is not pressed;
 - `os.<path>.desktop`: a press on the desktop outside the window closes it;
 - `os.<path>.focus-away`: a press on another app's window while it is open closes it;
+  `os.<path>.reactivated`: its window, inactive then, pressed again: it is drawn active;
 - `os.<path>.longer`: rows added while it is open: it grows to show them;
 - `os.<path>.submenu`: the context menu's submenu, at the window's right edge, leaves the window
   in a popup of the menu's popup, and stays inside it in the window;
@@ -252,12 +253,18 @@ def learn(a, menu, rows, offsets, prefix):
             offsets[f"{prefix}-{v}"] = (b[0] + b[2] / 2 - m[0], b[1] + b[3] / 2 - m[1])
 
 
+# Right-clicks made, and those made again because the first opened nothing (T583: after Escape
+# closes a popup with a grab, our compositor ends the grab only at the next input).
+RIGHT = {"made": 0, "again": 0}
+
+
 def context_open(a, ctl, w, surfaces, offsets, at):
     """A right-click at `at`: the context menu, its rect on screen and its popup's id, and the
     ids opened before it (`seen`: whether a second press was needed)."""
     seen = {}
     before = set(opened_ids(a))
     opened = (lambda: len(set(opened_ids(a)) - before) > 0) if surfaces else (lambda: find(a.tree(), CONTEXT) is not None)
+    RIGHT["made"] += 1
     for _ in (1, 2):
         for state in ("press", "release"):
             r = ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": state, "button": 273})
@@ -265,8 +272,9 @@ def context_open(a, ctl, w, surfaces, offsets, at):
                 raise RuntimeError(f"test_button: {r}")
         if wait_for(opened, 3):
             break
-        # As for a left press: one that only gave the window back its focus is made again.
+        # Made again, and counted: the KNOWN line at the end of the path says how often.
         seen["again"] = True
+        RIGHT["again"] += 1
         seen["log"] = lines(a, "kit:")[-4:]
     settle(a)
     new = [i for i in opened_ids(a) if i not in before]
@@ -531,6 +539,14 @@ def run(work, surfaces, offsets):
                 wait_for(lambda: not is_open(a), 3)
                 settle(a)
                 check(f"os.{path}.focus-away", opened and not is_open(a), {"opened": opened, "at": spot, "open": is_open(a)})
+                # Its window, now truly inactive (the other app's has the keyboard), clicked: it is
+                # drawn active again (a focus event draws when the look changes).
+                was = wait_for(lambda: a.inspect.call("window").get("inactive") is True, 3)
+                t = find(a.tree(), "edge-context")["bounds"]
+                click(ctl, w["x"] + t[0] + t[2] / 2, w["y"] + t[1] + t[3] / 2)
+                now = wait_for(lambda: a.inspect.call("window").get("inactive") is False, 3)
+                settle(a)
+                check(f"os.{path}.reactivated", bool(was) and bool(now), {"inactive before": bool(was), "active after": bool(now)})
         finally:
             other.stop()
         ask(ctl, {"cmd": "test_focus", "id": w["id"]})
@@ -654,6 +670,11 @@ def run(work, surfaces, offsets):
         close_menu(a, ctl)
         w = resize(a, ctl, size0) or w
         open_menu(a, ctl, w)
+
+        if RIGHT["again"]:
+            print(f"KNOWN os.{path}.right-click: the first right-click after a menu closed opened nothing "
+                  f"{RIGHT['again']} of {RIGHT['made']} times, and was made again (T583)", flush=True)
+        RIGHT.update(made=0, again=0)
 
         # The window closed with the menu open: the app ends, cleanly.
         t = time.monotonic()
