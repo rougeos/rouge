@@ -5,6 +5,7 @@ import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, Continuous
 import { createContext, type ReactNode } from "react";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
+import { runClosing } from "./closing.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -516,6 +517,11 @@ function handle(m: any, traced = false) {
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
+  // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
+  if (m.t === "closing") {
+    thread.windowClosed = true;
+    return runClosing(m.reason, () => host.closingDone?.());
+  }
   if (m.t === "error") {
     log("[react] host error:", m.message);
     if (OUT_OF_STEP.test(m.message ?? "")) outOfStep(m.message);

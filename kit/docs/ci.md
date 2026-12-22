@@ -324,6 +324,8 @@ process (behaviour.py), `prototypes`, `prototypes-settled` and `tasks` (1m29s). 
 in shard 3, or in 2 if it needs the compositor. The parts that came to `main` meanwhile were
 placed by their times in `main`'s run 50980107498: `flick` (12 s) and `window-size` (4 s), which
 need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) in shard 3.
+`closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
+too and is in shard 2: about 2 s in run 50991951164.
 
 T359 also cut the caret checks' time without changing what they check. They had sent their
 keys one call a key, each followed by a fixed 0.25 s: 408 keys in the selection's shape alone.
