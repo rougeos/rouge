@@ -282,9 +282,7 @@ pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, 
         (false, true) => Some(kit_core::launch::Launch::Activate),
         (false, false) => {
             let refused = |r: kit_core::launch::Refusal| Error::from_reason(format!("--open: {}", r.message()));
-            let own = kit_core::launch::check_own_open(&paths).map_err(refused)?;
-            kit_core::opens::Opens::from_env().check(&paths).map_err(refused)?;
-            Some(own)
+            Some(kit_core::opens::Opens::from_env().check_own(&paths).map_err(refused)?)
         }
     };
     answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))

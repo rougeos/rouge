@@ -31,10 +31,13 @@
 // --files, the last of a start's own flags: every argument after it is a path to open, none
 // included (a desktop entry's %F; open-paths.mjs).
 const [cmd, ...argv] = process.argv.slice(2);
-const { splitStart } = await import("./open-paths.mjs");
-const { own, files, backendArgs } = splitStart(argv);
-const opt = (k, d) => { const i = own.indexOf(k); return i >= 0 ? own[i + 1] : d; };
-const flag = (k) => own.includes(k);
+// Read once, with the one table of options that take a value (open-paths.mjs, readArgs): a value
+// is never read as an option.
+const { readArgs } = await import("./open-paths.mjs");
+const { items, end, files, backendArgs } = readArgs(argv);
+const own = argv.slice(0, end);
+const opt = (k, d) => { const it = items.find((x) => x.name === k); return it ? it.value : d; };
+const flag = (k) => items.some((x) => x.name === k);
 
 // A start that cannot begin (no such folder, a bundle that cannot be read, an invalid
 // declaration) ends with one line and a failing code (T384).

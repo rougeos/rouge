@@ -30,7 +30,8 @@
 //!    open carries at most [`MAX_URIS`] local `file:` URIs, each naming an absolute
 //!    path of at most [`MAX_PATH_BYTES`] once its escapes are decoded; an action is one the app
 //!    exports, with the input its declaration gives it. Else refused (`TooLong`, `TooMany`,
-//!    `NotAFile`, `BadPath`, `NotText`, `UnknownAction`, `BadInput`).
+//!    `NotAFile`, `BadPath`, `NotText`, `UnknownAction`, `BadInput`). What an open names is then
+//!    judged by what the app opens (crate::opens), within a bound (`Stalled`).
 //!
 //! A path is passed on as given, its escapes decoded: `.`, `..` and repeated slashes are the file
 //! system's to resolve, on the app's own thread (a link on the way makes `/a/link/../x` another
@@ -140,6 +141,10 @@ pub enum Refusal {
     KindNotOpened { path: String, kind: Option<String>, opens: Vec<String> },
     /// An open of a path that could not be read (`stat`).
     Unreadable { path: String },
+    /// An open whose paths were not judged within crate::opens::JUDGE_WITHIN: the path being read
+    /// then (a mount that does not answer), or None when earlier opens still wait on such paths
+    /// (crate::opens::MAX_STUCK) and this one was not begun.
+    Stalled { path: Option<String> },
 }
 
 impl Refusal {
@@ -160,6 +165,7 @@ impl Refusal {
             Refusal::OpensNothing => "com.rougeos.Launch.OpensNothing",
             Refusal::KindNotOpened { .. } => "com.rougeos.Launch.KindNotOpened",
             Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
+            Refusal::Stalled { .. } => "com.rougeos.Launch.Stalled",
         }
     }
 
@@ -173,6 +179,7 @@ impl Refusal {
                 opens.join(", ")
             ),
             Refusal::Unreadable { .. } => "a path could not be read".into(),
+            Refusal::Stalled { path: Some(_) } => Refusal::Stalled { path: Some("a path".into()) }.message(),
             other => other.message(),
         }
     }
@@ -199,6 +206,15 @@ impl Refusal {
                 opens.join(", ")
             ),
             Refusal::Unreadable { path } => format!("{} could not be read", printable(path)),
+            Refusal::Stalled { path: Some(path) } => format!(
+                "{} did not answer within {} s (a disk or a network folder that does not answer): nothing was opened",
+                printable(path),
+                crate::opens::JUDGE_WITHIN.as_secs()
+            ),
+            Refusal::Stalled { path: None } => format!(
+                "earlier opens still wait on paths that do not answer ({} of them): nothing was opened; try again once they do",
+                crate::opens::MAX_STUCK
+            ),
         }
     }
 }
@@ -379,6 +395,14 @@ pub fn check_platform_data(bytes: usize) -> Result<(), Refusal> {
 /// Rule 5 for an open: the paths of `uris`, each a local `file:` URI, its escapes decoded. An
 /// open with no URI is an activate.
 pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
+    check_open_each(uris, |_| Ok(()))
+}
+
+/// [`check_open`], with `each` judging each path once its name has passed, before the next URI is
+/// read: a request is judged path by path in the order given, each its name and then `each`
+/// (its kind, crate::opens), and the refusal is the first path's that fails. The bound on the
+/// number of URIs comes before any of them.
+pub fn check_open_each(uris: &[String], mut each: impl FnMut(&str) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
     if uris.is_empty() {
         return Ok(Launch::Activate);
     }
@@ -390,7 +414,9 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
         if uri.len() > MAX_URI_BYTES {
             return Err(Refusal::TooLong);
         }
-        paths.push(file_path(uri)?);
+        let path = file_path(uri)?;
+        each(&path)?;
+        paths.push(path);
     }
     Ok(Launch::Open { paths })
 }
@@ -399,13 +425,21 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
 /// the launcher): the same bounds as an open that comes on the bus, so that what a first start
 /// takes, a second one can hand over. None is an activate, as there.
 pub fn check_own_open(paths: &[String]) -> Result<Launch, Refusal> {
+    check_own_open_each(paths, |_| Ok(()))
+}
+
+/// [`check_own_open`], path by path as [`check_open_each`]: each path's bounds, then `each`.
+pub fn check_own_open_each(paths: &[String], mut each: impl FnMut(&str) -> Result<(), Refusal>) -> Result<Launch, Refusal> {
     if paths.is_empty() {
         return Ok(Launch::Activate);
     }
     if paths.len() > MAX_URIS {
         return Err(Refusal::TooMany);
     }
-    Ok(Launch::Open { paths: paths.iter().map(|p| check_path(p).map(str::to_string)).collect::<Result<_, _>>()? })
+    for p in paths {
+        each(check_path(p)?)?;
+    }
+    Ok(Launch::Open { paths: paths.to_vec() })
 }
 
 /// A path as an open passes it on: absolute, without a NUL, at most [`MAX_PATH_BYTES`].

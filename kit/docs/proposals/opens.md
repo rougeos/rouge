@@ -44,6 +44,9 @@ package file, before the app's bundle is evaluated.
 - `type/*` is the only wildcard (`image/*`). No other pattern.
 - None, or an empty list: the app opens nothing, and every open launch for it is refused.
 - Only for an app with a window, like `kit.actions`.
+- At most 256 kinds. The launcher refuses more when the app is built or started, with a line
+  naming the bound; the native side takes the same number (`MAX_DECLARED`), and a test on each
+  side reads the other's.
 - A malformed entry is refused when the app is built or started, with a message naming the field.
 
 ## The kind of a path
@@ -52,12 +55,30 @@ package file, before the app's bundle is evaluated.
 - A file: by the MIME database's globs, read from the file's name (`globs2` under
   `/usr/share/mime`; the base system has confirmed that the image ships it). Never by reading the
   file's content.
+- The name is the one the person gave, links followed only to tell a folder from a file. So a link
+  named `fake.png` to `/etc/passwd` is taken by an app that opens `image/png`, and a link named
+  `latest` to `photo.png` is refused by it as `application/octet-stream` (as designed, the kit
+  coordinator, 2026-12-22).
+- Globs are ranked as the shared MIME-info specification says: all of them compete, one that keeps
+  case (`:cs`) against the name as given and the others against it lowercased; the weightiest win,
+  then the longest pattern, then, at the same weight and length, the one that keeps case. So
+  `archive.tar.Z` is `application/x-tarz` (`*.tar.Z`), not `application/x-compress` (`*.Z:cs`), and
+  `main.C` is C++.
+- The database is always the image's: no variable moves it, so a caller that sets a start's
+  environment cannot hand it one of its own. It is read before the first path of an open is judged
+  whenever the app declares a kind outside `inode/`, so that an open gets one decision whatever
+  the order of its paths. A line of its files that is not text is left out, the rest kept.
 - A file whose name no glob matches: `application/octet-stream`.
 - Where the database is missing (a development machine without it), every file is
   `application/octet-stream`, and the start says so once in its log.
 - A path that cannot be `stat`ed is refused, with its own name.
 - An open of several paths is refused whole if any one is not of a declared kind: the error names
   the first path refused, and the app is given nothing (the coordinator, 2026-12-22).
+- An open is judged path by path, in the order given: each path its name (`BadPath`, `NotText`)
+  and then its kind. The refusal is the first path's that fails, so a kind refused at the first
+  path is reported before a name refused at the second.
+- `OpensNothing` names no path, on purpose: it is about the app, not the path, and it is answered
+  before any path is read.
 
 The kind may change between the check and the app's own open (the path is replaced). The check
 is a gate on what the app is asked to do, not a guarantee about the file: the app still opens the
@@ -75,13 +96,29 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
 - `KindNotOpened`: a path is not of a kind the app declares. The message names the kinds the app
   does declare.
 - `Unreadable`: a path could not be `stat`ed.
+- `Stalled`: the open's paths were not judged within `JUDGE_WITHIN` (10 s), the message naming the
+  path being read then; or earlier opens still wait on such paths (four of them), and this one was
+  not begun.
 
 ## Where the check runs, and what has run before it
 
 ### A running app
 
-The check runs in `kit_core::launch`, beside `check_open`, on the bus thread, before the launch is
-queued for `onLaunch`. Nothing of the app's code runs for a refused open.
+The check runs in `kit_core::opens`, beside `check_open`, before the launch is queued for
+`onLaunch`. Nothing of the app's code runs for a refused open.
+
+An open is judged on a thread of its own (`Judge`), and the bus thread waits for it at most
+`JUDGE_WITHIN`, 10 s (the kit coordinator, 2026-12-22). A folder on a disk that has spun down, or
+on a network mount that is slow and not dead, answers its first `stat` after seconds, and the
+person gets the folder. The bound is for the mount that never answers: refused then, `Stalled`.
+10 s is well under the bus's default call timeout (25 s), so the caller gets the app's answer and
+not the bus's; a second start that hands an open over waits 12 s for it.
+
+A `stat` on a dead mount cannot be stopped: its thread is left to it, and counted. At four still
+waiting, an open is refused at once. So a dead mount holds the bus thread 10 s a call for the
+first four opens, 40 s in all, and then not at all while they stay stuck; each that comes back
+frees one more wait. The command line's own `--open` is judged inline: it holds only that start,
+in the person's terminal.
 
 ### An app the bus starts: option C
 
@@ -97,16 +134,36 @@ launch to the app once its name is owned (step 2). A process started with `--fro
 3. Waits for the first launch, with no window and without evaluating the app's bundle. The bus
    hands the held call as soon as the name is owned.
 4. Then, depending on that first launch:
-   - **A refused open:** the error goes to the caller. A refusal never brings a window
-     forward: that happens only when a launch is delivered (`launches.rs`, `deliver`), which a
-     refused call never reaches; this holds for a running app too. A plain app ends, having shown nothing and
-     run none of its code. A kept app ends too, since it was started only for that call.
+   - **Once a call has come, only its outcome decides, never a timer.** Every way out of the
+     handler but a launch given to the app is a refusal noted as one: an error, a body that does
+     not decode, a wrong signature (checked by the handler, not before it), a method the interface
+     lacks, `Ending`, a panic. Every bound inside it is finite: the caller's read (200 ms) and the
+     judging (10 s).
+   - **A refused call:** the error goes to the caller. A refusal never brings a window forward:
+     that happens only when a launch is delivered (`launches.rs`, `deliver`), which a refused call
+     never reaches; this holds for a running app too. The start does not end at once. It stays
+     `QUIET_FOR`, 30 s after the last call, serving its name with none of the app's code run: a
+     call taken meanwhile is its first launch, and the start goes on with it; a refused one is
+     answered, under the in-process limits, and the 30 s start again. With none, it lets its name
+     go and ends, status 0.
+   - **Its end:** the name is let go without answering `Ending`. Calls the bus routed to it before
+     the release reach its socket before the release's answer, and are judged as any other. One
+     taken then is the app's first launch: the start goes on and asks for its name again. Only a
+     process that does not go through the app's unit (a development start) can have taken it
+     meanwhile; then the start goes on without it, said in one line. With none taken, every later
+     call is answered `Ending`.
    - **An accepted launch:** the bundle is evaluated, and the launch is the app's first, as its
-     own start's is today.
+     own start's is today. No caller is answered success for a launch that is not delivered.
    - **No call within the bound:** the start was not the bus's. A plain app started by hand
      (`systemctl --user start`) acts as `activate`. A kept app, whose unit also passes
      `--windowless`, goes on as a windowless start does today, at sign-in for instance: it
      evaluates its bundle and opens no window.
+
+Refused calls cannot spend the unit's start limit. Each start they cause lives at least
+`QUIET_FOR`, so two of them are at least 30 s apart and a minute holds at most two. A valid call's
+start is then at most the third, inside a kept app's `StartLimitBurst=3` in
+`StartLimitIntervalSec=60`; the other units keep systemd's default (5 in 10 s), of which they
+cause at most one. The constant's comment and the unit's writer say so, and a test reads both.
 
 What has run before a refusal, then, is all ours: Node, the launcher's modules, the native module,
 and the bus connection. The app's bundle has not been evaluated, so none of its modules has run.
@@ -122,6 +179,26 @@ after the name was owned over 100 starts by the bus at 2 CPUs, 0.62 ms over 100 
 over 50 at 2 CPUs with the machine loaded. Through the 20 ms polling of a unit's start it was
 26.6 ms over 50. The bound, `FIRST_CALL_WITHIN` in `crates/backend-rune/src/bus.rs`, is 250 ms:
 about ten times the worst figure.
+
+#### Its limits
+
+- A held call later than 250 ms: under a load that delays it past the bound, the app starts
+  plainly, and the late call is judged as a call to a running app.
+- A start by hand turned into a quiet door: a fast invalid call within its 250 ms makes it wait
+  for a valid one, for 30 s after the last call, and then end. It goes on at the next valid call
+  (accepted, the kit coordinator, 2026-12-22).
+- A call the bus starts the unit for in the milliseconds between the release and the exit finds
+  the unit still active. dbus-daemon then waits for the name until its own timeout and answers an
+  error, never a success. Assumed from how the bus and the user manager work, not verified on the
+  image.
+- The drain itself, a call that lands between the end of the 30 s and the release, cannot be aimed
+  from a test: it is built as described, and checked by reading, not by a behaviour check.
+- A call that is not of the application interface (`Introspect`, `Peer.Ping`, `Properties`) is
+  answered by the bus library without the handler: a start the bus makes for one sees no call,
+  and acts as a start with none after 250 ms.
+- A link's kind is read from the name the person gave (above).
+- The path may be replaced between the check and the app's own open: the check is a gate, not a
+  guarantee (above).
 
 C also removes a double launch that plain apps get today. A plain app started by the bus is given
 `activate` (its own start's) and then the held call. With `--from-bus` it is given only the call.
@@ -139,6 +216,16 @@ same path as given. So, in this build:
 - An absolute path is passed verbatim, trailing slash included.
 - A relative one is the start's folder, a `/`, and the path as written, with nothing folded.
 - An empty `--open ""`, and an `--open` with no value, are refused with a line saying so.
+- One table of the options that take a value (`VALUE_OPTIONS`, `open-paths.mjs`) is read by every
+  reader of the command line: the split at `--files` and `--`, the paths, the start again's
+  rewrite, and `cli.mjs`'s own. A value is never read as an option: `--app --open` is the folder
+  `--open`, `--app --files /dir` the folder `--files`, and `--bundle --new-instance` a bundle,
+  with no instance of its own. A test checks that every option `cli.mjs` reads a value of is in
+  the table.
+- After `--files` every argument is a path, one that begins with `--` too. After `--open`, such a
+  value is refused as a flag taken for a path.
+- `--app`'s folder follows the rules a path does: holding U+FFFD, or relative from a folder whose
+  name does, it is refused.
 - A name that is not valid UTF-8 is refused on every route, the bus included. The bus carries a
   `file:` URI of any bytes, but what an app is given (`onLaunch`'s paths) is text, so such a name
   is refused there with its own error, `com.rougeos.Launch.NotText`, and a line in the app's log;

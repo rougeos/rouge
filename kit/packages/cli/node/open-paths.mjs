@@ -10,29 +10,56 @@
 //   paths as it opens, none for a plain start; so no backend flags follow it.
 // - An absolute path is taken as written, a slash at its end kept.
 // - A relative one is the folder the start was made in, a `/`, and the path as written.
-// - `--open` with no path after it, an empty path, and one that begins with `--` (a flag taken
-//   for a path) are refused, each with its own line.
+// - The argument after an option that takes a value (VALUE_OPTIONS) is its value, never read as
+//   an option: `--app --open` is the folder `--open`.
+// - `--open` with no path after it, an empty path, and a path after `--open` that begins with
+//   `--` (a flag taken for a path) are refused, each with its own line. After `--files` a name
+//   that begins with `--` is a path like any other.
 // - A path holding U+FFFD is refused. An app is given names as text, so a name that is not valid
 //   UTF-8 is refused on every route (on the bus, `NotText`), and Node decodes the command line
 //   with U+FFFD where a byte does not decode: such a path may stand for a name that is not text,
 //   or not be the name on disk at all. That refuses on this route the rare real U+FFFD in a name,
 //   which an open on the bus, whose URIs escape every byte, delivers as it is. Node decodes the
-//   current folder's name the same way, so a relative path (or `--app` folder) from a folder whose
-//   name holds U+FFFD is refused too; an absolute one is taken from there.
+//   current folder's name the same way, so a relative path from a folder whose name holds U+FFFD
+//   is refused too; an absolute one is taken from there. `--app`'s folder follows both rules.
 //
 // What kinds the app opens, and whether each path is one, the native module checks next, with the
 // rules an open on the bus is checked by (kit_core::opens).
 
 const REPLACEMENT = "\uFFFD";
 
-/** A start's arguments (after `start`) split: its own flags, the paths after `--files` (none
- *  when it is not given), and the backend's flags after `--`. Every argument after `--files` is a
- *  path, a `--` among them too. */
+/** The options of kit-react's commands that take a value. The argument after one is its value,
+ *  whatever it looks like, never an option of its own (`--bundle --new-instance` names a bundle,
+ *  and starts no instance of its own). Every reader of a command line goes through this table
+ *  (readArgs): the split at `--files` and `--`, the paths, the start again's rewrite, and
+ *  cli.mjs's `opt` and `flag`. */
+export const VALUE_OPTIONS = new Set(["--app", "--bundle", "--size", "--title-bar", "--open", "--entry", "--css", "--out", "--id", "--name", "--installed", "--launcher", "--order"]);
+
+/** A command's arguments read with VALUE_OPTIONS: its own, in order, each with its index `at`
+ *  (`{ name, value }` for an option that takes a value, the value undefined when the line ends
+ *  first; `{ name }` for a flag; `{ value }` for any other argument); where its own end (`end`,
+ *  at `--files` or `--`); the paths after `--files`, every argument there, a `--` too; and the
+ *  backend's flags after `--`. */
+export function readArgs(argv) {
+  const items = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--files") return { items, end: i, files: argv.slice(i + 1), backendArgs: [] };
+    if (a === "--") return { items, end: i, files: [], backendArgs: argv.slice(i + 1) };
+    if (VALUE_OPTIONS.has(a)) {
+      items.push({ name: a, value: argv[i + 1], at: i });
+      i++;
+    } else if (a.startsWith("--")) items.push({ name: a, at: i });
+    else items.push({ value: a, at: i });
+  }
+  return { items, end: argv.length, files: [], backendArgs: [] };
+}
+
+/** A start's arguments (after `start`) split: its own options, the paths after `--files` (none
+ *  when it is not given), and the backend's flags after `--` (readArgs). */
 export function splitStart(argv) {
-  const files = argv.indexOf("--files");
-  const dd = argv.indexOf("--");
-  if (files >= 0 && (dd < 0 || files < dd)) return { own: argv.slice(0, files), files: argv.slice(files + 1), backendArgs: [] };
-  return { own: dd >= 0 ? argv.slice(0, dd) : argv, files: [], backendArgs: dd >= 0 ? argv.slice(dd + 1) : [] };
+  const { end, files, backendArgs } = readArgs(argv);
+  return { own: argv.slice(0, end), files, backendArgs };
 }
 
 /** A path made absolute against `cwd` as an open passes it on: nothing folded. */
@@ -45,27 +72,26 @@ const absolute = (p, cwd) => (p.startsWith("/") ? p : `${cwd.endsWith("/") ? cwd
  *  without a window starts itself again (launch.mjs, keptArenas): that second process is handed
  *  these, so that it opens what the first was asked to. Call it after openPaths has checked them. */
 export function absoluteStart(argv, cwd) {
-  const { own, files } = splitStart(argv);
-  const out = [];
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    out.push(a);
-    if (i >= own.length) {
-      if (a === "--files" && files.length + i + 1 === argv.length) {
-        out.push(...files.map((p) => absolute(p, cwd)));
-        break;
-      }
-      continue;
-    }
-    if ((a === "--open" || a === "--app") && i + 1 < own.length) {
-      const v = argv[++i];
-      if (a === "--app" && !v.startsWith("/") && cwd.includes(REPLACEMENT)) {
-        throw new Error(`--app ${v}: the name of the folder this start was made in may not be text (it reads with U+FFFD, which stands for bytes that are not UTF-8), so it cannot be told from another folder: give the app's folder in full`);
-      }
-      out.push(absolute(v, cwd));
-    }
+  const { items, end, files } = readArgs(argv);
+  const out = [...argv];
+  for (const { name, value, at } of items) {
+    if ((name !== "--open" && name !== "--app") || value === undefined) continue;
+    if (name === "--app") appFolder(value, cwd);
+    out[at + 1] = absolute(value, cwd);
   }
+  files.forEach((p, i) => (out[end + 1 + i] = absolute(p, cwd)));
   return out;
+}
+
+/** `--app`'s folder, refused by the rule a path is (openPaths): one that holds U+FFFD may be
+ *  another folder than the one meant, and so may a relative one from a folder whose name does. */
+function appFolder(v, cwd) {
+  if (v.includes(REPLACEMENT)) {
+    throw new Error(`--app: the folder's name holds U+FFFD, which stands for bytes of the command line that are not UTF-8, so it may be another folder than the one meant: give the app's folder by a name that is text`);
+  }
+  if (absolute(v, cwd).includes(REPLACEMENT)) {
+    throw new Error(`--app ${v}: the name of the folder this start was made in may not be text (it reads with U+FFFD, which stands for bytes that are not UTF-8), so it cannot be told from another folder: give the app's folder in full`);
+  }
 }
 
 /** The paths the `--open` flags of `own` (the start's own flags) and then `files` (after
@@ -73,15 +99,17 @@ export function absoluteStart(argv, cwd) {
  *  path. */
 export function openPaths(own, cwd, files = []) {
   const named = [];
-  for (let i = 0; i < own.length; i++) {
-    if (own[i] !== "--open") continue;
-    if (own[i + 1] === undefined) throw new Error("--open needs a path after it");
-    named.push(["--open", own[++i]]);
+  for (const { name, value } of readArgs(own).items) {
+    if (name !== "--open") continue;
+    if (value === undefined) throw new Error("--open needs a path after it");
+    named.push(["--open", value]);
   }
   for (const p of files) named.push(["--files", p]);
   return named.map(([flag, p]) => {
     if (p === "") throw new Error(`${flag} "": an empty path names nothing`);
-    if (p.startsWith("--")) throw new Error(`${flag} ${p}: a flag, not a path; for a name that begins with --, write ./${p}`);
+    // After --open, a path that begins with -- is more likely a flag; after --files every
+    // argument is a path, by its contract.
+    if (flag === "--open" && p.startsWith("--")) throw new Error(`${flag} ${p}: a flag, not a path; for a name that begins with --, write ./${p}`);
     if (p.includes(REPLACEMENT)) {
       throw new Error(`${flag}: the path holds U+FFFD, which stands for bytes of the command line that are not UTF-8, so it may not be the name on disk: open it from Files, or by its file: URI`);
     }

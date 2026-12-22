@@ -525,8 +525,9 @@ type Launch =
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
   escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
-  `NotText`, since the paths an app is given are text); an action is one the app exports, with
-  its input. A refusal is answered to the caller as an error with its name
+  `NotText`, since the paths an app is given are text); each path, in order, is of a kind the app
+  opens (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
+  refused, `Stalled`); an action is one the app exports, with its input. A refusal is answered to the caller as an error with its name
   (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
 - **Paths come as given**, decoded but not resolved: `/a/b/../c` is passed on as it is, and `..`,

@@ -1,7 +1,8 @@
 // The session's files for an app (node/service-files.mjs): what kit-react service-files writes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { serviceFiles, systemdEscape, unitName } from "../node/service-files.mjs";
+import { readFileSync } from "node:fs";
+import { START_LIMIT_BURST, START_LIMIT_INTERVAL_S, serviceFiles, systemdEscape, unitName } from "../node/service-files.mjs";
 
 const keys = (text) => text.split("\n").filter((l) => l.includes("=") && !l.startsWith("#")).map((l) => l.slice(0, l.indexOf("=")));
 
@@ -76,4 +77,20 @@ test("the kinds the app opens are its desktop entry's MimeType, with %F in its E
   const none = serviceFiles({ id: "com.rougeos.Tasks", name: "Tasks" }, { installed: "/usr/lib/rouge/apps/tasks" });
   assert.doesNotMatch(none["applications/com.rougeos.Tasks.desktop"], /MimeType/);
   assert.match(none["applications/com.rougeos.Tasks.desktop"], /^Exec=\/usr\/bin\/kit-react start --app \/usr\/lib\/rouge\/apps\/tasks --bundle \/usr\/lib\/rouge\/apps\/tasks\/dist\/app\.mjs$/m);
+});
+
+test("refused calls cannot spend a kept app's start limit (T558)", () => {
+  // A start by the bus whose calls are all refused stays QUIET_FOR after the last: two such starts
+  // are at least that far apart, so the limit's interval holds at most interval / QUIET_FOR of
+  // them, and a valid call's start, one more, is within the burst.
+  const bus = readFileSync(new URL("../../../crates/backend-rune/src/bus.rs", import.meta.url), "utf8");
+  const quiet = Number(bus.match(/const QUIET_FOR: Duration = Duration::from_secs\((\d+)\);/)?.[1]);
+  assert.ok(quiet > 0, "bus.rs states QUIET_FOR in seconds");
+  assert.ok(Math.floor(START_LIMIT_INTERVAL_S / quiet) + 1 <= START_LIMIT_BURST, `${START_LIMIT_INTERVAL_S} s / ${quiet} s + 1 <= ${START_LIMIT_BURST}`);
+  // systemd's default for the other units: 5 starts in 10 s.
+  assert.ok(Math.floor(10 / quiet) + 1 <= 5);
+  // And the unit says what the test read.
+  const unit = serviceFiles({ id: "com.rougeos.Files", name: "Files", runsWithoutWindow: true }, { installed: "/usr/lib/rouge/apps/files" })["systemd/user/app-com.rougeos.Files.service"];
+  assert.match(unit, new RegExp(`^StartLimitBurst=${START_LIMIT_BURST}$`, "m"));
+  assert.match(unit, new RegExp(`^StartLimitIntervalSec=${START_LIMIT_INTERVAL_S}$`, "m"));
 });

@@ -46,6 +46,11 @@ import { join, resolve } from "node:path";
 /** The namespace of our own apps' ids: the one place it is written. */
 export const APP_ID_NAMESPACE = "io.rouge";
 
+/** The most kinds an app may declare in kit.opens: the native side's bound
+ *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
+ *  side reads the other's. */
+export const MAX_OPENS = 256;
+
 /** The largest minimum size or first size a window may declare, in points, on either side. */
 const MIN_SIZE_CAP = 10000;
 
@@ -158,6 +163,7 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.opens !== undefined) {
     if (!Array.isArray(kit.opens)) throw new Error(`${file}: kit.opens must be a list of MIME types ("inode/directory" for a folder, "image/*" for every image)`);
     if (kit.hasWindow === false) throw new Error(`${file}: kit.opens is for an app with a window (kit.hasWindow is false)`);
+    if (kit.opens.length > MAX_OPENS) throw new Error(`${file}: kit.opens names ${kit.opens.length} kinds; an app declares at most ${MAX_OPENS}`);
     const seen = new Set();
     for (const k of kit.opens) {
       const problem = kindProblem(k);

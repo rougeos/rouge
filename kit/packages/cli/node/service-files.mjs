@@ -30,6 +30,11 @@ import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
 export { systemdEscape, unitName } from "./declaration.mjs";
 import { DEFAULT_LAUNCHER, pathProblem } from "./piece.mjs";
 
+/** A kept app's unit is started again after a crash, at most this many times in this many
+ *  seconds; launches that start it count too. */
+export const START_LIMIT_BURST = 3;
+export const START_LIMIT_INTERVAL_S = 60;
+
 /** A line of a desktop entry or a unit: no line break, which would start another key. */
 function oneLine(what, v) {
   if (/[\r\n]/.test(v)) throw new Error(`${what} holds a line break`);
@@ -82,7 +87,11 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       header,
       "[Unit]",
       `Description=${name}`,
-      ...(kept ? ["StartLimitBurst=3", "StartLimitIntervalSec=60"] : []),
+      // Refused calls cannot spend this: a start by the bus whose calls are all refused stays
+      // QUIET_FOR (30 s, crates/backend-rune/src/bus.rs) after the last, so they cause at most two
+      // starts a minute, and a valid call's start is at most the third. The other units keep
+      // systemd's default (5 in 10 s), of which they cause at most one. A test reads both.
+      ...(kept ? [`StartLimitBurst=${START_LIMIT_BURST}`, `StartLimitIntervalSec=${START_LIMIT_INTERVAL_S}`] : []),
       "",
       "[Service]",
       // Not Type=dbus: systemd stops such a unit when its name goes, and the app lets its name go

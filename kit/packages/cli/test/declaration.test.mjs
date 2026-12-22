@@ -2,10 +2,10 @@
 // sets from it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { APP_ID_NAMESPACE, DEFAULT_SIZE, appIdProblem, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
+import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, appIdProblem, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
   for (const ok of ["io.rouge.Dock", "io.rouge.shell_background", "org.example.App-Name", "a.b.c"]) assert.equal(appIdProblem(ok), undefined, ok);
@@ -99,6 +99,12 @@ test("what an app opens is declared, and checked (T558)", () => {
   }
   assert.throws(() => withApp({ opens: ["text/plain", "Text/Plain"] }, readDeclaration), /Text\/Plain is named twice/);
   assert.throws(() => withApp({ hasWindow: false, opens: ["text/plain"] }, readDeclaration), /kit.opens is for an app with a window/);
+  // At most as many kinds as the native side takes (crates/core/src/opens.rs, MAX_DECLARED).
+  const many = (n) => Array.from({ length: n }, (_, i) => `application/x-test-${i}`);
+  assert.equal(withApp({ opens: many(MAX_OPENS) }, readDeclaration).opens.length, MAX_OPENS);
+  assert.throws(() => withApp({ opens: many(MAX_OPENS + 1) }, readDeclaration), new RegExp(`kit.opens names ${MAX_OPENS + 1} kinds; an app declares at most ${MAX_OPENS}`));
+  const rust = readFileSync(new URL("../../../crates/core/src/opens.rs", import.meta.url), "utf8");
+  assert.match(rust, new RegExp(`pub const MAX_DECLARED: usize = ${MAX_OPENS};`), "the native side's bound is this one");
   assert.equal(kindProblem(`text/${"a".repeat(127)}`), undefined);
 });
 

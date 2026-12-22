@@ -2,7 +2,8 @@
 // nothing folded.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { absoluteStart, openPaths, splitStart } from "../node/open-paths.mjs";
+import { readFileSync } from "node:fs";
+import { VALUE_OPTIONS, absoluteStart, openPaths, readArgs, splitStart } from "../node/open-paths.mjs";
 
 test("an absolute path is taken as written, a relative one put after the start's folder", () => {
   assert.deepEqual(openPaths(["--open", "/a/link/../x", "--open", "/a/b/"], "/home/p"), ["/a/link/../x", "/a/b/"]);
@@ -32,7 +33,8 @@ test("--files: every argument after it is a path, none included, after the --ope
   assert.deepEqual(openPaths(["--open", "/a"], "/w", ["b", "/c/"]), ["/a", "/w/b", "/c/"]);
   assert.deepEqual(openPaths([], "/w", []), []);
   assert.throws(() => openPaths([], "/w", [""]), /--files "": an empty path names nothing/);
-  assert.throws(() => openPaths([], "/w", ["--"]), /--files --: a flag, not a path/);
+  // After --files, a name that begins with -- is a path, as every argument there is.
+  assert.deepEqual(openPaths([], "/w", ["ordinary", "--archive", "--"]), ["/w/ordinary", "/w/--archive", "/w/--"]);
   assert.throws(() => openPaths([], "/w", ["/ok", "/a/caf\uFFFD"]), /--files: the path holds U\+FFFD/);
 });
 
@@ -50,4 +52,39 @@ test("from a folder whose name holds U+FFFD, a relative path or --app folder is 
   assert.deepEqual(openPaths(["--open", "/w/b/Item"], "/w/a\uFFFD", ["/c"]), ["/w/b/Item", "/c"]);
   assert.throws(() => absoluteStart(["--app", "app"], "/w/a\uFFFD"), /--app app: the name of the folder this start was made in may not be text/);
   assert.deepEqual(absoluteStart(["--app", "/a"], "/w/a\uFFFD"), ["--app", "/a"]);
+});
+
+test("a value is never read as an option: one table for every reader", () => {
+  // A folder named --open, given as the app's: no open, and the folder made absolute.
+  assert.deepEqual(openPaths(["--app", "--open"], "/w"), []);
+  assert.deepEqual(absoluteStart(["--app", "--open"], "/w"), ["--app", "/w/--open"]);
+  // A folder named --files: the start's own options do not end there.
+  assert.deepEqual(splitStart(["--app", "--files", "/dir"]), { own: ["--app", "--files", "/dir"], files: [], backendArgs: [] });
+  assert.deepEqual(absoluteStart(["--app", "--files", "--open", "x"], "/w"), ["--app", "/w/--files", "--open", "/w/x"]);
+  assert.deepEqual(openPaths(splitStart(["--app", "--files", "--open", "x"]).own, "/w"), ["/w/x"]);
+  // A bundle named --new-instance is a bundle, and asks for no instance of its own.
+  const { items } = readArgs(["--bundle", "--new-instance", "--windowless"]);
+  assert.deepEqual(items, [{ name: "--bundle", value: "--new-instance", at: 0 }, { name: "--windowless", at: 2 }]);
+  assert.equal(items.some((x) => x.name === "--new-instance"), false);
+  // An --open whose value looks like an option is still its value, and refused as a path.
+  assert.throws(() => openPaths(["--open", "--app", "x"], "/w"), /--open --app: a flag, not a path/);
+  // A value option at the end has no value.
+  assert.deepEqual(readArgs(["--size"]).items, [{ name: "--size", value: undefined, at: 0 }]);
+});
+
+test("--app's folder holding U+FFFD is refused, as a path is", () => {
+  assert.throws(() => absoluteStart(["--app", "/tmp/app\uFFFD"], "/w"), /--app: the folder's name holds U\+FFFD/);
+  assert.throws(() => absoluteStart(["--app", "app\uFFFD"], "/tmp"), /--app: the folder's name holds U\+FFFD/);
+  assert.deepEqual(absoluteStart(["--app", "/tmp/app"], "/w"), ["--app", "/tmp/app"]);
+});
+
+test("every option cli.mjs reads a value of is in the table, and no flag it reads is", () => {
+  const cli = readFileSync(new URL("../node/cli.mjs", import.meta.url), "utf8");
+  const valued = new Set([...cli.matchAll(/opt\("(--[a-z-]+)"/g)].map((m) => m[1]));
+  const flags = new Set([...cli.matchAll(/flag\("(--[a-z-]+)"\)/g)].map((m) => m[1]));
+  assert.ok(valued.size > 5 && flags.size > 3);
+  for (const k of valued) assert.ok(VALUE_OPTIONS.has(k), `${k} takes a value`);
+  for (const k of flags) assert.ok(!VALUE_OPTIONS.has(k), `${k} is a flag`);
+  // --open is read by openPaths, not opt.
+  assert.ok(VALUE_OPTIONS.has("--open"));
 });
