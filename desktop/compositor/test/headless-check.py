@@ -9569,9 +9569,9 @@ STEP_SECONDS = {
     "focus_after_menu": (8, 8),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
-    # T448, second round: not yet measured on a runner; about 30 s for pixman
-    # on the arm64 build machine (four scales, one compositor each).
-    "grip_band": (30, 30),
+    # T448, second round: 30.3 s pixman, 30.7 s gles on run 51030100298, before
+    # the close requests were waited for (about 0.8 s more a scale).
+    "grip_band": (34, 34),
 }
 DEFAULT_SECONDS = 15
 SHARD_TOTAL = [0]
