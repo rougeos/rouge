@@ -148,6 +148,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 - **Menus and popups may leave their window (T535): asked by the owner, 2026-12-22** ("I don't think it should be a requirement that menus are drawn within window's edge. That's not how macOS works."). An overlay in a surface of its own, a new primitive of the core: design first, ruled on by the coordinator, then our desktop, then macOS. The menu bar's menus need it (T430); outside its window a menu's material is blurred by the compositor (T530).
 - App ids move from the placeholder io.rouge to com.rougeos (D227, T533): one mechanical change in the framework, after the launch work (T486) is on main.
 - Wide-gamut (P3) color (T531; the base's part is T529): a study first, of how the tokens are written; no token changes before the owner has seen the proposal.
+- The compositor's control socket lists a display's color properties (T537): small, and it comes before the study, since the base's table of what each machine's screen offers (T529) and the study both read from it.
 
 ## Waiting
 
