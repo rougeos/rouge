@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:31Z
+updated: 2026-12-22T15:35Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
@@ -87,6 +87,7 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T15:31Z agent: About Open Preview: the preview window from 7:14 this morning was still running when you pressed. On macOS 27 the button cannot bring a window that is already open to the front; that is a known gap. The window sits in the Dock and in Command-Tab under the name "node".
   - That window has since closed, so pressing Open Preview now should open a fresh one with the latest changes.
   - If it still does nothing, say so here and I'll take it to the coordinator.
+- 2026-12-22T15:35Z agent: A correction to what I wrote about Open Preview: I was wrong about the cause. The coordinator reproduced it: the button's script was ending silently before doing anything, which had nothing to do with a window already being open. It is fixed now. Press Open Preview once more.
 
 ## Done when
 
@@ -204,3 +205,4 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Read: the preview opened at 7:14 (first frame in its log). Its status file and build log were not touched after that, so the press found the window's process still alive and only asked macOS to bring it forward. macOS 27 refuses that: it is the known open item in kit/docs/design-rounds.md.
   - That process has since ended (no crash report, no error in its log), so the next press starts a fresh window.
   - I opened nothing myself.
+- 2026-12-22T15:35Z Correction: my reading of the Open Preview failure was wrong. The coordinator reproduced the real cause: preview-mac's first line piped the worktree list through head under pipefail, and with 211 worktrees it ended with status 141 before doing anything. It is fixed on main. I told the owner to press once more.

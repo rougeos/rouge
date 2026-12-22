@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:30Z
+updated: 2026-12-22T15:35Z
 parent: T484
 ---
 
@@ -36,3 +36,8 @@ Support the filled variant for a column without changing existing rows or the si
   - looked at the entry at scale 1, dark: the filled glyphs sit in the outline's place and size and take the selection's ink (accent ink on the accent, primary on the tint, secondary on the gray); the spreadsheet, image and audio files keep their outlines.
   - checks.mjs passes at scale 1 and reports a failure at scale 2, not yet read; rerun next with its failure lines.
 - 2026-12-22T15:30Z Landed together with T523 on the same branch; one workflow run for both: https://github.com/rougeos/rouge/actions/runs/51096458417 (arm64). The row check now leaves a table row's leading icon out of the text band, as a list row's.
+- 2026-12-22T15:35Z The coordinator's remarks (#2230), commit 44596fb4 [skip ci]:
+  - the rule for a selected row's icon written down exactly (entry note, prop doc, changes.md, components.md): on the accent its ink, on the tint the primary ink, on a gray fill its own tone;
+  - a picture check of the three, test/table-icon-ink.mjs, in the pictures stage;
+  - changes.md says both props are opt-in.
+  - Proof on the remote machine: run 20261222-153513-0ece.

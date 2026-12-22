@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:30Z
+updated: 2026-12-22T15:35Z
 ---
 
 ## Goal
@@ -159,3 +159,44 @@ Lean: 1
   - launches: calls, refused.bad-escape, refused.encoded-slash, refused.raw-space, refused.none-reached, kept.windowless-second and kept.second fail.
   - ending and quitting failed too, but because ending's check was in the wrong place: it started its app while the first still held the name. It now runs after quitting, once the name is free.
   - Commit fad6a775 [skip ci]: the fixes in launch.rs, bus.rs and the launcher. Run 153007-0bb5 started on them.
+- 2026-12-22T15:35Z Run 153007-0bb5 at fad6a775, the fixes: everything passes.
+  - kit-core: launch tests 19 of 19, protocol tests 10 of 10.
+  - The launcher's tests: 22 of 22, the two new unit-name ones included (run 153145-fd5f).
+  - The addon builds with no warning of ours (two older ones, in scroll_record.rs and drags.rs); tsc passes.
+  - launches: 22 of 22 in 8 s; lifetime: all pass; closing: all pass (sway, and ours where it has a compositor).
+- 2026-12-22T15:35Z First reading (review-a), each finding's fate:
+  - 1, the terminal start on the image: taken, through the unit (StartUnit, then forward). Checked by kit-core's a_start_on_the_image_from_outside_the_unit_goes_through_the_unit; the image's side by T519, since the container has no user manager.
+  - 2, a claim that cannot serve: taken (no second connection, no ProcessFD, no wakeup or no thread means no name). Not testable from outside; the ProcessFD case is C5.
+  - 3, a launch sent twice: taken, after_call (a_call_is_sent_again_only_when_it_is_known_not_to_have_reached_the_app). A crash between deliver and the answer cannot be injected in the part.
+  - 4, closing's order: taken (Ending from closing's start, checked again before deliver; release waits at most 50 ms; an owner gone between two questions retries). launches.ending and launches.quitting.
+  - 5, readiness: taken as documentation (Type=exec, why, and that nothing waits on the unit), in section 4 and in service-files.
+  - 6, paths folded by text: taken, paths as given (an_open_takes_local_file_uris_within_bounds, launches.calls).
+  - 7, the two entry points' bounds: taken, MAX_PATH_BYTES on the decoded path (a_starts_own_open_has_the_same_bounds).
+  - 8, escapes: taken, two hex digits exactly (launches.refused.bad-escape, kit-core).
+  - 9, a start without a launch: taken, no call (launches.kept.windowless-second).
+  - 10, unit names: taken, refused over 255 (declaration and service-files tests).
+  - 11, forwarding errors: taken, with 3.
+  - 12, an empty open: taken, Activate both ways.
+  - 13, action lists: taken (an_action_is_exported_with_its_input).
+  - 14, the URI dialect: taken as documentation, plus raw characters a URI must escape refused (launches.refused.raw-space).
+  - 15, token bounds: taken, one rule both ways (a_token_is_visible_ascii_of_at_most_4096_bytes_both_ways).
+  - A, B, C, D: taken. A is 8. B: Said, one line a second for each reason with the count (a_refusal_is_written_once_a_second_for_each_reason). C: the header now names bus.rs. D: the crate allows a body's size (Decoder::remaining), so a call is refused by size before decoding; reading has no lower bound without a fork patch, which is written in section 4, item 5.
+- 2026-12-22T15:35Z Second reading (review-b), each finding's fate:
+  - S1: taken, a sandboxed owner always refused; with the unit, its exact group (a_second_start_hands_its_launch_only_to_the_apps_own_process).
+  - S2: taken, /.flatpak-info through the verified process, and flatpak- parts too (a_sandbox_is_told_by_its_flatpak_info_and_by_any_part_of_its_group). An unreadable root is UnknownCaller. The sub-sandbox cannot be made in the container: written as section 8, base system, item 4, with the commands, for T519.
+  - S3: taken, Verdicts and Said (a_refused_caller_is_remembered_by_its_unique_name).
+  - S4: taken, the body's size before decoding, the platform data last and bounded to 16 KiB. No size cap on reading in the crate: said in section 4, item 5, and no patch.
+  - S5: taken, no second connection means no name; it is made again at most once a second when it fails. Not testable from outside.
+  - S6: taken, printable (text_from_outside_is_written_on_one_line).
+  - S7: taken (a_group_is_read_as_written).
+  - S8: taken (the_rate_has_a_bound_for_all_callers_and_for_its_table).
+  - S9: taken, with 15; keep_token only with a token.
+  - C1: pumped once before the first poll. The crate dispatches calls that arrive during request_name, so no hang; launches.activated starts the app by a call that comes with the name. Calls sent to the name are taken from then on; until the name is owned, a call sent to the start's unique name gets Ending.
+  - C2, C3, C4: taken (launches.refused.bad-escape and encoded-slash; the own open's bounds).
+  - C5: taken, one loud line at start naming what is missing, and no name. Not testable in the container (its bus gives ProcessFD).
+  - C6: taken, the gate above. Not testable from outside: the window is a forwarding start's few milliseconds.
+  - C7, C8, C9: taken, with first reading 4, 3 and 9.
+  - C10: taken, with 10.
+  - C11, C12: taken, with 13 and 2.
+  - C13: taken, saturating times (in the rate's test).
+  - C14, C15: documented, in section 4.

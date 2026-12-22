@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T12:59Z
+updated: 2026-12-22T15:35Z
 waiting: the owner
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
@@ -102,3 +102,4 @@ Lean: 1
   - Checked: type check clean; off-screen render at scale 2 in light and dark, read: the ring shows only on the reference row; light rows identical across candidates.
 - 2026-12-22T12:59Z preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 - 2026-12-22T12:59Z Iteration 1 posted in the thread (preview: kit/t185-dark-buttons, the entry Buttons on a material: solid and raised (try)). Waiting on the owner's choice.
+- 2026-12-22T15:35Z Still waiting on the owner's answer to iteration 1 (posted 12:59Z); the task is in the owner's inbox, listeners running.

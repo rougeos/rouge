@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T15:31Z
+updated: 2026-12-22T15:35Z
 waiting: the owner
 preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
@@ -72,6 +72,8 @@ Lean: 1
 - 2026-12-22T15:30Z agent, state: seen
 - 2026-12-22T15:31Z agent: Thank you. On this machine the press started nothing: no build, no window, no log line. That is the preview button's side, not this change; I have passed it to the coordinator.
   - Pressing once more may work: the button should then say building or starting for a few seconds. If it still does nothing, the coordinator will open it for you.
+- 2026-12-22T15:35Z agent: Open Preview is fixed (the coordinator found it: the preview script stopped silently before doing anything). Press it once more: it opens a fresh window with Iteration 2, Noto Sans included.
+  - your turn: Noto as the primary interface font, or as the fallback behind Inter
 
 ## Done when
 
@@ -145,3 +147,4 @@ Lean: 1
   - What this machine shows: the press started no preview. Its status is still the window of 07:20 local (process gone), its log was not written after that, and no preview process was running a minute later.
   - So the preview script stopped before its first step or was not started. Nothing of the branch runs before that point; the script and the button are main's. Passed to the coordinator.
   - The branch's fix for "Noto not found" is in place (32f80f13).
+- 2026-12-22T15:35Z The coordinator fixed Open Preview on main (the preview script ended with status 141 before doing anything: a pipe closed early with 211 worktrees). Told the owner to press it once more.

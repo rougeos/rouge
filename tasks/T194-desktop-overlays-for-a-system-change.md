@@ -5,7 +5,8 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:30Z
+updated: 2026-12-22T15:36Z
+waiting: the owner
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -76,6 +77,13 @@ Lean: 2
   - The expand now playing animation is completely different in Notch mode, there's no reason why. It should be the same code.
 - 2026-12-22T15:29Z agent, state: seen
 - 2026-12-22T15:30Z agent, state: seen; looking at the width on a text change and the notch's expansion
+- 2026-12-22T15:36Z agent, iteration 4: Iteration 4, after your note of 15:29.
+  - Width on a title change: it now moves. Only the cross-fade's own box was on a spring before; the boxes around it (the title's place, the item, its centering) jumped. Now they all follow the cross-fade's spring (0.35 s, bounce 0.15), so the text's edge, the artwork and the level slide. In the panel too.
+  - Notch: the panel now comes out and goes back with the same code as the bar (one shared piece for the item and the two sides) and the same 0.3 s spring and fades. Before, the notch used its own eased curve with a fade to black.
+  - Stills: a new last row shows the panel coming out in the bar and around the notch side by side.
+  - To try: Previous / Next on the 1440 screen, then hover the item on both screens.
+  - Not verified: the live motion; I can only render still frames. Your older now-playing and notch entries are unchanged.
+  - Your turn: does the title change slide smoothly now, and does the notch's panel feel the same as the bar's?
 
 ## Done when
 
@@ -160,3 +168,9 @@ Lean: 2
 - 2026-12-22T15:30Z Owner, 2026-12-22T15:29Z, on iteration 3:
   - "The layout change on text change is still instant. I said I wanted it animated."
   - "The expand now playing animation is completely different in Notch mode, there's no reason why. It should be the same code."
+- 2026-12-22T15:36Z Iteration 4 (4a765a92), after the owner's note of 15:29:
+  - Width on a text change: the item's box in the bar's middle and the title's own box now move on the cross-fade's spring (0.35 s, bounce 0.15). Before, only the cross-fade's box sprang; the boxes around it took the new width at once, which is what was seen.
+  - The notch: the panel now comes out with the item's code (new shared nowPlayingAway.tsx, used by the bar's item and the notch's two sides) and, in this entry, the bar's 0.3 s spring and fades instead of the notch's eased curve.
+  - The owner's existing now-playing, notch and T344 entries render the same pictures and trees as before.
+  - Not verified: the live motion (only held frames render here).
+- 2026-12-22T15:36Z The width jump the owner saw was not the prototype's setting alone: the cross-fade control animates only its own box, and the boxes around it took the new size at once. Fixed in the round's entry by asking for motion on those boxes; the gap in the control is its own task, T532.

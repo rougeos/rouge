@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:34Z
+updated: 2026-12-22T15:35Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T484
@@ -88,3 +88,5 @@ Lean: 1
   - One workflow run started by hand (arm64): https://github.com/rougeos/rouge/actions/runs/51096458417 .
 - 2026-12-22T15:31Z The coordinator looked at the agent's pictures (remote run 20261222-152337-5eb6): the filled icons with a tone by row in the four selection looks, light and dark; the inset at a table's start and end; kit's Files prototype in dark with primary text. They are as asked. One thing made exact: on a gray selection an icon keeps its own tone, on the accent it takes the accent's ink, on the tint it becomes primary; the note and a check are to say so.
 - 2026-12-22T15:34Z The nested-scroll fact, measured by the agent (remote run 20261222-153033-09b1): a table that fits, with bounce on, inside a scrolling page takes the whole trackpad gesture (the page moves 0 pt, the table stretches 21 pt); without bounce the same gesture scrolls the page. So bounce stays off by default in the base table, and an app whose table fills its window turns it on, as Files does.
+- 2026-12-22T15:35Z Nested scroll, measured (remote 20261222-153033-09b1): a short table in a 500 pt page; two fingers over it toward the end. With shouldBounce the table stretched 21 pt and the page did not move; without it the page scrolled 120 pt. A mouse wheel scrolls the page either way.
+  - The default stays off (coordinator); the measurement is in the prop's doc (44596fb4).
