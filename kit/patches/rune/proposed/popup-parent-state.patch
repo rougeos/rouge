@@ -118,7 +118,7 @@ index 21245c9e2..3d69be8e0 100644
      target_os = "windows",
      all(unix, not(target_os = "ios"), not(target_os = "android"))
 diff --git a/crates/rune-shell/src/popup/host/runtime.rs b/crates/rune-shell/src/popup/host/runtime.rs
-index 4294528a6..69dd6d95f 100644
+index 4294528a6..2fa364b96 100644
 --- a/crates/rune-shell/src/popup/host/runtime.rs
 +++ b/crates/rune-shell/src/popup/host/runtime.rs
 @@ -73,6 +73,9 @@ fn to_view_point(rt: &RuntimeCore, x: f32, y: f32) -> Option<(f32, f32)> {
@@ -126,7 +126,7 @@ index 4294528a6..69dd6d95f 100644
      rt.set_wheel_glide(false);
      rt.core_mut().transparent = true;
 +    // Elements built for the parent window's state run here while the window lends it
-+    // (`PopupHost::with_parent_state`).
++    // (`rune::popup::lend_parent_state`).
 +    rt.hooks.borrows_lent_state = true;
      rt
  }
