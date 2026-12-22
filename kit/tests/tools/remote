@@ -100,8 +100,8 @@ order=$( { grep -lx "$KR_BRANCH" /kr/locks/slot*.branch 2>/dev/null | sed 's/.*s
 # a tool older than this one does not join the line and takes a slot whenever it finds one free.
 line() { # the jobs in the line, first first
   local d now; now=$(date +%s)
-  for d in /kr/runs/*/; do
-    d=${d%/}
+  for d in /kr/runs/*/queued; do
+    d=${d%/queued}
     [ -f "$d/queued" ] && [ ! -f "$d/exit" ] || continue
     [ $(( now - $(stat -c %Y "$d/queued" 2>/dev/null || echo 0) )) -le 10 ] || continue
     if [ -f "$d/priority" ]; then echo "0 ${d##*/}"; else echo "1 ${d##*/}"; fi
@@ -226,8 +226,8 @@ EOF
 
 line() { # the jobs in the line for a slot, first first (as job.sh orders them, T540)
   local d now; now=$(date +%s)
-  for d in "$R"/runs/*/; do
-    d=${d%/}
+  for d in "$R"/runs/*/queued; do
+    d=${d%/queued}
     [ -f "$d/queued" ] && [ ! -f "$d/exit" ] || continue
     [ $(( now - $(stat -f %m "$d/queued" 2>/dev/null || echo 0) )) -le 10 ] || continue
     if [ -f "$d/priority" ]; then echo "0 ${d##*/}"; else echo "1 ${d##*/}"; fi
