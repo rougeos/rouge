@@ -207,6 +207,10 @@ pub struct Spin {
 /// made (false: the still ring is in it).
 type SpinCopy = (MemoryRenderBuffer, i32, Option<(Option<(u64, u32)>, bool)>);
 
+/// What a window's corner copies were made from (the mask path): the
+/// mask's key and number, the root's commit, whether stuck, the geometry.
+type CornersFrom = (Key, u64, CommitCounter, bool, Rectangle<i32, Logical>);
+
 /// A content smaller than this a side (points) gets no spinner (S7).
 pub const SPINNER_MIN: i32 = 16;
 
@@ -249,7 +253,7 @@ pub struct WinFrame {
     /// Which mask and which commit the corners were copied from.
     /// (And whether they were darkened: its app not answering.)
     /// (And the geometry they were cut at.)
-    corners_from: Option<(Key, u64, CommitCounter, bool, Rectangle<i32, Logical>)>,
+    corners_from: Option<CornersFrom>,
     corners: Option<([MemoryRenderBuffer; 4], i32)>,
     /// A server frame's pieces.
     pub(crate) bar: crate::decorations::BarCopies,
