@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:51Z
+updated: 2026-12-22T00:55Z
 ---
 
 ## Goal
@@ -305,3 +305,21 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - Read on the dev image: no /usr/share/icons/default, and the environment-d generator is present.
 - 2026-12-21T23:51Z Timing note (kit coordinator, #1022): a pin-move branch expected to be right the first time is pushed with no job named, so its first green run is the merge's.
   - base/kit-pins' first push named jobs; its wall time from first push to merge will be logged here.
+- 2026-12-22T00:00Z base/kit-pins run 50917466374 failed on G7's first-windows line only (T351: READY at the 2 s bound before the strip's zone on the CI VM); details on T351. Waiting on the coordinators.
+- 2026-12-22T00:00Z OS coordinator: base/kit-pins' first full run (50917466374) failed on one line, G7's first windows above the strip: on CI's VM the strip's zone came after the compositor's 2 s bound, so Demo was placed against the whole screen. The branch waits; the line stays judged; the fix is the desktop coordinator's to choose. Said to them: a fix that does not depend on timing over a longer bound, since the line runs on every run of main
+- 2026-12-22T00:14Z Plan (kit coordinator, #1070): base/kit-pins' next pin is the main commit with both the first-windows re-placement fix (T361) and the trackpad scroll fix, at today's renderer pin; the kit coordinator names it.
+  - The renderer port (T042) comes after as a separate pin move: the vendored crates change wholesale, and libwayland-client, libxcb and libxkbcommon are loaded at run time.
+- 2026-12-22T00:15Z Local commits on base/kit-pins, not pushed, waiting for the pin the kit coordinator names:
+  - 5c365a0c: G7 reads the first windows once the strip's zone is in and they are still.
+  - e3a6b74d: our cursor theme installed by rouge/compositor.bst (T106, D218), and G7 checks it.
+  - They go out with the pin move, pushed with no job named.
+- 2026-12-22T00:37Z T106's --cursor-theme line (os/files/test-session/leader, the compositor's ExecStart) waits until the recognition is on main: a compositor without it refuses the flag and the session would not start (compositor agent, #1118).
+- 2026-12-22T00:54Z Queued after the play image's pin (kit coordinator, #1142): the renderer update's image step for kit/node-host.bst, on the kit coordinator's go.
+  - Run-time depends named: wayland, libxkbcommon and xkeyboard-config, the Vulkan loader, fontconfig, ICU.
+  - fontconfig and libxkbcommon out of build-depends; the vendored crates regenerated; libglvnd untouched.
+  - The licence step truthful with no MPL crate, its comment and the image's licence notes in the same commit.
+  - In the graphics run: the painter says gpu under lavapipe, a key typed into a field is read back, and a Japanese double-click selection.
+- 2026-12-22T00:55Z The renderer update's run-time list from its agent (#1145), for kit/node-host.bst's depends:
+  - components/wayland.bst, libxkbcommon.bst, xorg-data-xkeyboard-config.bst, vulkan-icd-loader.bst, fontconfig.bst and icu.bst (already a depend of rouge/nodejs.bst).
+  - Linked libraries unchanged: libc, libm, libgcc_s. libEGL and libwayland-egl are no longer loaded; libglvnd stays for the compositor.
+  - fontconfig and libxkbcommon move from build-depends to depends; wayland and pkg-config stay; no MPL crate.

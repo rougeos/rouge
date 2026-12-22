@@ -5,7 +5,7 @@ status: in-progress
 owner: commands agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T02:07Z
+updated: 2026-12-21T23:59Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -158,3 +158,6 @@ Three choices are yours; the options here are the recommended set and the main a
   - 2: The same, but a command's shortcut written beside its declaration instead of in one table;
   - 3: The same, but ids carry the app's id in front (for a shared namespace in the shell);
   - 4: I will answer the three points in a note)
+- 2026-12-21T23:59Z Relayed by the Mac hardware's coordinator on 2026-12-21 as the owner's words while using our apps on an Apple Silicon laptop (a message between agents, not said to this coordinator directly):
+  - "Also, on mac, we'll need to use mac-like shortcuts. Let the kit agent know that we should support both CMD-based shortcuts and CTRL-based shortcuts and that we can change mode based on what keyboard we detect, or what base machine we're running, or maybe a setting."
+  - For the command system's design: a shortcut is declared once with a primary modifier, and which key that is (Command or Control) is one mode of the session, chosen from the machine, the keyboard or a setting. The system's own shortcuts in the compositor (move a window, leave full screen) follow the same mode. Not started: it is built with the command system, which waits on the three choices above.

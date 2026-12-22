@@ -5,7 +5,7 @@ status: queued
 owner: unassigned agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:56Z
+updated: 2026-12-21T23:58Z
 ---
 
 ## Goal
@@ -21,3 +21,7 @@ Not known: whether it is the scale (2), or the slow start on that machine (the s
 - [ ] Reproduced without the hardware: under our compositor in the headless check or the VM (scale 2, and a window resized by the compositor right after its first frame), with the list's scroll offset and sizes read from the inspect tree
 - [ ] The cause named; a check that fails before the fix
 - [ ] Fixed; seen on the hardware by the Mac coordinator at its next image
+
+## Log
+
+- 2026-12-21T23:58Z The Mac coordinator checked: the dev apps' unit on that image does not set the inspect socket, so the tree cannot be read on the hardware. To be reproduced under the headless compositor at scale 2.

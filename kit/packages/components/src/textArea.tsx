@@ -4,6 +4,7 @@ import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { useForced } from "./preview.tsx";
 import { useMetrics, useControlSize, fieldInset, type ControlSize } from "./scale.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Props.
@@ -11,10 +12,10 @@ import { useMetrics, useControlSize, fieldInset, type ControlSize } from "./scal
 
 export interface TextAreaProps {
   /** Required: the field's accessible name (visible labels are the caller's). */
-  readonly label: string;
+  readonly label: Text;
   readonly value?: string;
   readonly defaultValue?: string;
-  readonly placeholder?: string;
+  readonly placeholder?: Text;
   /** The control scale's text size (scale.ts); the area's height follows its lines. */
   readonly size?: ControlSize;
   /** Height bounds in lines; between them it grows with its content, then scrolls. Default 3 and

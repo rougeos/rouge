@@ -11,13 +11,15 @@
 // file, line and column; at run time it is looked up in a table of the module's classes.
 //
 // Styled components (`tiwi.view\`...\``) are compiled by tiwi-transform.mjs in the same pass, on
-// the same source, so one source map covers both.
+// the same source, so one source map covers both; so are messages (`<Tr>` and `t`, by
+// @rouge-kit/intl's transform).
 //
 // Bundler-neutral: `transformSource(code, id, resolver)` is plain JavaScript. plugins.mjs wraps it
 // for Vite, esbuild and Bun.
 import { parseSync } from "oxc-parser";
 import MagicString from "magic-string";
 import { styledPass, TIWI_MODULE } from "./tiwi-transform.mjs";
+import { intlPass, INTL_MODULE } from "@rouge-kit/intl/transform";
 
 const HELPERS = new Set(["cn", "clsx", "classNames", "cx", "twMerge", "classnames"]);
 
@@ -41,7 +43,7 @@ function walk(node, fn, parent = null) {
 }
 
 export function transformSource(code, id, resolver, opts = {}) {
-  if (!/className|tw`/.test(code) && !code.includes(TIWI_MODULE)) return null;
+  if (!/className|tw`/.test(code) && !code.includes(TIWI_MODULE) && !code.includes(INTL_MODULE)) return null;
   const lang = id.endsWith(".tsx") ? "tsx" : id.endsWith(".ts") ? "ts" : id.endsWith(".jsx") ? "jsx" : "js";
   const { program, errors } = parseSync(id, code, { lang, sourceType: "module" });
   if (errors?.length) return null; // let the real compiler report syntax errors
@@ -164,8 +166,12 @@ export function transformSource(code, id, resolver, opts = {}) {
     }
   });
 
-  if (consts.size === 0 && !usesMerge && !styled.count) return { code, map: null, diagnostics, deps: styled.deps };
-  let header = styled.header ?? "";
+  // Messages (@rouge-kit/intl): each <Tr> and t becomes a message value, on this parse, after the
+  // class passes, so that an element kept beside a message holds its compiled classes.
+  const intl = intlPass({ code, id, program, s, diagnostics });
+
+  if (consts.size === 0 && !usesMerge && !styled.count && !intl.count) return { code, map: null, diagnostics, deps: styled.deps };
+  let header = (styled.header ?? "") + intl.header;
   if (usesMerge || usesReg) header += `import { twm as __twm, twreg as __twreg } from "@rouge-kit/style/runtime";\n`;
   let lastImport = 0;
   for (const st of program.body) if (st.type === "ImportDeclaration") lastImport = st.end;
