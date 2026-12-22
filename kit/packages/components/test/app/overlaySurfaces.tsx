@@ -25,6 +25,9 @@ const SHORT: MenuEntry[] = [
 // The rows change this long after the press on Longer: the check presses it, then opens the
 // menu, so the rows change while the menu is open and with no press meanwhile.
 const LONGER_AFTER_MS = 1500;
+// The submenu's labels change this long after the press on Wider: past a right-click the check
+// makes again (3 s) and the hover that opens the submenu.
+const WIDER_AFTER_MS = 4500;
 const LONG: MenuEntry[] = [
   ...SHORT,
   { value: "foxtrot", label: "Foxtrot" },
@@ -133,7 +136,7 @@ const App: FC = () => {
       <Top>
         <Button testID="behind" onPress={() => setPresses(presses + 1)}>Behind</Button>
         <Button testID="longer" onPress={() => setTimeout(() => setIsLong(!isLong), LONGER_AFTER_MS)}>Longer</Button>
-        <Button testID="wider" onPress={() => setTimeout(() => setIsWide(!isWide), LONGER_AFTER_MS)}>Wider</Button>
+        <Button testID="wider" onPress={() => setTimeout(() => setIsWide(!isWide), WIDER_AFTER_MS)}>Wider</Button>
         <Out id="out-picked" v={picked} />
         <Out id="out-presses" v={presses} />
       </Top>

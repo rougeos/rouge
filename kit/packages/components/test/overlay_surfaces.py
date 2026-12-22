@@ -17,7 +17,7 @@ What it reports, for each path:
 - `os.<path>.escape`: Escape closes it;
 - `os.<path>.outside`: a press on a button of the window closes it, and the button is not pressed;
 - `os.<path>.desktop`: a press on the desktop outside the window closes it;
-- `os.<path>.focus-away`: another app's window given the keyboard while it is open closes it;
+- `os.<path>.focus-away`: a press on another app's window while it is open closes it;
 - `os.<path>.longer`: rows added while it is open: it grows to show them;
 - `os.<path>.submenu`: the context menu's submenu, at the window's right edge, leaves the window
   in a popup of the menu's popup, and stays inside it in the window;
@@ -504,22 +504,33 @@ def run(work, surfaces, offsets):
         # The window's focus came back to it, if the press took it away.
         close_menu(a, ctl)
 
-        # The window loses the keyboard to another app's window while the menu is open (as a
-        # click in another app, or a change of workspace): the menu closes (T560; on the popup
-        # path, the popup host's, since the keyboard going to the window's own popup is not that).
-        other = App(bundle=BUNDLE, size="200x150", n=1, painter=PAINTER, cwd=KIT,
+        # Another app's window clicked while the menu is open: the menu closes (T560 in the
+        # window; on the popup path, the popup's grab). The keyboard moved by the display server
+        # alone cannot be checked here: our compositor keeps it on a popup while its grab lasts.
+        other = App(bundle=BUNDLE, size="640x480", n=1, painter=PAINTER, cwd=KIT,
                     env={"XDG_RUNTIME_DIR": runtime_of(ctl), "WAYLAND_DISPLAY": os.path.basename(ctl)[:-len(".control")]})
         try:
             other.wait_first_frame(30)
-            oid = wait_for(lambda: next((x["id"] for x in ask(ctl, {"cmd": "windows"}).get("windows", []) if x.get("mapped") and x["id"] != w["id"]), None), 10)
+            ow = wait_for(lambda: next((x for x in ask(ctl, {"cmd": "windows"}).get("windows", []) if x.get("mapped") and x["id"] != w["id"]), None), 10)
             ask(ctl, {"cmd": "test_focus", "id": w["id"]})
             settle(a)
-            open_menu(a, ctl, w)
-            opened = is_open(a)
-            r = ask(ctl, {"cmd": "test_focus", "id": oid}) if oid else {"ok": False, "error": "no second window"}
-            wait_for(lambda: not is_open(a), 3)
-            settle(a)
-            check(f"os.{path}.focus-away", opened and r.get("ok") is True and not is_open(a), {"opened": opened, "focus": r, "open": is_open(a)})
+            # A point of the other window outside ours (it is the larger, so one of its edges shows).
+            spot = None
+            if ow:
+                for px, py in ((ow["x"] + 12, ow["y"] + 12), (ow["x"] + ow["width"] - 12, ow["y"] + ow["height"] - 12),
+                               (ow["x"] + 12, ow["y"] + ow["height"] - 12), (ow["x"] + ow["width"] - 12, ow["y"] + 12)):
+                    if not (w["x"] <= px <= w["x"] + w["width"] and w["y"] <= py <= w["y"] + w["height"]):
+                        spot = (px, py)
+                        break
+            if not spot:
+                print(f"UNJUDGED os.{path}.focus-away: no point of the other window outside this one ({ow})", flush=True)
+            else:
+                open_menu(a, ctl, w)
+                opened = is_open(a)
+                click(ctl, *spot)
+                wait_for(lambda: not is_open(a), 3)
+                settle(a)
+                check(f"os.{path}.focus-away", opened and not is_open(a), {"opened": opened, "at": spot, "open": is_open(a)})
         finally:
             other.stop()
         ask(ctl, {"cmd": "test_focus", "id": w["id"]})
@@ -620,7 +631,7 @@ def run(work, surfaces, offsets):
         if surfaces and sid:
             first = [l for l in lines(a, "overlay-placed") if f"id={sid} " in l][:1]
             w0 = float(fields(first[0])["w"]) if first else w0
-        wait_for(lambda: (rect_of(a, w, surfaces, sid, f"{CONTEXT}-transform-menu") or [0, 0, 0, 0])[2] > w0 + 20, 4, 0.2)
+        wait_for(lambda: (rect_of(a, w, surfaces, sid, f"{CONTEXT}-transform-menu") or [0, 0, 0, 0])[2] > w0 + 20, 6, 0.2)
         settle(a)
         w1 = (rect_of(a, w, surfaces, sid, f"{CONTEXT}-transform-menu") or [0, 0, 0, 0])[2]
         # In the window, the submenu has only the window's room beside its menu: it grows to it.

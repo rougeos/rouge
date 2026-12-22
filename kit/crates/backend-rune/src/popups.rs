@@ -747,10 +747,12 @@ mod tests {
 /// window's own popup host (another window's or another app's never count). While one is, the
 /// keyboard leaving the window may only have gone to it, so view.rs does not close the window's
 /// overlays for it (T560's close on focus loss). When the window truly loses the keyboard (another
-/// app's window clicked, a change of workspace), the popup host is told (`parent_focus`) and
-/// closes its popups that do not hold the keyboard; one that holds it loses it to the other
-/// window, and `poll` then closes what a press outside would close (overlay.rs `window_left`).
-/// Checked by `os.surface.focus-away` (test/overlay_surfaces.py).
+/// app's window clicked, a change of workspace): a press on another window ends the popup's grab
+/// first, and its Dismissed closes the overlay (`poll`); otherwise the popup host is told
+/// (`parent_focus`) and closes its popups that do not hold the keyboard, and one that holds it
+/// and loses it to another window makes `poll` close what a press outside would close (overlay.rs
+/// `window_left`). Checked by `os.surface.focus-away` (test/overlay_surfaces.py) for the press;
+/// our compositor keeps the keyboard on a popup while its grab lasts, so the last case is not.
 pub(crate) fn has_popups() -> bool {
     enabled() && ST.with(|s| s.try_borrow().is_ok_and(|s| s.host.as_ref().is_some_and(|h| h.has_live_popups())))
 }

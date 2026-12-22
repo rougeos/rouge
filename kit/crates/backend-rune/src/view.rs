@@ -738,6 +738,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
             if !focused && h.window_focused && !to_popup {
                 overlay::window_left(h);
             }
+            let was_inactive = h.window_inactive;
             h.window_focused = focused;
             // A window whose menu holds the keyboard still looks active, as on macOS; drawn
             // inactive, the whole window was drawn again as the menu opened, and again at the
@@ -747,6 +748,15 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
             }
             #[cfg(feature = "overlay-surfaces")]
             crate::popups::parent_focus(focused);
+            // Nothing the view draws changed: no view and no frame for it (a frame of the whole
+            // window on a slow painter, before the press that gave the focus is handled). With
+            // the popups' switch off, as before.
+            #[cfg(feature = "overlay-surfaces")]
+            if crate::popups::enabled() && h.window_inactive == was_inactive {
+                _tx.live_only();
+            }
+            #[cfg(not(feature = "overlay-surfaces"))]
+            let _ = was_inactive;
         });
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
