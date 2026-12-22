@@ -5,7 +5,7 @@ status: in-progress
 owner: resume agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:57Z
+updated: 2026-12-22T08:12Z
 blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)
 ---
 
@@ -63,3 +63,11 @@ Part of T271 (D200: the compositor owns trackpad feel).
   - Parts 2, 3 and 4: 'PASS: 0 failed'.
   - Not run: part 1's clippy and headless steps, stopped by the unit test failure.
   - Next: merge main once T446 is on it, then one run on that head.
+- 2026-12-22T08:11Z Resume agent: main merged (d3e610a5, with T446). Desktop run 51005926072 on that exact head is green, read line by line.
+  - Unit tests: 72 passed, among them the new default test.
+  - Clippy: clean.
+  - Headless check: parts 1 to 4 each 'PASS: 0 failed'; no FAIL or UNJUDGED line.
+  - The touchpad step reads back the new default on both renderers.
+  - Ready for the coordinator. The trial on the laptop is the Mac coordinator's.
+- 2026-12-22T08:12Z On main as c1a10f11 (2026-12-22), landed by the coordinator from kit/t370-tap-drag-off d3e610a5 on desktop run 51005926072, read: 72 unit tests passed with the_default_taps_to_click_without_tap_and_drag among them; parts 1 and 2 'PASS: 0 failed' with no FAIL or UNJUDGED line.
+  - Not verified: a tap on real hardware with the default. The Mac coordinator has the commit for its compositor swap on the laptop; the task closes on the owner's word.

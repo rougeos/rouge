@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:55Z
+updated: 2026-12-22T08:23Z
 ---
 
 ## Goal
@@ -52,3 +52,33 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - It offers the pointer-gestures protocol (version 3) and forwards the input library's hold begin (with its finger count) and end (with its cancelled flag) to the surface under the pointer only.
   - test_hold, beside test_scroll and behind the same test-input switch, makes a hold for the headless check.
   - On an arm64 build machine: build, clippy, 70 unit tests, and the scrolling and touchpad steps on both renderers passed. The new checks cover a two-finger and a one-finger hold reaching the surface, nothing with the pointer elsewhere, malformed holds refused, and test_hold refused without the test input.
+- 2026-12-22T08:01Z Renderer patch written: kit/patches/rune/proposed/wayland-hold-stops-glide.patch, in the Wayland seat only.
+  - A two-finger hold on one of our windows becomes a zero-movement touchpad scroll start, the same event a macOS may-begin becomes; its end becomes a cancel.
+  - One finger, three or more, a hold while the fingers' scroll is still going, and a foreign surface send nothing. When the fingers begin to scroll, the hold's later end sends nothing.
+  - The kit check hold.py (part hold, shard 2, our compositor only) is pushed with [skip ci]; it runs on the remote machine at the pin (to be seen failing) and with the patch.
+- 2026-12-22T08:08Z Remote run 20261222-080147-66c6, the kit check hold.py:
+  - At the pin it fails: the glide ran on 336 points after the hold was sent, and a return past the top went home under resting fingers.
+  - With the patch: 0.0 points after the hold, the stretch held while the fingers rest and home after the lift, and a one-finger hold leaves the flick at 1650.2 of 1650. The flick part still passes.
+  - One check read the glide's speed from two reads within a frame (speed 0); fixed and run again.
+  - Desktop run 51004957604 on 52f2522b: green on all four parts. The compositor scope was sent to the coordinator for the outside readers.
+- 2026-12-22T08:12Z Outside review of the compositor side (head 52f2522b), first reader: no security finding, no way around the test gate.
+  - Accepted, to fix: holds from two touchpads can overlap (an end from the first ends the second's hold); the README's paragraph on what a client learns is corrected (delivery follows the pointer's focus, which a grab can keep; a hold tells resting fingers, which scrolling does not); the probe client's hold subscription made idempotent.
+  - Also asked of the agent: a hold in progress when a grab starts or the session is paused must end or be cancelled.
+  - The prompt sent had every empty pair of parentheses removed by my own cleaning step; the reader noticed and read around it. The second reader is still running.
+- 2026-12-22T08:14Z Outside review, second reader, on the same head: it would not merge as it is.
+  - Its main finding: nothing tracks the hold in progress, so a focus change, a destroyed surface or a grab between a begin and its end can leave one client with a begin never ended and give another an end it has no begin for.
+  - The two readers disagree on whether the library already prevents this. The agent settles it from the library's source at our pin and with headless checks written first (focus change, no surface, destroyed surface, grabs, two begins, a stray end, a paused session); what fails is fixed by the compositor keeping the hold in progress itself.
+  - Also accepted: no unwrap on the seat's pointer; only holds of one or two fingers are told to a client for now (the coordinator's call: three and more stay with the compositor until its own gestures are designed); a huge test time must not panic.
+- 2026-12-22T08:14Z Remote run 20261222-080830-7755, the hold check with the speed read fixed:
+  - At the pin: 4 of 6 checks fail (the glide ran 345.7 points after the hold, bound 114.8; the stretch went home under resting fingers).
+  - With the patch, four runs in a row: all 6 pass every time. 0.0 points after the hold, glides caught at 769 to 786 of 1650 points, the stretch held at 11 to 14 points, a one-finger hold leaving the flick at 1650.0 to 1650.1.
+  - The first outside reader on the compositor side found three things to fix, all accepted by the coordinator: overlapping holds from two touchpads, the README's paragraph on what a client learns, and the probe's hold asked twice. I am also checking what happens to a hold in progress at a grab and at a session pause.
+- 2026-12-22T08:22Z Compositor 6910cc5c (signed, pushed): the outside readers' findings, fixed.
+  - Read from Smithay's source at our pin: each client's hold object remembers the surface its begin went to. A begin replaces it (cancelling the one in progress) only within the same client. Leaving a surface cancels its hold. An end is sent only to a hold in progress. Destroyed gesture objects are removed from Smithay's list when destroyed.
+  - A new headless step, holds, was written first and run on today's forwarding: 9 of 11 passed. The 2 that failed were two touchpads' holds overlapping, and three and four fingers being forwarded.
+  - The fix: the compositor keeps which touchpad's hold is in progress, forwards only one or two fingers, and ends the hold cancelled at a grab's start, at the touchpad's removal and at a pause. After it, all 11 pass on both renderers, and there are 3 new unit tests.
+  - A session pause cannot be made headless; unit tests cover the rule.
+  - A unit test that was already there, feed::tests::a_hang_up_drops_the_end_even_with_nothing_to_write, failed 1 run in 6 on the build machine. It is not in this change.
+  - The renderer patch was sent to the coordinator for the fork.
+- 2026-12-22T08:23Z The renderer's side (two fingers resting become a touchpad scroll that has not moved) is on our fork as 28df50bc, tag pin-2026-12-22f, pushed by the coordinator after reading it. On the remote machine, as the agent reports: at the old pin the check fails 4 of 6; with the patch, four runs in a row pass 6 of 6 (0.0 points of glide after the hold).
+  - It lands after T371, whose patch is under it on the fork, and after the outside readers' points on the compositor side are settled.

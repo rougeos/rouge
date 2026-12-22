@@ -102,7 +102,7 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 /// An event was handed to the app's sink.
 pub fn sent(e: &kit_core::protocol::Event) {
     use kit_core::protocol::Event;
-    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed) {
+    if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. }) {
         return;
     }
     SENT.fetch_add(1, Ordering::AcqRel);
@@ -130,6 +130,11 @@ pub fn connected() {
     GONE.store(false, Ordering::Release);
     ANSWERED.store(SENT.load(Ordering::Acquire), Ordering::Release);
     WAITING_SINCE.store(0, Ordering::Release);
+}
+
+/// The app's JavaScript thread has ended (and no new one has connected).
+pub fn gone() -> bool {
+    GONE.load(Ordering::Acquire)
 }
 
 /// The window has closed; the app's thread is expected to end with the process.

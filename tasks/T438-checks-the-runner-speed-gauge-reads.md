@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:55Z
+updated: 2026-12-22T08:11Z
 ---
 
 ## Goal
@@ -54,3 +54,12 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
   - Gauge over Panning across the two jobs: 0.219 and 0.199. With the old gauge, the same arm64 runners gave 0.31 to 0.49 for Panning renders of 38 to 41 ms.
   - Two arm64 jobs so far; ten are needed.
 - 2026-12-22T07:55Z checked: speed-reference.json and kit/docs/ci.md (Unjudged by speed) say how the gauge is taken and why.
+- 2026-12-22T08:10Z Run 51001671971 on 8dff6905 [x86_64]: green on both architectures, with no FAIL and no UNJUDGED in either conformance job.
+  - Four jobs so far, gauge ratio against Panning's ratio to its morning render:
+  - arm64, run 50995637932: 0.97 against 0.97.
+  - arm64, run 51001671971: 1.45 against 1.59, 9% under.
+  - x86_64, run 50995637932: 1.14 against 1.15.
+  - x86_64, run 51001671971: 1.08 against 1.24, 13% under.
+  - All within 15%. When it errs, it reads the runner a little faster than the render does, so a check on a slow runner is judged where it might have been UNJUDGED.
+  - Item 1 wants ten of each, from main's runs once this lands.
+- 2026-12-22T08:11Z Merged main (the workspace move a23c79a5 and the feed af6b2bfe) at 8d7250d0 [x86_64], pushed at 08:11. Its run checks the references on a tree with both.
