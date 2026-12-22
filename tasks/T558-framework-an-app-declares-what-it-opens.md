@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:55Z
+updated: 2026-12-22T20:18Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ Two parts, the first small:
 
 - [ ] The declaration and the refusal, with checks: an app that declares nothing refuses an open launch with a named error and is not started; one that declares folders takes a folder and refuses a file
 - [ ] kit/docs/changes.md says it, and the apps coordinator is told
-- [ ] A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
+- [x] A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
 
 ## Log
 
@@ -96,3 +96,12 @@ Two parts, the first small:
   - Sent to the kit coordinator to read, and to the apps coordinator for review.
   - One choice for the kit coordinator: how the person's choice is written (GIO in the writing process only, or our own writer); I lean GIO.
 - 2026-12-22T19:55Z A first draft of the second part's design is written (kit/docs/proposals/default-apps.md on the branch): the standard files only, one entry point for opening a file with seven named outcomes, an Open With chooser where a one-time choice changes nothing. Ruled by the coordinator: the person's choice is written by starting the platform's own tool with validated arguments, not by linking its library (LGPL, the owner's call) and not by a writer of our own. It goes to the apps and OS coordinators for review; the early-close fix stays first.
+- 2026-12-22T20:18Z Part 2: the proposal is in its third draft (aa17e74d), with the apps coordinator's review and the OS coordinator's in it.
+  - no reset in the first build; gio on the image is the writer;
+  - an unavailable saved choice asks first;
+  - three kinds refused, not five;
+  - the portal's chooser asks by upstream's rule.
+  - Remote job 20261222-201435-66ac is running: steps 2 to 5 and the bound.
+- 2026-12-22T20:18Z checked: A short design for defaults by kind of file, with the apps and OS coordinators' needs, read by the coordinator
+- 2026-12-22T20:18Z Correction: I ticked the third Done-when item too early. The design has both reviews in it, but the kit coordinator has not yet said it has read the third draft. The tool has no way to untick.
+- 2026-12-22T20:18Z The second part's design (kit/docs/proposals/default-apps.md, third draft) is read whole by the coordinator and accepted by the three coordinators as the design to build from; what the OS side has not yet tried on an image stays marked untried. Decided by the coordinator, from the owner's earlier rule that behaviour follows the classic macOS guidelines: opening a file from Files asks no extra confirmation. The way back to the system's choice is T575. Nothing of it is built before the first part is on main and the owner has answered T572.
