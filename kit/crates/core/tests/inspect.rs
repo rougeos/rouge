@@ -25,18 +25,18 @@ impl Inspector for Fake {
             ..Default::default()
         })
     }
-    fn act(&self, id: &str, action: Action) -> Result<(), String> {
+    fn act(&self, id: &str, action: Action, _surface: Option<&str>) -> Result<(), String> {
         if id == "missing" {
             return Err("no node missing".into());
         }
         self.acted.lock().unwrap().push((id.into(), action));
         Ok(())
     }
-    fn snapshot(&self, path: &str, area: Option<[f32; 4]>) -> Result<(), String> {
+    fn snapshot(&self, path: &str, area: Option<[f32; 4]>, _surface: Option<&str>) -> Result<(), String> {
         self.snaps.lock().unwrap().push((path.into(), area));
         Ok(())
     }
-    fn wait_idle(&self, _timeout_s: f64) -> Result<(), String> {
+    fn wait_idle(&self, _timeout_s: f64, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
     fn frames(&self) -> Result<u64, String> {
@@ -106,19 +106,19 @@ impl Inspector for Moving {
     fn tree(&self) -> Result<InspectNode, String> {
         Ok(InspectNode::default())
     }
-    fn act(&self, _id: &str, _action: Action) -> Result<(), String> {
+    fn act(&self, _id: &str, _action: Action, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
-    fn snapshot(&self, _path: &str, _area: Option<[f32; 4]>) -> Result<(), String> {
+    fn snapshot(&self, _path: &str, _area: Option<[f32; 4]>, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
-    fn wait_idle(&self, _timeout_s: f64) -> Result<(), String> {
+    fn wait_idle(&self, _timeout_s: f64, _surface: Option<&str>) -> Result<(), String> {
         Ok(())
     }
     fn frames(&self) -> Result<u64, String> {
         Ok(0)
     }
-    fn drawn(&self, ids: &[String]) -> Result<Vec<Option<Drawn>>, String> {
+    fn drawn(&self, ids: &[String], _surface: Option<&str>) -> Result<Vec<Option<Drawn>>, String> {
         Ok(ids
             .iter()
             .map(|id| {

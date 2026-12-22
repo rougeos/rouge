@@ -26,6 +26,9 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 static APP_ID: OnceLock<Option<String>> = OnceLock::new();
 /// The overlay that draws the surface, once one has been mounted.
 static OVERLAY: OnceLock<OverlayHandle<Host>> = OnceLock::new();
+/// The overlay's name (the layer surface's namespace), by which the renderer's inspect socket
+/// knows it.
+static OVERLAY_NAME: OnceLock<&'static str> = OnceLock::new();
 /// What was last asked of the overlay, to change only what changed.
 static APPLIED: Mutex<Option<Applied>> = Mutex::new(None);
 /// Content laid out larger than the declared thickness has been said (once per process).
@@ -234,6 +237,7 @@ fn display(s: &ShellSurface) -> DisplayTarget {
 fn spec(s: &ShellSurface) -> OverlaySpec<Host> {
     let app_id = APP_ID.get().cloned().flatten();
     let name: &'static str = Box::leak(s.namespace(app_id.as_deref()).into_boxed_str());
+    let _ = OVERLAY_NAME.set(name);
     let keys = if s.keyboard == Keyboard::OnPress { KeyPolicy::OnDemand } else { KeyPolicy::Exclusive };
     let options = OverlayOptions { placement: Some(placement(s)), display: display(s), keys, input: input(s.pointer), ..OverlayOptions::default() };
     OverlaySpec::new(name, (0.0, 0.0), crate::view::view)
@@ -492,22 +496,54 @@ static INSPECT_SAID_SHOWN: AtomicBool = AtomicBool::new(false);
 /// The surfaces the tree declared at its last batch: their node, name and level.
 static DECLARED: Mutex<Vec<(kit_core::NodeId, String, Level)>> = Mutex::new(Vec::new());
 
+/// A declared surface as the inspect interface addresses it (T543): its name, and, while it is
+/// asked to be shown (opening or shown), the renderer's name for the overlay that draws it.
+pub(crate) struct Addressed {
+    pub name: String,
+    pub overlay: Option<&'static str>,
+}
+
+/// The surfaces the tree declared at its last batch, in order.
+pub(crate) fn addressed() -> Vec<Addressed> {
+    let applied = APPLIED.lock().unwrap().clone();
+    let overlay = OVERLAY_NAME.get().copied().filter(|_| OVERLAY.get().is_some());
+    DECLARED
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(id, name, _)| Addressed {
+            name: name.clone(),
+            overlay: overlay.filter(|_| applied.as_ref().is_some_and(|a| a.node == *id && a.requested())),
+        })
+        .collect()
+}
+
 /// What the inspect interface's `tree` says in an app of shell surfaces: a `shell` root with one
 /// `shellSurface` node per surface, its id and label the surface's name, its value its level,
-/// its bounds its laid-out size, and `shown` among its states while it is shown.
-pub(crate) fn inspect_tree() -> kit_core::inspect::InspectNode {
+/// its bounds its laid-out size, and `shown` among its states while it is shown. Its children
+/// are the surface's content as the renderer describes it (`content`, given the overlay's name
+/// and whether the surface is shown), laid out in the surface's points as a window's are in the
+/// window's: none while it is hidden.
+pub(crate) fn inspect_tree(
+    content: impl Fn(&'static str, bool) -> Result<Vec<kit_core::inspect::InspectNode>, String>,
+) -> Result<kit_core::inspect::InspectNode, String> {
+    let overlay = OVERLAY_NAME.get().copied().filter(|_| OVERLAY.get().is_some());
     let applied = APPLIED.lock().unwrap().clone();
     let declared = DECLARED.lock().unwrap().clone();
-    let live = crate::live::shared();
+    // The sizes read first: the content is asked of the renderer's loop, which takes this lock.
+    let sizes: Vec<[f32; 4]> = {
+        let live = crate::live::shared();
+        declared.iter().map(|(id, _, _)| live.rects.get(id).map(|l| l.get()).unwrap_or([0.0; 4])).collect()
+    };
     let children = declared
         .into_iter()
-        .map(|(id, name, level)| {
+        .zip(sizes)
+        .map(|((id, name, level), r)| -> Result<kit_core::inspect::InspectNode, String> {
             let phase = applied.as_ref().filter(|a| a.node == id).map_or(Phase::Hidden, |a| a.phase);
             let shown = phase == Phase::Shown;
             if shown && !INSPECT_SAID_SHOWN.swap(true, Ordering::Relaxed) {
                 trace_at("inspect tree first says shown");
             }
-            let r = live.rects.get(&id).map(|l| l.get()).unwrap_or([0.0; 4]);
             let mut states: Vec<String> = match phase {
                 Phase::Hidden => vec![],
                 Phase::Opening { .. } => vec!["opening".into()],
@@ -520,18 +556,23 @@ pub(crate) fn inspect_tree() -> kit_core::inspect::InspectNode {
                     _ => "pending".into(),
                 });
             }
-            kit_core::inspect::InspectNode {
+            let children = match overlay {
+                Some(o) if phase != Phase::Hidden => content(o, shown)?,
+                _ => vec![],
+            };
+            Ok(kit_core::inspect::InspectNode {
                 id: Some(name.clone()),
                 role: "shellSurface".into(),
                 label: Some(name),
                 value: Some(level.name().into()),
                 bounds: [0.0, 0.0, r[2], r[3]],
                 states,
+                children,
                 ..Default::default()
-            }
+            })
         })
-        .collect();
-    kit_core::inspect::InspectNode { role: "shell".into(), children, ..Default::default() }
+        .collect::<Result<_, _>>()?;
+    Ok(kit_core::inspect::InspectNode { role: "shell".into(), children, ..Default::default() })
 }
 
 /// The tree, moved from the app's state into the overlay's: made and consumed on the drawing
