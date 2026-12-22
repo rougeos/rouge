@@ -1,0 +1,162 @@
+# Which app opens a kind of file, and how the person changes it
+
+A proposal (T558, its second part): design only, nothing built. It stands on T558's first part,
+in which an app declares the kinds it opens (`kit.opens`) and an open launch for any other kind is
+refused before the app runs ([opens.md](opens.md)). It is written from the apps coordinator's
+needs for Files and Settings and the OS coordinator's for the base system and sandboxed apps
+(2026-12-22), each marked where it is theirs. Which Settings pages there are is the owner's
+choice (T572, Q504).
+
+## What is read, and where
+
+The standard model, with nothing of our own beside it:
+
+- **What an app opens** is its desktop entry's `MimeType=`. For our apps it is written from
+  `kit.opens` by `kit-react service-files` (T558, step 5). An app of another toolkit, and an
+  installed Flatpak, counts the same by its installed desktop entry (apps coordinator). Entries
+  are told apart by their installed id, so one app installed twice is listed once.
+- **Which apps open a kind** is the desktop entries' MIME cache, `mimeinfo.cache`, which the image
+  does not have yet (T564, the OS coordinator's).
+- **The person's choice** is `$XDG_CONFIG_HOME/mimeapps.list`. On the image that folder is inside
+  the person's encrypted home and follows the account (OS coordinator, read on the image). GIO,
+  `xdg-open` and the portal all read it. No `rouge-mimeapps.list` is written: the desktop's name
+  would make it win over the plain file, and one file is enough (OS coordinator).
+- **The image's own defaults:** none today, and none are needed while no two apps of the image
+  declare the same kind. When that day comes, `/usr/share/applications/mimeapps.list`, with a
+  `[Default Applications]` section only, is shipped by an element of the base system. Its
+  content is the apps coordinator's proposal. The lint check of T564 then checks that each
+  default it names exists in the image and declares that kind (OS coordinator).
+
+The effective default for a kind is, in order:
+1. the person's choice;
+2. the image's;
+3. the only app that declares the kind;
+4. otherwise none, and the chooser asks.
+
+An app's install never changes it, and neither does a fallback (apps coordinator).
+
+## One way to open a file
+
+Files navigates folders itself. For a file, a double click and Open go through one entry point of
+the framework, which the desktop uses too: "open this file", optionally "with this app". It:
+
+1. Reads the file's kind by the rules the refusal uses (`kit_core::opens`, `path_kind`), so that
+   the kind the caller resolves is the kind the app is checked against.
+2. Finds the effective default, or asks with the chooser.
+3. Starts or reaches the app:
+   - by `Open` on the session bus for an app whose entry is `DBusActivatable` (all of ours);
+   - otherwise by the entry's `Exec`, its field codes expanded by us into an argument list,
+     never through a shell;
+   - a Flatpak by its exported entry, with its file forwarding, so that the file is handed
+     through the document portal and not by a path the sandbox cannot see.
+4. Answers one of these outcomes, each named, so that Files can say what happened without
+   reading desktop entries itself (apps coordinator):
+   - opened;
+   - no app for this kind;
+   - the app does not open this kind (a stale default, after an app changed what it declares);
+   - the app is gone or disabled;
+   - access refused;
+   - the start failed;
+   - the chooser was cancelled.
+
+   The view and the selection in Files stay as they were when a request fails or is cancelled.
+
+An app declaring a kind gives it no access to a file. The file is handed only by the person's
+act, through this entry point or the portal (apps and OS coordinators).
+
+## The chooser: Open With
+
+- It lists the apps that declare the kind, by name, the default marked.
+- A choice there is used once and changes nothing.
+- "Always open [kind] with…" is separate and explicit. It sets the person's default for that
+  kind, and Settings can undo it (apps coordinator).
+- A file whose kind no app declares: the line names the file and why it could not open. The
+  chooser is offered if any app is a candidate; otherwise there is only a way to dismiss it, and
+  a way to find compatible apps once a store exists. Nothing is guessed and nothing is run
+  (apps coordinator).
+- The chooser's window is the desktop's. For a sandboxed app it is also the portal's chooser:
+  the image has the portal's frontend and no backend today (OS coordinator, read on the image),
+  so the backend is ours to build, and the frontend's configuration naming it is a task of area
+  `os`.
+
+## Settings
+
+T372's catalog has Default Apps with Web Browser, Mail and PDF Documents. Those stay easy to find.
+The apps coordinator proposes, behind them, a searchable list by kind (common names and
+extensions), each with its current app and a reset to the system's choice. Links (web, mail) are
+told apart from local files: they are `x-scheme-handler/…` kinds in the same file, shown in their
+own group. Settings, Files and the desktop read the same effective choice. How far this page goes
+is the owner's (T572, Q504).
+
+## What must never be reachable this way
+
+- **Opening never runs the file.** No app may declare an executable, a script or a desktop
+  entry as a kind it opens. `kit.opens` refuses them when the declaration is read, as it refuses
+  a malformed kind. T564's lint refuses them for every app in the image, whichever toolkit wrote
+  its entry (proposed by the OS coordinator; I lean yes, in both places).
+  - The kinds: `application/x-executable`, `application/x-sharedlib`, `application/x-shellscript`,
+    `application/x-desktop`, `application/vnd.flatpak.ref`, and their subclasses.
+- **A sandboxed app** opens a local file only by a descriptor it already holds (the portal's
+  `OpenFile`), never by a path (OS coordinator, from upstream's behaviour).
+- **No app can make itself the default.** No portal call sets one, and the person's
+  `mimeapps.list` is not visible in a sandbox: keep it so. Only two writers of ours write it:
+  Settings, and the chooser's "always" (OS coordinator).
+- **The portal's own confirmation** stays: the first few times an app opens a kind in another app,
+  it asks even when a default exists (OS coordinator).
+- **An address of a scheme of ours** (a settings page, an agent's action, a store page) is
+  untrusted text to the app that receives it. It acts only with the person.
+
+## A choice for the coordinator
+
+**How the person's choice is written.** The OS coordinator's rule is "through GIO's own call,
+never by editing the file". Our apps are not GIO apps: following it means linking GLib's GIO into
+the framework's native module for one call.
+- **A, link GIO for this one call** (`g_app_info_set_as_default_for_type`). The file is written
+  exactly as every reader expects. It costs GLib in every app of ours, or in the one process that
+  writes (Settings), loaded only there.
+- **B, our own writer**, following the specification: one `[Default Applications]` line, every
+  other line kept as it was, the file replaced atomically. Checked by `gio mime` reading it back
+  in a test. It costs a second writer of a shared file, which the OS coordinator's rule exists to
+  avoid.
+
+I lean A, loaded only in the process that writes (Settings and the chooser's "always"), since
+only two places write. It is the OS coordinator's rule, and the cost stays out of every other app.
+
+## What it asks of others
+
+- **Base system (area `os`):**
+  - the MIME cache (T564);
+  - the portal frontend's configuration naming our chooser, once the design is accepted;
+  - the image's defaults list and its two lint lines, when two apps declare one kind;
+  - the lint refusing the kinds above;
+  - trying, on the image, what `OpenURI` does with no backend, and the rule that a Flatpak
+    exports only files named after its id. Both are the OS coordinator's reading, not tried.
+- **Apps:**
+  - Files calls the one entry point and shows its outcomes;
+  - Settings' Default Apps, its scope the owner's (T572).
+- **Kit:**
+  - the entry point and its outcomes;
+  - the chooser, and the portal's chooser backend;
+  - the writer of the person's choice (A or B above);
+  - `kit.opens` refusing the kinds that run something.
+
+## Steps, when it is built
+
+1. `kit.opens` refuses the kinds that run something (small, on T558's branch or after it).
+2. The entry point with the effective default from the files above, the bus and `Exec` routes,
+   and the outcomes, with checks: a default set, an only candidate, none, a stale default, a
+   removed app.
+3. The chooser (Open With), with its "always" writing the person's choice.
+4. Files on it; Settings' page.
+5. The portal's chooser backend, with the base system's configuration.
+
+## Questions that are the owner's
+
+- **How far Settings goes** (T572, Q504, already asked by the apps coordinator).
+- **Whether our own apps, which are not sandboxed, get the portal's "first few times" question
+  too** when Files opens a file in another app. Options:
+  - no: the person's double click is the choice;
+  - yes, as the portal does for sandboxed apps.
+
+  I lean no: the question exists to protect against an app choosing for the person, and in Files
+  the person chose.
