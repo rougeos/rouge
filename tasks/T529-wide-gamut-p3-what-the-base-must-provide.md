@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T15:20Z
+updated: 2026-12-22T15:32Z
 ---
 
 ## Goal
@@ -27,3 +27,12 @@ It waits behind the bricks: nothing here loses data or breaks a boot.
 - [ ] A table of what each test machine's screen and driver can do on our image, read on the machines
 - [ ] What the compositor needs from the base for P3 output, agreed with the desktop coordinator
 - [ ] What is missing in the image, each as a task or a note that nothing is
+
+## Log
+
+- 2026-12-22T15:32Z Coordinator: a second goal of the owner's, the same day, to the OS coordinator: 'Other desktop goal: we will need to support color profiles, for image professionals.' It widens this task's third point. The base's part of it:
+  - where a screen's profile is kept (the image's defaults, the machine's, a person's own), and who may set one, a person for their session or only an administrator for the machine;
+  - what applies before anyone has signed in (the login screen), if anything;
+  - how a calibration app, sandboxed like any other, reaches a measuring device on USB: a device permission under the ceiling (D190), not the whole bus;
+  - whether an existing profile service is brought into the image or the compositor keeps profiles itself: the desktop's choice, with what each costs the base.
+  - Applying a profile and telling apps about it is the compositor's and the settings': the desktop coordinator is told
