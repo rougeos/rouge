@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T00:24Z
+updated: 2026-12-22T00:53Z
 ---
 
 ## Goal
@@ -426,3 +426,9 @@ Lean: 1
   - The fork's patched follows the move by a merge that keeps the port's tree (the coordinator chose this); README steps 1 and 8 written, tried in a local clone (the diff against 1ae1efae is empty, the push is a fast-forward), eb4c0646.
   - The probe run without the scroll fix was cancelled (the organization was at its job limit): the README row says the factor of 12 was read in both places at the port, and T369 saw its check fail at the old pin.
   - The waits here are on runners: 34 jobs were queued at 00:22.
+- 2026-12-22T00:53Z Run 50934254766 on 47e99a4c failed.
+  - Cargo.lock: wayland-sys takes once_cell with dlopen. Fixed in 067d7899, not pushed yet.
+  - Conformance on both architectures: scroll-bar.shrinks-past-an-end.bar-long and bounce.always(.lists). Their two-finger drags of 80 points were 960 with the factor of 12; at one for one the stretch stays under their thresholds. These are T369's checks to adjust (main fails the same way with the old-pin fix). Asked the coordinator and T369's agent.
+  - Everything else passed, scroll-points included, on both architectures, macOS and the compositor job.
+  - The module links only libc, libm and libgcc_s again (read from the run's arm64 module).
+  - Item 5 sent to the base system's coordinator: crates 482 to 280 in the lock, 293 to 115 compiled; spellbook (MPL) gone, the renderer's own MIT engine; run-time libraries, what each one's absence does and the check that covers it.

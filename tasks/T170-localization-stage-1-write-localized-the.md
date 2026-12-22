@@ -5,7 +5,9 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:15Z
+updated: 2026-12-22T00:49Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T165
 ---
 
@@ -13,12 +15,25 @@ parent: T165
 
 Stage 1 of the localization build plan (kit/docs/proposals/localization.md, section 9.2; D95): from the day it lands, every new text is written as <Tr> or t. Waits on the owner's four choices (T165).
 
+## Choice
+
+Localization, stage 1 is on main: text is written in English where it is shown, and the Tasks app and the app template are on it. Nothing looks different in English.
+
+One question it raised: is an app's name translated?
+
+- macOS translates the display names of its own apps (Notes is Notizen in German); third-party names stay as they are
+- today the window titles 'Tasks' and 'Template' are written as messages, so they could be translated
+
+1. An app's name is a message: our own apps' names can be translated, as macOS does
+2. An app's name is fixed: the same in every language
+3. Decide per app, later
+
 ## Done when
 
 - [x] The package @rouge-kit/intl: Tr, t, t.string, Plural, Select, Ordinal, the message value's type, a first useLocale
 - [x] The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
 - [x] The reconciler and our text props accept a message value; an English run time; a pseudo-language made from the English
-- [ ] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
+- [x] The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
 - [ ] AGENTS.md and kit/docs/component-style.md say that new text is written localized; the workflow run read by the coordinator; landed on main
 
 ## Log
@@ -67,3 +82,17 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
   - making-an-app.md's table now says so.
   - Remote run: tsc is clean, create's 14 tests pass, and template.sh passes, with the template's check and the created Hello Notes app's check (10 PASS).
   - The workflow run on 97932bdf is in progress.
+- 2026-12-22T00:44Z Workflow run 50932728747 on 97932bdf: every arm64 job passed, so the run is green.
+  - unit-pictures passed, so the pictures are unchanged.
+  - Behaviour shards 1-3 passed, with the Tasks app's checks and the pseudo check.
+  - Conformance passed, and so did the compositor build.
+  - On x86_64, build and behaviour-3 had passed when this was written; the other x86_64 jobs were still running.
+  - Stage 1 is ready for the coordinator to read and land.
+- 2026-12-22T00:44Z checked: The Tasks app converted: its strings table and its hand-made English plurals gone, its checks and pictures unchanged, and a pseudo-language run of its entries with every visible text bracketed
+- 2026-12-22T00:46Z Stage 1 landed on main as 53e531bf (from kit/t170-intl at 97932bdf; kit run 50932728747 green on arm64 and x86_64, pictures unchanged, the pseudo-language check passing). The coordinator read the package's interface and README, the reconciler and style-transform changes, and the run.
+- 2026-12-22T00:46Z Run 50932728747 passed on x86_64 as well: every job is green on both architectures.
+- 2026-12-22T00:48Z asked: Localization, stage 1 is on main: text is written in English where it is shown, and the Tasks app and the app template are on it. Nothing looks different in English. One question it raised: is an app's name translated? - macOS translates the display names of its own apps (Notes is Notizen in German); third-party names stay as they are - today the window titles 'Tasks' and 'Template' are written as messages, so they could be translated (1: An app's name is a message: our own apps' names can be translated, as macOS does; 2: An app's name is fixed: the same in every language; 3: Decide per app, later)
+- 2026-12-22T00:49Z Stage 2 started (kit/t170-stage2 from main 335ce7d2), after the coordinator's word:
+  - the library's own words (packages/components/src/strings.ts) and the command titles;
+  - the pseudo check no longer excuses the library's words.
+  - Open question 14 (unwrapped text) has gone to the coordinator, since this stage needs it.

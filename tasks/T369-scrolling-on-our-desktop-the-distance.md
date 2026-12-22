@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:23Z
+updated: 2026-12-22T00:53Z
 ---
 
 ## Goal
@@ -65,3 +65,12 @@ This stage: measure what a finger's travel gives on each system, then give the c
   - The built-in default is linear: gain 1, v_half 0, exactly the points the input library gives.
   - Damping slow strokes is a hypothesis from the owner's remark ("even slow strokes moved way too much"), to be tried on the hardware with a plain grid: v_half 0, 60, 130, 300 at gain 1; gain 0.5, 0.7, 1 linear.
   - Built (not yet committed): the mapping in the compositor's scroll.rs (gain x v / (v + v_half), finger source only), the control socket's scrolling and set_scrolling, unit checks of the function and the speed window, and a headless check step, scrolling.
+- 2026-12-22T00:31Z Commit d5a06dc6: the mapping in the compositor (scroll.rs), the control socket's scrolling and set_scrolling, and the headless check's scrolling step.
+  - Checked on a build machine: unit tests (9) and clippy clean; the headless check's scrolling step passes (17 checks, pixman).
+  - Its push also carried the patch file's move, which started a kit run and cancelled the one that was to show scroll-points failing at the old pin (50933139061). The new run, 50935670382, is at the same pin. desktop run: 50935670381.
+- 2026-12-22T00:38Z The check seen to fail at the old pin (922c13dc), by the workflow's own script in its container on the remote machine, run 20261222-003742-75e0: scroll.points.1x.finger and .2x.finger moved 576 points for 48 sent (12 times); both wheel lines passed (120 a click).
+  - Commit e8bc1b4d pushed: the renderer's pin moves to 8a60ba7f (the fork's tag pin-2026-12-22a, the patch exactly), the patch is carried in kit/patches/rune with its record.
+- 2026-12-22T00:39Z The check seen to fail at today's pin, by the workflow's own script in its container on the build machine, against our compositor: 48 points of finger scroll moved the list 576 at scale 1 and at scale 2; a wheel click moved 120, as it must.
+  - The pin move to the fork's 8a60ba7f is pushed (e8bc1b4d on kit/t369-scroll-distance), with the compositor's mapping (linear by default, a gain and a speed term adjustable on the control socket). Its run is the one the coordinator lands on.
+- 2026-12-22T00:53Z The pin move's run shows what was foreseen: the conformance checks that drive two fingers through the compositor (the scroll bar's shrink past an end, the bounce of a short list) now send a twelfth of what they sent, and fall under their thresholds; everything else passed on the port's run, the new scroll-points check included.
+  - Ruled by the coordinator: each check keeps its meaning by sending 12 times its old amounts, written as real distances, and no threshold is loosened. Changed once, on this branch, for every finger-driven check; the renderer update's branch merges it.

@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:15Z
+updated: 2026-12-22T00:37Z
 ---
 
 ## Goal
@@ -313,3 +313,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - 5c365a0c: G7 reads the first windows once the strip's zone is in and they are still.
   - e3a6b74d: our cursor theme installed by rouge/compositor.bst (T106, D218), and G7 checks it.
   - They go out with the pin move, pushed with no job named.
+- 2026-12-22T00:37Z T106's --cursor-theme line (os/files/test-session/leader, the compositor's ExecStart) waits until the recognition is on main: a compositor without it refuses the flag and the session would not start (compositor agent, #1118).

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T23:45Z
+updated: 2026-12-22T00:14Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ The fix belongs in the dispatcher, once for every keeper: it runs itself and eac
 
 ## Done when
 
-- [ ] The dispatcher and every keeper it starts run with the core limit at zero, proved by a test keeper that reads its own limit
+- [x] The dispatcher and every keeper it starts run with the core limit at zero, proved by a test keeper that reads its own limit
 - [ ] A keeper that is made to crash in the integrity test leaves no dump
 
 ## Log
@@ -37,3 +37,14 @@ The fix belongs in the dispatcher, once for every keeper: it runs itself and eac
   - Host tests pass with it, locally (91 tests); test_variant_check.py passes too.
   - Waiting: run 50926878660 (tests alone, expected red) and a VM of my own from main's run 50915238670 to read core_pattern and crash a keeper by hand.
   - A first 'mac-vm make' failed: another agent made a VM from the same run at the same minute, and the tool's Linux work folder is per run (/var/tmp/mac-vm-RUN), so both broke. Told the coordinators; re-running.
+- 2026-12-22T00:13Z Read on a running TEST image (aarch64, main's run 50915238670, in a VM of my own):
+  - kernel.core_pattern pipes to systemd-coredump; systemd-coredump.socket active; Storage default (external); debug.exception-trace 0, kernel.print-fatal-signals 0.
+  - rouge-machine-area.service runs with LimitCORE infinity/infinity, so a keeper it starts could dump today.
+  - MS3's script by hand, main's dispatcher: the keeper's limit unlimited, a 850 KB dump kept under /var/lib/systemd/coredump holding the marker 1024 times. Fails as expected (keeper-limit-zero, no-dump-kept, handler-saw-the-crash: no).
+  - The same with the fixed dispatcher bound over /usr: limit 0/0, 'Resource limits disable core dumping', Storage none, no file, marker not in the journal. All six results yes; the control still dumps.
+  - The real tpm2 keeper through the fixed dispatcher: probe, describe, a 32-byte key, the area restarts and opens.
+- 2026-12-22T00:14Z Run 50926878660 (tests alone, a215e7ab): red as expected.
+  - lint x86_64: the 3 new host tests fail (keeper's limit -1/-1, i.e. unlimited).
+  - MS3 on x86_64: the control dumps with the marker; through machine-secret the keeper's limit is unlimited and its dump is kept (keeper-limit-zero, no-dump-kept, handler-saw-the-crash: no).
+  - Pushed e2bdc6b2: the fix, docs (sealing.md 5.5, hardware-variant.md keeper rules), MS3 with a real fault. Full run 50932989445.
+- 2026-12-22T00:14Z checked: The dispatcher and every keeper it starts run with the core limit at zero, proved by a test keeper that reads its own limit

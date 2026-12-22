@@ -1,11 +1,11 @@
 ---
 id: T366
 title: Task tool: a listener that wakes its caller and read commands, so nobody pipes or filters the board by hand
-status: in-progress
+status: done
 owner: board tool agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:17Z
+updated: 2026-12-22T00:50Z
 ---
 
 ## Goal
@@ -57,3 +57,20 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
 - 2026-12-22T00:17Z Kit run 50930391082 on 68ade039 passed (arm64; the task tool's tests run in its unit job).
   - The three coordinators told how to move from watch, in three steps; the sentences for AGENTS.md proposed to the kit coordinator.
   - Left: the coordinator's day with it in its own session, then landing.
+- 2026-12-22T00:27Z Two faults from the coordinator's session: an answer told again (T042 after a log entry; T207's old answer after a new ask).
+  - Cause, from the main checkout's reflog: at 00:23:49Z a git pull --rebase there checked out origin/main before picking the local commit, so the task files went back to their 00:10 state for a moment. The listener read them and its record went back with them (T042: 'no answer'; T207: the old answer read after the ask).
+  - Tests written first and seen to fail: the two cases, plus the same shape for new, done, quiet and unread. Fix next: a record that never goes back (answers told kept as a set, the rest as high-water marks).
+- 2026-12-22T00:30Z Fixed and pushed e501adae: the record never goes back (answers told kept by their lines, a spell without an owner by its assigned: unassigned entry, done once; the rest only move forward). Records in the earlier form read as the same facts.
+  - Three new tests failed on 68ade039 and pass now; 52 in all pass. The coordinator told, with the cause, and asked to restart its listener.
+- 2026-12-22T00:32Z Used in the coordinator's session on 2026-12-22: it delivered the owner's answer on T042, then repeated two answers already told. Cause found by the agent: the coordinator's own board commit helper pulled main with a rebase, which puts every task file back at an older state for a moment. Two fixes: the listener's record never goes back (head e501adae, 52 tests), and the coordinator's helper no longer rewrites any file under tasks/ (it builds the commit on origin/main with a temporary index and moves HEAD with a mixed reset). The other coordinators are told of the hazard.
+- 2026-12-22T00:49Z Kit run 50935600061 on e501adae passed (arm64). Head for landing: e501adae. Told the coordinator.
+- 2026-12-22T00:50Z done
+
+## Result
+
+tools/task has listen, inbox and status, on main as 9751685d (52 tests; kit run 50935600061 green).
+
+- listen waits until something on the board needs its caller, prints it and exits, with no pipe or filter; what it has told is kept per name and never goes back
+- inbox lists what waits on the owner; status lists the tasks in progress with their last entry
+- AGENTS.md and the board's spec now name the listener in place of the watch
+- the kit coordinator's session runs it from main

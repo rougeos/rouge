@@ -110,6 +110,10 @@ pub struct WinData {
     /// fresh start would put it.
     pub placed_size: Option<Size<i32, Logical>>,
     pub touched: bool,
+    /// Where it goes back to after a change of scale fitted it (scale.rs,
+    /// T361): kept until the person moves or resizes it or its client takes
+    /// a size of its own.
+    pub home: Option<crate::scale::Home>,
 }
 
 /// Whether nobody has moved or resized a window since the compositor
@@ -143,10 +147,13 @@ fn resized_by_client(w: &Window, d: &WinData) -> bool {
         && d.placed_size.is_some_and(|s| s != crate::shape::geometry(w).size)
 }
 
-/// The person moved or resized a window (grabs.rs).
+/// The person moved or resized a window (grabs.rs): where they put it is
+/// its place from now on, and no change of scale puts it back (T361).
 pub fn touch(w: &Window) {
     if let Some(d) = w.user_data().get::<RefCell<WinData>>() {
-        d.borrow_mut().touched = true;
+        let mut d = d.borrow_mut();
+        d.touched = true;
+        d.home = None;
     }
 }
 
@@ -578,14 +585,29 @@ impl Comp {
     /// After a layer surface changed (committed, or went): the windows'
     /// usable area, and who has the keyboard.
     pub fn layers_changed(&mut self) {
+        self.layers_changed_with(true);
+    }
+
+    /// `layers_changed`; with `refit`, a window nobody moved that is no
+    /// longer inside a usable area that changed is placed again from its
+    /// home (scale.rs, `refit_to_usable`). A change of scale places its
+    /// windows itself and passes false.
+    pub fn layers_changed_with(&mut self, refit: bool) {
         self.note_layer_zones();
         let u = self.usable_rect();
-        if self.usable_logged != Some(u) {
+        let before = self.usable_logged;
+        if before != Some(u) {
             self.usable_logged = Some(u);
             tracing::info!("the usable area is now {},{} {}x{} (the layer surfaces' exclusive zones)", u.loc.x, u.loc.y, u.size.w, u.size.h);
         }
         // Maximized windows fill what is left.
         self.mode_refit();
+        if refit
+            && let Some(before) = before
+            && before != u
+        {
+            self.refit_to_usable(before);
+        }
         // The keyboard: an exclusive layer surface takes it; when the layer
         // surface that has it can no longer take it, it goes back.
         let kb = self.seat.get_keyboard().unwrap();
@@ -677,7 +699,7 @@ impl Comp {
     /// A new window's bar height (a server frame's), 0 without one.
     /// The bar it has, or has just been given (decorations.rs places a
     /// window again when it is asked, before its client commits it).
-    fn bar_of(window: &Window) -> i32 {
+    pub(crate) fn bar_of(window: &Window) -> i32 {
         if window.toplevel().is_some_and(|t| crate::decorations::decorated(t) || crate::decorations::frame_asked(t)) {
             crate::decorations::BAR
         } else {
@@ -690,9 +712,13 @@ impl Comp {
     /// kept, one that does not the area's less `FIT_MARGIN` at each end
     /// (the bar counted in the height).
     fn first_fit(&self, window: &Window) -> Option<Size<i32, Logical>> {
+        self.fit_size(crate::shape::geometry(window).size, Self::bar_of(window))
+    }
+
+    /// The size a window of `size` with a bar of `bar` points is fitted to
+    /// in the place area (`first_fit`'s rule), None when it fits.
+    pub(crate) fn fit_size(&self, size: Size<i32, Logical>, bar: i32) -> Option<Size<i32, Logical>> {
         let out = self.place_area();
-        let size = crate::shape::geometry(window).size;
-        let bar = Self::bar_of(window);
         let fits_w = size.w <= out.size.w;
         let fits_h = size.h.saturating_add(bar) <= out.size.h;
         if fits_w && fits_h {
@@ -756,10 +782,23 @@ impl Comp {
     /// area's top left if it does not (`place`). Its size placed is kept
     /// (the fitted size, when it will be asked for one).
     fn place_at(&mut self, window: &Window, step: Option<i32>) -> Point<i32, Logical> {
+        self.place_at_sized(window, step, crate::shape::geometry(window).size)
+    }
+
+    /// A window nobody moved, placed again after a change of scale from its
+    /// home's size (T361): at its step if that size fits, at the area's top
+    /// left with the fitted size if it does not. Its step is kept, so that
+    /// it goes back to it when the room allows again.
+    pub(crate) fn place_home(&mut self, window: &Window, size: Size<i32, Logical>) -> Point<i32, Logical> {
+        let step = window.user_data().get::<RefCell<WinData>>().and_then(|d| d.borrow().step);
+        self.place_at_sized(window, step, size)
+    }
+
+    /// `place_at` for a window of `size` (the one it has, or its home's).
+    fn place_at_sized(&mut self, window: &Window, step: Option<i32>, size: Size<i32, Logical>) -> Point<i32, Logical> {
         let out = self.place_area();
-        let size = crate::shape::geometry(window).size;
         let bar = Self::bar_of(window);
-        let fit = self.first_fit(window);
+        let fit = self.fit_size(size, bar);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().placed_size = Some(fit.unwrap_or(size));
         }
@@ -1596,6 +1635,7 @@ impl Comp {
             let mut d = d.borrow_mut();
             d.frame.stuck_ended();
             d.fit = None;
+            d.home = None;
         }
         if self.space.element_location(window).is_none() {
             return false;
@@ -1825,7 +1865,7 @@ impl XdgShellHandler for Comp {
         let window = Window::new_wayland_window(surface);
         let id = self.next_window_id;
         self.next_window_id += 1;
-        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false }));
+        window.user_data().insert_if_missing(|| RefCell::new(WinData { id, mapped: false, step: None, radius: None, frame: Default::default(), fit: None, placed_size: None, touched: false, home: None }));
         self.unmapped.push(window);
     }
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T00:04Z
+updated: 2026-12-22T00:23Z
 ---
 
 ## Goal
@@ -54,3 +54,8 @@ About ten minutes off every run of main, from the weekly review (T259).
   - the change (75b6a2c8, run 50928933319): green; each expect-no-login case ends on its evidence (3 to 23 s) plus 20 s of grace; T1 62 s (was 482), T4 81 s (363), T3 44 s (242), T7 49 s (142), T5 24 s (121), T6 28 s (122)
   - the CONTROL (6a4ee2e4, nothing tampered, run 50928979378): red, as it must be; T1a, T1b, T3, T4a to T4c, T5, T6 and T7b each failed on a login after 18 to 19 s; T7a (a login is right) passed
   - 928edb27 reverts the control; the tree is 75b6a2c8's
+- 2026-12-22T00:21Z Coordinator: a measurement for this task. At 00:21Z on 2026-12-22 the organization's limit was reached: 60 jobs in progress and 34 waiting for a runner, across 20 runs in flight (5 of the OS workflow, 15 of the desktop's two). main's own run on the T262 merge had a lint job waiting 4 minutes for a runner, and desktop runs created at 00:12 to 00:17 had not started. Both teams had started many agents at once after the model limit was lifted. What is this task's to give: fewer and shorter jobs per OS run
+- 2026-12-22T00:23Z Agent: the coordinator's question on merges of main (the desktop's fault): checked, base.yml does not have it in practice.
+  - the 25 base runs started on a work branch by a merge of main in the last 200 runs: in every one the branch's own difference from main, in the workflow's paths, was 3 to 30 files, so each combined tree was new and its run was a real one (example: run 50779423441, base/bootc-sync, 66 files from main and 5 of its own)
+  - why: a work branch runs only because it changes base.yml's branches line, and the path filter reads the pushed commits; a merge that brings main's files in always comes with the branch's own files
+  - the one case left: a branch whose own work has all landed and that merges main again would run in full for nothing; none in 200 runs, so no change to the plan job

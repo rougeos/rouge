@@ -47,7 +47,7 @@ test("a new app is the template with its own id, name, files and canvas group", 
   const window = readFileSync(join(dir, "src", "helloNotes.tsx"), "utf8");
   assert.match(window, /export interface HelloNotesProps/);
   assert.match(window, /export const HelloNotes: FC<HelloNotesProps> = props =>/);
-  assert.match(readFileSync(join(dir, "src", "strings.ts"), "utf8"), /title: "Hello Notes"/);
+  assert.match(window, /<WindowFrame title=\{t`Hello Notes`\}/);
   assert.match(readFileSync(join(dir, "src", "helloNotes.canvas.tsx"), "utf8"), /const GROUP = "Apps\/Hello Notes";/);
   assert.match(readFileSync(join(dir, "src", "main.tsx"), "utf8"), /import \{ HelloNotes \} from "\.\/helloNotes\.tsx";/);
 

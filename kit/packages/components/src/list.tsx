@@ -20,6 +20,7 @@ import { runPosition, SELECTABLE_KEYS, useSelectable } from "./selectable.ts";
 import { ROW_INKS, rowInk, selectionFamily, selectionShowsFocus, useFocusPreview, useSelectionLook, type RowInk, type SelectionLook } from "./selection-look.ts";
 import type { SelectionMode } from "./selection.ts";
 import { strings as defaultStrings } from "./strings.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -85,7 +86,7 @@ const AVATAR_ROW_HEIGHT = 52;
 
 export interface ListProps {
   /** The list's accessible name. */
-  readonly label: string;
+  readonly label: Text;
   readonly items: readonly ListItem[];
   readonly selectionMode?: SelectionMode;
   /** The selected items' ids (controlled). */
@@ -107,7 +108,7 @@ export interface ListProps {
   /** As the table's and the sidebar's: `fill` (default), `accent` while focused (under the
    *  accent's ink, `accent-ink`), or `tint` (selection-look.ts). A SelectionLookContext above sets it for every list inside. */
   readonly look?: SelectionLook;
-  readonly emptyText?: string;
+  readonly emptyText?: Text;
   /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a list with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;

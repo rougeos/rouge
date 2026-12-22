@@ -5,7 +5,10 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:22Z
+updated: 2026-12-22T00:44Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: page The design
 ---
 
 ## Goal
@@ -26,31 +29,35 @@ The Apple Silicon kernel already gives full-rate multi-touch contacts with physi
 
 ## Choice
 
-The coordinator of Apple Silicon support relayed this as your direction:
+The touchpad design is written (Open Page; it is desktop/compositor/docs/proposals/touchpad.md). It recommends your lean: our own library from raw contacts, built in stages.
 
-trackpad feel and scrolling at macOS level or better,
+What it found:
 
-owned entirely by the compositor (pointer acceleration, scroll distance, the glide after the fingers lift, gestures, palm rejection),
+- the stock input library never gives the contacts, so palm rules, tap timing, gesture thresholds, click strength and a stop exactly at the touch are out of reach with it
+- inside a session a touchpad is the stock library's or ours, whole; so our reading of contacts comes at stage 5, with a switch back per device
+- what you feel first comes earlier: stage 3, one glide in every app of every toolkit, stopped at a touch, still on the stock library's events
 
-with no app or toolkit deciding any of it.
+The stages: 1 a recorder, replay and a probe app to measure against macOS; 2 an experiment on real GTK, Qt, Chromium and Firefox windows; 3 one glide for every app; 4 our apps' protocol; 5 our library takes one touchpad; 6 gestures; 7 click strength; 8 parity.
 
-I have written it down as this task and not started it.
+Its leans, yours to change:
 
-Is that your direction, and when should it start?
+- the ChromeOS gestures library is read for ideas, never linked or copied (it is BSD-3-Clause)
+- other apps get the compositor's glide if the experiment holds; a toolkit where it fails keeps its own
+- in our apps the compositor decides whether a lift glides and when it stops, and the framework draws it, as on macOS
+- scroll distance still differs between other toolkits (1 to 12 times); accepted for apps we do not ship
+- tap to click is off by default, as on macOS, with a switch
+- reduced motion leaves the glide on, with its own switch
+- one set of touchpad settings for all touchpads
 
-Today the compositor has keyboard and pointer only, through the stock input library; window frames, fullscreen and the painter are in work.
+One more for you: curves we measure on macOS through its public interfaces would be recorded as numbers in this public repository, as our scroll recordings already are. Say if they should stay private instead.
 
-Our own apps already do their own scrolling and glide in the framework, so the new part is doing it for every other toolkit, which means a touchpad pipeline of our own in the compositor:
+The riskiest part is the glide for other toolkits: it holds back the protocol's stop until the glide ends. Stage 2 tries it before anything is built on it.
 
-a design with options first (stock library plus our glide, the ChromeOS gesture library, or our own from raw contacts).
+1. Go as recommended: start stages 1 and 2 now
+2. Go, with changes to the leans (say which)
+3. Not this shape (say what)
 
-1. Yes, and start the design now, beside the current work
-2. Yes, but after window frames and the desktop's first pieces are on the image
-3. Not as described: I will say what I want
-
-## Answer
-
-- 2026-12-21T02:03Z option 2: Yes, but after window frames and the desktop's first pieces are on the image; And we'll probably go for our own lib for max control. But we can take some inspiration from Google's and from the macOS timings in a cleanroom fashion.
+Lean: 1
 
 ## Done when
 
@@ -89,3 +96,15 @@ a design with options first (stock library plus our glide, the ChromeOS gesture 
 - 2026-12-22T00:22Z Started 2026-12-22: the owner's condition (window frames and the first pieces on the image) is met since the first run on hardware, and the owner asked tonight whether the input library is still in the path.
   - The design is written by its own agent, on branch kit/t271-touchpad-design, as desktop/compositor/docs/proposals/touchpad.md. No code in this stage.
   - T369 and T370 stay the interim on the stock library, with the trackpad agent.
+- 2026-12-22T00:27Z Design agent started (t271-touchpad): branch kit/t271-touchpad-design, document desktop/compositor/docs/proposals/touchpad.md.
+  - Reading the interim (T369's branch), the framework's scrolling page and D200; research started on the toolkits' scroll handling, the ChromeOS gestures library and the stock input library's limits.
+- 2026-12-22T00:29Z Outline sent to the coordinator and agreed, with seven remarks folded in: an experiment stage for withholding the stop from other toolkits, the protocol for our apps kept out of what a developer writes, the hybrid first stage's edges (who drops what, VT switch, sleep, hot-plug), the shared plain-math crate, the settings people look for by name, a latency budget, and the same clean-room measurement for pointer acceleration.
+  - The device facts the design needs were asked of the Mac coordinator privately; the design states them generically.
+- 2026-12-22T00:43Z The design is written: desktop/compositor/docs/proposals/touchpad.md, commit da2f98ab on kit/t271-touchpad-design (signed, pushed; Markdown only).
+  - Recommendation: our own library from raw contacts (option c), in eight stages; the first four (recorder and probe, a toolkit experiment, one glide for every app on the stock library's events, our apps' protocol) do not depend on the choice.
+  - Found while writing: inside the session a touchpad is the stock library's or ours, whole (the session hands out each device once, and a copy of the descriptor shares one queue), so the hybrid first stage was dropped; the coordinator agreed.
+  - Found in the toolkits' source: GTK, Chromium and Firefox start their own glide at the stop, Qt does not; and a protocol point scrolls 1 to 12 points depending on the toolkit. Nothing was tried on a running system: stage 2 is that experiment.
+  - Eight questions for the owner are in section 13, each with options and a lean. Left for the coordinator to review and to put to the owner.
+- 2026-12-22T00:44Z preview: page The design
+- 2026-12-22T00:44Z asked: The touchpad design is written (Open Page; it is desktop/compositor/docs/proposals/touchpad.md). It recommends your lean: our own library from raw contacts, built in stages. What it found: - the stock input library never gives the contacts, so palm rules, tap timing, gesture thresholds, click strength and a stop exactly at the touch are out of reach with it - inside a session a touchpad is the stock library's or ours, whole; so our reading of contacts comes at stage 5, with a switch back per device - what you feel first comes earlier: stage 3, one glide in every app of every toolkit, stopped at a touch, still on the stock library's events The stages: 1 a recorder, replay and a probe app to measure against macOS; 2 an experiment on real GTK, Qt, Chromium and Firefox windows; 3 one glide for every app; 4 our apps' protocol; 5 our library takes one touchpad; 6 gestures; 7 click strength; 8 parity. Its leans, yours to change: - the ChromeOS gestures library is read for ideas, never linked or copied (it is BSD-3-Clause) - other apps get the compositor's glide if the experiment holds; a toolkit where it fails keeps its own - in our apps the compositor decides whether a lift glides and when it stops, and the framework draws it, as on macOS - scroll distance still differs between other toolkits (1 to 12 times); accepted for apps we do not ship - tap to click is off by default, as on macOS, with a switch - reduced motion leaves the glide on, with its own switch - one set of touchpad settings for all touchpads One more for you: curves we measure on macOS through its public interfaces would be recorded as numbers in this public repository, as our scroll recordings already are. Say if they should stay private instead. The riskiest part is the glide for other toolkits: it holds back the protocol's stop until the glide ends. Stage 2 tries it before anything is built on it. (1: Go as recommended: start stages 1 and 2 now; 2: Go, with changes to the leans (say which); 3: Not this shape (say what))
+- 2026-12-22T00:44Z The design is on main (landed from kit/t271-touchpad-design at da2f98ab, Markdown only). The coordinator read its summary, comparison, stages, the section on other toolkits' glide, the measurement plan, the recommendation and the questions; it holds no hardware-specific figure and reads no system's own tables. Its recommendation and leans are put to the owner as one choice.

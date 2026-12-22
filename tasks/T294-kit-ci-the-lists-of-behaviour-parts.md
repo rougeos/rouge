@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:22Z
+updated: 2026-12-22T00:48Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ To do: one part a line (or one file a part) in both places, so that two branches
 - 2026-12-22T00:22Z 2026-12-22 00:21Z, measured by the OS coordinator: the organization's 60-job limit reached, 34 jobs waiting, 20 runs in flight (5 base, 15 kit and desktop); kit runs created at 00:12 to 00:17 still waiting to start.
   - On the desktop's side: three of its 16 runs tested nothing their branch changed, because a merge of main into a branch starts the other workflow's run (the path filter reads the push's files). Cancelled by hand; the cause is T375.
   - Also asked of agents: one push for several changes while the queue is long.
+- 2026-12-22T00:48Z A landing that adds a workspace package broke the owner's open canvas for about three minutes on 2026-12-22 (T170's localization package): the main checkout was leveled with main, the canvas hot-reloaded the new sources, and the package they import was not installed ('Cannot find module' on every entry). Found by the coordinator reading the canvas's inspect tree before restarting the Tasks app; fixed by reopening both (the launcher reinstalls when the lock file changed). The board helper now prints a warning when the lock file moved under an open canvas.

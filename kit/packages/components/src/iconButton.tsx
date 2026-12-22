@@ -10,6 +10,7 @@ import { JoinedMember } from "./joinedMember.tsx";
 import { PressableContext, usePressable, type PressableInput, type PressableControlProps } from "./usePressable.ts";
 import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
 import { useInToolbar } from "./toolbar-context.ts";
+import type { Text } from "@rouge-kit/intl";
 
 //
 // Types.
@@ -23,7 +24,7 @@ export type IconButtonVariant = "light" | "base" | "primary" | "danger";
 
 export interface IconButtonProps extends PressableControlProps {
   /** Required: names the control, and is its tooltip (tranche 2). */
-  readonly label: string;
+  readonly label: Text;
   readonly icon: IconData;
   /** Draw the icon's filled twin (as Button's `isIconFilled`; for example while checked). */
   readonly isIconFilled?: boolean;
