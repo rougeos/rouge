@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. The library's blurs are compiled ahead** (T577). The backend names the blur of fades and
+  the materials' backdrop blur for the renderer's warm-up, on a software adapter too. Their
+  pipelines compile in the background, at low priority, once a window or shell surface rests
+  after its first frame. So their first use (a cross-fade, a menu's first opening, the bar's first
+  overlay) is no longer a frame held for the graphics driver's compile. Nothing changes in an
+  app. Its cost: about 0.7 s of one core after a cold start with software rendering and an empty
+  shader cache; not measured on a GPU yet. A shell surface's inspect node says `warmed:blur` once
+  it is done ([backend.md](backend.md)).
+
 - **New. A shell surface can take the pointer by regions, and reserve less than its thickness**
   (T555). `<ShellSurface pointer="regions">` lets presses through to the windows under it except
   on the elements inside it marked `takesPointer`; `reservedThickness` keeps windows out of only

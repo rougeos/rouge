@@ -558,6 +558,16 @@ pub(crate) fn inspect_tree(
                     Some(Availability::Unavailable) => "unavailable".into(),
                     _ => "pending".into(),
                 });
+                // The effects compiled ahead (lib.rs, `prewarm_effects`), each `warmed:` once the
+                // renderer's background worker has ended (T577): a check of a first use waits
+                // for it. Read from the worker's own slot, so it is current while nothing draws.
+                if let Some((planned, Some(_))) = OVERLAY.get().and_then(|o| o.effect_warm()) {
+                    for (effect, name) in [(rune::PrewarmEffects::LAYER_BLUR, "warmed:blur"), (rune::PrewarmEffects::BACKDROP_BLUR, "warmed:backdrop-blur")] {
+                        if planned.contains(effect) {
+                            states.push(name.into());
+                        }
+                    }
+                }
             }
             let children = match overlay {
                 Some(o) if phase != Phase::Hidden => content(o, shown)?,

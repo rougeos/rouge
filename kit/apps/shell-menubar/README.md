@@ -20,10 +20,10 @@ compositor from its piece file (`kit/docs/shell-surfaces.md`). What it shows is 
   something under them changes. T573 lifts it: the piece tells the compositor which part of its
   surface is drawn, and nothing else is blended. `test/frame_cost.py` is its check, run by hand
   (a timing figure on a shared runner proves nothing).
-- The first pill after an empty shader cache is late (T577): the graphics driver compiles the
-  pipeline of the content's blur at its first use, about 0.7 s of one core on the remote machine
-  with software rendering (black on screen 0.75 to 0.8 s after the change, against about 0.2 s),
-  and more on a hosted runner, whose cache is empty at every run. Every later process pays about
-  70 ms once, at its first blur, even from the cache. The renderer's own warm-up of effects is
-  refused on a software adapter, so T577 adds an opt-in to the renderer and names the effects the
-  library draws. Until then `menubar.caps-lock-pill.on-time` is KNOWN where the cache is empty.
+- The first use of a blur is compiled ahead (T577). With an empty shader cache the graphics driver
+  compiles the pipeline of the content's blur at its first use, about 0.7 s of one core on the
+  remote machine with software rendering, and more on a hosted runner, whose cache is empty at
+  every run; every later process paid about 70 ms once, even from the cache. The backend names the
+  library's two blurs for the renderer's warm-up, on a software adapter too, so the compile runs
+  in the background once the bar rests after its first frame, at low priority. Its cost there:
+  about 0.7 s of one core after a cold start. The bar's node says `warmed:blur` when it is done.

@@ -1772,6 +1772,34 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
 - **In the pin** since 2026-12-22: 9944ebd3 (tag pin-2026-12-22g), on 28df50bc.
 
+### Effects: the warm-up on a software adapter, and an overlay's reading of it
+
+- **What**: `proposed/effect-warm-on-software.patch`, against the pin (03710ffd). A bit
+  `PrewarmEffects::ON_SOFTWARE`, not an effect: named with `App::prewarm_effects`, the window and
+  overlay hosts keep the named effects on a software adapter (`host_prewarm_effects`), where they
+  otherwise drop them all; the renderer never stores the bit. And `OverlayHandle::effect_warm()`:
+  the effects an overlay's renderer compiles ahead, and the `(wall_ms, cpu_ms)` its background
+  worker writes into its own slot when it ends, so that it is read while the overlay draws
+  nothing (a pipeline is harvested only by a frame). About 60 lines, with a test of each beside
+  the fork's own (`host_prewarm_effects_skips_software_cpu_adapter`; a new one in
+  `overlay/handle.rs`).
+- **Why**: T577. With software rendering and an empty shader cache, the first frame that draws a
+  blur waits for the driver's compile of its pipeline: the menu bar's first Caps Lock pill was
+  black 0.75 to 0.8 s after the change instead of about 0.2 s (2 CPUs), and every later process
+  paid about 70 ms once even from the cache. The warm-up that compiles it ahead is refused on a
+  software adapter, for a stated reason that does not hold here: "so they do not spend CPU and
+  RAM compiling shaders that apps avoid on software renderers". We draw them there.
+- **Used by**: `kit-backend-rune` names `LAYER_BLUR | BACKDROP_BLUR | ON_SOFTWARE` (`lib.rs`), and a
+  shell surface's inspect node shows `warmed:blur` and `warmed:backdrop-blur` from
+  `effect_warm()` (`shell.rs`).
+- **Cost**: the worker keeps its low priority and its wait for the window to rest after its first
+  frame. On a software adapter, about 0.7 s of one core after a cold start (2 CPUs); not
+  measured on a GPU yet.
+- **Tests**: the two in the patch, read and not run (the renderer's suite is never run). In the
+  framework: `menubar.caps-lock-pill.on-time` on the patched build.
+- **Upstream**: ours.
+- **In the pin**: not yet; it rides the next pin with the blur's opaque-region patch.
+
 ## Open
 
 - A window on the CPU painter whose frame first needs the GPU (an effect slot, a shader) paints that frame once on the CPU without it, then moves to the GPU (seen in T226 on a software adapter). Our scenes avoid it by staying plain without a real GPU (docs/scenes.md, "Without a GPU"); a later use on a machine that has a GPU but opens a window on the CPU painter may meet it: the fix would keep the previous picture until the GPU draws.

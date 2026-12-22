@@ -310,7 +310,17 @@ fn run_loop(w: WindowSpec) {
     // that a later frame corrects (D70; the renderer's patch, patches/rune; T356).
     // Square selection highlights (paint::selection_look), set before the first frame.
     paint::selection_look();
-    let app = App::new(spec).presence_opt_in(true).fallback_fonts_before_drawing(true).effect_compositor(scene::Scenes::default());
+    // The effects the library draws are compiled ahead, in the background once the first frame
+    // rests, so that their first use is not a frame held for the driver's compile (T577: the
+    // blur of a fade, 0.7 s of one core with software rendering and an empty shader cache): the
+    // blur of fades (CrossFade, AnimatedNumber, the bar's overlay) and the materials' backdrop
+    // blur (menus, a window's material). Each one named costs a compile at every start, so only
+    // those measured to hold a frame are named. Not measured on a GPU yet.
+    let app = App::new(spec)
+        .presence_opt_in(true)
+        .fallback_fonts_before_drawing(true)
+        .prewarm_effects(rune::PrewarmEffects::LAYER_BLUR | rune::PrewarmEffects::BACKDROP_BLUR | rune::PrewarmEffects::ON_SOFTWARE)
+        .effect_compositor(scene::Scenes::default());
     // The app's last moment as its process ends (closing.rs, docs/app-structure.md): a close the
     // person asked for is noted for the reason, and the renderer waits for the app's answer to
     // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.

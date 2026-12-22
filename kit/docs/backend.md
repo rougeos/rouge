@@ -120,7 +120,9 @@ is not all it gives a window, so:
 
 - `tree`: each `shellSurface` node holds the surface's content as the renderer describes it, with
   the same roles, ids, labels and states as a window's, its bounds in the surface's points.
-  Nothing while the surface is hidden.
+  Nothing while the surface is hidden. The node's own states say, besides `opening` or `shown`
+  and whether the display took it, which effects the renderer has compiled ahead: `warmed:blur`
+  and `warmed:backdrop-blur` once its background worker has ended (T577).
 - `idle`: the renderer's own wait takes windows only. The backend reads the overlay's idle and
   frame count in the renderer's `windows` answer, every 16 ms, until two reads in a row say idle
   with the same frame, the app has answered every event and every batch it sent is applied, and
