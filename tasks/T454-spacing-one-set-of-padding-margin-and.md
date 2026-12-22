@@ -5,7 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:13Z
+updated: 2026-12-22T08:14Z
 ---
 
 ## Goal
@@ -25,3 +25,7 @@ Stage 2 applies it, after the owner has chosen, as a design round for what chang
 - [ ] An inventory, measured from the code: each spacing value in use, how many times, in which components, and the places of one kind that disagree.
 - [ ] A proposal in kit/docs/proposals/: the scale, the named rules, what each component would change by, and a canvas entry that compares today's and the proposed spacing on real screens; the owner's choice asked in the task.
 - [ ] After the owner's answer: the scale and rules in the tokens and in kit/docs/component-style.md, components and apps moved to them, a check that refuses a value outside the scale; pictures read; an entry in kit/docs/changes.md. Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T08:14Z started: Started stage 1 only: the audit and the proposal, on branch kit/t454-spacing in its own worktree. No component changes.
