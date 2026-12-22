@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-21T23:59Z
+updated: 2026-12-22T00:03Z
 ---
 
 ## Goal
@@ -31,3 +31,11 @@ This stage: measure what a finger's travel gives on each system, then give the c
 ## Log
 
 - 2026-12-21T23:59Z started
+- 2026-12-22T00:02Z Suspect (b) is real by reading the renderer at our pin.
+  - Every finger or continuous scroll value from the compositor is multiplied by 12 before our scroll code sees it, as points: the vendored windowing library's Wayland pointer (a constant of 120/10, after a browser's wheel units) and the same constant in the renderer's layer-shell path.
+  - A Wayland axis value is already in surface points, which other toolkits take one for one. So every finger scroll in our apps on our desktop is 12 times what the compositor sent.
+  - Suspect (a), the display scale: ruled out by reading. The delta is multiplied by the window's scale and divided by the same scale before the scroll code. The check covers scale 1 and 2 anyway.
+  - Next: a test-only scroll command in the compositor's control socket and a check under the headless compositor that fails today. Told the coordinator, and asked how the renderer fix lands (a commit on our fork and a pin move).
+- 2026-12-22T00:03Z Asked the Mac coordinator for one recording on the hardware (five minutes): the input library's scroll amounts for two-finger strokes over a measured distance, slow, medium and fast. Raw trace to stay untracked. Waiting at most 20 minutes for it, working on the check meanwhile.
+- 2026-12-22T00:03Z Found by the agent within minutes, by reading (the check that proves it is being written): the renderer multiplies every finger scroll amount it receives from the compositor by 12 before our scroll code sees it (a constant copied from a browser's wheel handling, in the window path and in the shell-surface path). The compositor's amounts are already in points, which other toolkits take as they are. So every finger scroll on our desktop went 12 times as far as sent. The display scale is ruled out as a cause (multiplied and divided by the same factor).
+  - The fix is a change to our renderer fork (the factor becomes 1 for a finger; a wheel untouched), pushed by the coordinator from the agent's patch after its check is seen to fail. Any further gain or curve then lives in the compositor.

@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-21T23:57Z
+updated: 2026-12-22T00:03Z
 ---
 
 ## Goal
@@ -41,3 +41,8 @@ Two parts:
   - What a kit app draws does not change: Arabic and Hebrew DejaVu Sans (the renderer's symbol families, DejaVu Sans first, are consulted before the script's own fallback), Thai FreeSerif, Devanagari FreeSans. CJK and emoji were already the intended families.
   - So the file is right for the system and for fc-match, but for kit apps at main's pin the renderer's lookup has to change too. The port samples letters for Arabic and Hebrew and calls FcDefaultSubstitute; whether it then follows the file can only be seen with the port on the image's fonts.
   - Findings and the proposal sent to the coordinator.
+- 2026-12-22T00:03Z Part 1 read by the coordinator (the agent's report and the image agent's four runs on the dev image). Ruled:
+  - The defaults file is agreed in substance; system-ui becomes Inter first (the owner's to confirm), then it goes to the OS coordinator as a proposal for the base's element.
+  - That our apps do not follow the system's font preferences at all is its own task, T371, after the renderer update.
+  - The missing weights in the image's Noto go to the OS coordinator as a question.
+  - Chinese forms with no language known: the app's locale is the language (D217), Simplified as the floor; not asked of the owner.
