@@ -1,11 +1,11 @@
 ---
 id: T390
 title: Shell surfaces: a reserving piece declares its thickness, and its space is reserved at its first commit
-status: in-progress
+status: done
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:22Z
+updated: 2026-12-22T06:28Z
 ---
 
 ## Goal
@@ -27,8 +27,8 @@ The coordinator's design (an interface change in the framework, not the owner's 
 
 - [x] A reserving shell surface declares its thickness; the reservation is in the compositor at the surface's first commit, seen in a check that reads when the usable area shrank against when the first frame was presented.
 - [x] The strip uses it; its docs (kit/docs/shell-surfaces.md) and an entry in kit/docs/changes.md say so.
-- [ ] On the image: the time from the session's start to the strip's reservation is printed by the graphics check, and READY no longer goes out at the bound for want of the strip.
-- [ ] Checked by the coordinator and on main.
+- [x] On the image: the time from the session's start to the strip's reservation is printed by the graphics check, and READY no longer goes out at the bound for want of the strip.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -60,3 +60,14 @@ The coordinator's design (an interface change in the framework, not the owner's 
 - 2026-12-22T04:42Z checked: The strip uses it; its docs (kit/docs/shell-surfaces.md) and an entry in kit/docs/changes.md say so.
 - 2026-12-22T06:22Z assigned: coordinator
 - 2026-12-22T06:22Z On main since d9a02b7a's landing; the compositor's agent has no more work on it. What is left is the reading on the image: the second pin's image run (50980325407, on base/kit-pins) is the first to hold this change, and the image's agent reads the strip's reservation time in its graphics check when it ends. The coordinator closes the task on that reading.
+- 2026-12-22T06:28Z checked: On the image: the time from the session's start to the strip's reservation is printed by the graphics check, and READY no longer goes out at the bound for want of the strip.
+- 2026-12-22T06:28Z checked: Checked by the coordinator and on main.
+- 2026-12-22T06:28Z done
+
+## Result
+
+On main since the landing of d9a02b7a, and now seen on the image (run 50980325407, read by the coordinator).
+
+A reserving piece of the shell declares its thickness, and its space is reserved at its first commit, before it has drawn anything. On the image the strip's 33 points were reserved 1,130 ms after the compositor started, and the session said it was ready at 1,086 ms, when every piece was in; before, it waited for the 2-second bound and logged a warning.
+
+No window is moved after it opens any more: Tasks and the demo were each placed once.

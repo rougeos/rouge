@@ -13,7 +13,7 @@ set -euo pipefail
 kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
-  canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
+  canvas-reload windows inline-text table-columns shell shell-feed images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
   fallback-fonts template scroll-points flick drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size back-to-back)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
@@ -47,6 +47,8 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry truncateFade.tsx
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry edgeFade.tsx --css app.css --out dist/edgeFade.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shell.tsx --css app.css --out dist/shell.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry shellAppearance.tsx --css app.css --out dist/shellAppearance.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry feedProbe.tsx --css app.css --out dist/feedProbe.mjs
+timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry painterProbe.tsx --css app.css --out dist/painterProbe.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusAtStart.tsx --css app.css --out dist/focusAtStart.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry images.tsx --css app.css --out dist/images.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry pictures.tsx --css app.css --out dist/pictures.mjs
@@ -135,6 +137,10 @@ if want table-columns; then part timeout 300 python3 packages/components/test/ta
 # Shell surfaces: a background, a bar that reserves its height, an overlay presses go through, a
 # panel that holds the keyboard while shown, the window's app id (T242).
 if want shell; then part timeout 300 python3 packages/components/test/shell.py || failed=$((failed + $?)); fi
+# What a piece holds and hands its children: no child of a piece holds its display connection or
+# the compositor's feed, or the variables naming them; the piece holds both close-on-exec; only a
+# piece that declares readsShellFeed gets the feed's number (T431).
+if want shell-feed; then part timeout 300 python3 packages/components/test/shell_feed.py || failed=$((failed + $?)); fi
 # The system's appearance on a shell surface beside a window: light, dark, a change while shown, an
 # answer after the show, no answer, under a stand-in Settings portal (T330).
 if want shell-appearance; then part timeout 300 python3 packages/components/test/shell_appearance.py || failed=$((failed + $?)); fi

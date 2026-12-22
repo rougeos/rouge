@@ -49,6 +49,16 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                fetched or staged; R3 a power cut while the room is being taken
                back (dev's data at the top of the folder), then the files
                intact and `rouge-update --to T3` stages.
+  B (back)     with --back WORKS,LEFT,LATER (task T265, D185), on one
+               machine from A, following the layout's tag `follow`: the paths
+               a person can take after going back, with the record read after
+               every restart: B1 updates to WORKS then LEFT, `rouge-update
+               back`, restart; B2 by hand the tag gives LEFT: nothing staged,
+               said plainly; B3 --auto: one line; B4 --again: instant, LEFT
+               runs; B5 back again, then LATER under the tag as an index of two
+               architectures: taken, LEFT set aside until LATER runs, then the
+               record closed, WORKS kept and LEFT dropped; B6 the updater's own
+               rollback, noticed by the next --auto, which skips LATER.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
 the virt-firmware package (as os/tests/integrity.py).
@@ -56,7 +66,7 @@ the virt-firmware package (as os/tests/integrity.py).
     os/tests/updates.py --disk A.raw --keys KEYDIR --layout REGISTRY_LAYOUT \
         --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]] \
         [--sequence NAME=TAG[?][,TAG[?]...]]... [--install] [--cuts A,B,C [--seed S]]
-        [--room T1,T2,T3]
+        [--room T1,T2,T3] [--back WORKS,LEFT,LATER]
 """
 import argparse
 import base64
@@ -821,6 +831,237 @@ def t_room_cut(tag):
            "\n".join(ev), **extra)
 
 
+# -- after going back (task T265, D185) ----------------------------------------
+
+def retag(src, dst):
+    """Point the layout's tag `dst` at the image of tag `src`, as a
+    publisher moves the name a machine follows; index.json is replaced whole
+    (the registry reads it at every request)."""
+    path = os.path.join(A.layout, "index.json")
+    index = json.load(open(path))
+    name = "org.opencontainers.image.ref.name"
+    d = [m for m in index["manifests"] if m.get("annotations", {}).get(name) == src][0]
+    index["manifests"] = [m for m in index["manifests"] if m.get("annotations", {}).get(name) != dst]
+    index["manifests"].append(dict(d, annotations=dict(d.get("annotations", {}), **{name: dst})))
+    with open(path + ".new", "w") as f:
+        json.dump(index, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(path + ".new", path)
+    return d["digest"]
+
+
+def publish_index(src, dst):
+    """Publish tag `src`'s manifest under `dst` as the published images are:
+    an OCI index naming it for two architectures (both entries name the one
+    manifest; nothing fetches the other). Returns the index's digest."""
+    import hashlib
+    path = os.path.join(A.layout, "index.json")
+    name = "org.opencontainers.image.ref.name"
+    d = [m for m in json.load(open(path))["manifests"] if m.get("annotations", {}).get(name) == src][0]
+    entry = {k: d[k] for k in ("mediaType", "digest", "size")}
+    body = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json",
+                       "manifests": [dict(entry, platform={"architecture": a, "os": "linux"}) for a in ("amd64", "arm64")]}).encode()
+    digest = "sha256:" + hashlib.sha256(body).hexdigest()
+    with open(os.path.join(A.layout, "blobs", "sha256", digest[7:]), "wb") as f:
+        f.write(body)
+    tagged = retag(src, dst)
+    index = json.load(open(path))
+    for m in index["manifests"]:
+        if m.get("annotations", {}).get(name) == dst and m["digest"] == tagged:
+            m.update(mediaType="application/vnd.oci.image.index.v1+json", digest=digest, size=len(body))
+    with open(path + ".new", "w") as f:
+        json.dump(index, f)
+    os.replace(path + ".new", path)
+    return digest
+
+
+def update_status(v):
+    """`rouge-update status --json`, as an object ({} when it cannot be read)."""
+    _, out = v.run("rouge-update status --json 2>/dev/null")
+    try:
+        return json.loads(out[out.index("{"): out.rindex("}") + 1])
+    except ValueError:
+        return {}
+
+
+def aside_of(st):
+    return (st.get("set_aside") or {}).get("digest")
+
+
+def kept_of(st):
+    return (st.get("kept") or {}).get("digest")
+
+
+def restart(v, ev, what):
+    mk = v.mark()
+    v.send("\nsystemctl reboot\n")
+    p, _ = v.wait([r"\(automatic login\)"], 400, since=mk)
+    if p is None:
+        ev.append(f"--- {what}: no login after the restart")
+        return False
+    v.login(60)
+    v.run(INSECURE)
+    return True
+
+
+def history_of(st):
+    return [(h.get("digest", "")[:19], h.get("closed_by")) for h in st.get("history") or []]
+
+
+def t_back(works, left, later):
+    """B1 to B6 (task T265): every path a person can take after going back,
+    on one machine, with the record read after each restart. The machine
+    follows the layout's tag `follow`, which the test moves as a publisher
+    would: to `works` (first, so that every version on the disk follows the
+    tag: after a going back, the machine follows what the version gone back
+    to followed, and A was installed under a name of its own), to `left` (the
+    version the person goes back from), then to `later` (a version that is
+    neither running, staged nor set aside: A's image, which the disk no
+    longer holds by then)."""
+    from integrity import Verdicts
+    V = Verdicts({"B1": ["first", "update", "back", "restart", "record", "where"],
+                  "B2": ["nothing staged", "said", "no room"],
+                  "B3": ["nothing staged", "one line"],
+                  "B4": ["instant", "runs", "record"],
+                  "B5": ["back", "later taken", "still set aside", "record closed", "kept", "dropped"],
+                  "B6": ["restart", "noticed", "skipped", "kept"]})
+    tid = "B"
+    m = Machine(tid, overlay(tid))
+    w, x, y = layout_blobs(works)[0], layout_blobs(left)[0], layout_blobs(later)[0]
+    follow = f"{REGISTRY}/rouge-test:follow"
+    extra = {}
+    v = m.start()
+    try:
+        v.login(300)
+        v.run(INSECURE)
+        V.note("B1", "first", True, f"A runs {image_digest(v)}; {works} is {w}, {left} is {x}, {later} is {y}")
+        # B1: follow -> works, then -> left; back from left; restart.
+        retag(works, "follow")
+        rc, out = v.run(f"(rouge-update --to {follow} 2>&1 | tail -3; exit ${{PIPESTATUS[0]}})", timeout=3600)
+        V.note("B1", "first", rc == 0 and staged_image(v) == w, f"follow -> {works}; rouge-update --to {follow}: status {rc}\n{out}")
+        V.note("B1", "first", restart(v, V.ev["B1"], works) and image_digest(v) == w, f"after the restart: runs {image_digest(v)}")
+        retag(left, "follow")
+        rc, out = v.run("(rouge-update 2>&1 | tail -3; exit ${PIPESTATUS[0]})", timeout=3600)
+        V.note("B1", "update", rc == 0 and staged_image(v) == x, f"follow -> {left}; rouge-update: status {rc}\n{out}")
+        V.note("B1", "update", restart(v, V.ev["B1"], left) and image_digest(v) == x, f"after the restart: runs {image_digest(v)}")
+        rc, out = v.run("rouge-update back 2>&1")
+        st0 = update_status(v)
+        V.note("B1", "back", rc == 0 and "at the next restart" in out and "set aside" in out and "bootc" not in out
+               and "Next boot" not in out and st0.get("next_start") == "kept" and aside_of(st0) == x,
+               f"rouge-update back: status {rc}\n{out}\nstatus: next start {st0.get('next_start')}, set aside {aside_of(st0)}")
+        V.note("B1", "restart", restart(v, V.ev["B1"], "back") and image_digest(v) == w, f"after the restart: runs {image_digest(v)}")
+        st = update_status(v)
+        a, a0 = st.get("set_aside") or {}, st0.get("set_aside") or {}
+        V.note("B1", "record", aside_of(st) == x and a.get("how") == "back" and kept_of(st) == x and a.get("went_back_to") == w
+               and a.get("since") and a.get("since") == a0.get("since") and a.get("on_disk") is True
+               and st.get("can_install_again") is True and st.get("record") == "ok" and st.get("follows") == follow,
+               f"status after the restart: set aside {aside_of(st)} (how {a.get('how')}, since {a.get('since')}; before the restart "
+               f"since {a0.get('since')}), went back to {a.get('went_back_to')}, kept {kept_of(st)}, on the disk {a.get('on_disk')}, "
+               f"can install again {st.get('can_install_again')}, record {st.get('record')}, follows {st.get('follows')}")
+        _, where = v.run("findmnt -no FSTYPE,FSROOT /var/lib/rouge/machine; findmnt -no FSTYPE /var; findmnt -no FSTYPE /etc; "
+                         "stat -c '%a %U %n' /var/lib/rouge/machine/update /var/lib/rouge/machine/update/record.json")
+        V.note("B1", "where", re.search(r"btrfs\s+/@machine", where) is not None and "700 root" in where and "600 root" in where,
+               f"where the record lives (and /var, /etc):\n{where}")
+        # B2: by hand, the name gives the version set aside.
+        rc, out = v.run("S=$(date +%s); rouge-update > /run/b2.out 2>&1; echo RC=$?; "
+                        "echo ROOMS=$(journalctl -u rouge-accounts --since @$S --no-pager -o cat | grep -c 'held free'); cat /run/b2.out",
+                        timeout=600)
+        V.note("B2", "nothing staged", "RC=0" in out and not staged_image(v), f"rouge-update:\n{out}\nstaged {staged_image(v) or 'nothing'}")
+        said = out.split("ROOMS=", 1)[-1]
+        V.note("B2", "said", "went back from this version" in said and "rouge-update --again" in said and "bootc" not in said
+               and "?" not in said, "says what happened, how to install it anyway, asks nothing, names no updater command")
+        V.note("B2", "no room", "ROOMS=0" in out, "no room asked")
+        # B3: --auto: one line, nothing staged.
+        _, out = v.run("rouge-update --auto > /run/b3.out 2>&1; echo RC=$?; wc -l < /run/b3.out; cat /run/b3.out")
+        lines = re.findall(r"^RC=(\d+)\n\s*(\d+)\n", out, re.M)
+        V.note("B3", "nothing staged", "RC=0" in out and not staged_image(v), f"rouge-update --auto:\n{out}")
+        V.note("B3", "one line", lines == [("0", "1")] and "set aside" in out, f"exit status and lines: {lines}")
+        # B4: --again: instant, nothing downloaded; the version runs after a restart.
+        _, rx0 = v.run(rx_bytes_cmd())
+        t0 = time.time()
+        rc, out = v.run("rouge-update --again 2>&1", timeout=600)
+        secs = time.time() - t0
+        _, rx1 = v.run(rx_bytes_cmd())
+        got = int(re.findall(r"\d+", rx1)[-1]) - int(re.findall(r"\d+", rx0)[-1])
+        extra["again_seconds"], extra["again_received"] = round(secs, 1), got
+        V.note("B4", "instant", rc == 0 and secs < 60 and got < (1 << 20) and "nothing was downloaded" in out and "Next boot" not in out,
+               f"rouge-update --again: status {rc}, {secs:.1f} s, {got} bytes received\n{out}")
+        V.note("B4", "runs", restart(v, V.ev["B4"], "again") and image_digest(v) == x, f"after the restart: runs {image_digest(v)}")
+        st = update_status(v)
+        V.note("B4", "record", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "again")] and kept_of(st) == w,
+               f"status: set aside {aside_of(st)}, history {history_of(st)}, kept {kept_of(st)}")
+        # B5: back again; then a later version under the tag: taken, record closed.
+        rc, out = v.run("rouge-update back 2>&1")
+        ok = rc == 0 and restart(v, V.ev["B5"], "back")
+        V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
+               f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
+        idx = publish_index(later, "follow")
+        rc, out = v.run("(rouge-update --auto 2>&1 | tail -4; exit ${PIPESTATUS[0]})", timeout=3600)
+        st = update_status(v)
+        V.note("B5", "later taken", rc == 0 and staged_image(v) == y, f"follow -> {later}, published as an index of two "
+               f"architectures ({idx}); rouge-update --auto: status {rc}, staged {staged_image(v) or 'nothing'} (the updater "
+               f"reports the platform's manifest {y}, not the index)\n{out}")
+        V.note("B5", "still set aside", aside_of(st) == x and kept_of(st) == x and st.get("can_go_back") is False,
+               f"until {later} runs, {left} is still the version kept: set aside {aside_of(st)}, kept {kept_of(st)}, "
+               f"can go back {st.get('can_go_back')}")
+        ok = restart(v, V.ev["B5"], later)
+        st = update_status(v)
+        V.note("B5", "record closed", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "later")],
+               f"after the restart: set aside {aside_of(st)}, history {history_of(st)}")
+        _, deps = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"]; "
+                        "print(\"DEPS\", *[(s.get(k) or {}).get(\"image\", {}).get(\"imageDigest\") for k in (\"booted\", \"staged\", \"rollback\")], "
+                        "*[d[\"image\"][\"imageDigest\"] for d in s.get(\"otherDeployments\") or []])'; " + STATE_CMD)
+        V.note("B5", "kept", ok and image_digest(v) == y and kept_of(st) == w,
+               f"after the restart: runs {image_digest(v)}, kept {kept_of(st)} (the version that worked: {w})")
+        V.note("B5", "dropped", "DEPS" in deps and x not in deps.split("STATE")[0],
+               f"the updater's deployments, and its state folders (the one left is collected at the next update):\n{deps.strip()}")
+        # B6: the updater's own rollback, noticed at the next run.
+        v.run("bootc rollback 2>&1 | tail -1")
+        V.note("B6", "restart", restart(v, V.ev["B6"], "the updater's own rollback") and image_digest(v) == w,
+               f"bootc rollback, restart: runs {image_digest(v)}")
+        rc, out = v.run("rouge-update --auto 2>&1", timeout=600)
+        st = update_status(v)
+        a = st.get("set_aside") or {}
+        V.note("B6", "noticed", aside_of(st) == y and a.get("how") == "noticed" and a.get("went_back_to") == w,
+               f"status: set aside {aside_of(st)}, how {a.get('how')}, went back to {a.get('went_back_to')}")
+        V.note("B6", "skipped", rc == 0 and not staged_image(v) and "set aside" in out, f"rouge-update --auto: status {rc}\n{out}")
+        ok = restart(v, V.ev["B6"], "one more restart")
+        st = update_status(v)
+        V.note("B6", "kept", ok and aside_of(st) == y and (st.get("set_aside") or {}).get("how") == "noticed",
+               f"after one more restart: set aside {aside_of(st)}")
+        v.poweroff()
+    except Exception as e:  # noqa: BLE001
+        V.note("B1", "harness", False, f"harness error: {e!r}")
+    finally:
+        m.stop()
+    titles = {
+        "B1": ("An update, then back, then a restart",
+               f"follow -> {works}, `rouge-update --to` it, restart; follow -> {left}, `rouge-update`, restart; `rouge-update back` "
+               f"says a restart applies it, sets {left} aside and shows nothing of the updater's own; after the restart {works} runs "
+               f"and `status --json` says {left} is set aside (how: back, since the same time as before the restart, gone back to "
+               f"{works}), on the disk and can be installed again; the record is on @machine, its folder 0700 and file 0600, root's"),
+        "B2": ("By hand, the name gives the version set aside",
+               "`rouge-update` exits 0, stages nothing and asks no room; it says when this computer went back from it and how to "
+               "install it anyway, asks nothing and names no updater command"),
+        "B3": ("--auto, the name gives the version set aside", "exit 0, exactly one line, nothing staged"),
+        "B4": ("--again, the version set aside still on the disk",
+               f"exit 0 in under a minute with under 1 MiB received; {left} runs after the restart; the record closed "
+               f"(installed again) and {works} kept"),
+        "B5": ("Back again, then a later version published",
+               f"`back` and a restart: {works} runs, {left} set aside; follow -> {later} (A's image, no longer on the disk): "
+               f"published as an index of two architectures, `rouge-update --auto` stages it (the updater reports the platform's "
+               f"manifest), {left} stays set aside and kept until the restart (`back` not offered); after the restart {later} runs, "
+               f"the record is closed (a later version), {works} (the version that worked) is kept, and {left} is not among the "
+               f"updater's deployments"),
+        "B6": ("The updater's own rollback, noticed",
+               f"`bootc rollback` and a restart: {works} runs; the next `rouge-update --auto` sets {later} aside (how: noticed, gone "
+               f"back to {works}), skips it and stages nothing; the record holds after one more restart"),
+    }
+    for t, (title, crit) in titles.items():
+        record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]), **(extra if t == "B4" else {}))
+
+
 # -- power cuts on bootc's writes to the EFI partition (task T270) -------------
 
 # The firmware gave up on every boot entry: OVMF's own setup screen.
@@ -1495,6 +1736,7 @@ def main():
     ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
     ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
     ap.add_argument("--room", default="", metavar="TAG1,TAG2,TAG3", help="R1 to R3: room for an update (task T262)")
+    ap.add_argument("--back", default="", metavar="WORKS,LEFT,LATER", help="B1 to B6: after going back (task T265); three tags of the layout")
     ap.add_argument("--cuts", default="", metavar="A,B,C",
                     help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
                          "Needs the tag ours in the layout")
@@ -1531,6 +1773,8 @@ def main():
                 print(f"[{name}] {RESULTS[-1]['seconds'] / 60:.1f} min", flush=True)
         if A.room:
             t_room(*A.room.split(","))
+        if A.back:
+            t_back(*A.back.split(","))
     finally:
         reg.terminate()
         shutil.rmtree(A.work, ignore_errors=True)

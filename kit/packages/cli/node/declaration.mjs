@@ -11,6 +11,10 @@
 // - `hasSurfaces`: with `hasWindow: false`, false for a piece that draws nothing on screen at all
 //   (the desktop's painter, docs/painter.md): the launcher then runs its script with no drawing
 //   loop, so that the connection the shell hands it stays the script's own.
+// - `readsShellFeed`: with `hasWindow: false`, true for a piece that reads the compositor's feed
+//   to the shell's pieces (the focused window, docs/shell-surfaces.md, "The compositor's feed");
+//   `kit-react shell-piece` then writes `feed = yes` in its piece file, and the compositor hands
+//   it the feed. Default false: the development strip, the background and the painter never have it.
 // - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: kit's
 //   default (420 by 400), lowered to the window's size. Only for an app with a window.
 import { readFileSync, existsSync } from "node:fs";
@@ -60,6 +64,8 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.hasWindow !== undefined && typeof kit.hasWindow !== "boolean") throw new Error(`${file}: kit.hasWindow must be true or false`);
   if (kit.hasSurfaces !== undefined && typeof kit.hasSurfaces !== "boolean") throw new Error(`${file}: kit.hasSurfaces must be true or false`);
   if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
+  if (kit.readsShellFeed !== undefined && typeof kit.readsShellFeed !== "boolean") throw new Error(`${file}: kit.readsShellFeed must be true or false`);
+  if (kit.readsShellFeed === true && kit.hasWindow !== false) throw new Error(`${file}: kit.readsShellFeed is only for a piece of the desktop (kit.hasWindow false)`);
   if (kit.minSize !== undefined) {
     const isSide = (v) => Number.isInteger(v) && v >= 1 && v <= MIN_SIZE_CAP;
     if (!Array.isArray(kit.minSize) || kit.minSize.length !== 2 || !kit.minSize.every(isSide)) {
@@ -69,6 +75,7 @@ export function readDeclaration(dir = process.cwd()) {
   }
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
+    readsShellFeed: kit.readsShellFeed ?? false,
     ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
   };
 }

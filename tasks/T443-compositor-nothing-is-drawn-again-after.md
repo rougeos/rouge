@@ -1,0 +1,71 @@
+---
+id: T443
+title: Compositor: nothing is drawn again after the session was paused and resumed (console switch, sleep) on Nvidia
+status: in-progress
+owner: resume agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T07:03Z
+---
+
+## Goal
+
+On the lab PC (Nvidia RTX 5080, the proprietary driver), our compositor draws nothing again after its session was paused and made active again. A switch to the text console and back is enough, and so is every sleep: the screen keeps the console's text, while the compositor's log says 'session active again' and its processes run.
+
+Seen by the OS coordinator on 2026-12-22, on the published dev image at the older pin (16fe7d76):
+- rouge-session start dev: the desktop draws (background, strip, Tasks and Demo).
+- chvt 1, two seconds, chvt 8: the active console is tty8, the log has 'session paused: the screen and input are given back' then 'session active again', and the screen still shows tty1's text. A click changes nothing.
+- rtcwake -m freeze -s 20: the machine sleeps and wakes (rc 0, success +1, the GPU answers), the screen shows the kernel's console lines.
+- Restarting the session (rouge-session stop dev, start dev) brings the desktop back.
+
+It is not the kernel: the same on 7.3.8 and on 7.4.0 with the same driver (620.85.02). Not tried: Mesa drivers (the VM tests have no console switch in G7), the newer pin 8af969d2.
+
+Why it matters: after closing and opening a lid, or any sleep, a person would see a text console in place of their desktop. Pictures are under build/lab/shots (t363-74-after-sleep, t363-74-vt-switch, t363-738-vt-switch).
+
+## Done when
+
+- [ ] After a console switch and back, and after a sleep, the desktop is on the screen again on the lab PC under the Nvidia driver, read by a picture through the KVM
+- [ ] A check of the session test (G group) switches console and back and judges the screen after, on the drivers the VM has
+
+## Log
+
+- 2026-12-22T06:39Z OS coordinator: the log around a pause and a resume on the lab PC (kernel 7.4.0, Nvidia 620.85.02, the older pin): 'session paused: the screen and input are given back', two seconds later 'session active again', then nothing for ten seconds: no warning, no error, no failed page flip, nothing from the kernel or the driver. No debug logging was on. Sent to the desktop coordinator and its agent
+- 2026-12-22T06:39Z assigned: resume agent
+- 2026-12-22T06:39Z started
+- 2026-12-22T06:45Z Resume agent: read our pause and resume path against Smithay's source at our pin (82b88fd), on the remote build machine.
+  - What Smithay does at a resume: activate(false) re-reads the CRTC's state from the kernel and marks the next frame as a full one, so the first frame after it is never empty; a frame still pending inside Smithay is kept, and queue_frame then holds the new frame back instead of committing it.
+  - What we do differently: resume() clears our own flip_pending without telling Smithay, and a queued frame arms no watchdog until something else asks for a frame. So a completion lost across the pause, on an idle desktop, leaves the screen as it was, with no line in the log. This is a defect of ours whatever the trial shows.
+  - The session's flag is set before ActivateSession reaches us (libseat backend), so resume() cannot have returned at its first test.
+  - Other silent cases not yet ruled out: the event loop blocked in the first frame after the resume (a fence wait or a blocking commit), or a frame committed and flipped that the driver does not show.
+  - Next: a probe on the test PC with no new build (the control socket's frame counters at the pause and after it, and the DRM backend's debug lines), asked of the OS coordinator.
+- 2026-12-22T06:46Z The agent read our resume against the library's source at our pin and found three silent paths that fit the log (two lines, then nothing).
+  - Most likely, and a defect of ours in any case: a frame that was on its way when the pause came is never given up at the resume, so the first frame after it is held behind it and nothing reaches the screen; on an idle desktop no watchdog is armed to notice.
+  - Second: the loop blocked in the first frame after the resume. Third: a frame flipped that the driver does not show.
+  - Ruled out from the code: the resume returning early, an empty first frame, a failed draw (each of those would be logged).
+  - A two-minute probe with no new build tells the three apart (the frame counters before, during and after, and whether the control socket answers); the OS coordinator runs it on the test PC. The fix for the first is being written; the coordinator agreed to it.
+- 2026-12-22T06:49Z OS coordinator: the desktop agent's probe on the lab PC. The frame counters answer before the switch and during the pause (drawn 60, flips 60) and the control socket does not answer at all after the resume: the compositor's event loop is blocked. Its two threads sleep in a futex wait with no timeout, 0% CPU: a lock or a condition in user space, not a driver call. With the test compositor (Smithay's example at the same pin) the same switch brings the picture back, so the fault is in what ours does on the resume. No backtrace: the dev image has no debugger
+- 2026-12-22T06:49Z The probe was run on the test PC by the OS coordinator: after the resume the compositor's control socket no longer answers, and its main thread waits for ever on a lock in its own process, not in the driver. The library's own example compositor resumes correctly on the same machine. So the fault is ours.
+  - The coordinator's hypothesis, given to the agent to prove or refute: in the resume, the lock on the screens' manager is still held when the output's buffers are reset, which takes the same lock again; one thread waiting on itself. If so, no resume of ours has ever worked on any machine, and no check switches console to show it.
+- 2026-12-22T06:51Z Resume agent: the cause is found, and it is ours, on every driver.
+  - The OS coordinator's probe: frame counters unchanged through the pause (no flip in flight), then no answer from the control socket after the return. The main thread waits for ever on a lock in user space. Anvil at the same Smithay pin comes back on the same PC.
+  - Our resume() matched on the result of the output manager's lock() and called reset_buffers() on the output inside that match. lock() holds the write side of the lock that every output call takes for reading (read in Smithay's source at our pin), so the compositor blocked itself at every return of the session.
+  - The fix is on kit/t443-resume (00b742ec, merged with main): the lock ends before any output call, and udev.rs states the rule.
+  - In the same change: a frame in flight is dropped with the pause, in Smithay too; the flip watchdog is armed at each queue, not only at the next frame asked for; and one line at the return saying what was done and whether the kernel's state of the screen still matches ours, then one when the first frame is queued and one when it is on the screen.
+  - Unit tests cover the state kept across a pause. The deadlock itself cannot be checked without a DRM device: the CI containers and the remote build machine have none, and the remote has no KVM for a VM. The session test's console switch in the VM would catch it.
+- 2026-12-22T06:52Z Confirmed from the library's source: at the session's return the compositor holds the lock on the screens' manager while it resets the output's buffers, which takes the same lock again. The main thread waits on itself for ever.
+  - It depends on no driver: every return of the session (a console switch and back, a sleep and wake) blocks the compositor on any machine, the laptop included, until the session is restarted. No resume of ours has ever worked.
+  - The fix is on the branch (head 62d9c31e): the lock is released before the reset; a frame on its way when the pause comes is dropped with the pause; the return and its first frame are each said in the log. A rule is written in the file: no call on an output while the manager's lock is held.
+  - What cannot be checked without a real display device: the deadlock itself. The check that catches it is a console switch in the image's session test, proposed to the OS coordinator; it should fail on main's build as it stands.
+- 2026-12-22T06:53Z OS coordinator: the cause is found by the desktop's agent from the probe: at the session's return the compositor takes a lock it already holds, on any driver and any machine. The console-switch step for the session test (G7) is briefed to the desktop's image agent: it lands in one commit with the pin that holds the fix, after being seen red once on today's pin; it judges the control socket, the frame counters, and QEMU's picture of the screen itself. Sleep in a VM is left out of the first version. My reading on the lab PC (console switch and a real sleep) follows when that pin is in main's published image
+- 2026-12-22T06:53Z started
+- 2026-12-22T06:58Z t257-image: the console-switch step written in G7 (os/tests/integrity.py), on base/kit-resume, as the OS coordinator briefed.
+  - Pushed 804ab8a7 with [integrity:graphics] on today's pin 8af969d2, to be seen red first: run 50995311478.
+  - The pin with the fix moves in the next commit, then a full run for the merge.
+- 2026-12-22T07:02Z Resume agent: desktop run 50994566557 on kit/t443-resume at 4ba224d4 (the fix, merged with main, plus a rename) is green, read line by line.
+  - Unit tests: 70 passed, among them the four new ones in udev.rs.
+  - Clippy with warnings as errors: finished clean.
+  - Headless check: the four parts ran 21, 21, 18 and 19 of the 79 steps, each 'PASS: 0 failed'; no FAIL or UNJUDGED line.
+  - Not verified here: the return itself, which needs a DRM session. The session test's console-switch step (G7, written by t257-image on base/kit-resume, shown red first on today's pin) is the proof before the merge; the test PC and the laptop confirm after the pin with the fix is in the published image, as the OS coordinator decided.
+- 2026-12-22T07:03Z The fix is on main as aa58988a, from head 4ba224d4 on desktop run 50994566557, read by the coordinator: 70 unit tests pass with the four new ones, the four headless parts report 0 failed, and no check is unjudged.
+  - Not verified yet: an actual return on a display device. No check of ours had one until now.
+  - The proof in order: the console-switch step in the image's session test, shown red on the old pin and then run on this one (the image agent, on its branch); then a console switch and a sleep on the test PC and on the laptop, once their images hold this pin.

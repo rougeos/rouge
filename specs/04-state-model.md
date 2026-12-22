@@ -304,7 +304,7 @@ Legend: **U** = in a user's folder; **S** = shared config; **C** = account cards
 | **Flatpak apps and runtimes** | The user's Flatpak installation at `~/config/flatpak/`; app records and data in `~/apps/<id>/` (D32, D34; [03](03-app-model.md) section 4) | U |
 | **Container images** (agents, dev) | Per user, in `~/apps/<agent-manager>/containers/storage` (D34) | U |
 | Container volumes, environment homes | `~/apps/<agent-manager>/envs/<env>/` | U |
-| Subordinate UID ranges | Generated each boot from a fixed rule on the UID. Rootless Podman needs them, and homed does not provide them (proof, step 6). | D |
+| Subordinate UID ranges | Generated each boot from a fixed rule on the UID. Rootless Podman needs them, and homed does not provide them (proof, step 6). **Built (task T215, [D198](../decisions/D198-subordinate-ids-from-a-fixed-rule.md)):** 65,536 user and group IDs from `0x70000000 + (ID - 1000) * 0x40000`, written by the account service to `/etc/subuid` and `/etc/subgid`; 1,023 accounts on a machine. | D |
 | **Fonts** | Image fonts; user fonts in `~/config/fonts/` | OS, U |
 | **Keyrings** | `~/config/secrets/`, unlocked with the sign-in password | U |
 | SSH host keys | No sshd in the product; debug image only | — |

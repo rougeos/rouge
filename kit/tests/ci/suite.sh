@@ -14,7 +14,9 @@ failed=0
 set_up=
 setup() {
   [ -n "$set_up" ] && return 0
-  stage setup "npm ci --no-audit --no-fund" || exit 1
+  # The workspace is the repository's root (T244); npm finds it from kit/. A kit/node_modules left
+  # from before (the remote machine's slots keep ignored files) would make npm take kit/ for it.
+  stage setup "rm -rf node_modules && npm ci --no-audit --no-fund" || exit 1
   set_up=1
 }
 suite() {

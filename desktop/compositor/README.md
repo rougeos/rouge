@@ -23,6 +23,13 @@ shares no build with the renderer.
   - Input comes from libinput: keyboard, pointer and scroll. Key repeat is the client's job; the
     seat tells clients the delay and rate (600 ms, 25 a second). Ctrl+Alt+F1 to F12 switch virtual
     terminals through logind.
+  - A pause of the session (a switch to another virtual terminal, a sleep) gives the screen and
+    input back. A frame in flight is dropped with it. At the return (T443), the compositor takes
+    input and the screen back and draws every buffer again. It writes one line saying so, which
+    also says whether the kernel's state of the screen still matches ours (else the first frame
+    sets the mode). Then one line when the first frame is queued and one when it is on the screen,
+    with the time since the return. A first frame whose page flip never completes is given up
+    after a second ("page flip lost"), like any frame, and drawn again.
   - Scrolling (D200, T369; `src/scroll.rs`): every scroll goes through one function, and a
     client is sent `wl_pointer.axis` in surface points. A finger's movement on a trackpad is
     multiplied by `gain * v / (v + v_half) * (1 + (top - 1) * v² / (v² + v_grow²))`, where `v`
