@@ -44,10 +44,10 @@ const LABELS: Record<(typeof ELEVATIONS)[number], string> = {
 const WHEN_LABEL: Record<When, string> = { before: "Before", after: "After" };
 // What the light window shadow is against macOS's (T155): opacity below the window's bottom edge at
 // 2, 4, 8, 16, 24, 32, 48 and 64 pt, and where it falls under 2%, measured on this entry's snapshot
-// by test/shadows-window-macos.mjs and in the macOS test VM.
+// at scale 2 by test/shadows-window-macos.mjs (remote machine, 2026-12-22) and in the macOS test VM.
 const LIGHT_NOTE = [
-  "Light, selected: 0 18 41 black 42%. Below the window: LIGHT_ACTIVE_OURS; macOS .32 .31 .28 .22 .16 .10 .03 .01, 52 pt. Before: .33 .31 .28 .23 .17 .14 .09 .05, 83 pt.",
-  "Light, not selected: 0 7 17 black 24%. Below the window: LIGHT_INACTIVE_OURS; macOS .16 .15 .11 .03 .01 0 0 0, 17 pt. Before: .10 .08 .05 .01 0 0 0 0, 13 pt.",
+  "Light, selected: 0 18 41 black 42%. Below the window: .33 .32 .29 .23 .16 .10 .03 0, 51 pt; macOS .32 .31 .28 .22 .16 .10 .03 .01, 52 pt. Before: .33 .31 .28 .23 .17 .14 .09 .05, 83 pt.",
+  "Light, not selected: 0 7 17 black 24%. Below the window: .18 .16 .11 .04 0 0 0 0, 18 pt; macOS .16 .15 .11 .03 .01 0 0 0, 17 pt. Before: .10 .08 .05 .01 0 0 0 0, 13 pt.",
 ] as const;
 
 //
