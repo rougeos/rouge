@@ -22,8 +22,11 @@ import type { NowPlayingTrack } from "./nowPlaying.ts";
 /** How the text changes on a new track, for the entries' switch: with CrossFade told to start
  *  each change at once (`interrupt`, the default), with the library's CrossFade as it ships
  *  (`library`: a change that arrives while one plays waits for it), or as first written here
- *  (`before`). */
-export const NowPlayingTextChangeContext = createContext<"before" | "library" | "interrupt">("interrupt");
+ *  (`before`). `separate` (T194; the owner, 2026-12-22: "Could we maybe have the title and artist
+ *  as two different crossblurfade so that they don't animate when one doens't change?"): the
+ *  title and the artist each in their own CrossFade as it ships, keyed by their own text, so that
+ *  the one that stays the same does not move. */
+export const NowPlayingTextChangeContext = createContext<"before" | "library" | "interrupt" | "separate">("interrupt");
 
 //
 // Constants.
@@ -162,6 +165,33 @@ export const NowPlayingTitle: FC<NowPlayingTitleProps> = props => {
         <Fade horizontal role="none" style={{ max_w: maxWidth }}><Artist>{t.artist}</Artist></Fade>
       </Lines>
     );
+
+  // Each line in its own CrossFade, keyed by its own text.
+  if (textChange === "separate" && !change) {
+    return (
+      <Frame role="none" style={{ h }}>
+        {lines === "one" ? (
+          <Line role="none" style={{ max_w: maxWidth }}>
+            <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * TITLE_SHARE) }}>
+              <CrossFade contentKey={track.title} duration={300} resize="instant"><LineTitle $dim={dim}>{track.title}</LineTitle></CrossFade>
+            </Fade>
+            <Fade horizontal role="none" style={{ max_w: Math.round(maxWidth * (1 - TITLE_SHARE)) - 8 }}>
+              <CrossFade contentKey={track.artist} duration={300} resize="instant"><LineArtist>{track.artist}</LineArtist></CrossFade>
+            </Fade>
+          </Line>
+        ) : (
+          <Lines role="none">
+            <Fade horizontal role="none" style={{ max_w: maxWidth }}>
+              <CrossFade contentKey={track.title} duration={300} resize="instant"><Title $dim={dim}>{track.title}</Title></CrossFade>
+            </Fade>
+            <Fade horizontal role="none" style={{ max_w: maxWidth }}>
+              <CrossFade contentKey={track.artist} duration={300} resize="instant"><Artist>{track.artist}</Artist></CrossFade>
+            </Fade>
+          </Lines>
+        )}
+      </Frame>
+    );
+  }
 
   if (change) {
     const { from, at } = change;
