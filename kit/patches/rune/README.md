@@ -159,6 +159,21 @@ The port is 47 commits on upstream's head, 2,561 commits past the old base.
   surface points, one for one (T369). At the port the factor lives in upstream's own Wayland code
   (`rune-window`'s `unix/wayland/seat/axis.rs`) and in the layer-shell machine (`rune-host`).
 
+What draws a window at the port, read from its source:
+- Under the shipped setting (`CpuFirst::Auto`), a machine whose only GPU is a software one
+  (lavapipe) keeps a window on the CPU painter. The window moves to that GPU only when a frame
+  needs it for something the CPU painter cannot degrade: an element shader, a layer mask, an
+  effect (with a compositor installed), an outline glyph it cannot draw, a native surface, Slug
+  text, or a window without sRGB blending. This is `rune-cpu-boot`'s `needs_gpu_cause` and the
+  software arm of `rune-host`'s `window/cpu_first.rs`.
+- Our backend asks for none of these. Its one effect slot is a scene's, and on a software GPU a
+  scene is built plain, so that it never moves the window (`crates/backend-rune/src/scene.rs`).
+- So an app of ours cannot reach the software GPU by itself today. The GPU path a check runs is
+  the forced one (`RUNE_CPU_FIRST=off`): `drawn-on.gpu`, and `gpu-pictures`, which compares three
+  screens drawn by lavapipe with the CPU painter's. At the port the largest difference was 1 of 255.
+- Seen on the remote machine (the workflow's container): `edgeFade` and the components' test app
+  stay on `cpu` under the shipped setting through three appearance changes.
+
 ## What proves each patch
 
 Upstream moves fast, and a change of theirs can undo one of ours without a conflict. So each
