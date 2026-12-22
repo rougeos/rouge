@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A start that cannot load the app ends with one line and status 1** (T384). A bundle that
+  is missing, unreadable or throws while it loads used to leave a process running with no window.
+  It now writes `kit-react start: …` with the bundle's path and exits with status 1 within a
+  second. Closing an app's last window also ends its process at once: code placed after the
+  launcher's call no longer runs, and an app must not keep a write for that moment (T432 decides
+  what an app may rely on there).
+
 - **Act. The library's own words are messages, and its text props take `Text`** (T170, second
   stage; `Text` is `string | Msg` from `@rouge-kit/intl`). What an app changes:
   - `strings` and `Strings` are gone from `@rouge-kit/components`, and so is the `Sidebar`'s
