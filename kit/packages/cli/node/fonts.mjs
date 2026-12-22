@@ -21,7 +21,12 @@ export const FONT_FILES = {
 export function fontsOf(role) {
   const env = process.env[role];
   if (env !== undefined) return env.split(":").filter(Boolean);
-  return FONT_FILES[role].map((f) => resolve(FONT_DIR, f)).filter((p) => existsSync(p));
+  const ours = FONT_FILES[role].map((f) => resolve(FONT_DIR, f)).filter((p) => existsSync(p));
+  // T251's font compare preview (branch scaffolding, not for landing): Noto Sans, kept untracked
+  // in the checkout's build/t251/fonts, registered after Inter so that Inter stays the window's
+  // interface font and Noto Sans can be named by the preview's entry.
+  const preview = resolve(here, "../../../../build/t251/fonts/NotoSans[wght].ttf");
+  return role === "KIT_FONT_INTERFACE" && existsSync(preview) ? [...ours, preview] : ours;
 }
 
 /** Our font files that are missing, for the roles the environment does not set. */

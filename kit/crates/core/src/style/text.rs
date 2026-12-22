@@ -14,6 +14,8 @@ pub struct Inherited {
     pub color: Option<ColorValue>,
     pub italic: Option<bool>,
     pub mono: Option<bool>,
+    /// A font family by name (T251's preview scaffolding; `Style::family`).
+    pub family: Option<String>,
     pub liga: Option<bool>,
     pub tabular: Option<bool>,
     pub ul: Option<bool>,
@@ -30,9 +32,25 @@ pub struct TextStyle {
     /// Letter spacing in points.
     pub tracking: Option<f32>,
     pub mono: bool,
+    /// A font family by name, interned (T251's preview scaffolding); `None` is the sans slot.
+    pub family: Option<&'static str>,
     pub italic: bool,
     /// Ligatures and contextual alternates on (the default).
     pub ligatures: bool,
+}
+
+/// A family name for the `'static` life a `TextStyle` needs: each distinct name is kept once.
+fn intern_family(name: &str) -> &'static str {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let mut names = NAMES.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(n) = names.get(name) {
+        return n;
+    }
+    let n: &'static str = Box::leak(name.to_owned().into_boxed_str());
+    names.insert(n);
+    n
 }
 
 /// Text size when nothing sets one.
@@ -52,7 +70,7 @@ impl TextStyle {
 impl Inherited {
     pub fn with(&self, s: &Style) -> Inherited {
         let mut i = self.clone();
-        merge_fields!(i, s; size weight lh lhr tracking color italic mono liga tabular ul align);
+        merge_fields!(i, s; size weight lh lhr tracking color italic mono family liga tabular ul align);
         // A size set here resets an inherited absolute line height to the ratio, as CSS's
         // unitless leading does.
         if s.size.is_some() && s.lh.is_none() && s.lhr.is_some() {
@@ -70,6 +88,7 @@ impl Inherited {
         }
         self.color.hash(&mut h);
         (self.italic, self.mono, self.liga, self.tabular, self.ul, self.align).hash(&mut h);
+        self.family.hash(&mut h);
         h.finish()
     }
 
@@ -86,6 +105,7 @@ impl Inherited {
             line_height,
             tracking: self.tracking.map(|t| t * size),
             mono: self.mono == Some(true),
+            family: self.family.as_deref().map(intern_family),
             italic: self.italic == Some(true),
             ligatures: self.liga != Some(false),
         }

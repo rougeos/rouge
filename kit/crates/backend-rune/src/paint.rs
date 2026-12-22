@@ -53,6 +53,9 @@ pub fn text_style(t: &TextStyle) -> rune::TextStyle {
     let mut s = rune::TextStyle::new(t.size, t.weight);
     if t.mono {
         s = s.mono()
+    } else if let Some(f) = t.family {
+        // T251's preview scaffolding: a family named by an inline style.
+        s = s.family(rune::tok::Family::intern(f))
     }
     if t.italic {
         s = s.italic()
