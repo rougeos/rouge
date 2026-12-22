@@ -84,7 +84,8 @@ canvas's slowest entry (Panning) took 25 to 27 ms on the morning's runners and 3
 later ones, `others_cores` (the load guard) read 0.01 throughout, and one conformance job in four
 failed `canvas.switch` on code that had not changed in that respect (T252). So the conformance job
 first times a fixed workload of ours (`tests/lib/speed.mjs`: a JavaScript loop and one React render
-of a fixed tree, each the median of seven) and prints it as `REPORT runner.speed`, with `ratio`:
+of a fixed tree, each the median of fifteen runs after sixteen to warm up, and the render's cold
+figure beside it, T438) and prints it as `REPORT runner.speed`, with `ratio`:
 its React render time over the figure stored for that architecture's runners in
 `tests/conformance/speed-reference.json`. Every frame-count check prints the ratio beside its
 figures (`speed_ratio`). The check is judged first: a pass prints `PASS`, whatever the ratio (a
@@ -131,6 +132,38 @@ lines are REPORT lines and carry the ratio beside their figures.
   also grown from 27.09 ms (2026-12-19) to about 39 on a runner of the first group: the
   fixture's own cost, not the runner's.
   `KIT_SLOW_RATIO` and `KIT_SPEED_REFERENCE` change the margin and the file, for testing.
+- **The gauge warmed up again, 2026-12-22** (T438). The figure that read in two groups on arm64
+  was the gauge's, not the runners': its render takes about twelve runs to reach its steady time,
+  each faster as the engine compiles it (on the remote build machine 14, 8, 7.5, 7, 6.3, 4.6, 3.3
+  ms, then about 2.7), and the gauge timed runs 3 to 9, on that slope, so its median was wherever
+  the compiler had got to. The JavaScript loop, steady from its second run, read 3.17 to 3.25 ms
+  in all seven arm64 jobs while the render read 12.3 to 13.4 or 18.0 to 19.9. The gauge now
+  takes two figures of the render in one series (about 0.3 s more): the steady one (`reactMs`,
+  the median of fifteen runs after sixteen) and the cold one (`reactColdMs`, runs 3 to 9, as
+  before). On the remote machine twelve processes read 2.45 to 3.12 ms steady, against 4.03 to
+  5.91 for the cold figure. Each has its reference in `speed-reference.json` (steady 5.9 and 6.0,
+  from run 50995637932 by the method above; cold 12.0 and 10.3, as re-derived the same day), and
+  `runner.speed` prints both ratios (`ratios`), `canvas.switch` both beside Panning's own ratio
+  to its morning render (`panning_ratio`).
+- **Which figure judges.** The steady ratio against Panning's, in the six jobs of T438's runs:
+
+  | Run | arm64, steady / Panning | x86_64, steady / Panning |
+  | --- | --- | --- |
+  | 50995637932 | 0.97 / 0.97 | 1.14 / 1.15 |
+  | 50998090101 | 1.45 / 1.59 | 1.08 / 1.24 |
+  | 51007787226 | 1.65 / 1.69 | 1.60 / 1.89 |
+
+  arm64 is judged by the steady ratio: it follows the real render there, within 9%, and arm64
+  decides a branch's run. x86_64 is judged by the larger of the two ratios: the steady one read
+  its slow runners as faster than their first visits found them (15% under on the slowest), which
+  is the direction that hurts, a slow runner judged and a speed check failing for nothing; the
+  larger errs toward UNJUDGED, which costs nothing there, as x86_64 decides no branch's run. Ten
+  jobs of each architecture on `main`, read from their `canvas.switch` lines, say whether one
+  figure follows x86_64 within 15%; then one line in `speed.py` picks it.
+- **A slow ratio alone prints nothing.** At a ratio over 1.3 a check that passes still prints
+  `PASS`: `UNJUDGED` is printed only for a result that would otherwise have failed. So a job at
+  1.65 with every speed check passing has no `UNJUDGED` line, and the ratio is read from its
+  `runner.speed` and `canvas.switch` lines.
 - `first-frame.entries` shares part of the weakness (it judges what the frames of a time window
   show, and a slow runner can leave one sample changing late, as one did on arm64 that day); it
   is not under this rule yet.
