@@ -1,0 +1,59 @@
+# Loads blacklisted Apple Silicon Broadcom wireless modules only after
+# rouge-apple-fwextract.service has atomically populated /run/rouge-apple-firmware/firmware.
+#
+# Privilege separation: holds CAP_SYS_MODULE for modprobe only and parses no
+# disk data. Because of Requires=rouge-apple-fwextract.service, neither module
+# is loaded if firmware extraction fails.
+[Unit]
+Description=Load Apple Silicon wireless drivers after firmware extraction
+ConditionPathExists=/sys/firmware/devicetree/base/compatible
+Requires=rouge-apple-fwextract.service
+After=rouge-apple-fwextract.service
+Before=network-pre.target bluetooth.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# On Rouge (freedesktop-sdk usr-merged layout), modprobe lives at /usr/bin/modprobe.
+ExecStart=/usr/bin/modprobe brcmfmac
+ExecStart=/usr/bin/modprobe hci_bcm4377
+TimeoutStartSec=30s
+
+# Only CAP_SYS_MODULE is retained; no disk/device access, no network, no writes.
+CapabilityBoundingSet=CAP_SYS_MODULE
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+ProtectKernelTunables=yes
+# ProtectKernelModules=yes is intentionally omitted: this unit only runs modprobe.
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @module
+SystemCallFilter=~@mount @swap @reboot @raw-io @debug @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+LimitCORE=0
+MemoryMax=32M
+TasksMax=8
+
+[Install]
+WantedBy=multi-user.target

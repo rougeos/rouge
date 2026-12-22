@@ -5,3 +5,4 @@ kind: stack
 depends:
 - variants/apple/config.bst
 - variants/apple/machine-secret.bst
+- variants/apple/fwextract.bst

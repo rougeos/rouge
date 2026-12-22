@@ -11,3 +11,8 @@ KERNEL=="sep-bio",       SUBSYSTEM=="misc", MODE="0600"
 KERNEL=="sep-bio-rearm", SUBSYSTEM=="misc", MODE="0600"
 KERNEL=="sep-key",       SUBSYSTEM=="misc", MODE="0600"
 KERNEL=="sep-pnon",      SUBSYSTEM=="misc", MODE="0600"
+
+# 3. Read-only access for rouge-apple-fwextract (UID 852) to internal nvme-apple
+#    Apple Boot/APFS GPT partitions only (never the whole disk or other GPT types).
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", DRIVERS=="nvme-apple", ENV{ID_PART_TABLE_TYPE}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="69646961-6700-11aa-aa11-00306543ecac", GROUP:="rouge-apple-fwextract", MODE:="0440"
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", DRIVERS=="nvme-apple", ENV{ID_PART_TABLE_TYPE}=="gpt", ENV{ID_PART_ENTRY_TYPE}=="7c3457ef-0000-11aa-aa11-00306543ecac", GROUP:="rouge-apple-fwextract", MODE:="0440"
