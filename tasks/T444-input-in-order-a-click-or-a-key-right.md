@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:53Z
+updated: 2026-12-22T10:59Z
 ---
 
 ## Goal
@@ -161,3 +161,9 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Input method on Wayland: a commit between held keys keeps its place (field 'abéc'); with input-method events taken out of the hold the check fails ('aébc').
   - The patch is Wayland only now: 309 lines, 29 of them in files that exist upstream. The macOS half is T467.
   - Left: one check of a window drag right after a click under our compositor, then the landing run.
+- 2026-12-22T10:59Z Remote run 20261222-105419-9076, patch on i:
+  - held-bar PASS: under our compositor, a drag of a shaped window's bar right after a click the app answers in 150 ms moves the window by exactly (40, 30), as the same drag alone, and not again a second later. 3 trials each way; every held trial's click reached its box.
+  - So a press on the bar needs no rule. Under sway a kit window has no client-side move region, and under ours the bar is the compositor's. Kit has no drag out yet.
+  - held-typing.ime-composition PASS: a composition, a key while it shows, then its commit read abéc sent at once against the slow answers, the same as spaced out.
+  - The compositor binary in that run was one already built in the slot, not built from this branch. The next run builds its own.
+  - The branch has main merged, as of ce926884. The held parts are part files 450-480, all in shard 2.
