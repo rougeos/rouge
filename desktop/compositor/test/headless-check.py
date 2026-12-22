@@ -10273,9 +10273,9 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
-    # T555: 3.6 s pixman, 3.5 s gles on the remote build machine before the
-    # readings' checks, which add about 6 s of fixed waits.
-    "system_keys": (12, 12),
+    # T555: 13.7 s pixman, 13.8 s gles on the remote build machine with the
+    # readings' checks (6.2 s of it fixed waits); not yet measured on a runner.
+    "system_keys": (14, 14),
     "focus_after_menu": (8, 8),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),

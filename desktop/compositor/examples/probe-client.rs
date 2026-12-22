@@ -2170,7 +2170,7 @@ impl Dispatch<WlKeyboard, ()> for State {
             wl_keyboard::Event::Enter { surface, keys, .. } => {
                 st.kb_enters += 1;
                 // An array of u32 evdev codes, in the host's byte order.
-                st.enter_held = keys.chunks_exact(4).map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect();
+                st.enter_held = keys.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 st.note("kenter");
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
             }
