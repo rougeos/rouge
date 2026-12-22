@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T02:10Z
+updated: 2026-12-22T02:19Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ Part of T271 (D200: the compositor owns trackpad feel).
   - The README says the values are forgotten when the session ends until the Settings app keeps them (T372).
   - Build machine: 42 unit tests, clippy clean, headless scrolling and touchpad steps pass on both renderers. Desktop run 50951258191.
 - 2026-12-22T02:10Z Pushed once (6362a7de on kit/t370-touchpad-settings, main merged). The coordinator's three conditions are met: the defaults are written as our choice for every touchpad, with their reasons beside them; a touchpad plugged in later gets the values in force at that moment (a unit check with the stand-in device); the README says the values are forgotten at the session's end and that keeping them comes with Settings (T372). One earlier line of this log was reworded by the coordinator to say the same (the defaults are ours for every touchpad). The compositor run is in progress; the kit run ended at once, since nothing under kit changed (T375 at work).
+- 2026-12-22T02:19Z Desktop run 50951258191 on 6362a7de: green on all four parts. Ready for the coordinator to land; the trial on the hardware is still to do.

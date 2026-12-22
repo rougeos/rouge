@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T02:09Z
+updated: 2026-12-22T02:16Z
 ---
 
 ## Goal
@@ -464,3 +464,6 @@ Lean: 1
 - 2026-12-22T02:06Z The port's second full run (50947067333) is green on everything but the new check that a window was drawn by the GPU, on both architectures: with the GPU forced on (software Vulkan), the window never presents a first frame on the workflow's runners, in 90 seconds; on the remote build machine, in the same container, it presents in one second. So it is a wait, not slow work. The coordinator's ruling: this is the port's first question and can stop the landing. What decides it is whether an app can reach that state by itself (default settings, a window handed over to the GPU while animating under a software adapter); if it can, the port does not land until such a window falls back instead of hanging.
 - 2026-12-22T02:09Z From the port agent, 02:09Z, read from the renderer's source: with default settings under a software adapter a window stays on the CPU at idle and moves to the software GPU only for a need the CPU path cannot draw (a list of eight kinds of drawing: among them element shaders, layer masks, effects, native surfaces); blurs and shadows stay on the CPU, degraded. And: our test app's default painter is the CPU one, so almost none of our checks runs the GPU path at all. A diagnostics run on the workflow's arm64 runner is started (the environment, each thread's wait, the last protocol messages).
   - The coordinator's note: whatever the cause, a suite in which nothing draws on the GPU path cannot vouch for the path every app uses on real hardware. A check that draws a set of entries on the GPU path (software Vulkan) and compares them with the CPU pictures is owed with this update, not after it.
+- 2026-12-22T02:16Z Remote run 20261222-020623-4f9a replayed shard 3's parts in order up to drawn-on, on four processors: drawn-on.gpu passed, first frame in 0.1 s. So the hang does not come from an earlier part; it is something of the runners'.
+  - One timing failure there, animated-number.exit-visible.first-render (drawn 95 ms against the rule), on a machine loaded by taskset; not seen in the workflow.
+  - Diagnostics run 50951152774 (arm64, 0d433326) is reading the runner's environment, threads and protocol trace.
