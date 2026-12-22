@@ -1,0 +1,29 @@
+---
+id: T433
+title: Main is red some of the time: the animated number's burst check
+status: in-progress
+owner: framework agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T04:42Z
+---
+
+## Goal
+
+Main's framework run is red on one check that fails some of the time: animated-number.burst.never-blank.
+
+Seen twice on 2026-12-22: main's run 50969466874 (arm64, least ink 0.069, three frames in a row with a place under 0.2) and a branch's run on x86_64 (0.071). Other runs of the same hour pass it, and on some the check stands aside as unjudged (a loaded machine).
+
+In the failing case the stream was drawn every 18.9 ms with a place's rolls 101 ms apart: just inside what the check accepts as a fair machine. So either the control really leaves a place nearly blank for about 57 ms when frames come a little late, which a person would see, or the check's bounds for a fair machine are a hair too wide.
+
+A check that fails main some of the time is a fault either way: it hides the next real failure.
+
+## Done when
+
+- [ ] The cause named with a measurement: the control's fault under late frames, or the check's bound; reproduced on the remote machine, not guessed.
+- [ ] Fixed where the fault is (the control, failing first; or the bound, with the readings that justify it), and the check passed 20 times in a row under the load that failed it.
+- [ ] Checked by the coordinator and on main; main's run green.
+
+## Log
+
+- 2026-12-22T04:42Z started

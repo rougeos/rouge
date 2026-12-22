@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:37Z
+updated: 2026-12-22T04:39Z
 ---
 
 ## Goal
@@ -369,3 +369,4 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The trace variable does not stop the strip from reserving (the earlier caution is closed).
   - Seen, for later: the strip reserved 4.2 s after start (T390); a window placed again jumps to the top left (the fallback's fault); 40 lines of GPU probing in the journal from the strip (T420).
   - The fix is pushed as a full run on the same pin; the pin is not moved.
+- 2026-12-22T04:39Z Pushed 39a88921 to base/kit-pins (G7: drawnOn judged with the GPU asked for, the shipped reading recorded; the shadow as a ratio). Full run 50973786937, no job named, main not merged, as both coordinators ordered.

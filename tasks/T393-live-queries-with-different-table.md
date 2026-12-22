@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:55Z
+updated: 2026-12-22T04:40Z
 parent: T392
 ---
 
@@ -37,3 +37,4 @@ Small case from source review, to reproduce in a check
   - two queries of one table with different columns replaced each other's cached rows on every run (identity lost).
 - 2026-12-22T03:55Z checked: Check the update in either mount order and after changing the dependency list with the same SQL and parameters.
 - 2026-12-22T03:55Z checked: Equal queries with the same dependencies still share work and unsubscribing leaves the other live readers intact.
+- 2026-12-22T04:40Z Run 50970907845 of the kit workflow on 28ac4130: green on every arm64 job (x86_64 and macOS not needed by the change). In it: live-query's 17 unit tests in npm test, and the live-query part's 4 PASS in behaviour-3. The branch's head 679fae77 adds only the bench script, [skip ci]. Done on my side; for the coordinator to read and land.
