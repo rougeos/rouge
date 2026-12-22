@@ -24,6 +24,15 @@ the current base. Each move comes with a dated reading of upstream's direction i
    push the new branch. No branch of the fork is force-pushed; the commits older pins name stay
    reachable under their `pin-` tags. Drop a patch upstream has made unnecessary, and say so in
    its note below.
+
+   The current patches are `patched`'s first-parent line: since the move of 2026-12-21, `patched`
+   holds the old line as a merge's second parent (step 8), so a `git rebase` of `patched` would
+   also replay the old line's commits onto the new base. Take the first-parent commits only:
+
+   ```sh
+   git switch -c patched-YYYY-MM-DD <upstream's head>
+   git cherry-pick $(git rev-list --reverse --first-parent --no-merges <Upstream base today>..origin/patched)
+   ```
 2. In `kit/Cargo.toml`: put the new tip's revision on the twelve lines that name the renderer,
    and run `cargo update -p rune`. The `rune` line lists the renderer's default features but
    `hunspell` (T257): compare it with `default` in the fork's `crates/rune/Cargo.toml` and add
@@ -105,6 +114,19 @@ the current base. Each move comes with a dated reading of upstream's direction i
    and a verdict, with commit ids for each claim, and ends with D215's tripwires: whether the
    range crossed each.
 7. Update "Upstream base today" below.
+8. When the pin lands on `main`, `patched` follows the new line without a force-push, by a merge
+   that keeps the new line's tree, and the pinned commit gets its tag:
+
+   ```sh
+   git switch -c move origin/patched-YYYY-MM-DD       # the commit kit pins
+   git merge -s ours --no-edit origin/patched          # parents: the new line, then the old one
+   git diff --stat <the pinned commit> HEAD            # must print nothing
+   git push origin HEAD:patched                        # a fast-forward
+   git tag pin-YYYY-MM-DDx <the pinned commit> && git push origin pin-YYYY-MM-DDx
+   ```
+
+   So `patched` keeps meaning what kit pins, a fix between moves is still a commit on `patched`
+   and a `pin-` tag, and the old line stays reachable from the merge and by its tags.
 
 Upstream base today: `3df7625150d05d5b8a1f9b7b5abf056893e9d7f5` (upstream's head on 2026-12-21; the
 fork's branch `patched-2026-12-21`). The base before it was `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
@@ -219,7 +241,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | The spelling corrector forgets with its field; an undone correction is not made again (`4aa22e07`) | with its first user (T343); at the port it is `525c3242`, applied clean | T343 |
 | Fallback fonts loaded before drawing (`922c13dc`) | behaviour `fallback-fonts.first-frame` (51 of 60 starts failed without it, 0 of 60 with it); at the port it is `ceb4dedd`, from the patch written for the split crates | T356 |
 | An instant scroll to the end commits the rows its passes mount at once (`8f5f1541`, written at the port: upstream's head animated them) | conformance `first-frame.entries`, the entry "Desktop: menus in the window and a taskbar (compare)": seen to fail without it at the port (every run of 4 to 8 tries, both architectures in the workflow), and to pass 4 of 4 with it (remote run 20261221-172546-a8ed) | T042 |
-| A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`; at the port `1ae1efae`): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it, and at the port without `1ae1efae` | T369 |
+| A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 
 ## Worth offering upstream
 
