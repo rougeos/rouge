@@ -2,12 +2,10 @@
 id: T061
 title: Materials: real-time blur, in a window and behind it
 status: in-progress
-owner: materials agent
+owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T02:07Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T08:03Z
 ---
 
 ## Goal
@@ -43,6 +41,10 @@ Say in a note whether the toolbar and the sidebar become "as macOS's" too (both 
 4. Keep today's
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T08:02Z wrote: Show me the options in a preview. It's a new system. Ask parent agent if you have no idea what I'm talking about.
 
 ## Done when
 
@@ -111,3 +113,8 @@ Lean: 1
   - Today's frost reads grey because it lets 20% of the backdrop through with no saturation; macOS's menu boosts saturation about 1.8 times. Which material do popups and menus get?
   - Say in a note whether the toolbar and the sidebar become "as macOS's" too (both are shown beside today's in the same entry).
   - (1: A: as macOS's menu, as measured (grey tint at 81%, 24 pt blur, saturation 1.8); 2: B: today's white tint with macOS's blur and saturation: brighter than A; 3: C: more see-through (60% tint, 30 pt blur, saturation 1.8); 4: Keep today's)
+- 2026-12-22T08:02Z answered: Show me the options in a preview. It's a new system. Ask parent agent if you have no idea what I'm talking about.
+- 2026-12-22T08:03Z assigned: frost agent
+- 2026-12-22T08:03Z Owner, 2026-12-21, in the task's answer: 'Show me the options in a preview. It's a new system. Ask parent agent if you have no idea what I'm talking about.'
+  - So this becomes a design round: a new agent makes one entry for the focused canvas, with the four materials switchable in place over real surfaces (a menu, a toolbar, a sidebar, the menu bar) and sliders for tint, blur and saturation, sets it as the task's Open Preview and posts it in the thread.
+  - No default material changes until the owner has chosen.

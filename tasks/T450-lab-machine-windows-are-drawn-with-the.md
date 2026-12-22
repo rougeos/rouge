@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:56Z
+updated: 2026-12-22T08:01Z
 ---
 
 ## Goal
@@ -38,3 +38,11 @@ First the facts, from the lab machine's journal (asked of the OS coordinator): w
   - So the painter's pieces are in use and the first reading (the fallback frame) is very likely wrong. What is left: a framed window's lower corners are not cut, and perhaps its lower shadow not drawn, on a real GPU or everywhere.
   - Given to the compositor's agent, with the OS coordinator's offer of further readings from the session.
 - 2026-12-22T07:56Z started
+- 2026-12-22T08:00Z The cause, read from the lab picture's pixels (not a guess): the corners are cut, at the wrong radius.
+  - Demo's bottom corners, row by row, fit the design's continuous corner at radius 10 exactly (insets 7 4 3 2 1 1 1 0); its top corners are 10 too. Tasks' fit radius 18 exactly (14 10 8 7 5 4 4 3 2 2 1 1 1 1). The scale is 1.
+  - So the shader cuts a framed window's bottom corners on that GPU (candidates a, b, c ruled out). FRAME_RADIUS in decorations.rs is 10 and is documented as "the design's window radius", which has been 18 (`rounded-window`) since 2026-12-16; the frame came on 2026-12-19.
+  - At 10 points on a 2560-pixel screen, next to a window at 18, the bottom corners read as square; the top ones look round because Tasks' larger corners sit right behind them.
+  - The lower shadow is there (d): just below Demo the background is about 7 levels darker than 80 pixels further down, fading over about 80 pixels, the same strength as Tasks' shadow at its lower edge. Faint on that dark background, not absent.
+  - Asked the OS coordinator for the windows and scale answers and the renderer lines, to confirm from the session.
+- 2026-12-22T08:01Z Confirmed from the live session (the OS coordinator's readings, 08:00Z): Tasks' shape radius is 18 and its radius drawn 18; Demo is framed with the server's frame; the output's scale is 1; the renderer is OpenGL ES on the vendor's driver; no line says the rounding shader failed or that a window's corners stay square.
+  - So the cause is the frame's radius, 10 where the design's window radius is 18. The fix: FRAME_RADIUS 18, and the bar's start and end pieces at least as wide as the corner (they are 12 points, the mask would be cut at 12).

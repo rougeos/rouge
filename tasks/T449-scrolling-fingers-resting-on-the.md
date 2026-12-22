@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T07:55Z
+updated: 2026-12-22T08:01Z
 ---
 
 ## Goal
@@ -52,3 +52,7 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - It offers the pointer-gestures protocol (version 3) and forwards the input library's hold begin (with its finger count) and end (with its cancelled flag) to the surface under the pointer only.
   - test_hold, beside test_scroll and behind the same test-input switch, makes a hold for the headless check.
   - On an arm64 build machine: build, clippy, 70 unit tests, and the scrolling and touchpad steps on both renderers passed. The new checks cover a two-finger and a one-finger hold reaching the surface, nothing with the pointer elsewhere, malformed holds refused, and test_hold refused without the test input.
+- 2026-12-22T08:01Z Renderer patch written: kit/patches/rune/proposed/wayland-hold-stops-glide.patch, in the Wayland seat only.
+  - A two-finger hold on one of our windows becomes a zero-movement touchpad scroll start, the same event a macOS may-begin becomes; its end becomes a cancel.
+  - One finger, three or more, a hold while the fingers' scroll is still going, and a foreign surface send nothing. When the fingers begin to scroll, the hold's later end sends nothing.
+  - The kit check hold.py (part hold, shard 2, our compositor only) is pushed with [skip ci]; it runs on the remote machine at the pin (to be seen failing) and with the patch.
