@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:48Z
+updated: 2026-12-22T19:51Z
 ---
 
 ## Goal
@@ -136,3 +136,6 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Found: a submenu was not yet in the popup path, a limit the spike named. The design's section 7 says a submenu is a popup of its menu's popup.
   - Built it: the backend now knows which overlay one is built inside. One inside a popup's overlay opens in a popup of that popup, with no grab, anchored to its item's place there and sized by its own runtime (P3). The window keeps no copy of it.
   - New checks os.<path>.submenu and os.<path>.submenu-press use the context menu at the window's right edge. Run 20261222-194832-d048.
+- 2026-12-22T19:51Z The coordinator's rulings:
+  - On the macOS test VM, the check may run with a Node build already in the project's folder there, by its path, only to run.
+  - The safe triangle across surfaces is required before the default, with a check that moves through the triangle. It goes after macOS.

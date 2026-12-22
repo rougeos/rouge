@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:48Z
+updated: 2026-12-22T19:52Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -57,3 +57,4 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - At rest: 2 threads, 0 wakeups in 10 s. Resident 7.3 MB, 4.3 MB anonymous (with MALLOC_ARENA_MAX=2, as the launcher sets it).
   - Binary 1.71 MB on aarch64; built in 11 s cold.
   - The first job had found a third thread, Tokio's pool thread from the connection's start, ending inside the 10 s window (its 10 s keep-alive); the pool's threads now end at once.
+- 2026-12-22T19:52Z Power is done on the branch: every case passes on aarch64, with 0 wakeups at rest in the helper and in the app. Sound, ruled by the coordinator: the helper starts the sound server's own tools to follow the default output and to set volume and mute; no new crate and no C library in the helper. Each tool is started by path with validated arguments, never through a shell. Power lands first and alone.
