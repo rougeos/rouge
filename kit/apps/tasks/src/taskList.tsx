@@ -348,7 +348,7 @@ export const TaskList: FC<TaskListProps> = props => {
       }
       const when = r.updated_at != null ? ago(r.updated_at, now, offset) : "";
       const status = String(statusName(r.status));
-      const look = r.look != null && r.waiting ? t.string`Iteration ${r.look} to look at` : undefined;
+      const iteration = r.look != null && r.waiting ? t.string`Iteration ${r.look} to look at` : undefined;
       const title = r.title ?? "";
       const tid = r.tid ?? "";
       const owner = r.owner ?? "";
@@ -356,11 +356,11 @@ export const TaskList: FC<TaskListProps> = props => {
       out.push({
         // A design round with an iteration waiting for the owner's eyes says so first.
         key: r.file, kind: "task", isHeader: false, isTask: true, isFirst: false, heading: "", count: "", title: r.title ?? "",
-        meta: [look, r.owner, r.area_name ?? r.area].filter(Boolean).join(" · "),
+        meta: [iteration, r.owner, r.area_name ?? r.area].filter(Boolean).join(" · "),
         tid: r.tid ?? "", when, glyph: MARKS[mark], mark, tint,
         // The row's accessible name: the title, then the facts the row draws.
         label: t.string`${title}, ${tid}, ${status}${select(mark, { waiting: ", waiting on you", blocked: ", blocked", other: "" })}, ${owner}, ${area}, ${when}`
-          + (look ? `, ${look}` : ""),
+          + (iteration ? `, ${iteration}` : ""),
         isSelected: isOn, sel, ink, isWaiting: mark === "waiting",
       });
     }
