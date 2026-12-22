@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:56Z
+updated: 2026-12-22T16:58Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -263,3 +263,5 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - Part time: 4 s by behaviour.sh, 16 s with the bar's build; added to kit/docs/ci.md (shard 1).
   - Not verified: the name's and clock's words, the battery (T543), the compositor-restart behaviour, our own compositor (sway only).
 - 2026-12-22T16:56Z Second remote proof passed (163520-cffe): the bar's five checks pass, and a bar built to take the keyboard fails only that check. The name's measured widths (36 and 117 px) fall inside bounds argued from the font. The coordinator gave the go for the one workflow run.
+- 2026-12-22T16:58Z Workflow run started on the coordinator's word: run 51116298447 on be308a72 (main merged at d26324b4).
+  - The plan: the arm64 jobs and the compositor's build, then x86_64 after the arm64 tests (the branch changes package-lock.json); no macOS job.

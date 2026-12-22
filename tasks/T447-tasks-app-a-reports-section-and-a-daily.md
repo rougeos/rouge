@@ -5,7 +5,7 @@ status: in-progress
 owner: reports agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:55Z
+updated: 2026-12-22T16:59Z
 preview: canvas kit/t447-reports: Tasks: reports; Tasks: reports, an area missing; Tasks: reports, a long report; Tasks: reports, fields that are wrong; Tasks: reports, none yet
 ---
 
@@ -94,3 +94,4 @@ The section is a visual change, so it is designed with the owner first in the fo
   - the tasks part, 0 failures: the 14 reports.* lines, empty.*, tasks.sidebar and pseudo.every-text-bracketed all PASS.
   - origin/main is merged locally (d7f9d80e, not pushed: a push of it would start a run). The workflow run on the exact head is the coordinator's to start.
 - 2026-12-22T16:55Z Remote proof of the fix (job 164444-1dc6 at a6d11347, 177 s): build and type check clean, the report tests 9 of 9 and seen to fail six ways, the app's unit suite 54 of 54, the tasks part whole with all 14 reports lines passing and every text bracketed with no allowance. The coordinator gave the go for the one landing run on the head merged with main.
+- 2026-12-22T16:59Z Landing run 51116320838 on d84a06de ([x86_64]; origin/main merged at 066625a4), on the coordinator's word.

@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:55Z
+updated: 2026-12-22T16:59Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -289,3 +289,9 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Both learn their allowed pictures from the run under test, so a half-built state that rests until the release is learned as allowed, and old, new, old, new passes.
   - Neither sees the frames presented; an answer is not a resting state; two runs are not interchangeable; the stopping rule credits calm from before the action's end.
   - The coordinator's ruling: a smaller check. Each clicking script first puts the app where a person's click has no state of its own (the row already selected; the focus already on the list), so every sample must equal before or settled, with no learned pictures, no new inspect call and no wait on idle inside a click. Order is judged, calm counts from the action's end, a watch that never calms is unjudged, and three seeded cases must each give their verdict. Judging presented frames is T546.
+- 2026-12-22T16:59Z The coordinator's ruling after the outside reading (neither design sound): no learned pictures and no wait inside a click.
+  - A click is made at a person's pace with plain sleeps and sampled through; the two clicks whose press has a state of its own get their scene set first (the folder row selected, the focus on the conversation list).
+  - Every sample must be the picture before or the settled one, in that order; calm counts from the action's end and is reset by a change of picture; no calm is UNJUDGED.
+  - Seeded: a 150 ms flash, a return to the old picture and a block from press to release must each fail; a plain click must pass.
+  - Keys stay as on main.
+  - Written and pushed [skip ci] (a266e19f). Queued on the remote machine: the A/B on the menu bar's Right key, then main's own settled parts ten times on 2 CPUs, then this round ten times on 2 CPUs and ten on 4.

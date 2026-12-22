@@ -5,7 +5,9 @@ status: in-progress
 owner: header navigation agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:49Z
+updated: 2026-12-22T17:01Z
+waiting: the owner
+preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: a long title, scrolled (compare)
 ---
 
 ## Goal
@@ -22,9 +24,15 @@ To settle in the round: what the header holds (back alone, back and forward, the
 
 For the developer: the fewest pieces to write (a header and a controller hook for where the person is), with the place kept in the app's database so that the window reopens on the same page (D501).
 
+## Thread
+
+- 2026-12-22T17:00Z agent, iteration 1: Four header patterns for a window with pages, over a Settings-like window laid out as T372 (sidebar of areas, content at full height, the header on the line of the window's lights)
+  - Look at: the switch at the top of the compare entry flips A (Back and the title), B (Back and Forward joined, as Files: they walk the places shown), C (a path of crumbs, each a way back) and D (Back names where it goes, the title centered). It opens on Network › Wi‑Fi › Home Network; click down to DNS Servers or an app's Notifications, Command-[ and Command-] go back and forward, a search for "dns" opens a page four levels in. The title cross-fades on a change and the content is the new page at once, with no slide. The second entry shows the four side by side on a long title, scrolled under the header.
+  - your turn: which pattern reads best to you when you are lost, and should Back mean the page that holds this one (A, C, D) or the places you came through (B)?
+
 ## Done when
 
-- [ ] A short study of how other systems do it, from their public guidelines, with what each gets right and wrong, in the task's log
+- [x] A short study of how other systems do it, from their public guidelines, with what each gets right and wrong, in the task's log
 - [ ] Options shown to the owner in the focused canvas over a Settings-like window, and the owner's choice recorded in their words
 - [ ] The pattern in the library after the owner says the design is right: component(s), controller hook, keys, checks, kit/docs/changes.md
 - [ ] The Settings design (T372) uses it
@@ -47,3 +55,9 @@ For the developer: the fewest pieces to write (a header and a controller hook fo
   - The web and Android: breadcrumbs as a line of links above a page's title (where you are, in the hierarchy); the browser's Back and Forward (history). Android once kept Up (to the parent, in the app's bar) apart from Back (history, the system's).
   - What it adds: Up and Back are two different questions. For Settings, where the sidebar resets the place, the hierarchy is what a lost person needs.
   - What I take into the options: Back means the parent here, not history; the parent's name or the path should be readable without a hover; the title changes in place with the library's CrossFade and the content does not slide (no entrance animation); the header is the content's color at rest and blurs what scrolls under it (as the Messages header); the keys are Command-[ and Command-], the mouse's back button and a swipe where the platform gives them; Escape stays Cancel.
+- 2026-12-22T17:00Z preview: canvas kit/t545-header-navigation: Header navigation (compare); Header navigation: a long title, scrolled (compare)
+- 2026-12-22T17:00Z First iteration posted: four patterns in Prototypes/Header navigation on kit/t545-header-navigation (c7ec850e)
+  - Entries: "Header navigation (compare)" (one switch between A, B, C and D) and "Header navigation: a long title, scrolled (compare)".
+  - Looked at off-screen, light and dark, at scale 2; fixed: the long title drew past its box (CrossFade's text did not shrink; one-line fix on the branch, told to the coordinator), crumbs cut to two letters, link rows' hairline running to the panel's edge.
+  - Not possible yet: the mouse's back button and a touchpad swipe (the framework has no event for either).
+- 2026-12-22T17:01Z checked: A short study of how other systems do it, from their public guidelines, with what each gets right and wrong, in the task's log
