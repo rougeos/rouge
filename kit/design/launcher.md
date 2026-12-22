@@ -60,7 +60,7 @@ Sources are the systems' own documentation and source code where it exists (GNOM
 
 ## 2. The candidates
 
-Each is the same behavior and the same results list in a different form, on the popup material (frosted-2 over the popup blur, a line-1 hairline) with the floating panel's shadow, over the desktop prototype's 1440 by 900 screen.
+Each is the same behavior and the same results list in a different form, on the material (`bg-material` over `backdrop-material`, a line-1 hairline) with the floating panel's shadow, over the desktop prototype's 1440 by 900 screen.
 
 | | A: a panel in the middle | B: from the bar's search item | C: a bar under the menu bar |
 | --- | --- | --- | --- |

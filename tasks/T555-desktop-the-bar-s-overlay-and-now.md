@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:47Z
+updated: 2026-12-22T17:52Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ What is not known yet and comes first, as a short written design: where each val
 
 ## Done when
 
-- [ ] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
+- [x] A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
 - [ ] The overlay shows on a running session when the volume or the brightness changes, with the motion and the rules of the prototype (exclusive with the expanded now playing)
 - [ ] Now playing shows a real player's title and artist; the visualizer follows when its feed exists
 
@@ -43,3 +43,19 @@ What is not known yet and comes first, as a short written design: where each val
   - Surface: the menu bar's made taller, its reserved space kept at 28, the pointer by regions.
   - Order: Caps Lock, volume, now playing, the spectrum, brightness.
   - Sent to the coordinator to read before anything is built.
+- 2026-12-22T17:49Z The design is written (kit/docs/proposals/bar-center-piece.md on branch kit/t555-bar-center-design) and read by the coordinator. It stands, with these rulings:
+  - The renderer at our pin has no pointer mode by region (the coordinator read it): the backend sets the surface's input region itself, which needs the renderer's accessor to its Wayland surface, coming with the next pin. Step 1 (Caps Lock) waits for that pin.
+  - The bar's surface is made taller and always there, as the first form: its 28 points declared opaque, and the compositor's frame time measured against today's bar in step 1; if it costs, the surface grows only while something is out.
+  - A key pressed while the bar is away is lost for that moment. No service of ours owns the levels; the bar's native code is a crate that Settings can use too.
+  - The keys on a piece's feed go to both outside readers before they merge; only a piece file in the root-owned folder may ask for them.
+  - The asks of the base are filed when their step starts; none now.
+- 2026-12-22T17:50Z The coordinator read the design and ruled; its rulings are written in (2f0951e5):
+  - Regions are ours to build (input region set by the backend); step 1 waits for the renderer's next pin and its surface accessor (asked t535-overlay-surfaces for its shape).
+  - The taller surface is the first form, with the bar's 28 pt opaque, and a measure of the compositor's frame time before it lands; t530-blur told about the empty part.
+  - A key while the bar is away is lost; no service owns the levels; the native code is one crate, rouge-system (desktop/system/), shared with Settings.
+  - Nothing ships an app's own Rust in the image yet: a brick of its own before step 2 (tied to hybrid-components.md section 7).
+  - keys = system only from root-owned shell.d; the feed change goes to both outside readers before merging.
+  - Deleted build/t194 (346 MB). Next: the compositor's side of step 1 on kit/t555-caps-lock once the accessor's shape is known.
+- 2026-12-22T17:51Z Design corrected per D224 (an app is all TSX or all Rust for now): how the bar reads and sets values is open, T556, a brick before step 2; no crate named. Head ab972750, handed to the coordinator to land. t530-blur: no conflict. Starting the compositor's side of step 1 (keys kept, the capsLock line, keys = system) on kit/t555-caps-lock.
+- 2026-12-22T17:52Z checked: A short design: each value's source, what is asked of the OS coordinator as tasks, who takes the keys, how the center's surface grows; read by the coordinator before anything is built
+- 2026-12-22T17:52Z The proposal is on main (kit/docs/proposals/bar-center-piece.md). How the bar reads and sets the values is left open in it, as a brick before step 2 with its own task (T556), since the owner's decision D224 keeps an app all TSX or all Rust for now. Step 1 (Caps Lock) started with the compositor's side: the keys kept, the Caps Lock line on the feed, and which piece may ask for keys.

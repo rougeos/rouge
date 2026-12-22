@@ -101,8 +101,8 @@ const Plate = tiwi(Column)`
   overflow-hidden
   rounded-[18px]
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
   shadow-floating
