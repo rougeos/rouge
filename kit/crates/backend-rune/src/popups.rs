@@ -292,6 +292,11 @@ fn sync(s: &mut State, opening_only: bool) {
                     if let Some(t) = s.since.get(&id).filter(|_| tracing()) {
                         eprintln!("kit: overlay-step id={id} opened ms={:.2} fitted={}x{}", t.elapsed().as_secs_f64() * 1e3, fitted.0, fitted.1);
                     }
+                    // Set the content the ordinary way every time: open_fitted installs the
+                    // runtime it laid the content out in only when open() gave the id it
+                    // predicted, and a popup opened under another id would otherwise show
+                    // nothing. When it did install it, this only wraps the same content in the
+                    // shadow's inset.
                     let inset = host.effective_shadow_insets(handle.id());
                     host.set_content(handle.id(), root(w.content.clone(), inset));
                     let asked = placement(&w.overlay, anchor, [fitted.0, fitted.1], s.window);
