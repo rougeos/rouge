@@ -3,9 +3,13 @@
 # containing extracted Flatpak packages instead of the installed tools.
 set -euo pipefail
 tools=()
+if [[ ${1:-} == --observe ]]; then
+    tools+=(--setenv TRIAL_OBSERVE 1)
+    shift
+fi
 if (( $# )) && [[ $1 != --bundle ]]; then
     [[ -x $1/usr/bin/flatpak ]] || { echo "Expected an extracted Flatpak directory" >&2; exit 2; }
-    tools=(--ro-bind "$1" /tools --setenv LD_LIBRARY_PATH /tools/usr/lib64)
+    tools+=(--ro-bind "$1" /tools --setenv LD_LIBRARY_PATH /tools/usr/lib64)
     shift
 fi
 
@@ -14,7 +18,7 @@ if (( $# )); then
         shift
     fi
     if (( $# != 1 )) || [[ ! -f $1 ]]; then
-        echo "Usage: $0 [tools-directory] [--bundle peer.mjs]" >&2
+        echo "Usage: $0 [--observe] [tools-directory] [--bundle peer.mjs]" >&2
         exit 2
     fi
     tools+=(--ro-bind "$1" /peer.mjs)

@@ -5,6 +5,7 @@ import { Column, Switch } from "@rouge-kit/components";
 import { Select, t, Tr } from "@rouge-kit/intl";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import { Deployment } from "./deployment.tsx";
 import { useTrial } from "./useTrial.ts";
 
 //
@@ -36,4 +37,4 @@ export const Host: FC = () => {
   );
 };
 
-render(<Host />);
+render(process.env.TRIAL_INSTALLER ? <Deployment /> : <Host />);

@@ -19,12 +19,14 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 APP = "org.rouge.Test.Settings"
 RUNTIME = "org.rouge.Test.SettingsPlatform"
 
 
 PEER = Path("/peer.mjs")
+LOG = sys.stderr if os.environ.get("TRIAL_OBSERVE") else sys.stdout
 
 
 def run(*args):
@@ -82,12 +84,22 @@ def deployed():
     return run("flatpak", "info", "--user", "--show-commit", APP)
 
 
+def observe(snapshot):
+    # The test host acknowledges each installed state before the next change.
+    if not os.environ.get("TRIAL_OBSERVE"):
+        return
+    print(json.dumps(snapshot), flush=True)
+    if input() != "next":
+        raise ValueError("expected acknowledgement")
+
+
 async def exchange(rows, update):
     # This probe controls all deployment changes. Comparing commits here tests
     # dropping a delayed reply, not authenticating the process that was launched.
     opened = deployed()
     location = Path(run("flatpak", "info", "--user", "--show-location", APP))
-    if json.loads((location / "files/rows.json").read_text()) != rows:
+    installed = json.loads((location / "files/rows.json").read_text())
+    if installed != rows:
         raise ValueError("wrong installed rows")
     peer = await asyncio.create_subprocess_exec(
         "flatpak", "run", "--user", "--sandbox", "--command=page", APP,
@@ -114,20 +126,22 @@ async def exchange(rows, update):
         if peer.returncode is None:
             peer.kill()
             await peer.wait()
-    return reply if opened == deployed() else None
+    return dict(commit=opened, rows=installed, reply=reply) if opened == deployed() else None
 
 
 def check(rows, *, update=False):
-    reply = asyncio.run(asyncio.wait_for(exchange(rows, update), 40 if update else 10))
-    if update and reply is not None:
+    snapshot = asyncio.run(asyncio.wait_for(exchange(rows, update), 40 if update else 10))
+    if update and snapshot is not None:
         raise ValueError("accepted a reply from the previous deployment")
-    if not update and reply is None:
+    if not update and snapshot is None:
         raise ValueError("lost the current session")
-    print(rows, "discarded previous deployment reply" if update else "Mail off -> on")
+    print(rows, "discarded previous deployment reply" if update else "Mail off -> on", file=LOG)
+    if not update:
+        observe(snapshot)
 
 
 def probe():
-    print(run("flatpak", "--version"), "React" if PEER.exists() else "shell")
+    print(run("flatpak", "--version"), "React" if PEER.exists() else "shell", file=LOG)
     arch = run("flatpak", "--default-arch")
     run("gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Trial <test@invalid>", "ed25519", "sign", "never")
     keys = run("gpg", "--batch", "--with-colons", "--list-secret-keys")
@@ -150,7 +164,8 @@ def probe():
     run("flatpak", "uninstall", "--user", "-y", APP)
     if APP in run("flatpak", "list", "--user", "--app", "--columns=application").splitlines():
         raise ValueError("app still installed")
-    print("Removed")
+    observe(dict(commit=None, rows=[], reply=None))
+    print("Removed", file=LOG)
 
 
 if __name__ == "__main__":

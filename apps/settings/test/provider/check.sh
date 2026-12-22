@@ -1,5 +1,7 @@
 #!/bin/bash
 # From kit/ after building the native module and vinput.
+# Add --deployment for the signed Flatpak test with run.sh prerequisites.
+# Set TRIAL_TOOLS to the absolute extracted tools directory if needed.
 set -euo pipefail
 kit=$PWD
 trial=$kit/../apps/settings/test/provider
@@ -14,4 +16,4 @@ mkdir -p "$out"
 )
 eval "$(tests/lib/session.sh start 1 assistive)"
 trap 'tests/lib/session.sh stop' EXIT
-timeout 90 python3 "$trial/check.py" "$out/host.mjs"
+timeout 150 python3 "$trial/check.py" "$out/host.mjs" "$@"

@@ -3,23 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openSession } from "./session.mjs";
-
-class TrialIndex {
-  #entries = [];
-
-  replace(deployment, rows) {
-    // Even a rollback to the same package starts a fresh set of valid hits.
-    this.#entries = rows.map(id => Object.freeze({ deployment, id }));
-  }
-
-  search(query) {
-    return this.#entries.filter(hit => hit.id.startsWith(query.toLowerCase()));
-  }
-
-  resolve(hit) {
-    return this.#entries.includes(hit) ? hit.id : undefined;
-  }
-}
+import { TrialIndex } from "./search.mjs";
 
 test("search follows installed rows independently of the running provider", async t => {
   const index = new TrialIndex();

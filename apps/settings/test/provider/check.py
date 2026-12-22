@@ -55,3 +55,46 @@ def exercise(scenario, result):
 
 for scenario, result in [("confirm", "On"), ("refuse", "Refused"), ("stall", "Unavailable")]:
     exercise(scenario, result)
+
+
+def deployment():
+    app = App(bundle=sys.argv[1], size="360x260",
+              env={"TRIAL_INSTALLER": str(Path(__file__).resolve().parents[1] / "flatpak/run.sh")})
+    try:
+        app.wait_first_frame()
+        app.wait_sockets()
+        client = Client(app.p.pid)
+        for stage, result in [("install", "Mail result"), ("update", "Calendar result"),
+                              ("rollback", "Mail result"), ("remove", None)]:
+            def snapshot():
+                tree = app.tree()
+                hit = find(tree, "hit")
+                if find(tree, "next") and (hit and hit["label"]) == result:
+                    return tree
+
+            tree = wait_for(snapshot, tries=180)
+            assert tree, (stage, app.tree(), Path(app.err_path).read_text()[-1500:])
+            mail = find(tree, "mail")
+            calendar = find(tree, "calendar")
+            if stage == "remove":
+                assert not mail and not calendar and not find(tree, "hit"), tree
+            else:
+                assert mail and mail["label"] == "Mail" and "checked" in mail["states"], tree
+                assert bool(calendar) == (stage == "update"), tree
+                if calendar:
+                    assert calendar["label"] == "Calendar", tree
+            if result:
+                assert wait_for(lambda: client.find(result)), client.tree()
+                assert bool(client.find("Calendar")) == (stage == "update"), client.tree()
+            print("PASS", app.p.pid, stage, result, flush=True)
+            app.action("next")
+        assert wait_for(lambda: find(app.tree(), "finished")), Path(app.err_path).read_text()[-1500:]
+        assert wait_for(lambda: client.find("Finished")), client.tree()
+        removed = {"Mail", "Calendar", "Mail result", "Calendar result"}
+        assert not removed.intersection(node["name"] for node in client.walk()), client.tree()
+    finally:
+        app.stop()
+
+
+if "--deployment" in sys.argv:
+    deployment()
