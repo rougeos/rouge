@@ -235,3 +235,9 @@ An app that is kept for hours with no window (Files, by design) should hold what
 - 2026-12-22T20:59Z The coordinator's choice of the plain full collection was wrong for the general case, shown by the agent's next job before anything landed: a full collection empties the young generation but keeps its size, so an app used hard between rests keeps all of it. The rest case grew 25 to 61 MB with it, the same as with no collection, against 2.4 to 4.5 MB with the last-resort one (heap pages 74 to 85 MB against 8 MB).
   - Decided, and the measuring ends here (four rounds): the landing is the last-resort collection alone, the only arm flat in every case measured. Its price as measured, no stronger: perhaps 3 ms on the first open after a rest, and a pause of about 8 ms that runs only with no window open.
   - Not built, kept as options if that open cost is ever shown real: a full collection first and the last resort only past a bound; a cap on the worker's young generation.
+- 2026-12-22T20:59Z The coordinator decided (#3091): the last-resort collection alone, the only arm that was flat in every case measured. Its price is stated as measured: perhaps 3 ms on the first open after a rest, and an 8 ms pause with no window open.
+  - Options not built, should the open's cost ever be shown to be real:
+  - a full collection, then a last-resort one when the young space is over a bound;
+  - a cap on the worker's young generation at its start.
+  - Committed 569616c9 ([skip ci]): the last-resort release with its refused-flavor fallback and unit case, the rest case's 16 MB room, and the doc, changes and CI-doc text.
+  - Job 19 (remote run 20261222-205947-e827) confirms the head as it will land.

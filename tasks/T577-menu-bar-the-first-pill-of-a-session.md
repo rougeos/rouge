@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:55Z
+updated: 2026-12-22T21:01Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - No disk reads or page faults; the compositor was idle.
   - Every round, on both painters, also has a 70 ms frame when the content first shows.
   - Next: V8 tick profile job 20261222-205526-e2ee.
+- 2026-12-22T21:01Z The V8 tick-profile job gave nothing: Node refuses --prof in NODE_OPTIONS.
+  - The 725 ms thread is node-MainThread, the launcher's isolate; the app's worker spent 5 ms.
+  - The replacement profile job (an in-process inspector preload) is ready. The remote machine refuses it: 14 GB free, 15 needed. Told the coordinator.

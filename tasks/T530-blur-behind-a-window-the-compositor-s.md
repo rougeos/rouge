@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:55Z
+updated: 2026-12-22T21:02Z
 ---
 
 ## Goal
@@ -194,3 +194,10 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T20:55Z The compositor half is green on the remote machine at b5a27d2ed: 19 unit tests (the scheduler's cases and its randomized invariants), the materials step 104 of 104 on both painters, clippy clean. The last failure was the check's own pointer over the sampled pixel, proved on both painters.
   - The coordinator read the protocol, its handler, the scheduler and the planning and prepass whole. The handler is clean. Three points to the agent: a search inside a loop that makes the change test quadratic in the surfaces behind a material; a blur that fails is tried and logged again every frame without end; a client stopped at half the budget stays stopped after the others have finished (safe, not work-conserving).
   - The one second look by the outside reader that gave the security reading is started, on the whole reworked source with the eight earlier findings and six new questions.
+- 2026-12-22T20:59Z The coordinator's three points of #3089, written in 5de497caa (not run yet):
+  - changed: one walk of the elements behind with a cursor (changed_in, pure); unit case what_changed_behind_is_one_walk_of_the_elements: 50 committing surfaces look at 50 ids, 500 at 500.
+  - A blur that fails: given up after 3 in a row until its size or the scale changes; the log line at most once a second with a count; headless 'failing' with set_material's fail (test input only).
+  - decide's half cap: not a two-line change; left, said in schedule.rs's header.
+  - The app job's first try failed at once: the container has no patch command; it uses git apply now (job 20261222-205618-4285 runs).
+- 2026-12-22T21:02Z App job 20261222-205618-4285 failed to compile: the patch was not in the copy. git apply run inside the repository's build/ folder skipped every path, without a word; it now runs from the repository's top with --directory, and the job checks the function is in the copy.
+  - The remote machine refused the next start: 14 GB free, a run needs 15. A loop retries every 2.5 minutes; I am waiting on the machine's disk.
