@@ -418,6 +418,10 @@ machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard
 about 5 s in behaviour-3 (arm64) of run 51022116794, from the last line of `live-query` to its
 own last line, with its test app built before the session; it is in shard 1, the shortest
 without the compositor (9m27s, against 2's 9m09s plus `image-fonts` and the fonts' fetch).
+`menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 4 s
+by `behaviour.sh`'s own measure on the remote machine (x86_64, run 20261222-163520-cffe), and
+16 s with its bar's build; it is in shard 1 beside
+`shell` and `shell-feed`, for the same reason as `commands`.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
