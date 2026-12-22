@@ -409,7 +409,6 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"language","tag":S\|null}` | The app's language as a BCP 47 tag, for the whole process (D217): the text engine shapes and falls back in it (which regional forms Han takes, which font a script falls back to). The renderer sends it before the first commit and on each change of language (`@rouge-kit/intl`). Returns `null`. |
 | `{"op":"marks"}` | Start-up marks from the backend, as wall-clock milliseconds, for measurements. |
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
-| `{"op":"lift-return","lift":"native"\|"earlier"}` | How much of the fingers' speed a lift past an end carries into the spring back, for the whole process: `native` (the default) or the earlier, deeper one (docs/scrolling.md, "A lift past an end"). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 
 ### Drag delay

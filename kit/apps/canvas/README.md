@@ -326,7 +326,7 @@ The entry "Scrolling / Glide and stretch" shows our scrolling, the one every scr
 
 The entry's "Launch" switch sets how fast a flick's glide starts, for the whole window: "as a native list" (the default, the owner's choice in T080: fitted on recordings of a native list under a real trackpad) or "as first chosen (longer)" (what was felt when list D was chosen), with which the same flick carries about 2.5 times as far. `kit-canvas knobs launch=chosen` sets it from a tool; opening another entry puts the default back.
 
-Its "Lift past an edge" switch sets how far a list springs on after fingers lift while it is stretched past an end, for the whole window: "as a native list" (the default since T331: fitted on a native list's returns under a real trackpad) or "as before (deeper)", whose return after the same flick goes about 9% deeper. `kit-canvas knobs lift=earlier` sets it from a tool; opening another entry puts the default back (kit/docs/scrolling.md, "A lift past an end").
+A flick lifted past an end springs back as a native list does (T331: fitted on a native list's returns under a real trackpad). Its earlier, deeper return had a switch here, "Lift past an edge", until the owner chose the native one (2026-12-22: "The native setting feels right: remove the switch").
 
 `kit/apps/canvas/dev/open-appkit-ref` opens a native AppKit list in a small window of its own, the size of the long list, to scroll beside it; it records its events and frames to `build/scroll/appkit-ref-*.jsonl`.
 

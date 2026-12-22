@@ -58,7 +58,11 @@ Each entry says what changed, and one of:
   - In the apps today: the Tasks app's text areas (a new task's goal, the thread's message, a
     choice's text) and the Messages prototype's draft now correct on Linux; nothing changes for
     them on a Mac. The fields that already set `spelling="off"` are unchanged.
-
+- **Note. The request `{"op":"lift-return"}` is gone** (T331). It set, for a whole process, how
+  far a list springs on after fingers lift past its end; its earlier, deeper value was a switch in
+  the canvas's "Glide and stretch" entry, which the owner removed (2026-12-22: "The native setting
+  feels right: remove the switch"). A native list's return is now the only one, as it was by
+  default. No app in the repository sent it; one that does gets an "unknown request" answer.
 - **Note. A text selection's highlight has square corners** (T207; docs/caret.md, "Selection").
   Nothing to change.
   - The owner, 2026-12-22: "Let's not round text selection."
