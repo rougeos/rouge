@@ -5,7 +5,7 @@ status: in-progress
 owner: t185-material-buttons
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:50Z
+updated: 2026-12-22T17:06Z
 preview: canvas kit/t185-dark-buttons: Buttons on a material: solid and raised (try)
 ---
 
@@ -213,3 +213,10 @@ Lean: 1
   - Tokens: material-control, -pressed, -on-pressed, material-segment, shadow-material-control (theme.css, tokens.md).
   - The entry keeps its rows on and off the material, without the switch; test/material-buttons.mjs measures them, and runs each check on the off row (today's look), which must fail it.
   - changes.md has its Note. Type-check clean; an off-screen render is running.
+- 2026-12-22T17:05Z Commit a56e3f07: the material look is the default on a window's chrome; merged origin/main (e478370a, changes.md conflict resolved, both entries kept); pushed [skip ci].
+  - Remote run 20261222-165136-59a4 at e478370a passed (43 s): the components' unit tests (61 pass), the entry's snapshot, test/material-buttons.mjs (63 checks on the material row, light and dark, 55 of them also seen to fail on the off row in today's look), checks.mjs on the entry, toolbar-size.mjs (12).
+  - Not blind-tested, as today's look passes them too: the buttons' dark ring (today's buttons have none; the segment's ring is blind-tested) and a press brightening in dark.
+  - Off-screen render on the Mac read: the rows and the Files toolbars show the settled look; the off row is today's.
+  - Waiting: T061 on main for the chrome token (#e5e5e5), then the picture count; the workflow run on the coordinator's word.
+- 2026-12-22T17:06Z Step 1 is done on kit/t185-dark-buttons (e478370a): a context set by the window's frame and reset by the card, a popover and a dialog; Button, IconButton, the joined group and the segmented control read it; tokens for the fills and the shadow replace the trial's literal grays. Remote job 165136-59a4: 61 unit tests, the new check 118 PASS (55 of its checks seen to fail on today's look; two cannot, as today's look passes them too). What the entry did not show keeps today's look and is T550. Step 2 (merge with the material, the light chrome's #e5e5e5, pictures counted) waits for T061 on main.
+- 2026-12-22T17:06Z The coordinator, 17:06Z: step 1 is as ruled; the seven unshown items are T550, a round of their own. For step 2: rename the entry without '(try)' and move the preview with it, and measure the light selected segment. The measure is in (the short shadow under the segment, 8 levels at least, blind-tested), to run with step 2. Step 2 waits for T061 on main.

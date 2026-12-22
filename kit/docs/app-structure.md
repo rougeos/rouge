@@ -303,7 +303,8 @@ effect, so that a component that goes away takes its handler with it:
   retires the window from the open set, a quit or a restart keeps it.
 - **The event is the process's, not a window's.** An app has one window per process today. When
   it has several, closing one of them while others stay open gives nothing from this: that is the
-  window's own close, for the window's component to handle.
+  window's own close, for the window's component to handle. An app that runs without a window
+  (below) never gets `"closed"`: its window's close does not end its process.
 - **The bound is one constant,** `CLOSING_BOUND` in `crates/core/src/backend.rs`, agreed with the
   apps' coordinator (T432). It stands until an app shows a write it must hold longer than 100 ms.
 
@@ -375,6 +376,76 @@ process of its own to end. The check that holds the event is `closing` in the be
 (`packages/components/test/closing.py`): a write held for 30 ms is on disk after a close and
 after each of the three signals, a handler that never settles and one that never returns are
 ended at the bound, and a second signal ends the process at once.
+
+## An app that runs without a window
+
+An app may keep its process, and all it holds, when the person closes its window, so that its next
+window opens at once (T486, D225; the design is
+[proposals/app-lifetime.md](proposals/app-lifetime.md)). Files does, for its folder cache. An app
+says so in its declaration, the `kit` section of its `package.json`:
+
+```json
+"kit": { "id": "io.rouge.Files", "name": "Files", "runsWithoutWindow": true }
+```
+
+Who may: today, our own system apps. An app of anyone else will run without a window only while
+it shows a status icon (D173, answer 5; T108), which is not built yet. An app without the field
+sees no change at all.
+
+What changes for an app that declares it:
+
+- **Its window follows its `<Window>`.** The app renders its window's content inside a `<Window>`
+  from `@rouge-kit/react`. Rendered, the window opens; removed, it closes. One at a time for now:
+  a second is not drawn, and a line in the log says so.
+- **The person's close leaves the process.** The window goes, its content is taken down, and the
+  `<Window>`'s `onClose` is called. The app removes the `<Window>` there, and forgets the window if
+  it keeps windows: a close the person asks for retires it (D501). Until the `<Window>` is removed
+  and rendered again, it draws nothing.
+- **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
+  stays. What is inside it is mounted again from the app's state when the window opens again.
+- **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and
+  `"ended"` (a signal: the session's end, a stop of its unit), never `"closed"`.
+- **A start with no window:** `kit-react start --windowless` starts it with none (at sign-in, or by
+  the session's bus, which is the next step). `isWindowlessStart()` says so, so that the first
+  render leaves the `<Window>` out.
+- **Its JavaScript runs in a worker** (the default, [threads.md](threads.md)): the interface
+  thread runs Node's loop through the window's state, which the app gives up while it has none.
+  The launcher refuses the other models for it.
+- **Its memory with no window.** The window's drawing parts are given back when it closes. On
+  Linux the launcher starts itself once again as it starts (the same process, `execve`) with the
+  allocator's pools set to two (`MALLOC_ARENA_MAX=2`), unless the environment sets them already:
+  without it the pools of the process's threads held most of what a kept process held (T486's
+  figures, in the proposal, section 2).
+
+Not yet: a second launch that reaches the running app (opening a folder in it), the bus name and
+the session's files, a status icon for apps that are not ours, several windows. Those are the next
+steps of [proposals/app-lifetime.md](proposals/app-lifetime.md), section 9.
+
+The template: the app's root holds its window's state and renders the window from it.
+
+```tsx
+// The app's root: its window, when it has one (kit/docs/app-structure.md, "An app that runs
+// without a window").
+import { useState, type FC } from "react";
+import { isWindowlessStart, Window } from "@rouge-kit/react";
+import { Browser } from "./browser.tsx";
+
+export const App: FC = () => {
+  const [isOpen, setOpen] = useState(!isWindowlessStart());
+
+  if (!isOpen) return null;
+
+  return (
+    <Window onClose={() => setOpen(false)}>
+      <Browser />
+    </Window>
+  );
+};
+```
+
+The state of an app with windows to restore lives in the database, not in `useState` (D501): the
+controller that holds the open windows retires one in `onClose`. The check is `lifetime` in the
+behaviour suite (`packages/components/test/lifetime.py`).
 
 ## The worked example: the Tasks app
 

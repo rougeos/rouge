@@ -14,14 +14,16 @@ fade"), read from drawn frames of test/app/fade.tsx: scrollers of solid black co
 - `fade.horizontal`: a horizontal scroller fades at its start and end.
 - `fade.still`: with the fade on and nothing moving, no frame is drawn.
 - `fade.bar`: the scroll bar shown over the faded top is drawn whole (not faded).
-- `fade.edges.*` (T167, T176), in light and dark: in a unified window, a sidebar with the fade
-  has its scroll area's top on the content panel's top line and its bottom on the window's
-  bottom edge (the fade touching it); its scroll bar's thumb, shown, starts exactly on the
-  panel's top line at the top (no inset: no rounded corners) and ends exactly on the panel's
-  bottom line at the end (an inset of the toolbar's 8); its last row at the end rests on that
-  line too (8 points of content inset), and its first row where the same window without the
-  fade has it. That window's list keeps its edges (4 below the panel's top, on to the window's
-  bottom), and its thumb is measured beside it.
+- `fade.edges.*` (T167, T176, T298), in light and dark: in a unified window, a sidebar with the
+  fade has its scroll area's top on the content panel's top line and its bottom on the window's
+  bottom edge (the fade touching it); its scroll bar's thumb, shown, starts 2 points below the
+  panel's top line at the top and ends 2 points above the panel's bottom line at the end (the
+  owner's "Lines -2", 2026-12-22: on the lines it looked as if it ran past the panel's rounded
+  corners); its last row at the end rests on the panel's bottom line (8 points of content
+  inset), and its first row (the first section's title) starts on the panel's top line (no
+  content inset, the owner's "0"), 4 points above where the same window without the fade has
+  it. That window's list keeps its edges (4 below the panel's top, on to the window's bottom),
+  and its thumb is measured beside it.
 - `fade.reveal`: in a sidebar with the fade, the keyboard moving the selection down and back up
   leaves the selected row clear of the full fade at both ends (the ends of the list excepted).
 Linux, in the headless session (tests/lib/session.sh), at the session's scale; run it at scale 1
@@ -237,6 +239,7 @@ def edges(a, scale):
         return (ys[0] / scale, (ys[-1] + 1) / scale) if ys else (None, None)
 
     tol = 0.25
+    bar_inset, top_inset = 2.0, 0.0  # sidebar.tsx, FADE_BAR_INSET and FADE_TOP_INSET (T298)
     for dark in (False, True):
         tag = "dark" if dark else "light"
         a.inspect.call("appearance", dark=dark)
@@ -252,8 +255,9 @@ def edges(a, scale):
               {"list top, bottom": rel(ly0, ly1), "panel top, bottom": rel(py0, py1), "window bottom": rel(wy1)})
         t0, _ = thumb("fd-win", 150, 300, 0, f"fd-win.{tag}.top")
         _, t1 = thumb("fd-win", 150, 0, 100000, f"fd-win.{tag}.end")
-        ok = t0 is not None and t1 is not None and abs(t0 - top) <= tol and abs(t1 - bottom) <= tol
-        check(f"fade.edges.{tag}.bar", ok, {"thumb top at the top, bottom at the end": [t0, t1], "panel": [top, bottom]})
+        ok = t0 is not None and t1 is not None and abs(t0 - (top + bar_inset)) <= tol and abs(t1 - (bottom - bar_inset)) <= tol
+        check(f"fade.edges.{tag}.bar", ok, {"thumb top at the top, bottom at the end": [t0, t1], "panel": [top, bottom],
+                                            "want": [top + bar_inset, bottom - bar_inset]})
         # At the end, the last row rests on the panel's bottom line (the content inset).
         t = a.tree()
         rows = sorted((n_["bounds"][1] + n_["bounds"][3]) for n_ in walk(t) if n_.get("role") == "treeitem" and str(n_.get("id") or "").startswith("fd-win-sidebar-"))
@@ -268,7 +272,11 @@ def edges(a, scale):
         fp0, fp1, _ = box(t, "fd-win-flat-panel")
         first = lambda p, oy: round(sorted(n_["bounds"][1] for n_ in walk(t) if n_.get("role") == "treeitem" and str(n_.get("id") or "").startswith(p))[0] - oy, 2)
         f_fade, f_flat = first("fd-win-sidebar-", wy0), first("fd-win-flat-sidebar-", fy0)
-        check(f"fade.edges.{tag}.first-row", abs(f_fade - f_flat) <= 0.01, {"first row, faded and without": [f_fade, f_flat]})
+        # The first item row, under its section's title (one row): the title starts on the
+        # panel's top line, so the row one row height below it, and 4 above the flat window's.
+        rh = 28.0
+        ok = abs(f_fade - (top + top_inset + rh)) <= 0.01 and abs(f_flat - f_fade - 4) <= 0.01
+        check(f"fade.edges.{tag}.first-row", ok, {"first row, faded and without": [f_fade, f_flat], "want faded": top + top_inset + rh})
         u0, _ = thumb("fd-win-flat", 150, 300, 0, f"fd-win-flat.{tag}.top")
         _, u1 = thumb("fd-win-flat", 150, 0, 100000, f"fd-win-flat.{tag}.end")
         check(f"fade.edges.{tag}.without", abs(fl0 - (fp0 + 4)) <= tol and abs(fl1 - (fy0 + 300)) <= tol,

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:50Z
+updated: 2026-12-22T17:23Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -230,3 +230,24 @@ Lean: 2
   - The proof job of the merged head (build, type check, bar-center, prototypes, the three entries' pictures at scale 1 and 2 with their checks, pill-ends with the hidden stills, and the title checks on the pre-fix title) started: 20261222-164207-26d1.
 - 2026-12-22T16:49Z Merged origin/main again (611c56a6) for the remote tool's new queue (T540). One conflict in nowPlayingTitle.tsx with T342 (one CrossFade, the compare context removed): resolved as main's, with the bar's middle's own mode kept (NowPlayingTextChangeContext: together, the default, or separate). tsc clean on the Mac; shards check passes. Asked the coordinator whether the proof job queued at 7b937f0c is replaced by one at 611c56a6.
 - 2026-12-22T16:50Z Proof job of the merged head 611c56a6 submitted on the coordinator's word (20261222-165000-93c1); the one at 7b937f0c stopped.
+- 2026-12-22T17:08Z Proof job of 611c56a6 (20261222-165000-93c1) passed its steps:
+  - bar-center: 16 of 16 PASS, 12 s (bar-center.exclusive over 354 frames, none with both out).
+  - Fail first: on the title as it was before the fix (2ca7b394), title.no-jump and title.unclipped FAIL (the artist's first frame 2.0, 0.41 and 1.95 of its way; the title cut by up to 14.6 pt).
+  - prototypes' checks pass; pill-ends at scale 1 and 2 pass with the hidden liquid stills; pictures 0 failed.
+  - The pictures' checks found 36 failures in the every-overlay entry (its flat captions read against every panel) and, at scale 2, 4 in the live entry (the second window's close button cut by the screen's edge). Fixed in d987ca22, checks pass locally.
+  - bar-center's time added to kit/docs/ci.md. Proof job of d987ca22: 20261222-170801-d1be (every prototype at scale 2 with the suite's checks, the three entries at scale 1, pill-ends, bar-center).
+- 2026-12-22T17:18Z Proof of d987ca22 (20261222-170801-d1be) passed, nothing failing:
+  - bar-center 16 of 16 PASS in 12 s (exclusive over 352 frames).
+  - Every prototype at scale 2 (114 entries, 0 failed) with the suite's checks, window-layout and blur: all pass.
+  - The three entries at scale 1: checks pass. pill-ends at 1 and 2 with the hidden liquid stills: pass.
+  - Earlier, on 611c56a6: the title checks fail on the pre-fix title (2ca7b394), as they must.
+  - Head d987ca22 reported to the coordinator for the one workflow run, on its word.
+- 2026-12-22T17:18Z Proof of d987ca22 (20261222-170801-d1be) passed, nothing failing:
+  - bar-center 16 of 16 PASS in 12 s (exclusive over 352 frames).
+  - Every prototype at scale 2 (114 entries, 0 failed) with the suite's checks, window-layout and blur: all pass.
+  - The three entries at scale 1: checks pass. pill-ends at 1 and 2 with the hidden liquid stills: pass.
+  - Earlier, on 611c56a6: the title checks fail on the pre-fix title (2ca7b394), as they must.
+  - Head d987ca22 reported to the coordinator for the one workflow run, on its word.
+- 2026-12-22T17:18Z Second remote proof (170801-d1be) passed with nothing failing: the bar's center part 16 of 16 in 12 s (pill and panel never out together over 352 frames), all 114 prototype entries at scale 2 with their picture checks, the round's three entries at scale 1; both title checks fail on the title from before the fix. The two picture failures seen on the Mac do not happen on Linux. The coordinator gave the go for the one workflow run, on the head merged with main.
+- 2026-12-22T17:23Z Merged origin/main (df6ed695) on the coordinator's word and pushed without [skip ci]: workflow run 51121165739, queued at 17:19Z.
+  - Two picture failures seen only on the Mac's renderer (not on Linux) sent to the coordinator for a task on the Mac's text metrics.

@@ -155,6 +155,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 - A shell piece's surfaces describe their content to checks (T543): now, since every shell piece (the menu bar first, T430) is otherwise checked by pixels only. Stage 1 needs no renderer change.
 - An element can have an accessible description beside its name (T544): queued behind the bricks; with it, whether the library gets an empty-state control.
 - A standard header navigation pattern for windows with pages inside a pane, Settings first (T545; owner, 2026-12-22: "The settings app is going to need a standard header navigation pattern."): now, as a design round; it unblocks the Settings app's build, which the apps side starts from.
+- What the header navigation round found missing in the library, each its own task, built when the owner has chosen the pattern (they are needed by any header with pages, whichever is chosen): a CrossFade's long text is cut with an ellipsis (T547, first: every title needs it); the mouse's back and forward buttons and a sideways swipe run the Back and Forward commands (T548, the swipe with the touchpad work); a scroll view's position can be saved and given back (T549, also needed to reopen a window where it was, D501).
 - Checks judge the frames presented, not snapshots asked of the app (T546): waits; it makes the settled and first-frame checks stricter and unblocks nobody, unless a wrong frame gets past them.
 
 ## Waiting

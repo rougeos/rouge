@@ -55,6 +55,10 @@ kit/tests/tools/remote stop "$id"
 - `suite JOB` runs `tests/ci/suite.sh build` and then `tests/ci/suite.sh JOB` (unit, behaviour,
   pictures or conformance): the same stages as the workflow's jobs, so the same FAIL lines.
   It needs a branch that has `KIT_IN_BOX` in `tests/ci/box.sh` (main after T078).
+- A command is the agent's own steps only. The tool's set-up (its job scripts) has run once,
+  as root, before it, from the run's own copy in its run folder, which no other copy of the tool
+  can change while the run waits (T540). A command that runs those scripts again stops at once
+  with exit 2 and "this is the tool's own set-up script ... send only your own steps".
 - A failed run prints its FAIL lines like the workflow does; `lost` means its container ended
   without a status (the machine's Linux VM was restarted, for instance): start it again.
   `unknown` means the machine's docker did not answer that time; `wait` keeps asking.
