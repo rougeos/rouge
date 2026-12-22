@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T01:20Z
+updated: 2026-12-22T01:40Z
 ---
 
 ## Goal
@@ -450,3 +450,6 @@ Lean: 1
   - Remote run 20261222-011708-3c69: build, typecheck and npm test (the localization package's tests included) at the port.
 - 2026-12-22T01:20Z Remote run 20261222-011708-3c69 at c461c8f7 passed: build, tsc, npm test (localization 45/45), Cargo.lock unchanged.
   - Workflow run 50943624123 started by dispatch on c461c8f7 with x86_64, macOS and the painter's job, at the coordinator's word; it replaces 50942158369.
+- 2026-12-22T01:40Z Run 50943624123 (c461c8f7) failed in two places, everything else green (build, macOS, compositor, conformance, unit-pictures, behaviour-2, both architectures):
+  - tasks.title-bar-window-reported compares the whole window report and does not know the new drawnOn field. Fixed in 866ebeeb: that check leaves drawnOn to its own part.
+  - drawn-on.gpu: no first frame within 20 s on the GPU forced onto lavapipe, on both architectures; the log said gpu-software. On the remote machine it came at once. 866ebeeb waits up to 90 s and measures the time; remote run 20261222-014017-8943 tries it on four processors.

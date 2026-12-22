@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T01:34Z
+updated: 2026-12-22T01:39Z
 ---
 
 ## Goal
@@ -88,3 +88,4 @@ This stage: measure what a finger's travel gives on each system, then give the c
 - 2026-12-22T01:23Z The merged head's compositor run (50942717909): parts 1, 3 and 4 green; part 2 failed one timing check that the branch does not touch (the first frame of a background on the GPU renderer, 70 ms against a 50 ms bound). The same check had failed once before the split into parts. The failed job is run again; the check itself goes to the desktop checks agent, to be given an honest form, not a larger bound.
 - 2026-12-22T01:33Z Kit run 50942717880 green on arm64. The desktop run's part 2 failed the same timing check again on the rerun: with the scroll step added, the check's split into four parts puts the OpenGL layer_first step first after its warm-up, and its first frame takes about 70 ms where it asks 50. Not in this change's step; put to the coordinator.
 - 2026-12-22T01:34Z The compositor run's one failure is not chance: it failed again on a second run of the same job, the same check (68 ms against 50). The new scroll step changed how the check's steps are shared between the four parts, and the first-frame check of a layer surface now comes first on the GPU renderer in its part, where the warm-up added with the four parts does not cover it. Any new step could have brought it out. The coordinator's ruling: fixed where it belongs (the check's warm-up, by the desktop checks agent, on its own branch, landed first), not hidden by nudging the split from this branch, and not landed on as a known failure. This branch then merges main once more. Its kit run (50942717880) is green on every arm64 job; x86_64 is finishing.
+- 2026-12-22T01:39Z Kit run 50942717880 (debf9f44) is green on both architectures. Waiting on the fix of the compositor check's warm-up (another agent's) before merging main again for the landing run; the coordinator said to change nothing meanwhile.

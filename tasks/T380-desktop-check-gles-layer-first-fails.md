@@ -5,7 +5,7 @@ status: in-progress
 owner: t365-desktop-time
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:36Z
+updated: 2026-12-22T01:40Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Find what the first use is, make the warm-up pay it if it is a cost of the test 
 
 ## Done when
 
-- [ ] Reproduced on main: gles, the warm-up, then layer_first first; the failing line pasted.
-- [ ] The first use named, from the compositor's frame log or another measurement; if a real session pays it too, said so.
+- [x] Reproduced on main: gles, the warm-up, then layer_first first; the failing line pasted.
+- [x] The first use named, from the compositor's frame log or another measurement; if a real session pays it too, said so.
 - [ ] The warm-up covers it, and layer_first passes when first after the warm-up.
 - [ ] A mode or proof that every step with a first-frame bound passes when first after the warm-up.
 - [ ] One desktop run green on the branch's head.
@@ -27,3 +27,12 @@ Find what the first use is, make the warm-up pay it if it is a cost of the test 
 ## Log
 
 - 2026-12-22T01:36Z Started on kit/layer-first-warm-up from main. The remote machine's container cannot build the compositor (no libseat, libinput, gbm, libdrm or systemd headers, and no sudo to add them), so the reproduction runs in an OrbStack build machine that has them, through the shared lock.
+- 2026-12-22T01:40Z Reproduced (build machine, fresh shader cache, --renderer gles --only layer_first): it passes there at 25 to 32 ms, since that machine is faster, and the same shape as the runner's 68.
+  - With Mesa's shader cache already holding what layer_first compiled: 0 ms. With the cache off: 32 ms every time.
+  - The compositor's frame log: the frame that draws the background takes 30.8 ms to draw, where an empty frame takes 6 ms.
+  - The runner's line (T375 branch, part 1, twice): FAIL gles: a background's first buffer: its frame callback and presented within 50 ms (three frames): done 1 presented 1 discarded 0 after 68 68.
+- 2026-12-22T01:40Z checked: Reproduced on main: gles, the warm-up, then layer_first first; the failing line pasted.
+- 2026-12-22T01:40Z The first use: on llvmpipe, the first frame with a buffer that covers the whole output compiles a variant of its own. A fullscreen window in the warm-up pays it as well (layer_first then at 1 ms), so it is not specific to layer surfaces.
+  - The warm-up's 64-pixel window never paid it. Mesa keeps the result in its shader cache on disk, which is why the step passed whenever an earlier gles step (run, shell) had drawn something full-size.
+  - A real session: smithay links its GL programs when the renderer starts; llvmpipe compiles per draw state at first use. On a GPU this is most likely small, but it is not measured here.
+- 2026-12-22T01:40Z checked: The first use named, from the compositor's frame log or another measurement; if a real session pays it too, said so.
