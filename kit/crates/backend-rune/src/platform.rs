@@ -211,7 +211,7 @@ pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
         ScrollPhysics::MacList => with_lift(with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()), LiftReturn::default()),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
     };
-    physics.with_own_glide(true)
+    physics.with_own_glide(false)
 }
 
 /// Whether the window scrolls with a native list's physics, whose launch `set_launch` and lift
