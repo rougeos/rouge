@@ -61,6 +61,8 @@ interface MaterialsDesktopProps {
   readonly answerMs?: number;
   readonly hasPlainChrome?: boolean;
   readonly windowPaint?: Record<string, unknown>;
+  /** The windows' content area's fill in place of surface-1 (the frost round's darker content). */
+  readonly contentFill?: Record<string, unknown>;
   readonly shouldHideSwitches?: boolean;
   /** Where the menu bar sits, how far its items stand from its ends and how it looks (T133,
    *  desktop/screen-corners.ts: a screen with rounded corners); without it, across the top, 28 pt,
@@ -205,7 +207,7 @@ const Dock = tiwi.view`
 
 export const MaterialsDesktop: FC<MaterialsDesktopProps> = props => {
   const {
-    bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, hasPlainChrome = false, windowPaint, shouldHideSwitches = false, barFrame, windows, switches,
+    bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, hasPlainChrome = false, windowPaint, contentFill, shouldHideSwitches = false, barFrame, windows, switches,
     shouldFollow = true, hasFollowLimits = true,
   } = props;
   const start: Record<WindowId, Place> = { files: windows?.files?.at ?? START.files, messages: windows?.messages?.at ?? START.messages };
@@ -252,7 +254,7 @@ export const MaterialsDesktop: FC<MaterialsDesktopProps> = props => {
   const win = (id: WindowId) => (
     <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }}
       follow={isFollowing ? { axes: "both", within: hasFollowLimits ? { y: [barBottom, null] } : undefined } : undefined}>
-      <WindowChromeContext.Provider value={{ material: paint, onBarTrack: track(id) }}>
+      <WindowChromeContext.Provider value={{ material: paint, contentFill, onBarTrack: track(id) }}>
         {id === "files"
           ? <Files width={windows?.files?.w ?? 760} height={windows?.files?.h ?? 460} isActive={front === "files"} testID="mat-desk-files" />
           : <Messages start={4} width={windows?.messages?.w ?? 700} height={windows?.messages?.h ?? 480} isActive={front === "messages"} testID="mat-desk-messages" />}

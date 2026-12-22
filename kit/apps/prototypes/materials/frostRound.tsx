@@ -6,12 +6,13 @@
 // Reset gives it back its values from material.ts. Light and dark are the canvas's appearance.
 // "Windows" shows the Materials desktop instead (materialsDesktop.tsx): two windows that move by
 // their title bars, their frames in the candidate (today's windows are opaque), the menu bar and
-// the dock in it too, under the same switch and sliders.
+// the dock in it too, under the same switch and sliders; there a last slider darkens the windows'
+// content area in dark (surface-1, #121212 today), which no other view uses.
 import { useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { Button, Column, Row, SegmentedControl } from "@rouge-kit/components";
-import { FROST_LOOKS, FROST_PHRASES, FROST_START, FROST_TUNED, frostPaint, frostValues, liftOf, liftTone, type FrostLook, type FrostTunings, type FrostView, type FrostValues } from "./frost-round.ts";
+import { FROST_LOOKS, FROST_PHRASES, CONTENT_DARK, CONTENT_DARK_START, FROST_START, frostPaint, frostValues, liftOf, liftTone, type FrostLook, type FrostTunings, type FrostView, type FrostValues } from "./frost-round.ts";
 import { FrostSlider } from "./frostSlider.tsx";
 import { FrostScene } from "./frostScene.tsx";
 import { FrostMenu } from "./frostMenu.tsx";
@@ -63,7 +64,7 @@ const Phrase = tiwi.text`
 
 const Tuners = tiwi(Row)`
   items-end
-  gap-8
+  gap-6
 `;
 
 const Scenes = tiwi(Row)`
@@ -79,7 +80,8 @@ export const FrostRound: FC<FrostRoundProps> = props => {
   const { defaultLook, defaultView } = props;
   const [look, setLook] = useState(defaultLook);
   const [view, setView] = useState(defaultView);
-  const [tunings, setTunings] = useState<FrostTunings>(FROST_TUNED);
+  const [tunings, setTunings] = useState<FrostTunings>(FROST_START);
+  const [contentLift, setContentLift] = useState(CONTENT_DARK_START);
 
   const candidate = look === "today" ? undefined : look;
   const isToday = candidate === undefined;
@@ -96,6 +98,7 @@ export const FrostRound: FC<FrostRoundProps> = props => {
   // The dark tone's slider lifts (or deepens) the dark tint's color from material.ts's.
   const onDarkTone = (lift: number) => tune((v, start) => ({ ...v, base: { ...v.base, d: liftTone(start.base.d, lift) } }));
 
+  const contentDark = liftTone(CONTENT_DARK, contentLift);
   const darkTone = current.base.d;
   const darkLift = candidate === undefined ? 0 : liftOf(darkTone, FROST_START[candidate].base.d);
   const tintLight = Math.round(current.tint.l * 100);
@@ -119,12 +122,15 @@ export const FrostRound: FC<FrostRoundProps> = props => {
           isDisabled={isToday} testID="frost-saturation" onChange={(s) => tune((v) => ({ ...v, saturation: s }))} />
         <FrostSlider label={t`Dark tone`} reading={darkTone} value={darkLift} min={-16} max={48} step={1}
           isDisabled={isToday} testID="frost-dark-tone" onChange={onDarkTone} />
+        <FrostSlider label={t`Content, dark`} reading={contentDark} value={contentLift} min={-18} max={8} step={1}
+          testID="frost-content-dark" onChange={setContentLift} />
         <Button size="small" isDisabled={isToday} testID="frost-reset" onPress={() => tune((_, start) => start)}>
           <Tr>Reset</Tr>
         </Button>
       </Tuners>
       {view === "windows" ? (
-        <MaterialsDesktop bar={frostPaint(look, tunings, "menuBar")} hasPlainChrome={isToday} windowPaint={frostPaint(look, tunings, "menuBar")} shouldHideSwitches />
+        <MaterialsDesktop bar={frostPaint(look, tunings, "menuBar")} hasPlainChrome={isToday} windowPaint={frostPaint(look, tunings, "menuBar")}
+          contentFill={{ fill: { l: "#ffffff", d: contentDark } }} shouldHideSwitches />
       ) : (
         <Scenes>
           <FrostScene title={t`A popup menu over a picture`} testID="frost-scene-menu">

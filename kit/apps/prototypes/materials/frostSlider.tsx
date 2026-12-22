@@ -27,7 +27,7 @@ interface FrostSliderProps {
 
 const Layout = tiwi(Column)`
   gap-1
-  w-60
+  w-48
 `;
 
 const Head = tiwi(Row)`
