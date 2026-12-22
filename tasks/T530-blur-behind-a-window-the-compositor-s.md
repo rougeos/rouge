@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:35Z
+updated: 2026-12-22T20:25Z
 ---
 
 ## Goal
@@ -128,3 +128,51 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - What does not: the frame's budget and the no-idle-frames claim. A static arrangement of about 20 surfaces keeps the compositor drawing for ever; 32 tiny surfaces behind a window deny its blur for good; on the cpu painter a client that shifts its rectangle a pixel a frame starves every other client; the area budget can reach three outputs; many identical rectangles multiply the cpu cost; binding the manager many times costs quadratic time.
   - Drawing faults both found: a part near a window's corner bleeds outside the rounded outline; overlapping rounded parts depend on their order; opaque regions can disagree with what is drawn.
   - Ruled: it does not land as it is. Each finding gets a fix and a check that fails without it; the scheduling becomes one pure function with a test of its invariants and the readers' arrangements as named cases; clients are served in turn; then one second look by the reader that gave the security reading. A trial image from the branch may show the blur to the owner meanwhile.
+- 2026-12-22T19:38Z The renderer pin that the app half needs is made (pin-2026-12-22m: the surface accessor and the three popup patches, each read whole by the coordinator) and is in its own full run on kit/pin-m, 51151275230.
+- 2026-12-22T19:40Z Both outside readers' answers read whole (via the coordinator, #2895): the compositor half does not land as it is.
+  - Reader two: bounds 2 and 3 fail (S1 to S6), and the per-client timing channel (S7).
+  - Reader one: the outline clip (F2), overlapping parts and reused cpu pictures (F1, F3), the state event's wording, the radius range, stats.kept.
+  - The coordinator's ruling: the scheduling becomes one pure function (plan all, then decide, then draw), with unit cases for each arrangement and a randomized test of the stated invariants; owed served oldest first across clients in turn; one job, then one second look by reader two.
+- 2026-12-22T19:40Z Plan of the fixes, as read in blur.rs:
+  - schedule::decide(items, idle, caps): a pure function. Each item has its client, area, bytes, wants, owed since, picture, and whether the picture is reusable or frozen. It returns a decision for each (keep, blur, defer, without), the evictions with whom they serve, and whether to ask another frame.
+  - Any one region is at most one output, which is half the budget, so the escape for a blur larger than the budget goes, and S4 with it.
+  - Planning is capped: at most 64 materials a frame, chosen in turn across clients. Blurs done are capped at 32.
+  - pixman freezes only a window under the compositor's grab, never on a client's set_rects. A frozen material is never owed and asks for no frame. Releasing the grab asks for one frame.
+  - Coverage is one rule in both painters, the parts' union times the outline's own coverage. The opaque region comes from the same rule. A cpu picture is reused only when its mask is unchanged.
+  - The material.rs managers are kept by id; the XML wording is fixed.
+- 2026-12-22T19:42Z Framework behaviour check, job 20261222-193348-2cb1 (app branch at 7c6198be8): shape and windows pass, material 9 PASS 4 FAIL.
+  - Pass: told, translucent, off-opaque, resized, elsewhere.
+  - Fail: drawn. The compositor ran no prepass with a material, so the rects told never reached its scene.
+  - Fail: on-again. The app did not hear that state went back to 1.
+  - Diagnosis job 20261222-194238-e645 runs the material part again with the app's Wayland requests logged.
+- 2026-12-22T19:43Z The agent read both readings and gave its plan and estimate: about 4 to 5 hours of writing, then one remote job, then the coordinator's reading and one second outside look. The scheduling becomes one pure function (plan all, decide, then draw), clients served in turns, at most half a frame's budget to one client while another waits; stated bounds: an owed material served within 64 frames, a static scene asks no frame after at most 64. Accepted by the coordinator with four additions (the turn's start moves each frame; no seam between parts side by side; the one-frame lag of a material over another said plainly; each finding's failing case named).
+- 2026-12-22T19:52Z The framework check's failures, diagnosed from both sides' protocol logs (jobs 20261222-194238-e645 and 20261222-194732-4fc4):
+  - drawn: the test raced. The app told its rects and committed them, and the compositor applied them, but the check read the compositor before its next frame. It now waits up to 5 s for the compositor to plan the material.
+  - on-again: a real fault. The app read the compositor's answer only after a frame, so an idle window never heard state 1. A thread of ours (kit-material) now reads the queue alongside the renderer's own reads and hands each change to the view at once.
+  - Committed on the app branch at 6c6d7ba2a. Job 20261222-195223-ae57 runs the check again.
+- 2026-12-22T19:59Z Remote machine: slot 2 broken since 19:49Z (coordinator, #2974); no new remote job until it is repaired.
+  - My jobs ran 'git fetch' inside the slot, to read two patch files from the t535 branch. A fetch can start gc --auto, which prunes worktrees, so my fetch is a possible cause. I told the coordinator.
+  - My scripts no longer run any git command against the slot's repository.
+- 2026-12-22T20:00Z App branch: kit/pin-m merged in (ff29bd9bf), as the coordinator's rule allows ('merge it into your branch first'). The temporary [patch] block and the proposed/ copy of the accessor are gone; the lock and Cargo.toml equal pin-m's. Job 20261222-200027-55b2 runs the framework check on the pinned renderer.
+- 2026-12-22T20:11Z Readers' round: the compositor's fixes are committed (76cb7dafe): the scheduler as one pure function (schedule.rs), the coverage rule with the outline kept apart, managers by id, the protocol's state as availability, and the new checks. Job 20261222-201141-37c2 builds them and runs the unit tests, the materials step and clippy.
+  - App half, a finding: job 20261222-200027-55b2 passed, but the compositor's stats in it show the window's material never seen (seen 0, blurs 0). The renderer's window is opaque by default (an opaque region over the whole window, an opaque buffer format), so the compositor rightly hid the material behind it.
+  - Fix (ba692ab5c): a bare window on our compositor opens transparent.
+  - The check now asks for a blur seen (seen 1, blurs at least 1), so it would have failed before the fix.
+- 2026-12-22T20:16Z Found by the agent: the framework's material check passed without proving anything, because the renderer opens windows opaque, so the compositor correctly hid the material behind the window's own surface. Its first fix made every window without a title bar transparent to the compositor, which is every app of ours.
+  - Ruled by the coordinator: not that. The window still declares what is opaque, and our backend declares it: the whole window when it has no translucent material (nothing changes, with a check), the window less the material's rects when it has, set in the same commit as the material. A fork patch only if the renderer overrides it.
+  - The compositor half's rework for the readers' findings is committed, each finding with its named failing case; not compiled yet.
+- 2026-12-22T20:18Z Compositor job 20261222-201141-37c2: it compiled, and the 19 unit tests pass: the scheduler's cases, the randomized invariants and the coverage rule. The materials step: 99 passes and 3 failures, which take 34 s.
+  - The managers case (both renderers): the probe never answered, because it bound thousands of managers without reading the compositor's answers. It now does a roundtrip every 256.
+  - The popup case, OpenGL ES only: (158, 155, 123), not yet understood. The case now prints what it saw.
+  - Clippy: two findings in the tests, fixed.
+  - Job 20261222-201832-c7ea runs it all again.
+  - Coordinator #3035: no transparency on every window. The window says what is opaque: the whole window without material, the window less its material's rects with material.
+- 2026-12-22T20:25Z The opaque region (coordinator #3035). A finding: at pin m the renderer sets the window's opaque region itself, from its event loop. It does so at creation, at every configure and resize, and at a change of the corner radius. That overrides the backend's. Asked the coordinator whether to propose a fork patch (the host owns the region).
+  - Written meanwhile (10b4a5ca1), on the app branch:
+  - The backend says what is opaque after every drawn frame: all of the window but its corners in the opaque form, and less the material's rects when translucent and still.
+  - None while the rects change, and none for a frame before the translucent form is painted.
+  - Unit tests for the region.
+  - The check reads the region from the compositor (a new 'opaque' field in its windows report).
+  - New cases: a divided-layout window occluding a material window, and a resize with no stale pixels.
+  - The compositor branch is merged into the app branch (8b0da11fa).
+- 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.

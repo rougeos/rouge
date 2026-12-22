@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:35Z
+updated: 2026-12-22T20:25Z
 ---
 
 ## Goal
@@ -120,3 +120,47 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Memory with the popup open: +1.2 MB on lavapipe, +0.36 MB on the CPU painter.
   - Every check passes on both painters except T560's and the rows step on the CPU painter, which opened the menu late after the desktop press took the window's focus (fixed in the check).
   - The part (470-overlay-surfaces.sh, shard 2) took 35 s.
+- 2026-12-22T19:36Z The overlay-surfaces switch also covers macOS now, where the renderer already makes a non-activating child NSPanel. Asked the coordinator how to build on the macOS test VM: there is no toolchain in my reach there, and installing one would be a third-party download.
+- 2026-12-22T19:37Z The same-frame size (P3) is written and measured: a menu in its own surface now opens 1.6 ms later than one drawn in the window on the software GPU (it was 29.6 ms), 3.9 ms on the cpu painter. The coordinator read the three popup patches and the surface accessor whole; the fork carries the four as pin-2026-12-22m. The checks are a part in a shard (35 s). Next: the pin's own run, the feature built by default with its switch off, then macOS.
+- 2026-12-22T19:38Z The coordinator accepted P3 and put the accessor, P1, P0 and P3 into the renderer's fork at pin-2026-12-22m; the coordinator lands the pin.
+  - The spike now always sets a fitted popup's content the ordinary way, so a popup opened under an id open_fitted did not predict still shows its content.
+  - Next: remote run 20261222-193802-0466 confirms the rows step. After the pin is on main, the backend's feature goes on by default, with the run-time switch still off.
+  - macOS: the native module will come from the workflow's macOS job, on the coordinator's word. No toolchain goes on the VM.
+  - C: the small app in a window of its own, with a select and a context menu.
+- 2026-12-22T19:43Z Remote run 20261222-193802-0466 (commit 74902df4): the rows step passes on both paths and both painters (130 to 226 pt, open the whole time).
+  - The popup's first frame comes +3.5 ms after the in-window menu's on lavapipe and +4.4 ms on the CPU painter.
+  - The part passes with exit 0 in 27 s; os.window.desktop is UNJUDGED (T560).
+  - 60 PASS. The only FAILs are T560's, in the non-part runs.
+  - C: the spike's app gets a select and a context menu with a submenu (b19c744d). The next run checks that the checks still pass with them.
+- 2026-12-22T19:48Z Remote run 20261222-194317-5212 (b19c744d): the spike's app with its new select and context menu keeps all 60 checks passing; the part passes in 32 s.
+  - Found: a submenu was not yet in the popup path, a limit the spike named. The design's section 7 says a submenu is a popup of its menu's popup.
+  - Built it: the backend now knows which overlay one is built inside. One inside a popup's overlay opens in a popup of that popup, with no grab, anchored to its item's place there and sized by its own runtime (P3). The window keeps no copy of it.
+  - New checks os.<path>.submenu and os.<path>.submenu-press use the context menu at the window's right edge. Run 20261222-194832-d048.
+- 2026-12-22T19:51Z The coordinator's rulings:
+  - On the macOS test VM, the check may run with a Node build already in the project's folder there, by its path, only to run.
+  - The safe triangle across surfaces is required before the default, with a check that moves through the triangle. It goes after macOS.
+- 2026-12-22T19:55Z Remote run 20261222-194832-d048: the nested-popup backend compiles and the old checks still pass. The new submenu checks failed on both paths: the check's right-click sent 'pressed' where the compositor's test button takes 'press', so no context menu opened. Fixed.
+  - Once, on the CPU painter, os.surface.desktop failed: the popup stayed open after a press on the desktop. It passed on lavapipe and in the part. Watching it in the next run.
+  - Wrote the macOS check, overlay_surfaces_mac.py, with the same steps under the same names. Gave macpointer a right-click and a Command key whose flag rides on the key's own events.
+  - Run 20261222-195540-bf79.
+- 2026-12-22T19:59Z Remote run 20261222-195540-bf79 never ran: slot 2 of the remote machine was broken by another job. The coordinator holds all new remote jobs until it is repaired. My job script runs no git worktree, gc or prune; it only clones and checks out its own renderer copy.
+- 2026-12-22T20:04Z Remote run 20261222-195940-960e (5f3edbfb): on the window path the submenu checks pass, opening flipped inside the window and picking Make Upper Case.
+  - On the popup path the context menu stayed in the window: only node-anchored overlays went to popups, and a context menu is placed against a point. Now a point-placed overlay opens in a popup against its stand-in.
+  - The popup-path submenu check had passed on the edge menu's place, so it now requires the step's own popups.
+  - os.surface.desktop failed again on the CPU painter only (2 of 2 runs today), so the job now keeps that run's popup trace.
+  - The coordinator agreed to the macOS check as a step of the workflow's macOS job, in the commit that turns the feature on. UNJUDGED there is a warning with its reason.
+  - Run 20261222-200422-11e9.
+- 2026-12-22T20:11Z The safe triangle across surfaces needs the window's invisible copy of the menu to go: the copy and the popup report the same items in two frames of reference. Ruled by the coordinator: go ahead on the switched-on path only, with what the copy gave shown by checks (keyboard use, the accessibility tree with each item once in window points, a menu that changes size, the anchor followed, a menu the compositor moved at the screen's edge), and open time and memory measured again. With the switch off nothing changes.
+- 2026-12-22T20:14Z The coordinator approved removing the window's copy on the switched-on path, so the safe triangle can work across surfaces.
+  - Conditions: with the switch off, nothing changes.
+  - With it on, checks show that keys, the inspect and accessibility trees (each item once, with rects in window points), size changes, an anchor that moves with the window, and the compositor's repositioning all still hold.
+  - One place converts between frames of reference, with a unit test.
+  - P3's figures are measured again.
+  - os.<path>.triangle and its opposite are added.
+- 2026-12-22T20:25Z Built the copy's removal on the switched-on path:
+  - The window keeps only a zero-size watch placed against the anchor. The popup reports its content's size from its own layout.
+  - A popup node's pointer points and rects are moved into window points by surface_to_window, the one place that does it, with a unit test. The popup's origin comes from Placed or Repositioned.
+  - The context menu's submenu is now its first item, and a Wider button grows its labels.
+  - New checks: typeahead, focus-back, triangle, triangle-out, wider, follows.
+  - Run 20261222-202513-bbef.
+- 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.

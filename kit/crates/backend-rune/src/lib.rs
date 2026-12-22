@@ -147,6 +147,12 @@ pub(crate) struct Stats {
     pub last_built: u64,
     pub last_apply_us: f64,
     pub last_ops: u64,
+    /// The deleted nodes' entries removed from the backend's tables (host.rs, T541): how many
+    /// times, for how many nodes, and the time it took in all and at most.
+    pub forgets: u64,
+    pub forgot_nodes: u64,
+    pub forget_us: f64,
+    pub max_forget_us: f64,
 }
 pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
     batches: 0,
@@ -159,6 +165,10 @@ pub(crate) static STATS: Mutex<Stats> = Mutex::new(Stats {
     last_built: 0,
     last_apply_us: 0.0,
     last_ops: 0,
+    forgets: 0,
+    forgot_nodes: 0,
+    forget_us: 0.0,
+    max_forget_us: 0.0,
 });
 /// Whether an assistive client (a screen reader, an automation or window tool) is reading the
 /// window's accessibility tree, as of the last view: the renderer keeps that tree up to date
@@ -488,6 +498,7 @@ impl Backend for RuneBackend {
                 let s = *STATS.lock().unwrap();
                 json!({"batches": s.batches, "ops": s.ops, "applyUs": s.apply_us, "views": s.views, "viewUs": s.view_us,
                     "built": s.built, "lastViewUs": s.last_view_us, "lastBuilt": s.last_built, "lastApplyUs": s.last_apply_us, "lastOps": s.last_ops,
+                    "forgets": s.forgets, "forgotNodes": s.forgot_nodes, "forgetUs": s.forget_us, "maxForgetUs": s.max_forget_us,
                     "assistive": ASSISTIVE.load(std::sync::atomic::Ordering::Relaxed)})
             }
             Request::Rect { id } => json!(live::shared().rects.get(&id).map(|l| l.get())),

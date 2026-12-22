@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:29Z
+updated: 2026-12-22T20:23Z
 ---
 
 ## Goal
@@ -115,3 +115,86 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Committed 8e607e27 (the memory op counts the template lists' scratch trees and actions, rows' tables and the shared maps) and cbff16b3 (lifetime app: a 1,000-row template list; check lifetime.sway.list-cycles, private memory at close 30 within a room of close 10, room provisional).
   - Job 10 (run 20261222-192418-ecd4): both cases, the tables at closes 1, 10 and 30, private memory by mapping at closes 10 and 30, and what grew between them.
 - 2026-12-22T19:29Z Main's run 51144959754 read: the reconciler's fix is in with every job green.
+- 2026-12-22T19:36Z Job 10 (run 20261222-192418-ecd4) names the Files leak: the template lists' scratch trees, never dropped.
+  - Files, 60 closes: the backend keeps one scratch tree per template list ever opened, two per window. At close 60: 120 scratch trees, 24,349 scratch nodes, 2,219 row actions, 120 entries in rows.rs's lists and in each shared scroll, range and rect map. The core's tree is at 0.
+  - By mapping, closes 10 to 30: the main heap +38.2 MB (1.9 MB a close, glibc's in-use growth: the scratch trees); anonymous mappings +19.9 MB (1.0 MB a close, new 256 KB and 1.26 MB maps); the rest +0.3 MB.
+  - The 1.0 MB of anonymous maps is not named. The worker's own heap, as Files' check reports it, grows 0.24 MB a close.
+  - The lifetime app with a 1,000-row template list shows it without Files: 20 rows, 140 scratch nodes a close; heap +18.8 MB from close 10 to 30, anonymous maps flat. lifetime.sway.list-cycles FAILS today: growth 18.7 MB against a room of 8 MB.
+  - Fix committed as 993498bb: the core counts the nodes it deletes, and a batch that deleted any sweeps the tables of ids no longer in the tree (template scratch and actions, rows.rs's lists and busy, the shared scrolls, at_end, ranges, rects, offsets and targets).
+  - Job 11 (run 20261222-193600-812c): the list case five times at 4 CPUs and twice at 2, the buttons case three times, then Files' 60 closes with the tables.
+- 2026-12-22T19:37Z The holder of Files' growth is named by counts: the backend kept a scratch tree for every template list ever opened and never dropped it. After 60 closes: 120 scratch trees, 24,349 nodes, while the app's own tree was empty. That is 1.9 MB of the 3.2 MB a close; 0.24 MB is Files' worker; about 0.75 MB a close is not named yet.
+  - A kept app with a 1,000-row template list and no Files shows it too, and its new check fails on today's code: 18.7 MB of growth over 20 closes against a room of 8 MB.
+  - The fix is written (the backend drops its entries for nodes the tree no longer holds) and its proof job is running. The coordinator asked for the sweep's cost and for the unnamed part to be measured again after it.
+- 2026-12-22T19:40Z Per the coordinator (#2903), the sweep is replaced before measuring it: committed 4f394825 ([skip ci]).
+  - An Op::Remove now reports the nodes it deleted as Effect::Deleted, the subtree's root and every descendant. The backend removes exactly those ids from its tables, so the work grows with the deleted nodes and not with the tables.
+  - A deleted list's scratch tree takes its row actions with it. BindTarget::ALL lists every target, guarded by an exhaustive match, for the bindings keyed by (node, target).
+  - The removal is counted and timed in the backend's stats and in the inspect memory op.
+  - Job 11, which measured the replaced sweep, was stopped before it started.
+  - Job 12 (run 20261222-194039-0751) measures:
+  - the cost with 10,000 live entries (a crate test kept out of the repository);
+  - the list case 5 + 2 runs and the buttons case 3;
+  - Files' 60 closes with tables and mappings;
+  - the demo's React list scrolled, async and sync, with the removal's cost per op.
+- 2026-12-22T19:46Z Job 12 (run 20261222-194039-0751, 4f394825): the list fix holds, and the removal is cheap.
+  - The removal's cost, with 10,000 live entries in each table: a node with no entries, median 0.08 µs; a node with entries, median 0.25 µs (p99 0.38 µs); a 3,000-node close in one op, 233 µs.
+  - Scrolling the demo's React list (rows unmounting): mean 0.17 to 0.33 µs an op of 4 nodes, worst 7.1 µs.
+  - lifetime.sway.list-cycles after the fix: growth 0.38 to 1.36 MB in seven runs, against 18.7 MB before. All PASS; room set at 4 MB.
+  - lifetime.sway.cycles: ten runs give growth 8.1 to 16.1 MB and a first close of 7.7 to 14.0 MB; with the map kept, 26.5 to 27.6 and 23.7 to 24.5 MB. Rooms set at 20 and 18 MB (22215257, ecf46bb0, also in kit/docs/ci.md).
+  - Files, 60 closes, private memory at closes 1, 10, 30 and 60: 43.5, 61.6, 86.6 and 118.1 MB (before: 45.2, 80.4, 146.1 and 233.5). In use flat, 12.8 to 15.5 MB; no scratch tree left.
+  - What remains, about 1.25 MB a close, is in anonymous mappings, mostly new 256 KB maps (a V8 heap page's size). Files' worker heap rises 12.1 to 33.6 MB over 60 closes. Not yet named by object: I've proposed heap snapshots of the worker at closes 10 and 30 to the coordinator.
+- 2026-12-22T19:46Z The fix is measured. A kept app with a 1,000-row list now grows 0.4 to 1.4 MB over 20 closes (18.7 MB before); the backend's tables are empty after every close. Files after 60 closes: 118 MB private (233 before), memory in use flat at 15.5 MB (127 before).
+  - The fix removes exactly the nodes deleted, at 0.08 to 0.25 µs a node; the coordinator read the change whole.
+  - What still grows in Files, about 1.25 MB a close, is the worker's JavaScript heap with its pages; two heap snapshots will name the holder.
+  - Open before the run: the 1,000-button case's bound was loosened after failing, and must be judged where the app has levelled instead.
+- 2026-12-22T19:48Z The coordinator accepted 4f394825 (#2930) and asked for two things before the workflow run. Both are in job 13 (run 20261222-194806-e675).
+  - The buttons case's rooms, argued again: judge where the app levels off, over 60 closes, with ten good runs, three seeded with the node map kept, and three with the reconciler's forget undone.
+  - Files' worker heap: V8 heap snapshots at closes 10 and 30, diffed by constructor and retainer. The snapshot line goes into reopen.ts in the job only, never committed; the apps coordinator is told.
+- 2026-12-22T19:56Z Job 13 (run 20261222-194806-e675):
+  - Files' worker heap, snapshots at close 10 and close 30: live objects 11.4 to 11.8 MB, 0.02 MB a close, mostly compiled code and the current folder listing. Nothing accumulates, of Files or of our packages.
+  - The remaining 1.1 MB a close of anonymous memory is the worker's uncollected garbage (its heapUsed rises 12.1 to 33.6 MB while the live set stays flat).
+  - Buttons case, 60 closes. Ten good runs: close 40 to 60 grew -0.3 to +1.8 MB, and close 60 sat 20.1 to 24.1 MB over the start.
+  - Reconciler seed (a leak at each close): +51.3 MB late, 170 MB over the start. Node-map seed (bounded): -1.4 to +0.3 MB late, 47.1 to 50.8 MB over the start.
+  - The case is now judged on late growth within 8 MB and close 60 within 34 MB of the start. Committed c2c040ae, after the merge of main 71b18cf6.
+  - Workflow run 51154861522 on c2c040ae ([x86_64-now]), on the coordinator's word.
+- 2026-12-22T19:56Z The worker's heap, from two snapshots 20 closes apart: live objects grew 0.02 MB a close; nothing of Files and nothing of the framework's packages accumulates. What still grows (about 1.1 MB a close) is garbage the JavaScript engine has not collected yet. The proof (a forced collection at each close) and a measured choice of what a kept app should do when its last window closes are asked as the next job.
+  - The 1,000-button case is now judged where the app has levelled: growth from close 40 to 60 within 8 MB (good runs -0.3 to +1.8, the seeded leak +51) and close 60 within 34 MB of the start (good runs 20 to 24, the bounded fault 47 to 51). Accepted by the coordinator. Run 51154861522 is the landing's run.
+- 2026-12-22T20:02Z Job 14 started (remote run 20261222-200156-6c45), on the coordinator's word (#2966):
+  - Files over 60 closes, with the worker's heap collected at each close: a major collection, then a last-resort one;
+  - against a cap on the worker's young generation (6 MB), then on its old generation (48 MB);
+  - against nothing, twice.
+  - Each run gives private memory at closes 10, 30 and 60, the close's time, the collection's time, and the heap's spaces.
+  - The size of the main thread's isolate is measured too: in the worker model it is held in the native loop, and JavaScript cannot reach it.
+  - The hooks are patched in the job only and committed nowhere.
+- 2026-12-22T20:08Z Job 14 (run 20261222-200156-6c45, passed, 0 failures in each trial):
+  - The hook on the window's release never ran: the person's close marks the window hidden before the release is synced, so the major and last-resort runs measured nothing. Job 15 asks the collection from the person's close.
+  - Private memory at closes 1, 10, 30 and 60, with no change: 54.8, 65.5, 84.9 and 119.6 MB; again: 42.7, 62.6, 84.0 and 117.9 MB.
+  - Worker's young generation capped at 6 MB: 46.0, 52.5, 55.9 and 56.3 MB, level from close 30.
+  - Old generation capped at 48 MB: 44.3, 64.4, 83.5 and 76.4 MB.
+  - A close takes 28 to 30 ms, median, in every run.
+  - The main thread's isolate is 7.4 MB physical (5.5 MB used), the same in every run.
+  - Job 15 (run 20261222-200847-a379) started.
+- 2026-12-22T20:12Z Job 15 (run 20261222-200847-a379, passed, 0 failures in each of 7 trials), Files over 60 closes. Private memory at closes 1/10/30/60, start 35-36 MB:
+  - nothing: 46.2/63.6/85.1/115.5 and 45.8/64.4/89.7/123.5 MB;
+  - major collection 50 ms after each close: 44.3/49.2/52.3/52.4 MB, 4.2 ms median;
+  - last-resort collection: 40.9/42.0/42.0/44.1 MB, 8.2 ms median (11.3 max);
+  - young generation capped at 6 MB: 45.4/51.9/53.7/57.2 MB; at 16 MB: 46.2/64.5/69.0/71.8 MB;
+  - 6 MB cap and last-resort: 40.0/40.6/41.5/41.4 MB.
+  - Proof: the growth is dead objects in the worker's young generation, which grows from 4 to 54-56 MB physical; a collection keeps the worker's heap at 13 MB. The main thread's isolate is 7.4 MB and flat.
+  - Close 28-30 ms and next open 26-31 ms medians in every variant.
+  - Proposal, sent to both coordinators: one last-resort collection in the worker after a kept app's tree is released, and no cap. It lands as a second commit, after the run.
+- 2026-12-22T20:13Z The rest of a kept app's growth is proved to be uncollected garbage in the worker's JavaScript heap: with a collection at each close Files stays at 41 to 44 MB over 60 closes, against 115 to 123 MB with nothing done; the collection takes 8 ms (12 at most) with no window to draw, and the next open is not slower.
+  - Decided by the coordinator: when a kept app's last window closes, the framework asks the worker for one thorough collection 50 ms later, cancelled if a window opens first. No cap on the heap (a cap still grows and costs while the app is in use). The app's code never gets a collection function of its own. It is a second landing, after the first.
+- 2026-12-22T20:15Z Run 51154861522 on c2c040ae passed, every job.
+  - lifetime.sway.cycles: late growth 328 and 216 kB, and 14.7 and 16.0 MB over the start (arm64 and x86_64).
+  - lifetime.sway.list-cycles: growth 716 and 652 kB.
+  - Counts, arm64: unit-pictures 838 PASS; conformance 252; behaviour 411, 450, 596 and 457; no FAIL.
+  - behaviour-2 (x86_64) has 12 UNJUDGED, all 'no compositor' (the compositor job runs on arm64 only). The lines went to the coordinator.
+  - The coordinator decided the second landing (#3021, #3024): one last-resort collection in the worker 50 ms after a kept app's tree is released. It is cancelled by a launch when it arrives, by a window being claimed, and at quit.
+- 2026-12-22T20:15Z The native fix is on main as 88012e40, from c2c040ae on run 51154861522, read by the coordinator: every job green on both architectures; the 1,000-button case's late growth 0.3 and 0.2 MB (room 8), the list case 0.7 MB (room 4); no failure; the 24 unjudged lines on x86_64 are the twelve names that need our compositor. The apps side is told the commit for its Files repeat. Next: the collection at the last close.
+- 2026-12-22T20:18Z The apps side's own Files repeat on main at 88012e40 (one run): 21 of 21 checks; private memory grows by 79 MB over 60 closes against 194 MB before the fix (59% less); all 61 first draws correct; warm open 29 ms median, 38 ms at the 95th percentile. The worker's heap still grows from 15 to 49 MB, which the next landing addresses.
+- 2026-12-22T20:23Z Second landing, the collection at rest (#3021, #3024), committed on the branch as 84ddd54f ([skip ci]), after the merge of main adadc805:
+  - kit/packages/react/src/release.ts: one last-resort collection 50 ms after a kept app's window tree is released. It is taken privately (the flag is put back) and falls back to a full collection where refused, said once.
+  - It is held by a launch's arrival, a window's claim and the process's end.
+  - Checks: unit cases (release.test.mjs), launches.kept-release (bus Activates just before and after the wait, no gc in sight), and lifetime.sway.rest (60 closes read with no collection of the check's own; provisional 8 MB room).
+  - The doc line and the changes entry are written.
+  - Job 16 (remote run 20261222-202324-8428): unit and types; kept-release at 4 and 2 CPUs; lifetime 5+2 runs; seeded with the collection off; Files memory and opens before and after the timer.

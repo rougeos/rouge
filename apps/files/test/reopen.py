@@ -12,7 +12,7 @@ from statistics import median
 import tempfile
 import time
 
-from check import APP, KIT, App, rows, click, check, failures, node
+from check import APP, KIT, MANIFEST, SIZE, App, rows, click, check, check_size, failures, node
 from kitapp import CLI, NODE, window_rect
 from lifetime import sway_close
 from painter import wait_for
@@ -20,7 +20,7 @@ from painter import wait_for
 sys.path.insert(0, str(KIT / "tests/bench"))
 from bench import proc_cpu_ms
 
-ID = json.loads((APP / "package.json").read_text())["kit"]["id"]
+ID = MANIFEST["kit"]["id"]
 ROUNDS = int(os.environ.get("FILES_REOPENS", "3"))
 
 
@@ -48,7 +48,7 @@ def usage(pid, home):
 def shipping_entry(root, home):
     # Measure idle work without the polling used by our in-process driver.
     bundle = str(APP / "dist/app.mjs")
-    app = App(bundle=bundle, cwd=APP, size="980x600", args=["--title-bar", "hidden", "--windowless"],
+    app = App(bundle=bundle, cwd=APP, size=None, args=["--windowless"],
               env={"HOME": str(root)})
     pid = app.p.pid
     try:
@@ -65,7 +65,7 @@ def shipping_entry(root, home):
 
     # Session end preserves the open row. Every subsequent user close must
     # retire only the new row while leaving this exact saved window intact.
-    app = App(bundle=bundle, cwd=APP, size="980x600", args=["--title-bar", "hidden"], env={"HOME": str(root)})
+    app = App(bundle=bundle, cwd=APP, size=None, env={"HOME": str(root)})
     try:
         app.wait_first_frame()
         app.wait_sockets()
@@ -89,18 +89,17 @@ def activate(root, windowless):
     (home / marker).touch()
     (home / "Z.txt").touch()
     bundle = str(APP / "dist/app.mjs")
-    args = ["--title-bar", "hidden"]
     with patch.dict(os.environ, HOME=str(root)):
         os.environ.pop("KIT_NEW_INSTANCE", None)
-        app = App(bundle=bundle, cwd=APP, size="980x600",
-                  args=args + (["--windowless"] if windowless else []),
+        app = App(bundle=bundle, cwd=APP, size=None,
+                  args=["--windowless"] if windowless else [],
                   env={"KIT_WATCH_DRAWN": "files-table-*"})
         pid = app.p.pid
 
         def launch(*extra):
             start = time.time_ns() / 1e6
-            result = subprocess.run([NODE, CLI, "start", "--bundle", bundle, "--size", "980x600",
-                                     *args, *extra], cwd=APP, capture_output=True, text=True, timeout=10)
+            result = subprocess.run([NODE, CLI, "start", "--bundle", bundle, *extra],
+                                    cwd=APP, capture_output=True, text=True, timeout=10)
             assert result.returncode == 0, result.stderr
             assert wait_for(lambda: window_rect(pid), 8, .02)
             app.inspect.idle(5)
@@ -116,6 +115,7 @@ def activate(root, windowless):
             else:
                 app.wait_first_frame()
                 app.inspect.idle(5)
+            check_size(app, f"files-lifetime.{mode}.window-size")
             click(app, "files-table-first")
             assert wait_for(lambda: json.loads(opened(root)[0][2]) == ["first"])
             original = opened(root)
@@ -152,6 +152,8 @@ def activate(root, windowless):
                 previous, marker = marker, f"revision-{i}"
                 (home / previous).rename(home / marker)
                 start = launch()
+                if i == 0:
+                    check_size(app, f"files-lifetime.{mode}.reopen-size")
                 trace = app.inspect.call("lists", record=False)["drawn"]
                 expected = [marker, "Z.txt"]
                 assert rows(app) == expected and trace
@@ -185,8 +187,8 @@ def run(root):
     for name in names:
         (home / name).touch()
     saved = shipping_entry(root, home)
-    app = App(bundle=str(APP / "dist/reopen.mjs"), cwd=APP, size="980x600",
-              args=["--title-bar", "hidden", "--windowless"],
+    app = App(bundle=str(APP / "dist/reopen.mjs"), cwd=APP, size=None,
+              args=["--windowless"],
               env={"HOME": str(root), "FILES_TRIAL": str(root), "KIT_WATCH_DRAWN": "files-table-*"})
     pid = app.p.pid
     events = root / "events"
@@ -238,7 +240,7 @@ def run(root):
                     if not key.startswith(("files-table-File-", "files-table-.revision-")):
                         continue
                     _, y, _, h = n["rect"]
-                    if y < 600 and y + h > 0 and n["opacity"] >= .99 and not n["exiting"]:
+                    if y < SIZE[1] and y + h > 0 and n["opacity"] >= .99 and not n["exiting"]:
                         found.append((y, key.removeprefix("files-table-"), n.get("label")))
                 return sorted(found)
 

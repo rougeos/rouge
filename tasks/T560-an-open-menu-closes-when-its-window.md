@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:17Z
+updated: 2026-12-22T20:10Z
 ---
 
 ## Goal
@@ -68,3 +68,18 @@ It is fixed in the library, for every overlay that closes on an outside press, a
 - 2026-12-22T19:17Z The coordinator accepted the evidence and gave its word for the workflow run, after a merge of main and one more remote check at 2 CPUs.
   - Merged origin/main (dba28cf0); the README says why desktop_press calls focus_changed (Smithay's pin), overlays.md that the switching-key case is unchecked until that key exists.
   - Remote job 20261222-191654-5c30: main, menus, dialogs, menubar and focus-dismiss at 2 CPUs on the merged head.
+- 2026-12-22T19:35Z Merged head 1ddd05ab: remote check at 2 CPUs, 208 PASS, 0 FAIL, 0 UNJUDGED (main, menus, dialogs, menubar, focus-dismiss).
+  - The push with [x86_64-now] started no run: the paths filter saw an empty push, since earlier pushes were [skip ci].
+  - Started by hand: kit 51150791385 (x86_64 and macOS asked), desktop 51150798927.
+- 2026-12-22T19:47Z The compositor's workflow run on the merged head failed one line on each painter: a maximized frame's top corners read as an inactive frame's right after a double press on its bar. Every other step passed. Read by the coordinator and sent back whole; the likely cause (a press on a frame's own bar unsetting the focus) is to be checked, and the whole headless check run before the next push.
+- 2026-12-22T19:50Z Desktop run 51150798927 failed one line on each painter, server_frames: "a maximized frame is square, with no shadow" reads the inactive bar (160,168,176) after a double press on the bar.
+  - Remote 20261222-194638-439f: the step fails at the head and passes with state.rs as on main, so the cause is in my change.
+  - Remote 20261222-195031-38a4: traces who calls desktop_press in that step.
+- 2026-12-22T19:59Z Merged origin/main again (the system keys, T555) as 0a9f504c, not pushed. Only conflict: the headless check's step list and times; kept both. desktop_press measured 2.1 s on each painter.
+  - The trace job (20261222-195031-38a4) failed on the broken remote slot 2 (exit 125), not on the check. Waiting for the coordinator's word that the machine is repaired.
+  - Kit run 51150791385: every arm64 job green; x86_64 in progress.
+- 2026-12-22T20:10Z Cause of the server_frames failure found, by a trace of desktop_press's callers on the remote (20261222-200534-aa21): one call, at (356, 210), with the window zoomed at (0, 28) but still 340x220.
+  - A bar drag 0.4 s before the double press set the double press's clock, so the double press's FIRST press zoomed; the zoom moved the window before its app drew the new size, and the second press fell on the desktop where the bar had been.
+  - Fix at the cause (2e44ecee): a press on the bar that became a move is no first press of a double press. server_frames now checks the first press does not zoom and the frame stays active through the drag.
+  - Merged main again (0a9f504c, the system keys). The whole headless check, both painters, runs on the remote: 20261222-201012-951b.
+- 2026-12-22T20:10Z The failed compositor run's cause is found: a drag on a window's bar followed within half a second by a press was taken as a double press, so the window zoomed and the next press landed on the desktop. That fault was there before this task; this task's change made it visible (a press on the desktop now takes the focus from the window). Fixed where it is: a press that turned into a move is not the first press of a double press. The check now holds that exact case. The whole headless check is running on the remote before a new workflow run.
