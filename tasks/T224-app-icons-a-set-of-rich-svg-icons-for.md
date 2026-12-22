@@ -5,7 +5,7 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T07:28Z
+updated: 2026-12-22T07:33Z
 ---
 
 ## Goal
@@ -166,3 +166,6 @@ Lean: 1
   - The coordinator's reading, not the owner's words: the four chosen first (Files, Settings, Browser, Mail) stand and are the bar for precision; the ten others are redrawn against them; Tasks and Calculator leave the set for now.
 - 2026-12-22T07:28Z assigned: icons agent
 - 2026-12-22T07:28Z started
+- 2026-12-22T07:33Z Round 4 started (redraw of ten, after the owner's answer).
+  - Rendered the sixteen at 256, 64, 32 and 16 on light and dark (resvg 0.50) and measured each symbol's extent and white area against the first four.
+  - Next: the rules the first four keep and the twelve break, written into the style file; then candidates for the ten.

@@ -5,8 +5,11 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T07:28Z
+updated: 2026-12-22T07:33Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T034
+preview: page Icons as a 1x display shows them
 ---
 
 ## Goal
@@ -24,19 +27,18 @@ Nothing becomes the default before the coordinator has looked and the owner has 
 
 ## Choice
 
-The icon comparison is in your canvas: Components / Foundations / "Icons at 1x: 12 px", "14 px" and "16 px", best judged on a display at scale 1. macOS itself draws its symbols soft at 1x and fits nothing (measured).
-Do we fit our icons to whole pixels at scale 1, and how?
+A page now shows the icons the way a 1x display draws them, on your 2x screen: press Open Preview on this task. Each simulated pixel is a crisp block of 2 by 2 of yours, at about the physical size of a 1x display (keep the browser's zoom at 100%).
 
-1. Fitted where an icon has straight stems, curves as today (recommended): plus, folder, calendar, trash and the like turn crisp, round shapes stay as they are; 1872 of the 2197 outline icons qualify, plus all the filled ones
-2. Today's drawing: soft at 1x, as macOS draws its own symbols
-3. Whole-pixel stroke width only: a little crisper, edges still between pixels
-4. Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly
+The strip at its top has four rows, top to bottom: today's drawing, whole-pixel stroke width only, fitted stems everywhere, fitted where there are stems. Size (16, 14, 12 px), light and dark are switches.
+
+Same question as before: do we fit our icons to whole pixels at scale 1, and how? macOS itself draws its symbols soft at 1x and fits nothing (measured).
+
+1. Fitted where an icon has straight stems, curves as today (recommended): the strip's fourth row
+2. Today's drawing: soft at 1x, as macOS draws its own symbols: the first row
+3. Whole-pixel stroke width only: the second row
+4. Fitted stems everywhere, round shapes included: the third row
 
 Lean: 1
-
-## Answer
-
-- 2026-12-22T07:28Z wrote: Is there something you can do to help me make a decision while looking at them on a x2 screen? Maybe simulate a 1x screen or something?
 
 ## Done when
 
@@ -87,3 +89,8 @@ Lean: 1
   - 3: Whole-pixel stroke width only: a little crisper, edges still between pixels;
   - 4: Fitted stems everywhere, round shapes included: crispest, but circles and stars change shape slightly)
 - 2026-12-22T07:28Z answered: Is there something you can do to help me make a decision while looking at them on a x2 screen? Maybe simulate a 1x screen or something?
+- 2026-12-22T07:33Z preview: page Icons as a 1x display shows them
+- 2026-12-22T07:33Z Owner, 2026-12-22, in this task's answer: 'Is there something you can do to help me make a decision while looking at them on a x2 screen? Maybe simulate a 1x screen or something?'
+  - Done by the coordinator: the three compare entries drawn off-screen by our renderer at scale 1, and put on a private page that shows them without smoothing, one picture pixel to one point. On a 2x screen each pixel becomes a crisp block of 2 by 2, which is what a 1x display shows at about the same physical size.
+  - The page has the icon size (16, 14, 12), light and dark, and an enlarged view; the four rows of its strip are the four options of the question. It opens from this task's Open Preview.
+- 2026-12-22T07:33Z asked: A page now shows the icons the way a 1x display draws them, on your 2x screen: press Open Preview on this task. Each simulated pixel is a crisp block of 2 by 2 of yours, at about the physical size of a 1x display (keep the browser's zoom at 100%). The strip at its top has four rows, top to bottom: today's drawing, whole-pixel stroke width only, fitted stems everywhere, fitted where there are stems. Size (16, 14, 12 px), light and dark are switches. Same question as before: do we fit our icons to whole pixels at scale 1, and how? macOS itself draws its symbols soft at 1x and fits nothing (measured). (1: Fitted where an icon has straight stems, curves as today (recommended): the strip's fourth row; 2: Today's drawing: soft at 1x, as macOS draws its own symbols: the first row; 3: Whole-pixel stroke width only: the second row; 4: Fitted stems everywhere, round shapes included: the third row)
