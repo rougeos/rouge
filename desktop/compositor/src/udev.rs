@@ -730,17 +730,17 @@ impl Comp {
                 // the screen, and Smithay would hold the first frame after
                 // the return back until it did (T443). A completion that
                 // does come in the pause then finds nothing pending.
-                let ours = u.flip.paused();
+                let in_ours = u.flip.paused();
                 if let Some(t) = u.flip_watchdog.take() {
                     self.handle.remove(t);
                 }
-                let smithay = on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}")));
-                let theirs = matches!(smithay, Ok(Some(_)));
-                if let Ok(Some(Some(mut fb))) = smithay {
+                let pending = on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}")));
+                let in_smithay = matches!(pending, Ok(Some(_)));
+                if let Ok(Some(Some(mut fb))) = pending {
                     fb.discarded();
                 }
                 tracing::info!(
-                    frame_in_flight_dropped = ours || theirs,
+                    frame_in_flight_dropped = in_ours || in_smithay,
                     "session paused: the screen and input are given back"
                 );
             }
