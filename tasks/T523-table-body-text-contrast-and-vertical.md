@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:00Z
+updated: 2026-12-22T15:11Z
 parent: T484
 ---
 
@@ -39,3 +39,13 @@ The owner, 2026-12-22, on Files T484
   - "Have the table bounce scroll always."
   - The coordinator's decisions for the base: the inset is one fixed value, not a prop, now 8 pt, and follows what the owner settles; the base's row heights stay, the 26 pt being Files' own; Files sets the table's existing bounce prop.
   - Whether bounce becomes the base table's default waits on one measurement: a short table with bounce on inside a scrolling page must still let the page scroll.
+- 2026-12-22T15:05Z Implemented on kit/t521-table-filled-icon (b8fbef7e, [skip ci]):
+  - TableColumn.tone removed, every cell primary; its use in the Files prototype removed.
+  - TableColumn.iconTone (primary, secondary by default, accent); a selected row's icon takes the row's ink.
+  - An 8 pt inset above the first row and below the last (py-2 on the rows' scroller), the scroll bar's ends written so its track does not move.
+  - The keyboard's move to the first or last row shows the list's start or end (the inset with it); End scrolls to the end with the inset.
+  - New behaviour checks in the tables part: the inset at start and end, a press in it selects nothing, the arrows to the first and last row show it; the held-down check counts the inset.
+  - Canvas: "Table: filled icons" now has rows with tones; new entry "Table: the rows' inset" (a long table at its start and its end).
+  - Remote run 20261222-150455-b581 started: type check, unit tests, pictures before and after, the tables, lists, table-columns and assistive behaviour parts.
+- 2026-12-22T15:11Z The owner approved the Files design (T484, iteration 4), 2026-12-22T15:10Z: "Ok yeah that's pretty good. At least good enough to implement a first version. The rest will be UI tweaks later."
+  - So for the base table: the inset is 8 pt; the icon tone by row and the filled icon stand; the 26 pt rows and the bounce stay Files' own settings. Whether bounce becomes the base's default still waits on the nested-scroll measurement.

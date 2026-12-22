@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T14:54Z
+updated: 2026-12-22T15:10Z
 waiting: the owner
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
@@ -73,6 +73,16 @@ Lean: 1
   - One difference from the desktop example: its Today paints the windows in frosted-2, while here Today is what ships, opaque windows and white frost on menus; frosted-2 on windows is what B is closest to.
   - Frame times for D to H on the windows are being measured; I'll add them here.
   - your turn: your pick for the windows, and for menus and bars
+- 2026-12-22T15:03Z agent: Frame times for D to H on the windows (same bench: Files dragged, Linux CPU painter): D, E, F and G draw in 20 to 24 ms a frame, like A to C; H, opaque with no blur, in 11 to 12 ms, like Today.
+  - (A first dark run gave F 39 and G 34 ms; a second run gave 20 ms for both, with A at 20: the first was another job on the same machine.)
+  - So on the windows the cost is translucent or not, about double; which translucent look you pick does not change it.
+  - your turn: your pick for the windows, and for menus and bars
+- 2026-12-22T15:09Z owner: G is probably best, but in dark mode the base color is just a little too dark and can blend with the content background. Can we tweak it just a little?
+- 2026-12-22T15:09Z agent, state: seen
+- 2026-12-22T15:09Z agent, state: seen; lightening G's dark tone a little, and adding a slider for it
+- 2026-12-22T15:10Z agent, iteration 4: New: G's dark tone is a little lighter, #161616 to #222222 (still 76%, 30 pt, saturation 2.4), so the window frames and the sidebar stand apart from the #121212 content. Light is unchanged.
+  - A fourth slider, Dark tone, moves it further either way with the hex shown; Reset goes back to the old #161616 to compare. Open G in dark, Windows, and look at the sidebar against the table.
+  - your turn: is that enough, or a step more (or less)?
 
 ## Done when
 
@@ -164,3 +174,9 @@ Lean: 1
   - Any translucent window about doubles the frame's encode; the three candidates cost about the same. Mac GPU not measured. Posted in the thread.
 - 2026-12-22T14:54Z The owner in the thread, 2026-12-22T14:54Z: "Why is there now only 3 options? There are like 7 in the main canvas?"
   - Iteration 3 (3a076de7): D to H added to the switch, from material.ts's MORE, as the desktop example offers them.
+- 2026-12-22T15:03Z D to H on the windows (remote runs 20261222-145749-b3b9 and 20261222-150124-e489, window_drag.py --chrome, CPU painter, scale 1, median encode light / dark):
+  - D 23.4 / 22.6 ms; E 23.5 / 22.3; F 22.8 / 20.2; G 23.6 / 20.5; H (opaque) 11.7 / 11.4.
+  - A first dark run of F (38.7) and G (33.5) was under another job's load; repeated, with A at 20.1 for comparison.
+  - Two remote runs were lost (the machine's job script: KR_SCRATCH_DAYS unbound) and started again. Posted in the thread.
+- 2026-12-22T15:09Z The owner in the thread, 2026-12-22T15:09Z: "G is probably best, but in dark mode the base color is just a little too dark and can blend with the content background. Can we tweak it just a little?"
+- 2026-12-22T15:10Z Iteration 4 (pushed with [skip ci]): G's dark tint #161616 to #222222 in the round (material.ts unchanged), and a Dark tone slider (lift -16 to +48 from material.ts's, hex shown). Looked at off screen: G dark windows before and after; type check clean.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:02Z
+updated: 2026-12-22T15:07Z
 ---
 
 ## Goal
@@ -71,3 +71,4 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
 - 2026-12-22T15:02Z Desktop run 51072780593 on d936e883 read by the coordinator: the four compositor parts passed in 441 to 466 s, as on main. The new job 'touchpad (arm64)' took 101 s and failed in one check, the same way on both renderers: the two replays gave the client 67 and 68 events, the second log starting with one pointer move to the window's middle that the first does not hold.
   - The coordinator's reading, not yet proven: the pointer's reset before a replay falls before log 1 starts and after log 2 starts, so it is the check's order, not the replay. The agent was woken to prove which, fix it without a sleep and without loosening the comparison, run the step 20 times on the remote machine, then push once.
 - 2026-12-22T15:02Z The coordinator's report: run 51072780593 failed in the touchpad job, the twice-equal check on both renderers (log 2 had one more event, a move to the window's middle, first). The four compositor parts passed. Investigating.
+- 2026-12-22T15:07Z The failure's cause, as read from the probe's code: before replay 2 the pointer moves inside the window, so the compositor sends a motion (before replay 1 it only enters, which the log does not write). The probe takes its next command as soon as its input is readable, and the compositor flushes a client's events after it has answered the control request, so the log could start before the probe had read that move. It passed 40 of 40 on the remote machine at d936e883 (18 cores, and pinned to one core): there the flush always won. Fix (7e0ba4e9, not pushed): log and log-stop start with a roundtrip; the check reads the pointer's place from the client before each replay. A deterministic reproduction (the probe's reading held with freeze) is running on the remote machine before and after the fix, then 20 runs a renderer. Merged origin/main (2862fb2c): under desktop/ main changed only docs, none of this branch's files.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T14:59Z
+updated: 2026-12-22T15:08Z
 ---
 
 ## Goal
@@ -135,3 +135,8 @@ Lean: 1
   - backend bus.rs: the only file that uses the bus library (name, interface, credentials through ProcessFD, forwarding with the owner's check).
   - launches.rs, onLaunch on the React side, kit-react start --open and --new-instance, kit.actions.
   - A remote run compiles it and runs kit-core's tests.
+- 2026-12-22T15:08Z Step 2's caller checks pass on the remote machine (run 20261222-150519-9d29, sway, arm64 container; at df2ac5a2):
+  - launches: 19 checks in 13 s, among them every refusal by its error name (TooMany, TooLong, NotAFile, UnknownAction, BadInput, TooFast at the 11th call) with none reaching the app.
+  - A second start forwards in 23 ms and ends 0; two starts at once give one process; a start during a quit gives a new owner; --new-instance owns nothing, and is refused for a kept app.
+  - Warm: Activate on a windowless kept app to its first frame 10.7 ms (gdbus's own start included); cold start of the same app 57 ms.
+  - lifetime and closing unchanged and passing; kit-core's launch tests 9 of 9.
