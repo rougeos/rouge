@@ -5,7 +5,8 @@ status: in-progress
 owner: Files cache agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:16Z
+updated: 2026-12-22T16:59Z
+blocked: The Linux cache changes are included in d2165f81. Waiting for the T484 workflow and landing on main.
 parent: T117
 ---
 
@@ -49,3 +50,4 @@ Build the nonvisual folder reader and watched cache for the first read-only File
   - Linux arm64, 100 generated samples, p50 and p95 in microseconds. Cold Home 3218 and 3984. Hinted child lookup 1.08 and 1.79. Home lookup plus subscription 7 and 16.
   - Deep fallback rechecks metadata every two seconds. It cannot see an unreported move until that check. No UI or T486 timing measured.
 - 2026-12-22T15:16Z checked: Show every entry and serve a warm listing synchronously. Update after directory changes and bound speculative work.
+- 2026-12-22T16:59Z blocked: The Linux cache changes are included in d2165f81. Waiting for the T484 workflow and landing on main.

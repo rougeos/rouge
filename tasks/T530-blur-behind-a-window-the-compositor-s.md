@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:34Z
+updated: 2026-12-22T17:08Z
 ---
 
 ## Goal
@@ -44,3 +44,13 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T16:22Z Ruling 8a answered and confirmed: the material stays per wl_surface; the renderer accessor is written as kit/patches/rune/proposed/wayland-surface.patch (rune::wayland_surface(), beside wayland_toplevel, against the pin cb0f6aa1).
   - Design doc updated with the rulings: stage 1 ours, stage 2 ext-background-effect; no version claims about other desktops; how 'seen' is computed; a transparent surface; pixman numbers first with the frozen-during-move alternative; the matching tolerance proposed; names proposed for the framework's half (isWindowMaterial, material:).
 - 2026-12-22T16:34Z First remote build (20261222-161659-0f56, after the machine's outage): one error, the scene's element macro takes no path in its bound; fixed. One batched job started (20261222-163351-d924): build, unit tests, then test/material-look.py for pictures and timings on both renderers at scale 1 and 2.
+- 2026-12-22T16:42Z Waiting on the remote machine's queue since 16:34Z for one batched job (20261222-163351-d924: build, unit tests, pictures and timings); the queue holds about ten jobs. Nothing else of B to do without its result.
+- 2026-12-22T16:54Z Batched job 20261222-163351-d924 failed to compile: five errors (Smithay's GLES frame takes its program as an argument at our pin; an empty Weak has no default). Fixed; next job 20261222-165423-a3fe. Added a mode where a material is kept frozen while it moves and made again 150 ms after (set_material freeze), for the pixman pictures the coordinator asked to compare.
+- 2026-12-22T17:08Z The blur works on both renderers (job 20261222-165423-a3fe: build clean, 4 unit tests pass, pictures drawn).
+  - Measured on the remote build machine (software renderers; one 560x380 pt window of material over a busy window; 1280x800 pt):
+  - OpenGL ES on llvmpipe, scale 1: full frame 2.6 ms without the material, 3.0 with it kept, 7.4 when blurred again; frames while dragging 8.4 median, 11.7 p95; one blur 3.0 to 3.5 ms; 3.0 MB held.
+  - llvmpipe, scale 2: 5.5 / 6.0 / 17.2 ms; drag 15.0 median, 18.9 p95; one blur 8.6 to 8.9 ms; 12.2 MB.
+  - pixman, scale 1: 0.5 / 0.5 / 3.8 ms; drag 3.7 median; one blur 3.2 ms; 2.5 MB.
+  - pixman, scale 2: 2.8 / 2.7 / 15.2 ms; drag 14.7 median, 14.8 p95; one blur 12.1 ms; 10.0 MB.
+  - Idle 1 s: no frame, no blur, on all four.
+  - The background layer failed in that run (layer-shell is for shell processes only) and the test painter's shadows are flat black; fixed in the script, pictures again in 20261222-170820-e6cd.
