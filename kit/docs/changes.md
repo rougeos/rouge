@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Note. A removed element's descendants let go of their handlers** (T541). Nothing to change.
+  When a part of a screen was removed (a window's content closed, a list's row, a dialog), its
+  outermost element was forgotten, but every element inside it stayed reachable with its props:
+  about 1.7 MB of private memory a cycle in a kept app opening and closing a window of 1,000
+  buttons. Now each is forgotten after the commit that removes it.
+  - What an author can see: an event already on its way to an element inside a removed part (a
+    press, a key, a scroll that crossed the removal) no longer calls that element's handler, as
+    it already did not for the part's outermost element. A ref the app kept to a removed element
+    still names it, as before; a measure of it answers nothing.
 - **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
   `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
   bar or a panel with something of its own behind it is painted `bg-material` over
