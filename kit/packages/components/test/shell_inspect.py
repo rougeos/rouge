@@ -72,21 +72,23 @@ def surface_checks(a):
           {"button": press})
 
     t = time.time()
+    at_rest_ms = round(t * 1000)
     named = error_of(lambda: a.inspect.idle(5, surface=SURFACE))
     t_named = time.time() - t
     t = time.time()
     unnamed = error_of(lambda: a.inspect.idle(5))
     t_unnamed = time.time() - t
     check("shell-inspect.idle.at-rest", named is None and unnamed is None and t_named < 1 and t_unnamed < 1,
-          {"named": named, "named_s": round(t_named, 3), "unnamed": unnamed, "unnamed_s": round(t_unnamed, 3)})
+          {"named": named, "named_s": round(t_named, 3), "unnamed": unnamed, "unnamed_s": round(t_unnamed, 3), "at_ms": at_rest_ms})
 
     pressed = error_of(lambda: a.inspect.act("si-press", surface=SURFACE))
     # Right after the press the app answers it and the square starts its 3 s fade: not idle.
     t = time.time()
+    early_ms = round(t * 1000)
     early = error_of(lambda: a.inspect.idle(0.5, surface=SURFACE))
     t_early = time.time() - t
     check("shell-inspect.idle.animating", early is not None and "not idle" in early and t_early < 2,
-          {"press": pressed, "idle_0.5s": early, "answered_s": round(t_early, 3)})
+          {"press": pressed, "idle_0.5s": early, "answered_s": round(t_early, 3), "at_ms": early_ms})
     t = time.time()
     late = error_of(lambda: a.inspect.idle(10, surface=SURFACE))
     t_late = time.time() - t
@@ -136,7 +138,10 @@ def main():
     finally:
         if a:
             if failures:
-                print(open(a.err_path, errors="replace").read()[-3000:], flush=True)
+                # The surface's idle reads (KIT_SHELL_TRACE), with their wall times, then the log's end.
+                lines = open(a.err_path, errors="replace").read().splitlines()
+                print("\n".join(l for l in lines if "idle read" in l or "press" in l.lower())[-60000:], flush=True)
+                print("\n".join(l for l in lines if "idle read" not in l)[-3000:], flush=True)
             a.stop()
         w.stop()
         if failures:

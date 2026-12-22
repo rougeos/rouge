@@ -63,22 +63,29 @@ impl RuneInspector {
         })
     }
 
-    /// A shell surface's idle: what the renderer says of its overlay in `windows`, read until it
-    /// says idle twice in a row with the same presented frame, `IDLE_READ` apart, and the app has
-    /// answered every event and every batch it sent is applied (busy.rs). The renderer's own
-    /// `wait` does not take an overlay; for a window it answers on the first loop turn that is
-    /// idle with a frame presented, and one read here is that same test. The second read is for
-    /// a read that lands between the loop's turns: a batch handed to the overlay marks it busy
-    /// only when its loop takes the wake (the overlay's `wake`), so a read in between still says
-    /// idle. `IDLE_READ` is a frame at 60 Hz: the loop takes a wake within a turn, so a second
-    /// read a frame later sees it, and an unchanged frame count says nothing was drawn between
-    /// the two. Pictures still loading are waited for as for a window.
+    /// A shell surface's idle. The renderer's own `wait` takes windows only; for a window it
+    /// answers on the first turn of its loop that is idle with a frame presented. Here each read
+    /// asks first whether the app has answered every event and every batch it sent is applied
+    /// (busy.rs), then the overlay's idle and presented frame in the renderer's `windows` answer,
+    /// and no picture is loading; reads are `IDLE_READ` apart, and two in a row must say idle with
+    /// the same frame.
+    ///
+    /// Which condition closes which gap: a batch counts as outstanding until the overlay's loop
+    /// has applied it (`busy::batch_applied` runs inside the update that marks the overlay
+    /// changed), and that is asked before the overlay's state, so a batch applied before the
+    /// read has already made the overlay busy when its state is read; one read covers the app's
+    /// batches. The second read guards something narrower: a frame the overlay is about to draw
+    /// for a reason that is not a batch of the app's (the renderer's own wakes: a timer, a
+    /// picture arriving, a press's own look), read in the instant before its loop takes the
+    /// wake. `IDLE_READ` is a frame at 60 Hz, and an unchanged frame count says nothing was drawn
+    /// between the two reads. With KIT_SHELL_TRACE each read is said on standard error.
     fn wait_overlay_idle(&self, overlay: &str, timeout_s: f64) -> Result<(), String> {
         const IDLE_READ: Duration = Duration::from_millis(16);
         let end = Instant::now() + Duration::from_secs_f64(timeout_s);
         let mut before: Option<u64> = None;
         let mut last = Value::Null;
         while Instant::now() < end {
+            let outstanding = crate::busy::outstanding();
             let r = self.call("windows", Value::Null, Duration::from_secs(5))?;
             let me = r
                 .get("windows")
@@ -86,10 +93,10 @@ impl RuneInspector {
                 .and_then(|a| a.iter().find(|w| w.get("key").and_then(Value::as_str) == Some(overlay)).cloned())
                 .ok_or_else(|| format!("the renderer has no overlay {overlay}"))?;
             let frame = me.get("frame").and_then(Value::as_u64).unwrap_or(0);
-            let idle = me.get("idle").and_then(Value::as_bool).unwrap_or(false)
-                && frame > 0
-                && crate::busy::outstanding() == (0, 0)
-                && !crate::image::loading();
+            let loading = crate::image::loading();
+            let said = me.get("idle").and_then(Value::as_bool).unwrap_or(false);
+            let idle = said && frame > 0 && outstanding == (0, 0) && !loading;
+            crate::shell::trace_at(&format!("idle read: overlay idle {said}, frame {frame}, outstanding {outstanding:?}, loading {loading}"));
             if idle && before == Some(frame) {
                 return Ok(());
             }
@@ -239,7 +246,7 @@ impl Inspector for RuneInspector {
         if let Some(overlay) = overlay {
             if action != Action::Press {
                 return Err(format!(
-                    "act {a:?} on a shell surface: the renderer takes actions on windows only, and on a surface only a press is sent, as a pointer press (T543)"
+                    "act {a:?} on a shell surface: the renderer takes actions on windows only, and on a surface only a press is sent, as a pointer press"
                 ));
             }
             self.call("input", json!({"window": overlay, "events": [{"type": "click", "key": id}]}), Duration::from_secs(20))?;

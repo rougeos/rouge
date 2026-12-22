@@ -296,7 +296,7 @@ fn show(o: &OverlayHandle<Host>) -> Phase {
 }
 
 /// One timed line of the surface's life, with KIT_SHELL_TRACE (wall clock, ms).
-fn trace_at(what: &str) {
+pub(crate) fn trace_at(what: &str) {
     if trace() {
         eprintln!("kit: shell trace {:.0} {what}", crate::now_ms());
     }
