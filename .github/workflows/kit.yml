@@ -699,8 +699,11 @@ jobs:
           # What the system tells the window about motion, for reading a result (the runtime makes
           # no glide under reduced motion).
           # The runner's session has Reduce Motion on, under which a lift makes no glide by design:
-          # turn it off for this check (a throwaway runner), and say what it reads after.
-          defaults write com.apple.universalaccess reduceMotion -bool false >>"$KIT_CI_LOGS/mac-flick.log" 2>&1 || true
+          # turn it off for this check, on a hosted runner only (a throwaway machine; never on a
+          # machine of ours), and say what it reads after. The check itself only reads it.
+          if [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+            defaults write com.apple.universalaccess reduceMotion -bool false >>"$KIT_CI_LOGS/mac-flick.log" 2>&1 || true
+          fi
           echo "reduce motion: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | head -1); $(sw_vers -productVersion)" >>"$KIT_CI_LOGS/mac-flick.log"
           line=$(MAC_FLICK_KEEP="$KIT_CI_LOGS" python3 kit/tests/conformance/mac_flick.py kit/target/release/examples/mac_flick 2>>"$KIT_CI_LOGS/mac-flick.log" | tail -1) || code=$?
           # UNJUDGED (2): this runner's session did not let the check judge (the reason is on the
