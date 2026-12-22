@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:51Z
+updated: 2026-12-22T16:36Z
 ---
 
 ## Goal
@@ -34,3 +34,39 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The renderer already has out-of-window popups: PopupHost, an xdg_popup on Wayland (grab, positioner with flip/slide/resize, reposition, nested chains, shadow insets, passive input), a non-activating NSPanel child window on macOS (flipped and clamped to the screen's visible frame, keys routed without making it key).
   - Each popup is its own child runtime with its own state type and a size fixed when it opens; our overlay subtree lives in the window's tree, with handlers bound to the backend's Host. That gap is the design's main question.
   - Popups hang off a toplevel only: none off a layer surface yet (the menu bar, T430).
+- 2026-12-22T16:01Z Design written and pushed: kit/docs/proposals/overlay-surfaces.md on kit/t535-overlay-surfaces (9c071e9d, [skip ci]).
+  - Proposed: every anchored overlay (menu, submenu, select, context menu, popover, tooltip) always in its own surface; dialogs stay in the window. No new field for developers.
+  - Built on the renderer's popup host, each popup a small runtime fed from the window's tree; five renderer patches proposed, two needed first (handlers reaching the window's state; popups seen by screen readers).
+  - Seam with T530 agreed with its agent: one rounded rect per popup through its material request, set before the first commit; the opaque form when blur is not drawn.
+  - Nothing measured yet: costs are worked out (one to two frames later than today; about 4 MB a menu at scale 2), measured after building.
+  - Waiting on the coordinator's ruling; owner's questions listed in section 14.
+- 2026-12-22T16:01Z blocked: Waiting on the kit coordinator's ruling on the design (kit/docs/proposals/overlay-surfaces.md); nothing of the build starts before it.
+- 2026-12-22T16:03Z The design read and ruled on by the coordinator (kit/docs/proposals/overlay-surfaces.md on the work branch): every anchored overlay in a surface of its own is the plan, on the renderer's own popup host with the node kept in the window's tree; proven first by a spike of one menu at a window's edge, with its delay to first frame measured against today's. First to settle: which painter the workflow's checks run on, since the popup host needs a GPU device.
+  - The path stays behind an internal switch until blur behind a popup exists (T530), so no menu loses its material; screen readers seeing the popup gates the switch. The material of a menu on macOS is the owner's, asked when that stage starts.
+- 2026-12-22T16:03Z The coordinator's rulings, 2026-12-22T16:03Z:
+  - Satellite model accepted to try, proven first by a spike: one dropdown at a small window's right and bottom edges on our desktop, behind an internal switch; showing handlers through P1, rows changing after open, press to first frame against in-window (20 tries each) and memory measured.
+  - First of all: which painter the workflow's behavior checks run on, read from the workflow, and what the popup host would need to work on the CPU painter.
+  - The surface path does not become the default on our desktop before blur behind a popup exists (T530); until then behind a platform setting. No owner question about opaque menus.
+  - P1 first. P2 gates making it the default, not the first landing. P3 after the numbers. P4 one accessor shared with t530-blur. P5 second stage.
+  - The compositor's constraint to the usable area is mine, its own commit with a headless check step; not in the spike.
+  - The macOS test VM is mine to use under its rules, for section 10's observations and the child panel later; macOS material opaque until the owner rules.
+  - Section 2's list agreed; tooltips included if no visible lag.
+- 2026-12-22T16:03Z unblocked
+- 2026-12-22T16:08Z (d) Which painter the behavior checks run on, read from the code:
+  - kit/tests/lib/kitapp.py: App(painter="cpu") by default, which sets RUNE_CPU_FIRST=only: the software painter. 43 check files use it; only drawn_on.py and gpu_pictures.py ask for the GPU (lavapipe), and the shell checks the shipped setting.
+  - The renderer's popup host refuses to open on Wayland without a live GPU device (rune-shell popup/wayland/wire.rs, open_for_window: NoSurfaceRenderer), so on the CPU painter every popup falls back in the window.
+  - So as the checks run today the new path would never be exercised in CI. What it takes: a CPU frame path for popups (P0), the CPU painter drawing a popup's scene into wl_shm buffers as it already does for windows (rune-host platform/cpu_frames/wayland.rs), chosen when the window paints on the CPU.
+- 2026-12-22T16:09Z Read from the code by the agent: the workflow's behaviour checks draw on the CPU painter, and the renderer's popup host refuses without a live GPU device, so the new path would be unchecked in CI and absent on machines that draw on the CPU. The coordinator's ruling: popups on the CPU painter become a needed renderer patch, gating the default together with screen readers; the spike on software Vulkan comes first, to prove the model cheaply.
+- 2026-12-22T16:16Z Coordinator (#2333): P0 (popups on the CPU painter) is needed, not optional; it gates the default with P2. Order: P1 and the spike on lavapipe for both paths (a, b, c), then P0. c is read as the difference between the paths in frames, not lavapipe's absolute times. The recipe for building a proposed patch is to be written into kit/patches/rune/README.md, after asking t440-declined-click how it built its patches.
+- 2026-12-22T16:26Z Spike written and pushed (kit/t535-overlay-surfaces, 12644bbb, [skip ci]); not yet compiled.
+  - 68748e94: the recipe for building kit with a proposed renderer patch, in kit/patches/rune/README.md (from t440-declined-click's way).
+  - 8b4906ed: P1, kit/patches/rune/proposed/popup-parent-state.patch, with its note.
+  - 12644bbb: the backend's feature overlay-surfaces (crates/backend-rune/src/popups.rs), behind KIT_OVERLAY_SURFACES=1; the test app test/app/overlaySurfaces.tsx and the check test/overlay_surfaces.py, which runs both paths under our compositor and measures press to first frame, 20 tries.
+  - The remote build machine cannot be reached (16:5x UTC, two tries): the patched build waits for it.
+- 2026-12-22T16:34Z Observed in the macOS test VM (macOS 27.0.1), with a probe of our own (AppKit's public interface, real mouse and key events), a 360x240 window whose bottom is at y 370 of an 800-point visible frame:
+  - A pull-down at the window's bottom right: its menu opens below the button and ends 125 pt below the window's bottom. A pop-up button: its menu puts the chosen row over the button and also ends below the window. A context menu at 20 pt from the right edge: its top left at the pointer, past the window's right and bottom edges. Every menu leaves its window when the screen has the room.
+  - The menu's window: level 101 (pop-up menu), with a shadow, not opaque, never key; the parent window stays key while it is open.
+  - A press on the window's own button while a menu is open closes the menu and does not press the button. A press on another app's button closes the menu and does press that button. A press on the desktop closes it.
+  - While a menu is open the window's tracking areas get no enter or exit: nothing in the window lights under the pointer.
+  - Down, Down, Return picks the second row (Down first lights the first row). Escape, or a press outside, closes it about 210 ms after the release (its fade); a row chosen by Return closes about 370 ms after (the row's blink, then the fade).
+- 2026-12-22T16:36Z P4 agreed with t530-blur (#2402): one patch file, theirs (kit/patches/rune/proposed/wayland-surface.patch on kit/t530-blur-behind). I send them my hunk as a diff after the spike: the popup host's wl_surface of a popup (rune-shell, popup/wayland), with its own check. For the popup path: the menu's area is never marked opaque in the surface's opaque region, and the material's rects are set before the popup's first commit with a buffer, so the first frame is already blurred.

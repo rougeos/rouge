@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:35Z
+updated: 2026-12-22T16:15Z
 parent: T484
 ---
 
@@ -41,3 +41,5 @@ Support the filled variant for a column without changing existing rows or the si
   - a picture check of the three, test/table-icon-ink.mjs, in the pictures stage;
   - changes.md says both props are opt-in.
   - Proof on the remote machine: run 20261222-153513-0ece.
+- 2026-12-22T16:15Z Run 51096458417 on 24483282 read by the coordinator: arm64 green but two jobs. behaviour-4: the stored assistive tree of the tables, as the agent predicted. behaviour-3, not predicted: the four files.secondary-columns lines, a check that still holds the older rule (other columns lighter than the name) which the owner's later word on the table's text replaced; the prototypes' part had not been run before the push.
+  - Ruling: the check is brought to the new rule (every column primary, the old expectation seen to fail), anything else holding the old rule is found and fixed, and the landing is on this run plus remote proof of behaviour-3 and behaviour-4 whole at the merged head. Anything else red there means a second run.

@@ -5,8 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:55Z
-waiting: the owner
+updated: 2026-12-22T16:42Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -101,6 +100,8 @@ Lean: 2
 - 2026-12-22T15:53Z owner: We can remove the other overlay explorations.
 - 2026-12-22T15:53Z agent, state: seen; design settled
 - 2026-12-22T15:54Z agent: Noted, thank you. One thing so it is not a surprise: the fix for the jumping width is in this prototype only. The same fix in the framework's cross-fade, so that other cross-fades stop jumping too, is its own task, T532.
+- 2026-12-22T15:57Z owner: Ok. Sounds good.
+- 2026-12-22T16:07Z agent, state: seen
 
 ## Done when
 
@@ -217,3 +218,13 @@ Lean: 2
   - Asked: the liquid overlay is also the only fixture of the renderer's liquid scene and of the drawing-thread binding check; proposed to keep its component, test app and checks.
   - Keep: the three unified entries and the now-playing entries (not overlay explorations).
 - 2026-12-22T15:55Z Removal ruled by the coordinator from the agent's list: the system overlay, the grown overlay and the liquid overlay's canvas entries go, with the first two's test apps and checks (the new bar-middle check takes over what still applies). The liquid overlay's component and checks stay as the only fixture of the renderer's liquid scene and of the drawing-thread binding checks; the scene's fate is T536. The now-playing entries are kept: they are not overlay explorations and hold variants the unified entry does not offer.
+- 2026-12-22T15:58Z Step 1 done (03d7e30e): the system change overlay and the overlay with the now-playing motion removed with their test apps and checks; the liquid overlay's compare entry removed, its stills entry kept hidden from the canvas's list (the canvas's hidden setting) as the fixture of pill-ends' hand-over check until T536; BAR_PILL owns 232/44/8.
+- 2026-12-22T16:09Z Verification: the bar-middle check committed and pushed (fa7f41a2, part bar-center in shard 1), its first run started on the remote machine (20261222-160148-e54a).
+  - Waiting since 16:05Z: the remote machine cannot be reached from the Mac (the remote tool: 'the machine cannot be reached'). The run goes on there; I read it when the machine answers.
+- 2026-12-22T16:20Z Merged origin/main (e46b1440, clean); the bar-center part renumbered 460 after main's new 450-range (shards check passes: 58 parts in 4 shards). Type check of the merged head clean on the Mac.
+  - Step 6: nothing under packages/ changes for an app's author (only the new part's file), so no changes.md entry.
+  - The remote run of the check (20261222-160148-e54a) is queued behind others; the coordinator says to wait for it, not use a workflow run.
+- 2026-12-22T16:28Z Waiting on the remote machine since 16:05Z: every call of the remote tool fails because the remote session holds its maximum of 64 windows (rex: 'limit reached ... status=409'). Told the coordinator at 16:40Z with the cause; I close no windows of others. The proof job for the merged head is written and waits for the first run to end (one job at a time).
+- 2026-12-22T16:42Z First remote run of the bar-center check (20261222-160148-e54a, at fa7f41a2): the title checks pass (no first-frame jump, 3 changes judged; no clipping), and so do the overlay's announced, focus, starts-at-half, comes-to-rest, content-with-pill, press-takes-nothing, leaves and the panel's lower row.
+  - Two failures were the check's own: the pointer left on the pill after pressing it held the panel out (as designed: the panel stays under the pointer), and statuses were looked for under an id that is not a node. Fixed in 7b937f0c.
+  - The proof job of the merged head (build, type check, bar-center, prototypes, the three entries' pictures at scale 1 and 2 with their checks, pill-ends with the hidden stills, and the title checks on the pre-fix title) started: 20261222-164207-26d1.
