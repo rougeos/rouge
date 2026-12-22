@@ -5,7 +5,7 @@ status: done
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T11:17Z
+updated: 2026-12-22T11:18Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -151,6 +151,7 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
 - 2026-12-22T11:16Z Correction to the last entry: the macOS job's 6 warnings are in backend-rune's lib.rs (a variant never constructed), drags.rs and shape.rs, none of them touched by this change (not 'busy').
 - 2026-12-22T11:17Z checked: After the owner's word: the style value's name agreed with the coordinator, checks (pictures at both scales, the resolver and conformance lines), the fork commit with its note and proving check, the workflow run, landed; the overlay and now-playing pills use it
 - 2026-12-22T11:17Z done
+- 2026-12-22T11:18Z Cleanup after landing: removed build/t347 (2.9 GB: snapshots, both runs' pictures and logs, start-time and zero-difference scratch) and my three fork clones under the worktree's build/ (rune 687 MB, rune2 482 MB, rune2-base 325 MB; rune2's uncommitted change was the one now in the fork as cb0f6aa1). Nothing of mine on the remote machine: T347 never used it. Left: the native module build-mac made for this worktree, build/kit-mac/target/addon-agent-ae517d9b5c0914966 in the main checkout (32 MB), which I do not delete from the main checkout; the worktree itself.
 
 ## Result
 
