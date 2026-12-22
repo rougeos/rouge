@@ -5,7 +5,7 @@ status: in-progress
 owner: notifications agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:36Z
+updated: 2026-12-22T17:50Z
 ---
 
 ## Goal
@@ -31,3 +31,17 @@ Related: T546 (checks judge the frames presented).
   - Also found: the shared check helper cuts a failing line's data at 300 characters, so the intervals after the seventh cannot be read from the job.
 - 2026-12-22T17:36Z assigned: notifications agent
 - 2026-12-22T17:36Z started
+- 2026-12-22T17:47Z Cause read from run 51116698218's whole line (gh log):
+  - Every speed is there; the intervals were cut after the seventh: 35.3, 25.7, 25.6, 37.0, 32.7, 31.0, 38.9 ms.
+  - The 1050 pt/s step is the one drawn in 38.9 ms. A frame's edge is computed when the frame starts, but it is recorded (drawn's 'at') after it is drawn, so a slow frame reads slow and the next one fast.
+  - Mapped onto a 0.45 s spring, every frame's position falls between the previous frame's record and its own, with no slack: the motion was right, the reading of speeds was not.
+  - The guard missed it because 38.9/31.0 is 1.25, under its 1.5 rule for uneven, while the rise (27%) was over its 25% limit.
+- 2026-12-22T17:47Z New verdict, branch kit/t553-edge-curve (43309fb4, merged with main as 76e878ae):
+  - Is there a spring with no bounce (any duration) and a start such that each frame's position is the curve's at a moment within its own window (the previous record, its own)? Two numbers, solved exactly; the disagreement in ms is convex in the duration. Slack 2 ms. Plus: ends at rest, last step under a point.
+  - Seeded, simulated with every third frame 25 ms slow: a spring passes (0 ms slack); run 51116698218 rebuilt passes (0 ms); held three frames fails (36 ms); a 40 pt jump near the end fails (36 ms); a second push of 20% fails (13.5 ms); straight to rest fails (last step 45 pt). The old verdict called all four faults unjudged on those frames and failed the rebuilt run.
+  - In 2400 simulated springs at 60 and 30 Hz with frames up to 25 ms slow, none failed.
+  - Mistake: the merge commit's message had no [skip ci], so its push started kit run 51127203528; cancelled within a minute.
+- 2026-12-22T17:49Z Proof started on the remote build machine: run 20261222-174803-2f3c (one batched job, no --proof; its first line is this task's script). Ten rounds of the on-black checks pinned to 2 CPUs, ten to 4, three to 4 with four busy loops on the same 4 CPUs, then the prototypes' whole part once. Queued behind two others.
+- 2026-12-22T17:50Z The agent's first report, read by the coordinator. The cause: a frame's position is computed when the frame starts and stamped when it is drawn, so a late frame reads slow and the next one fast; the failing step was the frame recorded 38.9 ms after the one before, under the old guard's own rule for uneven pacing.
+  - The new verdict uses no speeds: is there a spring without bounce and a start such that each frame's position is the curve's at a moment inside that frame's own window. Uneven pacing only widens the windows. Four seeded faults fail it (a hold of three frames, a jump near the end, a second push, straight to rest); the old verdict called all four unjudged.
+  - The coordinator asked for the fitted duration to be bound to the design's spring, with a seeded spring twice as long that must fail, and for proof that printing whole lines changes no verdict. The remote proof is queued.

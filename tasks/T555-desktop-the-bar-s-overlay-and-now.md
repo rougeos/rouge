@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:43Z
+updated: 2026-12-22T17:50Z
 ---
 
 ## Goal
@@ -27,3 +27,32 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-22T17:43Z assigned: overlays agent
 - 2026-12-22T17:43Z started
 - 2026-12-22T17:43Z started
+- 2026-12-22T17:43Z Started the design (first part only). Branch kit/t555-bar-center-design from origin/main. Asked the OS coordinator what the base offers for each value and the keys, and t535-overlay-surfaces what T535 decides for surfaces below a piece.
+- 2026-12-22T17:44Z The OS coordinator's answers on what the base system offers today (read on a running session of main's image; nothing checked on aarch64 or a laptop):
+  - Volume, mute, the default output and the microphone: PipeWire with WirePlumber; an unsandboxed session process reads, sets and hears every change, with no extra permission. No D-Bus interface for volume.
+  - Screen brightness: logind sets it for the active session without root; the value is read from the backlight device and its changes come as udev events. Not tried on hardware with a backlight.
+  - Keyboard light: UPower's interface where the kernel names such a light, or logind. Not tried.
+  - Caps Lock: the compositor's own keyboard state.
+  - Players: MPRIS on the session bus; a sandboxed app may own its player name with no grant, and the shell sees and calls them.
+  - A spectrum: an unsandboxed session process can capture the default output's monitor; shell only, never a sandboxed app. Not tried.
+  - The volume and brightness keys: nothing in the base takes them; they are the compositor's.
+  - Asked in return: if the shell links the PipeWire libraries, the image's agent is told, since the shell's element then needs them at build time (both are in the base's source set already).
+- 2026-12-22T17:47Z The design is written: kit/docs/proposals/bar-center-piece.md on kit/t555-bar-center-design (52da3ed2, [skip ci]), 109 lines.
+  - Sources: PipeWire/WirePlumber for the sound, logind and sysfs for the brightness, UPower for the keyboard light, the compositor for Caps Lock, MPRIS for the player, a monitor capture for the spectrum (from the OS coordinator's answer).
+  - Keys: kept by the compositor, written to the bar's feed, repeated by it; the bar applies them.
+  - Surface: the menu bar's made taller, its reserved space kept at 28, the pointer by regions.
+  - Order: Caps Lock, volume, now playing, the spectrum, brightness.
+  - Sent to the coordinator to read before anything is built.
+- 2026-12-22T17:49Z The design is written (kit/docs/proposals/bar-center-piece.md on branch kit/t555-bar-center-design) and read by the coordinator. It stands, with these rulings:
+  - The renderer at our pin has no pointer mode by region (the coordinator read it): the backend sets the surface's input region itself, which needs the renderer's accessor to its Wayland surface, coming with the next pin. Step 1 (Caps Lock) waits for that pin.
+  - The bar's surface is made taller and always there, as the first form: its 28 points declared opaque, and the compositor's frame time measured against today's bar in step 1; if it costs, the surface grows only while something is out.
+  - A key pressed while the bar is away is lost for that moment. No service of ours owns the levels; the bar's native code is a crate that Settings can use too.
+  - The keys on a piece's feed go to both outside readers before they merge; only a piece file in the root-owned folder may ask for them.
+  - The asks of the base are filed when their step starts; none now.
+- 2026-12-22T17:50Z The coordinator read the design and ruled; its rulings are written in (2f0951e5):
+  - Regions are ours to build (input region set by the backend); step 1 waits for the renderer's next pin and its surface accessor (asked t535-overlay-surfaces for its shape).
+  - The taller surface is the first form, with the bar's 28 pt opaque, and a measure of the compositor's frame time before it lands; t530-blur told about the empty part.
+  - A key while the bar is away is lost; no service owns the levels; the native code is one crate, rouge-system (desktop/system/), shared with Settings.
+  - Nothing ships an app's own Rust in the image yet: a brick of its own before step 2 (tied to hybrid-components.md section 7).
+  - keys = system only from root-owned shell.d; the feed change goes to both outside readers before merging.
+  - Deleted build/t194 (346 MB). Next: the compositor's side of step 1 on kit/t555-caps-lock once the accessor's shape is known.

@@ -1,11 +1,11 @@
 ---
 id: T480
 title: Renderer: a debug build does not compile since the port (two fields missing in the verify code)
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:17Z
+updated: 2026-12-22T17:48Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ Who it hurts: anyone who compiles the framework without the release profile, and
 
 ## Done when
 
-- [ ] The fix as a patch for the fork under kit/patches/rune/proposed/, with its note: the two fields named in the verify code's pattern and compared as its other fields are (not skipped with ..), and a debug check of the renderer's crate passing with it on the remote machine.
-- [ ] A guard so that it cannot come back unseen: the cheapest step that compiles the verify code (a debug check of the one crate, or of the native module), in the kit workflow, with its measured time; if it costs more than about two minutes, say so before adding it.
-- [ ] Pushed to the fork by the coordinator on top of its head, tagged; main's pin moved to it by a branch whose full run is read. It goes after the held input (T444) has landed, since the fork's head already holds that commit.
+- [x] The fix as a patch for the fork under kit/patches/rune/proposed/, with its note: the two fields named in the verify code's pattern and compared as its other fields are (not skipped with ..), and a debug check of the renderer's crate passing with it on the remote machine.
+- [x] A guard so that it cannot come back unseen: the cheapest step that compiles the verify code (a debug check of the one crate, or of the native module), in the kit workflow, with its measured time; if it costs more than about two minutes, say so before adding it.
+- [x] Pushed to the fork by the coordinator on top of its head, tagged; main's pin moved to it by a branch whose full run is read. It goes after the held input (T444) has landed, since the fork's head already holds that commit.
 
 ## Log
 
@@ -66,3 +66,16 @@ Who it hurts: anyone who compiles the framework without the release profile, and
   - Its line: Finished dev profile [unoptimized + debuginfo] target(s) in 1m 25s.
   - That is slightly over the two minutes, because the earlier 1m27s was a run that stopped at the error; a full check costs 85 s. It runs beside the build, so it adds no time to a verdict: about 2.3 runner-minutes a run.
   - kit/docs/ci.md corrected with these times (bf2957ad, [skip ci]).
+- 2026-12-22T17:47Z Run 51118089540 (head 12efb89a) passed whole. Every job succeeded on arm64, macOS and x86_64, with the debug check at 2m17s. Only box image was skipped, as it is when a prepared image exists. Head to land: bf2957ad (one Markdown commit on top, [skip ci]).
+- 2026-12-22T17:48Z checked: The fix as a patch for the fork under kit/patches/rune/proposed/, with its note: the two fields named in the verify code's pattern and compared as its other fields are (not skipped with ..), and a debug check of the renderer's crate passing with it on the remote machine.
+- 2026-12-22T17:48Z checked: A guard so that it cannot come back unseen: the cheapest step that compiles the verify code (a debug check of the one crate, or of the native module), in the kit workflow, with its measured time; if it costs more than about two minutes, say so before adding it.
+- 2026-12-22T17:48Z checked: Pushed to the fork by the coordinator on top of its head, tagged; main's pin moved to it by a branch whose full run is read. It goes after the held input (T444) has landed, since the fork's head already holds that commit.
+- 2026-12-22T17:48Z done
+
+## Result
+
+A debug build of the framework compiles again, and a job of the kit workflow checks it on every run of main.
+
+The fix is in the renderer's pin since 0642cfaf. The guard landed as 46e3a8d4: the job "debug check (arm64)" compiles the native module without the release profile, beside the build, so it adds no time to a verdict.
+
+Read by the coordinator on run 51118089540 (every job green, 20 jobs): the check passed in 1m25s, 2m17s for the job. On the pin before the fix it failed, as it should (run 51070372088).
