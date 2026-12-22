@@ -60,10 +60,11 @@ KEPT_WAIT_S = 1.0
 # The kept memory is read once it is steady: two reads STEADY_GAP_S apart within STEADY_WITHIN of
 # each other, for at most STEADY_FOR_S. Not the renderer's idle: that is asked of a window, and
 # here the app has closed its window on purpose. The renderer keeps the closed window's host, and
-# idle needs a frame presented with nothing stale; the app's unmount after the close makes the
-# host stale, and a closed window presents no frame (on the CPU painter there is no offscreen
-# fallback either: it needs a GPU). So idle there holds only if the unmount lands before the
-# window's surface is torn down, a race a slow runner loses (arm64 behaviour-2, run 51085737390).
+# idle needs a frame presented with nothing stale; a closed window presents no frame (on the CPU
+# painter there is no offscreen fallback either: it needs a GPU). Whether idle then holds depends
+# on when the app's unmount lands against the window's teardown: it timed out on arm64
+# behaviour-2 (run 51085737390), and 3 times in 5 on the remote container pinned to 4 CPUs, never
+# at 2 CPUs nor with the unmount delayed 300 ms past the close (run 20261222-163256-585e).
 # 200 ms is longer than the unmount and the frees after it take in the container (the kept check
 # has already seen the content unmounted); 1% of about 33 MB is 330 kB, under any change that
 # matters to a bound of 48 MB; 5 s is the wait the idle had.
