@@ -158,6 +158,57 @@ try:
     report(v == {"isPresent": False, "percentage": None, "state": None, "timeToEmpty": None, "timeToFull": None,
                  "health": None, "chargeCycles": None}, "no-battery", json.dumps(v))
 
+    # An app: Node with the package, watching the battery through a helper it starts itself. At
+    # rest, neither the app nor its helper wakes in 10 seconds. And an app that watches nothing
+    # starts nothing and does not wake either.
+    app_js = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.mjs")
+    app_env = dict(env, KIT_SYSTEM_HELPER=HELPER)
+
+    def children(pid):
+        kids = []
+        for tid in os.listdir(f"/proc/{pid}/task"):
+            try:
+                with open(f"/proc/{pid}/task/{tid}/children") as f:
+                    kids += [int(k) for k in f.read().split()]
+            except FileNotFoundError:
+                pass
+        return kids
+
+    def at_rest(pids):
+        before = {p: wakeups(p) for p in pids}
+        time.sleep(10)
+        after = {p: wakeups(p) for p in pids}
+        return {p: sum(after[p][t] - before[p][t] for t in before[p] if t in after[p]) for p in pids}, \
+            {p: (len(before[p]), len(after[p])) for p in pids}
+
+    app = subprocess.Popen(["node", app_js, "watch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
+    app_out = Lines(app)
+    seen = [app_out.next(10.0) for _ in range(2)]
+    line = app_out.next(5.0)
+    shown = json.loads(line) if line else None
+    report(seen[0] == "app: ready" and json.loads(seen[1] or "{}").get("kind") == "value"
+           and shown is None or (shown or {}).get("kind") == "value", "app-value", f"{seen} {line}")
+    tell(fake, fake_out, {"display": {"Percentage": 41}})
+    line = app_out.next(5.0)
+    report(line is not None and json.loads(line).get("value", {}).get("percentage") == 41, "app-change", str(line))
+    time.sleep(1.0)
+    kids = children(app.pid)
+    woke, threads = at_rest([app.pid] + kids)
+    report(len(kids) == 1 and all(n == 0 for n in woke.values()) and app_out.next(0.1) is None, "app-rest-0-wakeups",
+           f"app {woke.get(app.pid)} wakeups ({threads.get(app.pid)} threads), helper "
+           + (f"{woke.get(kids[0])} ({threads.get(kids[0])} threads)" if kids else f"none of {kids}"))
+    app.stdin.close(); app.wait(5)
+    report(not any(os.path.exists(f"/proc/{k}") and open(f"/proc/{k}/stat").read().split()[2] != "Z" for k in kids),
+           "app-ends-its-helper")
+
+    app = subprocess.Popen(["node", app_js, "none"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=app_env)
+    report(Lines(app).next(10.0) == "app: ready", "app-none-ready")
+    time.sleep(1.0)
+    woke, threads = at_rest([app.pid])
+    kids = children(app.pid)
+    report(not kids and woke[app.pid] == 0, "app-none-starts-nothing", f"{len(kids)} children, {woke[app.pid]} wakeups ({threads[app.pid]} threads)")
+    app.stdin.close(); app.wait(5)
+
     # The input closed: the helper ends at once.
     t = time.monotonic()
     helper.stdin.close()
