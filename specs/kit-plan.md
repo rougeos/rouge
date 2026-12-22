@@ -143,6 +143,10 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **The base table: primary text, a small vertical inset, an icon tone by row (T523, with T521's filled icons), being built 2026-12-22:** asked by the owner in the Files design round. It is placed ahead of other polish because the first real Files window is being built on this table now, and a control's case is fixed in the library, not around it in the app. One branch and one run for both tasks.
 
+- The material (D226, T061), being built 2026-12-22: one translucent material for menus, bars, sidebars, chrome, the menu bar and the dock, and a darker content color in dark. A brick for every app's look; lands after its pictures are read.
+- Blur behind a window, the compositor's part (T530, Q96): queued behind the session bricks. Until it exists a real window's chrome draws the material's opaque form.
+- Wide-gamut (P3) color (T531; the base's part is T529): a study first, of how the tokens are written; no token changes before the owner has seen the proposal.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
