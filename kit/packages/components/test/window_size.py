@@ -3,15 +3,17 @@
 
 The size is asked through the inspect interface's `resize`, the one way a size is asked of a
 window today (the agent canvas fits its window to each stage with it). Since the renderer update
-of 2026-12-22 (T042) two things are checked:
+of 2026-12-22 (T042):
 
-- **A growth right after a shrink takes.** A floating window's compositor answers each new size
-  with a configure of that size; a second size asked before that answer arrives must not be
-  undone by it (the canvas lost every growth this way when two fits came within a few ms).
-- **A size below the window's minimum is given the minimum, and says so.** On Linux a window is
-  never smaller than the minimum it states (kit.minSize, else 420 by 400 lowered to the size it
-  opens at; kit/docs/shell-surfaces.md): the answer gives the size the window got, and the app's
-  log has one line naming both.
+- **A size below the window's minimum is given the minimum, and says so** (`minimum`). On Linux a
+  window is never smaller than the minimum it states (kit.minSize, else 420 by 400 lowered to the
+  size it opens at; kit/docs/shell-surfaces.md): the answer gives the size the window got, and
+  the app's log has one line naming both.
+- **A size the compositor gives later is taken** (`later-size`, sway only: it is set with
+  `swaymsg resize set`). Two sizes asked back to back, then, two seconds later, the compositor
+  gives the window the first size it left: the window takes it. A window that set aside a
+  configure as the late answer to a size it has left must not set aside one that comes long
+  after (kit/patches/rune/README.md, "a floating configure of a size the window has since left").
 
 The app is the plain lists app (test/app/lists.tsx, built by behaviour.sh). Our compositor's
 binary as for the painter's check (painter.py): KIT_COMPOSITOR, or target/compositor/
@@ -68,6 +70,24 @@ def renderer_resize(conns, size):
     return json.loads(f.readline())
 
 
+def shrink_then_grow(a):
+    """SHRINK and GROW asked back to back: the second arrives before the compositor's answer to
+    the first."""
+    conns = []
+    for _ in range(2):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(10)
+        s.connect(a.insp_path + ".renderer")
+        conns.append((s, s.makefile("r")))
+    try:
+        renderer_resize(conns[0], SHRINK)
+        renderer_resize(conns[1], GROW)
+    finally:
+        for s, f in conns:
+            f.close()
+            s.close()
+
+
 def run(where, env):
     a = App(bundle=BUNDLE, size=OPENS_AT, n=0, painter="cpu", env=env, cwd=KIT)
     try:
@@ -75,28 +95,19 @@ def run(where, env):
         a.wait_sockets()
         a.inspect.idle(5)
 
-        # Two sizes asked back to back, ROUNDS times: the second arrives before the compositor's
-        # answer to the first, which must not take the window back.
-        ends = []
-        for _ in range(ROUNDS):
-            conns = []
-            for _ in range(2):
-                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                s.settimeout(10)
-                s.connect(a.insp_path + ".renderer")
-                conns.append((s, s.makefile("r")))
-            try:
-                renderer_resize(conns[0], SHRINK)
-                renderer_resize(conns[1], GROW)
-            finally:
-                for s, f in conns:
-                    f.close()
-                    s.close()
-            ends.append([round(x) for x in settles_at(a, GROW)])
+        if where == "sway":
+            # The compositor's own size, two seconds after the window left it: taken.
+            shrink_then_grow(a)
+            settles_at(a, GROW)
+            time.sleep(2)
+            r = subprocess.run(["swaymsg", "resize", "set", "width", "1000", "px", "height", "700", "px"],
+                               capture_output=True, text=True, timeout=10)
+            got = settles_at(a, (1000, 700))
+            check(f"window-size.{where}.later-size", r.returncode == 0 and [round(x) for x in got] == [1000, 700],
+                  {"left": [1000, 700], "asked": [list(SHRINK), list(GROW)], "then": "swaymsg resize set 1000 700",
+                   "swaymsg": (r.stdout + r.stderr).strip()[:200], "window": got})
             a.inspect.call("resize", width=1000, height=700)
             settles_at(a, (1000, 700))
-        check(f"window-size.{where}.grow-after-shrink", all(e == list(GROW) for e in ends),
-              {"asked": [list(SHRINK), list(GROW)], "rounds": ROUNDS, "ended": ends})
 
         # Below the minimum: the minimum, in the answer, the window and the log.
         given = a.inspect.call("resize", width=SMALL[0], height=SMALL[1])

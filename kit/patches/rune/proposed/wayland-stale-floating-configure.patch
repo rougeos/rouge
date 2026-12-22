@@ -2,6 +2,7 @@ wayland: a floating configure of a size the window has since asked to leave does
 
 Against the fork's patched-2026-12-21 (1ae1efae). T410: two sizes asked back to back ended at the
 first, because the compositor's configure answering the first arrived after the second request.
+A size left more than a second ago is no longer set aside (STALE_ECHO_WINDOW).
 
 diff --git a/crates/rune-window/src/unix/wayland/event_loop.rs b/crates/rune-window/src/unix/wayland/event_loop.rs
 index a836995b86..d0fcd2f57a 100644
@@ -16,25 +17,36 @@ index a836995b86..d0fcd2f57a 100644
              max_inner_size: attrs.max_inner_size.map(|s| s.to_logical::<u32>(1.0)),
              sent_size_constraints: None,
 diff --git a/crates/rune-window/src/unix/wayland/window/configure.rs b/crates/rune-window/src/unix/wayland/window/configure.rs
-index d3f5d81bcf..9823fc51e5 100644
+index d3f5d81bcf..3055267ff2 100644
 --- a/crates/rune-window/src/unix/wayland/window/configure.rs
 +++ b/crates/rune-window/src/unix/wayland/window/configure.rs
-@@ -493,6 +493,41 @@ pub(crate) fn accept_requested_inner_size(
+@@ -493,6 +493,52 @@ pub(crate) fn accept_requested_inner_size(
      )
  }
  
-+/// Whether `pending` is a floating configure whose size is one in `superseded`: a size this client
-+/// asked to leave by its own request after the compositor sent it, so the compositor's answer to
-+/// an earlier request rather than a size it wants now. Two sizes asked back to back otherwise end
-+/// at the first: its configure arrives after the second request and takes the window back, and a
-+/// compositor that answers each committed size (sway does) then has nothing left to correct.
-+/// Consumes the entry it matched; a configure of the current size clears them all (the compositor
-+/// has caught up), and one of any other size is the compositor's own choice, obeyed as before.
++/// How long after a window left a size a floating configure of that size is still taken for the
++/// compositor's answer to it. An answer comes within a few milliseconds of the commit it answers
++/// (0.2 ms after the newer request, seen under sway); a compositor that answers a client's size
++/// with no configure leaves the entry unanswered, and past this bound a configure of that size is
++/// the compositor's own (a window placed again, a person's resize landing on it) and is obeyed.
++/// A second is far above any answer's delay and far below a person's next deliberate act.
++pub(crate) const STALE_ECHO_WINDOW: std::time::Duration = std::time::Duration::from_secs(1);
++
++/// Whether `pending` is a floating configure whose size is one in `superseded`, left less than
++/// `STALE_ECHO_WINDOW` before `now`: a size this client asked to leave by its own request after
++/// the compositor sent it, so the compositor's answer to an earlier request rather than a size it
++/// wants now. Two sizes asked back to back otherwise end at the first: its configure arrives after
++/// the second request and takes the window back, and a compositor that answers each committed
++/// size (sway does) then has nothing left to correct. Consumes the entry it matched and drops the
++/// expired ones; a configure of the current size clears them all (the compositor has caught up),
++/// and one of any other size is the compositor's own choice, obeyed as before.
 +pub(crate) fn take_stale_floating_echo(
-+    superseded: &mut Vec<LogicalSize<u32>>,
++    superseded: &mut Vec<(LogicalSize<u32>, std::time::Instant)>,
 +    pending: &PendingConfigure,
 +    current: LogicalSize<u32>,
++    now: std::time::Instant,
 +) -> bool {
++    superseded.retain(|&(_, left)| now.saturating_duration_since(left) < STALE_ECHO_WINDOW);
 +    if superseded.is_empty() || pending.states.preserves_omitted_size() {
 +        return false;
 +    }
@@ -46,7 +58,7 @@ index d3f5d81bcf..9823fc51e5 100644
 +        superseded.clear();
 +        return false;
 +    }
-+    match superseded.iter().position(|&s| s == incoming) {
++    match superseded.iter().position(|&(s, _)| s == incoming) {
 +        Some(i) => {
 +            superseded.remove(i);
 +            true
@@ -62,7 +74,7 @@ index d3f5d81bcf..9823fc51e5 100644
  /// active, to any non-zero compositor-configured maximum axis per `xdg-shell`.
  #[inline]
 diff --git a/crates/rune-window/src/unix/wayland/window/mod.rs b/crates/rune-window/src/unix/wayland/window/mod.rs
-index bfa38e883f..56c6f71a2e 100644
+index bfa38e883f..1066487101 100644
 --- a/crates/rune-window/src/unix/wayland/window/mod.rs
 +++ b/crates/rune-window/src/unix/wayland/window/mod.rs
 @@ -221,6 +221,14 @@ impl WindowBackend for WaylandWindow {
@@ -75,13 +87,13 @@ index bfa38e883f..56c6f71a2e 100644
 +            if st.superseded_sizes.len() >= 8 {
 +                st.superseded_sizes.remove(0);
 +            }
-+            st.superseded_sizes.push(left);
++            st.superseded_sizes.push((left, std::time::Instant::now()));
 +        }
          st.size = logical;
          if !st.resizable {
              st.sync_size_constraints();
 diff --git a/crates/rune-window/src/unix/wayland/window/state.rs b/crates/rune-window/src/unix/wayland/window/state.rs
-index e424172ece..b9665bd2a4 100644
+index e424172ece..17b78fdb6e 100644
 --- a/crates/rune-window/src/unix/wayland/window/state.rs
 +++ b/crates/rune-window/src/unix/wayland/window/state.rs
 @@ -44,7 +44,8 @@ use super::configure::{
@@ -94,22 +106,28 @@ index e424172ece..b9665bd2a4 100644
  };
  
  /// Snapshot of an entered pointer's identity, logical position, and latest serials.
-@@ -162,6 +163,10 @@ pub(crate) struct WaylandWindowState {
+@@ -162,6 +163,11 @@ pub(crate) struct WaylandWindowState {
  
      pub(crate) size: LogicalSize<u32>,
      pub(crate) floating_size: LogicalSize<u32>,
 +    /// Sizes this window has asked to leave (`request_inner_size`) since the compositor last
-+    /// confirmed its current size: a floating configure of one of them is the compositor's answer
-+    /// to that earlier size, sent before it saw the newer one (`take_stale_floating_echo`).
-+    pub(crate) superseded_sizes: Vec<LogicalSize<u32>>,
++    /// confirmed its current size, each with when it was left: a floating configure of one of
++    /// them soon after is the compositor's answer to that earlier size, sent before it saw the
++    /// newer one (`take_stale_floating_echo`).
++    pub(crate) superseded_sizes: Vec<(LogicalSize<u32>, std::time::Instant)>,
      pub(crate) min_inner_size: Option<LogicalSize<u32>>,
      pub(crate) max_inner_size: Option<LogicalSize<u32>>,
      /// Last normalized `(min, max)` pair marshalled to `xdg_toplevel`.
-@@ -422,6 +427,11 @@ impl WaylandWindowState {
+@@ -422,6 +428,16 @@ impl WaylandWindowState {
      }
  
      pub(crate) fn apply_configure(&mut self) -> ConfigureOutcome {
-+        if take_stale_floating_echo(&mut self.superseded_sizes, &self.pending_configure, self.size) {
++        if take_stale_floating_echo(
++            &mut self.superseded_sizes,
++            &self.pending_configure,
++            self.size,
++            std::time::Instant::now(),
++        ) {
 +            // The size is the client's to choose on a floating configure (xdg-shell: a hint), and
 +            // it has chosen a newer one: resolved from `floating_size`, which holds it.
 +            self.pending_configure.new_size = (None, None);

@@ -1287,16 +1287,22 @@ This is the renderer's part of the running list of patches that their own projec
   compositor last confirmed its size; a floating configure (not tiled, maximized, fullscreen or
   resizing) of one of those sizes is resolved as if it gave none, so the window keeps the newer
   size it asked. A configure of the current size clears the list; one of any other size is the
-  compositor's choice, obeyed as before.
+  compositor's choice, obeyed as before. A size left more than a second ago is no longer set
+  aside (`STALE_ECHO_WINDOW`): an answer comes within milliseconds, and a compositor that never
+  answers a client's size would otherwise leave an entry that swallows a later configure of the
+  compositor's own (a window placed again, a person's resize landing on that size).
 - **Why**: T410. Two sizes asked back to back ended at the first: sway answers each committed size
   with a configure of it, the answer to the first arrived 0.2 ms after the client had committed
   the second (the client's Wayland log, a shrink to 700x500 and then a grow to 900x640 1.6 ms
   later), and the window obeyed it; sway then had nothing left to correct. The agent canvas fits
-  its window twice in a row for a stage that fits its content. Old winit obeyed a configure's
-  size the same way, but the fork's resize forced the runtime's viewport to the asked size,
-  which hid it. Our compositor gives each request its own configure in order, so it never hit it.
+  its window twice in a row for a stage that fits its content. Why it appeared with the update:
+  old winit obeyed a configure's size the same way, but the fork's old resize then forced the
+  runtime's viewport to the asked size, which hid it. Our compositor never hit it.
 - **Tests**: in the framework, behaviour `window-size` (`packages/components/test/window_size.py`,
-  shard 2), `grow-after-shrink`: five rounds of a shrink and a grow on the renderer's own socket.
+  shard 2). `grow-after-shrink`, what proves the patch: five rounds of a shrink and a grow on the
+  renderer's own socket (in the part from the commit that moves the pin to the patch). And
+  `later-size`, for the bound: two sizes asked back to back, then sway gives the window the first
+  size it left two seconds later, and the window takes it.
   On the remote machine under sway at 1ae1efae, 4 and 5 rounds of 5 ended at the shrink (two runs);
   with the patch, 5 of 5 at the grow; on our compositor, 5 of 5 at both. The renderer's own tests
   are not run.
