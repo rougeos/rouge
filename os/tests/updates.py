@@ -49,15 +49,15 @@ which the VM reaches at 10.0.2.2 through QEMU's user network.
                fetched or staged; R3 a power cut while the room is being taken
                back (dev's data at the top of the folder), then the files
                intact and `rouge-update --to T3` stages.
-  B (back)     with --back B,C (task T265, D185), on one machine from A: the
-               paths a person can take after going back, with the record
-               read after every restart: B1 update to B, `rouge-update back`,
-               restart; B2 by hand the name gives B: nothing staged, said
-               plainly; B3 --auto: one line; B4 --again: instant, B runs; B5
-               back again, then C published under the followed tag: taken,
-               the record closed, A (the version that worked) kept and B
-               dropped; B6 the updater's own rollback, noticed by the next
-               --auto, which skips C.
+  B (back)     with --back WORKS,LEFT,LATER (task T265, D185), on one
+               machine from A, following the layout's tag `follow`: the paths
+               a person can take after going back, with the record read after
+               every restart: B1 updates to WORKS then LEFT, `rouge-update
+               back`, restart; B2 by hand the tag gives LEFT: nothing staged,
+               said plainly; B3 --auto: one line; B4 --again: instant, LEFT
+               runs; B5 back again, then LATER under the tag: taken, the record
+               closed, WORKS kept and LEFT dropped; B6 the updater's own
+               rollback, noticed by the next --auto, which skips LATER.
 
 Run as root on an x86_64 Linux host with KVM, QEMU, OVMF, swtpm, ssh and
 the virt-firmware package (as os/tests/integrity.py).
@@ -65,7 +65,7 @@ the virt-firmware package (as os/tests/integrity.py).
     os/tests/updates.py --disk A.raw --keys KEYDIR --layout REGISTRY_LAYOUT \
         --out OUTDIR [--measure TAG[,TAG...]] [--fail TAG[,TAG...]] \
         [--sequence NAME=TAG[?][,TAG[?]...]]... [--install] [--cuts A,B,C [--seed S]]
-        [--room T1,T2,T3] [--back B,C]
+        [--room T1,T2,T3] [--back WORKS,LEFT,LATER]
 """
 import argparse
 import base64
@@ -879,67 +879,79 @@ def restart(v, ev, what):
     return True
 
 
-def t_back(b, c):
+def history_of(st):
+    return [(h.get("digest", "")[:19], h.get("closed_by")) for h in st.get("history") or []]
+
+
+def t_back(works, left, later):
     """B1 to B6 (task T265): every path a person can take after going back,
-    on one machine, with the record read after each restart. A is the
-    installed image, `b` and `c` two later ones; the machine follows the
-    layout's tag `follow`, which the test moves from b to c (a later version
-    published)."""
+    on one machine, with the record read after each restart. The machine
+    follows the layout's tag `follow`, which the test moves as a publisher
+    would: to `works` (first, so that every version on the disk follows the
+    tag: after a going back, the machine follows what the version gone back
+    to followed, and A was installed under a name of its own), to `left` (the
+    version the person goes back from), then to `later` (a version that is
+    neither running, staged nor set aside: A's image, which the disk no
+    longer holds by then)."""
     from integrity import Verdicts
-    V = Verdicts({"B1": ["update", "back", "restart", "record", "where"],
+    V = Verdicts({"B1": ["first", "update", "back", "restart", "record", "where"],
                   "B2": ["nothing staged", "said", "no room"],
                   "B3": ["nothing staged", "one line"],
                   "B4": ["instant", "runs", "record"],
                   "B5": ["back", "later taken", "record closed", "kept", "dropped"],
-                  "B6": ["noticed", "skipped", "restart"]})
+                  "B6": ["restart", "noticed", "skipped", "kept"]})
     tid = "B"
     m = Machine(tid, overlay(tid))
-    want_b, want_c = layout_blobs(b)[0], layout_blobs(c)[0]
+    w, x, y = layout_blobs(works)[0], layout_blobs(left)[0], layout_blobs(later)[0]
     follow = f"{REGISTRY}/rouge-test:follow"
-    retag(b, "follow")
-    v = m.start()
     extra = {}
+    v = m.start()
     try:
         v.login(300)
         v.run(INSECURE)
-        a = image_digest(v)
-        V.note("B1", "update", bool(a), f"A runs: {a}; b is {want_b}, c is {want_c}")
-        # B1: update to b, restart, back, restart.
-        rc, up = v.run(f"rouge-update --to {follow} 2>&1 | tail -4; exit ${{PIPESTATUS[0]}}", timeout=3600)
-        V.note("B1", "update", rc == 0 and staged_image(v) == want_b, f"rouge-update --to follow (b): status {rc}\n{up}")
-        V.note("B1", "update", restart(v, V.ev["B1"], "update") and image_digest(v) == want_b, f"after the restart: {image_digest(v)}")
-        rc, out = v.run("rouge-update back 2>&1; echo; rouge-update status --json | python3 -c 'import json,sys; "
-                        "s=json.load(sys.stdin); print(\"NEXT\", s[\"next_start\"], \"ASIDE\", (s[\"set_aside\"] or {}).get(\"digest\"))'")
-        V.note("B1", "back", rc == 0 and "next restart" in out and "set aside" in out and "bootc" not in out
-               and f"NEXT kept ASIDE {want_b}" in out, f"rouge-update back: status {rc}\n{out}")
+        V.note("B1", "first", True, f"A runs {image_digest(v)}; {works} is {w}, {left} is {x}, {later} is {y}")
+        # B1: follow -> works, then -> left; back from left; restart.
+        retag(works, "follow")
+        rc, out = v.run(f"rouge-update --to {follow} 2>&1 | tail -3; exit ${{PIPESTATUS[0]}}", timeout=3600)
+        V.note("B1", "first", rc == 0 and staged_image(v) == w, f"follow -> {works}; rouge-update --to {follow}: status {rc}\n{out}")
+        V.note("B1", "first", restart(v, V.ev["B1"], works) and image_digest(v) == w, f"after the restart: runs {image_digest(v)}")
+        retag(left, "follow")
+        rc, out = v.run("rouge-update 2>&1 | tail -3; exit ${PIPESTATUS[0]}", timeout=3600)
+        V.note("B1", "update", rc == 0 and staged_image(v) == x, f"follow -> {left}; rouge-update: status {rc}\n{out}")
+        V.note("B1", "update", restart(v, V.ev["B1"], left) and image_digest(v) == x, f"after the restart: runs {image_digest(v)}")
+        rc, out = v.run("rouge-update back 2>&1; exit ${PIPESTATUS[0]}")
         st0 = update_status(v)
-        V.note("B1", "restart", restart(v, V.ev["B1"], "back") and image_digest(v) == a, f"after the restart: runs {image_digest(v)}")
+        V.note("B1", "back", rc == 0 and "at the next restart" in out and "set aside" in out and "bootc" not in out
+               and "Next boot" not in out and st0.get("next_start") == "kept" and aside_of(st0) == x,
+               f"rouge-update back: status {rc}\n{out}\nstatus: next start {st0.get('next_start')}, set aside {aside_of(st0)}")
+        V.note("B1", "restart", restart(v, V.ev["B1"], "back") and image_digest(v) == w, f"after the restart: runs {image_digest(v)}")
         st = update_status(v)
-        x, x0 = st.get("set_aside") or {}, st0.get("set_aside") or {}
-        V.note("B1", "record", aside_of(st) == want_b and x.get("how") == "back" and kept_of(st) == want_b
-               and x.get("since") == x0.get("since") and x.get("on_disk") is True
-               and st.get("can_install_again") is True and st.get("record") == "ok",
-               f"status after the restart: set aside {aside_of(st)} since {(st.get('set_aside') or {}).get('since')} "
-               f"(before the restart: {(st0.get('set_aside') or {}).get('since')}), kept {kept_of(st)}, "
-               f"can install again {st.get('can_install_again')}")
+        a, a0 = st.get("set_aside") or {}, st0.get("set_aside") or {}
+        V.note("B1", "record", aside_of(st) == x and a.get("how") == "back" and kept_of(st) == x and a.get("went_back_to") == w
+               and a.get("since") and a.get("since") == a0.get("since") and a.get("on_disk") is True
+               and st.get("can_install_again") is True and st.get("record") == "ok" and st.get("follows") == follow,
+               f"status after the restart: set aside {aside_of(st)} (how {a.get('how')}, since {a.get('since')}; before the restart "
+               f"since {a0.get('since')}), went back to {a.get('went_back_to')}, kept {kept_of(st)}, on the disk {a.get('on_disk')}, "
+               f"can install again {st.get('can_install_again')}, record {st.get('record')}, follows {st.get('follows')}")
         _, where = v.run("findmnt -no FSTYPE,FSROOT /var/lib/rouge/machine; findmnt -no FSTYPE /var; findmnt -no FSTYPE /etc; "
                          "stat -c '%a %U %n' /var/lib/rouge/machine/update /var/lib/rouge/machine/update/record.json")
         V.note("B1", "where", re.search(r"btrfs\s+/@machine", where) is not None and "700 root" in where and "600 root" in where,
-               f"where the record lives:\n{where}")
-        # B2: by hand, the name gives b: nothing staged, said plainly.
-        v.run("S=$(date +%s); echo $S > /run/b2-start")
-        rc, out = v.run("rouge-update 2>&1; exit ${PIPESTATUS[0]}", timeout=600)
-        _, rooms = v.run("journalctl -u rouge-accounts --since @$(cat /run/b2-start) --no-pager -o cat | grep -c 'held free'")
-        V.note("B2", "nothing staged", rc == 0 and not staged_image(v), f"rouge-update: status {rc}, staged {staged_image(v) or 'nothing'}")
-        V.note("B2", "said", "went back from this version" in out and "rouge-update --again" in out and "bootc" not in out
-               and "?" not in out, out)
-        V.note("B2", "no room", rooms.strip().splitlines()[-1:] == ["0"], f"room requests: {rooms.strip()}")
+               f"where the record lives (and /var, /etc):\n{where}")
+        # B2: by hand, the name gives the version set aside.
+        rc, out = v.run("S=$(date +%s); rouge-update > /run/b2.out 2>&1; echo RC=$?; "
+                        "echo ROOMS=$(journalctl -u rouge-accounts --since @$S --no-pager -o cat | grep -c 'held free'); cat /run/b2.out",
+                        timeout=600)
+        V.note("B2", "nothing staged", "RC=0" in out and not staged_image(v), f"rouge-update:\n{out}\nstaged {staged_image(v) or 'nothing'}")
+        said = out.split("ROOMS=", 1)[-1]
+        V.note("B2", "said", "went back from this version" in said and "rouge-update --again" in said and "bootc" not in said
+               and "?" not in said, "says what happened, how to install it anyway, asks nothing, names no updater command")
+        V.note("B2", "no room", "ROOMS=0" in out, "no room asked")
         # B3: --auto: one line, nothing staged.
-        rc, out = v.run("rouge-update --auto > /run/b3.out 2>&1; echo RC=$?; wc -l < /run/b3.out; cat /run/b3.out")
+        _, out = v.run("rouge-update --auto > /run/b3.out 2>&1; echo RC=$?; wc -l < /run/b3.out; cat /run/b3.out")
         lines = re.findall(r"^RC=(\d+)\n\s*(\d+)\n", out, re.M)
         V.note("B3", "nothing staged", "RC=0" in out and not staged_image(v), f"rouge-update --auto:\n{out}")
-        V.note("B3", "one line", lines == [("0", "1")] and "set aside" in out, f"exit and lines: {lines}")
-        # B4: --again: instant, nothing downloaded; b runs after the restart.
+        V.note("B3", "one line", lines == [("0", "1")] and "set aside" in out, f"exit status and lines: {lines}")
+        # B4: --again: instant, nothing downloaded; the version runs after a restart.
         _, rx0 = v.run(rx_bytes_cmd())
         t0 = time.time()
         rc, out = v.run("rouge-update --again 2>&1; exit ${PIPESTATUS[0]}", timeout=600)
@@ -947,63 +959,72 @@ def t_back(b, c):
         _, rx1 = v.run(rx_bytes_cmd())
         got = int(re.findall(r"\d+", rx1)[-1]) - int(re.findall(r"\d+", rx0)[-1])
         extra["again_seconds"], extra["again_received"] = round(secs, 1), got
-        V.note("B4", "instant", rc == 0 and secs < 60 and got < (1 << 20) and "nothing was downloaded" in out,
+        V.note("B4", "instant", rc == 0 and secs < 60 and got < (1 << 20) and "nothing was downloaded" in out and "Next boot" not in out,
                f"rouge-update --again: status {rc}, {secs:.1f} s, {got} bytes received\n{out}")
-        V.note("B4", "runs", restart(v, V.ev["B4"], "again") and image_digest(v) == want_b, f"after the restart: runs {image_digest(v)}")
+        V.note("B4", "runs", restart(v, V.ev["B4"], "again") and image_digest(v) == x, f"after the restart: runs {image_digest(v)}")
         st = update_status(v)
-        V.note("B4", "record", st.get("set_aside") is None and (st.get("history") or [{}])[-1].get("closed_by") == "again"
-               and kept_of(st) == a, f"status: set aside {aside_of(st)}, history {[(h['digest'][:19], h['closed_by']) for h in st.get('history', [])]}, "
-               f"kept {kept_of(st)}")
-        # B5: back again, then a later version published: taken, the record closed.
+        V.note("B4", "record", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "again")] and kept_of(st) == w,
+               f"status: set aside {aside_of(st)}, history {history_of(st)}, kept {kept_of(st)}")
+        # B5: back again; then a later version under the tag: taken, record closed.
         rc, out = v.run("rouge-update back 2>&1; exit ${PIPESTATUS[0]}")
-        V.note("B5", "back", rc == 0 and restart(v, V.ev["B5"], "back") and image_digest(v) == a
-               and aside_of(update_status(v)) == want_b, f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
-        retag(c, "follow")
+        ok = rc == 0 and restart(v, V.ev["B5"], "back")
+        V.note("B5", "back", ok and image_digest(v) == w and aside_of(update_status(v)) == x,
+               f"rouge-update back: status {rc}\n{out}\nafter the restart: runs {image_digest(v)}")
+        retag(later, "follow")
         rc, out = v.run("rouge-update --auto 2>&1 | tail -4; exit ${PIPESTATUS[0]}", timeout=3600)
         st = update_status(v)
-        V.note("B5", "later taken", rc == 0 and staged_image(v) == want_c, f"c published under follow; rouge-update --auto: status {rc}, "
+        V.note("B5", "later taken", rc == 0 and staged_image(v) == y, f"follow -> {later}; rouge-update --auto: status {rc}, "
                f"staged {staged_image(v) or 'nothing'}\n{out}")
-        V.note("B5", "record closed", st.get("set_aside") is None and (st.get("history") or [{}])[-1].get("closed_by") == "later",
-               f"status: set aside {aside_of(st)}, history {[(h['digest'][:19], h['closed_by']) for h in st.get('history', [])]}")
-        ok = restart(v, V.ev["B5"], "later")
+        V.note("B5", "record closed", st.get("set_aside") is None and history_of(st)[-1:] == [(x[:19], "later")],
+               f"status: set aside {aside_of(st)}, history {history_of(st)}")
+        ok = restart(v, V.ev["B5"], later)
         st = update_status(v)
         _, deps = v.run("bootc status --json | python3 -c 'import json,sys; s=json.load(sys.stdin)[\"status\"]; "
                         "print(\"DEPS\", *[(s.get(k) or {}).get(\"image\", {}).get(\"imageDigest\") for k in (\"booted\", \"staged\", \"rollback\")], "
-                        "*[d[\"image\"][\"imageDigest\"] for d in s.get(\"otherDeployments\", [])])'")
-        V.note("B5", "kept", ok and image_digest(v) == want_c and kept_of(st) == a,
-               f"after the restart: runs {image_digest(v)}, kept {kept_of(st)} (A, the version that worked: {a})")
-        V.note("B5", "dropped", want_b not in deps and "DEPS" in deps, f"bootc's deployments: {deps.strip()} (b, the version left: {want_b})")
-        # B6: the updater's own rollback, typed: noticed at the next run.
-        rc, out = v.run("bootc rollback 2>&1 | tail -2")
-        ok = restart(v, V.ev["B6"], "the updater's own rollback")
-        V.note("B6", "restart", ok and image_digest(v) == a, f"bootc rollback, restart: runs {image_digest(v)}")
+                        "*[d[\"image\"][\"imageDigest\"] for d in s.get(\"otherDeployments\") or []])'; " + STATE_CMD)
+        V.note("B5", "kept", ok and image_digest(v) == y and kept_of(st) == w,
+               f"after the restart: runs {image_digest(v)}, kept {kept_of(st)} (the version that worked: {w})")
+        V.note("B5", "dropped", "DEPS" in deps and x not in deps.split("STATE")[0],
+               f"the updater's deployments, and its state folders (the one left is collected at the next update):\n{deps.strip()}")
+        # B6: the updater's own rollback, noticed at the next run.
+        v.run("bootc rollback 2>&1 | tail -1")
+        V.note("B6", "restart", restart(v, V.ev["B6"], "the updater's own rollback") and image_digest(v) == w,
+               f"bootc rollback, restart: runs {image_digest(v)}")
         rc, out = v.run("rouge-update --auto 2>&1; exit ${PIPESTATUS[0]}", timeout=600)
         st = update_status(v)
-        V.note("B6", "noticed", aside_of(st) == want_c and (st.get("set_aside") or {}).get("how") == "noticed", f"status: set aside {aside_of(st)}, "
-               f"how {(st.get('set_aside') or {}).get('how')}")
+        a = st.get("set_aside") or {}
+        V.note("B6", "noticed", aside_of(st) == y and a.get("how") == "noticed" and a.get("went_back_to") == w,
+               f"status: set aside {aside_of(st)}, how {a.get('how')}, went back to {a.get('went_back_to')}")
         V.note("B6", "skipped", rc == 0 and not staged_image(v) and "set aside" in out, f"rouge-update --auto: status {rc}\n{out}")
-        ok = restart(v, V.ev["B6"], "a last restart")
-        V.note("B6", "restart", ok and aside_of(update_status(v)) == want_c, "the record after one more restart: still set aside")
+        ok = restart(v, V.ev["B6"], "one more restart")
+        st = update_status(v)
+        V.note("B6", "kept", ok and aside_of(st) == y and (st.get("set_aside") or {}).get("how") == "noticed",
+               f"after one more restart: set aside {aside_of(st)}")
         v.poweroff()
     except Exception as e:  # noqa: BLE001
         V.note("B1", "harness", False, f"harness error: {e!r}")
     finally:
         m.stop()
     titles = {
-        "B1": ("An update, then back, then a restart", "rouge-update --to the followed name stages b, which runs after a restart; "
-               "`rouge-update back` says a restart applies it and sets b aside; after the restart A runs and the record says b is "
-               "set aside (by back, since the same time), kept on the disk, and can be installed again; the record is on @machine, "
-               "its folder 0700 and file 0600, root's"),
-        "B2": ("By hand, the name gives the version set aside", "`rouge-update` exits 0, stages nothing, says when this computer went "
-               "back from it and how to install it anyway, names no updater command, asks nothing, and asks no room"),
+        "B1": ("An update, then back, then a restart",
+               f"follow -> {works}, `rouge-update --to` it, restart; follow -> {left}, `rouge-update`, restart; `rouge-update back` "
+               f"says a restart applies it, sets {left} aside and shows nothing of the updater's own; after the restart {works} runs "
+               f"and `status --json` says {left} is set aside (how: back, since the same time as before the restart, gone back to "
+               f"{works}), on the disk and can be installed again; the record is on @machine, its folder 0700 and file 0600, root's"),
+        "B2": ("By hand, the name gives the version set aside",
+               "`rouge-update` exits 0, stages nothing and asks no room; it says when this computer went back from it and how to "
+               "install it anyway, asks nothing and names no updater command"),
         "B3": ("--auto, the name gives the version set aside", "exit 0, exactly one line, nothing staged"),
-        "B4": ("--again, the version set aside still on the disk", "exit 0 in under a minute with under 1 MiB received; b runs after "
-               "the restart; the record closed (installed again) and A kept"),
-        "B5": ("Back again, then a later version published", "after back and a restart A runs and b is set aside; the tag follow moved "
-               "to c; `rouge-update --auto` stages c and closes the record (a later version); after the restart c runs, A (the "
-               "version that worked) is the one kept, and b is not among bootc's deployments"),
-        "B6": ("The updater's own rollback, noticed", "`bootc rollback` and a restart: A runs; the next `rouge-update --auto` sets c aside "
-               "(how: noticed), skips it and stages nothing; the record holds after one more restart"),
+        "B4": ("--again, the version set aside still on the disk",
+               f"exit 0 in under a minute with under 1 MiB received; {left} runs after the restart; the record closed "
+               f"(installed again) and {works} kept"),
+        "B5": ("Back again, then a later version published",
+               f"`back` and a restart: {works} runs, {left} set aside; follow -> {later} (A's image, no longer on the disk): "
+               f"`rouge-update --auto` stages it and closes the record (a later version); after the restart {later} runs, {works} "
+               f"(the version that worked) is kept, and {left} is not among the updater's deployments"),
+        "B6": ("The updater's own rollback, noticed",
+               f"`bootc rollback` and a restart: {works} runs; the next `rouge-update --auto` sets {later} aside (how: noticed, gone "
+               f"back to {works}), skips it and stages nothing; the record holds after one more restart"),
     }
     for t, (title, crit) in titles.items():
         record(t, title, crit, "pass" if V.passed(t) else "fail", "\n".join(V.ev[t]), **(extra if t == "B4" else {}))
@@ -1683,7 +1704,7 @@ def main():
     ap.add_argument("--sequence", action="append", default=[], metavar="NAME=TAG[?],TAG[?]...")
     ap.add_argument("--install", action="store_true", help="I1 to I3: rouge-install (task T214)")
     ap.add_argument("--room", default="", metavar="TAG1,TAG2,TAG3", help="R1 to R3: room for an update (task T262)")
-    ap.add_argument("--back", default="", metavar="B,C", help="B1 to B6: after going back (task T265); needs B, C in the layout")
+    ap.add_argument("--back", default="", metavar="WORKS,LEFT,LATER", help="B1 to B6: after going back (task T265); three tags of the layout")
     ap.add_argument("--cuts", default="", metavar="A,B,C",
                     help="P: power cuts after switch, rollback and in the finalize (A, B and C cuts; task T270). "
                          "Needs the tag ours in the layout")

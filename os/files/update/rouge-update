@@ -936,11 +936,13 @@ def end_child(p, grace=30, after_kill=10):
         raise Stop(1, "The updater could not be ended; it may still be running.") from None
 
 
-def staged(cmd, limit=STAGE_LIMIT):
+def staged(cmd, limit=STAGE_LIMIT, quiet=False):
     """Run the staging command, at most `limit` seconds (U1): past it, or when
     this command is asked to stop (SIGTERM, SIGINT), the program is ended
     first (SIGTERM, then SIGKILL after 30 s, then 10 s more at most) and the
-    command stops (exit 1). It never outlives this command."""
+    command stops (exit 1). It never outlives this command. `quiet`: what
+    the program prints on its standard output is not shown (its errors
+    are)."""
     stop = []
     old = {s: signal.signal(s, lambda sig, _: stop.append(sig)) for s in (signal.SIGTERM, signal.SIGINT)}
     p = None
@@ -951,7 +953,7 @@ def staged(cmd, limit=STAGE_LIMIT):
         # pass below (0.2 s), and the updater is ended then.
         if stop:
             raise Stop(1, f"The update was stopped ({signal.Signals(stop[0]).name}) before the updater started.")
-        p = subprocess.Popen(cmd, preexec_fn=pre)
+        p = subprocess.Popen(cmd, preexec_fn=pre, stdout=subprocess.DEVNULL if quiet else None)
         end = time.monotonic() + limit
         while True:
             try:
@@ -1087,7 +1089,9 @@ def login_uid():
 
 
 def rollback():
-    if staged([BOOTC, "rollback"], limit=ROLLBACK_LIMIT):
+    """bootc's rollback. Its own line about the next boot is not shown: what
+    a person reads is this command's."""
+    if staged([BOOTC, "rollback"], limit=ROLLBACK_LIMIT, quiet=True):
         raise Stop(1, "Going back did not complete (see above); nothing else was changed.")
 
 

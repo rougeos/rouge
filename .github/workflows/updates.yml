@@ -241,9 +241,10 @@ jobs:
           # inside the finalize.
           args=(--cuts 2,3,3)
         elif [ "$PART" = B ]; then
-          # After going back (task T265): ours, then two published under
-          # the tag the machine follows.
-          args=(--back ours,two)
+          # After going back (task T265): the tag the machine follows moves
+          # to ours (the version that works), two (the one gone back from),
+          # then a (a later one: A's image, gone from the disk by then).
+          args=(--back ours,two,a)
         else
           args=()
           [ "$MEASURE" = true ] && args+=(--measure ours,kernel)

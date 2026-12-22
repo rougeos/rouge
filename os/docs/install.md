@@ -125,6 +125,7 @@ After `rouge-update back` and a restart, the version you left is set aside:
 - When the name the machine follows gives a later version, the update takes it as usual, by hand or automatically, and the version set aside is no longer set aside (it stays in the record's history). After the restart, the version kept to go back to is the one you went back to, the one that worked; the version you left is gone from the disk.
 - If the name gives the version kept to go back to (and it is not set aside), nothing is staged: `rouge-update back` starts it.
 - While a change of version waits for the restart (after `back` or `--again`), no update is staged: staging then would drop the version to go back to.
+- After going back, the machine follows the name the version gone back to followed. When every version came from the same name (the usual case), nothing changes; after a `rouge-update --to`, going back also goes back to the name followed before.
 
 A going back made another way (by a developer with the updater's own command, or, one day, by the machine itself when a new version fails to start) is noticed by the next run of `rouge-update`, of any form, and the version left is set aside the same way; `status` says how it went back is not known.
 
@@ -283,14 +284,14 @@ Updates tests R1 to R4 (`os/tests/updates.py --room`, workflow `updates`, part M
 - R3: `dev`'s folder holds 1 GiB at its top, so the take-back moves data; the power is cut while it resizes the folder; after the restart `dev` is signed in, the data reads back identical, scrub and the device's error counters are clean, the folder's size rule holds and nothing is held; `rouge-update` then stages the image.
 - R4: a second account whose folder is full and signed out signs in while a room request is held open from the guest for everything the folders can give: it is not refused, has at least 32 MiB free, and can delete a file; then the hold is released.
 
-Updates tests B1 to B6 (`os/tests/updates.py --back ours,two`, workflow `updates`, part B; task T265) take one machine from the installed TEST image A through every path a person can take after going back, with the record read after each restart. The machine follows the registry's tag `follow`, which the test points at `ours`, then at `two` (a later version published):
+Updates tests B1 to B6 (`os/tests/updates.py --back ours,two,a`, workflow `updates`, part B; task T265) take one machine from the installed TEST image A through every path a person can take after going back, with the record read after each restart. The machine follows the registry's tag `follow`, which the test moves as a publisher would: to `ours` (the version that works), to `two` (the one gone back from), then to `a` (a later one: A's image, which the disk no longer holds by then). After a going back, the machine follows what the version gone back to followed, so every version in the test is first taken from that tag.
 
-- B1: `rouge-update --to` the tag stages `ours`, which runs after a restart; `rouge-update back` says a restart applies it and sets `ours` aside; after the restart A runs, and `status` says `ours` is set aside (by `back`, since the same time as before the restart), kept on the disk, and can be installed again. The record's folder is on `@machine`, 0700, and the file 0600, root's.
-- B2: `rouge-update` by hand, the tag giving `ours`: exit 0, nothing staged, no room asked; it says when this computer went back from it and how to install it anyway, asks nothing and names no updater command.
+- B1: `ours`, then `two`, each staged by `rouge-update` and run after a restart; `rouge-update back` says a restart applies it, sets `two` aside and shows nothing of the updater's own; after the restart `ours` runs, and `status --json` says `two` is set aside (by `back`, since the same time as before the restart, gone back to `ours`), on the disk, and can be installed again. The record's folder is on `@machine`, 0700, and the file 0600, root's.
+- B2: `rouge-update` by hand, the tag giving `two`: exit 0, nothing staged, no room asked; it says when this computer went back from it and how to install it anyway, asks nothing and names no updater command.
 - B3: `rouge-update --auto`: exit 0, one line, nothing staged.
-- B4: `rouge-update --again`: under a minute, under 1 MiB received; `ours` runs after the restart; the record closed, A kept.
-- B5: `back` again and a restart; then `two` is published under the tag; `rouge-update --auto` stages it and closes the record; after the restart `two` runs, A (the version that worked) is kept, and `ours` is not among the updater's deployments.
-- B6: the updater's own rollback and a restart: A runs; the next `rouge-update --auto` sets `two` aside (how: noticed), skips it and stages nothing; the record holds after one more restart.
+- B4: `rouge-update --again`: under a minute, under 1 MiB received; `two` runs after the restart; the record closed, `ours` kept.
+- B5: `back` again and a restart; then `a` under the tag; `rouge-update --auto` stages it and closes the record; after the restart `a` runs, `ours` (the version that worked) is kept, and `two` is not among the updater's deployments.
+- B6: the updater's own rollback and a restart: `ours` runs; the next `rouge-update --auto` sets `a` aside (how: noticed), skips it and stages nothing; the record holds after one more restart.
 
 The decisions themselves, state by state and form by form, and the paths against a model of the updater's deployments, are in `rouge-update self-test` (the lint jobs).
 
