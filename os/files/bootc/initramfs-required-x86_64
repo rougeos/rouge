@@ -19,6 +19,7 @@ nvme_core
 vmd
 
 # MMC, SD and card readers.
+# (vub300 is no longer listed: Linux 7.4 removed that driver, T363.)
 mmc_core
 mmc_block
 sdhci
@@ -37,7 +38,6 @@ tifm_sd
 toshsd
 ushc
 via_sdmmc
-vub300
 wbsd
 sdricoh_cs
 
