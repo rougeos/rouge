@@ -40,6 +40,18 @@ shares no build with the renderer.
 
     The values last until the compositor stops. They are not settled: the owner settles them by
     trial on the hardware (T369).
+  - Touchpads (T370; `src/touchpad.rs`): tap to click, tap and drag, natural scrolling and
+    disable while typing are applied through libinput to every touchpad (a device libinput can
+    tap on): at start, and to one plugged in later with the values in force then. All four are
+    on by default, our choice for every touchpad whatever libinput's own default for it (the
+    reasons are beside `Settings::DEFAULT`; a proposal, the owner's to settle): tap to click
+    because the owner asked for it, tap and drag with it, natural scrolling because our apps'
+    scrolling is designed for it, and disable while typing against a palm on the pad. Tap and
+    drag is off whenever tap to click is. Change them on a running session through the control
+    socket (`set_touchpad`, below), the same way as `set_scrolling`, for example
+    `{"cmd":"set_touchpad","tap_to_click":false}`. Today they are forgotten when the session
+    ends and every session starts from the defaults; keeping a person's choice comes with the
+    Settings app (T372).
   - `--headless` is an output with no screen, drawn into a buffer of its own, paced at 60 Hz. It
     is for checks.
 - **Drawing.** OpenGL ES through EGL on a GPU. When the only EGL device is a software one (a VM),
@@ -589,8 +601,8 @@ shares no build with the renderer.
   not be on in the product in this form: reading the screen there needs a broker that asks the
   user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
   stage injects input or changes the desktop, except `set_scale` (the display's scale, until there
-  is a setting for it; the framework's checks use it too) and `set_scrolling` (how far a finger's
-  travel scrolls, the same). Any process of the user can so make
+  is a setting for it; the framework's checks use it too), `set_scrolling` (how far a finger's
+  travel scrolls, the same) and `set_touchpad` (the touchpads' settings, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion` and
@@ -603,6 +615,8 @@ shares no build with the renderer.
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
   | `{"cmd":"set_scale","scale":1.5,"way":"shrink","nudge":true}` | the output's scale changed now: a number from 0.25 to 8 (kept in 120ths), or `"default"`; `way` (optional) `exact` or `shrink`, and alone it switches the way at the same scale; `nudge` (optional) moves the scale to the nearest the screen divides by (an output with no size is refused); `output` may name the output (there is one). Answers `scale` and the output as `scale` does; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"touchpad"}` | the touchpads' `settings` (`tap_to_click`, `tap_and_drag`, `natural_scrolling`, `disable_while_typing`), their `default`, and `devices`: each touchpad's name and what the settings did on it (`applied`: true taken, false refused by libinput, null not offered) |
+  | `{"cmd":"set_touchpad","tap_to_click":true}` | any of the four set now (true or false), on every touchpad, or `"default":true` alone for the defaults. Answers as `touchpad`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half` (in libinput's units a second), the `default` of each, and a note on the units |
   | `{"cmd":"set_scrolling","gain":1,"v_half":130}` | either or both set now: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), or `"gain":"default"` alone for both defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known) |
@@ -1121,6 +1135,11 @@ the control socket's `test_scroll` (test input only; each event may carry its ow
 units a second gets a quarter and one at 250 an eighth; a wheel's click (15 points, one step) and
 a continuous source arrive as they came; values out of bounds refused, changing nothing; `v_half`
 set alone keeps the gain; and `"default"` puts the defaults back.
+
+Then the touchpads' settings (T370, `touchpad`): read back, all on by default and no device
+headless; one or two set keep the others; wrong values refused, changing nothing; `default` puts
+them back. What each setting does on a device is in the unit tests (`src/touchpad.rs`, against a
+stand-in for libinput's calls).
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

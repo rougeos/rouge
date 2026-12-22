@@ -700,8 +700,32 @@ impl Comp {
                     time: event.time(),
                 });
             }
+            // A touchpad gets the values in force now (touchpad.rs, Pads).
+            InputEvent::DeviceAdded { device } => {
+                if let Some(applied) = self.touchpads.add(device) {
+                    tracing::info!("touchpad added: {:?}", applied);
+                }
+            }
+            InputEvent::DeviceRemoved { device } => {
+                self.touchpads.remove(&device);
+            }
             _ => {}
         }
     }
 
+}
+
+impl Comp {
+    /// The touchpads' settings changed now (the control socket's
+    /// `set_touchpad`), applied to every touchpad there is.
+    pub fn set_touchpad(&mut self, settings: crate::touchpad::Settings) {
+        self.touchpads.set(settings);
+        tracing::info!("touchpad settings: {:?}", settings);
+    }
+
+    /// What the touchpads' settings did on each touchpad: its name, and for
+    /// each setting true (taken), false (refused) or null (not offered).
+    pub fn touchpad_devices(&self) -> Vec<(String, crate::touchpad::Applied)> {
+        self.touchpads.each().map(|(d, a)| (d.name().to_string(), *a)).collect()
+    }
 }
