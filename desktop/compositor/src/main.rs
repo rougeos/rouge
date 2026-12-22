@@ -9,6 +9,7 @@ mod cursor;
 mod decorations;
 mod feed;
 mod frames;
+mod grips;
 mod mode;
 mod grabs;
 mod painter;
