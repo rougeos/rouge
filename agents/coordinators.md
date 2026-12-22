@@ -33,6 +33,10 @@ In Codex, the independent Apps watch runs in an active subagent under a differen
 
 On resuming, check `tools/task inbox --area apps`, `tools/task status --area apps`, the current design thread and `agentcom history --as apps-coordinator`. Check the live registrations with `tools/task listen --who` and `agentcom list`. A saved listener position only says what the command printed. Restart missing listeners and re-establish the independent wait if the session stopped.
 
+In T580 two messages arrived 15 seconds apart. The coordinator read both in history, yet its mailbox listener stayed absent across checks spanning 28 seconds. The board listeners kept running. Apps recovered by running the mailbox in its own session job. Leave a healthy board wait in place when restarting the mailbox. Check history back to the last handled message, including messages that have already been marked delivered. Verify that the next message reaches the new listener and that it starts listening again.
+
+The Apps backup also reads the coordinator’s mailbox history every five seconds. A listener can finish and restart between those checks. The backup sends the coordinator the new incoming IDs together, even when the listener is already back. It skips outgoing messages to other agents. During a continuing outage it repeats the alert after 15 seconds and again a minute later. New deliveries and task replies still wake the coordinator independently.
+
 Test with an isolated board and separate listener state. Check that a reply starts a turn on an idle recipient, that the recipient reads the reply and records its action, and that a second reply also gets through. Include two replies close together and a reply while the primary listener is down. Never write simulated owner replies to the project board.
 
 ## Reusing the reference app

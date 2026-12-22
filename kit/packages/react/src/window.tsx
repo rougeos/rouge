@@ -8,7 +8,7 @@
 // In any other app the window is its process's: a `<Window>` renders its content, and the
 // window's close ends the process as before (`onClosing`, reason `closed`).
 import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
-import { claimWindow, releaseWindow } from "./reconciler.ts";
+import { claimWindow, releaseWindow, showWindow, type WindowClaim } from "./reconciler.ts";
 
 //
 // Props.
@@ -20,6 +20,11 @@ export interface WindowProps {
    *  windows (D501: a close the person asks for retires it). Until it is removed and rendered
    *  again, it draws nothing. */
   readonly onClose: () => void;
+  /** Whether the app shows the window; default true. False hides it, and its content is not
+   *  mounted meanwhile (the children render only while it is shown); at a visible start it keeps
+   *  the window the process started with from showing (the app wants none for that start). Set
+   *  again to true, it shows the window and mounts its content, unless the person closed it. */
+  readonly isShown?: boolean;
   /** The window's content, mounted while the window is open. */
   readonly children?: ReactNode;
 }
@@ -29,10 +34,12 @@ export interface WindowProps {
 //
 
 export const Window: FC<WindowProps> = props => {
-  const { onClose, children } = props;
+  const { isShown = true, onClose, children } = props;
 
-  const [isShown, setShown] = useState(true);
+  const [isOpen, setOpen] = useState(true);
   const closeRef = useRef(onClose);
+  const claimRef = useRef<WindowClaim | undefined>(undefined);
+  const isShownRef = useRef(isShown);
 
   useLayoutEffect(() => {
     closeRef.current = onClose;
@@ -40,14 +47,21 @@ export const Window: FC<WindowProps> = props => {
 
   useLayoutEffect(() => {
     const claim = claimWindow(() => {
-      setShown(false);
+      setOpen(false);
       closeRef.current();
-    });
-    if (!claim) setShown(false);
+    }, isShownRef.current);
+    claimRef.current = claim;
+    if (!claim) setOpen(false);
     return () => {
+      claimRef.current = undefined;
       if (claim) releaseWindow(claim);
     };
   }, []);
 
-  return isShown ? children : null;
+  useLayoutEffect(() => {
+    isShownRef.current = isShown;
+    if (claimRef.current && claimRef.current.isShown !== isShown) showWindow(claimRef.current, isShown);
+  }, [isShown]);
+
+  return isOpen && isShown ? children : null;
 };

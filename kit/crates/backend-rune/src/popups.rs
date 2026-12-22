@@ -669,6 +669,11 @@ mod tests {
 }
 
 /// The window gained or lost the keyboard.
+/// Whether a popup of the window is open (its keyboard may be there).
+pub(crate) fn has_popups() -> bool {
+    enabled() && ST.with(|s| s.try_borrow().is_ok_and(|s| s.host.as_ref().is_some_and(|h| h.has_live_popups())))
+}
+
 pub(crate) fn parent_focus(focused: bool) {
     ST.with(|s| {
         if let Some(host) = s.borrow_mut().host.as_mut() {

@@ -319,6 +319,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.moves_window {
         e = crate::window::mover(e)
     }
+    // In a shell surface whose pointer is by regions: this box takes the pointer (shell.rs).
+    if p.takes_pointer {
+        e = e.hit()
+    }
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, id, c.start)
     }
@@ -722,8 +726,19 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)))
     }
     .motion(Spring::NONE)
-        // The window's activation: `inactive:` styles follow it, with no JavaScript render.
+        // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
+        // losing it closes what a press outside would close (overlay.rs, T560).
         .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| {
+            // The keyboard gone to a popup of this window's own is not the window left: the popup
+            // host closes its popups when the window really loses it (popups.rs).
+            #[cfg(feature = "overlay-surfaces")]
+            let to_popup = crate::popups::has_popups();
+            #[cfg(not(feature = "overlay-surfaces"))]
+            let to_popup = false;
+            if !focused && h.window_focused && !to_popup {
+                overlay::window_left(h);
+            }
+            h.window_focused = focused;
             h.window_inactive = !focused;
             #[cfg(feature = "overlay-surfaces")]
             crate::popups::parent_focus(focused);

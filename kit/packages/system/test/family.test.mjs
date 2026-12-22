@@ -1,0 +1,95 @@
+// The helper's processes as the package runs them (src/family.ts), with a stand-in helper
+// (fakeHelper.mjs): the first line's protocol, values and their identity, a helper that ends (its
+// values unknown, then started again), a helper of another protocol (refused, not started again),
+// and the last watch's end (the helper's input closed, nothing started again). Run with Node's
+// type stripping.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const dir = mkdtempSync(join(tmpdir(), "kit-system-test-"));
+const planFile = join(dir, "plan.json");
+const logFile = join(dir, "log.txt");
+writeFileSync(logFile, "");
+process.env.KIT_SYSTEM_HELPER = join(dirname(fileURLToPath(import.meta.url)), "fakeHelper.mjs");
+process.env.FAKE_HELPER_PLAN = planFile;
+process.env.FAKE_HELPER_LOG = logFile;
+
+const value = (family, state, v) => ({ source: `${family}.thing`, state, ...(v === undefined ? {} : { value: v }) });
+const first = (family, protocol = 1) => ({ protocol, family });
+writeFileSync(planFile, JSON.stringify({
+  steady: { lines: [first("steady"), value("steady", "value", { n: 1 }), value("other", "value", { n: 9 })], then: "wait" },
+  gone: { lines: [first("gone"), value("gone", "noService")], then: "wait" },
+  crash: { lines: [first("crash"), value("crash", "value", { n: 2 })], then: "exit" },
+  old: { lines: [first("old", 0), value("old", "value", { n: 3 })], then: "wait" },
+  junk: { lines: ["not json", first("junk"), value("junk", "value", { n: 4 })], then: "wait" },
+}));
+
+const { watch, current } = await import("../src/index.ts");
+const source = (family) => ({ family, name: `${family}.thing`, read: (json) => ({ n: json?.n }) });
+const starts = (family) => readFileSync(logFile, "utf8").split("\n").filter((l) => l === `${family} started`).length;
+const ended = (family) => readFileSync(logFile, "utf8").split("\n").includes(`${family} ended`);
+
+async function until(predicate, what, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!predicate()) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
+    await sleep(10);
+  }
+}
+
+test("a value, the same object until it changes; the last watch's end closes the helper", async () => {
+  const s = source("steady");
+  assert.deepEqual(current(s), { kind: "unknown" });
+  let changes = 0;
+  const stop = watch(s, () => changes++);
+  await until(() => current(s).kind === "value", "a value");
+  assert.deepEqual(current(s), { kind: "value", value: { n: 1 } });
+  assert.equal(current(s), current(s));
+  assert.equal(changes, 1, "a line for another source is not this one's change");
+  stop();
+  assert.deepEqual(current(s), { kind: "unknown" });
+  await until(() => ended("steady"), "the helper to end");
+  await sleep(1200);
+  assert.equal(starts("steady"), 1, "not started again after the last watch");
+});
+
+test("no service is its own state, not unknown", async () => {
+  const s = source("gone");
+  const stop = watch(s, () => {});
+  await until(() => current(s).kind !== "unknown", "a state");
+  assert.deepEqual(current(s), { kind: "noService" });
+  stop();
+});
+
+test("a helper that ends: its values unknown, then it starts again after a pause", async () => {
+  const s = source("crash");
+  const seen = [];
+  const stop = watch(s, () => seen.push(current(s).kind));
+  await until(() => starts("crash") >= 2, "a second start", 4000);
+  await until(() => seen.filter((k) => k === "value").length >= 2, "the value again");
+  assert.deepEqual(seen.slice(0, 3), ["value", "unknown", "value"]);
+  stop();
+});
+
+test("a helper of another protocol is refused and not started again", async () => {
+  const s = source("old");
+  const stop = watch(s, () => {});
+  await until(() => ended("old"), "the refused helper to be ended");
+  await sleep(1200);
+  assert.deepEqual(current(s), { kind: "unknown" });
+  assert.equal(starts("old"), 1);
+  stop();
+});
+
+test("a first line that is not the protocol's is refused too", async () => {
+  const s = source("junk");
+  const stop = watch(s, () => {});
+  await until(() => ended("junk"), "the refused helper to be ended");
+  assert.deepEqual(current(s), { kind: "unknown" });
+  stop();
+});

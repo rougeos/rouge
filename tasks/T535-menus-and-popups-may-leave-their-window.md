@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:26Z
+updated: 2026-12-22T22:45Z
 ---
 
 ## Goal
@@ -165,3 +165,11 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Run 20261222-202513-bbef.
 - 2026-12-22T20:25Z The renderer pin with this task's patches (pin-2026-12-22m) is on main as 9fe20931, from run 51151275230 read by the coordinator: every job green on both architectures, the same counts as main, no failure, and its 808 pictures identical to main's byte for byte. Nothing on main uses the new calls yet.
 - 2026-12-22T20:26Z With the switch on, a popup menu's items are in no inspect or accessibility tree (they never were: the window's copy was inert), so a screen reader cannot read such a menu. Recorded by the coordinator as a condition of the default, with the safe triangle: the items come into the tree, once and in window points, before the switch can be on by default. The copy is gone on the switched-on path; new checks: type-ahead, focus back, the triangle and its opposite, a menu that widens, a menu that follows a resize.
+- 2026-12-22T21:33Z Run 20261222-202513-bbef (commit 7243e4eb, no copy in the window), on the GPU, the CPU painter and the part:
+  - Pass on both paths: typeahead, focus-back, keys, hover, press, escape, outside, closing.
+  - Fail on the popup path: longer (the popup no longer grows when rows are added), submenu, triangle, triangle-out and wider (the context menu's right-click does not open it), follows.
+  - Fail on the window path: wider (the in-window submenu grows 6 pt, the check wants 20).
+  - Part: exit 8 in 73 s.
+  - The merge of main with pin m is in progress, uncommitted. The feature default and the macOS step are staged in the index.
+- 2026-12-22T22:45Z The agent stalled a second time: 70 minutes with nothing written, no command running, and the coordinator's message unable to reach it. The coordinator stopped its turn and resumed it; nothing in its worktree was touched (a merge of main, resolved and not committed, with its own edits on top in 8 files).
+  - Its first step on resuming is a written note of where the work stands, so that another agent can take over if it stalls a third time.

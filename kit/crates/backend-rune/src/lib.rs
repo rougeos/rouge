@@ -132,6 +132,15 @@ pub(crate) fn emit(e: Event) {
     }
 }
 
+/// With KIT_TRACE_WINDOW, a line on the app's log for each step of the window's state that the
+/// backend sees (docs/environment.md): what happened, when, and `fields` (JSON members).
+pub(crate) fn trace_window(what: &str, fields: &str) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("KIT_TRACE_WINDOW").is_some()) {
+        eprintln!(r#"{{"event":"trace-window","side":"backend","what":"{what}","at":{:.1},{fields}}}"#, now_ms());
+    }
+}
+
 pub(crate) fn now_ms() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
 }
@@ -309,7 +318,7 @@ fn run_loop(w: WindowSpec) {
     // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
     let app = app
         .on_close_request(closing::close_requested)
-        .on_quit_cleanup(kit_core::backend::CLOSING_BOUND + Duration::from_millis(100), closing::cleanup);
+        .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
     let app = if w.shell { app.windowless() } else { app };

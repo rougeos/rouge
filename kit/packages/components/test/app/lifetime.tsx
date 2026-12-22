@@ -11,20 +11,30 @@
 //   {"cmd":"memory"} after two forced collections: the JavaScript heap (in use, its pages, what
 //                    it holds outside), the reconciler's
 //                    host nodes that events can reach (`stats.nodes`) and those still alive
+//   {"cmd":"rest"}   with no collection of its own: the collections at rest the framework asked
+//                    (T541; react's release.ts) and the JavaScript heap as they left it
 //
 // With LIFETIME_ROWS set, the page holds that many buttons, each with its own handler, in place of
 // 40 lines of text: the heavier window of T541's measurement. With LIFETIME_LIST set, it holds a
 // list of that many rows instead, whose rows the core builds from a template (as a table's).
 //
-// Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each.
-import { appendFileSync, rmSync } from "node:fs";
+// Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each,
+// and the moment it renders. A launch shows the window (an activate, an open, the action `show`;
+// the action `echo` shows nothing). LIFETIME_HOLD_MS
+// holds its first render that long, so that the person can close the window before the app has
+// drawn into it (T569); with LIFETIME_NULL_FIRST, it first renders nothing. With LIFETIME_HIDDEN_START,
+// it wants no window for its start: its `<Window>` is hidden (isShown false) and the start's own
+// launch shows nothing; the next launch shows it. LIFETIME_KEY is a file that stands for a window kept in the app's
+// database (D501), as Files keeps one: written as a window opens, before the first render too,
+// and removed when the person's close retires it (`onClose`, or `closing` with `closed`).
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { getHeapStatistics, queryObjects, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { useEffect, useState, type FC } from "react";
 import { Button, List, type ListItem } from "@rouge-kit/components";
-import { HostNode, isWindowlessStart, notifyOnNextCommit, onClosing, render, stats, Window } from "@rouge-kit/react";
+import { HostNode, isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, render, stats, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -36,14 +46,25 @@ const SOCK = process.env.LIFETIME_SOCK ?? "";
 const BUTTONS = Number(process.env.LIFETIME_ROWS ?? 0);
 const LISTED: readonly ListItem[] = Array.from({ length: Number(process.env.LIFETIME_LIST ?? 0) }, (_, i) => ({ id: `r${i}`, title: `Row ${i + 1}` }));
 const ROWS = Array.from({ length: BUTTONS || 40 }, (_, i) => `Row ${i + 1}`);
+const KEY = process.env.LIFETIME_KEY ?? "";
+const HIDDEN_START = process.env.LIFETIME_HIDDEN_START === "1";
 
 const note = (line: object) => {
   if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
 };
 
+const keepWindow = () => {
+  if (KEY) writeFileSync(KEY, "open");
+};
+
+const retireWindow = () => {
+  if (KEY) rmSync(KEY, { force: true });
+};
+
 const memory = () => {
   setFlagsFromString("--expose-gc");
   const gc = runInNewContext("gc") as () => void;
+  setFlagsFromString("--no-expose-gc");
   gc();
   gc();
   const heap = getHeapStatistics();
@@ -53,6 +74,18 @@ const memory = () => {
     externalKb: Math.round(heap.external_memory / 1024),
     nodes: stats.nodes,
     liveHostNodes: queryObjects(HostNode, { format: "count" }),
+  };
+};
+
+const rest = () => {
+  const heap = getHeapStatistics();
+  return {
+    releases: stats.releases,
+    held: stats.releasesCancelled,
+    lastMs: Math.round(stats.lastReleaseMs * 100) / 100,
+    maxMs: Math.round(stats.maxReleaseMs * 100) / 100,
+    heapUsedKb: Math.round(heap.used_heap_size / 1024),
+    heapPhysicalKb: Math.round(heap.total_physical_size / 1024),
   };
 };
 
@@ -80,22 +113,41 @@ const RowText = tiwi.text`
 let setOpenFromSocket: (isOpen: boolean) => void = () => {};
 let closes = 0;
 let isRendered = false;
+let launches = 0;
 
 const App: FC = () => {
   const [isOpen, setOpen] = useState(!isWindowlessStart());
+  const [isShown, setShown] = useState(!HIDDEN_START);
 
   useEffect(() => {
     setOpenFromSocket = setOpen;
   }, []);
+
+  // Registered once the app is mounted, as an app's controller registers it: the start's own
+  // launch waits for it.
+  useEffect(
+    () =>
+      onLaunch((launch) => {
+        note({ event: "launch", launch });
+        if (launch.kind === "action" && launch.name !== "show") return;
+        if (HIDDEN_START && ++launches === 1) return;
+        keepWindow();
+        setShown(true);
+        setOpen(true);
+      }),
+    [],
+  );
 
   isRendered = isOpen;
   if (!isOpen) return null;
 
   return (
     <Window
+      isShown={isShown}
       onClose={() => {
         closes++;
         note({ event: "window-closed" });
+        retireWindow();
         setOpen(false);
       }}
     >
@@ -118,7 +170,13 @@ const App: FC = () => {
   );
 };
 
-onClosing((reason) => note({ event: "closing", reason }));
+onClosing((reason) => {
+  note({ event: "closing", reason });
+  if (reason === "closed") retireWindow();
+});
+
+if (!isWindowlessStart()) keepWindow();
+
 
 if (SOCK) {
   rmSync(SOCK, { force: true });
@@ -133,6 +191,7 @@ if (SOCK) {
       if (cmd === "open") {
         const asked = Date.now();
         notifyOnNextCommit().then(({ ms }) => answer({ ms: Math.round((ms - asked) * 10) / 10 }));
+        keepWindow();
         setOpenFromSocket(true);
       } else if (cmd === "close") {
         setOpenFromSocket(false);
@@ -144,6 +203,8 @@ if (SOCK) {
         answer({ isRendered, closes });
       } else if (cmd === "memory") {
         answer(memory());
+      } else if (cmd === "rest") {
+        answer(rest());
       } else {
         answer({ error: `unknown command ${cmd}` });
       }
@@ -151,4 +212,13 @@ if (SOCK) {
   }).listen(SOCK);
 }
 
-render(<App />);
+const start = () => {
+  note({ event: "render" });
+  render(<App />);
+};
+const hold = Number(process.env.LIFETIME_HOLD_MS ?? 0);
+// LIFETIME_NULL_FIRST: a first render of nothing at once, as an app that reads its data before
+// its window's content renders; the `<Window>` comes after the hold.
+if (process.env.LIFETIME_NULL_FIRST === "1") render(null);
+if (hold > 0) setTimeout(start, hold);
+else start();
