@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T15:43Z
+updated: 2026-12-22T16:43Z
 parent: T398
 ---
 
@@ -15,8 +15,8 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
 
 ## Done when
 
-- [ ] Exercise one switch and related status with a stalled provider, confirmed change, refusal and retained focus.
-- [ ] Update a signed test package to add a row. Check search, old replies, unsupported versions and removal without restarting Settings.
+- [x] Exercise one switch and related status with a stalled provider, confirmed change, refusal and retained focus.
+- [x] Update a signed test package to add a row. Check search, old replies, unsupported versions and removal without restarting Settings.
 
 ## Log
 
@@ -66,3 +66,28 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
 - 2026-12-22T15:43Z Coordinator took over the existing failed-jobs retry and synthetic host trial 20261222-153533-371e. The latter has been in the two-slot remote queue for seven minutes. Next bounded check at 16:03 UTC. No duplicate job.
 - 2026-12-22T15:43Z The local Kit test host observed the same Mail switch node and role across all three edits. Each produced pending, then on, refused or unavailable with the correct value. The local hook cannot check native focus or AT-SPI.
   - Verified the 94246980 SSH signature and clean branch diff. The coordinator took over the remote result and CI rerun.
+- 2026-12-22T15:50Z Kit reports T348 fixed on main after the 15:42 UTC retry had started. Keep the running retry intact. A new attempt would integrate the fixed check.
+- 2026-12-22T16:02Z Read remote host run 20261222-153533-371e. Initial Off passed. On confirmation, the app tree still showed the switch focused and checked. The accessibility assertion failed on its value. The native object kept the same identity and gained state 20.
+  - Assigned investigation of the native state mapping separately from the existing package workflow.
+- 2026-12-22T16:02Z The headless trial kept focus and gained AT-SPI state 20 on confirmation. AccessKit exposes Switch as ToggleButton with Pressed (20), while the app tree uses checked. The test incorrectly expected checkbox state 4. Correct the client and check both views across the same transition.
+- 2026-12-22T16:03Z At 16:03 UTC GitHub still reported the failed-job retry of run 51071191695 queued on 17ead84e. No job results in the retry yet, 20 minutes since submission. The last reported concurrency sample in T492 is 13 jobs across the repository.
+- 2026-12-22T16:03Z Signed and pushed 41c1590a with workflow skipped. The test now waits for matching status on both interfaces, checks Pressed on the same accessible object and verifies the app tree still reports the same switch. Targeted remote run 20261222-160306-708d started.
+- 2026-12-22T16:06Z The targeted run is still queued at 16:06 UTC, three minutes after submission, with both Kit remote slots occupied. The attached wait ends by 16:14 UTC.
+- 2026-12-22T16:13Z The retry of 51071191695 on 17ead84e was still queued at 16:13 UTC. Kit has confirmed that the queue is clearing slowly. Keeping the run in place.
+- 2026-12-22T16:13Z The bounded 610-second wait ended with only a waiting-for-slot message. Final status query has not returned. Native confirmation remains unknown and the same run can be read later.
+- 2026-12-22T16:14Z I took over remote 20261222-160306-708d. The status call timed out after 15 seconds at 16:14 UTC. No verdict available. Keeping the same run, with the next check scheduled for 16:33 UTC.
+- 2026-12-22T16:33Z Read completed Linux run 20261222-160306-708d at 41c1590a. The same accessible Mail switch retained focus and identity through confirmation, refusal and a stalled request. Its pressed state matched the application value, including the pending and unavailable states. Seven native observations passed.
+  - The trial ran 49 seconds after a 26-minute queue. It uses the local synthetic provider. The signed deployment update and live row replacement remain separate work.
+  - At 16:33 UTC GitHub still reported retry 51071191695 on 17ead84e queued. No duplicate run.
+- 2026-12-22T16:33Z checked: Exercise one switch and related status with a stalled provider, confirmed change, refusal and retained focus.
+- 2026-12-22T16:34Z Found an isolated Linux machine with Sway, Node and bubblewrap and a matching offline Cargo cache. Use it for one running Kit test host and a nested disposable signed Flatpak installation. No host session bus enters that installation.
+- 2026-12-22T16:36Z Connected the installed snapshots to the native test host over the private installer pipe. The driver pauses after install, update, rollback and uninstall. The host retains earlier hits, checks that each became unusable, and displays the current search result independently of the rows.
+- 2026-12-22T16:37Z The standalone Flatpak 1.18.6 React trial passed inside a second isolated Linux namespace. Updated the pipe to carry the installed rows and commit captured before launch alongside the accepted reply. The existing stale-reply check runs before handing the new rows to the host.
+- 2026-12-22T16:38Z Eleven Node checks passed on arm64 Linux. The signed installer emitted four snapshots with Mail, Mail and Calendar, Mail from the original commit again, then an empty installation. The Kit native addon is still compiling after four minutes.
+- 2026-12-22T16:40Z The first native run showed Mail, Calendar, Mail and no result across four stages in the same process, plus all seven accessibility checks. Session cleanup encountered a busy mount in the outer disposable test wrapper. Retesting with its session inside a private runtime directory.
+- 2026-12-22T16:41Z Signed local commit 30b17de3 on kit/settings-provider-host. The isolated arm64 Linux check exited cleanly in 15.4 seconds. Eleven Node checks and seven native switch observations passed, including incompatible wire version and retained focus.
+  - The same Kit process displayed Mail, added Calendar from signed installed metadata, returned to Mail after rollback and cleared the page on uninstall. AT-SPI confirmed results and removal. Earlier hits and an old reply were rejected.
+  - This synthetic driver controls each transition and waits for the host. Production deployment notifications and authentication remain outside this trial. No push or workflow.
+- 2026-12-22T16:41Z checked: Update a signed test package to add a row. Check search, old replies, unsupported versions and removal without restarting Settings.
+- 2026-12-22T16:43Z Reviewed the signed update driver, native tests and headless log. One process handled all four deployment states with matching search and accessibility results. Confirmed all three signatures on the test host branch and pushed 30b17de3 with CI skipped. Spec 18 records the results and remaining limits at 7a085171.
+  - At 16:43 UTC the earlier tests-only Kit retry 51071191695 was still queued. No further run started. Plan to verify the added host fixtures with the Files integration to avoid a separate workflow.

@@ -71,7 +71,13 @@ For the trial, keep the renderer inside the provider. Send one bounded, versione
 
 T489 used Kit's test host to observe one React root inside a signed test Flatpak. On Fedora arm64 with Flatpak 1.18.6 and Node 24, a synthetic Mail switch and status traveled over ordinary pipes. T491 exercised install, a signed update, rollback and removal. The host held a pipe open across the update and discarded a reply from the old deployment.
 
-The probe controlled updates itself. It did not authenticate the running process. Calendar appeared in the installed description only. Native focus, accessibility, search and presentation in Settings still need a trial. On the x86_64 development image (T494), a shell peer completed 1,000 exchanges with the patched Flatpak. Pipe closure reported termination immediately. The instance list could lag for seconds. This test did not run React on the image.
+In a second arm64 test, one native Kit window stayed open through four stages. Installing the signed package added Mail. Updating it added Calendar to the page and test search results. Rollback removed Calendar. Uninstall cleared the page, search results and corresponding accessibility entries. The host discarded search hits from earlier deployments, including after rollback.
+
+A separate native switch test used a synthetic child process. Keyboard focus and the same accessible Mail control survived confirmation, refusal and a timeout. On a timeout the switch showed the requested value as pending, then returned to its confirmed value.
+
+The installer drove each transition explicitly. The trial leaves automatic deployment notifications, authenticating the running provider, and navigation in the actual Settings app open. Calendar was a label in the test host. A working Calendar control and a screen reader session remain to be tested.
+
+On the x86_64 development image (T494), a shell peer completed 1,000 exchanges with the patched Flatpak. Pipe closure reported termination immediately. The instance list could lag for seconds. This test did not run React on the image.
 
 ## Smallest experiment
 

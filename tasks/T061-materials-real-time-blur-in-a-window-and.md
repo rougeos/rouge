@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T16:24Z
+updated: 2026-12-22T16:39Z
 preview: canvas kit/t061-frost: Materials
 ---
 
@@ -264,3 +264,12 @@ Lean: 1
   - The remote build machine became unreachable at about 16:06Z with the two proof runs still queued, so the proof is the workflow run, as kit/docs/ci.md says.
   - An empty commit with [x86_64] started nothing (a push's path filter reads only that push's files), so the run was started with kit/tests/tools/ci x86.
 - 2026-12-22T16:20Z Remote: kept behaviour shard 3 (20261222-155853-b589, running) and stopped the queued pictures job (20261222-155848-3d01), at the coordinator's rule of one remote job per agent.
+- 2026-12-22T16:33Z Remote behaviour shard 3 on f53df7e0 (20261222-155853-b589): 4 checks failed, all from the new tones. Fixed in db6cc815 ([skip ci], so the landing run is not cancelled).
+  - messages.header-is-the-card-at-rest.dark: the dark card was hard-coded as #121212; now #040404.
+  - files.layout.toolbar-spaces-equal, table-at-top, header-edge-to-edge: the card was found against the frame's colour, both white in light; it is now read in dark.
+  - Workflow 51106474530 (a6064d72) will show these 4; left to finish so it shows anything else. The next run is the coordinator's word.
+- 2026-12-22T16:35Z Run 51106474530 (a6064d72) read by the coordinator: red. Behaviour-3: the four checks the agent predicted from its remote run (three of the Files layout that find the card by its color, one of the Messages header that held the old dark card color), 580 PASS beside them. Unit-pictures: one line nobody predicted, window-edge.s3.light.card: the card's hairline measures 1.23 px at 45° round the corner (bound 0.2 from 1.00). Everything else green; x86_64 waits for arm64 by design and did not run. The coordinator asked whether the hairline is the drawing or the measurement (white card on white chrome) before any fix; a second run follows.
+- 2026-12-22T16:39Z Run 51106474530 (a6064d72): red, as expected on the 4 behaviour checks fixed in db6cc815, plus window-edge.s3.light.card (1.23 px at 45° against 1.00, tolerance 0.2).
+  - Finding: the measurement, not the drawing. The card's drawing is unchanged; its corner carries 0.98-0.99 of the straight edges' ink. The check's 1-D crossing swings 0.97-1.23 within 4° of 45° (sub-pixel phase); dark reads 1.18 there.
+  - Proposed to the coordinator: average each point over ±2°. Waiting for their word before changing the check.
+- 2026-12-22T16:39Z The hairline line (window-edge.s3.light.card, 1.23 px at 45°) is the measurement, not the drawing: the card's drawing is unchanged from main and only the chrome behind it changed; the ink in the corner divided by the arc's length is 0.98; the check's single crossing swings by 0.15 within one degree (41° 0.97, 42° 1.13, 45° 1.23, 49° 0.97), and dark reads 1.18 at the same point, passing by 0.02. The coordinator looked at the enlarged corner at scale 3, light and dark: the line is even. Fix accepted: each point is the mean of the crossing over ±2°, the bound unchanged, on condition that it is seen to fail on the fault it was written for (T168's line on another curve).
