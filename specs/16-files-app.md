@@ -22,6 +22,12 @@ The owner put speed first for both opening a folder and opening a new window. Th
 
 Measure from activation or the open action to presentation of the first frame containing the right entries. Record startup, directory access and drawing separately. Compare cold, predicted and warm opens at the median and 95th percentile. Close every window, modify the fixture, then ask for a new window. Check its first visible rows against the changed directory. A render callback alone cannot establish that the right rows were visible.
 
+### Window state
+
+Keep a window's Home-relative folder, selected names and sort direction in its own SQLite row (T495). The listing comes from the directory. A missing item stays out of the visible selection. Keep the saved folder identity when a location is unavailable. A newly created window gets an opaque key. Only an explicit close retires it. Keep it on quit or a session restart, following [D501](10-reactive-data.md#what-belongs-to-the-app-and-the-desktop).
+
+The app can take a specific key to restore a window. The current launcher supplies no key. Kit T423 and T426 cover the desktop handoff and placement. A second launch must never take another window's saved state based on its position in a list.
+
 ## The owner's leaning, not decided
 
 - A containerized app's home goes inside that app's own data folder ("For flatpak apps, I think we'll put their home inside the folder mounted in their own app data or something"), so that what an app writes to its home is not among the user's files. It is the app model's to settle (Q205, with the OS coordinator).
