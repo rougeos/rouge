@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T03:42Z
+updated: 2026-12-22T03:46Z
 ---
 
 ## Goal
@@ -101,3 +101,4 @@ This stage: measure what a finger's travel gives on each system, then give the c
 - 2026-12-22T03:42Z The trial on the laptop, relayed by the Mac coordinator (2026-12-22T03:41Z): a trial compositor at c4222a49, started for the session only, with tap to click, tap-and-drag, natural scrolling and disable-while-typing active, and the mapping at one twelfth (the flat line, preset A) to cancel the factor still in the laptop's apps.
   - The owner's words on A, as relayed: "(It's already MUCH better than before)".
   - The owner then asked which preset is closest to macOS. Answered: none is known to be (macOS's curve was not measured against finger travel, and nothing is taken from its tables); what is known from outside is that it scrolls less than the finger when slow and more when fast. Order to try: E, then E with 1.3 times the gain, then F with 1.6 times, then D.
+- 2026-12-22T03:46Z The owner's words on preset E (slow strokes damped), relayed by the Mac coordinator, 2026-12-22T03:45Z: "Scrolling slow feels good. Scrolling with fast flicks feels WAY slower than macOS. We must be missing something. Work together with the kit agent to understand." The flick is task T404; two settings that rise across the whole range of finger speeds were given for an immediate trial.

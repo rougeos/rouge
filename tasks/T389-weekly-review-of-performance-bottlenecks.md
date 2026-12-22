@@ -5,7 +5,7 @@ status: in-progress
 owner: performance review agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:34Z
+updated: 2026-12-22T03:46Z
 ---
 
 ## Goal
@@ -44,3 +44,9 @@ The review changes nothing. It ends in a ranked list of cuts, each with its meas
   - drift from kit/docs/ci.md: unit-pictures is 12.3 min against the table's 1m33-2m48 plus 2m29-3m08; the pictures stage is now about 10 min, 7.5 of it the prototypes' snapshots (scale 1 and 2). Conformance 12.8 against 9m15-10m16.
   - desktop verdict: median 7.1 min, worst 16.4 (queue); each part 6.2 to 6.7 min, of which about 1.6 min is its own build (four builds a run).
   - kit spent 2397 job-minutes in the window: x86_64 1067 (45%), arm64 1235, macOS 82. 689 job-minutes went to failed runs (4 of t042-rebase), where x86_64 failed exactly as arm64 every time.
+- 2026-12-22T03:46Z Product, the demo on Linux (remote machine, main at 156b67c6, tests/bench/bench.sh cpu and shipped painters, 131 s):
+  - start to first frame: wall 62 ms median (41 to 73), CPU 84 ms (cpu painter); 64 ms and 98 ms shipped. Reference, spec 02 section 10.24 (2026-12-15): 53 to 73 ms. Unchanged.
+  - memory at 800x600: 156 MB PSS (cpu painter), 186 MB shipped; each further app 85 to 89 MB. Reference: 121 MB, further 79 to 85 MB (same method, another machine).
+  - idle: 0.07% CPU but 38 wake-ups a second, against 2.6 to 4 in the reference. The cause, read in the code: the busy watchdog (kit-busy, crates/backend-rune/src/busy.rs) sleeps 20 ms in a loop whatever the state, 50 wake-ups a second when nothing runs.
+  - one-row change in 1,000 rows: 7.3 ms write to frame (ref 5 to 17); 200 keys typed, none lost.
+  - Waiting since 03:41Z for a remote slot (both held by other agents) for the canvas-control timing the coordinator asked for; going on with the report meanwhile.

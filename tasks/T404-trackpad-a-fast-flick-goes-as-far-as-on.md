@@ -1,0 +1,37 @@
+---
+id: T404
+title: Trackpad: a fast flick goes as far as on macOS (growth with speed, and the glide it launches)
+status: in-progress
+owner: trackpad agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T03:46Z
+---
+
+## Goal
+
+A fast flick on the trackpad goes as far as it does on macOS.
+
+The owner, on the laptop running a trial compositor, 2026-12-21 (relayed by the Mac hardware's coordinator), on the setting that damps slow strokes and leaves fast ones flat:
+
+"Scrolling slow feels good. Scrolling with fast flicks feels WAY slower than macOS. We must be missing something. Work together with the kit agent to understand."
+
+What is known:
+- the laptop's pad, as the compositor receives it, gives the same distance per millimeter at every finger speed, up to the fastest flicks measured;
+- our mapping can only damp slow strokes: its factor rises with speed toward a ceiling and never goes above it;
+- our apps compute the glide after the fingers lift themselves, on every system, from the speed of the last movement they were sent. On macOS that movement arrives already multiplied at high speed by the system, so both the stroke and the glide it launches are larger there.
+
+So the likely missing piece is growth above one at high finger speed, which the glide then multiplies. To be shown by measurement, not assumed: the speed window at the start of a short flick, and what the last movements before the lift are mapped to, may also cost distance.
+
+Clean room, as the owner set it for the trackpad work: values come from behavior seen from outside (what our own app receives on each system for the owner's own strokes), never from another system's tables.
+
+## Done when
+
+- [ ] Measured: for the owner's fast flicks, what our app receives and how far the list travels in all (stroke and glide), on the laptop with our compositor and on macOS; and where the difference comes from (speed growth, the glide's launch speed, the speed window).
+- [ ] The compositor's mapping can grow above one with speed, with its parameters changeable on a running session; unit checks; slow strokes keep the feel the owner called good.
+- [ ] Tried by the owner on the laptop; their words recorded; the defaults set from what they settle on.
+- [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-22T03:46Z started

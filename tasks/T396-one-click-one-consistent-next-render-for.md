@@ -5,7 +5,7 @@ status: in-progress
 owner: live-query agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:39Z
+updated: 2026-12-22T03:46Z
 parent: T391
 ---
 
@@ -43,3 +43,5 @@ A small check can mount two controllers reading the same ordered list and anothe
   - Taken: a publish re-runs its queries in one read transaction, so a write by another process cannot land between two of them (no mixed frame).
   - Taken: the publish after a commit runs outside the transaction's error path; a nested transaction reuses the outer one.
   - Not taken as is: the reference keeps a failed refresh's last result and only logs it; ours gives the error to that query's readers (T394).
+- 2026-12-22T03:46Z Unit tests of the acceptance (react-test-renderer, Profiler for commits): on main's code they pass. One publish for the click, one commit of the window with both rows in both lists and the count, one render of each reader, 2 query runs at mount and 2 for the commit; rollback and an unrelated write render nothing.
+  - What main lacks is found by tests around it: an entry made by a render that never subscribes is kept and re-run forever, and a late subscription to an entry dropped meanwhile is never refreshed. Both fail on main.

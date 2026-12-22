@@ -5,7 +5,7 @@ status: in-progress
 owner: hybrid apps study agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:37Z
+updated: 2026-12-22T03:44Z
 ---
 
 ## Goal
@@ -40,3 +40,7 @@ It ends in options with their costs, a recommendation, and the questions that ar
   - Node ids are chosen by the client (React counts from 1 on its thread), so a second writer of the tree needs ids of its own.
   - Every event goes through one sink to the JavaScript thread. Template list events are already translated in the backend before they leave, which is where Rust-owned events could be taken off.
   - Element kinds implemented natively (scene, template list) are typed by hand in packages/react/src/elements.ts and wrapped by a hand-written component.
+- 2026-12-22T03:44Z Prior art read from official documentation (generic searches only).
+  - The closest precedents to taking types from the compiled Rust: napi-rs (its macro writes type data while compiling, its build command collects it into index.d.ts) and UniFFI's library mode (the description is embedded in the built library and read from the file).
+  - React Native's codegen goes the other way: the spec is written in TypeScript and the C++ is generated from it.
+  - A throwaway prototype of type generation from the compiled declaration is written (outside the repository's tracked files) and queued on the remote machine; nothing of the run-time bridge is built.
