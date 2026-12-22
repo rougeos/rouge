@@ -426,6 +426,10 @@ runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_6
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
 to catch is the allocator's pools coming back, which put the same process at about 88 MB.
 
+`menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
+in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
+beside `shell` and `shell-feed`, for the same reason as `commands`.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from
