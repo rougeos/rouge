@@ -101,23 +101,24 @@ content's travel after the stop, one try each unless it says otherwise:
 | three zeros, then the stop | 750 | 2,890 | 1,330 | none |
 | three zeros, the stop with no gap | 800 | 2,790 | 1,330 | none |
 | three zeros, 100 ms, the stop | 96 | none | 1,330 | none |
-| three zeros, 200 ms, the stop | none (3 of 3) | none (3 of 3) | 1,330 in 1 of 4 | none |
-| no zeros, 200 ms, the stop | none (3 of 3) | none (3 of 3) | 1,330 in 1 of 4 | none |
+| three zeros, 200 ms, the stop | none (4 of 4) | none (4 of 4) | 1,160 to 1,330 in 2 of 4 | none |
+| no zeros, 200 ms, the stop | none (4 of 4) | none (4 of 4) | 1,330 in 1 of 4 | none |
 | three zeros, 300 or 400 ms, the stop | none (6 of 6) | none (6 of 6) | none (6 of 6) | none |
 | no zeros, 300 ms, the stop | none (3 of 3) | none (3 of 3) | none (3 of 3) | none |
-| the last frames and the zeros arriving at once, then 200 ms | none (3 of 3) | none (3 of 3) | 1,070 and 1,330 in 3 | none |
+| the last frames and the zeros arriving at once, then 200 ms | none (4 of 4) | none (4 of 4) | 1,070 and 1,330 in 2 of 4 | none |
 
 What each rule of 7.4 turned out to be needed for:
 
 1. **Both axes' stops in one frame**: needed by none of them. The vertical stop alone, and the
    stops in two frames, gave the same results.
 2. **Three frames of value 0**: needed by none of them. They did not stop Chromium's glide either:
-   with them, it still glided at a 200 ms gap.
+   with them it glided at a 200 ms gap in 2 of 4 tries, without them in 1 of 4.
 3. **A quiet gap before the stop**: what every toolkit that glides needs.
    - GTK 4 needs more than 150 ms; 100 ms still left it a short glide.
    - Firefox needs 100 ms.
-   - Chromium needs more than 200 ms: at exactly 200 ms it glided in 1 of 4 tries, and when the
-     frames arrive bunched up, in 2 of 3. At 300 and 400 ms it glided in none of 9 tries.
+   - Chromium needs more than 200 ms: at exactly 200 ms it glided in 3 of 8 tries, with or
+     without the zeros, and in 2 of 4 when the last frames arrive bunched up. At 300 and 400 ms it
+     glided in none of 9 tries.
 
 **So, at a catch, our glide must stop its frames and wait 300 ms before the stop**, and need
 send nothing else. That 300 ms is also how much later every app sees the stop: its scroll bar
