@@ -45,7 +45,7 @@ test("Home and a likely child stay warm with no readers, including dot names", a
   assert.deepEqual(cache.get(".folder").entries, []);
   leave();
   await rename(join(root, ".name"), join(root, "new"));
-  await eventually(() => cache.get("").entries.some(item => item.name === "new"));
+  await eventually(() => cache.get("")?.entries.some(item => item.name === "new"));
   const warm = cache.get("");
   cache.subscribe("", () => {});
   assert.equal(cache.get(""), warm);
@@ -136,6 +136,10 @@ test("rapid hints bound concurrent reads and retention, close drops late results
   gate.resolve();
   await hints;
   assert.equal(keys.filter(key => cache.get(key)).length, 15);
+  // A delayed watch event can still be refreshing Home. Its last complete
+  // snapshot must survive the burst.
+  assert.ok(cache.get("", true));
+  await cache.preload("");
   assert.ok(cache.get(""));
   const late = cache.preload("0");
   cache.close();
@@ -171,7 +175,7 @@ test("a failed watch allows reading, then resubscribing revalidates", async t =>
   assert.deepEqual(cache.get("").entries, []);
   await writeFile(join(root, ".changed"), "");
   cache.subscribe("", () => {});
-  await eventually(() => cache.get("").entries.length === 1);
+  await eventually(() => cache.get("")?.entries.length === 1);
 });
 
 test("sequential hints keep independent watches when Linux reuses directory descriptors", async t => {
@@ -213,4 +217,76 @@ test("moving a watched parent invalidates its child without a watch on Home", as
   await mkdir(join(root, "parent/child"), { recursive: true });
   await writeFile(join(root, "parent/child/new"), "");
   await eventually(() => cache.get("parent/child")?.entries[0]?.name === "new");
+});
+
+test("a restored deep listing follows an unwatched ancestor's replacement", async t => {
+  const { root, cache } = await fixture(t);
+  const path = "a/b/c";
+  await mkdir(join(root, path), { recursive: true });
+  await writeFile(join(root, path, "old"), "");
+  await cache.preload("");
+  cache.subscribe(path, () => {});
+  await cache.preload(path);
+  assert.equal(cache.get(path).entries[0].name, "old");
+  await rename(join(root, "a/b"), join(root, "a/away"));
+  await mkdir(join(root, path), { recursive: true });
+  await writeFile(join(root, path, "new"), "");
+  await eventually(() => cache.get(path)?.entries[0]?.name === "new");
+});
+
+test("a new reader cannot take a known stale snapshot during a refresh", async t => {
+  const { root, cache } = await fixture(t);
+  const gate = Promise.withResolvers();
+  let hold = false;
+  let waiting = false;
+  interceptReads(t, async items => {
+    if (hold) {
+      waiting = true;
+      await gate.promise;
+    }
+    return items;
+  });
+  await cache.preload("");
+  assert.deepEqual(cache.get("").entries, []);
+  hold = true;
+  await writeFile(join(root, "added"), "");
+  try {
+    await eventually(() => waiting);
+    assert.equal(cache.get(""), undefined);
+    assert.deepEqual(cache.get("", true).entries, []);
+    cache.subscribe("", () => {});
+    assert.equal(cache.get(""), undefined);
+  } finally {
+    gate.resolve();
+  }
+  await cache.preload("");
+  assert.equal(cache.get("").entries[0].name, "added");
+});
+
+test("unchanged rows retain identity across a refresh", async t => {
+  const { root, cache } = await fixture(t);
+  await writeFile(join(root, "stable"), "");
+  t.mock.method(native, "watch", () => { throw new Error("force revalidation"); });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await cache.preload("");
+  const first = cache.get("");
+  let notifications = 0;
+  cache.subscribe("", () => notifications++);
+  await cache.preload("");
+  assert.equal(cache.get(""), first);
+  assert.equal(notifications, 0);
+  const pending = cache.preload("");
+  assert.equal(cache.get(""), undefined);
+  assert.equal(cache.get("", true), first);
+  await pending;
+  assert.equal(cache.get(""), first);
+  assert.equal(notifications, 1);
+  await writeFile(join(root, "before"), "");
+  await cache.preload("");
+  assert.equal(cache.get("").entries.find(item => item.name === "stable"), first.entries[0]);
+  assert.equal(notifications, 2);
 });
