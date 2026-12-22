@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:16Z
+updated: 2026-12-22T21:31Z
 ---
 
 ## Goal
@@ -140,3 +140,13 @@ Two parts, the first small:
 - 2026-12-22T21:16Z Apps review of part 1 closed: no remaining objections (#3129), verified on 6d39b1b0.
   - Taken in this revision: the Files hunk's advisory, relative paths through the start again, U+FFFD in the starting folder's name, and --app not folded.
   - The one remote job for the revision: 20261222-211557-b706 at 6d39b1b0.
+- 2026-12-22T21:22Z Part 1's remote jobs passed at cec67705.
+  - 20261222-211940-88f0: launches 64 PASS, 0 FAIL; files-home 49 PASS, 0 FAIL (both unsupported-open lines on native storage, FILES_TEST_ROOT=/tmp).
+  - 20261222-211557-b706: kit-core 34/34, launcher tests 33/33, typecheck OK; its 3 failures were the check's own, fixed in cec67705.
+  - The diff and the outside readers' prompt are with the coordinator.
+- 2026-12-22T21:23Z Part 1's revision passed its remote job at cec67705 (launches 64 PASS, Files' home part 49 PASS, core 34 of 34, launcher 33 of 33), after four review points from the apps side were taken in: the Files test's count, relative paths made absolute before the second start, a relative path refused from a folder whose name is not text, and the app's folder not folded through a link. The apps side has no objection left. Both outside readers were started by the coordinator on the launch refusal; no workflow run before their findings.
+- 2026-12-22T21:31Z Both outside readers read part 1; the coordinator read both answers whole. It does not land as it is.
+  - Reader one (correctness only; it declined the attack questions, which is not worked around): a name starting with '--' refused after --files; the JS side accepting more kinds than the Rust side; the database loaded only when a file is judged, so a folder's alias depends on the order of paths; one unreadable line losing a whole database file; which path a refusal names; eight tests that pass without proving their name.
+  - Reader two: the start by the bus. A first call whose body does not decode, or whose paths take long to judge, lets a timer start the app with a window; a valid call close behind a refused one is answered success and dropped as the process exits; refused calls to a stopped app spend the unit's start limit. Also: the glob order differs from the database's rule (archive.tar.Z), a test variable for the database's folder is honored in a shipped process, --app is not held to the names' rule, and options that take a value are read in four places four ways.
+  - Ruled by the coordinator: once a call has come only its outcome decides, never a timer; no caller is answered success for a launch not delivered; after a refusal the process stays as a quiet door for a stated time, so refusals cannot spend the start limit. A link's kind from the name given, and the swap between check and open, stay as designed and are written as limits.
+  - The start-by-the-bus part goes back to reader two once after the revision.

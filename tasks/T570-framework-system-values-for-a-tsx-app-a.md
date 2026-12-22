@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:20Z
+updated: 2026-12-22T21:28Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -87,3 +87,8 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - Also seen there once: power's rest window with 2 wakeups in both Node processes (the app watching and the one watching nothing), helpers 0; it passed in the run before and in the same job's first round.
   - The coordinator asked for leftovers to be removed: a job now removes my scratch on the slot it lands on (20261222-210340-c1db), and each later job removes what it wrote.
 - 2026-12-22T21:20Z Run 51168920128 at 5326f84c failed, read by the coordinator: one line, power.rest-0-wakeups: the watching app 2 wakeups, its helper 0, a helper alone 0, an app watching nothing 2. The package adds none; the control app itself woke twice in the window on that runner. The bound is not loosened on that: asked for the per-thread counts and 20 rounds at 2 CPUs, then the line split into what the package adds and what a resting app does.
+- 2026-12-22T21:28Z Run 51168920128 on 5326f84c: everything green but power.rest-0-wakeups in the system stage (26 PASS, 1 FAIL, 54 s): app 2, its helper 0, a helper alone 0, an app watching nothing 2.
+  - The coordinator asked for the thread and its cause before any change of the bound. The check now names each thread that wakes, with its switches before and after (34a77aff).
+  - 20 rounds at 2 CPUs on the remote (20261222-212135-a126): the control woke in 20 of 20, and so did the watching app, always the same threads: DelayedTaskScheduler +1 voluntary (and 0 or 2 others), one V8Worker +1 or +2. The helpers were 0 in all 20.
+  - The window begins 1.0 s after each app's ready line. A bare app measured each second for 20 s wakes in its first 3 s only and then not at all (20261222-211650-a91e).
+  - Now timing it at 100 ms and trying V8 flags that would name the task (20261222-212817-af9b).

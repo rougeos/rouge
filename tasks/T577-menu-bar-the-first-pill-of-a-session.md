@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:21Z
+updated: 2026-12-22T21:29Z
 ---
 
 ## Goal
@@ -53,3 +53,8 @@ The cause is not known. The agent's guess, not checked: the session's first shap
 - 2026-12-22T21:21Z Cause found, by test (remote job, CPU painter, 2 CPUs; ms from the key to the black pill): the graphics driver's shader cache off: 829, 809, 840, every round late; an empty cache folder: 803 then 229; the same folder kept, new session: 240, 221. The driver compiles a pipeline first used by the pill's content, most likely the blur of its fade, and keeps it on disk.
   - So a person pays the long compile once per machine and driver version, and the hosted runner at every run (its home is empty). What remains for everyone is about 70 ms with no frame the first time a blur fade shows in a process.
   - The coordinator's lean, not built: the backend warms the library's filter pipelines once per process after the first frame, and a check that times a first effect waits for that. Asked first: the blur confirmed (a round with blur 0), and whether the fork needs a hook.
+- 2026-12-22T21:29Z Job 20261222-212418-63e2 (2 CPUs, CPU painter):
+  - Blur 0 removes the first pill's stall (round 0 at 240 ms) and the 70 ms gap in each later process. The blur pipeline is the cause of both.
+  - The renderer's prewarm_effects(LAYER_BLUR) did not help: the fork skips speculative prewarm on a software adapter (host_prewarm_effects, rune-host window/surface/setup.rs).
+  - With an empty cache, the bar's first frame takes about 0.9 s against 0.15 s warm, separately from the pill.
+  - Sent the coordinator the hook's shape: an opt-in to prewarm on software adapters. Stopped there, as asked.
