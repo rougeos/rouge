@@ -5,7 +5,7 @@ status: in-progress
 owner: board tool agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:17Z
+updated: 2026-12-22T00:30Z
 ---
 
 ## Goal
@@ -57,3 +57,8 @@ The aim, on agentcom's model: one command that blocks and exits when there is so
 - 2026-12-22T00:17Z Kit run 50930391082 on 68ade039 passed (arm64; the task tool's tests run in its unit job).
   - The three coordinators told how to move from watch, in three steps; the sentences for AGENTS.md proposed to the kit coordinator.
   - Left: the coordinator's day with it in its own session, then landing.
+- 2026-12-22T00:27Z Two faults from the coordinator's session: an answer told again (T042 after a log entry; T207's old answer after a new ask).
+  - Cause, from the main checkout's reflog: at 00:23:49Z a git pull --rebase there checked out origin/main before picking the local commit, so the task files went back to their 00:10 state for a moment. The listener read them and its record went back with them (T042: 'no answer'; T207: the old answer read after the ask).
+  - Tests written first and seen to fail: the two cases, plus the same shape for new, done, quiet and unread. Fix next: a record that never goes back (answers told kept as a set, the rest as high-water marks).
+- 2026-12-22T00:30Z Fixed and pushed e501adae: the record never goes back (answers told kept by their lines, a spell without an owner by its assigned: unassigned entry, done once; the rest only move forward). Records in the earlier form read as the same facts.
+  - Three new tests failed on 68ade039 and pass now; 52 in all pass. The coordinator told, with the cause, and asked to restart its listener.

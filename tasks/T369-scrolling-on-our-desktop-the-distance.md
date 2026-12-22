@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:23Z
+updated: 2026-12-22T00:31Z
 ---
 
 ## Goal
@@ -65,3 +65,6 @@ This stage: measure what a finger's travel gives on each system, then give the c
   - The built-in default is linear: gain 1, v_half 0, exactly the points the input library gives.
   - Damping slow strokes is a hypothesis from the owner's remark ("even slow strokes moved way too much"), to be tried on the hardware with a plain grid: v_half 0, 60, 130, 300 at gain 1; gain 0.5, 0.7, 1 linear.
   - Built (not yet committed): the mapping in the compositor's scroll.rs (gain x v / (v + v_half), finger source only), the control socket's scrolling and set_scrolling, unit checks of the function and the speed window, and a headless check step, scrolling.
+- 2026-12-22T00:31Z Commit d5a06dc6: the mapping in the compositor (scroll.rs), the control socket's scrolling and set_scrolling, and the headless check's scrolling step.
+  - Checked on a build machine: unit tests (9) and clippy clean; the headless check's scrolling step passes (17 checks, pixman).
+  - Its push also carried the patch file's move, which started a kit run and cancelled the one that was to show scroll-points failing at the old pin (50933139061). The new run, 50935670382, is at the same pin. desktop run: 50935670381.

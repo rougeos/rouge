@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T00:22Z
+updated: 2026-12-22T00:29Z
 ---
 
 ## Goal
@@ -89,3 +89,7 @@ a design with options first (stock library plus our glide, the ChromeOS gesture 
 - 2026-12-22T00:22Z Started 2026-12-22: the owner's condition (window frames and the first pieces on the image) is met since the first run on hardware, and the owner asked tonight whether the input library is still in the path.
   - The design is written by its own agent, on branch kit/t271-touchpad-design, as desktop/compositor/docs/proposals/touchpad.md. No code in this stage.
   - T369 and T370 stay the interim on the stock library, with the trackpad agent.
+- 2026-12-22T00:27Z Design agent started (t271-touchpad): branch kit/t271-touchpad-design, document desktop/compositor/docs/proposals/touchpad.md.
+  - Reading the interim (T369's branch), the framework's scrolling page and D200; research started on the toolkits' scroll handling, the ChromeOS gestures library and the stock input library's limits.
+- 2026-12-22T00:29Z Outline sent to the coordinator and agreed, with seven remarks folded in: an experiment stage for withholding the stop from other toolkits, the protocol for our apps kept out of what a developer writes, the hybrid first stage's edges (who drops what, VT switch, sleep, hot-plug), the shared plain-math crate, the settings people look for by name, a latency budget, and the same clean-room measurement for pointer acceleration.
+  - The device facts the design needs were asked of the Mac coordinator privately; the design states them generically.
