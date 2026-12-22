@@ -328,16 +328,19 @@ test("a write by another process between a render and its subscription is seen",
   const db = new LiveDb(openSqliteSync(file));
   db.raw.exec(ITEMS);
   const stop = db.watchExternal(file);
-  const rendered = db.entry(LIST_SQL, [], ["items"]);
-  await Promise.resolve();
-  const other = new DatabaseSync(file);
-  other.exec("INSERT INTO items (name) VALUES ('elsewhere')");
-  other.close();
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  db.subscribe(rendered, () => {});
-  assert.equal(names(db.current(rendered)), "elsewhere");
-  stop();
-  db.raw.close();
+  try {
+    const rendered = db.entry(LIST_SQL, [], ["items"]);
+    await Promise.resolve();
+    const other = new DatabaseSync(file);
+    other.exec("INSERT INTO items (name) VALUES ('elsewhere')");
+    other.close();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    db.subscribe(rendered, () => {});
+    assert.equal(names(db.current(rendered)), "elsewhere");
+  } finally {
+    stop();
+    db.raw.close();
+  }
 });
 
 test("two queries of one table that select different columns keep their rows' identity", () => {
