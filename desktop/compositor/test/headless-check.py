@@ -8342,24 +8342,176 @@ def scrolling(renderer, target, work):
         hold(phase="begin", fingers=2)
         hold(phase="end", cancelled=False)
         r = pr("held")
-        check(r == "begins 1 ends 1 cancelled 0 fingers 2", f"{name}: a two-finger hold's begin and end reach the surface under the pointer: {r}")
+        check(r == "begins 1 ends 1 cancelled 0 fingers 2 open 0 wrong 0", f"{name}: a two-finger hold's begin and end reach the surface under the pointer: {r}")
         hold(phase="begin", fingers=1)
         hold(phase="end", cancelled=True)
         r = pr("held")
-        check(r == "begins 2 ends 2 cancelled 1 fingers 1",
+        check(r == "begins 2 ends 2 cancelled 1 fingers 1 open 0 wrong 0",
               f"{name}: a one-finger hold, then its cancel, are forwarded as they came (the client decides): {r}")
         check(w["x"] > 20 and w["y"] > 20, f"{name}: the window leaves room beside it for the pointer: {w}")
         ask(ctl, {"cmd": "test_motion", "x": 5, "y": 5})
         hold(phase="begin", fingers=2)
         hold(phase="end", cancelled=False)
         r = pr("held")
-        check(r == "begins 2 ends 2 cancelled 1 fingers 1", f"{name}: no hold reaches a surface the pointer is not over: {r}")
+        check(r == "begins 2 ends 2 cancelled 1 fingers 1 open 0 wrong 0", f"{name}: no hold reaches a surface the pointer is not over: {r}")
         for bad in ({"phase": "begin"}, {"phase": "begin", "fingers": 0}, {"phase": "begin", "fingers": 6},
                     {"phase": "end", "fingers": 2}, {"phase": "begin", "fingers": 2, "cancelled": True}, {"phase": "rest"}):
             r = hold(**bad)
             check(r.get("ok") is False and r.get("error"), f"{name}: test_hold {bad} refused: {r}")
     finally:
         pr.close()
+        stop(comp, log)
+
+
+def holds(renderer, target, work):
+    """T449: a touchpad's hold never leaves a client with a begin that has no end, never gives one
+    an end with no begin, and reaches no other client. With `test_hold` (each from one of the
+    check's touchpads, `device`), probes holding a pointer-gestures hold object, each counting what
+    it gets ("open": a begin with no end yet; "wrong": a begin while one is open, or an end with none
+    open). The cases: two begins in a row and an end with none in progress; a hold whose pointer
+    focus leaves by motion and comes back before the end; one begun over no surface, a window
+    mapped under the pointer before its end; one whose surface a window mapped on top takes; one
+    whose surface is destroyed; one when a move grab and a popup grab start; two touchpads' holds
+    overlapping; three fingers (not forwarded); a time of 2^64 - 1 microseconds. A pause of the
+    session cannot be made headless: it is unit-checked (scroll.rs)."""
+    rt = os.path.join(work, renderer + "-holds")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: holds"
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-holds", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+
+    def probe(*lines):
+        p = Probe(target, cenv)
+        probes.append(p)
+        for l in lines:
+            p(l)
+        return p
+
+    def held(p):
+        r = p("held").split()
+        return {r[i]: int(r[i + 1]) for i in range(0, len(r) - 1, 2)}
+
+    def gained(before, after):
+        return {k: after[k] - before[k] for k in ("begins", "ends", "cancelled")} | {"open": after["open"], "wrong": after["wrong"]}
+
+    def hold(**h):
+        return ask(ctl, dict({"cmd": "test_hold"}, **h))
+
+    def at(x, y):
+        ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+    mid = lambda w: (w["x"] + w["width"] / 2, w["y"] + w["height"] / 2)
+    closed = lambda g: g["open"] == 0 and g["wrong"] == 0
+    nothing = lambda g: g["begins"] == 0 and g["ends"] == 0 and g["wrong"] == 0
+    try:
+        a = probe("toplevel 300 200 3355aa")
+        check(a("hold") == "ok" and a("hold") == "ok", f"{name}: a hold object, asked for twice, is one")
+        wa = window(ctl)
+        at(*mid(wa))
+
+        h0 = held(a)
+        hold(phase="begin", fingers=2)
+        hold(phase="begin", fingers=2)
+        hold(phase="end")
+        hold(phase="end")
+        g = gained(h0, held(a))
+        check(closed(g) and g["begins"] == g["ends"], f"{name}: two begins in a row, then two ends: never a begin while one is open, nor an end with none: {g}")
+
+        h0 = held(a)
+        hold(phase="begin", fingers=2)
+        at(2, 2)
+        g1 = gained(h0, held(a))
+        at(*mid(wa))
+        hold(phase="end")
+        g = gained(h0, held(a))
+        check(g1["begins"] == 1 and g1["ends"] == 1 and g1["cancelled"] == 1 and closed(g) and g["ends"] == 1,
+              f"{name}: the pointer leaves mid-hold: its surface gets a cancel then, and nothing at the end after it is back: {g1} then {g}")
+
+        h0 = held(a)
+        at(2, 2)
+        hold(phase="begin", fingers=2)
+        b = probe("toplevel 800 600 aa5533 maximized", "hold")
+        wb = window(ctl, nth=1)
+        hold(phase="end")
+        gb = held(b)
+        g = gained(h0, held(a))
+        check(wb is not None and nothing(g) and nothing(gb),
+              f"{name}: a hold begun over no surface, a window mapped under the pointer before its end: neither gets anything: {g}, the new one {gb}")
+        b.close()
+        probes.remove(b)
+        wait_for(lambda: window(ctl, nth=1) is None, 3)
+
+        at(*mid(wa))
+        h0 = held(a)
+        hold(phase="begin", fingers=2)
+        b = probe("toplevel 800 600 aa5533 maximized", "hold")
+        hold(phase="end")
+        gb = held(b)
+        g = gained(h0, held(a))
+        check(g["begins"] == 1 and closed(g) and nothing(gb),
+              f"{name}: a window mapped on top mid-hold: the first gets its end or a cancel, the new one nothing: {g}, the new one {gb}")
+        b.close()
+        probes.remove(b)
+        wait_for(lambda: window(ctl, nth=1) is None, 3)
+
+        d = probe("toplevel 200 150 33aa55", "hold")
+        wd = window(ctl, nth=1)
+        at(*mid(wd))
+        h0, d0 = held(a), held(d)
+        hold(phase="begin", fingers=2)
+        d("drop-main")
+        hold(phase="end")
+        g, gd = gained(h0, held(a)), gained(d0, held(d))
+        check(gd["begins"] == 1 and closed(gd) and nothing(g),
+              f"{name}: its surface destroyed mid-hold: that client is left with no begin open, and the window under it gets nothing: {gd}, under it {g}")
+        d.close()
+        probes.remove(d)
+        wait_for(lambda: window(ctl, nth=1) is None, 3)
+
+        for grab in ("move", "popup"):
+            at(*mid(wa))
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "still": True, "state": "press"})
+            h0 = held(a)
+            hold(phase="begin", fingers=2)
+            if grab == "move":
+                r = a("move-serial " + a("serial").split()[1])
+            else:
+                r = a("popup 60 40 22aa22 grab last")
+            hold(phase="end")
+            g = gained(h0, held(a))
+            if grab == "popup":
+                a("popup-destroy")
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "still": True, "state": "release"})
+            check(g["begins"] == 1 and closed(g), f"{name}: a {grab} grab started mid-hold ({r}): the holder gets an end or a cancel: {g}")
+
+        at(*mid(wa))
+        wait_for(lambda: window(ctl) and window(ctl)["mapped"], 3)
+        h0 = held(a)
+        hold(phase="begin", fingers=2, device=0)
+        hold(phase="begin", fingers=2, device=1)
+        hold(phase="end", cancelled=False, device=0)
+        hold(phase="end", cancelled=True, device=1)
+        g = gained(h0, held(a))
+        check(g == {"begins": 1, "ends": 1, "cancelled": 0, "open": 0, "wrong": 0},
+              f"{name}: two touchpads' holds overlapping (A begins, B begins, A ends, B ends): the client gets A's begin and A's own end only: {g}")
+
+        h0 = held(a)
+        hold(phase="begin", fingers=3)
+        hold(phase="end")
+        hold(phase="begin", fingers=4)
+        hold(phase="end", cancelled=True)
+        g = gained(h0, held(a))
+        check(nothing(g) and g["open"] == 0, f"{name}: three and four fingers are not forwarded (the desktop's own, later): {g}")
+
+        h0 = held(a)
+        r1 = hold(phase="begin", fingers=1, time_us=2**64 - 1)
+        r2 = hold(phase="end", time_us=2**64 - 1)
+        g = gained(h0, held(a))
+        check(r1.get("ok") and r2.get("ok") and g["begins"] == 1 and closed(g) and comp.poll() is None,
+              f"{name}: a time of 2^64 - 1 microseconds is taken without harm: {r1} {r2} {g}")
+    finally:
+        for p in probes:
+            p.close()
         stop(comp, log)
 
 
@@ -9012,6 +9164,8 @@ STEP_SECONDS = {
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
+    # T449: not yet measured on a runner.
+    "holds": (4, 4),
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
@@ -9104,7 +9258,7 @@ def main():
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]

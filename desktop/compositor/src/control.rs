@@ -171,8 +171,9 @@ enum Request {
     TestScroll { source: String, dx: Option<f64>, dy: Option<f64>, v120_x: Option<f64>, v120_y: Option<f64>, time_us: Option<u64> },
     /// A touchpad's hold, as the input library gives it (scroll.rs, Hold):
     /// `phase` begin with `fingers` (1 to 5), or end, `cancelled` or not;
-    /// `time_us` as for `test_scroll`.
-    TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64> },
+    /// `time_us` as for `test_scroll`; `device`: which of the check's
+    /// touchpads it comes from (default 0).
+    TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
     /// their times (headless only).
@@ -833,7 +834,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.scroll_input(crate::scroll::Scroll { source, amount: [dx, dy], v120: [v120_x, v120_y], time });
             json!({"ok": true})
         }
-        Request::TestHold { phase, fingers, cancelled, time_us } => {
+        Request::TestHold { phase, fingers, cancelled, time_us, device } => {
             use crate::scroll::Hold;
             let hold = match (phase.as_str(), fingers, cancelled) {
                 ("begin", Some(n @ 1..=5), None) => Hold::Begin { fingers: n },
@@ -841,7 +842,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 _ => return (json!({"ok": false, "error": "phase begin with fingers 1 to 5, or end with cancelled or not"}), None),
             };
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
-            state.hold_input(hold, time);
+            state.hold_input(&format!("test:{}", device.unwrap_or(0)), hold, time);
             json!({"ok": true})
         }
         Request::TestPiece { kind, state: st, width, height, text, x, y, dark } => {

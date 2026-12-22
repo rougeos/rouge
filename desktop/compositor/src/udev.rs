@@ -717,6 +717,8 @@ impl Comp {
                     });
                 }
                 self.vt_keys.clear();
+                // A hold in progress too: its end would never come (scroll.rs).
+                self.cancel_hold();
                 kb.unset_grab(self);
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), time);
@@ -857,10 +859,10 @@ impl Comp {
             }
             // Fingers resting on a touchpad (scroll.rs, Hold; T449).
             InputEvent::GestureHoldBegin { event } => {
-                self.hold_input(crate::scroll::Hold::Begin { fingers: event.fingers() }, event.time());
+                self.hold_input(event.device().sysname(), crate::scroll::Hold::Begin { fingers: event.fingers() }, event.time());
             }
             InputEvent::GestureHoldEnd { event } => {
-                self.hold_input(crate::scroll::Hold::End { cancelled: event.cancelled() }, event.time());
+                self.hold_input(event.device().sysname(), crate::scroll::Hold::End { cancelled: event.cancelled() }, event.time());
             }
             // A touchpad gets the values in force now (touchpad.rs, Pads).
             InputEvent::DeviceAdded { device } => {
@@ -869,6 +871,7 @@ impl Comp {
                 }
             }
             InputEvent::DeviceRemoved { device } => {
+                self.hold_device_removed(device.sysname());
                 self.touchpads.remove(&device);
             }
             _ => {}

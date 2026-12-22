@@ -83,10 +83,13 @@
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
 //!   scrolled-reset                               the scroll received forgotten; "ok"
-//!   hold                                         a pointer-gestures hold object on the pointer (T449):
-//!                                                "ok", or "no gestures" when none is offered
-//!   held                                         "begins B ends E cancelled C fingers F": the holds seen
-//!                                                since `hold` (F: the last begin's fingers, 0 none)
+//!   hold                                         a pointer-gestures hold object on the pointer (T449),
+//!                                                once (asked again, the same one): "ok", or "no gestures"
+//!                                                when none is offered
+//!   held                                         "begins B ends E cancelled C fingers F open O wrong W":
+//!                                                the holds seen since `hold` (F: the last begin's fingers,
+//!                                                0 none; O: 1 while a begin has had no end; W: begins
+//!                                                while one was open and ends with none open)
 //!   configures                                   "configures N": the toplevel's configures seen in all
 //!   serial                                       "serial N": the last button or key event's serial
 //!                                                (`popup ... grab last` uses it)
@@ -285,6 +288,8 @@ struct State {
     /// last begin's fingers.
     hold: Option<ZwpPointerGestureHoldV1>,
     holds: (u32, u32, u32, u32),
+    hold_open: bool,
+    hold_wrong: u32,
     pings: u32,
     closes: u32,
     presented: u32,
@@ -1206,6 +1211,7 @@ fn main() {
                     if st.axis_sources.is_empty() { "-".to_string() } else { st.axis_sources.join(",") }
                 )
             }
+            ["hold"] if cx.state.hold.is_some() => "ok".into(),
             ["hold"] => {
                 match (cx.globals.bind::<ZwpPointerGesturesV1, _, _>(&cx.qh, 3..=3, ()), cx.state.pointer.clone()) {
                     (Ok(m), Some(p)) => {
@@ -1219,7 +1225,7 @@ fn main() {
             ["held"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let (b, e, c, f) = cx.state.holds;
-                format!("begins {b} ends {e} cancelled {c} fingers {f}")
+                format!("begins {b} ends {e} cancelled {c} fingers {f} open {} wrong {}", u8::from(cx.state.hold_open), cx.state.hold_wrong)
             }
             ["scrolled-reset"] => {
                 cx.dispatch_for(Duration::from_millis(100));
@@ -1935,10 +1941,14 @@ impl Dispatch<ZwpPointerGestureHoldV1, ()> for State {
             zwp_pointer_gesture_hold_v1::Event::Begin { fingers, .. } => {
                 st.holds.0 += 1;
                 st.holds.3 = fingers;
+                st.hold_wrong += u32::from(st.hold_open);
+                st.hold_open = true;
             }
             zwp_pointer_gesture_hold_v1::Event::End { cancelled, .. } => {
                 st.holds.1 += 1;
                 st.holds.2 += u32::from(cancelled != 0);
+                st.hold_wrong += u32::from(!st.hold_open);
+                st.hold_open = false;
             }
             _ => {}
         }

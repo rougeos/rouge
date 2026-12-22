@@ -17,11 +17,17 @@
 //! sent as they come.
 //!
 //! Fingers that rest on a touchpad without moving are a hold (T449): the
-//! pointer-gestures protocol's hold begin and end, sent to the surface under
-//! the pointer as the input library gives them, with their finger count, so
-//! that an app can stop a glide when fingers come down. What a client does
-//! with a count (a glide stops for two or more, not for one) is the
-//! client's.
+//! pointer-gestures protocol's hold begin and end, sent to the pointer's
+//! focus with their finger count, so that an app can stop a glide when
+//! fingers come down (our apps stop one for two fingers, not for one). Only
+//! holds of one or two fingers are sent: three and more stay with the
+//! compositor until its own gestures are designed. One hold at a time is
+//! sent (`Holds`): a client gets a begin, then exactly one end for it.
+//! Smithay keeps each client's hold object paired as the focus moves (a
+//! cancel when the pointer leaves the surface, no end with no begin); we
+//! keep which touchpad's hold is in progress, so that a second touchpad's
+//! hold cannot end or start one, and end it ourselves (cancelled) when a
+//! grab starts, the touchpad goes away or the session is paused.
 
 use std::collections::VecDeque;
 
@@ -39,6 +45,46 @@ use crate::state::Comp;
 pub enum Hold {
     Begin { fingers: u32 },
     End { cancelled: bool },
+}
+
+/// The hold in progress, as sent to clients: the touchpad it came from.
+#[derive(Debug, Default)]
+pub struct Holds {
+    device: Option<String>,
+}
+
+impl Holds {
+    /// What to send for a touchpad's hold, if anything.
+    pub fn on(&mut self, device: &str, hold: Hold) -> Option<Hold> {
+        match (hold, self.device.as_deref()) {
+            // Two begins in a row from one touchpad: the first ends there,
+            // and the second's end, when it comes, is no one's.
+            (Hold::Begin { .. }, Some(d)) if d == device => self.cancel(),
+            // Another touchpad's, while one is in progress: not sent, nor its end.
+            (Hold::Begin { .. }, Some(_)) => None,
+            (Hold::Begin { fingers: fingers @ 1..=2 }, None) => {
+                self.device = Some(device.to_owned());
+                Some(Hold::Begin { fingers })
+            }
+            (Hold::Begin { .. }, None) => None,
+            (Hold::End { cancelled }, Some(d)) if d == device => {
+                self.device = None;
+                Some(Hold::End { cancelled })
+            }
+            (Hold::End { .. }, _) => None,
+        }
+    }
+
+    /// The hold in progress ends now, cancelled; its touchpad's own end, if
+    /// it comes, is dropped.
+    pub fn cancel(&mut self) -> Option<Hold> {
+        self.device.take().map(|_| Hold::End { cancelled: true })
+    }
+
+    /// A touchpad went away: its hold in progress, if any, ends cancelled.
+    pub fn removed(&mut self, device: &str) -> Option<Hold> {
+        if self.device.as_deref() == Some(device) { self.cancel() } else { None }
+    }
 }
 
 /// One scroll event as a device reports it. Each array is the horizontal
@@ -204,8 +250,26 @@ impl Comp {
 
     /// A touchpad's hold, from the seat or the check's test input: sent to
     /// the pointer's focus (Smithay keeps it to that surface's client).
-    pub fn hold_input(&mut self, hold: Hold, time: InputTime) {
-        let pointer = self.seat.get_pointer().unwrap();
+    pub fn hold_input(&mut self, device: &str, hold: Hold, time: InputTime) {
+        let sent = self.holds.on(device, hold);
+        self.send_hold(sent, time);
+    }
+
+    /// The hold in progress, if any, ends now, cancelled: before a grab
+    /// starts (while the pointer's focus is still its surface), at a pause.
+    pub fn cancel_hold(&mut self) {
+        let sent = self.holds.cancel();
+        self.send_hold(sent, InputTime::now());
+    }
+
+    /// A touchpad went away, with its hold in progress if it had one.
+    pub fn hold_device_removed(&mut self, device: &str) {
+        let sent = self.holds.removed(device);
+        self.send_hold(sent, InputTime::now());
+    }
+
+    fn send_hold(&mut self, hold: Option<Hold>, time: InputTime) {
+        let (Some(hold), Some(pointer)) = (hold, self.seat.get_pointer()) else { return };
         let serial = SERIAL_COUNTER.next_serial();
         match hold {
             Hold::Begin { fingers } => pointer.gesture_hold_begin(self, &GestureHoldBeginEvent { serial, time, fingers }),
@@ -225,6 +289,66 @@ impl Comp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn begin(fingers: u32) -> Hold {
+        Hold::Begin { fingers }
+    }
+
+    fn end(cancelled: bool) -> Hold {
+        Hold::End { cancelled }
+    }
+
+    fn sent(h: Option<Hold>) -> String {
+        match h {
+            Some(Hold::Begin { fingers }) => format!("begin {fingers}"),
+            Some(Hold::End { cancelled }) => format!("end {cancelled}"),
+            None => "-".into(),
+        }
+    }
+
+    #[test]
+    fn two_touchpads_holds_overlapping_send_the_first_only() {
+        let mut h = Holds::default();
+        let got: Vec<_> = [("a", begin(2)), ("b", begin(2)), ("a", end(false)), ("b", end(true))]
+            .into_iter()
+            .map(|(d, e)| sent(h.on(d, e)))
+            .collect();
+        assert_eq!(got, ["begin 2", "-", "end false", "-"]);
+        // And the other way round: B's hold is its own once A's is over.
+        assert_eq!(sent(h.on("b", begin(1))), "begin 1");
+        assert_eq!(sent(h.on("a", end(false))), "-");
+        assert_eq!(sent(h.on("b", end(true))), "end true");
+    }
+
+    #[test]
+    fn a_begin_has_exactly_one_end() {
+        let mut h = Holds::default();
+        assert_eq!(sent(h.on("a", end(false))), "-", "an end with none in progress");
+        assert_eq!(sent(h.on("a", begin(2))), "begin 2");
+        assert_eq!(sent(h.on("a", begin(2))), "end true", "a second begin ends the first");
+        assert_eq!(sent(h.on("a", end(false))), "-", "and its end is no one's");
+        assert_eq!(sent(h.on("a", begin(2))), "begin 2");
+        assert_eq!(sent(h.cancel()), "end true", "a grab or a pause");
+        assert_eq!(sent(h.cancel()), "-");
+        assert_eq!(sent(h.on("a", end(false))), "-", "the touchpad's own end after it");
+        assert_eq!(sent(h.on("a", begin(1))), "begin 1");
+        assert_eq!(sent(h.removed("b")), "-", "another touchpad gone");
+        assert_eq!(sent(h.removed("a")), "end true", "its own touchpad gone");
+        assert_eq!(sent(h.on("a", end(false))), "-");
+    }
+
+    #[test]
+    fn three_fingers_and_more_are_not_sent() {
+        let mut h = Holds::default();
+        for n in [0, 3, 4, 5] {
+            assert_eq!(sent(h.on("a", begin(n))), "-");
+            assert_eq!(sent(h.on("a", end(false))), "-");
+        }
+        // A three-finger hold during a two-finger one changes nothing.
+        assert_eq!(sent(h.on("a", begin(2))), "begin 2");
+        assert_eq!(sent(h.on("b", begin(3))), "-");
+        assert_eq!(sent(h.on("a", end(false))), "end false");
+    }
 
     #[test]
     fn factor_is_the_gain_at_full_speed_and_half_at_v_half() {
