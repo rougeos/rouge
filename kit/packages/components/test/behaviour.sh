@@ -14,7 +14,7 @@ kit=$(cd "$(dirname "$0")/../../.." && pwd)
 # test/behaviour.py's own parts (main, menus, desktop, tables), then the other files.
 parts=(main menus desktop tables prototypes settled prototypes-settled lists caret switch fade canvas-pan
   canvas-reload windows inline-text table-columns shell images pictures painter animated-number cross-fade dialogs motion-set prototype-windows shape truncate-fade edge-fade spelling shell-appearance patches blur min-size focus-at-start assistive session-start
-  fallback-fonts template scroll-points drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query)
+  fallback-fonts template scroll-points drawn-on word-breaks gpu-pictures pseudo-entries start-failures live-query window-size)
 only=${KIT_ONLY:-}
 while [ $# -gt 0 ]; do
   case $1 in
@@ -143,6 +143,9 @@ if want shape; then timeout 300 python3 packages/components/test/shape.py || fai
 # compositor sent, and a wheel click by the renderer's line (T369). UNJUDGED without the
 # compositor's binary, FAIL on main.
 if want scroll-points; then timeout 300 python3 packages/components/test/scroll_points.py || failed=$((failed + $?)); fi
+# A window takes the size it is asked, on sway and on our compositor, and a size below its minimum
+# is given the minimum and said in its log (T410).
+if want window-size; then timeout 180 python3 packages/components/test/window_size.py || failed=$((failed + $?)); fi
 # What draws a window, as the inspect reports it and the log says: the GPU (lavapipe here) when it
 # is asked for from the first frame, the CPU on the software painter (T042).
 if want drawn-on; then timeout 300 python3 packages/components/test/drawn_on.py || failed=$((failed + $?)); fi

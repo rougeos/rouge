@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and a floating Wayland window that keeps a size it asked while the compositor still answers the one before (`wayland-stale-floating-configure.patch`, T410).
 
 ## Moving to a newer upstream
 
@@ -1279,6 +1279,34 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours, worth offering (a Wayland axis value is in surface points).
 - **In the pin** since 2026-12-22: 8a60ba7f (tag pin-2026-12-22a), on 922c13dc. At the port, the
   same change is 1ae1efae on `patched-2026-12-21`.
+
+### Linux: a floating configure of a size the window has since left
+
+- **What**: `proposed/wayland-stale-floating-configure.patch` (against 1ae1efae; not on the fork
+  yet). The Wayland window remembers the sizes it asked to leave (`request_inner_size`) since the
+  compositor last confirmed its size; a floating configure (not tiled, maximized, fullscreen or
+  resizing) of one of those sizes is resolved as if it gave none, so the window keeps the newer
+  size it asked. A configure of the current size clears the list; one of any other size is the
+  compositor's choice, obeyed as before. A size left more than a second ago is no longer set
+  aside (`STALE_ECHO_WINDOW`): an answer comes within milliseconds, and a compositor that never
+  answers a client's size would otherwise leave an entry that swallows a later configure of the
+  compositor's own (a window placed again, a person's resize landing on that size).
+- **Why**: T410. Two sizes asked back to back ended at the first: sway answers each committed size
+  with a configure of it, the answer to the first arrived 0.2 ms after the client had committed
+  the second (the client's Wayland log, a shrink to 700x500 and then a grow to 900x640 1.6 ms
+  later), and the window obeyed it; sway then had nothing left to correct. The agent canvas fits
+  its window twice in a row for a stage that fits its content. Why it appeared with the update:
+  old winit obeyed a configure's size the same way, but the fork's old resize then forced the
+  runtime's viewport to the asked size, which hid it. Our compositor never hit it.
+- **Tests**: in the framework, behaviour `window-size` (`packages/components/test/window_size.py`,
+  shard 2). `grow-after-shrink`, what proves the patch: five rounds of a shrink and a grow on the
+  renderer's own socket (in the part from the commit that moves the pin to the patch). And
+  `later-size`, for the bound: two sizes asked back to back, then sway gives the window the first
+  size it left two seconds later, and the window takes it.
+  On the remote machine under sway at 1ae1efae, 4 and 5 rounds of 5 ended at the shrink (two runs);
+  with the patch, 5 of 5 at the grow; on our compositor, 5 of 5 at both. The renderer's own tests
+  are not run.
+- **Upstream**: ours, worth offering (xdg-shell lets a client choose its floating size).
 
 ## Open
 
