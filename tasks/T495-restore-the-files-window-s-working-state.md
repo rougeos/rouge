@@ -1,11 +1,11 @@
 ---
 id: T495
 title: Restore the Files window’s working state from SQLite
-status: in-progress
+status: done
 owner: Files state agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T18:00Z
+updated: 2026-12-22T18:05Z
 parent: T117
 ---
 
@@ -19,7 +19,7 @@ Build the storage and test it against fixtures separately from the preview desig
 
 - [x] Two windows reopened in reverse order recover their own data. Retire a closed window without forgetting one that quit.
 - [x] Show an edit is available immediately after commit. Verify rollback, reopening after interruption, and safe handling of unavailable folders and newer schemas.
-- [ ] Integrate with the actual app after the relevant design and Kit work. Check the result on main.
+- [x] Integrate with the actual app after the relevant design and Kit work. Check the result on main.
 
 ## Log
 
@@ -60,3 +60,10 @@ Build the storage and test it against fixtures separately from the preview desig
 - 2026-12-22T17:00Z blocked: The remaining check needs the Files app on main after T484.
 - 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.
 - 2026-12-22T18:00Z Verified all 26 unit checks on arm64 Linux at 02a85204 after a clean install. Two windows reopened in reverse order, rollback and a failed first transaction preserved the saved view, and a killed process restored its last committed change.
+- 2026-12-22T18:05Z checked: Integrate with the actual app after the relevant design and Kit work. Check the result on main.
+- 2026-12-22T18:05Z done
+
+## Result
+
+The Files window database is on main at 02a85204. On Linux I checked that session end preserved the selected file and descending order, a fresh launch used a separate key, and closing that window retired only its own key. SQLite integrity passed.
+Explicit restore keys work in tests. Relaunch into a saved window by the desktop still needs T423 and T426.

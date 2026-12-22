@@ -1,11 +1,11 @@
 ---
 id: T526
 title: Keep distinct Linux filenames separate in Files
-status: in-progress
+status: done
 owner: Files cache agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T17:59Z
+updated: 2026-12-22T18:05Z
 parent: T117
 ---
 
@@ -38,3 +38,9 @@ Preserve every directory entry and its identity through display, selection, open
 - 2026-12-22T15:26Z Verified the native Linux window run on a4099354. All four names had distinct labels and keys. Each opened its own marker, and Back preserved the selected entry. The app branch still awaits shared Table integration and workflow verification.
 - 2026-12-22T16:59Z blocked: The byte-name fixes are included in d2165f81. Waiting for the T484 workflow and landing on main.
 - 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.
+- 2026-12-22T18:05Z Inspected the mounted Files check on main. Four colliding names had distinct labels and each opened the intended marker. Back restored its selected row. The separate five-name SQLite test also passed on Linux native storage.
+- 2026-12-22T18:05Z done
+
+## Result
+
+Distinct byte names now survive selection, navigation and SQLite restoration at 02a85204. Verified on a native Linux filesystem. A Mac-backed test mount can translate filenames before they reach Files.

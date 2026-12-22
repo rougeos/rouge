@@ -268,8 +268,9 @@ A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder'
 ### The window's title bar
 
 A window opens with the platform's title bar unless the app asks for it hidden, where the window
-is opened: `titleBar: "hidden"` (`kit-react start --title-bar hidden`, `launch({ titleBar })`,
-`KIT_TITLE_BAR=hidden`; `kit_core::backend::WindowSpec::title_bar`). It is asked for there, and
+is opened: `"titleBar": "hidden"` in the `kit` section of its package.json (T561), or, for
+development, `kit-react start --title-bar hidden`, `launch({ titleBar })` or `KIT_TITLE_BAR=hidden`
+(`kit_core::backend::WindowSpec::title_bar`). It is asked for there, and
 not from the app's tree, because the window exists before the app's script has run, and some
 platforms choose a window's frame only when they create it. The app then draws its own bar at
 the top of its content, marks what moves the window (`moves_window`), and says where the
@@ -420,6 +421,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
 | `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app |
+| `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and normalised; or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
 ### Merged events

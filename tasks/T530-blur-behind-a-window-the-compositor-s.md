@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:55Z
+updated: 2026-12-22T19:35Z
 ---
 
 ## Goal
@@ -72,3 +72,59 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Before the owner sees pictures: the test window gets the product's frame shadow (T155's values, straight down), and one pair at scale 1.5.
   - The outside readers: protocol XML, handler, limits and a hostile client's cost bound, with a prompt naming nothing of ours; the coordinator starts them.
   - Checks now: picture checks (light, dark, off, both painters, scale 1 and 2), the idle line, the hostile-client bound, and one blur's time at scale 2 on pixman recorded, not judged.
+- 2026-12-22T18:02Z Since the rulings:
+  - pixman's move rule as ruled: FREEZE_OVER_MS = 4, chosen once a move starts from the median of the window's last five blurs, held while the pointer grab holds, the refresh asked at the grab's end; OpenGL ES always live.
+  - The test painter draws the design's window shadow (0 18 41 black 42% active, 0 7 17 24% inactive) for the pictures.
+  - A bound found while writing the outside readers' brief: many stacked translucent materials could cost one full-output blur each a frame, and their kept pictures could grow without bound. Now bounded over all clients: two outputs' worth of area blurred a frame (AREA_OUTPUTS; past it the old picture is kept, owed, served first next frame) and four outputs' worth of kept pixels (KEPT_OUTPUTS).
+  - Asked the coordinator: the names for the framework half, landing the renderer accessor patch, the branch.
+- 2026-12-22T18:02Z Ruled by the coordinator, 2026-12-22: the prop is isWindowMaterial and the style variant is translucent: (it states the condition: the compositor draws what is behind this window). The renderer's accessor to its Wayland surface goes to the fork as its own small pin, covering a window, a shell piece's surface and a popup if its shape is ready, so that the blur's app half, the menus that leave their window (T535) and the bar's center (T555) all build on one pin move. The agent bounded the blur over all clients: two outputs' worth of blurred area a frame and four of kept pixels.
+- 2026-12-22T18:02Z Coordinator's answers (#2694):
+  - Names: the prop isWindowMaterial; the variant translucent: (not material:), at the rank of dark: and inactive:. Both into kit/docs/changes.md as New when the framework half lands, and the component style notes.
+  - The renderer accessor goes to the fork now as its own pin: one patch (window, shell piece layer surface, popup if ready within the hour), compiled at the pin and run on the remote through the parts that touch windows and shell pieces, with its note; the fork's commit message names nothing of ours. Then branch kit/pin-m from main.
+  - The framework half on kit/t530-material-app from kit/t530-blur-behind. The compositor half lands first, after the readers.
+  - The readers' brief keeps the owed rule with its starvation case.
+- 2026-12-22T18:19Z Run 20261222-180427-d833 (8c1d7029: the move rule, the frame bound, the design's shadow, scales 1, 2, 1.5): build clean, 4 unit tests pass, 39 pictures.
+  - pixman's rule chose frozen at 1.5 and 2, live at 1 (auto_choice), as FREEZE_OVER_MS says.
+  - A frozen drag at pixman scale 2 drew frames as slow as the live one (median 17 ms): the look script now counts frames, blurs and motion per drag to find why.
+  - Then: owed blurs served oldest first (no starving); a material past the pictures' bound waits without asking frames (found writing the checks: before, it could keep the compositor drawing every frame).
+  - Framework half written on kit/t530-material-app (8e747af0): isWindowMaterial, translucent:, the backend's material.rs, the frame's chrome bg-chrome translucent:bg-material, changes.md and protocol.md entries.
+  - Checks: step materials in headless-check.py (light, dark, off at scale 1 and 2, pending, corners, popup, six protocol errors, client gone, idle line, the bound with 8 materials, pixman's one-blur time as a NOTE).
+  - Job 20261222-181915-1fa3 submitted: compositor build, clippy, units, the materials step, the look's drag counts, then the renderer with the accessor patch and the window and shell parts.
+- 2026-12-22T18:23Z Pictures with the product's window shadow, at scales 1, 1.5 and 2, light, dark and off, on both painters, are in the agent's worktree (37 pictures). The coordinator looked at three. One flaw, on the cpu painter at 1.5 only: a small light square at each corner of a dark material, from the painter's resampled corner pieces; left out of this work as T563, since the corner is already soft there without the material. Open: the cpu painter's frozen drag at scale 2 drew frames as slowly as the live one (median 17 ms); the agent's next job says whether the move was frozen at all.
+  - Since the first pictures: owed blurs are served oldest first, a material past the bound waits without asking for frames, a picture check step is written, and the app's half exists on its own branch (the prop, the translucent: variant, the frame's chrome).
+- 2026-12-22T18:24Z Job 20261222-181915-1fa3 failed at clippy (-D warnings): eight findings in my code (too many arguments on window_framed, needless borrows of the shaders, a float's precision, two in the request's parsing). Fixed; the materials step now also judges the window's corner band at 1, 2 and 1.5 (recorded, not judged, on pixman at 1.5: T563). Resubmitted as 20261222-182413-1eff.
+- 2026-12-22T18:31Z Job 20261222-182413-1eff stopped after a clean clippy: an empty grep ended the script under the machine's pipefail (my script's fault, not the code's). Resubmitted as 20261222-183113-577e.
+- 2026-12-22T18:45Z Job 20261222-183113-577e: clippy clean, 4 unit tests pass, the materials step 86 passes and 3 fails, the patched renderer and the backend's material.rs build.
+  - Fail 1, both painters: the popup check sampled outside the popup (the probe centres a popup on its anchor). Fixed in the check.
+  - Fail 2, pixman at scale 2: the corner band shows the bare blur. With the material off, the window's own corner is blocks of 2 pixels there: the painter's corner pieces are resampled, the cause T563 names. Now recorded, not judged, at any scale but 1 on pixman.
+  - The step's measured time: 14.3 s pixman, 14.8 s gles (STEP_SECONDS 21, 22).
+  - The frozen drag at pixman scale 2 blurred on all 24 frames (0 at scale 1; the auto drag after it at scale 2 froze with 0 blurs). The move rule's choice is not applied there. A temporary log now names why.
+  - The components' build failed: translucent:bg-material was unknown to Tailwind. translucent: is now declared in utilities.css beside inactive:.
+  - Resubmitted as 20261222-184533-1051.
+- 2026-12-22T19:02Z Job 20261222-184533-1051 (279749b3) passed.
+  - Compositor: clippy clean, 4 unit tests pass, the materials step has 89 passes and 0 fails (11.5 s pixman, 11.9 s gles). pixman's corner band is recorded at scales 2 and 1.5 (T563).
+  - The renderer with the accessor patch builds, and so does the backend's material.rs. Behaviour parts windows, shell, shell-feed, menubar, shape, painter, window-size, closing, lifetime and patches: 189 passes, 0 fails. The style conformance matches.
+  - The frozen drag at scale 2, named: the move rule's choice was carried over from the forced-live drag before it.
+  - A choice was reset only in a frame drawn with no grab. At scale 2 the release and the next press fell within one frame (frames of 17 ms), so the second move kept the first move's 'live'.
+  - Fix (8ec?): the compositor counts the grabs as they start, and a choice belongs to its grab.
+  - The accessor patch applies at the pin with P1 (popup-parent-state) and P0 (popup-cpu-frames) after it; checked by git apply in that order.
+  - Job 20261222-190239-a75b: the three patches built in the pin's order, the match with the framework's material, the drag counts again, and the window and shell parts.
+- 2026-12-22T19:02Z Correction to the last entry: the fix for the carried-over choice is commit aed071aa on kit/t530-blur-behind.
+- 2026-12-22T19:03Z A fault found by the frozen-drag question and fixed: the choice between a live and a frozen blur for a move was kept from the previous move when a release and the next press fell within one frame, so a second drag could stay live where it should freeze. A choice now belongs to its grab. The materials step passes (89 lines, 11.5 s on the cpu painter and 11.9 s on the gpu one); ten behaviour parts pass on the renderer with the accessor patch (189 lines). The accessor patch is written and applies before the two popup patches.
+- 2026-12-22T19:14Z Job 20261222-190239-a75b failed to compile: a stray brace was left when I took the temporary log out (my edit). Fixed. Also added, at the coordinator's word: a headless case of two moves within one frame, through a test request that releases and presses in one go. Resubmitted as 20261222-191426-5f91.
+- 2026-12-22T19:25Z Job 20261222-191426-5f91 (12caecd2) passed.
+  - The three renderer patches apply and build in the pin's order: wayland-surface, popup-parent-state, popup-cpu-frames. The window and shell parts all pass on it.
+  - The frozen drag at pixman scale 2 now blurs 0 times in 24 frames (forced live: 24; the rule's own choice: 0).
+  - The match with the framework's material, over the window inset by 30 pt, mean (worst) channel difference: llvmpipe light 1.4 (4), dark 2.1 (6); pixman light 1.6 (4), dark 2.2 (6). The blocks outside the window: 0. Proposed bound: mean 3, worst 8.
+  - The new move case failed: the second press came within the double press's 500 ms and zoomed the window. The case now holds the first grab 0.6 s. Job 20261222-192518-f0e6 checks it.
+- 2026-12-22T19:26Z The compositor's material against the framework's own, the same scene, 160,000 pixels: mean difference a channel 1.4 to 2.2 of 255, worst 4 to 6, on both painters, light and dark; the coordinator looked at two of the pairs and they read as one. Bound accepted: mean at most 3, worst at most 8.
+  - The frozen drag at scale 2 on the cpu painter now blurs 0 times in 24 frames (7.5 ms a frame against 17.4 live).
+  - The renderer patch for the window's surface is final and applies before the two popup patches, proved in one build.
+  - Both outside readers started on the compositor half: what a client can make the compositor spend, hold and learn.
+- 2026-12-22T19:28Z Written while the line waits: the compositor's README now has the material (what it does, a security note, the materials step; a release and press within 0.5 s is a zoom by design), and the framework's behaviour check material.py, part material in shard 2: the frame's rectangle told, translucent: following the compositor on and off, after a resize, and nothing asked elsewhere. Next job: that part with shape and windows on the patched renderer.
+- 2026-12-22T19:33Z Job 20261222-192518-f0e6 (23091b24) passed: clippy clean, 4 unit tests, the materials step 90 passes and 0 fails (pixman 12.5 s, gles 11.7 s), the move case among them. The framework's check is job 20261222-193348-2cb1.
+- 2026-12-22T19:35Z Both outside readers answered on the compositor half, read whole by the coordinator. One declined the attack reading (recorded, not worked around) and gave a correctness one; the other gave the security reading.
+  - What holds: the limits on what a client sends (16 rectangles, radius, coordinates), the protocol's states, and that no pixel returns to a client.
+  - What does not: the frame's budget and the no-idle-frames claim. A static arrangement of about 20 surfaces keeps the compositor drawing for ever; 32 tiny surfaces behind a window deny its blur for good; on the cpu painter a client that shifts its rectangle a pixel a frame starves every other client; the area budget can reach three outputs; many identical rectangles multiply the cpu cost; binding the manager many times costs quadratic time.
+  - Drawing faults both found: a part near a window's corner bleeds outside the rounded outline; overlapping rounded parts depend on their order; opaque regions can disagree with what is drawn.
+  - Ruled: it does not land as it is. Each finding gets a fix and a check that fails without it; the scheduling becomes one pure function with a test of its invariants and the readers' arrangements as named cases; clients are served in turn; then one second look by the reader that gave the security reading. A trial image from the branch may show the blur to the owner meanwhile.

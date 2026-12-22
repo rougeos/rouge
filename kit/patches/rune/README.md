@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -185,6 +185,28 @@ What draws a window at the port, read from its source:
 - Seen on the remote machine (the workflow's container): `edgeFade` and the components' test app
   stay on `cpu` under the shipped setting through three appearance changes.
 
+## What we use of the renderer beyond its app interface
+
+A move checks these too: each is used directly, not through `rune`'s app interface, so a change
+upstream reaches us without a type error in an app.
+
+- **`rune-dbus`, the session bus client** (T486; `crates/backend-rune/src/bus.rs`, the only file
+  that uses it, Linux only): `Connection::session_timeout`, `request_name` with
+  `fdo::REQUEST_NAME_DO_NOT_QUEUE`, `release_name`, `serve_at` with the `Interface` trait
+  (`call`, `expected_method_signature`, `introspect_methods`) and its `CallContext::sender`,
+  `MethodError::custom` for a refusal, `call` (GetNameOwner, GetConnectionCredentials with its
+  `ProcessFD` as `Value::Fd`, and the three calls a second start forwards), `pump_incoming` with
+  `poll_until`, `PollSource` and `Wakeup` on a thread of ours, `Value` and `VarDict`,
+  `Decoder::remaining` (a body's size before it is decoded), `Header::destination`,
+  `Connection::unique_name`, and `StartUnit` on the user manager as one more `call`. What a move
+  must keep: a method call is handled on the thread that pumps the connection, before anything
+  else sees it, and an error returned there is the reply; descriptors are passed (`ProcessFD`); a
+  call's body can be measured before it is decoded. What it does not give: a bound below the
+  protocol's 128 MiB on a message it reads, which a call is read whole to before it is
+  dispatched (proposals/app-lifetime.md, section 4, "What these checks cannot enforce", item 5).
+  The checks: `launches` (behaviour, shard 2) and kit-core's `launch` unit tests. We do not use
+  the renderer's own single instance (`rune-shell`'s `single_instance`).
+
 ## What proves each patch
 
 Upstream moves fast, and a change of theirs can undo one of ours without a conflict. So each
@@ -272,10 +294,15 @@ Patches added after this base, with the checks their authors named (not reverted
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
 | Two fingers resting on a Wayland touchpad stop a glide (`28df50bc`, tag `pin-2026-12-22f`): a two-finger hold of the pointer-gestures protocol is a touchpad scroll's start with no movement, its end that scroll cancelled, so it reaches the trackpad's catch as a macOS may-begin does | behaviour `hold` (under our compositor): `hold.edge.held`, `hold.two.stops-at-once`, `hold.two.stays`, `hold.one.glides-on`. Revert: at the pin before it 4 of 6 failed (a glide ran on about 340 points after the hold, a return went home under resting fingers); with the patch 6 of 6, four runs in a row (remote machine) | T449 |
 | A scroll physics keeps its own glide where the host would take the platform's momentum (`own-glide.patch`, `17e0db91`, tag `pin-2026-12-22h`): on macOS a flick glides on our physics after the lift | `scroll.mac-flick.glides` (`tests/conformance/mac_flick.py`, in the macOS job): a flick posted through the system with its momentum after the lift must go on by our glide's distance for the launch the window measured from the events it took (v0 T / 4, within 5%), with every momentum event dropped. Revert: at pin-2026-12-22f the list stops at the fingers' 240 pt (glide 0, with the window drawing throughout); with the patch it glides as the formula says, within 4 pt, in the macOS test VM (50 in a row) and on GitHub's macOS runner (run 51040061776; with kit's own glide off, run 51041944181 FAILs with glide 0). Kit's use (`with_own_glide` in `platform.rs`) is the same patch's other half: without it the check fails the same way | T457 |
-| The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`) | each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it) | revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) |
+| The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`): each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it); revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) | T371 |
 | A pill's longer, smoother end (`cb0f6aa1`, tag `pin-2026-12-22i`): `El::pill_end(run, exponent)`, drawn by every copy of the corner's distance | pictures: `pill-ends.*` (`packages/components/test/pill-ends.mjs`): the bar's pills' column heights along their ends against the exact end, within 0.3 pt of it where today's end is 1 to 2 pt away; the liquid scene's pill against the element's within a device pixel. Build: kit uses `El::pill_end` | T347 |
 | One corner radius for every selection highlight (`9944ebd3`, tag `pin-2026-12-22g`): kit sets it to 0, square highlights in fields and in selectable text | behaviour `caret`: `selection-shape.*` (every corner of a selection within one line, over several lines and of two shapes that do not meet over 90% the highlight); revert: at main's pin before it every case failed on its corners alone, 16 of 16 at scale 1 and at scale 2 (remote run 20261222-091241-ab86) | T207 |
+| Discrete input held in order while the app has an answer outstanding (`af8e03d0`, tag `pin-2026-12-22j`; `input-hold.patch`): a click or a key right after another waits for the app's answer to the first, on Linux | behaviour `back-to-back` (`pointer-burst`, `pointer-slow-app`, `keys-slow-app`: 15 of 15 lost without it, 0 with it), `held-typing`, `held-drag`, `held-scroll`, `held-bar`; `held-typing.held-wait-sleeps` seen to fail with a deadline made to spin (remote run 20261222-111405-456e) | T444 |
 | A gesture's own motion under Reduce Motion (`glide-under-reduced-motion.patch`, `0642cfaf`, tag `pin-2026-12-22l`): with kit's switch set, a flick glides, stretches, returns and settles onto a snap point as without the setting; what code starts still jumps | behaviour `flick`: `flick.*.reduced-motion` (seen to fail without it: 370, 405 and 244 points against 4,570, 3,178 and 843), `flick.code-scroll.jumps`; conformance `mac-list`: `scroll.reduced.snap-flick-glides`, `scroll.reduced.code-snap-jumps`; macOS `scroll.mac-flick.glides-reduced-motion` | T469 |
+| A window's and a popup's Wayland surface for the host (`wayland-surface.patch`, `86dca895`, in the pin from `03710ffd`, tag `pin-2026-12-22m`): two accessors that change no behaviour, so that a protocol of the compositor's can be asked for a surface | none on `main` yet: the material's and the popup surfaces' checks land with their code, which does not compile without it | T530, T535 |
+| A popup's handlers reach its parent window's state while it is lent (`popup-parent-state.patch`, `659b9ffb`, in the pin from `03710ffd`): elements built for the window run in a popup's runtime | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.keys`, `hover`, `press`) lands with the popup path; without the patch every handler in a popup panics on a state mismatch | T535 |
+| A popup is painted on the CPU where the host has no live GPU (`popup-cpu-frames.patch`, `e28fbfcf`, in the pin from `03710ffd`): a popup opens under the CPU painter, which the checks run on; with a GPU nothing changes | none on `main` yet: behaviour `overlay-surfaces` on the CPU painter (`os.surface.bound`) lands with the popup path | T535 |
+| A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
 
 ## Worth offering upstream
 
@@ -1535,6 +1562,87 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours, worth offering: `fc-match` and browsers ask with a generic family, and
   without one a system's font preferences are ignored.
 - **In the pin** since 2026-12-22: 32f51fd9 (tag pin-2026-12-22e), on de03c1af.
+
+### Input: a discrete input held in order while the app has an answer outstanding
+
+- **What**: `input-hold.patch` (this folder; the fork's commit af8e03d0, tag pin-2026-12-22j),
+  made on `pin-2026-12-22i` (cb0f6aa1). 324 lines added in 8 files: 294 in one new module, `rune-host/src/input/hold.rs`, and 29 in
+  files upstream has (most of them two calls in `window/handler.rs`):
+  - `set_input_hold(fn(HoldInput) -> InputHold)`, unset by default: a process-wide hook the
+    window host asks, for each discrete input (a pointer button, a key, input-method text, a
+    touch's start or end), whether it goes now, waits or is dropped. Linux only for now:
+    elsewhere it does nothing, because on macOS and Windows a handler reads what the platform
+    keeps beside the event being dispatched (AppKit's key commands, direct commits and current
+    event), which a held event would find gone (the framework's `docs/threads.md`, "macOS, not
+    held yet").
+  - A held input waits with every input of its window after it, in order. Motion behind it keeps
+    its last position, and a key's repeats coalesce to one until that key's next press or
+    release. Lifecycle, focus, geometry, redraws and close requests never wait; motion,
+    scrolling and gestures never start a hold, wait only behind a held pointer input, and pass
+    held keys. A release is never dropped. Past 256 held inputs, new input is dropped, but a
+    release.
+  - A discrete input also waits while its window has handlers of earlier input queued and not
+    run (`Runtime::has_input_waiting`).
+  - The host's window event handler (`window/handler.rs`) has two calls: `hold::take` at the top
+    of `window_event`, and, in `about_to_wait` before the turn ends, a loop that feeds what the
+    hold lets go through `window_event`, once the window's tree is rebuilt (no commit pending, no
+    queued input; at most 100 ms after the hook says go, the loop woken then by a deadline in
+    `window/handler/lifecycle.rs`), with coalesced hover flushed first.
+  - An input fed from the hold keeps the time it arrived (`input/time.rs`, `arrived`), and a
+    press counts its clicks by that time (`press.rs`: `input_clock` where it was `now_clock`).
+  - `input_held()` and `input_replayed()` tell the hook's owner whether input waits (to wake the
+    loop when its answer comes) and whether the event being handled came out of the hold.
+  - A changelog entry, `changelog/unreleased/2026-12-22-input-hold.md`.
+- **Why**: T440 found, and T444 fixes, that a click or a key that comes before the app's answer
+  to the input before it is judged against the tree from before that answer: two clicks in one
+  burst, the first enabling the second's control, lost the second 20 times of 20; Space then Tab
+  skipped the group Space enabled 16 of 20. The design, its bound and its costs are in
+  `docs/proposals/held-input.md`.
+- **Used by**: `kit-backend-rune` sets the hook at start (`platform.rs`), answered by
+  `busy::hold_verdict` (`busy.rs`): go when nothing is outstanding; once the window is drawn
+  busy, a press is dropped and a key waits up to 10 s more; otherwise wait, and the app is
+  pinged at once. `KIT_INPUT_HOLD=0` leaves the hook unset.
+- **Cost**, measured on the remote machine, the patched renderer against itself with the hook
+  unset (T444's log has the runs): typing into the Tasks app holds no key, idle or with every
+  core busy; a drag whose handler takes 12 ms a change shows no larger step, the same frame
+  intervals (17.7 ms median), and a release 11 ms later at the median (it waits for the one
+  answer outstanding); list scrolling's frame work is the same (wheel, fling, slow).
+- **Tests**: none in the renderer; its own suite is not run. In the framework, each fails
+  without the patch:
+  - behaviour `back-to-back` (shard 3): `pointer-burst`, `pointer-slow-app`, `keys-slow-app`
+    lost 15 of 15 before it (they were KNOWN under T444 until this pin) and pass with it.
+    `pointer-first-click-slow` and `keys-focus` pass with and without it.
+  - behaviour `held-typing` (shard 2): `held-wait-sleeps` (the app's threads but the stalled
+    handler's run at most 60 ms of CPU over 500 ms of a held wait; with the wake deadline made
+    to spin, 507 ms), `tasks-idle` (no key held), `double` (two clicks held
+    through a 900 ms stall, 600 ms apart, are two single clicks: the `press.rs` change),
+    `stall` (keys typed through a stall land in order; a click on the busy window is not
+    delivered), `repeat` (a key held against a slow handler stops typing within 450 ms of its
+    release).
+  - behaviour `held-drag` (shard 2): `no-jump`, and the release's delay as numbers;
+    `release-in-stall` is a guard: it passes without the rule that a release is never dropped,
+    because the busy layer ends a drag itself. That rule is argued (a key's release dropped
+    after the 10 s of type-ahead would leave the key down), not proven.
+  - The pointer's movement passing held keys has no check of its own: argued (a key does not
+    depend on where the pointer is); `back-to-back` and `held-drag` pass with it.
+  - behaviour `held-scroll` (shard 2): a click held behind a 150 ms answer, then a flick: the
+    click lands on the row that was under the pointer (with scrolling passing held clicks, no
+    row is pressed in 6 of 6), and the flick travels as far as one alone (1586.6 pt both ways,
+    within 0.2, the flicks stamped on the compositor's clock).
+  - behaviour `held-typing.ime` and `ime-composition`: an input method's commit between held
+    keys lands between them ("abéc"; with input-method events outside the hold, "aébc"), and a
+    composition, a key while it shows and its commit end the same sent at once as spaced out.
+  - behaviour `held-typing.key-past-limit`: a key held through a 13 s stall comes up, and its
+    next press types once.
+  - behaviour `held-bar` (shard 2, our compositor): a drag of a shaped window's bar right after
+    a slow click moves the window by exactly the drag, as the same drag alone.
+- **Upstream**: ours, worth offering: any host whose app answers input on another thread meets
+  the same fault.
+- **Rebase**: touches `window/handler.rs` (`window_event`'s top and `about_to_wait`: 17 lines),
+  `window/handler/lifecycle.rs` (one deadline in the turn's end), `input/time.rs` (5), `input.rs`'s module list (2), `press.rs` (two lines changed) and
+  `rune/src/lib.rs`'s exports (2); not the pointer's gestures file or the scroll physics, where
+  T457's patch is.
+- **In the pin** since 2026-12-22: af8e03d0 (tag pin-2026-12-22j), on cb0f6aa1 (i).
 
 ### Scrolling: a gesture's own motion under Reduce Motion
 

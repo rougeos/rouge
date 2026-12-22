@@ -9,6 +9,7 @@
     "id": "com.rougeos.Files",
     "name": "Files",
     "hasWindow": true,
+    "runsWithoutWindow": true,
     "minSize": [
       680,
       360

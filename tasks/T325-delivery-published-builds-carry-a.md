@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T17:13Z
+updated: 2026-12-22T18:48Z
 ---
 
 ## Goal
@@ -80,3 +80,9 @@ Lean: 1
   - Open points, for the coordinator and the owner: the os-release constant (VERSION_ID and PRETTY_NAME still read 0.1), D194's 'anything that does not match is refused' against 'unversioned orders lowest', no git tag per release, repro.yml seals with no version.
 - 2026-12-22T15:13Z Coordinator: change of plan on the run. I had meant to cancel run 51069679756 once its image-products job finished, to give its five waiting test jobs' runners to landings. That job was still running at 15:13Z (64 minutes), and meanwhile the queue moved: the updates jobs got runners by themselves and the run's later jobs started. Cancelling now would throw away work in progress, so the cancel is called off and the run is left to finish; I read its result. The docs commit bc0634bd stays unpushed until then (a push would cancel the run)
 - 2026-12-22T17:13Z Coordinator: run 51069679756 at 17:13Z: 14 jobs green (both images, lint aarch64, the five updates parts and their verdict, the three dev jobs on aarch64). One left, image products x86_64, in its build step since 14:09Z: it started just after the cache was evicted (T538) and is building Node, the kernel and what freedesktop-sdk's cache cannot serve from nothing; the lab job and the dev jobs on x86_64 wait behind it. Left alone: three hours of build are in it. Order from here: the Mac variant's merge goes to main first; then this branch takes main, gets its docs commit and one full run with no jobs named (the rule for the last run before a merge); then the merge
+- 2026-12-22T17:58Z Coordinator: run 51069679756 ended green, read job by job: every job it ran (the jobs named were updates and dev; integrity, accounts and lab were not in it). The x86_64 product images took 210 minutes, cold after the cache's eviction (T538).
+  - The publishing rehearsal against a local registry did what D194 asks: 'version tag localhost:5000/rouge-dev:1.20261222.2788: write (a published build of main)', then on the second pass 'keep (the version tag already names this image)'; on the real registry 'none (this run may not publish)'.
+  - The plan job computed the version in 363 ms from a history-only fetch.
+  - Main is merged into the branch in its worktree (cf50e390, with the docs commit bc0634bd under it), local checks pass; not pushed. It gets one full run naming no job, started when main's x86_64 image job has saved its cache entries.
+  - Decided by the coordinator: the os-release text (it still reads 'Rouge 0.1') is not changed on this branch; it changes files of the image and gets its own small task, to ride with another image change. D194's line on texts that are not versions is corrected at the merge: shown as unversioned and ordered lowest when read; refused only where a rule needs an order (T265)
+- 2026-12-22T18:48Z Coordinator: the full run before the merge is shared. An integration branch, base/next (d2eae6eb, local), holds main with three merges: this branch (cf50e390), the MIME cache (T564, ff7f18f4) and the desktop's menu bar pin (cee5fa24). Every local check passes on the combined tree (lab-tag, ci-plan, the harness, own-elements, the updater's and the version helper's self-tests, oci-labels, service-check, the variant check, the resolver's test). One full run naming no job, started when main's x86_64 image job has saved its cache entries; base/versions itself is not pushed again

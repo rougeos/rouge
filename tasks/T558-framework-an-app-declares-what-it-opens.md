@@ -1,11 +1,11 @@
 ---
 id: T558
 title: Framework: an app declares what it opens; an open launch for anything else is refused
-status: queued
-owner: coordinator
+status: in-progress
+owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:55Z
+updated: 2026-12-22T19:16Z
 ---
 
 ## Goal
@@ -28,3 +28,46 @@ Two parts, the first small:
 ## Log
 
 - 2026-12-22T17:55Z From the apps coordinator, 2026-12-22: the declaration must allow for an app that opens some folders and not every folder (Files opens folders under Home). So the declaration says kinds, and the app itself may still refuse a given path after it is started: that refusal needs a way back to the caller, or at least must leave the app's view as it was. Defaults by kind of file stay a separate design with Settings and the OS coordinator.
+- 2026-12-22T18:21Z assigned: app lifetime agent
+- 2026-12-22T18:21Z started
+- 2026-12-22T18:21Z Given to the agent that built the launch. Its plan: a short reading first, since a refusal before the app is started must sit where the start happens (the launcher and the service file the bus starts the app from), not only in the running app; the options and a recommendation come to the coordinator before any code.
+- 2026-12-22T18:24Z Read: service-files.mjs, launch.mjs (claimInstance), bus.rs and app-structure.md 'Launches', on main.
+  - The bus starts an app on any call to its name, Open included, so the app's own check cannot keep it from starting.
+  - Options sent to the coordinator:
+  - A: the app's check only.
+  - B: A plus MimeType= in the desktop entry, which standard callers read first.
+  - C: B plus a start by the bus that shows nothing until its first launch.
+  - D: a broker, refused.
+  - Recommended C, with kit.opens as a list of MIME types (inode/directory for folders).
+  - Not read: whether rune-dbus can answer a call later (a way back for a refusal after the check). Not verified on the image: the MIME database and the desktop entries' cache.
+- 2026-12-22T18:25Z The reading, from the agent: the bus starts an app that is not running on any call to its name, an open included, and a plain app shows its window at start before it sees the call. So a check in the running app alone cannot keep it from starting.
+  - Ruled by the coordinator, the agent's third option: the declaration (kit.opens, a list of MIME types, inode/directory for folders) is also written into the desktop entry as MimeType=, so a caller that follows the standard never asks the wrong app; the app's own check stays as the backstop; and an app started by the bus shows nothing until its first launch, and ends without a window when that launch is a refused open. 'Not started' means: nothing seen, and none of the app's own code run; the check is in the launcher and the native side before the app's bundle is evaluated. The wait for the bus's held call is set from a measurement, not two seconds by guess. The change goes to both outside readers before it merges.
+- 2026-12-22T18:25Z The coordinator chose C (#2770).
+  - 'Not started': nothing is seen and none of the app's own code has run. So the refusal sits in the launcher and the native side, from the declaration, before the bundle is evaluated.
+  - The bound for a start by the bus is to be measured: the latest arrival of the held call over a hundred starts, at 2 and 4 CPUs and one loaded. A start by hand acts as activate after about a quarter second.
+  - Where the MIME database is missing, the kind is application/octet-stream and the start says so once.
+  - The deferred reply is named as open, not built. The change goes to both outside readers before it merges.
+  - Next: the proposal's section, then T561's build first.
+- 2026-12-22T18:26Z The base's answers, from the OS coordinator, tried on its test machine: the image has the MIME database, so a file's kind can be read from its name. The desktop entries' MIME cache is missing from the image, and standard callers see an app's kinds only through it; the OS coordinator filed that as T564. Our own launcher reads the declarations itself and does not depend on that cache.
+- 2026-12-22T18:33Z The proposal is written: kit/docs/proposals/opens.md on kit/t558-opens (f0352552, [skip ci]), indexed in kit/docs/README.md.
+  - It names the code of ours that runs before a refusal: Node, the launcher's modules, the native module and the bus connection. The app's bundle is not evaluated.
+  - A kept app started with no call stays a windowless start, as at sign-in.
+  - The bound for a start by the bus is to be measured before step 4.
+  - Open: the refusal after the check (a deferred reply), and defaults by kind of file.
+  - Building after T561.
+- 2026-12-22T18:38Z From the apps coordinator: Files' reopen check expects today's temporary behaviour (an undeclared folder is delivered and ignored) and will fail once the launcher refuses first. Its update lands with this task, in the same commit, written here and read by the apps coordinator before the landing.
+- 2026-12-22T18:38Z From the apps coordinator (#2798): apps/files/test/reopen.py, lines 130–140, expects today's delivery of an open to Files.
+  - T558's branch must change it with the refusal: a named refusal, no Files callback, the same view, while Files declares nothing.
+  - Files' own declaration stays the apps' task.
+- 2026-12-22T18:57Z From the apps side's review: the launcher's --open folded a path's components before the filesystem saw it (a folder reached through a link and '..' could become another folder), while the bus path keeps it as written. Ruled: paths are passed as written by both routes, with a check through a link; an empty value is refused by name; a name that is not valid UTF-8 is carried whole or refused by name, never cut; and a refused open does not bring the app's window forward.
+- 2026-12-22T18:58Z The proposal took the review of the apps side (#2819, #2822) and the coordinator's rulings (#2821, #2825); head ab5c6509, then the last.
+  - The launcher's --open paths as the bus's: verbatim, nothing folded. This is a fault on main since step 2, with its own check.
+  - Empty and missing values are refused. A name holding U+FFFD is refused, as a known limit of the command line.
+  - A refusal by kind raises nothing. A refusal by the app after the check still raises the window: a documented limit until the way back.
+- 2026-12-22T19:05Z started
+- 2026-12-22T19:05Z Building, on the kit coordinator's word (#2838), on kit/t558-opens with main merged (2cc24f06).
+  - Order: the proposal's build steps 1 to 6, one remote job a step, the wait bound for --from-bus measured before it is set.
+- 2026-12-22T19:16Z Step 1 committed: kit.opens read and checked (e631fd08); the launcher passes the kinds as KIT_OPENS.
+  - Remote run 20261222-190752-5d49: the declaration and service-files tests, 15 of 15 pass.
+  - Step 2 written, not yet built (5e5e1a20): kit_core::opens, the kind of a path and the check, with its unit tests.
+  - Paused for T569, which the kit coordinator put ahead of this task's code.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:58Z
+updated: 2026-12-22T18:49Z
 ---
 
 ## Goal
@@ -75,3 +75,7 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
 - 2026-12-22T14:50Z How the desktop lands under the cap, from 14:50Z (the coordinator's call, an exception to 'a landing tree has been seen by a workflow run', argued here): every branch whose run started before the autocorrect work landed now differs from main by that work and conflicts in the changes file. Re-running each is two hours a branch and each landing would stale the next. So each agent lets its run end, merges main, proves the merged head on the remote machine at CI speed for the parts its change and the merge touch, and pushes that merge marked to start no run. The coordinator reads the branch's run and the remote proof, lands the ready branches together, and reads one run on main for the lot. Seven separate main runs would be about 140 jobs through a cap of about ten.
 - 2026-12-22T15:12Z The cap re-measured at 15:12Z from the job records of the ten waiting runs: 13 jobs running at once (5 at 13:30Z, 10 at 14:25Z; the owner read 11 of a shown 180 near 14:45Z). A job created at 14:51Z started between 15:05 and 15:11Z: 15 to 20 minutes in the queue, down from 40 to 50.
 - 2026-12-22T16:58Z Main's run 51111452443, started by hand for four landings made with [skip ci], took 19 minutes from start to end (16:38Z to 16:57Z), x86_64 included, with every job given a runner.
+- 2026-12-22T18:16Z Main's run 51129720537 took 16 minutes from start to end (17:58Z to 18:14Z), both architectures, 18 jobs, its first job given a runner 6 seconds after the run was made. No job waited for a runner. The workflow is no longer where the desktop's work waits: the remote build machine is (two jobs running and five waiting from 17:56Z to at least 18:12Z).
+- 2026-12-22T18:32Z Measured 2026-12-22T18:30Z: 19 jobs running at once for the whole repository (two kit runs and one base run), no job waiting inside them, and eight whole kit runs waiting behind them with no job started. So the limit in practice is about 20 jobs at once, up from 11 earlier in the day; one kit run with both architectures at once is about 21 jobs.
+  - The coordinator's answer on its own side: four landings that each waited for a run (T444, T541's fix, T547, T257's guard with the apps' fix) are merged onto main in one branch and checked by one run (kit/train-1222a, 51137026675); their four runs and two runs nobody asked for are cancelled. A red train names the part that failed, and that change comes off it.
+- 2026-12-22T18:49Z Main's run on 8f26d575 (51134513936): created 18:20Z, waited behind main's previous run until about 18:34Z, ended 18:48Z. On x86_64 the canvas switching check was not judged in three runs in a row today (a runner 1.5 to 2 times slower than its reference); it is judged on arm64 each time.

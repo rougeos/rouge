@@ -7,6 +7,7 @@ import { createContext, type ReactNode } from "react";
 import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
 import type { ScrollPlace } from "./elements.ts";
+import { runLaunch, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 
 type Props = Record<string, any>;
@@ -69,7 +70,7 @@ interface ThreadWindow {
   dispatch?: (json: string) => void;
   mounted?: Mounted;
 }
-const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0 };
+const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0 };
 const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 // Filled field by field: a later version of this module may find the object an earlier one made.
 for (const [k, v] of Object.entries({
@@ -579,6 +580,10 @@ function handle(m: any, traced = false) {
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
   if (m.t === "windowclosed") return windowClosedByPerson();
+  if (m.t === "launch") {
+    const { t: _, ...launch } = m;
+    return runLaunch(launch as Launch);
+  }
   // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
   if (m.t === "closing") {
     thread.windowClosed = true;
@@ -740,6 +745,7 @@ function create(type: string, props: Props): HostNode {
   if (!kind) throw new Error(`<${type}> is not an element of ours (use view, text, input, scroll, vlist, tlist or icon)`);
   const node = new HostNode(thread.nextId++, type, props);
   nodes.set(node.id, node);
+  stats.nodes = nodes.size;
   node.wire = toWire(type, props, true);
   ops.push(["c", node.id, kind, node.wire]);
   if (type === "input") {
@@ -763,8 +769,10 @@ function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly un
   ops.push(["rd", node.id, a, prev.length - a - b, next.slice(a, next.length - b)]);
 }
 
+/** The host nodes that events can reach, by id; `stats.nodes` is their count (T541). */
 function forget(n: Instance) {
   if (n instanceof HostNode) nodes.delete(n.id);
+  stats.nodes = nodes.size;
 }
 
 const hostConfig: any = {
@@ -834,8 +842,14 @@ const hostConfig: any = {
     forget(child);
     ops.push(["d", 0, child.id]);
   },
+  // React calls this, after the commit, for every host node of a removed subtree, its root and
+  // each descendant (react-reconciler 0.34: detachFiberAfterEffects, for each host component of
+  // the deleted tree); removeChild sees only the root. So each is forgotten here, or a removed
+  // window's descendants would stay reachable with their props (T541).
   detachDeletedInstance(node: Instance) {
-    if (node instanceof HostNode && node.type === "image") releaseBytes(bytesOf(node.props));
+    if (!(node instanceof HostNode)) return;
+    forget(node);
+    if (node.type === "image") releaseBytes(bytesOf(node.props));
   },
   resetTextContent: () => {},
   commitTextUpdate(node: HostText, _old: string, text: string) {

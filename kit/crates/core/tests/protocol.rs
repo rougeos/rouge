@@ -140,6 +140,8 @@ fn encodes_events_as_the_interface_reads_them() {
     assert_eq!(v(Event::Ping { seq: 5 }), json!({"t": "ping", "seq": 5}));
     assert_eq!(v(Event::Closed), json!({"t": "closed"}));
     assert_eq!(v(Event::WindowClosed), json!({"t": "windowclosed"}));
+    assert_eq!(v(Event::Launch(kit_core::launch::Launch::Activate)), json!({"t": "launch", "kind": "activate"}));
+    assert_eq!(v(Event::Launch(kit_core::launch::Launch::Open { paths: vec!["/a".into()] })), json!({"t": "launch", "kind": "open", "paths": ["/a"]}));
 }
 
 #[test]

@@ -1,0 +1,53 @@
+---
+id: T569
+title: Framework: a kept app closed before its first content does not reopen
+status: in-progress
+owner: app-launch agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T19:31Z
+---
+
+## Goal
+
+A kept app whose first window is closed before its content has appeared does not open a window when it is started again.
+
+Found by the apps side on Files (their T562), 2026-12-22, five times of five under our compositor run headless: Files is started by its desktop entry, its first surface is closed before any content is drawn, and 350 ms later the same entry is started again. The process is still there and still owns its bus name, a window key is left in its database, and no window appears. Closing after the content has appeared works.
+
+Their guess, not confirmed: the window's close reaches the reconciler before the window has been claimed.
+
+## Done when
+
+- [x] The cause is named from a trace, not from the guess
+- [x] A check in the lifetime part closes the first surface before the first content and starts the app again: a window appears; it fails on main as it is today
+- [ ] The fix, with the kept window state consistent after such a close
+
+## Log
+
+- 2026-12-22T19:09Z Given to the app-launch agent, ahead of T558's code: the cause from a trace, the failing check, then the fix.
+- 2026-12-22T19:14Z started
+- 2026-12-22T19:14Z Read the apps side's probe (their worktree, read only): early.py, early.log, early-close.log.
+  - The probe closes the window 1 ms after it maps, before any content; 350 ms later it starts the same desktop entry again, which hands the running process an activate.
+  - Five times in five: the same process keeps the name, a key stays in the database, and no window appears.
+  - Reading kit, the likely path, still to be shown by a trace: the backend sends windowclosed only to a connected app thread (lib.rs, emit, drops an event when no thread has connected); the app thread connects in render().
+  - A close before that is lost: the app's first <Window> then counts as open, and an activate does nothing.
+  - Branch kit/t569-early-close from main; the check in the lifetime part, with a trace of the window's state, first.
+- 2026-12-22T19:24Z Cause named from a trace: remote run 20261222-191621-dcd8, at 92c3c062 (main, the check and a trace of the window's state, KIT_TRACE_WINDOW; no fix).
+  - The check fails on main, in all 8 lines of two rounds on sway and ours: onClose 0 times, the <Window> still counted rendered, no window after a second start that handed an activate.
+  - Trace, ours: the backend sees the close with connected=false; the app's thread connects 1516 ms later; the app claims its <Window> with windowShown true and never gets windowclosed.
+  - Cause: the backend sends windowclosed only to a connected app thread (lib.rs, emit), and the thread connects in its first render().
+  - Files renders after its first folder is ready, so a close before then is dropped, and its first <Window> counts as open with no window.
+  - Fix written, not pushed (4cd8c44f), told to the kit coordinator first.
+- 2026-12-22T19:24Z checked: The cause is named from a trace, not from the guess
+- 2026-12-22T19:24Z checked: A check in the lifetime part closes the first surface before the first content and starts the app again: a window appears; it fails on main as it is today
+- 2026-12-22T19:25Z checked: The cause is named from a trace, not from the guess
+- 2026-12-22T19:25Z The cause, from a trace on main with the new check failing in all 8 lines: the backend sends a window's close to the app only once the app's thread has connected, which happens at its first render; a close made before that is dropped. Files renders only after its first folder is ready, so a close in that time is lost: the app's first window then counts as open, a later activate changes nothing, and the window's key is never retired.
+  - The fix, accepted in design: the backend holds the close with the launches waiting for the connection, in order; the first window the app mounts is told of it; a show request still waiting from before the close is dropped.
+  - Asked in the check: a second start both before and after the app's first render, a close with no second start, an app that is not kept, and the same by the bus.
+- 2026-12-22T19:31Z Fix pushed on the kit coordinator's word (#2887), with the cases it asked for in the check (e66a0918):
+  - by the launcher and by the bus; a second launch held (before the first render) and after; a close with no second launch (the window key gone); an app that is not kept (it ends, 0, no key).
+  - The fix, in three parts:
+  - backend: windowclosed and closing are held, in order with the launches, until the app's thread connects; a closing waits for that at most 2 s (CONNECT_BOUND), then its own 200 ms;
+  - reconciler: a close with no <Window> claimed goes to the first one mounted (its onClose, once);
+  - a waiting show launch from before a close is dropped at that close.
+  - Remote run 20261222-193131-3d7f: the lifetime part twice, launches and closing, and the lifetime part on main's sources for the lines beside.
