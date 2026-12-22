@@ -9875,6 +9875,154 @@ def focus_feed(renderer, target, work):
         for ls in listeners.values():
             ls.close()
 
+def system_keys(renderer, target, work):
+    """T555: the system keys and Caps Lock, on the feed of a piece whose file
+    says `keys = system` (feed.rs). Here:
+    - its first lines are the version and the state with `capsLock`; a
+      piece with the feed only has no `capsLock`;
+    - each of the eleven system keys is one line, in order, `repeat` false,
+      to that piece only, and never reaches the focused window; a held level
+      repeats after the delay (600 ms) at the rate (25 a second), and stops
+      at its release; a held mute or media key does not repeat;
+    - Caps Lock reaches the window as any key, and its state, on then off,
+      is a state line of the piece with the keys only;
+    - with no piece that says `keys = system`, the system keys go to the
+      focused window as any key."""
+    rt = os.path.join(work, renderer + "-system-keys")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    plain_folder = os.path.join(rt, "plain.d")
+    os.mkdir(folder)
+    os.mkdir(plain_folder)
+    socks = {k: os.path.join(rt, f"{k}.sock") for k in ("bar", "strip", "plain")}
+    listeners = {}
+    for k, path in socks.items():
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "bar.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['bar']}\norder = 10\nfeed = yes\nkeys = system\n")
+    with open(os.path.join(folder, "strip.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['strip']}\norder = 20\nfeed = yes\n")
+    with open(os.path.join(plain_folder, "plain.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {socks['plain']}\norder = 10\nfeed = yes\n")
+    # Evdev codes, and the names the feed gives them.
+    KEYS = [(115, "volumeUp"), (114, "volumeDown"), (113, "mute"), (248, "micMute"), (225, "brightnessUp"),
+            (224, "brightnessDown"), (230, "keyboardLightUp"), (229, "keyboardLightDown"), (164, "play"),
+            (163, "next"), (165, "previous")]
+    CAPS = 58
+
+    def lines_of(sp):
+        r = sp("feed")
+        return json.loads(r)["lines"] if r.startswith("{") else []
+
+    def key_lines(lines):
+        return [json.loads(l) for l in lines if l.startswith('{"key"')]
+
+    def window_keys(o):
+        r = o("keys").split()
+        return int(r[1]) if len(r) > 1 and r[1].isdigit() else -1
+
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-keys", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell-folders", folder))
+    probes, shells = [], {}
+    try:
+        for k in ("bar", "strip"):
+            try:
+                shells[k] = ShellProbe(listeners[k])
+            except OSError as e:
+                check(False, f"{renderer}: the piece `{k}` started and connected: {e!r} (T555 keys)")
+                return
+        bar, strip = shells["bar"], shells["strip"]
+        first = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(bar)), 5) or lines_of(bar)
+        check(first[:2] == ['{"feed":1}', '{"capsLock":false,"focus":null}'] or first[:2] == ['{"feed":1}', '{"focus":null,"capsLock":false}'],
+              f"{renderer}: a piece with the keys has the version, then the state with Caps Lock: {first[:2]} (T555 keys)")
+        sfirst = wait_for(lambda: (lambda v: v if len(v) >= 2 else None)(lines_of(strip)), 5) or lines_of(strip)
+        check(sfirst[:2] == ['{"feed":1}', '{"focus":null}'], f"{renderer}: a piece with the feed only has no Caps Lock: {sfirst[:2]} (T555 keys)")
+
+        o = Probe(target, cenv)
+        probes.append(o)
+        o("toplevel 300 200 3355aa")
+        wait_for(lambda: any('"title":"probe"' in l for l in lines_of(bar)), 5)
+        before = window_keys(o)
+        for code, _ in KEYS:
+            ask(ctl, {"cmd": "test_key", "code": code})
+        got = wait_for(lambda: (lambda v: v if len(v) >= len(KEYS) else None)(key_lines(lines_of(bar))), 5) or key_lines(lines_of(bar))
+        want = [{"key": n, "repeat": False} for _, n in KEYS]
+        check(got == want, f"{renderer}: each system key is one line, in order, not repeated: {got} (T555 keys)")
+        check(window_keys(o) == before, f"{renderer}: no system key reached the focused window: {before} then {window_keys(o)} (T555 keys)")
+        check(key_lines(lines_of(strip)) == [], f"{renderer}: a piece with the feed only is told no key (T555 keys)")
+
+        # Held: volume up repeats after the delay at the rate; mute does not.
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "press"})
+        time.sleep(1.0)
+        ask(ctl, {"cmd": "test_key", "code": 115, "state": "release"})
+        time.sleep(0.05)
+        held = key_lines(lines_of(bar))[len(KEYS):]
+        time.sleep(0.3)
+        after = key_lines(lines_of(bar))[len(KEYS):]
+        repeats = [k for k in held if k == {"key": "volumeUp", "repeat": True}]
+        # 1.0 s held: the first repeat at 0.6 s, then one every 40 ms: about 10.
+        check(held[:1] == [{"key": "volumeUp", "repeat": False}] and 6 <= len(repeats) <= 12 and len(held) == 1 + len(repeats),
+              f"{renderer}: a held level repeats after the delay at the rate: the press and {len(repeats)} repeats in 1.0 s (T555 keys)")
+        check(after == held, f"{renderer}: the repeat stops at the release: {len(held)} lines, then {len(after)} (T555 keys)")
+        n = len(key_lines(lines_of(bar)))
+        ask(ctl, {"cmd": "test_key", "code": 113, "state": "press"})
+        time.sleep(0.9)
+        ask(ctl, {"cmd": "test_key", "code": 113, "state": "release"})
+        time.sleep(0.05)
+        muted = key_lines(lines_of(bar))[n:]
+        check(muted == [{"key": "mute", "repeat": False}], f"{renderer}: a held mute does not repeat: {muted} (T555 keys)")
+
+        # Caps Lock: to the window, and its state to the piece with the keys.
+        strip_before = len(lines_of(strip))
+        before = window_keys(o)
+        ask(ctl, {"cmd": "test_key", "code": CAPS})
+        on = wait_for(lambda: (lambda v: v if v and json.loads(v[-1]).get("capsLock") is True else None)(lines_of(bar)), 5)
+        check(bool(on), f"{renderer}: Caps Lock on is a state line: {(lines_of(bar) or [''])[-1]} (T555 keys)")
+        ask(ctl, {"cmd": "test_key", "code": CAPS})
+        off = wait_for(lambda: (lambda v: v if v and json.loads(v[-1]).get("capsLock") is False else None)(lines_of(bar)), 5)
+        check(bool(off), f"{renderer}: and off again: {(lines_of(bar) or [''])[-1]} (T555 keys)")
+        state = json.loads(lines_of(bar)[-1])
+        check(state.get("focus", {}).get("title") == "probe", f"{renderer}: the state line keeps the focus: {state} (T555 keys)")
+        check(window_keys(o) == before + 2, f"{renderer}: Caps Lock reaches the window as any key: {before} then {window_keys(o)} (T555 keys)")
+        check(len(lines_of(strip)) == strip_before, f"{renderer}: a piece with the feed only is told nothing of Caps Lock (T555 keys)")
+    finally:
+        for pr in probes:
+            pr.close()
+        for sp in shells.values():
+            sp.close()
+        stop(comp, log)
+
+    # No piece says `keys = system`: the keys are any client's.
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-keys-plain", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                 ("--shell-folders", plain_folder))
+    probes, shells = [], {}
+    try:
+        try:
+            shells["plain"] = ShellProbe(listeners["plain"])
+        except OSError as e:
+            check(False, f"{renderer}: the piece `plain` started and connected: {e!r} (T555 keys)")
+            return
+        o = Probe(target, cenv)
+        probes.append(o)
+        o("toplevel 300 200 3355aa")
+        wait_for(lambda: any('"title":"probe"' in l for l in lines_of(shells["plain"])), 5)
+        before = window_keys(o)
+        for code in (115, 113, 164):
+            ask(ctl, {"cmd": "test_key", "code": code})
+        check(wait_for(lambda: window_keys(o) == before + 3, 3), f"{renderer}: with no piece that asks, the system keys reach the window: {before} then {window_keys(o)} (T555 keys)")
+        check(key_lines(lines_of(shells["plain"])) == [], f"{renderer}: and no piece is told them (T555 keys)")
+    finally:
+        for pr in probes:
+            pr.close()
+        for sp in shells.values():
+            sp.close()
+        stop(comp, log)
+        for ls in listeners.values():
+            ls.close()
+
 def touchpad_replay(renderer, target, work):
     """T478 (D222, stage 1): a touchpad trace replayed into the compositor at
     its recorded timing, twice, gives the client the same events both times.
@@ -10016,6 +10164,8 @@ STEP_SECONDS = {
     # T431: not yet measured on a runner.
     "desktop_corners": (8, 10),
     "focus_feed": (8, 8),
+    # T555: not yet measured; about 2.5 s of fixed waits, two starts.
+    "system_keys": (5, 5),
     "focus_after_menu": (8, 8),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
@@ -10115,7 +10265,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, system_keys, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

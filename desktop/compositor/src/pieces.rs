@@ -78,6 +78,10 @@ pub struct Decl {
     /// `feed = yes`: the piece is handed the focused window's feed (feed.rs;
     /// T431). Only a piece that shows it asks.
     pub feed: bool,
+    /// `keys = system`: the piece is told on its feed of the system keys the
+    /// compositor keeps (volume, brightness, the keyboard's light, the media
+    /// keys) and of Caps Lock's state (feed.rs; T555). Needs `feed = yes`.
+    pub keys: bool,
 }
 
 /// A piece's file, parsed: `None` if it is empty (only blanks and line
@@ -86,7 +90,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
     if text.chars().all(|c| is_blank(c) || c == '\n') {
         return Ok(None);
     }
-    let (mut command, mut order, mut reserves, mut feed) = (None, None, None, None);
+    let (mut command, mut order, mut reserves, mut feed, mut keys) = (None, None, None, None, None);
     for (n, line) in text.split('\n').enumerate() {
         let line = line.trim_matches(is_blank);
         if line.is_empty() || line.starts_with('#') {
@@ -101,6 +105,7 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
             "order" => &mut order,
             "reserves" => &mut reserves,
             "feed" => &mut feed,
+            "keys" => &mut keys,
             _ => return Err(format!("line {}: unknown key `{key}`", n + 1)),
         };
         if slot.is_some() {
@@ -130,7 +135,15 @@ pub fn parse_text(text: &str) -> Result<Option<Decl>, String> {
         Some("yes") => true,
         Some(f) => return Err(format!("`feed` must be `yes` or `no`, not `{f}`")),
     };
-    Ok(Some(Decl { order, argv, reserves, feed }))
+    let keys = match keys.as_deref() {
+        None | Some("no") => false,
+        Some("system") => true,
+        Some(k) => return Err(format!("`keys` must be `system` or `no`, not `{k}`")),
+    };
+    if keys && !feed {
+        return Err("`keys = system` comes on the feed, so it needs `feed = yes`".into());
+    }
+    Ok(Some(Decl { order, argv, reserves, feed, keys }))
 }
 
 /// The program, resolved and checked; the resolved path is what runs.
@@ -306,7 +319,7 @@ pub fn read(folders: &[PathBuf], strict: bool) -> Vec<ShellProc> {
     }
     let mut list: Vec<(u32, String, Decl)> = pieces.into_iter().map(|(n, d)| (d.order, n, d)).collect();
     list.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-    list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d.argv, d.reserves, d.feed)).collect()
+    list.into_iter().map(|(_, name, d)| ShellProc::piece(name, d.argv, d.reserves, d.feed, d.keys)).collect()
 }
 
 #[cfg(test)]
@@ -340,7 +353,7 @@ mod tests {
     }
 
     fn decl(order: u32, argv: &[&str]) -> Option<Decl> {
-        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, feed: false })
+        Some(Decl { order, argv: argv.iter().map(|a| a.to_string()).collect(), reserves: false, feed: false, keys: false })
     }
 
     #[test]
@@ -352,6 +365,21 @@ mod tests {
             assert!(parse_text(&format!("command = /a\nfeed = {bad}\n")).is_err(), "{bad}");
         }
         assert_eq!(parse_text("command = /a\nfeed = yes\nfeed = no\n").unwrap_err(), "line 3: `feed` given twice");
+    }
+
+    #[test]
+    fn keys_is_system_or_no_and_needs_the_feed() {
+        // T555.
+        let d = parse_text("command = /a\nfeed = yes\nkeys = system\n").unwrap().unwrap();
+        assert!(d.keys && d.feed);
+        assert!(!parse_text("command = /a\nfeed = yes\nkeys = no\n").unwrap().unwrap().keys);
+        assert!(!parse_text("command = /a\nfeed = yes\n").unwrap().unwrap().keys);
+        for bad in ["", "yes", "System", "all", "system please"] {
+            assert!(parse_text(&format!("command = /a\nfeed = yes\nkeys = {bad}\n")).is_err(), "{bad}");
+        }
+        assert_eq!(parse_text("command = /a\nkeys = system\n").unwrap_err(), "`keys = system` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = no\nkeys = system\n").unwrap_err(), "`keys = system` comes on the feed, so it needs `feed = yes`");
+        assert_eq!(parse_text("command = /a\nfeed = yes\nkeys = system\nkeys = no\n").unwrap_err(), "line 4: `keys` given twice");
     }
 
     #[test]

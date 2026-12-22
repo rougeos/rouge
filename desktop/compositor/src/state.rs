@@ -276,6 +276,11 @@ pub struct Comp {
     pub recent_input: VecDeque<(Serial, ClientId)>,
     /// Keys whose press switched the VT: their release is not forwarded.
     pub vt_keys: std::collections::HashSet<smithay::input::keyboard::Keycode>,
+    /// System keys held whose press was kept for the shell (feed.rs, T555):
+    /// their release is not forwarded either.
+    pub system_keys: std::collections::HashMap<smithay::input::keyboard::Keycode, crate::feed::SystemKey>,
+    /// The held system key that repeats, and its timer.
+    pub key_repeat: Option<(smithay::input::keyboard::Keycode, RegistrationToken)>,
     /// The control socket's open connections, and whether a picture is
     /// being sent on one of them.
     pub control_conns: usize,
@@ -395,7 +400,8 @@ impl Comp {
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
         // Repeat is the client's job; the seat tells it the delay and rate.
-        seat.add_keyboard(XkbConfig::default(), 600, 25).map_err(|e| format!("keyboard (XKB_DEFAULT_*): {e}"))?;
+        // The system keys kept for the shell repeat at the same (T555).
+        seat.add_keyboard(XkbConfig::default(), REPEAT_DELAY_MS, REPEAT_RATE).map_err(|e| format!("keyboard (XKB_DEFAULT_*): {e}"))?;
         seat.add_pointer();
 
         let _output_global = output.create_global::<Self>(&dh);
@@ -470,6 +476,8 @@ impl Comp {
             activating: None,
             recent_input: VecDeque::new(),
             vt_keys: Default::default(),
+            system_keys: Default::default(),
+            key_repeat: None,
             control_conns: 0,
             control_picture_busy: false,
             test_input: false,
@@ -1165,7 +1173,11 @@ impl Comp {
 
     /// A key from the seat (the screen backend, or the check's test input):
     /// to the focused client, except Ctrl+Alt+F1..F12, which are kept and
-    /// answered with the VT to switch to (0 for a kept release).
+    /// answered with the VT to switch to (0 for a kept release), and, while
+    /// a piece of the shell says `keys = system`, the system keys (volume,
+    /// the lights, the media keys: feed.rs), which are kept and sent on that
+    /// piece's feed (answered 0). Caps Lock goes to the client as any key;
+    /// its state after the key goes on the feed.
     pub fn key_input(
         &mut self,
         code: smithay::input::keyboard::Keycode,
@@ -1182,19 +1194,68 @@ impl Comp {
         if pressed {
             self.note_input(serial, kb.current_focus().as_ref());
         }
-        kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
+        let kept = kb.input::<i32, _>(self, code, state, serial, time, |data, _, keysym| {
             let sym = keysym.modified_sym().raw();
             let code = keysym.raw_code();
             if !pressed && data.vt_keys.remove(&code) {
                 // The release of a key whose press we kept.
                 FilterResult::Intercept(0)
+            } else if !pressed && data.system_keys.remove(&code).is_some() {
+                // The release of a system key we kept: its repeat ends.
+                if data.key_repeat.as_ref().is_some_and(|(c, _)| *c == code) {
+                    data.key_repeat_stop();
+                }
+                FilterResult::Intercept(0)
             } else if pressed && (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 data.vt_keys.insert(code);
                 FilterResult::Intercept((sym - keysyms::KEY_XF86Switch_VT_1 + 1) as i32)
+            } else if pressed
+                && let Some(key) = crate::feed::SystemKey::from_sym(sym)
+                && data.shell.iter().any(|p| p.keys)
+            {
+                data.system_keys.insert(code, key);
+                data.feed_key(key, false);
+                data.key_repeat_start(code, key);
+                FilterResult::Intercept(0)
             } else {
                 FilterResult::Forward
             }
-        })
+        });
+        let caps = kb.modifier_state().caps_lock;
+        self.feed_caps_lock(caps);
+        kept
+    }
+
+    /// A system key was pressed: if it is a level, it steps again after the
+    /// keyboard's delay, then at its rate, while it is held; a press of
+    /// another key ends the repeat of the one before, as a client's does.
+    fn key_repeat_start(&mut self, code: smithay::input::keyboard::Keycode, key: crate::feed::SystemKey) {
+        use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+        self.key_repeat_stop();
+        if !key.repeats() {
+            return;
+        }
+        let delay = std::time::Duration::from_millis(REPEAT_DELAY_MS as u64);
+        let every = std::time::Duration::from_millis(1000 / REPEAT_RATE as u64);
+        let t = self.handle.insert_source(Timer::from_duration(delay), move |_, _, state: &mut Comp| {
+            if !state.system_keys.contains_key(&code) || !state.key_repeat.as_ref().is_some_and(|(c, _)| *c == code) {
+                return TimeoutAction::Drop;
+            }
+            state.feed_key(key, true);
+            TimeoutAction::ToDuration(every)
+        });
+        match t {
+            Ok(t) => self.key_repeat = Some((code, t)),
+            Err(e) => tracing::warn!("a held system key cannot repeat: {e}"),
+        }
+    }
+
+    /// The held system key's repeat ends (its release, another key, the
+    /// session leaving the VT).
+    pub fn key_repeat_stop(&mut self) {
+        if let Some((_, t)) = self.key_repeat.take() {
+            self.handle.remove(t);
+        }
     }
 
     /// A button from the seat: a press focuses the window of the surface
@@ -1444,6 +1505,12 @@ impl Comp {
         }
     }
 }
+
+/// The keyboard's repeat, told to clients, and used for the system keys
+/// kept for the shell (T555): the delay before a held key repeats, in
+/// milliseconds, and the repeats a second.
+pub const REPEAT_DELAY_MS: i32 = 600;
+pub const REPEAT_RATE: i32 = 25;
 
 /// How long a client has to answer a ping before it is "not answering"
 /// (docs/window-frames.md; a default awaiting the owner).

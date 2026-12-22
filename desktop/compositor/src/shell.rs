@@ -160,6 +160,10 @@ pub struct ShellProc {
     /// It is handed the focused window's feed (`feed = yes` in its piece
     /// file; a `--shell` command never is): feed.rs.
     pub feed: bool,
+    /// It is told of the system keys the compositor keeps and of Caps
+    /// Lock, on its feed (`keys = system` in its piece file, which needs
+    /// `feed = yes`; a `--shell` command never is): feed.rs, T555.
+    pub keys: bool,
     /// It keeps space from windows (`reserves = yes` in its piece file,
     /// `--shell-reserving`): READY=1 waits until one of its layer surfaces
     /// holds a non-zero exclusive zone in the layout, not for its first
@@ -171,12 +175,12 @@ impl ShellProc {
     /// A `--shell` (or `--shell-reserving`) command line, run by
     /// `/bin/sh -c 'exec ...'`.
     pub fn new(cmd: String, reserves: bool) -> Self {
-        Self::with(cmd.clone(), Launch::Sh(cmd), reserves, false)
+        Self::with(cmd.clone(), Launch::Sh(cmd), reserves, false, false)
     }
 
     /// A piece from a folder: a program and its arguments, run with no shell.
-    pub fn piece(name: String, argv: Vec<String>, reserves: bool, feed: bool) -> Self {
-        Self::with(name, Launch::Argv(argv), reserves, feed)
+    pub fn piece(name: String, argv: Vec<String>, reserves: bool, feed: bool, keys: bool) -> Self {
+        Self::with(name, Launch::Argv(argv), reserves, feed, keys)
     }
 
     /// Its name in the logs.
@@ -184,12 +188,13 @@ impl ShellProc {
         &self.name
     }
 
-    fn with(name: String, launch: Launch, reserves: bool, feed: bool) -> Self {
+    fn with(name: String, launch: Launch, reserves: bool, feed: bool, keys: bool) -> Self {
         Self {
             name,
             launch,
             reserves,
             feed,
+            keys,
             child: None,
             generation: 0,
             watch: None,
