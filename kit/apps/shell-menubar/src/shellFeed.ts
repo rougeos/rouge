@@ -1,5 +1,5 @@
 // The compositor's feed to the menu bar, read once for the process: what the bar's controllers
-// (useFocusedApp, useSystemKeys) watch outside the tree (kit/docs/app-structure.md).
+// (useFocusedApp, useBarCenter) watch outside the tree (kit/docs/app-structure.md).
 //
 // The compositor hands the pieces that ask for it (`readsShellFeed` in the bar's declaration,
 // `feed = yes` in its piece file) a descriptor of their own: the read end of a socket, with
@@ -15,9 +15,11 @@
 // - For the piece that takes the system keys (`takesSystemKeys`, `keys = system`; T555), the
 //   state line also says `"capsLock"` (true while Caps Lock is on), and each system key pressed
 //   is a line of its own, `{"key":"volumeUp","repeat":false}`: an event, not a state, so every one
-//   comes, in order. A held level repeats (`"repeat":true`), from the compositor.
+//   comes, in order. A held level repeats (`"repeat":true`), from the compositor. This bar reads
+//   Caps Lock; it reads the keys once it can change the levels (T556, the proposal's step 2,
+//   kit/docs/proposals/bar-center-piece.md), and until then they change nothing.
 //
-// A key the bar does not know is ignored, never an error: later versions add to the lines.
+// A field the bar does not know is ignored, never an error: later versions add to the lines.
 //
 // What the feed says of a window (its app id, its title) is that window's claim, set by its
 // client: shown, never trusted (focusedAppName.tsx). A window mapped again comes back with an
@@ -45,26 +47,6 @@ export interface FocusedApp {
   readonly title: string;
 }
 
-/** A system key the compositor kept for the bar, by its name on the feed. */
-export type SystemKeyName =
-  | "volumeUp"
-  | "volumeDown"
-  | "mute"
-  | "micMute"
-  | "brightnessUp"
-  | "brightnessDown"
-  | "keyboardLightUp"
-  | "keyboardLightDown"
-  | "play"
-  | "next"
-  | "previous";
-
-export interface SystemKey {
-  readonly name: SystemKeyName;
-  /** A held key's repeat, from the compositor; false for the press itself. */
-  readonly isRepeat: boolean;
-}
-
 //
 // Constants.
 //
@@ -75,19 +57,6 @@ const FEED_VERSION = 1;
 /** More than this without a line end is not a line of the feed: it is dropped, and said once. */
 const MOST_PENDING = 64 * 1024;
 
-const KEY_NAMES: ReadonlySet<string> = new Set<SystemKeyName>([
-  "volumeUp",
-  "volumeDown",
-  "mute",
-  "micMute",
-  "brightnessUp",
-  "brightnessDown",
-  "keyboardLightUp",
-  "keyboardLightDown",
-  "play",
-  "next",
-  "previous",
-]);
 
 //
 // The feed, read once for the process.
@@ -95,7 +64,6 @@ const KEY_NAMES: ReadonlySet<string> = new Set<SystemKeyName>([
 
 const focusListeners = new Set<(app: FocusedApp | undefined) => void>();
 const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
-const keyListeners = new Set<(key: SystemKey) => void>();
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let isOpened = false;
@@ -123,11 +91,6 @@ function focusOf(value: unknown): FocusedApp | undefined {
   }
   const { app_id: appId, title } = value as { app_id?: unknown; title?: unknown };
   return typeof appId === "string" && appId !== "" ? { appId, title: typeof title === "string" ? title : "" } : undefined;
-}
-
-/** The key a line names, or undefined for a name this bar does not know. */
-function keyOf(name: unknown, repeat: unknown): SystemKey | undefined {
-  return typeof name === "string" && KEY_NAMES.has(name) ? { name: name as SystemKeyName, isRepeat: repeat === true } : undefined;
 }
 
 function openFeed(): void {
@@ -178,10 +141,6 @@ function openFeed(): void {
     if (typeof message.capsLock === "boolean") {
       publishCapsLock(message.capsLock);
     }
-    const key = "key" in message ? keyOf(message.key, message.repeat) : undefined;
-    if (key) {
-      keyListeners.forEach((listener) => listener(key));
-    }
   };
   socket.setEncoding("utf8");
   socket.on("data", (chunk: string) => {
@@ -219,9 +178,3 @@ export function watchCapsLock(listener: (isOn: boolean | undefined) => void): { 
   return { now: capsLock, stop: () => capsLockListeners.delete(listener) };
 }
 
-/** Each system key from now on, in order; returns the way to stop. */
-export function watchSystemKeys(listener: (key: SystemKey) => void): () => void {
-  openFeed();
-  keyListeners.add(listener);
-  return () => keyListeners.delete(listener);
-}
