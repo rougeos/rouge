@@ -8,6 +8,13 @@
 //   {"cmd":"close"}  removes it
 //   {"cmd":"quit"}   asks the app to quit, as its Quit command would
 //   {"cmd":"state"}  whether the window is rendered, and how many times the person closed it
+//   {"cmd":"memory"} after two forced collections: the JavaScript heap (in use, its pages, what
+//                    it holds outside), the reconciler's
+//                    host nodes that events can reach (`stats.nodes`) and those still alive
+//
+// With LIFETIME_ROWS set, the page holds that many buttons, each with its own handler, in place of
+// 40 lines of text: the heavier window of T541's measurement. With LIFETIME_LIST set, it holds a
+// list of that many rows instead, whose rows the core builds from a template (as a table's).
 //
 // Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each,
 // and the moment it renders. A launch shows the window (an activate, an open, the action `show`;
@@ -19,8 +26,11 @@
 import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
+import { getHeapStatistics, queryObjects, setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { useEffect, useState, type FC } from "react";
-import { isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, render, Window } from "@rouge-kit/react";
+import { Button, List, type ListItem } from "@rouge-kit/components";
+import { HostNode, isWindowlessStart, notifyOnNextCommit, onClosing, onLaunch, render, stats, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -29,7 +39,9 @@ import { tiwi } from "@rouge-kit/style";
 
 const OUT = process.env.LIFETIME_OUT ?? "";
 const SOCK = process.env.LIFETIME_SOCK ?? "";
-const ROWS = Array.from({ length: 40 }, (_, i) => `Row ${i + 1}`);
+const BUTTONS = Number(process.env.LIFETIME_ROWS ?? 0);
+const LISTED: readonly ListItem[] = Array.from({ length: Number(process.env.LIFETIME_LIST ?? 0) }, (_, i) => ({ id: `r${i}`, title: `Row ${i + 1}` }));
+const ROWS = Array.from({ length: BUTTONS || 40 }, (_, i) => `Row ${i + 1}`);
 const KEY = process.env.LIFETIME_KEY ?? "";
 
 const note = (line: object) => {
@@ -42,6 +54,21 @@ const keepWindow = () => {
 
 const retireWindow = () => {
   if (KEY) rmSync(KEY, { force: true });
+};
+
+const memory = () => {
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc") as () => void;
+  gc();
+  gc();
+  const heap = getHeapStatistics();
+  return {
+    heapUsedKb: Math.round(heap.used_heap_size / 1024),
+    heapPhysicalKb: Math.round(heap.total_physical_size / 1024),
+    externalKb: Math.round(heap.external_memory / 1024),
+    nodes: stats.nodes,
+    liveHostNodes: queryObjects(HostNode, { format: "count" }),
+  };
 };
 
 //
@@ -102,9 +129,19 @@ const App: FC = () => {
       }}
     >
       <Page id="page">
-        {ROWS.map((r) => (
-          <RowText key={r}>{r}</RowText>
-        ))}
+        {LISTED.length ? (
+          <List label="Rows" items={LISTED} />
+        ) : (
+          ROWS.map((r) =>
+            BUTTONS ? (
+              <Button key={r} onPress={() => note({ event: "press", row: r })}>
+                {r}
+              </Button>
+            ) : (
+              <RowText key={r}>{r}</RowText>
+            ),
+          )
+        )}
       </Page>
     </Window>
   );
@@ -141,6 +178,8 @@ if (SOCK) {
         createRequire(import.meta.url)(process.env.KIT_ADDON ?? "").quit();
       } else if (cmd === "state") {
         answer({ isRendered, closes });
+      } else if (cmd === "memory") {
+        answer(memory());
       } else {
         answer({ error: `unknown command ${cmd}` });
       }
