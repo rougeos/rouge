@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-21T23:34Z
+updated: 2026-12-22T00:00Z
 ---
 
 ## Goal
@@ -368,3 +368,7 @@ It starts once the renderer changes in flight have landed (the sidebar batch, th
 - 2026-12-21T23:34Z Port branch 669deb60 (main with T360 merged): run 50922943450 passed, all 18 jobs, x86_64, macOS and the painter's job included.
   - The test VM's folder of this work is deleted (20 GB), at the coordinator's request.
   - The animated-number pictures wait for main's first finished run with T360 (50924181045).
+- 2026-12-22T00:00Z Animated number after T360: port 669deb60 against main 8d27c111, arm64 pictures of the three entries (12 pictures).
+  - Trees identical byte for byte: every box has the same place and size at both pins.
+  - Pixels differ only by anti-aliasing, at most 2 of 255, the same noise as unchanged controls show between the pins.
+  - So the extra space is gone at both pins and the entries agree in substance.

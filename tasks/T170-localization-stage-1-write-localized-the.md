@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-21T23:48Z
+updated: 2026-12-21T23:56Z
 parent: T165
 ---
 
@@ -43,3 +43,11 @@ Stage 1 of the localization build plan (kit/docs/proposals/localization.md, sect
   - The id is base64url(sha256(message + U+001F + context)), first 8 characters, pinned by a check against node:crypto.
   - Remote machine: 45 intl tests pass (14 package, 31 transform); the style package's tests pass; tsc is clean; the regenerated lock file matches.
 - 2026-12-21T23:48Z checked: The transform in the build plugin's pass: ids, the message, named values, the build errors (a value that is not a name, a shadowed t), proven on the list of cases taken from the existing library's own
+- 2026-12-21T23:56Z Step 3 on kit/t170-intl (150326db, 03bf7266):
+  - the reconciler takes a message value as text; host props aria-label and placeholder take one (HostText in @rouge-kit/react), and the library's text props the Tasks app uses are typed Text (string or message);
+  - template rows (data the core draws) are made text with String() for now: formatting in the core is a later stage;
+  - tsc clean on the remote machine.
+  - Step 4, first pass: the Tasks app converted (tasksToolbar, taskList, details, choice, designRound, thread, threadComposer, previewButton, newTaskDialog, markdown, tasks-state, format.ts, the canvas file), and the canvas's thread panel; apps/tasks/src/strings.ts removed with its hand-made English plurals.
+  - format.ts: every word and order is a message; month and day names stay messages until the core formats dates.
+  - Remote: tsc clean, lock unchanged, the app's 45 unit tests pass (controllers render through the transform).
+  - A pseudo check added to the app's behaviour checks (pseudo.every-text-bracketed); its first run is going on the remote machine.
