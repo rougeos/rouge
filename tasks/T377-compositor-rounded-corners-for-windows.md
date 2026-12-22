@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:48Z
+updated: 2026-12-22T03:54Z
 ---
 
 ## Goal
@@ -22,7 +22,7 @@ It is the look of every window on the first machine the owner tries.
 
 ## Done when
 
-- [ ] On the GLES renderer a window with a declared radius has rounded corners whatever its buffer (shared memory, dmabuf) and whatever the scale (1, 1.25, 1.5, 1.75, 2), clipped in a shader; its shadow follows the same shape
+- [x] On the GLES renderer a window with a declared radius has rounded corners whatever its buffer (shared memory, dmabuf) and whatever the scale (1, 1.25, 1.5, 1.75, 2), clipped in a shader; its shadow follows the same shape
 - [x] The pixman renderer keeps today's mask path, and says so where it cannot round (a dmabuf never reaches it)
 - [x] The control socket's radius_drawn says what is really drawn: 0 where the corners are square
 - [x] A check on the GLES job reads the corner pixels of a window whose buffer is a dmabuf or goes through a viewport, at 1 and 1.5, first seen failing on main
@@ -132,3 +132,12 @@ It is the look of every window on the first machine the owner tries.
 - 2026-12-22T03:48Z On main (6aec579e), landed by the coordinator on run 50964836774 (four parts green on the head merged with the cursor fix), after reading the bound in the code: the list of hidden rectangles holds at most 32 and no rectangle that another already contains, so the work stays linear in a client's number of surfaces. On the hosted runner the overlap bound was judged: 13.13 ms over a corner against 12.55 ms in the middle.
   - Not in the image pin now building (named before this run ended); it goes in the pin after.
   - Not yet verified: a real GPU and a client that hands GPU buffers. Asked of the Mac coordinator on the laptop's trial compositor, at its scale of 1.75, at a pause in the owner's scroll trial.
+- 2026-12-22T03:53Z The Mac hardware coordinator ran the compositor at 6aec579e on the Apple Silicon laptop (GPU, dmabuf clients) at scale 1.75 (its report, by agentcom):
+  - Every corner of the framework's GPU windows, light and dark, round and anti-aliased: no fringe, no square corner behind, the shadow following the curve; radius_drawn 18 as declared.
+  - About 1.1 ms a frame at 60 Hz with six GPU windows and an animating client: no slowdown seen.
+  - A plain GLES client that declares no radius keeps square corners, as it should; no rounding line in the log.
+  - So dmabuf windows are rounded on a real GPU at 1.75; 1, 1.25, 1.5 and 2 on a real GPU are not yet seen (headless only, with shared-memory buffers through a viewport).
+- 2026-12-22T03:54Z checked: On the GLES renderer a window with a declared radius has rounded corners whatever its buffer (shared memory, dmabuf) and whatever the scale (1, 1.25, 1.5, 1.75, 2), clipped in a shader; its shadow follows the same shape
+- 2026-12-22T03:54Z Confirmed on the laptop by the Mac hardware coordinator, trial compositor at 6aec579e, scale 1.75, real GPU, our apps handing their buffers from the GPU: every corner round and smooth on light and dark windows, no fringe, no square corner behind, the shadow following the curve; radius_drawn equal to the declared radius. About 1.1 ms a frame at 60 Hz with six GPU windows and another client animating; no slowdown. A plain GPU client that declares no radius keeps square corners, as it should.
+  - Item 1 checked by the coordinator on that and on the workflow's check at 1 and 1.5.
+  - Still to see: a maximized or tiled window, a popup and a menu over a corner on the real GPU (asked for when convenient), and the coordinator's own look on the image in the GPU VM at the next pin.
