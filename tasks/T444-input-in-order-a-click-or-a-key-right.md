@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:36Z
+updated: 2026-12-22T16:38Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -277,3 +277,4 @@ The first step is a design, not code: what waits for what (presses and keys held
   - fast double click: 49 and 48 ms with the hold, 44 and 49 ms without.
   - So the hold adds no measurable time.
   - The coordinator agreed that the check's rule was at fault, not the hold. The settled checks now click as a person does (the button held 100 ms) and are sampled through the click. A sample equal to a picture the window rested on at a step of the click passes; anything else still fails. Seeded lines: settled.seeded.flash-fails and settled.seeded.pressed-look-passes (commit 1c3cf867).
+- 2026-12-22T16:38Z The second in-between picture (messages.change-conversation), looked at by the agent: the open conversation unchanged, its row drawn as a focused selection and the message field without its focus ring: the press's own state (the press moves the focus to the list, the release then selects the other conversation). Open time of a folder after a double click's last release, at 2 CPUs, two sets of ten, median then max: paced like a person 34.3/39.0 and 46.4/55.4 ms with the hold against 48.8/61.8 and 46.7/54.1 without; fast double click 48.8/54.5 and 47.6/53.3 with against 43.6/57.6 and 49.2/55.4 without: within the noise both ways, so the hold makes a result no later. Only the two settled scripts sample pictures through a pointer click. Still owed: the settled parts ten times at 2 CPUs and ten at 4 with the new check.

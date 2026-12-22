@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:36Z
+updated: 2026-12-22T16:39Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
@@ -251,3 +251,8 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - menubar.shown, the name and the clock FAILED: a shell app's inspect tree lists its surfaces only (crates/backend-rune/src/shell.rs), so no testID inside the bar can be read. The battery check passed only because of that, so it is dropped.
   - Changed: the name and the clock are now read from the display's pixels (db4a922d). Second, smaller run submitted: 20261222-163520-cffe.
 - 2026-12-22T16:36Z The first remote proof (20261222-162522-3084): the build, the type check, the shard guard and the pictures suite pass; the bar reserves its 28 pt and never takes the keyboard, and that check fails on a build of the bar that takes it. Three checks could not work: a shell app's inspect tree lists only its surfaces, so no text inside the bar can be read; the battery check had passed for that reason only and is removed. The name and the clock are now read from pixels. The coordinator: the bar lands with those, saying plainly what they do not check; reading a shell piece's content is T543.
+- 2026-12-22T16:39Z Name check's bounds argued from the font, as the coordinator asked (4f6a05f4, [skip ci]).
+  - Inter at 13 and weight 600: the advances (hmtx with HVAR) sum to 37.9 px for "Tasks" and 118.8 px for "org.example.Other".
+  - Bounds: 30 to 40 and 111 to 121. That is 8 below the advances for bearings, kerning and antialiased edges, and 2 above for rounding.
+  - The part's header and the check's docstring say what the pixel checks do not check: the name's words, the clock's words, the battery. T543 (the inspect tree describes a shell surface's content) replaces them.
+  - Nothing to close on the remote machine (coordinator: the tool's sweep closes its own windows).

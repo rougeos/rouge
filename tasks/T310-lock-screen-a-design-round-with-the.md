@@ -5,8 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:35Z
-waiting: the owner
+updated: 2026-12-22T16:41Z
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
 
@@ -247,6 +246,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - New switches: Locking curve (long glide, softer landing, even, as signing in) and Locking length (1 s, 1.4 s, 1.8 s, 2.4 s)
   - no rebuild: live now; sign in, then Lock again
   - waiting for: whether the end is soft enough, and which curve and length to keep
+- 2026-12-22T16:41Z owner: Long glide is fine, but again, the curve needs to be steeper at the end. I want a BUTTER smooth ending (for the flakes, the UI can already be interactive and in final position by that point).
+- 2026-12-22T16:41Z agent, state: seen
 
 ## Done when
 
