@@ -5,7 +5,7 @@ status: in-progress
 owner: painter agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:08Z
+updated: 2026-12-22T18:14Z
 ---
 
 ## Goal
@@ -36,3 +36,9 @@ What is not known: what Settings needs first (the apps coordinator's list), what
 - 2026-12-22T18:08Z started
 - 2026-12-22T18:08Z Given to the agent that wrote the shell pieces' surface and inspection, free since the menu bar's checks landed. What it has from the other coordinators: there is no D-Bus interface for the volume (PipeWire with its session manager; its command-line tools are in the image); the power service is on the system bus and an in-image app may read it with change signals; a sandboxed app cannot reach the system bus. Settings' first read is Battery and Power, its first write to try is Sound.
 - 2026-12-22T18:08Z started
+- 2026-12-22T18:14Z Plan and first step.
+  - Branch kit/t556-system-values from main at 3d282b1d; the study goes to kit/docs/proposals/system-values.md.
+  - The two prototypes are throwaway, under the worktree's gitignored build/t556/, outside kit's workspace, sent to the remote job as an archive; nothing goes into the packages.
+  - One outside crate is added, for the prototypes only: zbus 5 (MIT), a D-Bus library in Rust with no C library under it. The licences of everything it brings are listed from cargo's metadata in the job's output before any number is used.
+  - Both prototypes make the same read (the power service's display device, its percentage now and at each change signal) against a stand-in service on a private bus in the container, since the container has no system bus and no battery.
+  - Measured for four modes of one Node process: nothing, the package imported and nothing asked, the module, the helper; then a PipeWire monitor at rest, for the volume.

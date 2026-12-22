@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T18:11Z
+updated: 2026-12-22T18:15Z
 ---
 
 ## Goal
@@ -29,3 +29,15 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - Not known: whether the window lost the keyboard focus on that press. The in-window menu closes on a press outside its own box and on its window losing the focus; on our compositor a press on the desktop may change no focus at all.
 - 2026-12-22T18:11Z assigned: resize corners agent
 - 2026-12-22T18:11Z started
+- 2026-12-22T18:14Z The cause, from reading main (desktop/compositor at 87fd23a1, Rune at its pin 0642cfaf). It is two gaps, one on each side.
+  - Compositor: a press where no window and no layer that takes the keyboard is (state.rs, button_input) changes no focus. surface_under is None, window_hit is Nothing, so nothing calls focus_window or clears the keyboard. The window keeps the keyboard and stays activated, so its app is never told.
+  - Library: when the window does lose the focus (another window, a shell piece, a key that switches window), nothing dismisses an open overlay. The library's on_window_focus (backend-rune view.rs) only sets window_inactive, for the inactive: styles. Rune's modal (rune-el focus/modal.rs, which overlay.rs uses through modal_tx) is dismissed by an outside press, a wheel, a secondary press and Escape, never by focus loss. Rune's window_focus(false) closes only its own popup-menu fallback.
+  - So the press on the desktop fails at the compositor, and focus taken by another window would fail in the library.
+  - Proposed fix, both where the cause is:
+  - the compositor: a press on nothing takes the keyboard from the windows (none focused) and deactivates them, as a press on the desktop does on the Mac;
+  - the library: on window focus loss, every open overlay that a press outside dismisses (modal and outside: menus, popovers, selects) gets dismiss. A dialog (no outside dismissal) stays.
+  - Told the coordinator; waiting on their word before fixing.
+- 2026-12-22T18:15Z The cause, named by the agent from the code, two gaps:
+  - the compositor: a press where there is no window and no piece that takes the keyboard changes no focus, so the window keeps the keyboard and stays active;
+  - the library: when a window does lose the focus (another window, a key), nothing closes: the window's focus change only sets the inactive look, and the shared layer of Menu, Popover and Select closes on an outside press, a wheel, a secondary press and Escape, never on the focus leaving.
+  - Ruled by the coordinator: both are fixed where they are. A press on the desktop takes the keyboard from the windows and makes them inactive, the window order unchanged; a press on a piece that never takes the keyboard (the bar) is not the desktop. An overlay with an outside dismissal closes when its window goes from focused to not focused; a dialog stays; a window that never had the focus is untouched.
