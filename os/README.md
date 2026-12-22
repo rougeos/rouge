@@ -75,7 +75,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | [accounts.yml](../.github/workflows/accounts.yml) | Called by `base.yml` (short mode); by hand (full mode) | Runs `accounts.py`. |
 | [updates.yml](../.github/workflows/updates.yml) | Called by `base.yml`; by hand | Runs `updates.py` against images served from a local registry. |
 | [lab.yml](../.github/workflows/lab.yml) | Called by `base.yml` on `main` with our kernel, or when `base.yml` is run by hand with `lab-disk` | Seals the TEST image with the lab keys, publishes the lab disk and the `rouge-lab` package. |
-| [kernel.yml](../.github/workflows/kernel.yml) | Pushes to `main` that change the kernel; by hand | Builds our kernel alone and keeps it in GitHub's cache. |
+| [kernel.yml](../.github/workflows/kernel.yml) | By hand only (a push that changes the kernel already builds it in `base.yml`) | Builds our kernel alone, with its wall time and peak disk recorded. |
 | [repro.yml](../.github/workflows/repro.yml) | Pushes to `main` that change its own files; by hand | Builds our elements twice from scratch and compares them, then compares two sealings. |
 | [layers-series.yml](../.github/workflows/layers-series.yml) | By hand only | The finished measurement of [29](../specs/29-image-layers.md) section 13.5 (`layer-series.py`). |
 
