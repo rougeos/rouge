@@ -53,7 +53,9 @@
         surface). Their union is the part the compositor draws, for this
         surface and its subsurfaces (a subsurface is cut by the same
         rectangles, in the parent surface's coordinates); popups are not
-        cut. An empty array is the whole surface again, the default.
+        cut. An empty array is the whole surface again, the default. A
+        non-empty array none of whose rectangles has an area inside the
+        surface is an empty part: nothing of the surface is drawn.
 
         Double-buffered: it applies with the surface's next commit, so the
         part drawn never disagrees with what the buffer holds. It stays until

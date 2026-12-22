@@ -188,7 +188,11 @@ impl Dispatch2<RougeShellPieceV1, Comp> for PieceData {
 /// At a surface's commit: the pending set becomes current, if one was asked
 /// and it differs. True when what is drawn changed.
 pub fn commit(surface: &WlSurface) -> bool {
-    with_data(surface, |d| {
+    // Read without inserting: only set_drawn adds the entry, so a surface
+    // that never declared costs a lookup here and nothing else.
+    with_states(surface, |s| {
+        let Some(cell) = s.data_map.get::<RefCell<DrawnData>>() else { return false };
+        let d = &mut *cell.borrow_mut();
         let Some(set) = d.pending.take() else { return false };
         if d.current == set {
             return false;
@@ -199,11 +203,16 @@ pub fn commit(surface: &WlSurface) -> bool {
     })
 }
 
+/// A surface's data, read without inserting.
+fn read<T>(surface: &WlSurface, f: impl FnOnce(&DrawnData) -> T) -> Option<T> {
+    with_states(surface, |s| s.data_map.get::<RefCell<DrawnData>>().map(|c| f(&c.borrow())))
+}
+
 /// The part to draw of a layer of `size` (points), in the pass's pixels from
 /// the layer's place `loc`: disjoint rectangles; `None` for the whole
 /// surface. Empty when nothing declared lies inside the surface.
 fn parts(surface: &WlSurface, size: Size<i32, Logical>, loc: Point<i32, Physical>, scale: f64) -> Option<Vec<Rectangle<i32, Physical>>> {
-    let rects = with_data(surface, |d| d.current.clone())?;
+    let rects = read(surface, |d| d.current.clone())??;
     let (w, h) = (size.w.max(0) as i64, size.h.max(0) as i64);
     // Each edge outward to whole pixels: a piece's own edge is never cut.
     let px = |v: i64, out: bool| {
@@ -216,7 +225,7 @@ fn parts(surface: &WlSurface, size: Size<i32, Logical>, loc: Point<i32, Physical
         let (x1, y1) = (loc.x.saturating_add(px(r.x1, true)), loc.y.saturating_add(px(r.y1, true)));
         let rect = Rectangle::<i32, Physical>::new((x0, y0).into(), (x1.saturating_sub(x0), y1.saturating_sub(y0)).into());
         // Disjoint, so that no pixel is blended twice.
-        let new = rect.subtract_rects(parts.iter().copied());
+        let new = Rectangle::subtract_rects_many([rect], parts.iter().copied());
         parts.extend(new.into_iter().filter(|p| !p.is_empty()));
         if parts.len() > PARTS_MAX {
             return None;
@@ -256,9 +265,10 @@ pub enum Drawn<R: Renderer> {
 
 /// For the layers' report: the set declared (points, intersected with the
 /// layer's size), and how many times one was made current. `null` for the
-/// whole surface.
+/// whole surface; `[]` for a set whose rectangles all fell away (nothing is
+/// drawn).
 pub fn report(surface: &WlSurface, size: Size<i32, Logical>) -> serde_json::Value {
-    let (current, recomputes) = with_data(surface, |d| (d.current.clone(), d.recomputes));
+    let (current, recomputes) = read(surface, |d| (d.current.clone(), d.recomputes)).unwrap_or((None, 0));
     let (w, h) = (size.w.max(0) as i64, size.h.max(0) as i64);
     let drawn = current.map(|rects| rects.iter().filter_map(|r| r.within(w, h)).map(|r| serde_json::json!([r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0])).collect::<Vec<_>>());
     serde_json::json!({"drawn": drawn, "recomputes": recomputes})
