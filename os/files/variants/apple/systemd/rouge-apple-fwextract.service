@@ -28,9 +28,10 @@ CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes
 
-# Filesystem: read-only everywhere except /run/rouge-apple-firmware, where the
-# extractor creates a private 0700 staging directory and atomically renames it
-# into /run/rouge-apple-firmware/firmware on full success.
+# Filesystem: read-only everywhere except /run/rouge-apple-firmware and private
+# /tmp; /dev/shm and /dev/mqueue are made inaccessible. The extractor creates a
+# private 0700 staging directory under /run/rouge-apple-firmware and atomically
+# renames it into /run/rouge-apple-firmware/firmware on full success.
 ProtectSystem=strict
 ReadWritePaths=/run/rouge-apple-firmware
 RuntimeDirectory=rouge-apple-firmware
@@ -38,6 +39,7 @@ RuntimeDirectoryMode=0755
 RuntimeDirectoryPreserve=yes
 ProtectHome=yes
 PrivateTmp=yes
+InaccessiblePaths=-/dev/shm -/dev/mqueue
 
 # Hardware access: closed device policy allowing read-only NVMe block nodes
 # (major 259, blkext in /proc/devices); udev further scopes 0440 group access

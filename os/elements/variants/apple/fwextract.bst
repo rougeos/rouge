@@ -13,7 +13,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 3dd36cfc4ee89a2f745e430976a8cc4f4a3d860e
+  ref: eae5b7b443252e36553afe763be2d0f3c6173b17
 
 build-depends:
 - freedesktop-sdk.bst:components/python3.bst

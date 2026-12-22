@@ -19,13 +19,16 @@ ExecStart=/usr/bin/modprobe brcmfmac
 ExecStart=/usr/bin/modprobe hci_bcm4377
 TimeoutStartSec=30s
 
-# Only CAP_SYS_MODULE is retained; no disk/device access, no network, no writes.
+# Only CAP_SYS_MODULE is retained; no disk/device access, no network.
+# Filesystem: read-only everywhere except private /tmp; /dev/shm and
+# /dev/mqueue are made inaccessible.
 CapabilityBoundingSet=CAP_SYS_MODULE
 AmbientCapabilities=
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+InaccessiblePaths=-/dev/shm -/dev/mqueue
 PrivateDevices=yes
 DevicePolicy=closed
 PrivateNetwork=yes
@@ -41,7 +44,8 @@ ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
 ProtectProc=invisible
-ProcSubset=pid
+# ProcSubset=pid is intentionally omitted: modprobe/libkmod reads /proc/cmdline
+# to honor kernel command-line module_blacklist= and module options.
 RestrictNamespaces=yes
 RestrictRealtime=yes
 LockPersonality=yes
