@@ -3,11 +3,18 @@
 // bar, the wallpaper in a rounded area on black, as the Desktop prototype's black bar has it
 // (T133): on the laptop that area's corners are the compositor's (T431) and the wallpaper the
 // background's; here they are drawn by the entry, at 16 pt, to show the bar as it will sit.
+//
+// For the owner's round on the icons (2026-12-22): the system menu's mark can be switched among a
+// few of the icon set's, the status icons' size among 16, 18 and 20 pt, and Wi-Fi and sound can be
+// put beside the battery to judge the scale. Those two are the canvas's only: the bar on the
+// screen has no network or sound item yet.
 import type { FC } from "react";
 import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { SegmentedControl } from "@rouge-kit/components";
+import { aperture, asterisk, circleDot, flower, hexagon, volume2, wifi } from "@rouge-kit/icons";
+import { Icon, IconContext, SegmentedControl } from "@rouge-kit/components";
 import { fake, Fakes, type Fake } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
+import type { SystemMark } from "./systemMenu.tsx";
 import { TopBar } from "./topBar.tsx";
 import { useBattery, type Battery } from "./useBattery.ts";
 import { useClock } from "./useClock.ts";
@@ -17,8 +24,11 @@ import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 // Types.
 //
 
-type Case = "tasks" | "none" | "long" | "marks" | "charging" | "low" | "noBattery";
+type Case = "tasks" | "none" | "long" | "marks" | "charging" | "full" | "low" | "noBattery";
 type Wallpaper = "dark" | "light";
+type Mark = "hexagon" | "circleDot" | "aperture" | "flower" | "asterisk";
+type IconSize = "16" | "18" | "20";
+type Extras = "shown" | "hidden";
 
 interface State {
   readonly label: string;
@@ -55,14 +65,25 @@ const CASES: Readonly<Record<Case, State>> = {
     battery: { level: 64, state: "discharging" },
   },
   charging: { label: "Charging", app: TASKS, battery: { level: 46, state: "charging" } },
+  full: { label: "Full, on power", app: TASKS, battery: { level: 100, state: "full" } },
   low: { label: "Low battery", app: TASKS, battery: { level: 8, state: "discharging" } },
   noBattery: { label: "No battery", app: TASKS, battery: undefined },
 };
 
-const CASE_ORDER: readonly Case[] = ["tasks", "none", "long", "charging", "low", "noBattery"];
+const MARKS: Readonly<Record<Mark, { readonly label: string; readonly mark: SystemMark }>> = {
+  hexagon: { label: "Hexagon", mark: { icon: hexagon, isFilled: true } },
+  circleDot: { label: "Circle dot", mark: { icon: circleDot, isFilled: false } },
+  aperture: { label: "Aperture", mark: { icon: aperture, isFilled: false } },
+  flower: { label: "Flower", mark: { icon: flower, isFilled: false } },
+  asterisk: { label: "Asterisk", mark: { icon: asterisk, isFilled: false } },
+};
+
+const MARK_ORDER: readonly Mark[] = ["hexagon", "circleDot", "aperture", "flower", "asterisk"];
+
+const CASE_ORDER: readonly Case[] = ["tasks", "none", "long", "charging", "full", "low", "noBattery"];
 
 /** Every case: the laptop's entry's, and the ones only a review needs to see. */
-const EVERY_CASE: readonly Case[] = ["tasks", "none", "long", "marks", "charging", "low", "noBattery"];
+const EVERY_CASE: readonly Case[] = ["tasks", "none", "long", "marks", "charging", "full", "low", "noBattery"];
 
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says. */
 const fakesOf = (state: State): readonly Fake[] => [
@@ -80,6 +101,11 @@ interface ScreenProps {
   readonly wallpaper: Wallpaper;
   /** The screen's height, in points: the whole screen, or a strip of its top. */
   readonly height: number;
+  readonly mark: Mark;
+  /** The status icons' size, in points. */
+  readonly iconSize: number;
+  /** Puts Wi-Fi and sound beside the battery, to judge the scale (the canvas's only). */
+  readonly hasExtras: boolean;
 }
 
 //
@@ -160,12 +186,20 @@ const Note = tiwi.text`
 //
 
 const Screen: FC<ScreenProps> = props => {
-  const { state, wallpaper, height } = props;
+  const { state, wallpaper, height, mark, iconSize, hasExtras } = props;
+  const extras = hasExtras ? (
+    <>
+      <Icon icon={wifi} label="Wi-Fi" />
+      <Icon icon={volume2} label="Sound" />
+    </>
+  ) : undefined;
 
   return (
     <ScreenBox role="none" style={{ h: height }}>
       <Fakes fakes={fakesOf(state)}>
-        <TopBar />
+        <IconContext.Provider value={{ size: iconSize, stroke: 1.75 }}>
+          <TopBar mark={MARKS[mark].mark} status={extras} />
+        </IconContext.Provider>
       </Fakes>
       <Area role="none" $wallpaper={wallpaper} />
     </ScreenBox>
@@ -180,10 +214,20 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
   const k = useKnobs({
     state: knob<Case>("tasks", CASE_ORDER),
     wallpaper: knob<Wallpaper>("dark", ["dark", "light"]),
+    mark: knob<Mark>("hexagon", MARK_ORDER),
+    iconSize: knob<IconSize>("16", ["16", "18", "20"]),
+    extras: knob<Extras>("shown", ["shown", "hidden"]),
   });
   return (
     <Page>
-      <Screen state={CASES[k.state]} wallpaper={k.wallpaper} height={SCREEN[1]} />
+      <Screen
+        state={CASES[k.state]}
+        wallpaper={k.wallpaper}
+        height={SCREEN[1]}
+        mark={k.mark}
+        iconSize={Number(k.iconSize)}
+        hasExtras={k.extras === "shown"}
+      />
       <Controls>
         <Control>
           <Label>Case</Label>
@@ -208,19 +252,54 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
           />
         </Control>
       </Controls>
+      <Controls>
+        <Control>
+          <Label>System menu</Label>
+          <SegmentedControl
+            label="System menu"
+            options={MARK_ORDER.map((m) => ({ value: m, label: MARKS[m].label }))}
+            value={k.mark}
+            size="small"
+            testID="menu-bar-mark"
+            onChange={(v) => setKnobs({ mark: v })}
+          />
+        </Control>
+        <Control>
+          <Label>Icon size</Label>
+          <SegmentedControl
+            label="Icon size"
+            options={[{ value: "16", label: "16 pt" }, { value: "18", label: "18 pt" }, { value: "20", label: "20 pt" }]}
+            value={k.iconSize}
+            size="small"
+            testID="menu-bar-icon-size"
+            onChange={(v) => setKnobs({ iconSize: v })}
+          />
+        </Control>
+        <Control>
+          <Label>Wi-Fi and sound</Label>
+          <SegmentedControl
+            label="Wi-Fi and sound"
+            options={[{ value: "shown", label: "Shown" }, { value: "hidden", label: "Hidden" }]}
+            value={k.extras}
+            size="small"
+            testID="menu-bar-extras"
+            onChange={(v) => setKnobs({ extras: v })}
+          />
+        </Control>
+      </Controls>
       <Note>
-        The early menu bar: the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Nothing else is drawn yet: the app's menus, the system menu and the status items come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop.
+        The early menu bar: the system menu's mark and the focused app's name at its start, the battery and the clock at its end, on the black band of the Desktop prototype. Wi-Fi and sound are here only to judge the icons' scale: the bar has no such items yet. The system menu opens nothing yet, and the app's menus come later, in the room left for them. The corners under the bar are drawn here as the compositor will draw them on the laptop.
       </Note>
     </Page>
   );
-}, { group: GROUP, size: [SCREEN[0] + 48, SCREEN[1] + 140], padding: 24, background: "sunken" });
+}, { group: GROUP, size: [SCREEN[0] + 48, SCREEN[1] + 180], padding: 24, background: "sunken" });
 
 export const States = entry("Menu bar: every case", () => (
   <Page>
     {EVERY_CASE.flatMap((c) => [
       <Label key={`${c}-label`}>{CASES[c].label}</Label>,
-      <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} />,
-      <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} />,
+      <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} mark="hexagon" iconSize={16} hasExtras={false} />,
+      <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} mark="hexagon" iconSize={16} hasExtras={false} />,
     ])}
   </Page>
 ), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
