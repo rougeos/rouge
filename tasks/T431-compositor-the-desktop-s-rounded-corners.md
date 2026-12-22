@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:54Z
+updated: 2026-12-22T06:04Z
 ---
 
 ## Goal
@@ -102,3 +102,12 @@ And one thing a bar needs: which window has the focus (its app and its title), g
   - B to G and O: text.
   - Seen failing: the unmapped-focus and 16 ms checks on the old feed module; two unit checks with the old behaviour put back.
   - Locally green on both renderers: focus_feed (7.8 s), shell, pieces, pieces_review; 63 unit checks.
+- 2026-12-22T06:02Z Step 2, second pass: desktop run 50985075951 on 5981d9e6 is green in all four parts.
+  - focus_feed: 25 checks a renderer pass and none fail; the step takes 7.8 s.
+  - MEASURE: 5,000 titles, each followed by a roundtrip, built 9 lines in 172 ms (13 allowed).
+  - MEASURE: 2.5 s of 2 KB titles with a piece that does not read: 158 lines built, 51 read; the control socket answered in 1 ms.
+  - Head and table sent to the coordinator.
+- 2026-12-22T06:04Z The compositor's side of the feed is back from the two outside readers' second pass (head 5981d9e6, desktop run 50985075951 green in four parts), read by the coordinator: the diff, and the feed's own lines in the run's log.
+  - Only a layer surface that takes the keyboard keeps the window before it as the focus; anything else the keyboard lands on (a window not mapped, a dead surface) is no focus. A state is sent at most every 16 ms: 5,000 title changes built 9 lines in 172 ms, where they built 5,000 before.
+  - A piece that closed its end is dropped even with nothing left to send, and our end is shut before it is dropped.
+  - Not landed yet: the branch conflicts with main in two compositor files since the scroll curve landed, and the coordinator lands only a tree a run has seen. The agent merges main and sends that run.

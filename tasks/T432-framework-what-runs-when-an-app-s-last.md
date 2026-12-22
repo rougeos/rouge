@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:58Z
+updated: 2026-12-22T06:06Z
 ---
 
 ## Goal
@@ -38,3 +38,9 @@ With apps keeping their working state in the database (D501), an app must have o
   - exit_deadline and fast_exit(last) also exist.
   - It does not handle SIGTERM in a release build (only a dev build's state handoff does).
   - macOS: being measured on the macOS test VM.
+- 2026-12-22T06:06Z macOS today, measured on the macOS test VM with the same probe (the close button pressed for real, the window without its title bar):
+  - Worker model, close button: the process ends 203 ms after the press, status 0. The worker ticks until about 70 ms before the end. No exit handler and no 'closed' event run.
+  - Worker model, SIGTERM: killed in 9 ms, status -15; nothing runs.
+  - Interface-thread model: the close is the same as the worker's (212 ms, nothing runs). On SIGTERM the app's listener and exit handler run, status 0.
+  - The renderer's own devtools 'quit' request did not end the process within 10 s, in either model; that is a side note, not a path an app uses.
+  - So on both platforms, in the default model, an app gets no moment at all at exit today.
