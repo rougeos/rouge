@@ -479,10 +479,10 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
         }
     }
     // Quiet: the start ends as a closing does (T579), with none of the app's code run. The gate
-    // is shut while the outcome is still held, so that no call is taken from here on: one the bus
-    // had routed before the release is judged, refused as refused, and answered `Ending` where it
-    // would have been taken (our launcher sends it again, to the next process). Then the name
-    // goes, what was routed is read (bus.rs, `drain`), and the start ends with status 0.
+    // is shut while the outcome is still held, so that no call is taken from here on: every call
+    // from then on, one the bus had routed before the release included, is answered `Ending`
+    // with nothing of it judged (our launcher sends it again, to the next process). Then the name
+    // goes, what was routed is read (`drain`), and the start ends with status 0.
     //
     // The signals first: the manager's stop that follows the release is this ending, under way
     // (closing.rs), so its handler is in place before anything can let the name go.

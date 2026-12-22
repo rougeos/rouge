@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. System values: `@rouge-kit/system`, the battery first** (T570, D228). Read a system value
+  in a controller hook of the app's own with `useSystemValue(power.battery)`, and fake the
+  controller on the canvas. The value is `{ kind: "unknown" }`, `{ kind: "noService" }` or
+  `{ kind: "value", value }`. A field the service does not know is `undefined`, never 0. No
+  battery is a value (`isPresent: false`), not `noService`. A change shows at once.
+  - The package's README has the fields and an example: `kit/packages/system/README.md`.
+  - The values come from the framework's helper process, `kit-system`, which the package starts
+    at the first watch and ends after the last. An app that reads no value starts nothing.
+  - Not on the image yet: there, until the helper is in it, every value stays `unknown`.
+  - The study named the source `power.displayDevice`; it is `power.battery`. The sound output and
+    `useSystemWrite` come next.
+
 - **Act. An app that opens files or folders declares what it opens** (`kit.opens`, T558;
   [app-structure.md](app-structure.md), "Launches"). An open launch of a kind the app does not
   declare is refused before any of its code runs, by the bus and by `kit-react start --open`; an
@@ -72,8 +84,8 @@ Each entry says what changed, and one of:
   closing already under way: `onClosing`'s handlers run to their end, as before. So is the first
   signal during a closing that a signal began (a SIGTERM, then the manager's stop); the signal
   after it ends the process at once, where before the second did. A call that had
-  already reached the ending process is answered as refused, or with `Ending` (our launcher sends
-  it again). Nothing in an app changes; an installed app's unit file changes with its next build.
+  already reached the ending process is answered `Ending`, with nothing of it judged (our launcher
+  sends it again; T558's second review). Nothing in an app changes; an installed app's unit file changes with its next build.
 
 - **Note. Fix: a kept app's start window no longer flashes while the app loads** (T569). Before, at
   a visible start, a first render without a `<Window>` (a root that returns null while it reads

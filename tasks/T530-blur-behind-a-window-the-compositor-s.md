@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:10Z
+updated: 2026-12-22T23:09Z
 ---
 
 ## Goal
@@ -235,3 +235,21 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T21:45Z Fix pushed, 1e33aefd4 [skip ci]: room for pictures in the taking-part order (step, before the claims; the entry passes that trimmed kept and owed pictures and the wants loop's no-room branch can no longer fire and are gone); a failure everywhere tried again after 10 s, doubling to 5 minutes (Retry in blur.rs, instants as inputs, its unit case), clients told when it is back; set_material retry_ms for the check. README and section 8 state the limit as it is. Job 20261222-214518-2bb5 started: build, tests, materials, clippy and the whole headless check.
 - 2026-12-22T22:10Z Job 20261222-214518-2bb5 at 1e33aefd4: unit tests 23 of 23; the materials step 105 passed, 2 failed (the new failing-everywhere case on both painters: no try while off, because materials off for a failure left the scene, so the retry had nothing to try); clippy one (a field set after Default). The whole check ran (1423 s) but its lines were lost to set -e in my script.
   - Fixed in 3baecf504: off for a failure, the materials stay in the scene, drawn as nothing. Script fixed. Job 20261222-220952-0442 started.
+- 2026-12-22T22:38Z Job 20261222-220952-0442 at 3baecf504: unit tests 23 of 23, clippy clean, the whole headless check exit 0 with 2600 passes (the failing-everywhere case passed on both: a try that failed, then back by itself).
+  - The materials step alone, run first in the same job with two other jobs in line: the managers timing check (S5) over its bound by 3 ms on pixman and 2 ms on gles; it passed in the whole run a minute later. Left as it is, for the coordinator.
+  - Head 3baecf504 sent to the coordinator for the outside prompt.
+- 2026-12-22T22:40Z The rebuilt scheduler is clean on the build machine at 3baecf504 (the agent's job: 23 unit tests, the whole headless check 2600 passes and no failure on both painters, the lint clean), with one more fix the whole check found: with the blur off after failures the materials had left the scene, so the retry never ran.
+  - The coordinator sent schedule.rs whole and the prepass to the second outside reader for its third look, with nine claims to judge.
+  - A timing check failed by 3% on a loaded machine and passed a minute later: its bound stays, and it now takes the least of three rounds, since load only ever adds time.
+- 2026-12-22T22:41Z Reader two is reading schedule.rs and the prepass at 3baecf504 (the coordinator's prompt). The managers timing check (S5) now takes the least of three rounds, a fresh client each, same bound (8 x + 50 ms), all six figures printed: 261dbe42c [skip ci]. Job 20261222-224051-3e2d: the materials step three times.
+- 2026-12-22T22:49Z Job 20261222-224051-3e2d: the materials step three times at 261dbe42c, 108 passed and 0 failed each round.
+  - The managers figures (least of three): 5000 in about 6 to 8 ms, 20000 in about 94 to 103 ms: about 16 times for 4 times as many. Small, but quadratic in shape; told to the coordinator with a way to find where.
+  - Hosted run started on the coordinator's word: desktop workflow run 51190499493 at 261dbe42c.
+- 2026-12-22T22:51Z The second outside reader's third look, on the rebuilt scheduler: idle holds (its own 98- and 65-surface cases settle in 1 to 3 frames) and the per-frame limits hold. Six claims do not, each with a small counterexample: a window moved during a deferral keeps its old picture for good; an unmapped surface keeps its claim, which lets one client delay another's blur; the memory limit is passed inside a frame by up to one screen's worth; with one to five windows a blur that fails everywhere is never found or retried; one client's resizing can make another's blur flicker; the cache's entries are not bounded in number. It says not to merge as it is.
+  - The coordinator questioned the design before a further round, this being the third look. Reading: the core that the second look broke now stands; the faults are local ones around it, and the failure handling added last round, which is made simpler. One more round on this design, with a stop: a new fault that an ordinary desktop can hit, at the next look, and the scheduler is cut down (far fewer materials, no queue of claims) in place of a fifth round.
+  - Also found by the agent: binding the manager 20,000 times costs 16 times what 5,000 does. The compositor's own part is constant, so one job locates it first; if it grows with a client's objects at each dispatch it concerns every protocol and becomes its own task.
+- 2026-12-22T22:59Z The coordinator read the hosted compositor run on the branch (51190499493): failure, three lines of two causes. The manager-binding cost fails its bound on the hosted runner (20,000 binds cost 14.5 times 5,000): the growth the agent found is real and shows as soon as the machine is slower. And on the cpu painter sixteen copies of one part cost 8.97 ms against 1.89 ms for one, though the check compares a square part with rounded ones, so it is made like with like before the figure is believed. Both go into the round in progress.
+- 2026-12-22T23:09Z Third look's round built and pushed at 372f101b9 (C1, C2, E1-E3, F1-F3 as schedule.rs's Health, H1, G1, H3, G2 in the README, the reader's I cases as unit cases).
+  - The managers check now judges what this global adds over binding wl_compositor (the binding curve is any global's: T582).
+  - The overlap check compares like with like, the least of the bench's frames.
+  - One remote job started: unit, clippy, the materials step, the whole check, and T582's which-side-pays measure.

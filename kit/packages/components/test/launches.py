@@ -43,7 +43,8 @@ process of the session may make them. Checked:
   sent across that end are each delivered once or answered `Ending`, and none hangs; and, with
   the window between the gate and the release held open (KIT_HOLD_BEFORE_RELEASE_MS), our
   launcher's open sent into it is answered `Ending`, sent again, and delivered once by the next
-  process, the ending start exiting 0. The quiet times and the hold are the checks' (the
+  process, the ending start exiting 0, a stop signal sent the instant the gate shut being the
+  ending under way; a panic in the handler ends the start at once, status 0. The quiet times and the hold are the checks' (the
   `test-hooks` feature), not the shipped 30 s.
 - **together**: two starts at once give one process, which is given both launches.
 - **quitting**: a start while the app quits (its `quit` action; no unit, so nothing restarts it)
@@ -1169,7 +1170,7 @@ def from_bus(work):
     class App:
         """An app the bus starts: its folder, its start script (each start counted, each status
         written), its service file."""
-        def __init__(self, app_id, name, quiet_ms=None, hold_ms=None):
+        def __init__(self, app_id, name, quiet_ms=None, hold_ms=None, extra=None):
             self.id, self.path = app_id, "/" + app_id.replace(".", "/")
             self.dir = os.path.join(work, name)
             os.makedirs(self.dir, exist_ok=True)
@@ -1187,6 +1188,8 @@ def from_bus(work):
                     f.write(f"export KIT_QUIET_FOR_MS={quiet_ms}\n")
                 if hold_ms is not None:
                     f.write(f"export KIT_HOLD_BEFORE_RELEASE_MS={hold_ms}\n")
+                for k, v in (extra or {}).items():
+                    f.write(f"export {k}='{v}'\n")
                 f.write(f"echo start >> '{self.starts}'\n")
                 f.write(f"'{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 --from-bus 2>>'{self.err}'\n")
                 f.write(f"echo $? >> '{self.status}'\n")
@@ -1239,7 +1242,8 @@ def from_bus(work):
 
     quiet = App(ID + "Quiet", "from-bus-quiet", QUIET_MS)
     edge = App(ID + "Edge", "from-bus-edge", EDGE_QUIET_MS)
-    held = App(ID + "Held", "from-bus-held", EDGE_QUIET_MS, HOLD_MS)
+    held = App(ID + "Held", "from-bus-held", EDGE_QUIET_MS, HOLD_MS, {"KIT_TRACE_WINDOW": "1"})
+    panics = App(ID + "Panics", "from-bus-panics", extra={"KIT_TEST_PANIC_IN_CALL": "1"})
     app = App(ID, "from-bus")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
@@ -1383,11 +1387,17 @@ def from_bus(work):
         # decided, the gate shut, the name still held. Our launcher's open sent into it is
         # answered `Ending`; the launcher sends it again once the name is free, and the next
         # process (here the launcher itself, as no unit is in between) is given it, once; the
-        # ending start exits 0.
+        # ending start exits 0. And the manager's stop, sent here the instant the gate has shut
+        # (the hold's trace line, written by the serving thread as the gate wakes it): the
+        # signals were caught before the gate shut, so it is the ending under way.
         folder = os.path.join(base, "held")
         os.makedirs(folder, exist_ok=True)
         code, said = held.call("Open", f"['file://{note}']", "{}")
+        stub = held.owner()
         hold = wait_for(lambda: [l for l in held.lines(held.err) if '"what":"hold"' in l], 10, 0.002)
+        stopped = bool(hold) and bool(stub)
+        if stopped:
+            os.kill(stub, signal.SIGTERM)
         launcher_err = os.path.join(held.dir, "launcher.err")
         with open(launcher_err, "w") as err:
             launcher = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", "400x300", "--open", folder], cwd=held.dir,
@@ -1406,6 +1416,9 @@ def from_bus(work):
                   {"refused": [code, said[-160:]], "hold": hold[:1], "first_status": held.lines(held.status), "first_call": fc[-1:], "launcher_retries": retries,
                    "launches": held.launches(), "next_process": {"alive": launcher.poll() is None, "owns_the_name": held.owner() == launcher.pid},
                    "bus_starts": held.lines(held.starts), "launcher_said": None if retries else held.lines(launcher_err)[-5:], "hooks": None if hooked else NO_HOOKS})
+            in_closing = [l for l in held.lines(held.err) if "signal-in-closing" in l]
+            check("launches.from-bus.stop-at-the-gate", stopped and held.lines(held.status) == ["0"] and len(in_closing) == 1,
+                  {"signalled": stopped, "first_status": held.lines(held.status), "traced": in_closing})
         finally:
             if launcher.poll() is None:
                 launcher.terminate()
@@ -1413,8 +1426,22 @@ def from_bus(work):
                     launcher.wait(5)
                 except subprocess.TimeoutExpired:
                     launcher.kill()
+
+        # A panic in the handler (KIT_TEST_PANIC_IN_CALL, the checks' hook; the bus library catches
+        # none): the serving thread unwinds, its guard marks it gone, and the start ends at once,
+        # status 0, none of the app's code run, rather than waiting on a thread that is no more.
+        t = time.monotonic()
+        code, said = panics.call("Activate", "{}")
+        ended = wait_for(lambda: panics.lines(panics.status), 10, 0.02)
+        ms = round((time.monotonic() - t) * 1000)
+        fc = panics.first_calls()
+        check("launches.from-bus.panic-in-call", code != 0 and bool(ended) and panics.lines(panics.status) == ["0"] and ms < 3000
+              and panics.events() == [] and bool(fc) and fc[-1].get("outcome") == "Refused"
+              and any("KIT_TEST_PANIC_IN_CALL" in l for l in panics.lines(panics.err)),
+              {"call": [code, said[-160:]], "status": panics.lines(panics.status), "call_to_end_ms": ms, "app": panics.events(),
+               "first_call": fc[-1:], "stderr": None if fc else panics.lines(panics.err)[-5:]})
     finally:
-        for x in (app, quiet, edge, held):
+        for x in (app, quiet, edge, held, panics):
             os.remove(x.service)
             x.stop()
 

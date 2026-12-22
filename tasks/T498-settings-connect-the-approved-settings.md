@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T19:15Z
+updated: 2026-12-22T22:25Z
 parent: T118
 ---
 
@@ -27,3 +27,6 @@ Kit is designing the layout in T372. Start with one real setting or status, such
 - 2026-12-22T19:15Z Read D228 and the T556 proposal. For the design, model a battery source that can be unknown, unavailable, absent or reporting values. Reconnection must restore the actual state. Missing times, health or cycles stay unknown.
   - For sound, distinguish a missing output from an unavailable service. Show the last confirmed volume and mute state and keep refusal feedback separate.
   - The owner requested design only in T372. The layout and ordering of apps are still open. T570 will provide the framework sources. No live Settings change yet.
+- 2026-12-22T22:25Z Verified Kit T570 on main at f18dc3d3. The Settings controller can read useSystemValue(power.battery) from @rouge-kit/system. The earlier study called this source power.displayDevice.
+  - A missing helper leaves the value unknown. An unreachable power service gives noService. Working service with no battery gives isPresent false. Keep unavailable individual readings undefined and preserve a real zero.
+  - OS T571 will add the helper to the image after Files. T379 tracks history. T372 is still a design round and T118 keeps the choice of the next app open.

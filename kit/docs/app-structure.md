@@ -461,9 +461,11 @@ What changes for an app that declares it:
   framework asks the worker's JavaScript heap for one collection that gives its pages back (V8's
   last resort), unless a launch, a window or the process's end comes first (T541;
   `packages/react/src/release.ts`): Files held 40 to 43 MB at rest after 60 closes with it, flat,
-  115 to 123 MB without. Its price: a pause of about 8 ms with no window open, and perhaps 3 ms
-  on the first open after a rest (two rounds of three at the median, within the noise at the
-  95th percentile). A full collection was tried: it keeps the young generation's high-water size
+  115 to 123 MB without. Its price: a pause of about 8 ms with no window open, and none measured
+  on the next open: Files' command-line open was 2.3 to 3.9 ms faster at the median after a
+  collection than with none, and one that comes soon after a close, and so holds it, was within
+  2.5 ms of none at the median and 0.7 ms at the 95th percentile (ten interleaved rounds at 2 and
+  4 CPUs). A full collection was tried: it keeps the young generation's high-water size
   (74 to 85 MB of heap pages at rest after hard use, against 8 MB). It gives back
   what is dead, not what the app holds: a cache kept in the worker across the close costs its size
   for as long as the app is kept, so keep there only what makes the next window fast.

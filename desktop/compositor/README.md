@@ -1164,7 +1164,9 @@ python3 -I test/headless-check.py --target target/checked   # both renderers; --
 pairs, shared out by each step's measured time (`STEP_SECONDS` in the script; every pair is in
 exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
 pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
-from.
+from. A traceback that Python prints without raising (from a finalizer or a thread) is printed
+whole and fails the step it came in, so a real one cannot pass unseen beside every check passing
+(T578); a test client's pipes are closed before it ends, so the clean-up prints none.
 
 `checked` is the release profile with overflow checks on, so that arithmetic that would wrap in
 the product panics in the check instead.
