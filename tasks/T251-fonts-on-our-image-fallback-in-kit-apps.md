@@ -5,7 +5,8 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T13:10Z
+updated: 2026-12-22T13:21Z
+waiting: the owner
 ---
 
 ## Goal
@@ -50,6 +51,10 @@ Lean: 1
   - If you would rather a different fallback than Noto for some script, say which: it is an element for the base system to add, and a line here.
   - your turn: option 1 or 2 for other toolkits' apps, or say what you want changed about the fallback.
 - 2026-12-22T13:10Z owner: Show me a preview to compare Noto vs Inter for UI. That way I can decide if Noto is primary or fallback.
+- 2026-12-22T13:21Z agent: A preview is being made: one entry in the canvas with the same screens (a window with a sidebar and a list, a toolbar, a dialog, a settings form, a menu, text at each size and weight we use) drawn in Inter and in Noto Sans, side by side and by a switch, light and dark.
+  - It is opened from this task's Open Preview when the first iteration is posted here.
+  - Noto Sans is drawn from its public release, kept out of the repository for now: adding its files is your call, and only matters if you pick it.
+  - One thing the preview will say for each: the image has Inter in every weight, and Noto Sans without SemiBold today.
 
 ## Done when
 

@@ -1,0 +1,30 @@
+---
+id: T486
+title: Framework: an app that outlives its last window, and a launch that reaches the running app
+status: in-progress
+owner: coordinator
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T13:22Z
+---
+
+## Goal
+
+The apps' coordinator, 2026-12-22, starting Files (T117, with T483 a watched folder cache, T484 a real window, T485 the first frame when no window is open): it needs a lifetime for the cache that survives the last window's close, and a safe path to launch an app or bring a running one back.
+
+Behind it is the owner's requirement for Files (2026-12-16): "As much as possible we should aim for instant load time when opening a folder. [...] This should also be the case when no Files window are visible, so that opening a window is always INSTANT." And, the same day: "The 'nothing runs unseen' rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE."
+
+Today the framework has neither. Closing an app's last window ends its process, after its closing handlers (T432). Starting an app a second time starts a second process. Nothing lets a running app be asked to open a window.
+
+This task is the design first, then the smallest build the Files work can stand on.
+
+## Done when
+
+- [ ] A design in kit/docs/proposals/: how an app says it stays running with no window (and who may: D85's rule that nothing runs unseen, with the owner's exception for our system apps); how a second launch reaches the running process and what it carries (open a window, open these files); who starts it (the session at login, on demand, both) and who stops it; how it is brought to the front without an app being able to steal focus; what it costs in memory while idle, measured on the image's numbers we have; what a Flatpak app would need; what happens when it crashes or hangs. Options with a recommendation, and the questions that are the owner's.
+- [ ] What it asks of the compositor, the session and the base system, said to their coordinators as tasks.
+- [ ] The smallest build, agreed with the apps' coordinator: an app of ours that keeps its process and its state after its last window closes, and a second launch that opens a window in it, with behaviour checks; measured: the time from the launch to the first frame, warm against cold.
+- [ ] kit/docs/changes.md and kit/docs/app-structure.md say how an app uses it; read by the coordinator on a run; on main.
+
+## Log
+
+- 2026-12-22T13:22Z started
