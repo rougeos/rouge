@@ -1,11 +1,11 @@
 ---
 id: T479
 title: Touchpad, stage 2: the glide and the scroll distance tried on real GTK, Qt, Chromium and Firefox windows
-status: queued
+status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:10Z
+updated: 2026-12-22T13:31Z
 ---
 
 ## Goal
@@ -23,3 +23,12 @@ The owner, 2026-12-22, added to it: "we need solutions for the scroll distance d
 - [ ] For each toolkit: the points its content moves for the same finger movement, measured; and the solutions for making them agree, each tried where it can be: a correction by the compositor for each client by its toolkit (how the toolkit is known without a list of app names), the high-resolution scroll values, a setting the toolkit itself reads, a patch we would carry. For each: what it fixes, what it breaks, what it costs to keep.
 - [ ] A recommendation to the owner for the glide (does the lean hold, toolkit by toolkit) and for the distance (which solution), as a question in their inbox, before stage 3 starts.
 - [ ] Read by the coordinator; the check kept in the desktop workflow if it is cheap enough, with its measured time; on main.
+
+## Log
+
+- 2026-12-22T13:31Z started
+- 2026-12-22T13:31Z Started. How the three limits are met (accepted by the kit coordinator):
+  - The toolkits come from Fedora 44's own prebuilt packages, unpacked without root on the remote build machine's kit container, as the compositor's libraries are there now: GTK 4 with PyGObject, Qt 6 with PyQt6, Firefox, and Chromium (Fedora's binary package, never built by us). Nothing on the Mac.
+  - Clean room: the toolkits' public code is read only to understand what they do with the protocol; nothing of it is copied.
+  - Sizes and times are measured and sent to the coordinator before anything goes near the desktop workflow.
+  - Each version is recorded, with where the Flatpak runtimes' versions could differ. Electron is treated as Chromium unless found to differ.

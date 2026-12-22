@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:17Z
+updated: 2026-12-22T13:35Z
 ---
 
 ## Goal
@@ -41,3 +41,15 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
   - the Swift probe at desktop/touchpad/probe/macos/
   - the workspace's checks in a job of their own
   - order: format, generator, reader; then replay and the twice-equal check; then the recorder; then the probes
+- 2026-12-22T13:30Z First pieces pushed to kit/t478-touchpad-stage1 (e4d4130f, [skip ci]):
+  - desktop/touchpad/, its own workspace (MIT), with the trace format v1 (docs/trace-format.md), its reader, writer and generator of synthetic traces on an invented pad
+  - rouge-touchpad-replay, which sends a trace's library events through the headless compositor's test requests at their recorded times
+  - test_motion (to a place, or by an amount) and test_button take time_us, behind the same test-input gate
+  - the probe client writes the probe log (docs/probe-log.md, protocol level)
+  - the check's step touchpad_replay, run by a new job of the desktop workflow, touchpad (arm64)
+  - A finding on the remote build machine: serde_json's default parser read some numbers back one unit off in the last place, so a trace did not round-trip; its float_roundtrip feature is now on.
+- 2026-12-22T13:32Z The remote build machine's two slots were busy for over ten minutes, so the check goes to the desktop workflow instead: pushed for a run.
+- 2026-12-22T13:35Z Pushed 1dc9e387 for a desktop workflow run:
+  - the recorder (desktop/touchpad/record/): a development tool, never in an image; reads one node, refuses keyboards and touchscreens, never grabs; its decoder follows the kernel's documented protocol and is unit-tested with events made by hand
+  - a fault of mine mended: the lock file pushed in e4d4130f had a stray line at its end
+  - Runners are busy: the run is queued.

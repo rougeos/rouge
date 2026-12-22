@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:11Z
+updated: 2026-12-22T13:33Z
 ---
 
 ## Goal
@@ -39,3 +39,6 @@ So a focused field keeps frames coming (the caret, most likely), and in Messages
   - So each blink step of a caret in the header's column redoes the header's 12 pt blur, though the caret is far below the header; a caret in the other column (the search field) does not.
   - Painters (20261222-130239-3dab): CPU and shipped (on Linux, the CPU path) 20 to 24%; GPU (a software GPU on the remote) 13 to 14% against 2.2% for the search field.
   - Next: a small fixture (a blurred header over a column, a field under it or in the other column) to confirm, then where in the renderer the blur's dependency is decided (remote 20261222-131148-ad30).
+- 2026-12-22T13:33Z My remote runs that waited for a slot were lost ("KR_SCRATCH_DAYS: unbound variable" in the machine's job script): I was starting them with an old copy of kit/tests/tools/remote, from before T456, which does not pass that variable. Mine to fix: runs now start from main's copy of the tool.
+  - Not reproduced in a small fixture (a column of 60 bubbles under a header with the same 12 pt backdrop blur, a field under it or in another column, a growing text area or a one-line input, inside a clipping rounded card or not): 0.2 to 1.8% in every case (remote 20261222-131628-33be, 20261222-131900-a37c, 20261222-132120-6c3e).
+  - In Messages, a one-line field in place of the text area costs the same (17.9%, 6.65 ms a frame), and drops to 0.6% without the blur (20261222-132139-eaf7). So: the blur, a caret in the blur's column, and something else of Messages' structure. Now: the blur's kept result switched off (RUNE_CPU_BLUR_KEEP=0), and the fixture's card drawn as a layer of its own (20261222-133308-f1b0, 20261222-133310-b6b3).

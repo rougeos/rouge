@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:19Z
+updated: 2026-12-22T13:34Z
 ---
 
 ## Goal
@@ -28,3 +28,10 @@ The aim is rough parity of size, not our look: a button, a text field, a header 
 ## Log
 
 - 2026-12-22T13:19Z started
+- 2026-12-22T13:31Z Started. Branch kit/t481-toolkit-size from main.
+  - Ours, from kit/design and the canvas's layout trees: button and text field 24, menu item 24, list row 24, title bar 38 (44 with a toolbar of large controls), text 13 px.
+  - libadwaita's own stylesheet (1.9): button and entry 34, header bar 46 to 47, boxed list row 50, sidebar row 36, menu item 32. It has no density or compact setting (its one 'compact' is a status page's class).
+  - Smithay, at our pin, has a per-client scale (set_client_scale, 'a value of 2.0 will make the windows appear smaller'), documented as guaranteed only for the protocols Xwayland uses.
+  - Flatpak names the app to the compositor through wp_security_context_v1 (sandbox engine, app id, instance id); our compositor does not implement it yet.
+  - The measuring run (a GTK 4, libadwaita, GTK 3 and Qt 6 window measured by the toolkits themselves, at output scales 1, 0.75, 2 and 1.5) is queued on the remote machine: both slots busy.
+- 2026-12-22T13:34Z Waiting on the remote machine: its two slots are busy with other kit runs (an idle-caret check and an app-lifetime build); my run is queued (20261222-132919-4cbb). Writing the document meanwhile; nothing else can run these apps (nothing on the Mac).

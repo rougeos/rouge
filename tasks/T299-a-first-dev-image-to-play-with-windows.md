@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T13:28Z
+updated: 2026-12-22T13:30Z
 ---
 
 ## Goal
@@ -432,3 +432,5 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - G7 PASS. The band on the framed demo's right edge: 2 inside reads resize, 5 outside reads the arrow.
   - The edge step at 2 outside reads resize on Demo's top edge; corners 18.25 and 18.0 against 18.
   - Twelve test jobs were cancelled before their end; holding before any re-run.
+- 2026-12-22T13:30Z The OS coordinator started attempt 2 of run 51059433370 (the twelve cancelled jobs only) at about 13:30Z.
+  - The cancels most likely came from the organization's plan change; nobody cancelled by hand.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:28Z
+updated: 2026-12-22T13:36Z
 ---
 
 ## Goal
@@ -36,3 +36,11 @@ This task is the design first, then the smallest build the Files work can stand 
   - Kit uses none of these for app windows today (only windowless for shell pieces).
   - Apps coordinator's order for Files: (a) kept process and cache, reopened by a launch; (c) open a given folder; (b) several windows; (d) started at login. New Window may launch another process at first.
   - Measuring on the remote machine (run 20261222-132831-0e20): idle memory open, closed-and-kept and closed-with-GPU-released; reopen to first frame against a cold start; a helper Node process with a cache as the floor.
+- 2026-12-22T13:30Z Waiting for a slot on the remote machine (two runs ahead of mine at 13:35Z); writing the design meanwhile.
+- 2026-12-22T13:36Z Measured (run 20261222-132831-0e20, the demo at 800x600, CPU painter / shipped, both drawing on the CPU in the container):
+  - Open and idle: 88 / 92 MB private dirty.
+  - Last window closed, process kept: 87 / 91 MB private dirty; hiding the window frees 1 to 3 MB. Releasing the GPU on close: no difference on this path.
+  - Reopen in the kept process, request to first frame drawn: 1.3 to 5.9 ms.
+  - Cold start, spawn to the first-frame event: median 53 / 70 ms (warm disk cache).
+  - A Node helper holding 10,000 cached entries and 100 watches: 77 MB PSS, 35 MB private dirty.
+  - Direction sent to the kit coordinator: keep the whole process, release what can be released on close; launches through the freedesktop D-Bus application interface, started on demand by the session; focus by activation tokens.
