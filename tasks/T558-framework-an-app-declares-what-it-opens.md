@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:31Z
+updated: 2026-12-22T23:39Z
 ---
 
 ## Goal
@@ -206,3 +206,6 @@ Two parts, the first small:
 - 2026-12-22T23:31Z The coordinator's point (#3301): a call read the gate before came(), so one call could be judged after a start's end was decided. Fixed in eb94b8bef: came() first, the gate read after it, under the lock first_call decides with (the argument is in the comment). opens.md names the running app's closing window as a limit (T584).
   - Job 20261222-232833-f7b7 (still queued at 48cbda52c) stopped by me; job 20261222-233141-85ae at eb94b8bef replaces it.
   - eb94b8bef was pushed without [skip ci], so its push started workflow run 51198287670 (arm64, the macOS build, and x86_64 after arm64 because build-addon.sh changed).
+- 2026-12-22T23:39Z Head 5f274e7e7 pushed: main merged twice (T533's ids, then sound at 32af5281), Files' reopen.py wants the refusal alone (the apps coordinator's ask).
+  - Hosted run 51199725032 (push; arm64, macOS, x86_64 after arm64); run 51198287670 at eb94b8bef cancelled by the push, as the coordinator asked.
+  - Jobs 20261222-233141-85ae (queued, stale) stopped; job 20261222-233849-d2c8 runs the merged head.

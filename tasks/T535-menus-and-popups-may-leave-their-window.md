@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:29Z
+updated: 2026-12-22T23:46Z
 ---
 
 ## Goal
@@ -241,3 +241,14 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Failing: focus-away on the popup path. The keyboard trace was added to see why.
   - Waiting from now on run 20261222-232322-86a2, in the background.
 - 2026-12-22T23:29Z Run 20261222-232322-86a2 has been waiting for a remote slot for about 8 minutes (first in line). The wait is still running in the background.
+- 2026-12-22T23:42Z Run 20261222-232322-86a2: 38 of 40 lines in the part, exit 2 in 65 s. The unit tests pass (2 of 2).
+  - Now passing on the popup path: submenu, submenu-press, triangle, triangle-out, after the overlap fix.
+  - wider failed: the check's right-click had to be made again (3 s), and the labels had already grown. Wider now waits 4.5 s.
+  - focus-away failed: our compositor keeps the keyboard on a popup while its grab lasts, so moving the keyboard with test_focus does nothing. The step is now a press on another app's window.
+  - The press to view on lavapipe stayed 39.9 ms. The click's focus event still ran a view and a whole frame even with the look unchanged. With the switch on, a focus change that draws nothing new now runs no view.
+  - Waiting from now on run 20261222-234203-d08e, in the background.
+- 2026-12-22T23:46Z Run 20261222-234203-d08e was stopped while still queued, with no slot used. It was replaced by 20261222-234628-d494 at the new head, now waiting in the background. The new head carries the coordinator's rulings of #3321:
+  - A KNOWN line names T583 for right-clicks made again.
+  - A focus event draws only when the window's look changes, whatever the switch.
+  - The window inspect reports the look it was drawn with.
+  - New check: os.<path>.reactivated (the window, truly inactive after another app's window was pressed, is pressed and drawn active).

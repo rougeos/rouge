@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:36Z
+updated: 2026-12-22T23:47Z
 ---
 
 ## Goal
@@ -89,3 +89,4 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
   - From 19:00Z on, almost nothing has waited (at most 5 jobs, once, at 20:10Z with 33 running): we have not asked for more than 33 at once since, so the limit now is 33 or more and cannot be read from our side.
   - If the rise went on at the same rate it would be near 60 now; that is an extrapolation, not a measurement. The number on the account's page is the only direct reading.
   - A correction: the 18:30Z entry above said 19 jobs at once; the fuller count gives 34 then.
+- 2026-12-22T23:47Z Compositor run on main, 51199689024 at 32af5281 (the day's landings through sound), read by the coordinator: parts 1 to 4 with 711, 706, 451 and 645 passes, the touchpad 30, no failure, no traceback. One line not judged, the frame time under six windows (the runner waited 14% of the time).

@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:35Z
+updated: 2026-12-22T23:47Z
 ---
 
 ## Goal
@@ -257,3 +257,7 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Overlap, like with like (pixman, the least of six frames): one rectangle of radius 32 1.43 and 1.08 ms, sixteen copies 3.63 and 3.28 ms. Still 2.5-3 times one: identical parts are now merged where they are made (7c5cc889d).
   - Managers: what this global adds over wl_compositor: 1.0-1.7 ms at 5,000, 2.4-6.6 ms at 20,000. The binding curve is the client's (T582).
   - The coordinator's four points on 372f101b9 are in 6dfa601b0; job 20261222-233524-b211 checks the head.
+- 2026-12-22T23:47Z Head for the fourth look: 4cc861c23 (code 7c5cc889d), sent to the coordinator.
+  - Job 20261222-233524-b211 at 7c5cc889d: unit 36/36, the materials step 106 passed and 0 failed, clippy clean.
+  - Overlap after merging identical parts (pixman): one rectangle 1.01 ms, sixteen copies 1.00 ms.
+  - Open for the coordinator: on pixman, drawing what is behind reads other clients' shm buffers at draw time; whether such a failure should count toward turning the blur off for everyone.

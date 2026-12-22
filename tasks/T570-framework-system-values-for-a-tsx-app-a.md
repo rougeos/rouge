@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:38Z
+updated: 2026-12-22T23:43Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -141,3 +141,10 @@ What the study did not measure is measured here: a real app with a window, x86_6
 - 2026-12-22T23:38Z checked: A check: 0 wakeups in 10 s at rest in the app and in the helper, on both architectures; an app that asks for nothing starts no process and loads nothing
 - 2026-12-22T23:38Z checked: The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
 - 2026-12-22T23:38Z checked: changes.md has it as New, and the apps coordinator is told
+- 2026-12-22T23:43Z The sound part landed on main as 32af5281 (coordinator). From the coordinator's reading, three changes first, on branch kit/t570-bar before the bar uses the family (f5248680, [skip ci]):
+  - The tool's run is bounded: a wpctl that does not end within 2 s is ended and its write answered unavailable, 'the session manager's tool did not answer in 2 s'; the next write goes on. The loop waits on its channel with the bound as its timeout: nothing is polled.
+  - The model keeps only what the source reads: the default metadata's one entry, and of each node its three names, its loudest gain and its mute. At most 256 nodes; past the cap, a default output that was not kept is unknown, not absent.
+  - The comment at tool() says why KIT_SYSTEM_TOOLS stays in the shipped helper.
+  - New checks: a tool that does not answer; a flood of 400 clients of 100 KB and 300 nodes (memory, the cap); unit cases for what is kept and for the cap.
+  - The real check now times wpctl (20 runs) and runs a server of 17 outputs and inputs, to measure the helper at rest there.
+  - Remote job 20261222-234342-371c.

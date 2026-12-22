@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:33Z
+updated: 2026-12-22T23:44Z
 ---
 
 ## Goal
@@ -39,3 +39,8 @@ The framework's side keeps a window's active look while its own popup holds the 
   - The headless step popup_keyboard covers 5 cases: destroy with no input, Escape then a letter, a click after Escape with the pointer over the menu, nested, and the app gone.
   - Commit ec96f454 [skip ci]. Remote job 20261222-232614-7ac8: the step on the base's state.rs (to see it fail), then the unit tests, clippy and the whole check.
 - 2026-12-22T23:33Z Waiting: remote job 20261222-232614-7ac8 has been queued for a slot (2 kit jobs at once) since 23:26Z.
+- 2026-12-22T23:44Z First remote job (20261222-232614-7ac8):
+  - On the base's state.rs the step fails as expected: after a menu is destroyed the keyboard stays on it (kfocus none, grabs held) until the next input.
+  - With the change, cases 1, 2, 3 and 5 pass on both renderers, with 109/109 unit tests and clippy clean.
+  - The nested case fails on both builds, base and branch: right after the submenu opens, the keyboard grab is already gone and the keyboard is on the window. I'm looking into it, with the log printed by the step.
+  - Case 3, as the coordinator asked: a still right click after Escape, delivered once, with the focus order checked. It passed on the base as a moving left click, so it is now a still right click.
