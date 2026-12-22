@@ -259,7 +259,9 @@ Patches added after this base, with the checks their authors named (not reverted
 | A finger scroll in surface points, one for one (at today's pin the tag `pin-2026-12-22a`, `8a60ba7f`; at the port `1ae1efae`, the same constant set to one in `rune-window`'s Wayland seat and in `rune-host`'s layer-shell machine): a finger or continuous Wayland scroll moves a view by the points the compositor sent, and the compositor decides how far a finger's travel scrolls (D200). Upstream multiplied it by 12 (a browser's wheel units), about 126 points per millimeter of finger travel on a laptop's trackpad | behaviour `scroll-points`: `scroll.points.1x.finger`, `scroll.points.2x.finger` (12 times the points sent without it); revert: the check failed at the pin before it; at the port, the same factor of 12 was read in both places before `1ae1efae` | T369 |
 | A Wayland scroll at the compositor's time for it (`d86d455f`, tag `pin-2026-12-22c`): a flick's glide the same however late a Wayland app reads its movements | behaviour `flick`: `flick.*.paced-travel`, `.frames`, `.burst`; revert: at the pin before it the part failed, its travels changing from run to run (972 to 4747 points for one flick), and with it every reading of each stroke was within 0.1 point of the others (remote machine) | T404 |
 | A floating configure of a size the window has since left (`de03c1af`, tag `pin-2026-12-22d`): two sizes asked back to back end at the second, not at the compositor's late answer to the first; a size left more than a second ago is no longer set aside | behaviour `window-size`: `window-size.sway.grow-after-shrink` (5 rounds of a shrink and a grow on the renderer's socket); `later-size` for the bound. It gives the agent canvas's fit of a stage (two fits in a row) and any app's own resize under sway. Revert: at the pin before it, 4 and 5 of 5 rounds ended at the shrink under sway (remote machine, three runs); with the patch 5 of 5 grow. The one-second bound is argued: `later-size` passes with and without it, because sway answers every size (which clears the list) and our compositor sends no later configure of that size that a check can ask for | T410 |
-| One corner radius for every selection highlight (`proposed/selection-corner-radius.patch`, on `pin-2026-12-22f`; not yet on the fork): kit sets it to 0, square highlights in fields and in selectable text | behaviour `caret`: `selection-shape.*` (every corner of a selection within one line, over several lines and of two shapes that do not meet over 90% the highlight); revert: at main's pin before it every case failed on its corners alone, 16 of 16 at scale 1 and at scale 2 (remote run 20261222-091241-ab86) | T207 |
+| The script fallback asks for sans-serif (`32f51fd9`, tag `pin-2026-12-22e`) | each script drawn in the image's own face for it, at the weight asked | behaviour `image-fonts`: `image-fonts.page.ar`, `.he`, `.th`, `.hi` and `image-fonts.first.*` (DejaVu Sans, FreeSerif, FreeSans without it) | revert, on the remote machine with the image's fonts: the same probe at the pin without the patch (T371's log) |
+| A pill's longer, smoother end (`cb0f6aa1`, tag `pin-2026-12-22i`): `El::pill_end(run, exponent)`, drawn by every copy of the corner's distance | pictures: `pill-ends.*` (`packages/components/test/pill-ends.mjs`): the bar's pills' column heights along their ends against the exact end, within 0.3 pt of it where today's end is 1 to 2 pt away; the liquid scene's pill against the element's within a device pixel. Build: kit uses `El::pill_end` | T347 |
+| One corner radius for every selection highlight (`9944ebd3`, tag `pin-2026-12-22g`): kit sets it to 0, square highlights in fields and in selectable text | behaviour `caret`: `selection-shape.*` (every corner of a selection within one line, over several lines and of two shapes that do not meet over 90% the highlight); revert: at main's pin before it every case failed on its corners alone, 16 of 16 at scale 1 and at scale 2 (remote run 20261222-091241-ab86) | T207 |
 
 ## Worth offering upstream
 
@@ -298,7 +300,8 @@ This is the renderer's part of the running list of patches that their own projec
 | A finger scroll in surface points, one for one (`8a60ba7f`) | yes | `wl_pointer.axis` is in surface points: the factor of 12 makes a trackpad scroll 12 times as far as its compositor sent, in every app on Wayland |
 | A Wayland scroll at the compositor's time for it (`d86d455f`) | yes | `wl_pointer.axis` carries the compositor's time for it; without it a busy app's flick glides by its own frames, not by the hand |
 | A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
-| One corner radius for every selection highlight (`proposed/selection-corner-radius.patch`) | yes | a small general setting, default unchanged; square highlights are a common look |
+| The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
+| One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 
 ## The patches
 
@@ -1367,10 +1370,99 @@ This is the renderer's part of the running list of patches that their own projec
 - **Upstream**: ours, worth offering (xdg-shell lets a client choose its floating size).
 - **In the pin** since 2026-12-22: de03c1af (tag pin-2026-12-22d), on d86d455f.
 
+### Text: the script fallback asks for sans-serif
+
+- **What**: `fallback-query-sans-serif.patch` (this folder; the fork's commit 32f51fd9, tag
+  pin-2026-12-22e). The fontconfig query that finds a font for a script none of
+  the loaded fonts covers (`rune-text-fonts`, `system_fonts/fontconfig_ffi.rs`,
+  `fallback_family_files`) adds the family `sans-serif` to its pattern, beside the script's sample
+  characters and the language when one is known. One line, a comment and a changelog entry.
+- **Why**: T371. With no family in the pattern, fontconfig's preferences for sans-serif and its
+  rules keyed on a language never apply, and the first installed face that covers the sample wins.
+  On the image, which carries DejaVu Sans and GNU FreeFont beside Noto, Hebrew and Arabic fell back
+  to DejaVu Sans, Thai to FreeSerif and Devanagari to FreeSans, at every weight, where `fc-match
+  sans-serif` names the Noto face of each. With the patch, each is drawn in its Noto face, at the
+  weight asked.
+- **Cost, accepted**: the fallback is shared by every text in the script, so monospace and serif
+  text in such a script gets the sans-serif face too. Asking for the text's own generic family
+  would mean keying the fallback by it (the cache, the collection's fallback lists), more than
+  this patch should carry.
+- **Tests**: none in the renderer (the query needs the system's fonts). In the framework:
+  behaviour `image-fonts` (`packages/components/test/image_fonts.py`), the font probe on the
+  image's own fonts pulled by digest (`tests/ci/image_fonts.py`). Without the patch its
+  Arabic, Hebrew, Thai and Devanagari lines fail (DejaVu Sans, FreeSerif, FreeSans; remote
+  machine, T371's log); with it, every line of the page passes, same pixels.
+- **Upstream**: ours, worth offering: `fc-match` and browsers ask with a generic family, and
+  without one a system's font preferences are ignored.
+- **In the pin** since 2026-12-22: 32f51fd9 (tag pin-2026-12-22e), on de03c1af.
+
+### Shapes: a pill's longer, smoother end
+
+- **What**: `pill-ends.patch` (this folder; the fork's commit cb0f6aa1, tag pin-2026-12-22i,
+  written against pin-2026-12-22f). `El::pill_end(run, exponent)`: on an element with
+  `continuous_corners` whose radius reaches half its shorter side m, each end of the pill is
+  |x / (run m)|^n + |y / m|^2 = 1 (run 1 to 4, n the exponent, 2 to 8) instead of the superellipse
+  of the half height. The end leaves the long edges with zero curvature and its tip stays round.
+  It is carried as a continuous radius tagged with exponent 2^30 (`rune_paint::pill_end_radius`;
+  11 bits of run and 12 of exponent in the mantissa), so the instance format, its size and every
+  path that does not know it are unchanged: such a radius clamped to half the shorter side reads
+  as today's continuous pill. Every copy of the corner's distance takes it: `clip.wgsl` (the three
+  copies, render core, paint and fx), the light shaders (`common.wgsl`, `glass.wgsl`), the video
+  shader, and the CPU painters (`rune-cpu-boot`, `rune-ref`, `rune-light`'s reference). The
+  element's fill, border, crisp shadow, own rounded clip and an ancestor's clip of its children
+  take the tagged radius (`helpers::continuous_radius`); the occluder cull skips such an element
+  (its end lies inside the circular corners the cull is made of), and the residual-clip shortcut
+  treats it as covering only the same end on the same box. About 200 lines with the unit tests of
+  the tag and the distance (`rune-paint/src/pill_end_tests.rs`, not compiled on our side).
+- **Why**: T347. The owner, in the system overlays round (T344): "I'm not fully satisfied with
+  the shape of the pill though, the rounded corners are still too sharp (nor enough curvature
+  continuity), and they could be a little more elongated." Settled in the round, 2026-12-22:
+  "Let's go with 0.25 for the bigger black pills. Let's keep what we had before for the rest."
+- **Defaults**: an element without `pill_end` draws exactly as before (the tag is never made, and
+  every changed path takes the old branch); a smaller radius than a pill's, a blurred shadow, a
+  focus ring, an outline, a backdrop blur, an effect slot and a system material on such an
+  element keep the plain continuous pill. The flat-layers fallback of the render core reads a
+  tagged clip as the plain continuous pill too.
+- **Used by**: `kit-backend-rune` (`paint.rs`) for the style value `cornerSmoothing`
+  (`corner-smoothing-bar-pill`), with run 1 + s and exponent 2 + 2s.
+- **Shaders left stale**: the patch changes the WGSL of the render core's uber and core modules,
+  the effects, the light passes and the video shader, and regenerates nothing. The generated
+  copies are stale: `rune-render-core/src/uber_wgsl_gen.rs.inc`, `rune-fx/src/wgsl_gen.rs.inc`,
+  `rune-light/src/wgsl_gen.rs.inc` and `rune-media-surface/src/native_surface/wgsl_gen.rs.inc`
+  (the minified copies for the web, and the BLAKE3 sentinels a compiler-free native build
+  checks), and the Metal libraries. The fork's own freshness tests would fail on them; they are not
+  run (the renderer's suite is never compiled). The same modules were already stale on the pin,
+  since the continuous corners (`4c2d607a` at the port) changed them after upstream's last
+  regeneration, so this patch adds no new miss: on macOS those shaders are compiled from their
+  WGSL at run time, as before. A move to a newer upstream regenerates them or drops them.
+- **Tests**: in the framework, `packages/components/test/pill-ends.mjs` (in the picture suite):
+  on "Pill ends (compare)", each pill's column heights along its ends against the exact outline,
+  today's against the superellipse of the half height and the bar's against its end, at 1x and
+  2x, light and dark, within 0.3 pt, where the two outlines differ by 1 to 2 pt; on the liquid
+  overlay's stills, the scene's pill at rest against the element's alone, within a device pixel
+  along the ends. Without the patch kit does not build (`El::pill_end`).
+- **What a port carries**: 26 files, +342 lines. Nine copies of the corner's distance take the
+  tag before the continuous corner: `clip.wgsl` three times (rune-render-core, rune-paint,
+  rune-fx), rune-light's `common.wgsl` and `glass.wgsl`, the native surface's `video.wgsl`,
+  `rune-cpu-boot`'s `shade.rs`, `rune-ref`'s `sdf.rs` and rune-light's `cpu.rs` (the last two
+  WGSL-free copies keep their own decoding). Beside them: the tag and its distance
+  (`rune-paint/src/pill_end.rs`), `pack_clip_radii`, the field on `VisualRare` with its two
+  equality checks and the clip-only test, `El::pill_end`, the four places the paint build negates
+  a continuous radius, the residual-clip shortcut and the occluder cull. A move that adds a copy
+  of the corner's distance must add the tag there too, and a move that regenerates the shaders
+  regenerates these.
+- **Upstream**: ours.
+- **In the pin** since 2026-12-22: cb0f6aa1 (tag pin-2026-12-22i), on 17e0db91. Main's pin moves
+  from e to i with it; i holds e (32f51fd9, the script fallback, above), f (28df50bc, two fingers
+  resting on a touchpad start a touchpad scroll), g (9944ebd3, one corner radius for every
+  selection highlight), h (17e0db91, a scroll physics that keeps its own glide on macOS) and this
+  patch. g and h change nothing until kit sets them; kit sets g from T207 ("Text selection: one
+  corner radius for every highlight").
+
 ### Text selection: one corner radius for every highlight
 
-- **What**: `proposed/selection-corner-radius.patch`, against the fork's tag `pin-2026-12-22f`
-  (28df50bc). `SelectionStyle::set_corner_radius(pt)` and `SelectionStyle::corner_radius()`: the
+- **What**: `selection-corner-radius.patch` (this folder; the fork's commit 9944ebd3, tag
+  pin-2026-12-22g, written against pin-2026-12-22f, 28df50bc). `SelectionStyle::set_corner_radius(pt)` and `SelectionStyle::corner_radius()`: the
   corner radius, in points, of every selection highlight the process draws, held in one atomic
   and read at paint with a relaxed load, no lock. It replaces the 2 pt the renderer wrote in four
   places: a field's selection (`push_field_selection`, whose one-shape outer corners take it too),
@@ -1400,7 +1492,7 @@ This is the renderer's part of the running list of patches that their own projec
 - **To drop it**: take `paint::selection_look` out of the backend; the renderer's default is the
   earlier drawing.
 - **Upstream**: opt-in, default unchanged; a small general setting, worth offering.
-- **Not in the pin yet**: the coordinator pushes it to the fork.
+- **In the pin** since 2026-12-22: 9944ebd3 (tag pin-2026-12-22g), on 28df50bc.
 
 ## Open
 

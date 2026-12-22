@@ -111,6 +111,11 @@ export interface ListProps {
   /** When its rows fit, a drag still stretches the list and springs it back (`bounce-always-y` on
    *  its rows). Off by default: a list with nothing to scroll does not move. */
   readonly shouldBounce?: boolean;
+  /** The list takes the keyboard focus as it appears, as a field's `shouldAutoFocus` does: in
+   *  the window's first frame or mounted later, the first element that asks, only when nothing in
+   *  the window has the focus, never inside an `ignoresAutoFocus` container (a canvas entry). The
+   *  panel a window starts in (docs/commands.md, "Focus scopes"). */
+  readonly shouldAutoFocus?: boolean;
   /** Where the keyboard's focus ring goes: on the cursor's row (default) or around the list. */
   readonly focusRing?: FocusRingPlacement;
   /** Previews only: `focus` draws the list as keyboard-focused. */
@@ -528,7 +533,7 @@ export const List: FC<ListProps> = props => {
   const {
     label, items, selectionMode = "single", selected, defaultSelected, size = DEFAULT_SIZE, rowHeight: rowHeightGiven,
     isAlternating = false, accessoryPlacement = "center", reveal, contentKey, look: ownLook = "fill",
-    emptyText = t`No Items`, shouldBounce = false, focusRing = "row", forceState, className, testID = "list",
+    emptyText = t`No Items`, shouldBounce = false, shouldAutoFocus, focusRing = "row", forceState, className, testID = "list",
     onSelectionChange,
   } = props;
   const forced = useForced(forceState);
@@ -610,6 +615,7 @@ export const List: FC<ListProps> = props => {
       aria-multiselectable={selectionMode === "multiple"}
       testID={testID}
       focusable
+      autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
       keys={SELECTABLE_KEYS}
       onKeyDown={s.onKey}

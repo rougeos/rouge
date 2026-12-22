@@ -540,6 +540,34 @@ pub enum CornerCurve {
     Continuous,
 }
 
+/// A longer, smoother end for a fully rounded element with continuous corners (a pill):
+/// each end runs `run` times half the shorter side along the long side and leaves the long edges
+/// with exponent `exponent` (the tip stays round). Written as one number, the smoothing s
+/// (`corner-smoothing-*`, a theme value): run 1 + s, exponent 2 + 2s; 0 keeps today's end. A
+/// smaller radius than a pill's is drawn as before.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CornerSmoothing {
+    pub run: f32,
+    pub exponent: f32,
+}
+
+impl<'de> Deserialize<'de> for CornerSmoothing {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = f32::deserialize(d)?;
+        if !s.is_finite() || s < 0.0 {
+            return Err(serde::de::Error::custom(format!("corner smoothing {s}: a number of 0 or more")));
+        }
+        Ok(CornerSmoothing::from_smoothing(s))
+    }
+}
+
+impl CornerSmoothing {
+    /// The end of the smoothing `s`: run 1 + s, exponent 2 + 2s.
+    pub fn from_smoothing(s: f32) -> CornerSmoothing {
+        CornerSmoothing { run: 1.0 + s, exponent: 2.0 + 2.0 * s }
+    }
+}
+
 /// How a border's line is drawn.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]

@@ -5,8 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:57Z
-blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
+updated: 2026-12-22T09:08Z
 ---
 
 ## Goal
@@ -28,8 +27,8 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 
 ## Done when
 
-- [ ] Measured: for the owner's fast flicks, what our app receives and how far the list travels in all (stroke and glide), on the laptop with our compositor and on macOS; and where the difference comes from (speed growth, the glide's launch speed, the speed window).
-- [ ] The compositor's mapping can grow above one with speed, with its parameters changeable on a running session; unit checks; slow strokes keep the feel the owner called good.
+- [x] Measured: for the owner's fast flicks, what our app receives and how far the list travels in all (stroke and glide), on the laptop with our compositor and on macOS; and where the difference comes from (speed growth, the glide's launch speed, the speed window).
+- [x] The compositor's mapping can grow above one with speed, with its parameters changeable on a running session; unit checks; slow strokes keep the feel the owner called good.
 - [ ] Tried by the owner on the laptop; their words recorded; the defaults set from what they settle on.
 - [ ] Checked by the coordinator and on main.
 
@@ -137,3 +136,9 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
 - 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
 - 2026-12-22T07:06Z blocked: the laptop's image holding a desktop pin with the scroll-time fix; then the owner's trial of the curve
 - 2026-12-22T08:57Z The laptop has the curve to try (Mac coordinator, 2026-12-22T08:56Z): it runs the desktop pin with the scroll-time fix, and gain 1, v_half 130, top 2.5, v_grow 5000 was applied live over the default. The coordinator tells the owner what to try.
+- 2026-12-22T09:08Z The owner, 2026-12-22, on the laptop with the curve gain 1, v_half 130, top 2.5, v_grow 5000 applied (relayed by the Mac coordinator): 'Fast scrolling: yes better.'
+  - So that curve becomes the compositor's default. It goes to the scroll agent after the macOS regression (T457): the default's values, its unit check, the README, one desktop run.
+  - Checked items 1 and 2: the measurement and the mapping are on main since 8af969d2.
+- 2026-12-22T09:08Z checked: Measured: for the owner's fast flicks, what our app receives and how far the list travels in all (stroke and glide), on the laptop with our compositor and on macOS; and where the difference comes from (speed growth, the glide's launch speed, the speed window).
+- 2026-12-22T09:08Z checked: The compositor's mapping can grow above one with speed, with its parameters changeable on a running session; unit checks; slow strokes keep the feel the owner called good.
+- 2026-12-22T09:08Z unblocked: The owner tried the curve on the laptop and called it better; the default follows.

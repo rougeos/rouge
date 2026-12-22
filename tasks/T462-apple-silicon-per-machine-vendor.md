@@ -1,0 +1,25 @@
+---
+id: T462
+title: Apple Silicon per-machine vendor firmware extraction (Wi-Fi, Bluetooth, Touch ID, ALS, AVD)
+status: in-progress
+owner: mac-coordinator
+area: mac
+created: 2026-12-22
+updated: 2026-12-22T09:22Z
+---
+
+## Goal
+
+Provide a read-only, per-machine vendor firmware extraction tool and runtime firmware seam so Apple Silicon Macs bring up Wi-Fi, Bluetooth, Touch ID calibration, Ambient Light Sensor (ALS), and video decoding from the Mac's own local partitions without shipping vendor firmware in the repository or OCI images.
+
+Shown live on an M1 MacBook Air on Linux 7.4.0: Wi-Fi, Bluetooth, and the Touch ID sensor come up once the machine's own firmware is staged under `firmware_class.path`.
+
+## Done when
+
+- [x] Agree with os-coordinator on the runtime firmware path seam (/run per-boot staging if ~1 s, or @machine cache; zero Apple logic in generic OS)
+- [ ] Implement and test hardened read-only per-machine extractor under hardware/apple/fwextract/ (MIT, fixed allowlist, bounded parser, zero vendor firmware in repo)
+- [ ] Pass os-coordinator review, both outside security readings, and verify cold boot on bare-metal M1 automatically brings up Wi-Fi, Bluetooth, Touch ID sensor, ALS, and video decode
+
+## Log
+
+- 2026-12-22T09:22Z OS coordinator, on the seam (answering the Mac coordinator): /var does not persist on our images; the place that lasts is the machine's subvolume. Either staging in /run at every boot (preferred if the extraction takes about a second: nothing to go stale, no unsealed folder that lasts) or a cache under the machine's subvolume, rebuilt when its source changes. The karg and the extractor stay the variant's; nothing generic changes. Three points the design must answer: the order against the drivers' first binding; that this path is searched before the sealed image's own firmware, so the folder holds only a fixed list of names; and that the extractor parses another system's disk as root, so it goes to both outside readings

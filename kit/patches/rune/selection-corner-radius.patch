@@ -1,8 +1,4 @@
-From f57171f740835f83d177682edb0bd14804321448 Mon Sep 17 00:00:00 2001
-From: Rouge <rouge@invalid>
-Date: Tue, 22 Dec 2026 01:13:19 -0800
-Subject: [PATCH] rune: SelectionStyle::set_corner_radius, one corner radius
- for every selection highlight
+text: SelectionStyle::set_corner_radius, one corner radius for every selection highlight
 
 What: a process-wide setting for the corner radius of a selection's
 highlight, read at paint with one relaxed atomic load. It replaces the
@@ -18,14 +14,8 @@ Why: an app whose look has square selection highlights everywhere had no
 way to ask for them: the radius was a constant. The setting is the
 app's one look rather than an element's, so it is set once, before the
 first frame.
----
- .../2026-12-22-selection-corner-radius.md     |  1 +
- crates/rune-el/src/el/selection_style.rs      | 29 ++++++++++++++++++-
- .../paint/build/snapshot/text/field.rs        |  2 +-
- .../src/runtime/selection/positioned.rs       |  2 +-
- .../src/runtime/selection/selectable/runs.rs  |  4 +--
- 5 files changed, 33 insertions(+), 5 deletions(-)
- create mode 100644 changelog/unreleased/2026-12-22-selection-corner-radius.md
+
+The fork's commit 9944ebd3ab67ac67371c8cbea6371135e30a0156 (tag pin-2026-12-22g), on 28df50bc.
 
 diff --git a/changelog/unreleased/2026-12-22-selection-corner-radius.md b/changelog/unreleased/2026-12-22-selection-corner-radius.md
 new file mode 100644
@@ -138,6 +128,3 @@ index 617adc371..d87f999b9 100644
      let corners = match shape {
          Some(edges) if !layout.is_multi_column() => one_shape(layout, &mut rects, b, edges, radius),
          _ => Vec::new(),
--- 
-2.98.0
-

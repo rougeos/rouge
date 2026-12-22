@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T08:38Z
+updated: 2026-12-22T09:10Z
 ---
 
 ## Goal
@@ -46,3 +46,12 @@ The result is a recommendation to the owner; nothing in the account service chan
   - (c) E1's failure (critical space allocation error, read-only, a write accepted then gone) with margins of 0, 256 MiB and 1 GiB; one run with 3 GiB of margin (150 % of the limit) survived.
   - (d) 30 cycles of write, delete, trim leaked 2 GiB on the partition, about 68 MiB a cycle, still growing.
   - Remaining: d with async discard, e (cost), c with discard=sync and single metadata.
+- 2026-12-22T08:54Z E10 (c) repeated and varied.
+  - discard=async, 1 GiB of margin, a second run: read-only again, and a 64 MiB write accepted by write() was gone after the remount (E1's loss).
+  - discard=sync (the folder discards at each commit): no failure with 1 GiB or 256 MiB of margin, single or DUP metadata, the partition's metadata full too; the image stayed within 7 to 86 MiB of the quota's count.
+  - Next: sustained churn at the limit with discard=sync, the leak with discard=sync and with the image's loop in direct I/O, the cost of discard=sync, then E11 alone (an earlier E11 run was spoilt by the other experiments' sync calls, which commit every btrfs on the machine).
+- 2026-12-22T09:10Z E9, what of the size kept is btrfs's own: after each unlimited shrink, the smallest size btrfs takes was found by bisection (3 runs at each use).
+  - At 20 % and 50 % used, btrfs refuses about 1.5 GiB above the target (used + 128 MiB); the ladder of the service stops about 0.5 GiB above that.
+  - At 80 % used, btrfs takes nothing below the full size.
+  - With 256 MiB data chunks instead of 1 GiB: the same 2 GiB kept above the target at 50 %, a little more shrink at 80 %.
+  - Now measuring what a balance of the chunks used under 75 % costs before the shrink, and what it buys.

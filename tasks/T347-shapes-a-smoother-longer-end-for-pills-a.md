@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T09:02Z
+updated: 2026-12-22T09:52Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -105,3 +105,29 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - pill-ends.mjs (new picture check) passes at scale 1 and 2, light and dark: the bar's pills within 0.08 to 0.20 pt of the exact end, where today's end is 1.2 to 3.7 pt away; the liquid scene's pill at rest matches the element's to 0.00 device px.
   - The liquid scene draws the same end from the same theme value (coordinator's answer, #1730).
   - Commit 34c43c32 on the branch, local, not pushed (the pin moves after the fork has the patch).
+- 2026-12-22T09:08Z Start to first picture on the Mac (a one-entry canvas snapshot), main's module (de03c1af) against mine (28df50bc + the patch), alternated, 6 starts each.
+  - Cold (a fresh pipeline cache each start): median 6.8 s main, 5.0 s mine (one main start took 35 s, the Mac being shared).
+  - Warm: median 847 ms main, 856 ms mine; first entry 111 to 245 ms main, 130 to 287 ms mine.
+  - No cost of the patch beyond the noise. The cold start itself (4 to 8 s for both) is the run-time shader compile with no pipeline cache, already there on main.
+  - Building today's module (the pin without the patch) for the zero-difference comparison.
+- 2026-12-22T09:43Z Zero-difference proof on the Mac: every snapshot folder (components, prototypes, Tasks, canvas; scale 1 and 2, light and dark; 1,132 pictures) with the patched module against today's (the same pin without the patch, the backend's call taken out and the liquid scene as before, temporary and not committed).
+  - 1,100 identical byte for byte, 32 differ.
+  - 24 are the change's own: Pill ends (compare), and the now-playing, overlay-from-the-bar, liquid stills and overlay-with-now-playing entries (largest channel difference 101 at an edge, 255 in the stills' magnified end).
+  - 8 are run-to-run noise, shown by running today's module twice: Motion/Loops (still moving), Template list: messages and System change overlay (they differ between two runs of the same module), Quick launcher dark (the caret's fade step).
+  - No other picture moved: none of the 88 component entries, the Tasks app or the examples.
+- 2026-12-22T09:43Z blocked: Waiting for the coordinator to push the renderer patch to the fork and name the commit to pin (after T457's fix, which may take the place before it).
+- 2026-12-22T09:43Z The renderer's change is on our fork (cb0f6aa1, tag pin-2026-12-22i; read by the coordinator: 26 files, the pill's end decoded in every copy of the corner's distance, nothing changed for an element that does not ask for it).
+  - The agent's proof: 1,132 pictures at both scales, light and dark, patched against today's: 1,100 identical byte for byte; 24 differ and are this change's own; 8 differ between two runs of today's module too.
+  - Start time on the Mac, six starts each, alternated: warm 847 ms on main, 856 ms patched.
+  - The liquid scene's pill takes the same end from the same named value, so the overlay does not jump where the scene hands over to the element at rest.
+  - It lands after the fonts fix and the macOS scrolling fix, which take the fork's earlier places.
+- 2026-12-22T09:44Z unblocked
+- 2026-12-22T09:44Z For the weekly performance review (coordinator's ask): a cold start of the canvas on macOS takes 4 to 8 s, on main's module (de03c1af) as on this branch's.
+  - How measured: a one-entry canvas snapshot (kit-canvas snapshot apps/canvas/entries --only "Pill ends" --scale 2, the Mac build's environment), timed from the command's start to its end, with HOME set to a fresh folder before each start so the renderer has no pipeline cache. Six starts per module, alternated with the other module.
+  - Cold: median 6.8 s main, 5.0 s this branch (one main start took 35 s). Warm (the same HOME again): median 847 ms main, 856 ms this branch.
+  - Likely cause: the built-in shaders are compiled from WGSL at run time, since the sentinels and Metal libraries went stale with the continuous corners at the port.
+- 2026-12-22T09:45Z Pin moved on the branch to the fork's cb0f6aa1 (tag pin-2026-12-22i), which carries the pill's end as pushed by the coordinator; its change is the same as the exported patch, line for line.
+  - kit/patches/rune/pill-ends.patch is now the fork's commit; the README note says what a move must carry.
+  - Commit e94a1a08, local. Building the native module from the pin on the Mac.
+- 2026-12-22T09:50Z From the pin on the Mac: pill-ends.mjs 18 of 18 PASS at scale 1 and at scale 2 (the pills light and dark, and the hand-over). Branch pushed (head e94a1a08) for an early verdict; not the landing run.
+- 2026-12-22T09:52Z Owner's pause (relayed by the kit coordinator, 09:51Z): nothing of mine runs on the Mac; the only job left is the branch's run on GitHub Actions (51026641174), read every few minutes.
