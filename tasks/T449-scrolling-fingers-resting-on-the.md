@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:14Z
+updated: 2026-12-22T08:22Z
 ---
 
 ## Goal
@@ -73,3 +73,10 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - At the pin: 4 of 6 checks fail (the glide ran 345.7 points after the hold, bound 114.8; the stretch went home under resting fingers).
   - With the patch, four runs in a row: all 6 pass every time. 0.0 points after the hold, glides caught at 769 to 786 of 1650 points, the stretch held at 11 to 14 points, a one-finger hold leaving the flick at 1650.0 to 1650.1.
   - The first outside reader on the compositor side found three things to fix, all accepted by the coordinator: overlapping holds from two touchpads, the README's paragraph on what a client learns, and the probe's hold asked twice. I am also checking what happens to a hold in progress at a grab and at a session pause.
+- 2026-12-22T08:22Z Compositor 6910cc5c (signed, pushed): the outside readers' findings, fixed.
+  - Read from Smithay's source at our pin: each client's hold object remembers the surface its begin went to. A begin replaces it (cancelling the one in progress) only within the same client. Leaving a surface cancels its hold. An end is sent only to a hold in progress. Destroyed gesture objects are removed from Smithay's list when destroyed.
+  - A new headless step, holds, was written first and run on today's forwarding: 9 of 11 passed. The 2 that failed were two touchpads' holds overlapping, and three and four fingers being forwarded.
+  - The fix: the compositor keeps which touchpad's hold is in progress, forwards only one or two fingers, and ends the hold cancelled at a grab's start, at the touchpad's removal and at a pause. After it, all 11 pass on both renderers, and there are 3 new unit tests.
+  - A session pause cannot be made headless; unit tests cover the rule.
+  - A unit test that was already there, feed::tests::a_hang_up_drops_the_end_even_with_nothing_to_write, failed 1 run in 6 on the build machine. It is not in this change.
+  - The renderer patch was sent to the coordinator for the fork.
