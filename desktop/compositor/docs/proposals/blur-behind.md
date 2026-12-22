@@ -175,9 +175,34 @@ Read:
   pixels: 3 to 5 ms at scale 1, 9 to 15 ms at scale 2.
 - pixman holds a 60 Hz frame while a window is dragged at scale 1, live. At scale 2 it does not
   (p95 17 ms for one window); frozen while it moves, it does with room (under 5 ms).
-- Proposal for pixman: live at scale 1; frozen while moving when one material's last blur took
-  more than a quarter of a frame (4 ms), which today means scale 2. The pictures of both forms are
-  in the job's output for the coordinator's choice (section 6).
+- Ruled for pixman: live or frozen, chosen as a move starts from the median of the window's
+  last blurs against a quarter of a frame (`FREEZE_OVER_MS`, 4 ms), held for that grab. Job
+  20261222-191426-5f91, a drag of 24 frames at pixman scale 2: forced live, 24 blurs (median 17.4
+  ms a frame); forced frozen, 0 blurs (7.5 ms); the rule's own choice, frozen, 0 blurs (8.7 ms).
+
+The match with the framework's own material (job 20261222-191426-5f91): flat blocks under a
+560x380 pt window whose whole surface is the material, against the canvas entry "Material: the
+compositor's match" (`kit/apps/prototypes/materials/compositorMatch.canvas.tsx`), both at scale 1.
+The difference of each channel, 0 to 255, over the window inset by 30 pt (160,000 pixels):
+
+| | mean | 99th percentile | worst |
+| --- | --- | --- | --- |
+| llvmpipe, light | 1.4 | 3 | 4 |
+| llvmpipe, dark | 2.1 | 4 | 6 |
+| pixman, light | 1.6 | 4 | 4 |
+| pixman, dark | 2.2 | 5 | 6 |
+
+- The blocks outside the window are the same to the pixel in both (0), so the two pictures line
+  up.
+- The band from the window's edge to the inset, its corners left out, is shown, not judged: mean
+  1.4 to 2.2, worst 5 (llvmpipe) and 14 (pixman). The worst is where the blur reaches past the
+  window's edge, which the two do differently (the compositor reads past the window; the
+  framework, past the element).
+- The bound proposed: mean at most 3, worst at most 8 over the inset. Why: each side rounds to 8
+  bits three times (the blurred picture, the saturation, the tint over it): up to about 1.5 a
+  side. The dual filter only approximates the framework's Gaussian of the same deviation: a few
+  levels where the blocks' edges are blurred. Dark is the larger: its tint lets 24% of the blur
+  through, against light's 20%, and the blur there is darker and more saturated.
 
 Not measured here, to be arranged by the coordinator: a real GPU (integrated graphics), and a
 slower CPU than the build machine's for pixman.
