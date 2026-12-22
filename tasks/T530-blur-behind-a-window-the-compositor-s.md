@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:10Z
+updated: 2026-12-22T22:38Z
 ---
 
 ## Goal
@@ -235,3 +235,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-22T21:45Z Fix pushed, 1e33aefd4 [skip ci]: room for pictures in the taking-part order (step, before the claims; the entry passes that trimmed kept and owed pictures and the wants loop's no-room branch can no longer fire and are gone); a failure everywhere tried again after 10 s, doubling to 5 minutes (Retry in blur.rs, instants as inputs, its unit case), clients told when it is back; set_material retry_ms for the check. README and section 8 state the limit as it is. Job 20261222-214518-2bb5 started: build, tests, materials, clippy and the whole headless check.
 - 2026-12-22T22:10Z Job 20261222-214518-2bb5 at 1e33aefd4: unit tests 23 of 23; the materials step 105 passed, 2 failed (the new failing-everywhere case on both painters: no try while off, because materials off for a failure left the scene, so the retry had nothing to try); clippy one (a field set after Default). The whole check ran (1423 s) but its lines were lost to set -e in my script.
   - Fixed in 3baecf504: off for a failure, the materials stay in the scene, drawn as nothing. Script fixed. Job 20261222-220952-0442 started.
+- 2026-12-22T22:38Z Job 20261222-220952-0442 at 3baecf504: unit tests 23 of 23, clippy clean, the whole headless check exit 0 with 2600 passes (the failing-everywhere case passed on both: a try that failed, then back by itself).
+  - The materials step alone, run first in the same job with two other jobs in line: the managers timing check (S5) over its bound by 3 ms on pixman and 2 ms on gles; it passed in the whole run a minute later. Left as it is, for the coordinator.
+  - Head 3baecf504 sent to the coordinator for the outside prompt.
