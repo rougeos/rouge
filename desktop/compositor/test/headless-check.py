@@ -6996,14 +6996,15 @@ def corners_review(renderer, target, work):
     def byid(ctl, i):
         return next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), {})
 
-    def opened(ctl, cenv, line, probes):
+    def opened(ctl, cenv, line, probes, click=True):
         pr = Probe(target, cenv)
         probes.append(pr)
         before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
         pr(line)
         i = next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
         w = byid(ctl, i)
-        ask(ctl, {"cmd": "test_click", "x": w["x"] + 100, "y": w["y"] + 100})
+        if click:
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + 100, "y": w["y"] + 100})
         pr(f"shape radius {R}")
         pr("shape commit")
         return pr, i
@@ -7064,7 +7065,8 @@ def corners_review(renderer, target, work):
         comp, ctl, cenv, log = comp_at(1, env={"ROUGE_COMPOSITOR_TEST_PING_MS": "600"})
         probes = []
         try:
-            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes)
+            # (Not pressed before: a press pings at most once a while.)
+            pr, i = opened(ctl, cenv, "toplevel 300 200 3355aa", probes, click=False)
             pr("frame 500")
             pr("freeze")
             w = byid(ctl, i)

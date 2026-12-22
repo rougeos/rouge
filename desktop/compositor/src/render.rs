@@ -1791,7 +1791,7 @@ mod tests {
     fn round_squares_at_the_extremes() {
         for (x, y) in [(i32::MAX - 10, i32::MAX - 10), (i32::MIN, i32::MIN), (i32::MAX, 0), (0, i32::MIN + 1)] {
             for (w, h) in [(i32::MAX, i32::MAX), (100, 100), (1, 1), (0, 0)] {
-                let clip = RoundClip { rect: Rectangle::new((x, y).into(), (w, h).into()), radius: 1.0e9, corners: [true; 4] };
+                let clip = RoundClip { rect: Rectangle::new((x, y).into(), (w, h).into()), radius: 1.0e9, corners: [true; 4], dim: 0.0 };
                 for s in clip.squares() {
                     assert!(s.size.w > 0 && s.size.h > 0 && s.size.w <= w / 2 && s.size.h <= h / 2);
                 }
