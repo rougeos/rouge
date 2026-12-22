@@ -110,6 +110,9 @@
 //!                                                from the last layer commit to the last of each, or -1)
 //!   layer-zone NAME N                            its exclusive zone set to N, committed
 //!   layer-destroy NAME                           destroy it
+//!   layer-unrole NAME                            destroy its layer surface object only, keeping its wl_surface
+//!   layer ... reuse                              the layer made on the wl_surface NAME had (after layer-unrole)
+//!   layer ... bare                               commit its role and answer "bare" at once, no configure waited for
 //!   piece drawn NAME [X Y W H ...]               rouge_shell_piece_v1.set_drawn on layer NAME (the object
 //!                                                made on first use; nothing is committed): "ok" or "dead ..."
 //!   piece raw NAME BYTES                         set_drawn with an array of BYTES zero bytes
@@ -1521,7 +1524,7 @@ fn main() {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
                 (if found { "yes" } else { "no" }).to_string()
             }
-            ["layer", name, layer, w, h, rgb, opts @ ..] => {
+            ["layer", name, layer, w, h, rgb, opts @ ..] => 'arm: {
                 use zwlr_layer_shell_v1::Layer as L;
                 use zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity as K};
                 let shell: ZwlrLayerShellV1 = cx.globals.bind(&cx.qh, 1..=4, ()).expect("layer-shell");
@@ -1532,7 +1535,9 @@ fn main() {
                     _ => L::Overlay,
                 };
                 let (w, h, rgb): (u32, u32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
-                let surface = cx.compositor.create_surface(&cx.qh, ());
+                // `reuse`: on the wl_surface of the layer NAME had (after
+                // `layer-unrole`), not a new one.
+                let surface = if opts.contains(&"reuse") { layers[*name].0.clone() } else { cx.compositor.create_surface(&cx.qh, ()) };
                 let mut first = false;
                 // `zone-later=MS`: the first commit carries no exclusive
                 // zone; it comes MS after the configure, with the buffer,
@@ -1580,6 +1585,12 @@ fn main() {
                 }
                 cx.state.layer_size = None;
                 surface.commit();
+                if opts.contains(&"bare") {
+                    // Its role, and no configure waited for.
+                    let _ = cx.conn.flush();
+                    layers.insert(name.to_string(), (surface, ls));
+                    break 'arm "bare".to_string();
+                }
                 while cx.state.layer_size.is_none() {
                     cx.dispatch_for(Duration::from_millis(50));
                 }
@@ -1674,6 +1685,12 @@ fn main() {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead {e}"),
                 }
+            }
+            ["layer-unrole", name] => {
+                // The layer surface object only: its wl_surface stays, with its role.
+                layers[*name].1.destroy();
+                cx.roundtrip();
+                "ok".into()
             }
             ["layer-destroy", name] => {
                 if let Some((s, l)) = layers.remove(*name) {

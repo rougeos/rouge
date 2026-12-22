@@ -11,14 +11,17 @@
 // It draws in the part of the bar's surface under the bar, which windows are not kept out of; it
 // takes no press there (the surface takes the pointer by regions: only the bar does, topBar.tsx),
 // never the focus, and nothing in it changes on hover. Reduced motion is a known limit (README).
+//
+// What it draws lies inside what the surface declares (overlay.ts, `barDrawnAreas`; T573), the
+// pill at its start, at rest and at its spring's overshoot: a debug check says so when it does
+// not, before a user sees the pill cut.
 import { useEffect, useRef, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { native } from "@rouge-kit/react";
 import { CrossFade } from "@rouge-kit/components";
 import { OverlayContent } from "./overlayContent.tsx";
 import { BAR_HEIGHT } from "./topBar.tsx";
 import { useBarCenter } from "./useBarCenter.ts";
-import { OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_PILL, OVERLAY_START_MS, overlayContentKey } from "./overlay.ts";
+import { barDrawnAreas, OVERLAY_BLUR, OVERLAY_GROW, OVERLAY_PILL, OVERLAY_START_MS, overlayContentKey } from "./overlay.ts";
 
 //
 // Types.
@@ -39,6 +42,17 @@ const FROM = { x: OVERLAY_PILL.w / 4, y: (BAR_HEIGHT - OVERLAY_PILL.h / 2) / 2, 
 
 /** The spring every move of the pill and its content runs on. */
 const SPRING: [number, number] = [OVERLAY_GROW.duration / 1000, OVERLAY_GROW.bounce];
+
+//
+// Props.
+//
+
+interface BarCenterProps {
+  /** The screen's width in points, once read (menuBar.tsx): the pill is centered on it. */
+  readonly screenWidth: number | undefined;
+  /** The pill is about to come out: the screen's width is read again. */
+  readonly onOverlayShow: () => void;
+}
 
 //
 // Style.
@@ -89,33 +103,39 @@ const Fade = tiwi.view`
 // Component.
 //
 
-export const BarCenter: FC = () => {
+export const BarCenter: FC<BarCenterProps> = props => {
+  const { screenWidth, onOverlayShow } = props;
   const { change, isOverlayShown } = useBarCenter();
   const [stage, setStage] = useState<Stage>(isOverlayShown ? "out" : "gone");
   const [isContentShown, setContentShown] = useState(isOverlayShown);
-  const [left, setLeft] = useState<number | undefined>(undefined);
-  const layer = useRef<any>(null);
   const stageRef = useRef(stage);
   stageRef.current = stage;
+  // The pill's whole point, from the screen's width.
+  const left = screenWidth === undefined ? undefined : Math.round((screenWidth - TO.w) / 2);
 
-  // The pill's whole point, from the layer's width (the screen's): read as the pill comes out,
-  // and again once the layer is drawn if it was not yet (a pill shown from the start).
-  const place = () => {
-    const r = layer.current ? native.rect(layer.current) : null;
-    if (r && r[2] > 0) {
-      setLeft(Math.round((r[2] - TO.w) / 2));
-      return true;
-    }
-    return false;
-  };
-
+  // The screen's width again as the pill comes out: the screen may have changed.
   useEffect(() => {
-    if (isOverlayShown && !place()) {
-      const again = setTimeout(place, 50);
-      return () => clearTimeout(again);
+    if (isOverlayShown) {
+      onOverlayShow();
     }
-    return undefined;
   }, [isOverlayShown]);
+
+  // Debug: the pill at its start, at rest and past it by its spring's bounce (more than a spring
+  // of that bounce overshoots), inside one of the areas the surface declares.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" || screenWidth === undefined || left === undefined) {
+      return;
+    }
+    const areas = barDrawnAreas(screenWidth);
+    for (const p of [0, 1, 1 + OVERLAY_GROW.bounce]) {
+      const at = (a: number, b: number) => a + (b - a) * p;
+      const box = { x: left + at(FROM.x, TO.x), y: at(FROM.y, TO.y), w: at(FROM.w, TO.w), h: at(FROM.h, TO.h) };
+      const inside = areas.some(a => box.x >= a.x && box.y >= a.y && box.x + box.w <= a.x + a.width && box.y + box.h <= a.y + a.height);
+      if (!inside) {
+        console.error(`menu bar: the pill at ${p} of its growth (${JSON.stringify(box)}) is outside what the surface declares it draws (overlay.ts, CENTER_MOST): it is cut`);
+      }
+    }
+  }, [screenWidth, left]);
 
   useEffect(() => {
     if (isOverlayShown) {
@@ -149,7 +169,7 @@ export const BarCenter: FC = () => {
   const shown = isContentShown ? 1 : 0;
 
   return (
-    <Layer role="none" ref={layer} measure>
+    <Layer role="none">
       {isDrawn ? (
         <Column role="none" style={left === undefined ? { w: TO.w } : { abs: [left, 0], w: TO.w }}>
           <Mover role="none" spring={SPRING} style={{ abs: [mix(FROM.x, TO.x), mix(FROM.y, TO.y)], w: mix(FROM.w, TO.w), h: mix(FROM.h, TO.h) }}>

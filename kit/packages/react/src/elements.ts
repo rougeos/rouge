@@ -423,6 +423,7 @@ export interface ShellSurfaceElementProps extends BaseProps {
     keyboard?: string;
     pointer?: string;
     display?: string;
+    drawnAreas?: readonly { x: number; y: number; width: number; height: number }[];
   };
 }
 

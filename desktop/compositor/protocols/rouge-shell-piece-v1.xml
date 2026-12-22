@@ -69,6 +69,13 @@
         and its frame callbacks come at the compositor's slow pace for
         surfaces not shown.
 
+        A change in the number of rectangles repaints the whole output for
+        one frame (the elements behind the piece change places in the
+        compositor's stacking order): about 2.5 ms at 1920x1080 and 11 ms at
+        3840x2160 on the CPU painter. A piece that animates declares a
+        constant set that holds every frame of its animation, and changes it
+        only when its own size changes.
+
         Each edge is rounded outward to whole pixels, so that a piece's own
         edge is never cut: at a fractional scale, up to one pixel beyond a
         declared edge may be drawn.

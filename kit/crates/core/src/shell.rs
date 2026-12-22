@@ -18,6 +18,23 @@ pub const UNAVAILABLE_EXIT: i32 = 69;
 /// The largest thickness a surface may declare, in points: more than any display is across.
 pub const MAX_THICKNESS: f32 = 10_000.0;
 
+/// The most drawn areas a surface declares; more is the whole surface (our compositor's
+/// `rouge_shell_piece_v1` takes at most 4).
+pub const DRAWN_AREAS_MAX: usize = 4;
+
+/// The largest coordinate told to the compositor, in points: a width or height past the
+/// surface's edge means to that edge, and the compositor takes nothing beyond this.
+const DRAWN_SANE: f32 = 65_536.0;
+
+/// A part of a shell surface it draws into, in points from its top-left corner.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct DrawnArea {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
 /// What a surface sits between, from the bottom of the screen up.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -125,6 +142,10 @@ pub struct ShellSurface {
     /// The display it is on; none: the main display.
     #[serde(default)]
     pub display: Option<String>,
+    /// The parts of the surface it draws into (T573): on our compositor nothing outside them is
+    /// drawn. None: the whole surface.
+    #[serde(default, rename = "drawnAreas")]
+    pub drawn_areas: Option<Vec<DrawnArea>>,
 }
 
 /// Which of a surface's axes the display decides; the others are its content's.
@@ -187,6 +208,26 @@ impl ShellSurface {
                 _ => None,
             },
         }
+    }
+
+    /// The drawn areas as the compositor takes them: whole points, each edge outward (a piece's
+    /// own edge is never cut), x, y, width and height, within ±65536. None: the whole surface,
+    /// when none is declared, more than [`DRAWN_AREAS_MAX`], or none left once an area with a
+    /// number that is not finite, or with no width or height, is left out (the safe side: a
+    /// surface drawn whole costs more, one drawn not at all is a wrong picture).
+    pub fn drawn_rects(&self) -> Option<Vec<[i32; 4]>> {
+        let areas = self.drawn_areas.as_ref().filter(|a| a.len() <= DRAWN_AREAS_MAX)?;
+        let c = |v: f32| v.clamp(-DRAWN_SANE, DRAWN_SANE);
+        let rects: Vec<[i32; 4]> = areas
+            .iter()
+            .filter(|a| [a.x, a.y, a.width, a.height].iter().all(|v| v.is_finite()) && a.width > 0.0 && a.height > 0.0)
+            .filter_map(|a| {
+                let (x0, y0) = (c(a.x).floor(), c(a.y).floor());
+                let (x1, y1) = (c(a.x + a.width).ceil(), c(a.y + a.height).ceil());
+                (x1 > x0 && y1 > y0).then(|| [x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32])
+            })
+            .collect();
+        (!rects.is_empty()).then_some(rects)
     }
 
     /// The name the surface is known by to the display server: the app's id and the surface's
@@ -310,5 +351,22 @@ mod tests {
         assert_eq!(s.namespace(Some("io.rouge.Dock")), "io.rouge.Dock.dock");
         assert_eq!(s.namespace(None), "dock");
         assert_eq!(s.namespace(Some("")), "dock");
+    }
+
+    #[test]
+    fn drawn_areas_as_the_compositor_takes_them() {
+        let none = parse(serde_json::json!({"name": "b", "level": "aboveWindows"}));
+        assert_eq!(none.drawn_rects(), None);
+        let bar = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "drawnAreas": [
+            {"x": 0, "y": 0, "width": 1e9, "height": 28}, {"x": 843.5, "y": 28, "width": 232.25, "height": 52.5}]}));
+        assert_eq!(bar.drawn_rects(), Some(vec![[0, 0, 65536, 28], [843, 28, 233, 53]]));
+        let one = serde_json::json!({"x": 0, "y": 0, "width": 1, "height": 1});
+        let five = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "drawnAreas": vec![one; 5]}));
+        assert_eq!(five.drawn_rects(), None);
+        // Nothing left: the whole surface, never nothing.
+        let empty = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "drawnAreas": [{"x": 0, "y": 0, "width": 0, "height": 5}]}));
+        assert_eq!(empty.drawn_rects(), None);
+        let none_given = parse(serde_json::json!({"name": "b", "level": "aboveWindows", "drawnAreas": []}));
+        assert_eq!(none_given.drawn_rects(), None);
     }
 }

@@ -6,8 +6,9 @@ laptop's size (2560 by 1600 pixels at 1.75), the bar as the session starts it (i
 written by `kit-react shell-piece`), and one window, which it moves under the bar's clear part by a
 modifier drag, back and forth, for a few hundred frames. It reads the compositor's frame log (the
 time each frame took to draw, and the pixels it damaged) and, after, a few hundred frames drawn in
-full (`bench`). The same with the bar as `main` has it, 28 tall. On each renderer (pixman, the CPU
-painter; gles, on llvmpipe in the container).
+full (`bench`). The same with the bar 28 tall (as it was before T555), and 126 tall drawn whole
+(as it was before T573, which has it declare the part it draws: the bar and the middle's largest
+box). On each renderer (pixman, the CPU painter; gles, on llvmpipe in the container).
 
 Linux, from kit/, after behaviour.sh's builds (the native module) and the compositor's (its binary
 and its examples):
@@ -34,6 +35,21 @@ render(
   </ShellSurface>,
 );
 """
+
+# The bar 126 tall, drawn whole: as it was before it declared what it draws (T573).
+MAIN_126_WHOLE = """import { render, ShellSurface } from "@rouge-kit/react";
+import { BarCenter } from "./barCenter.tsx";
+import { BAR_SURFACE_HEIGHT } from "./overlay.ts";
+import { BAR_HEIGHT, TopBar } from "./topBar.tsx";
+
+render(
+  <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={BAR_SURFACE_HEIGHT}
+    reservedThickness={BAR_HEIGHT} keyboard="never" pointer="regions">
+    <TopBar />
+    <BarCenter screenWidth={%d} onOverlayShow={() => {}} />
+  </ShellSurface>,
+);
+""" % POINTS[0]
 
 
 def ask(path, req, timeout=60):
@@ -87,8 +103,8 @@ def stats(xs):
             "worst": round(xs[-1], 3)} if xs else {"n": 0}
 
 
-def measure(target, renderer, height, bundle, work):
-    rt = os.path.join(work, f"{renderer}-{height}")
+def measure(target, renderer, height, bundle, work, label):
+    rt = os.path.join(work, f"{renderer}-{label}")
     os.makedirs(rt, mode=0o700)
     folder = piece(rt, bundle)
     name = "wayland-cost"
@@ -137,6 +153,7 @@ def measure(target, renderer, height, bundle, work):
                 if at > base:
                     seen[at] = us / 1000.0
         f1 = ask(ctl, {"cmd": "frames"})["frames"]
+        drawn_set = next((l.get("drawn") for l in ask(ctl, {"cmd": "layers"}).get("layers", []) if l.get("namespace", "").endswith("menu-bar")), None)
         ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
         ask(ctl, {"cmd": "test_key", "code": 125, "state": "release"})
         ask(ctl, {"cmd": "test_key", "code": 29, "state": "release"})
@@ -149,7 +166,7 @@ def measure(target, renderer, height, bundle, work):
         # Its buffer's size, worked out (the renderer's own rounding of 1.75 may differ by a row).
         rows = int(height * SCALE + 0.5)
         surface = {"points": [POINTS[0], height], "pixels": [SIZE[0], rows], "bytes_a_buffer": SIZE[0] * rows * 4}
-        r = {"renderer": renderer, "bar": height, "moving": stats(moved), "damaged_px_a_frame": damaged and round(damaged),
+        r = {"renderer": renderer, "bar": label, "declared": drawn_set, "moving": stats(moved), "damaged_px_a_frame": damaged and round(damaged),
              "full": stats(full), "surface": surface}
         print(json.dumps(r), flush=True)
         return r
@@ -170,24 +187,28 @@ def main():
     a.add_argument("--compositor", required=True)
     target = os.path.abspath(a.parse_args().compositor)
     work = tempfile.mkdtemp(prefix="bar-cost-")
-    entry28 = os.path.join(BAR, "src", "mainMeasure28.tsx")
+    entries = {"mainMeasure28.tsx": MAIN_28, "mainMeasure126.tsx": MAIN_126_WHOLE}
     try:
         build("src/main.tsx", "dist/app126.mjs")
-        with open(entry28, "w") as f:
-            f.write(MAIN_28)
+        for name, text in entries.items():
+            with open(os.path.join(BAR, "src", name), "w") as f:
+                f.write(text)
         build("src/mainMeasure28.tsx", "dist/app28.mjs")
+        build("src/mainMeasure126.tsx", "dist/app126whole.mjs")
         out = []
         for renderer in ("pixman", "gles"):
-            for height, bundle in ((28, "dist/app28.mjs"), (126, "dist/app126.mjs")):
-                out.append(measure(target, renderer, height, bundle, work))
-        print("SUMMARY " + json.dumps([{k: r[k] for k in ("renderer", "bar")} | {"moving_median": r["moving"].get("median"),
+            for height, bundle, label in ((28, "dist/app28.mjs", "28"), (126, "dist/app126whole.mjs", "126-whole"),
+                                          (126, "dist/app126.mjs", "126-drawn")):
+                out.append(measure(target, renderer, height, bundle, work, label))
+        print("SUMMARY " + json.dumps([{k: r[k] for k in ("renderer", "bar", "declared")} | {"moving_median": r["moving"].get("median"),
                                         "moving_worst": r["moving"].get("worst"), "moving_n": r["moving"]["n"],
                                         "full_median": r["full"].get("median"), "full_worst": r["full"].get("worst"),
                                         "damaged_px_a_frame": r["damaged_px_a_frame"],
                                         "bytes_a_buffer": r["surface"]["bytes_a_buffer"]} for r in out]), flush=True)
     finally:
-        if os.path.exists(entry28):
-            os.remove(entry28)
+        for name in entries:
+            if os.path.exists(os.path.join(BAR, "src", name)):
+                os.remove(os.path.join(BAR, "src", name))
         shutil.rmtree(work, ignore_errors=True)
     return 0
 

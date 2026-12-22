@@ -597,6 +597,21 @@ shares no build with the renderer.
   shape is the toplevel's: it is cleared with it. The bounds (a radius above 32, a region of more
   than 64 rectangles, a second shape object, a request after the toplevel is gone) are protocol
   errors, logged in one line.
+- **What a shell piece draws** (T573; `rouge_shell_piece_v1` in
+  [protocols/rouge-shell-piece-v1.xml](protocols/rouge-shell-piece-v1.xml), all of its handling
+  in `src/drawn.rs`). Offered to the shell's own processes only, it says which part of a layer
+  surface the piece draws into, up to 4 rectangles in points; the surface and its subsurfaces are
+  drawn only there (its popups whole), so the clear rest of a surface taller than what it shows
+  is never blended. The set travels in the surface's cached state and applies with its commit; it
+  goes with the layer surface object. The parts drawn are horizontal bands of merged intervals,
+  at most 28, disjoint, each edge rounded outward to whole pixels. A change of the part needs no
+  help to be repainted: the tracker damages a crop that comes or goes. A change in the NUMBER of
+  parts repaints the whole output for one frame (the elements behind change places in the
+  stacking order; about 2.5 ms at 1920x1080 and 11 ms at 3840x2160 on the CPU painter, measured
+  by the asked step `drawn_cost`), so a piece that animates declares a constant set. A malformed
+  array, or a surface that never had the layer role, is a protocol error, logged in one line; a
+  set on a surface with no configure yet, or whose layer object is gone, is taken. The control
+  socket's `layers` reports each layer's set, its changes and its parts.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -1287,6 +1302,17 @@ shape; the shape destroyed, unshaped at the next commit; a region and a place ou
 clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
 region of 65 rectangles and a second shape object each a protocol error; and the frame time with
 six shaped windows, with the same bounds and UNJUDGED rule.
+
+The shell piece's part drawn (`drawn`, T573), at scale 1 and in the shrink way (1.5 on
+1200x900), with a wallpaper and a window behind the piece: the global offered to the shell only;
+each change of the part (whole to one part, one to two, back, the same again, to nothing, to whole,
+whole to two), with no new buffer and no damage, puts the part newly shown or newly cut in that
+frame's damage, and the screen as the frames drew it equals the scene drawn again in full
+(`picture_redrawn`); the layers report; a set with nothing inside the surface draws nothing and is
+reported `[]`, an empty array is the whole surface again (`null`); a set before the first configure
+and one on a surface whose layer object is gone are taken; a new layer surface on the same
+wl_surface starts whole; an array that is not whole rectangles is a protocol error with its log
+line.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the

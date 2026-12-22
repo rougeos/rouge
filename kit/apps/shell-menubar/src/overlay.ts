@@ -5,6 +5,7 @@
 // shows one change, Caps Lock, which the compositor's feed says (shellFeed.ts); the levels, the
 // microphone and the output come with the base system's values (T556, the proposal's step 2,
 // kit/docs/proposals/bar-center-piece.md), and the now-playing indicator after them.
+import type { DrawnArea } from "@rouge-kit/react";
 import { BAR_HEIGHT } from "./topBar.tsx";
 
 //
@@ -32,10 +33,18 @@ export interface OverlayGrow {
 /** The pill at rest: 232 by 44, 8 pt under the bar (the prototype's `BAR_PILL`). */
 export const OVERLAY_PILL = { w: 232, h: 44, gap: 8 } as const;
 
+/** The largest box the middle ever draws in under the bar, centered on the screen: the widest
+ *  and tallest of everything it will show, the overlay's pill (232 by 44) and the now-playing
+ *  panel of the design (320 by 90, the larger; the prototype's `NOW_PLAYING_PANEL`), 8 pt under
+ *  the bar, with 24 pt each side for a spring's overshoot. The surface declares the bar and this
+ *  box as what it draws (`barDrawnAreas`; T573): nothing outside them is drawn. A content that
+ *  grows past it is cut, and BarCenter's debug check says so. */
+export const CENTER_MOST = { w: 320 + 2 * 24, h: 8 + 90 } as const;
+
 /** The surface's thickness: the bar's 28 and, under it, the room for what grows out of the
- *  middle: the now-playing panel's 8 + 90 (the proposal's section 3), the larger of the two, so
- *  that the surface is measured at its final size. Only the bar's 28 is kept from windows. */
-export const BAR_SURFACE_HEIGHT = BAR_HEIGHT + 8 + 90;
+ *  middle (CENTER_MOST), so that the surface is measured at its final size. Only the bar's 28 is
+ *  kept from windows. */
+export const BAR_SURFACE_HEIGHT = BAR_HEIGHT + CENTER_MOST.h;
 
 /** How the pill grows and goes back: the now-playing motion as the owner settled it (T313,
  *  2026-12-21: "0.3s is the right duration, with bounce 0.15 and 50% overlap"), which T344 took
@@ -58,6 +67,14 @@ export const OVERLAY_REST_MS = 1000;
 //
 // Functions.
 //
+
+/** What the surface draws on a screen `width` points wide: the bar, and the middle's largest box
+ *  under it. The same two at every moment, whatever the middle shows: a change in the number of
+ *  areas repaints the whole screen once (kit/docs/shell-surfaces.md). */
+export const barDrawnAreas = (width: number): readonly DrawnArea[] => [
+  { x: 0, y: 0, width, height: BAR_HEIGHT },
+  { x: Math.round((width - CENTER_MOST.w) / 2), y: BAR_HEIGHT, width: CENTER_MOST.w, height: CENTER_MOST.h },
+];
 
 /** What says the overlay's content is another one, to cross-fade to: the state. */
 export const overlayContentKey = (change: SystemChange) => `caps-${change.isOn ? "on" : "off"}`;

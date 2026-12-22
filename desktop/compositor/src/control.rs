@@ -19,6 +19,9 @@
 //!                       test input only)
 //!   {"cmd":"picture"}   the output as PNG: a header line
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
+//!   {"cmd":"picture_redrawn"}  headless, test input only: the scene drawn
+//!                       again in full with a fresh damage tracker, the same
+//!                       way as `picture` (which is the frames as drawn)
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames, the last frame's filters
 //!   {"cmd":"layers"}    each layer surface of the output: its namespace,
@@ -128,6 +131,8 @@ enum Request {
     Info,
     Windows,
     Picture,
+    /// Headless, test input only: the scene drawn again in full (T573).
+    PictureRedrawn,
     Frames,
     /// Each layer surface and the part it declared (drawn.rs).
     Layers,
@@ -553,7 +558,7 @@ fn pump(conn: &Shared, state: &mut Comp) {
     };
     let line = String::from_utf8_lossy(&line);
     let (answer, payload) = match serde_json::from_str::<Request>(line.trim()) {
-        Ok(Request::Picture) if state.control_picture_busy => {
+        Ok(Request::Picture | Request::PictureRedrawn) if state.control_picture_busy => {
             (json!({"ok": false, "error": "busy: another picture is being sent"}), None)
         }
         Ok(req) => handle_request(state, req),
@@ -1095,7 +1100,12 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such window"}),
             }
         }
-        Request::Picture if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
+        Request::Picture | Request::PictureRedrawn if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
+        Request::PictureRedrawn if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::PictureRedrawn => match state.picture_redrawn().and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+            Err(e) => json!({"ok": false, "error": e}),
+            Ok((w, h, png)) => return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png)),
+        },
         Request::Picture => {
             match state.picture().and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),

@@ -19,6 +19,7 @@ mod bus;
 mod busy;
 mod closing;
 mod drags;
+mod drawn;
 mod follow;
 mod group_focus;
 mod group_press;

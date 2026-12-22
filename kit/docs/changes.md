@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. A shell surface can say which parts of it it draws** (T573). `<ShellSurface
+  drawnAreas={[…]}>` takes up to 4 rectangles in points; on our compositor nothing of the surface
+  outside them is drawn, so a surface taller than what it shows stops costing the clear rest.
+  - A limit, not a hint: what is drawn outside is cut away.
+  - A surface that animates declares one set that holds every frame of the animation: a change
+    in the number of rectangles repaints the whole screen once. The menu bar's form is in
+    `apps/shell-menubar/src/overlay.ts` (`barDrawnAreas`).
+  - The rules are in [shell-surfaces.md](shell-surfaces.md).
+
 - **New. System values: `@rouge-kit/system`, the battery first** (T570, D228). Read a system value
   in a controller hook of the app's own with `useSystemValue(power.battery)`, and fake the
   controller on the canvas. The value is `{ kind: "unknown" }`, `{ kind: "noService" }` or

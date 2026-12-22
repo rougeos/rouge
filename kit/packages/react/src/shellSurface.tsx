@@ -12,6 +12,14 @@ import type { CompiledStyle } from "./elements.ts";
 // Props.
 //
 
+/** A part of a shell surface it draws into, in points from its top-left corner. */
+export interface DrawnArea {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface ShellSurfaceProps {
   /** What the surface is (`background`, `menu-bar`), unique in the app: for the compositor's
    *  rules, the inspect interface and the tests. */
@@ -49,6 +57,13 @@ export interface ShellSurfaceProps {
   readonly pointer?: "all" | "none" | "regions";
   /** The display it is on, by name; none: the main display. */
   readonly display?: string;
+  /** The parts of the surface it draws into, at most 4 (more: the whole surface): on our
+   *  compositor nothing of the surface outside them is drawn, so the clear rest of a surface
+   *  taller than what it shows costs nothing. A width or height past the surface's edge means to
+   *  that edge. A limit, not a hint: what is drawn outside is cut away. A change in the number of
+   *  areas repaints the whole screen once, so a surface that animates declares areas that hold
+   *  every frame of its animation (docs/shell-surfaces.md). None: the whole surface. */
+  readonly drawnAreas?: readonly DrawnArea[];
   /** The display server closed it (its display went away). */
   readonly onClose?: () => void;
   readonly className?: string;
@@ -62,10 +77,10 @@ export interface ShellSurfaceProps {
 //
 
 export const ShellSurface: FC<ShellSurfaceProps> = props => {
-  const { name, level, edge, align, offset, isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, onClose, className, style, testID, children } = props;
+  const { name, level, edge, align, offset, isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, drawnAreas, onClose, className, style, testID, children } = props;
 
   // Only what is given goes on the wire: the core takes a missing field as its default.
-  const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display };
+  const given = { edge, align, offset, reserves: isSpaceReserved, thickness, reservedThickness, keyboard, pointer, display, drawnAreas };
   const shell = { name, level, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) };
 
   return (

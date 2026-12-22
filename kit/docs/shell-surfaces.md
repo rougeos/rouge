@@ -62,6 +62,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `reservedThickness` | points; none | With `isSpaceReserved`: the part of the thickness, from the edge, windows are kept out of, when less than the whole (a bar 28 points tall in a surface taller than it, for what grows out of it; T555). More than the thickness, or not more than 0: the surface is not shown, with a line. None: the whole thickness. |
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
+| `drawnAreas` | up to 4 rectangles `{x, y, width, height}` in points; none | The parts of the surface it draws into. On our compositor nothing of the surface outside them is drawn, so the clear rest of a surface taller than what it shows costs nothing (T573). A width or height past the surface's edge means to that edge. None: the whole surface. |
 | `display` | a display's name; none | The display it is on; none: the main display. |
 | `onClose` | a function | The display server closed a surface that was shown (its display went away). |
 
@@ -71,6 +72,17 @@ With `pointer="regions"`, any element inside it may say `takesPointer`: its box 
 hovering, and so does what it holds. The rest of the surface lets them through to the windows
 under it. The region follows the elements as they are drawn, set with the frame that draws them;
 an element hidden or removed takes the pointer no more. Elsewhere `takesPointer` does nothing.
+
+`drawnAreas` is a limit, not a hint: what the surface draws outside it is cut away. It is told to
+the compositor (`rouge_shell_piece_v1`, desktop/compositor/protocols) before a change that draws
+more, and a smaller set only after the last frame that drew more has been presented, so the set
+on the compositor always holds what is drawn; the worst is a frame drawn larger than needed. A
+change in the NUMBER of rectangles repaints the whole output for one frame (the elements behind
+the surface change places in the compositor's stacking order): about 2.5 ms at 1920x1080 and
+11 ms at 3840x2160 on the CPU painter. So a surface that animates declares a constant set that
+holds every frame of its animation, and changes it only when its own size changes: the menu
+bar declares its strip and the largest box its middle ever takes (apps/shell-menubar). Off our
+compositor the prop does nothing.
 
 The Rust interface is not written yet (`crates/kit`); the core's types it will build on are in
 `kit_core::shell`, and its declaration will be `[package.metadata.kit]` in the app's `Cargo.toml`

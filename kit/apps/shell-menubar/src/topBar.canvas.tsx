@@ -147,6 +147,9 @@ const CASE_ORDER: readonly Case[] = ["tasks", "none", "long", "charging", "full"
 /** Every case: the laptop's entry's, and the ones only a review needs to see. */
 const EVERY_CASE: readonly Case[] = ["tasks", "none", "long", "marks", "charging", "full", "low", "noBattery"];
 
+/** The canvas's screen does not change width: nothing to read again when the pill comes out. */
+const IGNORE = () => {};
+
 /** What the middle of the bar holds: nothing, or the overlay of Caps Lock turned on or off. */
 const CAPS_ORDER: readonly Caps[] = ["rest", "on", "off"];
 const CAPS_LABELS: Readonly<Record<Caps, string>> = { rest: "Nothing", on: "Caps Lock on", off: "Caps Lock off" };
@@ -291,7 +294,7 @@ const Screen: FC<ScreenProps> = props => {
       <Fakes fakes={fakesOf(state, caps)}>
         <TopBar status={extras} />
         <Area role="none" $wallpaper={wallpaper} />
-        <BarCenter />
+        <BarCenter screenWidth={SCREEN[0]} onOverlayShow={IGNORE} />
       </Fakes>
     </ScreenBox>
   );

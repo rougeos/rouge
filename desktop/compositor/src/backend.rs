@@ -378,6 +378,40 @@ impl Comp {
         run.map(|()| times)
     }
 
+    /// Headless: the scene drawn again in full, with a fresh damage
+    /// tracker, as RGBA8 rows from the top: what `picture` (the frames as
+    /// the damage tracker drew them) must equal (T573's check).
+    pub fn picture_redrawn(&mut self) -> Result<(u32, u32, Vec<u8>), String> {
+        let scale = self.output.current_scale().fractional_scale();
+        let pointer = self.scene_pointer();
+        let input = scene_input!(self, pointer);
+        let Backend::Headless(h) = &mut self.backend else { return Err("headless only".into()) };
+        let size = h.size;
+        // A cache of its own: the screen's (its picture and its damage) is
+        // left as the frames left it.
+        let mut cache = ShrinkCache::default();
+        let failed;
+        let data = match &mut h.gfx {
+            HeadlessGfx::Gles { renderer, .. } => {
+                let mut c = compose_gles(renderer, &input, &mut cache, false);
+                failed = c.failed.take();
+                snapshot::<_, GlesRenderbuffer>(renderer, size, scale, &c.elems)
+            }
+            HeadlessGfx::Pixman { renderer, .. } => {
+                // SAFETY: `c` lives only in this arm: its elements go to
+                // `snapshot` (keeping no texture), and it is dropped before
+                // `cache` is.
+                let mut c = unsafe { compose_pixman(renderer, &input, &mut cache, false) };
+                failed = c.failed.take();
+                snapshot::<_, pixman::Image<'static, 'static>>(renderer, size, scale, &c.elems)
+            }
+        };
+        if let Some(why) = failed {
+            return Err(format!("the shrink way's picture: {why}"));
+        }
+        Ok((size.w as u32, size.h as u32, data?))
+    }
+
     /// The output as RGBA8 rows from the top: what was composed last
     /// (headless), or the scene drawn again in full with the screen's
     /// renderer (on a screen, whose buffers belong to KMS).

@@ -118,6 +118,11 @@ pub(crate) fn overlay() -> Option<&'static OverlayHandle<Host>> {
     OVERLAY.get()
 }
 
+/// The overlay's name (its layer surface's namespace), once it has been made.
+pub(crate) fn overlay_name() -> Option<&'static str> {
+    OVERLAY_NAME.get().copied().filter(|_| OVERLAY.get().is_some())
+}
+
 /// Says why no shell surface can be had, on one line, and exits with status 69.
 ///
 /// It ends the process with `_exit`, not `std::process::exit`. `exit` runs the process's
@@ -321,6 +326,8 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
     match a {
         Availability::Available => {
             trace_at("available");
+            // Perhaps a new layer surface, which starts whole on the compositor.
+            crate::drawn::available();
             // The keyboard is asked for once the surface exists: a request made before it is
             // mapped is not kept.
             let wants_keys = APPLIED.lock().unwrap().as_ref().is_some_and(|a| a.requested() && a.surface.keyboard == Keyboard::WhileShown);
@@ -381,6 +388,8 @@ pub(crate) fn after_batch(host: &mut Host) {
                 handle.request_keys();
             }
             let _ = OVERLAY.set(handle);
+            // The surface does not exist yet: the set goes to it when it does (`available`).
+            crate::drawn::ask(surface.drawn_rects());
             *applied = Some(Applied { node, surface, phase });
         }
         return;
@@ -413,6 +422,10 @@ pub(crate) fn after_batch(host: &mut Host) {
             }
             if s.reserved() != was.surface.reserved() {
                 o.set_exclusive_zone(zone(&s));
+            }
+            // Before the frame of this tree: a larger set goes now, a smaller one after it.
+            if s.drawn_rects() != was.surface.drawn_rects() {
+                crate::drawn::ask(s.drawn_rects());
             }
             let phase = if was.requested() { was.phase } else { show(o) };
             let keys_now = s.keyboard == Keyboard::WhileShown;
