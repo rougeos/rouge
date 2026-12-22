@@ -1328,17 +1328,19 @@ def looks_checks(a, settle, bar_point):
         settle()
 
     # The defaults: nothing already seen changes.
-    check("looks.defaults", checked("mat-desk-chrome-a") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
-          [checked("mat-desk-chrome-a"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
-    # The window material: D (lighter) paints Files' sidebar lighter than A; back to A, as before.
+    check("looks.defaults", checked("mat-desk-chrome-material") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
+          [checked("mat-desk-chrome-material"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
+    # The window's chrome: opaque (the chrome tone, T061) paints Files' sidebar otherwise than the
+    # material over the wallpaper; back to the material, as before.
     side = "mat-desk-files-sidebar"
-    under_a = mean(side, "material-a")
-    pick("mat-desk-chrome-d")
-    under_d = mean(side, "material-d")
-    pick("mat-desk-chrome-a")
-    again = mean(side, "material-a-again")
-    check("looks.material-switches", checked("mat-desk-chrome-a") and sum(under_d) > sum(under_a) + 30 and max(abs(again[k] - under_a[k]) for k in range(3)) <= 2,
-          [under_a, under_d, again])
+    under_m = mean(side, "material")
+    pick("mat-desk-chrome-opaque")
+    under_o = mean(side, "opaque")
+    pick("mat-desk-chrome-material")
+    again = mean(side, "material-again")
+    check("looks.material-switches", checked("mat-desk-chrome-material") and max(abs(under_o[k] - under_m[k]) for k in range(3)) >= 6
+          and max(abs(again[k] - under_m[k]) for k in range(3)) <= 2,
+          [under_m, under_o, again])
     # Files in front, so its window is active; then a row of its table pressed (the table has the focus).
     x, y = bar_point("files")
     pointer("move", x, y)
@@ -1493,7 +1495,7 @@ def corners_checks(a):
     # window material's control off the band) and a new case, which draw the desktop again from
     # scratch; then everything back as it was.
     # The Dragging switch (T135) is held with them.
-    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
+    picked = ("mat-desk-chrome-opaque", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
     for id in picked:
         a.action(id)
     a.action("corners-radius-r16")
@@ -1510,12 +1512,12 @@ def corners_checks(a):
     after_case = [("checked" in states(id)) for id in picked]
     a.action("corners-case-free")
     a.action("corners-radius-square")
-    a.action("mat-desk-chrome-a")
+    a.action("mat-desk-chrome-material")
     a.action("mat-desk-looks-list-today")
     a.action("mat-desk-looks-sidebar-today")
     a.action("desk-dragging-follows")
     settle()
-    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
+    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-material"),
           {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})
 
 

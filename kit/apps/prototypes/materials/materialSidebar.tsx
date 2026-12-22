@@ -1,4 +1,4 @@
-// The frost round's sidebar (T061): a window's sidebar over its content (a picture, and a
+// The Materials entry's sidebar (T061), in the material: a window's sidebar over its content (a picture, and a
 // conversation's lines of text running behind it), its heading in tertiary ink, its rows in
 // primary and their counts in secondary.
 import type { FC } from "react";
@@ -6,7 +6,7 @@ import { tiwi } from "@rouge-kit/style";
 import { t, Tr } from "@rouge-kit/intl";
 import { Column, Row } from "@rouge-kit/components";
 import { Poster } from "./poster.tsx";
-import { SCENE_H, SCENE_W } from "./frostScene.tsx";
+import { SCENE_H, SCENE_W } from "./materialScene.tsx";
 
 //
 // Constants.
@@ -29,14 +29,6 @@ const LINES = [
   "Perfect. I'll send the photos from last year so we remember where the path starts.",
   "See you at the pier!",
 ];
-
-//
-// Props.
-//
-
-interface FrostSidebarProps {
-  readonly paint: Record<string, unknown>;
-}
 
 //
 // Style.
@@ -63,6 +55,8 @@ const Line = tiwi.text`
 `;
 
 const Pane = tiwi(Column)`
+  bg-material
+  backdrop-material
   gap-0.5
   pt-4
   px-2.5
@@ -107,8 +101,7 @@ const Edge = tiwi.view`
 // Component.
 //
 
-export const FrostSidebar: FC<FrostSidebarProps> = props => {
-  const { paint } = props;
+export const MaterialSidebar: FC = () => {
 
   return (
     <>
@@ -119,7 +112,7 @@ export const FrostSidebar: FC<FrostSidebarProps> = props => {
         </Picture>
         {LINES.map((line) => <Line key={line}>{line}</Line>)}
       </Content>
-      <Pane testID="frost-sidebar" style={{ abs: [0, 0], w: SIDEBAR_W, h: SCENE_H, ...paint }}>
+      <Pane testID="material-sidebar" style={{ abs: [0, 0], w: SIDEBAR_W, h: SCENE_H }}>
         <Heading><Tr>Favorites</Tr></Heading>
         {PLACES.map((p, i) => (
           <Place key={i} $selected={i === 2}>

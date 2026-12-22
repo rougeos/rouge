@@ -20,9 +20,11 @@
   --color-surface-2: light-dark(#fafafa, #262626);
   --color-surface-3: light-dark(#f5f5f5, #2b2b2b);
   /* The unified window's chrome: one tone behind its toolbar and sidebar, round the content card
-     (surface-1). In light, near the gray of macOS's sidebars and unified toolbars, so the white
-     card reads against it; in dark, surface-2's value. */
-  --color-chrome: light-dark(#ececec, #262626);
+     (window-content). It is the material (below) made opaque over the content's colour, as the
+     window has nothing behind it to blur until the compositor blurs behind windows (T530): white
+     in light, #1e1e1e at 76% over #040404 in dark (the owner, 2026-12-22, T061: "The material,
+     opaque."). */
+  --color-chrome: light-dark(#ffffff, #181818);
 
   /* The window's content area (WindowContent): white in light, near black in dark, so that the
      material round it stands apart (the owner, 2026-12-22, T061: "#040404 for content"). Only

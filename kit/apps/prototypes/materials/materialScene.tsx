@@ -1,4 +1,4 @@
-// A surface of the frost round (T061) in its frame, with its name under it.
+// A surface of the Materials entry (T061) in its frame, with its name under it.
 import type { FC, ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { Text } from "@rouge-kit/intl";
@@ -14,7 +14,7 @@ export const SCENE_W = 580, SCENE_H = 330;
 // Props.
 //
 
-interface FrostSceneProps {
+interface MaterialSceneProps {
   readonly title: Text;
   readonly testID: string;
   readonly children: ReactNode;
@@ -47,7 +47,7 @@ const Title = tiwi.text`
 // Component.
 //
 
-export const FrostScene: FC<FrostSceneProps> = props => {
+export const MaterialScene: FC<MaterialSceneProps> = props => {
   const { title, testID, children } = props;
 
   return (

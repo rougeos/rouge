@@ -1,12 +1,12 @@
-// The frost round's popup menu (T061): a menu open over a picture, drawn as the Menu component
-// draws its popup (menuList.tsx: radius 12, a hairline, shadow-menu, 24 pt rows inset 4 pt, the
-// shortcut in tertiary), with the material it is given in place of frosted-2.
+// The Materials entry's popup menu (T061): a menu open over a picture, drawn as the Menu
+// component draws its popup (menuList.tsx: the material, radius 12, a hairline, shadow-menu,
+// 24 pt rows inset 4 pt, the shortcut in tertiary).
 import type { FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { t, Tr, type Text } from "@rouge-kit/intl";
 import { Column, Row } from "@rouge-kit/components";
 import { Poster } from "./poster.tsx";
-import { SCENE_H, SCENE_W } from "./frostScene.tsx";
+import { SCENE_H, SCENE_W } from "./materialScene.tsx";
 
 //
 // Types.
@@ -37,18 +37,12 @@ const LINES: (MenuLine | undefined)[] = [
 ];
 
 //
-// Props.
-//
-
-interface FrostMenuProps {
-  readonly paint: Record<string, unknown>;
-}
-
-//
 // Style.
 //
 
 const Surface = tiwi(Column)`
+  bg-material
+  backdrop-material
   py-1
   w-56
   rounded-xl
@@ -109,14 +103,13 @@ const Separator = tiwi.view`
 // Component.
 //
 
-export const FrostMenu: FC<FrostMenuProps> = props => {
-  const { paint } = props;
+export const MaterialMenu: FC = () => {
 
   return (
     <>
       <Poster w={SCENE_W} h={SCENE_H} seed={3} label="Weekend" />
       <view style={{ abs: [176, 22] }}>
-        <Surface testID="frost-menu" style={paint}>
+        <Surface testID="material-menu">
           <GroupLabel><Tr>Selection</Tr></GroupLabel>
           {LINES.map((line, i) => line === SEPARATOR ? <Separator key={i} /> : (
             <Line key={i} $highlighted={line.isHighlighted} $disabled={line.isDisabled}>

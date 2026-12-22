@@ -20,7 +20,7 @@ import {
   type ScrollFadeSizes, type SidebarSection,
 } from "@rouge-kit/components";
 import { Poster } from "../materials/poster.tsx";
-import { chromeMaterial } from "../materials/desktop.ts";
+import { MATERIAL } from "../materials/material.ts";
 
 //
 // Types.
@@ -224,7 +224,7 @@ const Compare: FC<CompareProps> = props => {
       <Caption>Translucent sidebar over a backdrop</Caption>
       <Backdrop style={{ w: 2 * W + 24 + 48, h: H + 48 + 24 }}>
         <Poster w={2 * W + 24 + 48} h={H + 48 + 24} seed={3} label="Scroll fade" />
-        <WindowChromeContext.Provider value={{ material: chromeMaterial("a") }}>
+        <WindowChromeContext.Provider value={{ material: MATERIAL }}>
           <Pair fade={fade} id="sf-material" at={at} />
         </WindowChromeContext.Provider>
       </Backdrop>

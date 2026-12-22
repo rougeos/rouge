@@ -3,9 +3,9 @@
 // over each other, and the one pressed comes to the front, as a window manager would do it; here
 // the example does it itself. Each window's background outside its content (the title bar, the
 // toolbar, the sidebar, the frame around the content) is a translucent material over a blur of
-// what is behind the window; the content stays opaque. The material is one of T061's candidates,
-// chosen with the control in the menu bar (A by default, as macOS's menu material measured), or
-// one of T127's less gray ones (D to G). A palette at the top end switches how selected rows are
+// what is behind the window; the content stays opaque. The material is the theme's (T061); the
+// control in the menu bar sets the windows opaque instead (the chrome tone), as a real window is
+// drawn until the compositor blurs behind windows (T530). A palette at the top end switches how selected rows are
 // drawn in the windows' lists, tables and sidebars (look-choices.ts; Today by default).
 //
 // A drag places the window at its place at the press plus the pointer's travel since the press
@@ -23,7 +23,7 @@ import { SegmentedControl, WindowChromeContext } from "@rouge-kit/components";
 import { Files } from "../files/files.tsx";
 import { Messages } from "../messages/messages.tsx";
 import type { BarFrame } from "../desktop/screen-corners.ts";
-import { POPUP, material } from "./material.ts";
+import { MATERIAL } from "./material.ts";
 import { Poster } from "./poster.tsx";
 import { Looks } from "./looks.tsx";
 import { LookSwitches } from "./lookSwitches.tsx";
@@ -46,10 +46,7 @@ const START: Record<WindowId, Place> = { files: [60, 70], messages: [440, 250] }
 /** The desktop; `bar` is the menu bar's and the dock's paint (the entry's knobs). `answerMs`,
  *  for the behaviour test only: each move of a drag holds the app's thread that long before it
  *  answers, as a busy app would, so the test sees the window still land where the pointer is.
- *  `hasPlainChrome`, for the drag bench (and the frost round's Today): the windows' opaque chrome
- *  tone, as a baseline. `windowPaint`: the windows' material, in place of the menu bar's control
- *  (the frost round, frostRound.tsx); `shouldHideSwitches` leaves out the menu bar's control and
- *  the selection switches, for a caller that holds its own.
+ *  `hasPlainChrome`, for the drag bench only: the windows' opaque chrome tone, as a baseline.
  *  `switches`: the material's, the selection's and the dragging's state, held by the caller, so
  *  that a desktop drawn again from scratch (a new case of the screen corners, cornersDesktop.tsx) keeps
  *  them. `shouldFollow`, without `switches`: the windows follow the pointer (docs/drags.md);
@@ -60,10 +57,6 @@ interface MaterialsDesktopProps {
   readonly initialChrome?: ChromeChoice;
   readonly answerMs?: number;
   readonly hasPlainChrome?: boolean;
-  readonly windowPaint?: Record<string, unknown>;
-  /** The windows' content area's fill in place of surface-1 (the frost round's darker content). */
-  readonly contentFill?: Record<string, unknown>;
-  readonly shouldHideSwitches?: boolean;
   /** Where the menu bar sits, how far its items stand from its ends and how it looks (T133,
    *  desktop/screen-corners.ts: a screen with rounded corners); without it, across the top, 28 pt,
    *  items 16 pt from the ends. */
@@ -207,7 +200,7 @@ const Dock = tiwi.view`
 
 export const MaterialsDesktop: FC<MaterialsDesktopProps> = props => {
   const {
-    bar = material(POPUP, 0.8, 30, 1), initialChrome = "a", answerMs = 0, hasPlainChrome = false, windowPaint, contentFill, shouldHideSwitches = false, barFrame, windows, switches,
+    bar = MATERIAL, initialChrome = "material", answerMs = 0, hasPlainChrome = false, barFrame, windows, switches,
     shouldFollow = true, hasFollowLimits = true,
   } = props;
   const start: Record<WindowId, Place> = { files: windows?.files?.at ?? START.files, messages: windows?.messages?.at ?? START.messages };
@@ -232,7 +225,7 @@ export const MaterialsDesktop: FC<MaterialsDesktopProps> = props => {
   // Whether the windows follow the pointer: the switches' when the caller holds them, else `shouldFollow`.
   const isFollowing = switches ? switches.follow : shouldFollow;
   // `hasPlainChrome`, for the drag bench only: the frames' own opaque chrome, no material.
-  const paint = hasPlainChrome ? undefined : windowPaint ?? chromeMaterial(chrome);
+  const paint = hasPlainChrome ? undefined : chromeMaterial(chrome);
 
   const track = (id: WindowId) => (e: TrackEvent) => {
     if (e.phase === "down") {
@@ -254,7 +247,7 @@ export const MaterialsDesktop: FC<MaterialsDesktopProps> = props => {
   const win = (id: WindowId) => (
     <view key={id} testID={`mat-desk-${id}-place`} style={{ abs: places[id] }}
       follow={isFollowing ? { axes: "both", within: hasFollowLimits ? { y: [barBottom, null] } : undefined } : undefined}>
-      <WindowChromeContext.Provider value={{ material: paint, contentFill, onBarTrack: track(id) }}>
+      <WindowChromeContext.Provider value={{ material: paint, onBarTrack: track(id) }}>
         {id === "files"
           ? <Files width={windows?.files?.w ?? 760} height={windows?.files?.h ?? 460} isActive={front === "files"} testID="mat-desk-files" />
           : <Messages start={4} width={windows?.messages?.w ?? 700} height={windows?.messages?.h ?? 480} isActive={front === "messages"} testID="mat-desk-messages" />}
@@ -273,25 +266,23 @@ export const MaterialsDesktop: FC<MaterialsDesktopProps> = props => {
         <AppName $ink={isBlack ? "white" : "primary"}>{front === "files" ? "Files" : "Messages"}</AppName>
         {["File", "Edit", "View", "Window", "Help"].map((m) => <MenuTitle key={m} $ink={isBlack ? "white" : "primary"}>{m}</MenuTitle>)}
         <Spacer />
-        {isBlack || shouldHideSwitches ? null : <>
+        {isBlack ? null : <>
           <ControlLabel>Window material</ControlLabel>
           <SegmentedControl options={CHROME_CHOICES} value={chrome} onChange={setChrome} label="Window material" size="small" testID="mat-desk-chrome" />
         </>}
       </MenuBar>
-      {shouldHideSwitches ? null : <>
-        {/* T127's selection switches, over the wallpaper at the top end, clear of both windows. */}
-        <LooksPanel testID="mat-desk-looks" style={{ abs: [DESKTOP_W - 12 - LOOKS_W, barBottom + 12], w: LOOKS_W, ...bar }}>
-          {/* With the black bar (T133) the window material's control is here, not on the band: the
-              control has no ink for a black band in the light appearance. */}
-          {isBlack ? (
-            <ChromeBox>
-              <ControlLabel>Window material</ControlLabel>
-              <SegmentedControl options={CHROME_CHOICES} value={chrome} onChange={setChrome} label="Window material" size="small" testID="mat-desk-chrome" />
-            </ChromeBox>
-          ) : null}
-          <LookSwitches looks={looks} testID="mat-desk-looks" />
-        </LooksPanel>
-      </>}
+      {/* T127's selection switches, over the wallpaper at the top end, clear of both windows. */}
+      <LooksPanel testID="mat-desk-looks" style={{ abs: [DESKTOP_W - 12 - LOOKS_W, barBottom + 12], w: LOOKS_W, ...bar }}>
+        {/* With the black bar (T133) the window material's control is here, not on the band: the
+            control has no ink for a black band in the light appearance. */}
+        {isBlack ? (
+          <ChromeBox>
+            <ControlLabel>Window material</ControlLabel>
+            <SegmentedControl options={CHROME_CHOICES} value={chrome} onChange={setChrome} label="Window material" size="small" testID="mat-desk-chrome" />
+          </ChromeBox>
+        ) : null}
+        <LookSwitches looks={looks} testID="mat-desk-looks" />
+      </LooksPanel>
       <Dock testID="mat-dock" style={{ abs: [470, 680], ...bar }}>
         <DockTile $hue="blue" /><DockTile $hue="green" /><DockTile $hue="orange" /><DockTile $hue="violet" />
       </Dock>

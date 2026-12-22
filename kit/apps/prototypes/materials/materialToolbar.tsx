@@ -1,4 +1,4 @@
-// The frost round's toolbar (T061): a unified window's bar with content scrolling under it from
+// The Materials entry's toolbar (T061), in the material: a unified window's bar with content scrolling under it from
 // its first row (a wide picture, then rows of text with a colored thumbnail each), its title in
 // primary ink and its count in secondary.
 import type { FC } from "react";
@@ -6,7 +6,7 @@ import { tiwi } from "@rouge-kit/style";
 import { Tr } from "@rouge-kit/intl";
 import { Column, Row } from "@rouge-kit/components";
 import { Poster } from "./poster.tsx";
-import { SCENE_H, SCENE_W } from "./frostScene.tsx";
+import { SCENE_H, SCENE_W } from "./materialScene.tsx";
 
 //
 // Constants.
@@ -23,14 +23,6 @@ const ROWS = [
   { title: "Rooftops", detail: "Naples · 7 photos" },
   { title: "The long table", detail: "Porto · 22 photos" },
 ];
-
-//
-// Props.
-//
-
-interface FrostToolbarProps {
-  readonly paint: Record<string, unknown>;
-}
 
 //
 // Style.
@@ -84,6 +76,8 @@ const ItemDetail = tiwi.text`
 `;
 
 const Bar = tiwi(Row)`
+  bg-material
+  backdrop-material
   items-center
   gap-2
   px-4
@@ -125,12 +119,11 @@ const ButtonText = tiwi.text`
 // Component.
 //
 
-export const FrostToolbar: FC<FrostToolbarProps> = props => {
-  const { paint } = props;
+export const MaterialToolbar: FC = () => {
 
   return (
     <Window>
-      <scroll testID="frost-toolbar-scroller" style={{ abs: [0, 0], w: SCENE_W, h: SCENE_H }}>
+      <scroll testID="material-toolbar-scroller" style={{ abs: [0, 0], w: SCENE_W, h: SCENE_H }}>
         <Content style={{ w: SCENE_W }}>
           <Banner style={{ w: SCENE_W, h: 150 }}>
             <Poster w={SCENE_W} h={150} seed={6} label="Summer" />
@@ -146,7 +139,7 @@ export const FrostToolbar: FC<FrostToolbarProps> = props => {
           ))}
         </Content>
       </scroll>
-      <Bar testID="frost-toolbar" style={{ abs: [0, 0], w: SCENE_W, h: BAR_H, ...paint }}>
+      <Bar testID="material-toolbar" style={{ abs: [0, 0], w: SCENE_W, h: BAR_H }}>
         <Titles>
           <Title><Tr>Library</Tr></Title>
           <Count><Tr>128 photos</Tr></Count>
