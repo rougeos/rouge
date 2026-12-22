@@ -7,7 +7,7 @@
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext } from "react";
-import { ButtonSurfaceContext, isMacosSurface, lightShadeOf } from "./button-surface.ts";
+import { ButtonSurfaceContext, isMacosSurface } from "./button-surface.ts";
 import { Icon } from "./icon.tsx";
 import { PressableContext, usePressable } from "./usePressable.ts";
 import { useMetrics, useControlSize, controlStyle, labelStyle, type ControlSize } from "./scale.ts";
@@ -86,18 +86,10 @@ const SegTrack = tiwi.view`
 
   ${{
     equal: `flex-1`,
-    // On a material, in T185's trial (button-surface.ts): the track drawn as a button of that
-    // look, its selected segment raised on it.
-    lightFill: {
-      shade1: "bg-[#f2f2f2]",
-      shade2: "bg-[#ebebeb]",
-      shade3: "bg-[#e3e3e3]",
-      none: "",
-    },
-    lightEdge: "shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_0.5px_1px_rgb(0_0_0/0.25)]",
+    // On a material, in T185's trial (button-surface.ts): in dark the track drawn as a button of
+    // the owner's look, A, its selected segment raised on it; in light today's track.
     darkFill: "dark:bg-white/25",
     darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
-    $defaultVariants: { lightFill: "none" },
   }}
 `;
 
@@ -163,8 +155,6 @@ export function SegmentedControl<V extends string>(props: SegmentedControlProps<
       <SegTrack
         style={{ h: m.height, radius: m.radius }}
         $equal={hasEqualSegments}
-        $lightFill={lightShadeOf(surface)}
-        $lightEdge={lightShadeOf(surface) !== "none"}
         $darkFill={isMacosSurface(surface)}
         $darkEdge={isMacosSurface(surface)}
         role="radiogroup"

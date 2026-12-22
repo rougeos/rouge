@@ -9,13 +9,15 @@
 // The second round (owner, 2026-12-22: "I kind of like the solid raised version for light mode,
 // but the black version looks bad with the strong black outline around it. We need to go back to
 // the drawing board for the dark mode version before I approve any change. Can you check how
-// macOS did it before liquid glass?"): three dark candidates, each the raised look in light, side
-// by side in every state over both parts of the wallpaper, with today's raised dark kept as the
-// reference. What macOS did is in the entry's first note, with its sources: Apple's WWDC 2020
+// macOS did it before liquid glass?"): dark candidates were shown, and the owner chose A ("I like
+// the A style for dark mode. The segmented control also needs to be updated."); then, for light
+// over the opaque window chrome a real window draws until the blur lands, white buttons on a gray
+// chrome ("changing the solid shade of the window background so that we can keep on using white
+// buttons"). What macOS did is in the entry's first note, with its sources: Apple's WWDC 2020
 // session "Adopt the new look of macOS" and WWDC 2018 session "Introducing Dark Mode", a
 // browser engine's public bug report on macOS 11's toolbar buttons, and a public dump of AppKit's
 // system colors on macOS 12. Nothing of Apple's (no picture, no code) is copied here.
-import { Fragment, useState, type FC } from "react";
+import { useState, type FC } from "react";
 import { entry } from "@rouge-kit/canvas";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, share, folderPlus } from "@rouge-kit/icons";
@@ -34,19 +36,7 @@ import { Poster } from "./poster.tsx";
 
 const SURFACES: { value: ButtonSurface; label: string }[] = [
   { value: "today", label: "Today's" },
-  { value: "macos", label: "A, white" },
-  { value: "macosShade1", label: "A, #f2f2f2" },
-  { value: "macosShade2", label: "A, #ebebeb" },
-  { value: "macosShade3", label: "A, #e3e3e3" },
-];
-
-// A, the owner's dark look, with each light shade tried on the opaque chrome, and today's buttons.
-const CANDIDATES: { value: ButtonSurface; name: string; line: string }[] = [
-  { value: "today", name: "Today's", line: "The translucent fills (fill-2 at rest, fill-4 pressed), no edge" },
-  { value: "macos", name: "A, white", line: "Iteration 3: raised white in light, white on white over the opaque chrome" },
-  { value: "macosShade1", name: "A, #f2f2f2", line: "Light: #f2f2f2, #e6e6e6 pressed; a white top edge and a short shadow" },
-  { value: "macosShade2", name: "A, #ebebeb", line: "Light: #ebebeb, #dedede pressed; the same edge" },
-  { value: "macosShade3", name: "A, #e3e3e3", line: "Light: #e3e3e3, #d6d6d6 pressed; the same edge" },
+  { value: "macos", label: "A" },
 ];
 
 // The material the owner settled on 2026-12-22 (T061, D226): white at 80% in light, #1e1e1e at 76%
@@ -56,12 +46,18 @@ const MATERIAL = material({ l: "#ffffff", d: "#1e1e1e" }, { l: 0.8, d: 0.76 }, 3
 const CONTENT = { fill: { l: "#ffffff", d: "#040404" } };
 // What a real window's chrome draws until the compositor blurs behind windows (T530): the material
 // made opaque over the content (owner, 2026-12-22, T061: "The material, opaque."), white in light
-// and #181818 in dark (#1e1e1e at 76% over #040404).
-const OPAQUE = { fill: { l: "#ffffff", d: "#181818" } };
-
-type Behind = "opaque" | "blurred";
+// and #181818 in dark (#1e1e1e at 76% over #040404); then, for the white buttons to stand out,
+// three grays in light (owner, 2026-12-22, T185: "changing the solid shade of the window
+// background so that we can keep on using white buttons").
+type Behind = "white" | "f5" | "ed" | "e5" | "blurred";
+const CHROMES: { value: Behind; label: string; paint: { fill: { l: string; d: string } } }[] = [
+  { value: "white", label: "White (as in T061)", paint: { fill: { l: "#ffffff", d: "#181818" } } },
+  { value: "f5", label: "#f5f5f5", paint: { fill: { l: "#f5f5f5", d: "#181818" } } },
+  { value: "ed", label: "#ededed", paint: { fill: { l: "#ededed", d: "#181818" } } },
+  { value: "e5", label: "#e5e5e5", paint: { fill: { l: "#e5e5e5", d: "#181818" } } },
+];
 const BEHIND: { value: Behind; label: string }[] = [
-  { value: "opaque", label: "The material, opaque (until the blur)" },
+  ...CHROMES.map(c => ({ value: c.value, label: c.label })),
   { value: "blurred", label: "Blurred (after T530)" },
 ];
 
@@ -187,10 +183,6 @@ const CandidateLine = tiwi.text`
   whitespace-normal
 `;
 
-const CandidateRows = tiwi(Column)`
-  gap-1.5
-`;
-
 const StateRow = tiwi(Row)`
   items-center
   h-full
@@ -218,11 +210,10 @@ const StateName = tiwi.text`
 //
 
 export const ButtonsOnMaterial: FC = () => {
-  const [surface, setSurface] = useState<ButtonSurface>("macosShade2");
-  const [behind, setBehind] = useState<Behind>("opaque");
-  const chrome = behind === "opaque" ? OPAQUE : MATERIAL;
-  // Over the opaque chrome nothing of the wallpaper shows, so one row a candidate is enough.
-  const parts = behind === "opaque" ? [false] : [false, true];
+  const [surface, setSurface] = useState<ButtonSurface>("macos");
+  const [behind, setBehind] = useState<Behind>("ed");
+  const chrome = CHROMES.find(c => c.value === behind)?.paint ?? MATERIAL;
+  const isBlurred = behind === "blurred";
 
   const scene = (isDark: boolean) => (
     <Column className="gap-1.5">
@@ -240,11 +231,9 @@ export const ButtonsOnMaterial: FC = () => {
   );
 
   // One candidate's row of states at the regular size, on the material over a part of the wallpaper.
-  const states = (value: ButtonSurface, isDark: boolean) => (
+  const states = (value: ButtonSurface, paint: { fill: { l: string; d: string } }) => (
     <Strip style={{ w: ROW_W, h: ROW_H }}>
-      <Poster w={ROW_W} h={ROW_H} seed={isDark ? 6 : 8} label="" />
-      {isDark ? <Veil style={{ abs: [0, 0], w: ROW_W, h: ROW_H }} /> : null}
-      <view style={{ abs: [0, 0], w: ROW_W, h: ROW_H, fill: chrome.fill, bblur: behind === "blurred" ? MATERIAL.bblur : 0, bsat: behind === "blurred" ? MATERIAL.bsat : 1 }}>
+      <view style={{ abs: [0, 0], w: ROW_W, h: ROW_H, fill: paint.fill }}>
         <ButtonSurfaceContext.Provider value={value}>
           <Preview>
             <StateRow>
@@ -272,25 +261,30 @@ export const ButtonsOnMaterial: FC = () => {
   return (
     <Layout>
         <Note>How macOS drew this before its glass redesign (public sources only; what is documented, observed or our reading is said). Big Sur to Sequoia (11 to 15): toolbar buttons show no bezel at rest, it comes back under the pointer, and a control with text keeps a stroke border; the toolbar has no material behind its items, it is the window's own tone (documented: Apple, WWDC 2020, "Adopt the new look of macOS"). Each state is "a different degree of semi-transparent gray fill", with no border (observed on macOS 11 in a browser engine's public bug report). Mojave and Catalina (10.14, 10.15) drew a bezel at rest. In dark, from 10.14 on: controls are slightly translucent, so the desktop's tint shows through them, and a press brightens instead of darkening, "generally true of all of the controls"; the dark outline and the light rim are the window's, not a control's (documented: Apple, WWDC 2018, "Introducing Dark Mode"). AppKit's color for "the flat surfaces of a control" is opaque white in light and white at 24.7% in dark (measured by a third party: a public dump of the system colors on macOS 12). So: in light an opaque white surface, as the raised look; in dark a translucent white one, never an opaque gray, and no dark ring round a control. Our reading, not measured: a faint lighter top edge and a soft short shadow under a 10.14 or 10.15 bezel; a toggle on in a toolbar keeps the pressed fill.</Note>
-        <Note>The background is the window chrome you chose today (T061). Opens on what a real window will draw until the compositor blurs behind windows: the material made opaque, white in light and #181818 in dark, with the content at #040404 in dark. "Blurred" shows the material as it will be after T530: white at 80% in light, #1e1e1e at 76% in dark, over a 30 pt blur with the backdrop's colors raised 2.4 times. The switch below sets the background of everything on this page.</Note>
+        <Note>The background: what a real window's chrome draws until the compositor blurs behind windows is the material made opaque (T061), white in light and #181818 in dark, with the content at #040404 in dark. White buttons do not show on a white chrome, so three grays are tried for the chrome in light; the buttons stay white. "Blurred" shows the material as it will be after T530: white at 80% in light, #1e1e1e at 76% in dark, over a 30 pt blur with the backdrop's colors raised 2.4 times. The switch below sets the Files windows and the strip of every size; the rows show one chrome each.</Note>
         <SegmentedControl label="Behind the window" options={BEHIND} value={behind} testID="bom-behind" onChange={setBehind} />
-        <Note>Iteration 4. Dark is A, your choice: white at 25% over the chrome, 35% pressed, open and on, 45% on and pressed; a 0.5 pt white top edge at 15% and a 0 0.5 1 shadow of black at 25%; no ring (the outline of the first trial was shadow-xs's dark ring, 0.5 pt of black at 60%). The segmented control follows: its track drawn as an A button, its selected segment white at 20% over it with the same edge, no ring. Light, over the opaque chrome: three opaque shades for the buttons and the segmented track, one rung darker when pressed, with a 3D edge in place of the shadow-xs: a 0.5 pt white top edge at 90% and a 0 0.5 1 shadow of black at 25%; the selected segment stays white with that edge. Nothing on hover; disabled fades the whole control; the ring is keyboard focus. The rows show each look at the regular size (over both parts of the wallpaper when blurred); the switch under them sets the Files windows and the strip of every size.</Note>
+        <Note>Iteration 5. The buttons are A, your choice. Light: white, one opaque rung darker when pressed (#e6e6e6), with a 3D edge in place of shadow-xs: a 0.5 pt white top edge at 90% and a 0 0.5 1 shadow of black at 25%. Dark: white at 25% over the chrome, 35% pressed, open and on, 45% on and pressed; a 0.5 pt white top edge at 15% and the same shadow; no ring (the first trial's outline was shadow-xs's dark ring, 0.5 pt of black at 60%). The segmented control: today's track in light with its selected segment white and the 3D edge; in dark the track drawn as an A button and the selected segment white at 20% over it, no ring. Nothing on hover; disabled fades the whole control; the ring is keyboard focus.</Note>
         <StateNames>
           {STATES.map(state => <StateName key={state.name}>{state.name}</StateName>)}
           <StateName>Segmented</StateName>
         </StateNames>
         <Candidates>
-          {CANDIDATES.map(c => (
+          {CHROMES.map(c => (
             <Candidate key={c.value}>
               <CandidateText>
-                <CandidateName>{c.name}</CandidateName>
-                <CandidateLine>{c.line}</CandidateLine>
+                <CandidateName>{c.label}</CandidateName>
+                <CandidateLine>{c.value === "white" ? "The chrome as settled in T061: white buttons on white" : "A's white buttons on this chrome in light; #181818 in dark"}</CandidateLine>
               </CandidateText>
-              <CandidateRows>
-                {parts.map(isDark => <Fragment key={String(isDark)}>{states(c.value, isDark)}</Fragment>)}
-              </CandidateRows>
+              {states("macos", c.paint)}
             </Candidate>
           ))}
+          <Candidate>
+            <CandidateText>
+              <CandidateName>Today's buttons</CandidateName>
+              <CandidateLine>The translucent fills, on #ededed, to compare</CandidateLine>
+            </CandidateText>
+            {states("today", CHROMES[2]!.paint)}
+          </Candidate>
         </Candidates>
         <SegmentedControl label="Buttons on a material" options={SURFACES} value={surface} testID="bom-surface" onChange={setSurface} />
         <ButtonSurfaceContext.Provider value={surface}>
@@ -303,7 +297,7 @@ export const ButtonsOnMaterial: FC = () => {
         <Strip style={{ w: STRIP_W, h: STRIP_H }}>
           <Poster w={STRIP_W} h={STRIP_H} seed={3} label="" />
           <ButtonSurfaceContext.Provider value={surface}>
-          <StripContent style={{ abs: [0, 0], w: STRIP_W, h: STRIP_H, fill: chrome.fill, bblur: behind === "blurred" ? MATERIAL.bblur : 0, bsat: behind === "blurred" ? MATERIAL.bsat : 1 }}>
+          <StripContent style={{ abs: [0, 0], w: STRIP_W, h: STRIP_H, fill: chrome.fill, bblur: isBlurred ? MATERIAL.bblur : 0, bsat: isBlurred ? MATERIAL.bsat : 1 }}>
             <Preview>
               <Column className="gap-4">
                 {SIZES.map(size => (

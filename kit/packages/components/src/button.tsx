@@ -8,7 +8,7 @@
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
-import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface, lightShadeOf } from "./button-surface.ts";
+import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
@@ -115,26 +115,8 @@ const ButtonFrame = tiwi.view`
       none: "",
     },
     raised: "shadow-xs",
-    // T185's second round (button-surface.ts): the owner's dark look, A, and light shades with a 3D
-    // edge for the opaque chrome; the dark classes win in dark.
-    lightFill: {
-      shade1: `
-        bg-[#f2f2f2]
-        active:bg-[#e6e6e6]
-        open:bg-[#e6e6e6]
-      `,
-      shade2: `
-        bg-[#ebebeb]
-        active:bg-[#dedede]
-        open:bg-[#dedede]
-      `,
-      shade3: `
-        bg-[#e3e3e3]
-        active:bg-[#d6d6d6]
-        open:bg-[#d6d6d6]
-      `,
-      none: "",
-    },
+    // T185's second round (button-surface.ts): the owner's look, A: in light a 3D edge in place of
+    // shadow-xs; in dark a translucent white that brightens, a light top edge, no ring.
     lightEdge: "shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_0.5px_1px_rgb(0_0_0/0.25)]",
     darkFill: {
       macos: `
@@ -145,7 +127,7 @@ const ButtonFrame = tiwi.view`
       none: "",
     },
     darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
-    $defaultVariants: { variant: "base", fill: "none", solid: "none", lightFill: "none", darkFill: "none" },
+    $defaultVariants: { variant: "base", fill: "none", solid: "none", darkFill: "none" },
   }}
 `;
 
@@ -195,8 +177,7 @@ export const Button: FC<ButtonProps> = props => {
       $fill={variant === "light" ? (isBare ? "bare" : "yes") : "none"}
       $solid={isOnMaterial ? "rest" : "none"}
       $raised={isOnMaterial && isRaisedSurface(surface)}
-      $lightFill={isOnMaterial ? lightShadeOf(surface) : "none"}
-      $lightEdge={isOnMaterial && lightShadeOf(surface) !== "none"}
+      $lightEdge={isOnMaterial && isMacosSurface(surface)}
       $darkFill={isOnMaterial && isMacosSurface(surface) ? "macos" : "none"}
       $darkEdge={isOnMaterial && isMacosSurface(surface)}
       style={controlStyle(m, { pill: isPill })}

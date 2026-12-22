@@ -12,11 +12,11 @@ import { createContext } from "react";
  *  The second round (2026-12-22): the owner chose `macos` for dark ("I like the A style for dark
  *  mode"): a translucent white fill (25%, AppKit's control surface in dark) that brightens when
  *  pressed, with a faint light top edge and a soft shadow, and no dark ring. In light, `macos` is
- *  the raised white; over the opaque chrome a real window draws until the compositor blurs (T061)
- *  white does not stand out ("we'll need to tweak the shade of the solid background until
- *  transparency lands"), so `macosShade1` to `macosShade3` try three opaque grays with a 3D edge
- *  (a white top edge and a short shadow). The segmented control follows in the same look. */
-export type ButtonSurface = "today" | "solid" | "raised" | "macos" | "macosShade1" | "macosShade2" | "macosShade3";
+ *  the raised white with a 3D edge (a white top edge and a short shadow) in place of shadow-xs;
+ *  over the opaque chrome it stands out on a gray chrome, not a white one ("changing the solid
+ *  shade of the window background so that we can keep on using white buttons"). The segmented
+ *  control follows in the same look. */
+export type ButtonSurface = "today" | "solid" | "raised" | "macos";
 export const ButtonSurfaceContext = createContext<ButtonSurface>("today");
 
 /** Whether a surface is drawn raised in light (every one but `today` and `solid`). */
@@ -24,13 +24,8 @@ export function isRaisedSurface(surface: ButtonSurface): boolean {
   return surface !== "today" && surface !== "solid";
 }
 
-/** Whether a surface takes the dark look the owner chose (A: translucent white, a light top edge,
- *  no ring). */
+/** Whether a surface takes the look the owner chose (A: in dark a translucent white, a light top
+ *  edge, no ring; in light white with a 3D edge). */
 export function isMacosSurface(surface: ButtonSurface): boolean {
-  return surface === "macos" || surface === "macosShade1" || surface === "macosShade2" || surface === "macosShade3";
-}
-
-/** The light shade a surface tries on the opaque chrome, if any. */
-export function lightShadeOf(surface: ButtonSurface): "shade1" | "shade2" | "shade3" | "none" {
-  return surface === "macosShade1" ? "shade1" : surface === "macosShade2" ? "shade2" : surface === "macosShade3" ? "shade3" : "none";
+  return surface === "macos";
 }

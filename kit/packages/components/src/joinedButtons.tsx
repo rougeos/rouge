@@ -27,7 +27,7 @@
 // edge, hence the transparency. On and open come from the members' props (`isChecked`, `isOpen`).
 import { tiwi } from "@rouge-kit/style";
 import { Children, Fragment, isValidElement, useContext, type FC, type ReactNode } from "react";
-import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface, lightShadeOf } from "./button-surface.ts";
+import { ButtonSurfaceContext, isMacosSurface, isRaisedSurface } from "./button-surface.ts";
 import { JoinedContext } from "./joined-context.ts";
 import { useInPreview, type ForcedState } from "./preview.tsx";
 import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
@@ -82,18 +82,11 @@ const Shape = tiwi.view`
       dark:bg-[#6a6a6a]
     `,
     raised: "shadow-xs",
-    // T185's second round (button-surface.ts): the owner's dark look, A, and light shades with a 3D
-    // edge for the opaque chrome; the members' presses darken (light) or brighten (dark) the shape.
-    lightFill: {
-      shade1: "bg-[#f2f2f2]",
-      shade2: "bg-[#ebebeb]",
-      shade3: "bg-[#e3e3e3]",
-      none: "",
-    },
+    // T185's second round (button-surface.ts): the owner's look, A, as on a button; the members'
+    // presses darken (light) or brighten (dark) the shape.
     lightEdge: "shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_0.5px_1px_rgb(0_0_0/0.25)]",
     darkFill: "dark:bg-white/25",
     darkEdge: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
-    $defaultVariants: { lightFill: "none" },
   }}
 `;
 
@@ -143,8 +136,7 @@ export const JoinedButtons: FC<JoinedButtonsProps> = props => {
       aria-label={label}
       $solid={surface !== "today"}
       $raised={isRaisedSurface(surface)}
-      $lightFill={lightShadeOf(surface)}
-      $lightEdge={lightShadeOf(surface) !== "none"}
+      $lightEdge={isMacosSurface(surface)}
       $darkFill={isMacosSurface(surface)}
       $darkEdge={isMacosSurface(surface)}
       style={{ h: m.height, radius: m.radius }}
