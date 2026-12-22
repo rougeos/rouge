@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:44Z
+updated: 2026-12-22T17:47Z
 ---
 
 ## Goal
@@ -295,3 +295,4 @@ Lean: 1
 - 2026-12-22T17:44Z Step 2's job at the new renderer pin passed (remote 172035-5c45, 327 s): the launch tests 24 of 24, the launches, lifetime and closing parts 48 PASS and 0 FAIL (two lines unjudged there for want of our compositor in that build; the workflow judges them). The kept app's CPU reading: at rest whether idle answers or not. Step 2 is merged with main and step 1 as landed (7cb77b93); the coordinator gave the go for its one workflow run.
 - 2026-12-22T17:44Z Step 2's workflow run started at the coordinator's word: an empty commit, 1cd33724, on kit/t486-launch (7cb77b93 plus nothing).
   - To read in it: the launcher's own test count in the unit job, lifetime.ours and closing.ours judged, launches' lines, and the launch tests.
+- 2026-12-22T17:47Z The empty commit started no run: the workflow's paths filter saw no file changed in that push. Step 2's run is started by hand instead, with the defaults: run 51127389607 at 1cd33724.

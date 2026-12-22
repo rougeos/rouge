@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:44Z
+updated: 2026-12-22T17:47Z
 ---
 
 ## Goal
@@ -37,3 +37,9 @@ What is not known yet and comes first, as a short written design: where each val
   - A spectrum: an unsandboxed session process can capture the default output's monitor; shell only, never a sandboxed app. Not tried.
   - The volume and brightness keys: nothing in the base takes them; they are the compositor's.
   - Asked in return: if the shell links the PipeWire libraries, the image's agent is told, since the shell's element then needs them at build time (both are in the base's source set already).
+- 2026-12-22T17:47Z The design is written: kit/docs/proposals/bar-center-piece.md on kit/t555-bar-center-design (52da3ed2, [skip ci]), 109 lines.
+  - Sources: PipeWire/WirePlumber for the sound, logind and sysfs for the brightness, UPower for the keyboard light, the compositor for Caps Lock, MPRIS for the player, a monitor capture for the spectrum (from the OS coordinator's answer).
+  - Keys: kept by the compositor, written to the bar's feed, repeated by it; the bar applies them.
+  - Surface: the menu bar's made taller, its reserved space kept at 28, the pointer by regions.
+  - Order: Caps Lock, volume, now playing, the spectrum, brightness.
+  - Sent to the coordinator to read before anything is built.
