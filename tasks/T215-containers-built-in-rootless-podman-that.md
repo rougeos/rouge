@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T04:53Z
+updated: 2026-12-22T05:07Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -171,3 +171,6 @@ What starts without waiting for you: every account gets its own subordinate ID r
 - 2026-12-22T04:39Z Second count after ten minutes: 4 base runs in progress (kit-pins, update-back, kernel-74, main). Waiting again. Per the coordinator, main is not merged again (Linux 7.4).
 - 2026-12-22T04:46Z Third count: 5 base runs in progress (audio-dsp, kit-pins, update-back, kernel-74, main). Waiting again.
 - 2026-12-22T04:53Z Fourth count: 5 base runs in progress (the same five). Waiting again.
+- 2026-12-22T05:00Z Fifth count: 5 base runs in progress (the same five). Waiting once more; at the sixth I push anyway, as the rule says.
+- 2026-12-22T05:07Z Sixth count: still 5 base runs in progress, after about an hour of counting. Pushing anyway, as the rule allows, and saying so here.
+  - Pushed de7cf7bc with no job words, without merging main again.
