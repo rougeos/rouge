@@ -15,6 +15,8 @@ in it changes anything for a person using the desktop yet.
   reads and checks any trace (`check FILE`).
 - **`rouge-touchpad-replay`** (`replay/`): sends a trace's events to the headless compositor at
   their recorded times, through its test requests.
+- **`rouge-touchpad-record`** (`record/`, [record/README.md](record/README.md)): a development
+  tool, never in an image. It records a touchpad's contacts as a trace on a development machine.
 - **The probe log** ([docs/probe-log.md](docs/probe-log.md)): what an app received, in one format
   on our desktop and on macOS.
 
@@ -86,5 +88,5 @@ The test requests answer only on the headless backend started with
 |---|---|
 | Trace format, reader, writer, generator, unit tests | yes |
 | Replay, and the check that replays a trace twice | yes |
-| Recorder (reads a device on a development machine) | next |
+| Recorder (reads a device on a development machine) | written; its decoder unit-tested, a device not yet read |
 | Probe app on our desktop (kit) and on macOS (AppKit) | after the recorder |

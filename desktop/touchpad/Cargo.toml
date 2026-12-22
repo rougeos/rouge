@@ -3,7 +3,7 @@
 # build with either and can be built and tested alone.
 [workspace]
 resolver = "3"
-members = ["trace", "replay"]
+members = ["trace", "replay", "record"]
 
 [workspace.package]
 version = "0.1.0"
