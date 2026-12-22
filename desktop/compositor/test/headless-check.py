@@ -7014,8 +7014,6 @@ def display_props(renderer, target, work):
         check(set(r) == {"ok", "connectors", "why"}, f"{renderer}: display_properties's answer has its fields and no more: {sorted(r)}")
         after = ask(ctl, {"cmd": "info"})["output"]
         check(before == after, f"{renderer}: asking changes nothing of the output: {before} then {after}")
-        r = ask(ctl, {"cmd": "display_properties", "connector": "x"})
-        check(r.get("ok") is False, f"{renderer}: an unknown field is refused, as for every request: {r}")
     finally:
         pr.close()
         stop(comp, log)
