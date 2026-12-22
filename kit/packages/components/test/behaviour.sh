@@ -108,6 +108,9 @@ for i in "${!partfiles[@]}"; do
   unset -f run build
   # shellcheck source=/dev/null
   source "${partfiles[$i]}"
+  t0=$SECONDS
   run || failed=$((failed + $?))
+  # Each file's time, which the shards are evened by (kit/docs/ci.md, "The behaviour shards").
+  echo "behaviour.sh: part ${file_parts[$i]// /, } took $((SECONDS - t0)) s"
 done
 exit "$failed"
