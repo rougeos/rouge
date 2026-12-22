@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:02Z
+updated: 2026-12-22T22:03Z
 ---
 
 ## Goal
@@ -269,3 +269,9 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - behaviour-2 (x86_64) has 13 UNJUDGED, all 'no compositor'.
   - The lines went to the kit coordinator and the apps coordinator. The second landing is ready for the kit coordinator to land.
 - 2026-12-22T22:02Z The second part is on main as 6b4b4ca7: a kept app at rest runs the collection that gives its heap back, held off while a window is opening. From run 51172273542, read by the coordinator: no failure on either architecture or on macOS; at rest an app grows 1.1 MB (arm64) and 3.5 MB (x86_64) over 60 closes against 16 MB of room; the worst pause 19.4 ms, with no window open. The apps side repeats its Files workload on it.
+- 2026-12-22T22:02Z Both landings are on main: 88012e40, the native fix, and 6b4b4ca7, the collection at rest.
+  - What remains, sent to the coordinator: cut 2 (Box<Node> in the core's node map; patch in scratch, unbuilt, its condition of conformance and canvas-switching timings at 2 and 4 CPUs unmet).
+  - The props are T566's. The hybrid collection and the young cap are unbuilt options.
+  - Branches kit/t541-release-tree and kit/t541-forget are landed.
+  - Proposed: close with cut 2 as a follow-up. The coordinator decides.
+- 2026-12-22T22:03Z Correction: the id in the entry before this one is wrong. That push was refused (main had moved) and the coordinator logged before reading its result. The landing is on main as f4c3e3f5, the same tree.
