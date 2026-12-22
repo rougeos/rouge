@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:38Z
+updated: 2026-12-22T19:43Z
 ---
 
 ## Goal
@@ -127,3 +127,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Next: remote run 20261222-193802-0466 confirms the rows step. After the pin is on main, the backend's feature goes on by default, with the run-time switch still off.
   - macOS: the native module will come from the workflow's macOS job, on the coordinator's word. No toolchain goes on the VM.
   - C: the small app in a window of its own, with a select and a context menu.
+- 2026-12-22T19:43Z Remote run 20261222-193802-0466 (commit 74902df4): the rows step passes on both paths and both painters (130 to 226 pt, open the whole time).
+  - The popup's first frame comes +3.5 ms after the in-window menu's on lavapipe and +4.4 ms on the CPU painter.
+  - The part passes with exit 0 in 27 s; os.window.desktop is UNJUDGED (T560).
+  - 60 PASS. The only FAILs are T560's, in the non-part runs.
+  - C: the spike's app gets a select and a context menu with a submenu (b19c744d). The next run checks that the checks still pass with them.

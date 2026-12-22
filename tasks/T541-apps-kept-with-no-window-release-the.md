@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:40Z
+updated: 2026-12-22T19:46Z
 ---
 
 ## Goal
@@ -135,3 +135,14 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - the list case 5 + 2 runs and the buttons case 3;
   - Files' 60 closes with tables and mappings;
   - the demo's React list scrolled, async and sync, with the removal's cost per op.
+- 2026-12-22T19:46Z Job 12 (run 20261222-194039-0751, 4f394825): the list fix holds, and the removal is cheap.
+  - The removal's cost, with 10,000 live entries in each table: a node with no entries, median 0.08 µs; a node with entries, median 0.25 µs (p99 0.38 µs); a 3,000-node close in one op, 233 µs.
+  - Scrolling the demo's React list (rows unmounting): mean 0.17 to 0.33 µs an op of 4 nodes, worst 7.1 µs.
+  - lifetime.sway.list-cycles after the fix: growth 0.38 to 1.36 MB in seven runs, against 18.7 MB before. All PASS; room set at 4 MB.
+  - lifetime.sway.cycles: ten runs give growth 8.1 to 16.1 MB and a first close of 7.7 to 14.0 MB; with the map kept, 26.5 to 27.6 and 23.7 to 24.5 MB. Rooms set at 20 and 18 MB (22215257, ecf46bb0, also in kit/docs/ci.md).
+  - Files, 60 closes, private memory at closes 1, 10, 30 and 60: 43.5, 61.6, 86.6 and 118.1 MB (before: 45.2, 80.4, 146.1 and 233.5). In use flat, 12.8 to 15.5 MB; no scratch tree left.
+  - What remains, about 1.25 MB a close, is in anonymous mappings, mostly new 256 KB maps (a V8 heap page's size). Files' worker heap rises 12.1 to 33.6 MB over 60 closes. Not yet named by object: I've proposed heap snapshots of the worker at closes 10 and 30 to the coordinator.
+- 2026-12-22T19:46Z The fix is measured. A kept app with a 1,000-row list now grows 0.4 to 1.4 MB over 20 closes (18.7 MB before); the backend's tables are empty after every close. Files after 60 closes: 118 MB private (233 before), memory in use flat at 15.5 MB (127 before).
+  - The fix removes exactly the nodes deleted, at 0.08 to 0.25 µs a node; the coordinator read the change whole.
+  - What still grows in Files, about 1.25 MB a close, is the worker's JavaScript heap with its pages; two heap snapshots will name the holder.
+  - Open before the run: the 1,000-button case's bound was loosened after failing, and must be judged where the app has levelled instead.

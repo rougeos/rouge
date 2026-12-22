@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:40Z
+updated: 2026-12-22T19:43Z
 ---
 
 ## Goal
@@ -140,3 +140,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - pixman freezes only a window under the compositor's grab, never on a client's set_rects. A frozen material is never owed and asks for no frame. Releasing the grab asks for one frame.
   - Coverage is one rule in both painters, the parts' union times the outline's own coverage. The opaque region comes from the same rule. A cpu picture is reused only when its mask is unchanged.
   - The material.rs managers are kept by id; the XML wording is fixed.
+- 2026-12-22T19:42Z Framework behaviour check, job 20261222-193348-2cb1 (app branch at 7c6198be8): shape and windows pass, material 9 PASS 4 FAIL.
+  - Pass: told, translucent, off-opaque, resized, elsewhere.
+  - Fail: drawn. The compositor ran no prepass with a material, so the rects told never reached its scene.
+  - Fail: on-again. The app did not hear that state went back to 1.
+  - Diagnosis job 20261222-194238-e645 runs the material part again with the app's Wayland requests logged.
+- 2026-12-22T19:43Z The agent read both readings and gave its plan and estimate: about 4 to 5 hours of writing, then one remote job, then the coordinator's reading and one second outside look. The scheduling becomes one pure function (plan all, decide, then draw), clients served in turns, at most half a frame's budget to one client while another waits; stated bounds: an owed material served within 64 frames, a static scene asks no frame after at most 64. Accepted by the coordinator with four additions (the turn's start moves each frame; no seam between parts side by side; the one-frame lag of a material over another said plainly; each finding's failing case named).

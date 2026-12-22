@@ -5,7 +5,7 @@ status: in-progress
 owner: app-launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:41Z
+updated: 2026-12-22T19:44Z
 ---
 
 ## Goal
@@ -58,3 +58,5 @@ Their guess, not confirmed: the window's close reaches the reconciler before the
   - Head and lines sent to the kit coordinator.
 - 2026-12-22T19:40Z checked: The fix, with the kept window state consistent after such a close
 - 2026-12-22T19:41Z The fix passed its remote job with every case the coordinator asked for: eight new lines on each compositor that fail on main and pass at the fix, among them a close and a second start both before the first render (one window, shown at the render) and an app that is not kept, which is now told of its close. The word for the workflow run is given.
+- 2026-12-22T19:42Z Workflow run 51152090826 started at b357b800 (main merged, ecc6c8b1; the lifetime part's 39 s in kit/docs/ci.md). The head was sent to the apps coordinator, for early.py to be tried before the landing.
+- 2026-12-22T19:44Z The apps coordinator's review found two things in the fix, both accepted by the coordinator: a launch that is only an action cleared a close no window had claimed, and a second start before the first render let a close go untold. Ruled: an action that shows nothing leaves the close standing; every close is told once, with no exception. Both get cases by both routes; the run in flight no longer decides the landing.

@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:35Z
+updated: 2026-12-22T19:42Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -49,3 +49,4 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - It ends when the app closes its input, so it never outlives the app.
   - Unknown is never zero: a time of 0 and a cycle count below 0 are the service's 'not known', and are sent as null.
   - A stand-in power service, a second binary of the same workspace that is never shipped, serves the checks.
+- 2026-12-22T19:42Z Pushed the first cut, commit 382ede10 [skip ci]: kit/system (workspace, the helper kit-system with the power family, a stand-in power service for the checks, the power check and the licence gate) and @rouge-kit/system (the sources, the helper's processes, useSystemValue). The package's own tests pass locally (7 of 7). Remote job 20261222-194224-ad79 builds the helper, makes its lock and runs the power check.
