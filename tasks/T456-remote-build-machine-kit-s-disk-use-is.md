@@ -1,11 +1,11 @@
 ---
 id: T456
 title: Remote build machine: kit's disk use is bounded by the tool, not by hand
-status: in-progress
+status: done
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T10:55Z
+updated: 2026-12-22T10:56Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ The coordinator removed by hand the cargo output folders and old renderer checko
 
 - [x] The tool keeps kit within a stated bound by itself: a slot's build/ leftovers older than a few days are removed before a run (or a run's own scratch is removed when it ends), and cargo's home is bounded.
 - [x] remote list prints kit's own use beside the free disk, and kit/docs/remote.md states the true figures.
-- [ ] Checked by the coordinator and on main.
+- [x] Checked by the coordinator and on main.
 
 ## Log
 
@@ -50,3 +50,18 @@ The coordinator removed by hand the cargo output folders and old renderer checko
   - Measured by the agent on the remote machine: kit used 62 GB there; cargo's home 13.1 GB, 12.1 of it 34 checkouts of the renderer never removed; the two slots 14 and 9 GB, most of it leftovers of runs.
   - After the first run with the bound: cargo's home 0.7 GB, free disk from 27 to 38 GB. The second slot is trimmed at its next run from main.
   - Left: the compositor's headers snippet into kit/docs/remote.md, and one try of ci status's new line on a real run.
+- 2026-12-22T10:56Z Docs: 'Building the compositor there' in kit/docs/remote.md (the resize agent's lines, reworded, folder build/compositor-libs), on kit/t456-docs at 4b75c828 [skip ci] (from main 0359311b).
+  - Tried on the remote machine from the doc's own text: libseat 0.9/libinput 1.31.3/gbm 26.3.2/libudev 259/libdrm 2.4.134 found by pkg-config, 114 MB, 5 s.
+  - ci status on a real run in progress (kit/t457-mac-flick, run 51038174050, arm64 tests running): printed 'x86_64 after arm64: the plan has it (the branch changes .github/workflows/kit.yml); it starts once the arm64 tests have passed (T417)'.
+- 2026-12-22T10:56Z checked: Checked by the coordinator and on main.
+- 2026-12-22T10:56Z done
+
+## Result
+
+The remote build tool bounds kit's disk use by itself, on main as 0359311b, with the compositor's build lines in kit/docs/remote.md as eaa1de7b.
+
+Before a run, a slot's leftovers go when unwritten for three days, then oldest first while over 5 GB; cargo's home past 3 GB loses its checkouts, by a run that is alone on the machine. The stated bound is about 35 GB, where kit had been using 62.
+
+Measured by the agent on the machine: the first run with it took cargo's home from 12.8 to 0.7 GB and the free disk from 27 to 38 GB. The second slot (13 GB) is trimmed at its next run from main; not yet seen.
+
+The coordinator read the cleanup code before landing it. The status tool's new line was tried on one real run in progress and read correctly.
