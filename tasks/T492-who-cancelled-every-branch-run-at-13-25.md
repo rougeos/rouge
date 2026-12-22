@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:43Z
+updated: 2026-12-22T23:36Z
 ---
 
 ## Goal
@@ -82,3 +82,10 @@ Could you look at the enterprise's settings for Actions (the budget, and the hos
 - 2026-12-22T22:43Z The run on main owed for the day's landings made without a run of their own: kit run 51184573474 at a2bb079e (the menu bar's landing and all before it) and desktop run 51184538993 at 91b544f6, both read by the coordinator.
   - Kit: every job green on both architectures, no failure; arm64 3054 checks passed, 20 known; x86_64 the same counts but for the 26 lines not judged by design under our compositor. Desktop: 2543 passed, none failed, one frame-time line not judged (the runner was loaded).
   - Landed since and not yet seen merged by a run on main: the system values' first part (f18dc3d3, its own branch run read) and a comment and docs change. One more run on main follows the next landings.
+- 2026-12-22T23:36Z The owner, 2026-12-22, to the coordinator: "Have we seen the parallel job count rise as much as expected?"
+  - Measured at 23:35Z from GitHub's job records (1,996 jobs of the 110 latest runs; a job counted while a runner held it, sampled every five minutes; 'waiting' is a job made and not yet given a runner):
+  - Jobs at once while five or more waited, which is the limit in force: 3 to 7 in the hour from 13:00Z (after the change), up to 12 by 14:50Z, 19 by 15:50Z, 21 at 16:15Z, 30 by 17:05Z, 34 by 18:30Z.
+  - So it rose by about six an hour for five hours, as first measured.
+  - From 19:00Z on, almost nothing has waited (at most 5 jobs, once, at 20:10Z with 33 running): we have not asked for more than 33 at once since, so the limit now is 33 or more and cannot be read from our side.
+  - If the rise went on at the same rate it would be near 60 now; that is an extrapolation, not a measurement. The number on the account's page is the only direct reading.
+  - A correction: the 18:30Z entry above said 19 jobs at once; the fuller count gives 34 then.

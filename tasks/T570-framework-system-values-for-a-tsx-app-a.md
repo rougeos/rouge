@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:14Z
+updated: 2026-12-22T23:38Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -19,12 +19,12 @@ What the study did not measure is measured here: a real app with a window, x86_6
 
 ## Done when
 
-- [ ] The package (useSystemValue, useSystemWrite, the power source) and the helper, in a Cargo workspace of its own, on Tokio; the helper's crates listed one by one with their licences before they are added
-- [ ] The line protocol between the package and the helper carries a version on its first line; a helper that ends shows the value as unknown and is started again after a pause
-- [ ] A check: 0 wakeups in 10 s at rest in the app and in the helper, on both architectures; an app that asks for nothing starts no process and loads nothing
+- [x] The package (useSystemValue, useSystemWrite, the power source) and the helper, in a Cargo workspace of its own, on Tokio; the helper's crates listed one by one with their licences before they are added
+- [x] The line protocol between the package and the helper carries a version on its first line; a helper that ends shows the value as unknown and is started again after a pause
+- [x] A check: 0 wakeups in 10 s at rest in the app and in the helper, on both architectures; an app that asks for nothing starts no process and loads nothing
 - [ ] The bar reads its battery through it, with no battery told apart from no service
-- [ ] The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
-- [ ] changes.md has it as New, and the apps coordinator is told
+- [x] The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
+- [x] changes.md has it as New, and the apps coordinator is told
 
 ## Log
 
@@ -124,3 +124,20 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - New case sound.writes-wait-by-kind: volume, mute, volume, volume sent while a slowed stand-in tool runs; expected done, done, superseded, done, and the tool called for the first volume, the mute and the last volume in that order.
   - Run 51190955405 on 78a63905 with x86_64 after arm64; the earlier one on 49031356 was replaced. A cleanup job for the other slot's leftovers waits in the line (20261222-225030-f806).
 - 2026-12-22T23:14Z Run 51190955405 on 78a63905: every arm64 job green (unit-pictures 10m57s, with the sound check and the new writes case). x86_64 running.
+- 2026-12-22T23:36Z Run 51190955405 on 78a63905 passed on both architectures: every job green.
+  - The system stage: 51 PASS, 0 FAIL on each; 75 s on arm64 and 78 s on x86_64, from an empty cargo home.
+  - sound.writes-wait-by-kind passed on both: done, done, superseded, done, with the tool run for the first volume, the mute and the last volume.
+  - sound.rest-0-wakeups: 3 threads, 0 wakeups, on both.
+  - The helper with sound: 1,776,872 bytes on arm64 and 1,901,344 bytes on x86_64.
+  - The table's time pushed as a Markdown-only commit.
+- 2026-12-22T23:38Z The second part, sound, landed on main as 32af5281 (one signed commit, 22 files).
+  - Read by the coordinator: run 51190955405 at 78a63905, green on both architectures; the 22 sound lines pass on each (the per-kind queue: 40 done, 41 done, 42 superseded, 43 done, the tool run three times; no wakeup at rest in 10 s). The branch's head differs from the run's commit by one docs line.
+  - Read by the coordinator: the helper's input reader, the splitter of the monitor's output, the sound family whole, and the recording the checks play back (a server with two null outputs; it holds no host, user or device name).
+  - Three follow-ups given to the agent, to land before the bar uses the family: a bound on the tool's run (a tool that never ends holds every later write today); the model keeps only what it reads, with a cap and the helper's memory measured (today every object of the server is kept whole in every app that watches sound); the reason KIT_SYSTEM_TOOLS stays in the production helper, written where it is read.
+  - Decided by the coordinator: that override stays an environment variable. The helper runs with the app's own privileges and environment, so it crosses no boundary; the launch work's test hooks became a build feature because they changed what other local processes could do to an app.
+  - The base system's coordinator has what the image needs (T571): the sound server's two tools at their usual place.
+- 2026-12-22T23:38Z checked: The package (useSystemValue, useSystemWrite, the power source) and the helper, in a Cargo workspace of its own, on Tokio; the helper's crates listed one by one with their licences before they are added
+- 2026-12-22T23:38Z checked: The line protocol between the package and the helper carries a version on its first line; a helper that ends shows the value as unknown and is started again after a pause
+- 2026-12-22T23:38Z checked: A check: 0 wakeups in 10 s at rest in the app and in the helper, on both architectures; an app that asks for nothing starts no process and loads nothing
+- 2026-12-22T23:38Z checked: The sound family: the default output's volume and mute read, followed when set elsewhere, and set, with a refusal shown in the service's words
+- 2026-12-22T23:38Z checked: changes.md has it as New, and the apps coordinator is told

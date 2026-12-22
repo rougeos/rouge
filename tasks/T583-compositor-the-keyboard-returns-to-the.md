@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:21Z
+updated: 2026-12-22T23:33Z
 ---
 
 ## Goal
@@ -32,3 +32,10 @@ The framework's side keeps a window's active look while its own popup holds the 
   - has_ended() reads the grab's active list, which loses a destroyed popup only in PopupManager::cleanup(), called once a frame (render.rs).
   - The compositor's own dismissal (a press outside) already gives the keyboard back in the same turn.
   - Proposed to the coordinator, on our side only: in popup_destroyed, when a popup keyboard grab is set, clean up and set the focus to the destroyed popup's parent through the grab. Writing the checks meanwhile.
+- 2026-12-22T23:26Z Built on our side, nothing patched in Smithay (the coordinator agreed, with the pointer grab in this task):
+  - popup_destroyed calls popup_gone (state.rs): it cleans up the popup manager, then gives the keyboard to what the grab holds (the menu below, or the window), and ends both grabs once no grabbing popup is left.
+  - ClientGrab keeps the PopupGrab.
+  - The probe names popup and submenu in kfocus, has keys-on and submenu-destroy.
+  - The headless step popup_keyboard covers 5 cases: destroy with no input, Escape then a letter, a click after Escape with the pointer over the menu, nested, and the app gone.
+  - Commit ec96f454 [skip ci]. Remote job 20261222-232614-7ac8: the step on the base's state.rs (to see it fail), then the unit tests, clippy and the whole check.
+- 2026-12-22T23:33Z Waiting: remote job 20261222-232614-7ac8 has been queued for a slot (2 kit jobs at once) since 23:26Z.

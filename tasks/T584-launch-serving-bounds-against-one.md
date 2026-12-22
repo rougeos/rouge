@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:23Z
+updated: 2026-12-22T23:28Z
 ---
 
 ## Goal
@@ -26,3 +26,9 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 - [ ] A start with no window reaches a process that holds the name without the app's code, and is sent again when that process is ending: the call it uses named with its licence to exist, since it is a new thing a client can ask
 - [ ] A message that is no launch: decided with a measurement of what the bus library lets us see, either noted as a refusal for a start by the bus or written as a limit with its reason
 - [ ] Both outside readers on the serving file as landed, before merging
+
+## Log
+
+- 2026-12-22T23:28Z Read only (the kit coordinator's question, from T558's second review): the bus library gives a connection no way to see a method call that no served object takes.
+  - rune-dbus at the pinned commit 03710ffd, server.rs, dispatch_method_call and invoke_method: Peer and Introspectable are answered inside the library, Properties too, and a call to a path or interface nobody serves is answered UnknownObject or UnknownInterface there; there is no fallback handler, message filter or count. A call with no interface header does reach every interface served at its path.
+  - So seeing a no-launch message would take a patch to our fork (a hook, or a count of calls answered without a handler), or serving an object at the root path.

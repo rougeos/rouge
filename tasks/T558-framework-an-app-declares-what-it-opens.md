@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:14Z
+updated: 2026-12-22T23:31Z
 ---
 
 ## Goal
@@ -190,3 +190,19 @@ Two parts, the first small:
 - 2026-12-22T23:12Z Head f6a4f5012 (ci.md's launches time: 45 s, 76 checks). Reported to the kit coordinator; on T579's landing, main is merged in.
 - 2026-12-22T23:14Z The revision on top of the unit fix is at f6a4f5012: a start whose calls were all refused ends as a closing does, with a check that sends a call into the window between the gate shutting and the name being let go and sees it answered Ending, sent again by the launcher and delivered once by the next process. Build machine: launches 76 of 76, the cli's tests 41 of 41, kit-core 90 of 90.
   - The coordinator read the start-by-the-bus code whole (the locks' order between the serving thread and the starting one, the gate, the drain) and found nothing to change; it went to the second outside reader for its second look, with the reader's earlier findings by number. Its run waits for the unit fix's landing.
+- 2026-12-22T23:28Z The second review's round (the kit coordinator, #3291), built in 249794558, main (T579) merged in 823bce401:
+  - signals caught before the gate shuts (closing::ending_unseen first);
+  - the serving thread's end in a guard (Ended): released and gone on every way out; a panic hook under test-hooks (KIT_TEST_PANIC_IN_CALL);
+  - the drain pumps what is held first. From the library's source: release_name dispatches the calls it reads while it waits (connection.rs, call_message_with_options), and the reader reads one frame at a time (io.rs), so no whole call was held, and nothing was lost today;
+  - from the gate on, every call answered Ending at the top of the handler, nothing read or judged (replaces refused-as-refused);
+  - first_call's last wait bounded at 1 s (plus the checks' hold), then exit 0 with a line;
+  - QUIET_FOR 60 s, no less than StartLimitIntervalSec; the cli test reads both;
+  - came() notifies; the first wait also ends when the thread is gone;
+  - the nine comments, opens.md's limits (the open-ended stub, the no-launch message, the windowless start to a stub, one client delaying others; T584 named there).
+  - New checks: from-bus.stop-at-the-gate, from-bus.panic-in-call. Job 20261222-232743-47ab runs it.
+- 2026-12-22T23:28Z bus.rs's last wait bound its guard to _, which the let_underscore_lock lint refuses (the apps side's build found it): fixed in 48cbda52c, the guard bound and dropped by name.
+  - Job 20261222-232743-47ab, still queued at the faulty head, stopped by me for that reason; job 20261222-232833-f7b7 at 48cbda52c replaces it.
+  - changes.md: Files will declare inode/directory when T557's handler lands (the apps coordinator's correction).
+- 2026-12-22T23:31Z The coordinator's point (#3301): a call read the gate before came(), so one call could be judged after a start's end was decided. Fixed in eb94b8bef: came() first, the gate read after it, under the lock first_call decides with (the argument is in the comment). opens.md names the running app's closing window as a limit (T584).
+  - Job 20261222-232833-f7b7 (still queued at 48cbda52c) stopped by me; job 20261222-233141-85ae at eb94b8bef replaces it.
+  - eb94b8bef was pushed without [skip ci], so its push started workflow run 51198287670 (arm64, the macOS build, and x86_64 after arm64 because build-addon.sh changed).

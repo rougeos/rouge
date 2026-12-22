@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:23Z
+updated: 2026-12-22T23:29Z
 ---
 
 ## Goal
@@ -240,3 +240,4 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Failing on the popup path: submenu, submenu-press, triangle, triangle-out, wider. The cause: the nested popup is refused with InvalidPlacement, because the submenu's overlap is a negative gap and the positioner takes none. Fix: the anchor is narrowed instead, with a unit test.
   - Failing: focus-away on the popup path. The keyboard trace was added to see why.
   - Waiting from now on run 20261222-232322-86a2, in the background.
+- 2026-12-22T23:29Z Run 20261222-232322-86a2 has been waiting for a remote slot for about 8 minutes (first in line). The wait is still running in the background.

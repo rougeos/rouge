@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:05Z
+updated: 2026-12-22T23:35Z
 ---
 
 ## Goal
@@ -30,3 +30,8 @@ What is not known is which side pays. If it is the compositor's loop, one client
   - A new object made on the client's side takes the first free slot of the client's map, found by a scan from its start: work that grows with the objects the client holds, so binding n objects costs about n squared on the client.
   - The server side places a client's new id at its given number, no scan.
   - So the curve in the table is most likely the client's own, not the compositor's. Not yet measured: the compositor's CPU time during the binds against the client's; that goes in T530's next remote job (read from /proc, no code change), and its figures come here.
+- 2026-12-22T23:35Z Which side pays (T530's job 20261222-230859-522c, pixman, a fresh client each, the CPU time of each process from /proc around the binds, 10 ms ticks):
+  - wl_compositor, 40,000 binds with a roundtrip every 256: wall 246-250 ms; the compositor's CPU 0-10 ms; the client's 230-240 ms.
+  - rouge_material, the same: wall 249-254 ms; the compositor 10 ms; the client 230-240 ms.
+  - At 20,000: the compositor 0-10 ms, the client 50-60 ms. At 5,000: both under one tick.
+  - So the client pays nearly all of it, as the library's client-side id search predicts; the compositor's own work stays flat.

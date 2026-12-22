@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:09Z
+updated: 2026-12-22T23:35Z
 ---
 
 ## Goal
@@ -253,3 +253,7 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The managers check now judges what this global adds over binding wl_compositor (the binding curve is any global's: T582).
   - The overlap check compares like with like, the least of the bench's frames.
   - One remote job started: unit, clippy, the materials step, the whole check, and T582's which-side-pays measure.
+- 2026-12-22T23:35Z Job 20261222-230859-522c at 372f101b9: unit 33/33; the materials step 106 passed, 0 failed; the whole check exit 0, 2599 passes; clippy one finding (a test loop), fixed in 7c5cc889d.
+  - Overlap, like with like (pixman, the least of six frames): one rectangle of radius 32 1.43 and 1.08 ms, sixteen copies 3.63 and 3.28 ms. Still 2.5-3 times one: identical parts are now merged where they are made (7c5cc889d).
+  - Managers: what this global adds over wl_compositor: 1.0-1.7 ms at 5,000, 2.4-6.6 ms at 20,000. The binding curve is the client's (T582).
+  - The coordinator's four points on 372f101b9 are in 6dfa601b0; job 20261222-233524-b211 checks the head.
