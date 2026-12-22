@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:08Z
+updated: 2026-12-22T04:14Z
 ---
 
 ## Goal
@@ -70,3 +70,11 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - So the curve offered will be gentler than G: once flicks keep their glide when an app is busy, G would go further than what the owner called better.
   - Constraint added by the coordinator: the ordinary deliberate scroll (a stroke of a fifth to a third of a second) must stay within about 15% of what the owner called good under the slow-damping preset; the growth is to start later if needed, and if no value does both, that is reported, not chosen around.
   - Known weak points, to be given with the result: the macOS recordings are on short lists; the shortest flicks rest on few reference strokes; the laptop's real frame times are not known yet.
+- 2026-12-22T04:10Z Curve B approved by the coordinator, with the form gain, v_half, top, v_grow (top 1 is today's curve exactly), and the default unchanged until the owner has tried it.
+  - The first value to offer: top 2.5, v_grow 5000. In the model, flicks reach the middle of macOS's p75 to p90 band, and the ordinary scroll moves 9% from E.
+  - Building it on kit/t404-flick; checking on the build machine.
+  - Waiting: the rig's run on the remote machine (20261222-040554-e6bf) is queued behind two other agents' runs since 04:06Z.
+- 2026-12-22T04:14Z The rig's first reading, at the pin (remote run 20261222-040554-e6bf), under our compositor with a real app: the fault is real, and it shows even when the movements are sent at their own pace.
+  - The same flick's travel changes with when the app reads it. Read a frame late (25 ms), it goes 1.2 to 2.3 times as far; read all at once after the lift, 0.8 to 0.97 times. The check fails on frames for all three strokes, and on burst for the medium one.
+  - Sent at their own pace, the shortest flick travelled 972 points, where the model of our scrolling, with the movements' own times, gives 2099. A flick of six movements: 1352 against 1650. The app reads late even then, because it is drawing its own scroll.
+  - The patched run is going (20261222-041435-51a3; the first one stopped at a missing tool on the machine).

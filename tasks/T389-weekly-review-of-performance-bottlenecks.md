@@ -5,7 +5,7 @@ status: in-progress
 owner: performance review agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:05Z
+updated: 2026-12-22T04:16Z
 ---
 
 ## Goal
@@ -60,3 +60,9 @@ The review changes nothing. It ends in a ranked list of cuts, each with its meas
   - threads.py as changed for T369: every row at or better than docs/threads.md; a press reaches the tree in 6.7 ms (26 in the reference).
   - Compositor (its check's own lines, run 50961888053): six windows at 800x600, 0.73 ms pixman, 5.97 ms GLES on llvmpipe; a whole 3840x2160 frame at 1.5, 10 ms pixman and 24 ms GLES the exact way, 185 and 83 ms the shrink way. Scale 2 is not measured by the check.
   - The shipped painter costs 30 MB PSS and 14 ms of CPU to first frame more than the CPU painter on a machine without a GPU (nothing sets RUNE_CPU_FIRST=only today).
+- 2026-12-22T04:14Z Lists and threads benches (both changed for T369, not run since) ran on main:
+  - lists.sh: no frame with an empty row in the waited-for React list or the template list, any script, either size; a far jump waits 12 to 13 ms median, 18 to 20 at worst (26 and 77 in docs/lists.md).
+  - threads.py: every row at or better than docs/threads.md.
+  - One reading unexplained: the glide script's worst interval is 380 to 390 ms in every mode, template list included.
+  - Report written: kit/docs/perf-review/2026-12-22.md in my worktree (uncommitted).
+- 2026-12-22T04:16Z Report committed on branch kit/t389-perf-review, head 647f649a (signed, [skip ci]), with its row in kit/docs/README.md. Ready for the coordinator to land.

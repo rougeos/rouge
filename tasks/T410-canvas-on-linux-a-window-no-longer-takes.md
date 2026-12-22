@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:58Z
+updated: 2026-12-22T04:13Z
 ---
 
 ## Goal
@@ -30,3 +30,13 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
 ## Log
 
 - 2026-12-22T03:58Z started
+- 2026-12-22T04:12Z The 400 pt floor, cause found.
+  - Upstream 660eefdd29 (2026-12-17, a fix against xdg-shell invalid_size disconnects) made the Wayland window clamp a size the app requests to the minimum it states to the compositor: accept_requested_inner_size in the renderer's Wayland window code. The old winit did not clamp.
+  - The minimum is ours: kit's DEFAULT_MIN_SIZE (420x400), lowered to the size the window opens at (1000x700 for the agent canvas), so 420x400.
+  - Reading: a deliberate and correct upstream change. Proposed fix, ours: the headless agent canvas states its own small minimum. Told the coordinator before changing anything.
+  - The growth that never takes: with the client's Wayland log on (WAYLAND_DEBUG), the grow takes in 4 ms and sway configures the new size.
+  - So it is timing. Suspected: a stale configure from sway for the previous size, processed after the new request. A probe without the log is queued on the remote machine.
+- 2026-12-22T04:13Z First findings from the agent, read by the coordinator.
+  - The 400 pt floor is deliberate upstream and correct: since the port, the Wayland window clamps a size the app itself asks for to the minimum the window states to the compositor, because the protocol lets a compositor treat a smaller size as an error. The minimum is ours: 420x400, or the opening size if smaller. We do not work against it; the agent canvas will state its real minimum.
+  - Added by the coordinator: a clamped request is logged by our backend; the behaviour is written for app authors; and whether a window can state its minimum through the framework's own interface is checked (if not, a small case for the library).
+  - The growth that never takes looks like a race with a stale configure (it takes in 4 ms when protocol debugging slows the client). Cause wanted before any workaround.
