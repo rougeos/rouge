@@ -15,6 +15,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `elements/plugins/` | Junctions to the BuildStream plugin packages. |
 | `elements/rouge/` | Elements of the product system: `system.bst` (the whole system), bootc and its configuration, the initramfs, presets, crash logs, the machine area, the account service, layerkeep, the sealing tools, Node (`nodejs.bst`, in the TEST image only for now; [docs/node.md](docs/node.md)), the font preferences (`fonts.bst`; [docs/fonts.md](docs/fonts.md)). |
 | `elements/test/` | What only the TEST image carries: automatic login, sleep evidence, the account service's test hook, the graphics test tools, the memory test's tools, the Node test's native module and script (`node-addon.bst`). |
+| `elements/kit/` | The framework, in the TEST/dev image for now: its native module with the renderer (`node-host.bst`), the launcher with the background and the menu bar (`launcher.bst`), the painter, the play set, the helper for system values (`system.bst`, `kit-system`), and the build tools under `tools/` ([docs/apps.md](docs/apps.md)). |
 | `elements/apps/` | Our apps in the image, one element each, and the list of our own system apps: Files (`files.bst`) and `system-apps.bst`, in the TEST/dev image for now ([docs/apps.md](docs/apps.md)). |
 | `elements/kernel/` | Our kernel (`linux.bst`, built unsigned) and its relink kit. |
 | `elements/nvidia/` | Nvidia's driver as one stack: kernel modules, user space, settings. |

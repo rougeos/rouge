@@ -108,6 +108,7 @@ Recorded by G4 on every build. Base run 50405309648 (2026-12-18), in the user's 
 - **Session bus:** `dbus.socket` and `dbus.service` (dbus-daemon; no dbus-broker), active.
 - **PipeWire:** `pipewire.socket`, `pipewire.service`, `pipewire-pulse.socket` and `.service`, `wireplumber.service`: enabled and running; `pipewire-0` in the runtime folder.
 - **Portals:** the frontend `xdg-desktop-portal` is in the image (D-Bus activated, not started by G4) and `xdg-document-portal` runs; **no backend**: `/usr/share/xdg-desktop-portal/portals/` does not exist and there is no `portals.conf`.
+- **System values:** in the TEST/dev image, the framework's helper `kit-system` (`/usr/lib/rouge/kit/kit-system`, T571) is a child of the app that reads a value, not a unit of the session: it reads UPower on the system bus, and starts `pw-dump --monitor` and `wpctl` from `/usr/bin` for the sound output, as that app's user (G9).
 - **Also there:** Xwayland (the program), the accessibility bus (`at-spi-dbus-bus`), `graphical-session-pre.target` and `graphical-session.target` active with the compositor.
 
 What a desktop session still lacks, each a later task (none built here):

@@ -102,6 +102,7 @@ The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for
 | `integrity graphics (x86_64)` | 16.3 min (base run 51002066856) |
 | G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
 | G8, recorded from G7's machine (T519): Files' files before the session, its unit at sign-in, two Activate calls and the opener's start, its stop with the session | not measured yet; by its waits, under a minute when Files answers, and at most about 2.5 minutes when it does not (60 s for its name at sign-in, 30 s for its window, 15 s for its stop) |
+| G9, recorded from G7's machine (T571): kit-system as installed, then its power and sound families as the user | not measured yet; by its waits, a few seconds when it answers, and at most about 20 s when it does not (5 s for its lines and 3 s for its end, per family) |
 
 ## By hand, with a lab image
 
