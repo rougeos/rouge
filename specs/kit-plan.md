@@ -123,6 +123,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 - **Renderer: a debug build does not compile since the port (T480), found 2026-12-22:** after T444 lands (the fork's head already holds its commit), by the autocorrect agent once T343 is in. Release builds are unaffected, so it waits its turn; it comes with a CI step that compiles the verify code, so it cannot return unseen.
 
+- **Other toolkits' apps (D223, the owner's answer of 2026-12-22 on T378):** first the size study (T481: their controls about as large as ours, every way measured, a recommendation to the owner), by the study's agent; then building settings through the portal and the libadwaita colors behind a switch (T482), which waits on it because the size answer may change how the font size and the scale are sent. Neither blocks our own apps; both matter the day a Flatpak app is opened on the image.
+
 ## Waiting
 
 - **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
