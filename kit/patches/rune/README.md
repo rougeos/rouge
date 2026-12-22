@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), a Wayland scroll at the compositor's time for it (`wayland-axis-event-time.patch`, T404), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Moving to a newer upstream
 
@@ -344,6 +344,37 @@ This is the renderer's part of the running list of patches that their own projec
 - **Why**: events queued behind a frame used to share one time, which skewed the velocity a
   flick is released with, and so the length of the glide.
 - **Upstream**: a fix; a candidate to offer upstream.
+
+### Scrolling: a Wayland scroll at the compositor's time for it (proposed)
+
+- **What**: `proposed/wayland-axis-event-time.patch` (against the pin, 1ae1efae; not on the fork
+  yet). The Wayland seat stamps each axis frame with the moment its newest `wl_pointer.axis` or
+  `axis_stop` happened: the event's time is the compositor's `CLOCK_MONOTONIC` in milliseconds
+  (the input library's clock), which is the clock `Instant` reads on Linux. A time ahead of that
+  clock, or more than a second behind it, is another clock's and gives no stamp. The frame is
+  queued as a timed window event (`QueuedEvent::TimedWindow`, which the X11 loop delivers as a
+  plain one). The Wayland loop delivers it with that moment as `rune_window::unix::wayland::input_time`. The
+  host's `input::time::native` reads it for a wheel event, so the runtime's `input_clock`, which
+  stamps the trackpad's begin, moves and end ("Scrolling: release velocity from the events' own
+  times", above), is the event's own time. Nothing else changes: other input keeps the moment the
+  host got to it.
+- **Why**: T404. The glide after a flick is launched from the speed of the last movements, each
+  movement's distance over the time since the one before. On macOS that time is the `NSEvent`'s
+  own timestamp (`native` there); iOS and Android have their own. On Linux, Windows and the web
+  `native` gave nothing, so the time was when the host got to the event. A Wayland app busy
+  drawing reads a flick's movements together, so its glide depended on the app's frames, not on
+  the hand. Under our compositor in a container, the same flick, sent the same way, travelled 972,
+  1616, 1904 and 4747 points in four runs of the pin; with the patch, 2099 every time, which is
+  what the launch and glide give the movements at their own times.
+- **Tests**: in the framework, behaviour `flick` (`packages/components/test/flick.py`, shard 2):
+  three made-up strokes under our compositor, each sent as an idle app reads it, a frame late
+  (25 ms) and all at once after the lift. Each must travel within 3% of its expected distance, and
+  the late readings within 10% of the first. At the pin it fails, with travels that change from
+  run to run. With the patch, on the remote machine (run 20261222-043419-f1b9): 2098.9, 2099.0 and
+  2098.9 for the shortest flick, 1650.0, 1650.1 and 1650.1 for the second, 679.3, 679.2 and 679.2
+  for the medium stroke.
+- **Upstream**: a fix; worth offering (a Wayland event's time is the protocol's way to give it).
+  X11's events carry a time too and keep the moment read; so does Windows.
 
 ### Scrolling: a gesture across the only scrollable axis moves nothing
 

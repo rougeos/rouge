@@ -21,7 +21,11 @@ three ways:
 
 The list's travel, stroke and glide, is read from the inspect tree once the app is idle. Each
 late reading must travel within TOLERANCE of the paced one. A paced flick must glide (go more
-than GLIDES times its stroke), so that the comparison is not between two strokes without a glide.
+than GLIDES times its stroke), so that the comparison is not between two strokes without a glide,
+and travel within EXPECTED_WITHIN of EXPECTED: what our scrolling gives these movements at their
+own times under the compositor's default mapping (kit/docs/scrolling.md, "As a native Mac list":
+the launch's average and the cubic glide, written out). A change to the compositor's default
+mapping or to the glide moves it, and the numbers are changed with it, on purpose.
 
 The strokes are made up, in the shapes of a person's flicks on a laptop's touchpad as the input
 library reports them: movements about every 8 ms, in the library's units (about 10.5 a millimeter).
@@ -57,6 +61,10 @@ STROKES = [
     # A medium stroke.
     ("medium", [(8 * i, a) for i, a in enumerate([10, 12, 14, 16, 18, 20, 22, 22, 22, 20, 18, 16])], 96),
 ]
+# Each stroke's travel, stroke and glide, in points (T404: the renderer's launch and glide at the
+# pin of 2026-12-22, under the compositor's default, linear mapping).
+EXPECTED = {"flick-short": 2099.0, "flick": 1650.0, "medium": 679.0}
+EXPECTED_WITHIN = 0.03
 FRAME_MS = 25
 TOLERANCE = 0.10  # of the paced travel
 GLIDES = 1.5
@@ -187,7 +195,9 @@ def main():
                     print(f"  {name:12s} {how:7s} stroke {stroke:6.1f} travel {went[how]}")
             paced = went["paced"]
             check(f"flick.{name}.paced-glides", paced is not None and paced > GLIDES * stroke,
-                  {"stroke": stroke, "travel": paced and round(paced, 1), "feel": feel})
+                  {"stroke": stroke, "travel": paced and round(paced, 1), "feel": feel.get("scrolling")})
+            check(f"flick.{name}.paced-travel", paced is not None and abs(paced / EXPECTED[name] - 1) <= EXPECTED_WITHIN,
+                  {"travel": paced and round(paced, 1), "expected": EXPECTED[name], "within": EXPECTED_WITHIN})
             for how in ("frames", "burst"):
                 late = went[how]
                 ok = paced and late is not None and abs(late / paced - 1) <= TOLERANCE
