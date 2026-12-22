@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:44Z
+updated: 2026-12-22T08:54Z
 blocked: Waiting for T371 to land on main; then merge main into kit/t449-hold and push for the landing run.
 ---
 
@@ -105,3 +105,9 @@ Wanted: fingers resting on the trackpad stop a glide at once on our desktop, thr
   - Locally, on both renderers: unit tests 75 of 75, and the holds, scrolling and touchpad steps all pass.
   - Seen to fail: without the menu grab's cancel_hold, the popup check had a begin left open; without the menu rule, the other window got the hold.
   - The cancel of a move grab also comes from Smithay's own leave at Focus::Clear, so removing our cancel there was not tried as a proof.
+- 2026-12-22T08:54Z Desktop run 51013932126 on 3c212c41: green on all four parts. The holds step (part 4) passed 13 of 13 on each renderer. Sent to the coordinator. Still waiting for T371 on main before the landing run.
+- 2026-12-22T08:54Z The second round's fixes are in (3c212c41), read by the coordinator with desktop run 51013932126, green: the holds step passes 13 of 13 on both renderers.
+  - The latest begin wins: a hold in progress is ended, cancelled, by any new begin, so a touchpad that never sends its end cannot keep another's holds away.
+  - The grab checks now read the cancel before the touchpad's end; with the popup's cancel removed the check failed, as it should.
+  - A menu opened from the keyboard while the pointer rests over another client's window: a hold begun then reaches neither client; that window gets its holds again once the menu is gone.
+  - The compositor side is settled; no third outside round. It lands with the renderer's side after T371.

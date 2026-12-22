@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:49Z
+updated: 2026-12-22T08:54Z
 ---
 
 ## Goal
@@ -77,3 +77,11 @@ What would lift it: a gauge that tracks the checks' real work. Measure several w
   - On a slow x86_64 runner, a check is then judged where it might have been UNJUDGED. x86_64 decides no branch run.
 - 2026-12-22T08:49Z The merged run (51007787226 on 8d7250d0, both architectures green as reported): on arm64 the new gauge follows the real render within 3% in all three jobs, so its two groups are gone. On x86_64 it reads a slow runner as faster than it is (ratio 1.60 against 1.89 on the slowest of three jobs), just outside the 15%.
   - The coordinator's call: the gauge prints both its cold and its steady figure with the real render's ratio in every job; arm64 is judged by the steady one; x86_64 by the larger of the two, which errs toward standing aside. The task's first item is then read from main's own runs, not from more branch runs.
+- 2026-12-22T08:54Z The coordinator's choice: (c) in its cheapest form.
+  - a09494a3 [x86_64], pushed at 08:50:
+  - The gauge takes the render cold (runs 3 to 9, as before) and steady (after sixteen), in one series.
+  - runner.speed prints both ratios. canvas.switch prints them beside Panning's ratio to its morning render (panning_ratio), so every job on main is a data point.
+  - arm64 is judged by the steady ratio, x86_64 by the larger.
+  - speed-reference.json holds both references and Panning's morning render.
+  - ci.md has the six jobs' table, the rule, and that UNJUDGED prints only for a result that would otherwise have failed.
+  - Checked on the remote: runner_speed() gives both ratios and judged_by, and too_slow() names the figure.
