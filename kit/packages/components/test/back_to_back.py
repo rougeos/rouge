@@ -130,10 +130,12 @@ def main():
         seen = clicks(0.05, "square")
         check("back-to-back.pointer-first-click-slow", seen["first_lost"] == 0, seen)
         known("pointer-slow-app", seen["second_lost"] == 0, seen)
-        set_answer("fast")
 
-        # The keyboard: Space on the focused Round segment, then Tab in the same burst. Tab goes to
-        # the bar, which the Space has just enabled, or past it to the answer control.
+        # The keyboard, the app still taking 150 ms: Space on the focused Round segment, then Tab
+        # in the same burst, as a person types ahead. Tab goes to the bar, which the Space has just
+        # enabled, or past it to the answer control. (With the app answering at once, this small
+        # app answers before the Tab arrives; the screen corners prototype, which draws its whole
+        # desktop again, did not, 16 times of 20.)
         skipped = elsewhere = 0
         for _ in range(N):
             corner("square")
@@ -149,7 +151,8 @@ def main():
                     elsewhere += 1
         seen = {"tries": N, "tab_skipped_the_bar": skipped, "focus_elsewhere": elsewhere}
         check("back-to-back.keys-focus", elsewhere == 0, seen)
-        known("keys-burst", skipped == 0, seen)
+        known("keys-slow-app", skipped == 0, seen)
+        set_answer("fast")
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)
