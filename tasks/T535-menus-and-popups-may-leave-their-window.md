@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:33Z
+updated: 2026-12-22T22:45Z
 ---
 
 ## Goal
@@ -171,3 +171,5 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Fail on the window path: wider (the in-window submenu grows 6 pt, the check wants 20).
   - Part: exit 8 in 73 s.
   - The merge of main with pin m is in progress, uncommitted. The feature default and the macOS step are staged in the index.
+- 2026-12-22T22:45Z The agent stalled a second time: 70 minutes with nothing written, no command running, and the coordinator's message unable to reach it. The coordinator stopped its turn and resumed it; nothing in its worktree was touched (a merge of main, resolved and not committed, with its own edits on top in 8 files).
+  - Its first step on resuming is a written note of where the work stands, so that another agent can take over if it stalls a third time.
