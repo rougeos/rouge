@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T10:40Z
+updated: 2026-12-22T10:42Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -141,3 +141,4 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
 - 2026-12-22T10:40Z The early run on the fork's pin with the patch (51026641174 on e94a1a08) passed every job on both architectures, as reported: 10 pictures differ and 6 are new, all this change's; nothing else differs; 36 lines of the pill-ends check pass on each.
   - Order changed by the coordinator: this no longer waits for the macOS scrolling fix. The fork commits it carries along (a selection setting, the macOS glide) do nothing until the framework sets them, and that run was green with them. It merges the command system's head and runs once more; that is the landing run.
 - 2026-12-22T10:40Z unblocked
+- 2026-12-22T10:42Z Merged origin/kit/t094-choices (23f13ca4) on the coordinator's word: T347 now lands before T457 and moves main's pin from e to i. Conflicts in Cargo.toml/lock (kept i), changes.md (every entry kept), the renderer patches' README (both notes kept; the pin line lists e, f, g, h, i). Pushed cd6f209e with [x86_64]: the landing run.
