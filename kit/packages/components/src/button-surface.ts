@@ -12,7 +12,8 @@ import { createContext } from "react";
  *  The second round (2026-12-22): the owner chose `macos` for dark ("I like the A style for dark
  *  mode"): a translucent white fill (25%, AppKit's control surface in dark) that brightens when
  *  pressed, with a faint light top edge and a soft shadow, and no dark ring. In light, `macos` is
- *  the raised white with a 3D edge (a white top edge and a short shadow) in place of shadow-xs;
+ *  the raised white with a 3D edge (a faint hairline, heavier at the bottom, and a soft lift) in place
+ *  of shadow-xs;
  *  over the opaque chrome it stands out on a gray chrome, not a white one ("changing the solid
  *  shade of the window background so that we can keep on using white buttons"). The segmented
  *  control follows in the same look. */

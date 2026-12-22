@@ -124,7 +124,7 @@ const IconButtonFrame = tiwi.view`
     raised: "shadow-xs",
     // T185's second round (button-surface.ts): the owner's look, A: in light a 3D edge in place of
     // shadow-xs; in dark a translucent white that brightens, a light top edge, no ring.
-    lightEdge: "shadow-[inset_0_0.5px_0_rgb(255_255_255/0.9),0_0.5px_1px_rgb(0_0_0/0.25)]",
+    lightEdge: "shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_0.5px_0.5px_rgb(0_0_0/0.2),0_1px_2px_rgb(0_0_0/0.08)]",
     darkFill: {
       macos: `
         dark:bg-white/25
