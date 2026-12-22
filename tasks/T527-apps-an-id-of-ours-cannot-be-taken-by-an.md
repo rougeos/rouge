@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T15:18Z
+updated: 2026-12-22T15:45Z
 ---
 
 ## Goal
@@ -30,3 +30,4 @@ To design and build, with the delivery work (T245, T515) because 'our source' mu
 ## Log
 
 - 2026-12-22T15:18Z Coordinator: the namespace of our ids is not decided: 'io.rouge' in the prototypes is a placeholder, and the desktop coordinator has put the question to the owner as T528 (it should be a domain the project holds; changing it after a release is a migration). So here the reserved namespace is a value the image carries, read by the ceiling and the store, never a constant in code
+- 2026-12-22T15:45Z Coordinator: the namespace is answered (the owner, T528, D227): 'For now: com.rougeos'. Read in T528 itself. It stays a value the image carries, since 'for now' means it is asked again before a first release
