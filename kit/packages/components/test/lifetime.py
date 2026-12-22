@@ -92,7 +92,7 @@ STEADY_FOR_S = 5.0
 # window leaves loaded (code compiled, fonts), not room for the window itself. Each is read after
 # two forced collections and the release the backend asks of the allocator once the tree is empty
 # (closing.rs), RELEASE_WAIT_S being past its 200 ms. The rooms, from ten runs on the remote
-# machine's container (docs/ci.md, `lifetime`): growth 12.9 to 16.1 MB (freed memory on pages a
+# machine's container (docs/ci.md, `lifetime`): growth 8.1 to 16.1 MB (freed memory on pages a
 # live allocation keeps, levelling off by the 15th close), the first close's 7.7 to 14.0 MB; with
 # the core's node map kept (the fault the case is for), 26.5 to 27.6 and 23.7 to 24.5 MB.
 CYCLES = 30

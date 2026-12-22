@@ -442,7 +442,7 @@ to catch is the allocator's pools coming back, which put the same process at abo
 Two cases of T541 open and close a heavier window 30 times, kept between, and read the private
 memory after two forced collections and the backend's release of free memory to the system.
 `cycles`, a page of 1,000 buttons: the 30th close within 20 MB of the first, the first within
-18 MB of the windowless start. Ten runs gave 12.9 to 16.1 MB and 7.7 to 14.0 MB; with the core's
+18 MB of the windowless start. Ten runs gave 8.1 to 16.1 MB and 7.7 to 14.0 MB; with the core's
 node map kept, the fault it is there for, 26.5 to 27.6 and 23.7 to 24.5 MB. `list-cycles`, a
 list of 1,000 template rows: the 30th close within 4 MB of the tenth. Seven runs gave 0.4 to
 1.4 MB; with each list's scratch tree kept, 18.7 MB. The two take about 7 s together.
