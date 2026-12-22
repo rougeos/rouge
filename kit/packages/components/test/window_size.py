@@ -9,6 +9,11 @@ of 2026-12-22 (T042):
   window is never smaller than the minimum it states (kit.minSize, else 420 by 400 lowered to the
   size it opens at; kit/docs/shell-surfaces.md): the answer gives the size the window got, and
   the app's log has one line naming both.
+- **A growth right after a shrink takes** (`grow-after-shrink`). A floating window's compositor
+  answers each new size with a configure of that size; a second size asked before that answer
+  arrives must not be undone by it (the canvas lost every growth this way when two fits came
+  within a few ms). ROUNDS rounds; it proves the renderer's patch for it (kit/patches/rune/README.md,
+  "a floating configure of a size the window has since left").
 - **A size the compositor gives later is taken** (`later-size`, sway only: it is set with
   `swaymsg resize set`). Two sizes asked back to back, then, two seconds later, the compositor
   gives the window the first size it left: the window takes it. A window that set aside a
@@ -94,6 +99,15 @@ def run(where, env):
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
+
+        ends = []
+        for _ in range(ROUNDS):
+            shrink_then_grow(a)
+            ends.append([round(x) for x in settles_at(a, GROW)])
+            a.inspect.call("resize", width=1000, height=700)
+            settles_at(a, (1000, 700))
+        check(f"window-size.{where}.grow-after-shrink", all(e == list(GROW) for e in ends),
+              {"asked": [list(SHRINK), list(GROW)], "rounds": ROUNDS, "ended": ends})
 
         if where == "sway":
             # The compositor's own size, two seconds after the window left it: taken.
