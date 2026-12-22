@@ -247,6 +247,9 @@ shares no build with the renderer.
     like its window. In the shrink way on pixman the picture's right and bottom edges land up to
     a pixel and a half from where OpenGL ES puts them (seen by the check, with or without the
     corners; not traced).
+- **The focused window, for the shell's pieces** (T431; `src/feed.rs`): a menu bar learns which
+  app is in front, its app id and its title, from a descriptor only the pieces get
+  (`ROUGE_SHELL_FEED`, lines of JSON; who can read it and what it says are in "Security notes").
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -686,6 +689,23 @@ What a client can and cannot do today:
   the Wayland socket, is not offered the global at all. Any later privileged global gets the
   same filter (`shell::is_shell`). The command lines come from the compositor's own command line
   (the session's unit), never from a client.
+- **The focused window's feed** (T431, `src/feed.rs`) is given to the shell's pieces only: the
+  processes the compositor itself starts (`--shell`, the shell's folders). Each gets one end of
+  a socket pair as an inherited descriptor, its number in `ROUGE_SHELL_FEED`, beside
+  `WAYLAND_SOCKET`; the compositor keeps the other end. There is no path on disk and no request
+  that gives it: an app connected through the Wayland socket, or any process the compositor did
+  not start as a piece, has no way to get it. Who may read it is decided by how the process was
+  started, never by what a client says it is. It carries lines of JSON: `{"feed":1}` (its
+  version), then the state at the start, then one line a change: `{"focus":{"app_id":…,
+  "title":…}}` for the toplevel the keyboard is on (a title cut at 512 characters, an app id at
+  255), or `{"focus":null}`. A layer surface that takes the keyboard (a piece's own) changes
+  nothing; a popup is not a window. A reader ignores keys it does not know. A piece cannot write
+  to it (its side is shut for writing) and cannot hold the compositor: nothing is written
+  blocking, and what a piece has not read is at most the rest of one line and the latest state
+  (a newer one replaces it). Its limit: a piece runs as the person's user, so another process of
+  the same user that can inspect it (ptrace, its descriptors under `/proc`) could read the feed
+  through it, as it could the piece's display connection. What it tells, the app and title in
+  front, is what a window's own bar shows anyway.
 - Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
   is focused when it maps, so that a window the user just opened comes to the front. Asking with
   xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
@@ -1197,6 +1217,14 @@ the shrink way:
 - at 1: a maximized window is cut, and a press in the black reaches it; with them on, the pointer
   moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
   1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false.
+
+Then the focused window's feed (T431, `focus_feed`): a piece's feed starts with `{"feed":1}` and
+`{"focus":null}`; an ordinary client has none, and the piece cannot write to its own; a window
+taking the focus, its title changed (escaped as JSON), another window, its close are each a line,
+and a layer surface taking the keyboard is none; a title of 600 characters is cut to 512; with
+2,000 titles of 500 characters set while the piece reads nothing, the control socket answers at
+once, and the piece then reads fewer lines, the last the latest; a piece started again gets a new
+feed from its version line.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

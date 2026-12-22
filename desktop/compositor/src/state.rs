@@ -324,6 +324,8 @@ pub struct Comp {
     pub frame_draws: crate::frames::Draws,
     /// The desktop's rounded corners (corners.rs): off until set.
     pub desktop_corners: crate::corners::DesktopCorners,
+    /// The focused window, for the shell's pieces (feed.rs).
+    pub feed: crate::feed::Feed,
     /// Reduced motion: a stuck window's spinner holds one phase (frames.rs).
     /// From `ROUGE_REDUCED_MOTION=1` until the desktop's settings reach the
     /// compositor.
@@ -474,6 +476,7 @@ impl Comp {
             shape_global,
             frame_draws: Default::default(),
             desktop_corners: Default::default(),
+            feed: Default::default(),
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
             spin: Default::default(),
             bar_held: None,
@@ -1898,7 +1901,13 @@ impl XdgShellHandler for Comp {
         self.unmapped.push(window);
     }
 
+    /// The focused window's app id goes to the shell's pieces (feed.rs).
+    fn app_id_changed(&mut self, _surface: ToplevelSurface) {
+        self.feed_update();
+    }
+
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.feed_gone(surface.wl_surface());
         // Its shape goes with the role (a new toplevel on the surface starts
         // without one), and so do a configure held back for it and a
         // resize's last commit, shown or not (the task's state list). The
@@ -2051,8 +2060,10 @@ impl XdgShellHandler for Comp {
     }
 
     fn title_changed(&mut self, _surface: ToplevelSurface) {
-        // A server frame's title piece follows it.
+        // A server frame's title piece follows it, and so do the shell's
+        // pieces (feed.rs).
         self.schedule_redraw();
+        self.feed_update();
     }
 }
 
@@ -2179,6 +2190,7 @@ impl SeatHandler for Comp {
         self.recent_input.retain(|(_, c)| Some(c) == id.as_ref());
         set_data_device_focus(&self.dh, seat, client.clone());
         set_primary_focus(&self.dh, seat, client);
+        self.feed_focus(focused);
     }
 }
 

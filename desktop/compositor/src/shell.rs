@@ -9,6 +9,8 @@
 //! another process could open, and no pid, executable or name is checked.
 //! Privileged globals (layer-shell today) are offered on those connections
 //! only, through `is_shell`.
+//! Each is also handed the focused window's feed the same way, as
+//! `ROUGE_SHELL_FEED` (feed.rs).
 //!
 //! A shell process that exits or is killed is started again, at most
 //! `RESTARTS` times in `WINDOW`; after that it is left stopped, with one log
@@ -212,6 +214,11 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     let (ours, theirs) = UnixStream::pair()?;
     let theirs = above_stdio(OwnedFd::from(theirs))?;
     let fd = theirs.as_raw_fd();
+    // The focused window's feed (feed.rs), the same way: for the pieces
+    // only, which no other process can ask for.
+    let (feed_ours, feed_theirs) = crate::feed::pair()?;
+    let feed_theirs = above_stdio(feed_theirs)?;
+    let feed_fd = feed_theirs.as_raw_fd();
     // A failed start never reports the previous run's line.
     state.shell[i].partial.clear();
     state.shell[i].last_line.clear();
@@ -236,14 +243,17 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     };
     cmd.stdin(Stdio::null());
     cmd.env("WAYLAND_SOCKET", fd.to_string()).env("WAYLAND_DISPLAY", &state.socket_name);
+    cmd.env(crate::feed::ENV, feed_fd.to_string());
     cmd.stderr(Stdio::piped());
     crate::session::unblock_signals_in_child(&mut cmd);
     // SAFETY: only async-signal-safe calls between fork and exec.
     unsafe {
         cmd.pre_exec(move || {
-            let flags = libc::fcntl(fd, libc::F_GETFD);
-            if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
-                return Err(std::io::Error::last_os_error());
+            for fd in [fd, feed_fd] {
+                let flags = libc::fcntl(fd, libc::F_GETFD);
+                if flags < 0 || libc::fcntl(fd, libc::F_SETFD, flags & !libc::FD_CLOEXEC) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
             }
             // The shell process ends with us, should we die without our
             // clean exit (its connection would close too).
@@ -253,6 +263,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     }
     let mut child = cmd.spawn()?;
     drop(theirs);
+    drop(feed_theirs);
     let pid = child.id();
     let generation = state.shell[i].generation + 1;
     state.shell[i].generation = generation;
@@ -305,6 +316,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         None => (None, None),
     };
     tracing::info!("shell process `{}` started (pid {pid}): {}", state.shell[i].name, state.shell[i].launch.describe());
+    state.feed_attach(i, generation, feed_ours);
     let p = &mut state.shell[i];
     p.child = Some(child);
     p.watch = Some(watch);
@@ -387,6 +399,7 @@ fn read_stderr(state: &mut Comp, i: usize) -> bool {
 /// The child ended (or could not start): start it again, unless it asked
 /// not to be or has ended too often.
 fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
+    state.feed_detach(i);
     // The rest of its standard error first: its last line says why.
     read_stderr(state, i);
     if !state.shell[i].partial.is_empty() {
