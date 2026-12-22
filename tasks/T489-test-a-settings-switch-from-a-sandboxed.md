@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings prototype agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:40Z
+updated: 2026-12-22T14:48Z
 parent: T398
 ---
 
@@ -45,3 +45,5 @@ The owner chose the trial in T398. Start with a synthetic provider using native 
 - 2026-12-22T13:37Z OS confirmed the two-way pipe on the x86_64 development image in T494. The shell fixture completed 1,000 exchanges. Use pipe closure to detect exit because the instance list can lag.
 - 2026-12-22T13:38Z The bounded asynchronous check found Kit push run 51071191695 queued for 17ead84e. Verified all five commit signatures. Reported the run to the coordinator for follow-up.
 - 2026-12-22T13:40Z The coordinator took over the bounded workflow wait. T494 checked the image’s private channel. Native focus and search still depend on the page design in Kit T372.
+- 2026-12-22T14:46Z Kit run 51071191695 was still queued after 69 minutes at 14:45 UTC. Its arm64 build passed in 4m27s. The remaining jobs have not run. Asked Kit about the current queue policy. No rerun or new push.
+- 2026-12-22T14:48Z Keeping the existing run for the planned T491 test landing. Kit estimates about two hours total in the current queue. No rerun or replacement. The previous timed wait is over.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:43Z
+updated: 2026-12-22T14:48Z
 waiting: the owner
 parent: T117
 preview: canvas kit/files-window: Browse Home
@@ -20,6 +20,13 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T13:23Z agent, iteration 1: Files opens on a made-up Home folder with dotfiles, joined Back and Forward buttons, and a searchable Name and Kind list.
   - Double-click Projects, then Atlas. Try Back, or open Documents and its empty Receipts folder. This preview reads no personal files.
   - your turn: Does this layout work for the first read-only window? What would you change?
+- 2026-12-22T14:07Z owner: Let's try with filled icons in the full content list maybe?
+  - Also, no need for Pictures/Music folders for now. It's getting rarer that people manage these by hand.
+- 2026-12-22T14:44Z agent, state: Trying filled icons in the file list and removing Pictures and Music from Favorites and the sample Home folder.
+- 2026-12-22T14:45Z agent, state: The list currently draws only outlines. I’m working on a filled option for the table. The sidebar keeps its outlines.
+- 2026-12-22T14:45Z agent, iteration 2: The file list now uses filled icons. The sidebar keeps outlines. Pictures and Music are gone from Favorites and the sample folder.
+  - Compare Desktop in the sidebar and in Home. Existing folders will still appear in a real directory.
+  - your turn: Does this weight look right for the list?
 
 ## Done when
 
@@ -48,3 +55,13 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T13:42Z Fast-forwarded kit/files-window to 2c9dc334 from T495. Checking the single Browse Home fixture off screen with the new controller fake.
 - 2026-12-22T13:42Z Browse Home drew successfully off screen at 2c9dc334. The light fixture still shows all 14 entries. No preview fixes needed. The design round remains open.
 - 2026-12-22T13:43Z Compared the two focused snapshots before and after connecting window state. They are byte-for-byte identical. T484 still needs the owner’s design feedback before UI checks.
+- 2026-12-22T14:44Z The owner, 2026-12-22
+  - “Let's try with filled icons in the full content list maybe?”
+  - “Also, no need for Pictures/Music folders for now. It's getting rarer that people manage these by hand.”
+- 2026-12-22T14:45Z Removed Pictures and Music from the fixture and the list of default Favorites. The real directory listing keeps every entry.
+  - Table draws outlines only. Requested a Kit change for filled icons in the first column.
+- 2026-12-22T14:45Z The focused off-screen Home fixture shows 12 rows with filled icons and an outline sidebar. Files type checking passed. The Kit preview change is isolated in 80c57e9b for T521 review.
+- 2026-12-22T14:45Z Signed the Files iteration as ce6a3687. Waiting for feedback on iteration 2.
+- 2026-12-22T14:47Z Aligning the temporary table option with Kit’s agreed T521 isIconFilled prop. The illustrated icon choices stay the same.
+- 2026-12-22T14:47Z Signed the T521 preview API adjustment 36dc641f and Files adoption 02b55ae3. The app type check passed and off-screen light and dark images both match iteration 2 byte for byte.
+- 2026-12-22T14:48Z Coordinator reviewed the filled-icon preview and the change to Kit’s planned API. OS has updated the separate default-folder question in T493. No real files are filtered.
