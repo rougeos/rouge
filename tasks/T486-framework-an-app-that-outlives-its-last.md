@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:59Z
+updated: 2026-12-22T17:03Z
 ---
 
 ## Goal
@@ -265,3 +265,7 @@ Lean: 1
   - Proof job 165933-677b submitted at 7ac2df6b.
   - Answer to the kit coordinator's question: kept private memory is 31.7 to 33.7 MB against 32.9 to 34.3 MB open in these rounds, so the close frees about 0.3 to 1.2 MB. The renderer keeps the closed window's host and its last tree, and the 48 MB bound measures them. Releasing them would be a task.
 - 2026-12-22T16:59Z Step 1's red line is reproduced on the remote machine with the old check: 0 of 5 at 2 CPUs, 3 of 5 at 4 CPUs, and not with the unmount delayed 300 ms. So it depends on timing against the window's teardown; the check no longer asks idle of a window the app closed. The proof job of the fixed check is submitted. The coordinator asked for one measurement more, in step 2's job: whether a kept app in that state is at rest.
+- 2026-12-22T17:03Z Step 2 merged main again (cf45733a, pushed [skip ci]); the changes list keeps both sides.
+  - Step 2's next job is written: the build at the renderer's new pin (launch tests, the check of the backend, the addon, the type check, the launcher's tests, launches, lifetime and closing).
+  - It also reads the kept app's CPU time 3 s after the close and 3 s after idle, with the frame counter, in six rounds of the old check at 4 CPUs (the coordinator's question, #2510).
+  - It waits for step 1's proof job to end: one job at a time.

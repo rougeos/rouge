@@ -5,7 +5,7 @@ status: in-progress
 owner: display scale agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:47Z
+updated: 2026-12-22T17:06Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ It reads and changes nothing. It is for the control socket only, which is a deve
 
 ## Done when
 
-- [ ] The request and its answer, documented in the compositor's README beside the other control requests
-- [ ] A step of the headless check on the virtual device, with its measured time; what a real device adds is read on a machine by the OS coordinator
-- [ ] No device's name, id or figure in a tracked file or a task log
+- [x] The request and its answer, documented in the compositor's README beside the other control requests
+- [x] A step of the headless check on the virtual device, with its measured time; what a real device adds is read on a machine by the OS coordinator
+- [x] No device's name, id or figure in a tracked file or a task log
 
 ## Log
 
@@ -33,3 +33,12 @@ It reads and changes nothing. It is for the control socket only, which is a deve
 - 2026-12-22T16:18Z The first remote job failed to build (a partly moved value in the property reading; fixed). One batched job now waits for a slot on the remote machine (build, clippy, the unit tests, the step on both renderers): the queue is long today, and T537 is among the work that waits last.
 - 2026-12-22T16:46Z Merged main (the remote tool's first-come queue, T540) and started one batched job on the remote machine with the new tool: run 20261222-164618-0d1b, waiting in line. (My earlier attempts never reached the machine: it was unreachable.)
 - 2026-12-22T16:47Z Two duplicate jobs of mine were waiting on the remote machine: the old copy of the tool said the machine could not be reached while it had queued them, and my retry loop submitted again. Both stopped at the coordinator's word; one job remains (20261222-164618-0d1b).
+- 2026-12-22T17:06Z The batched job on the remote machine (run 20261222-165407-36ec, at 3ca5e465):
+  - Build and clippy with -D warnings clean.
+  - Unit tests: the EDID decoded (an EDID made in the test: version, 10 bits a colour, DisplayPort, sRGB default, BT.709 primaries and D65 white, a CTA colorimetry block with BT2020RGB and DCI-P3, an HDR block with SDR and PQ and its luminance) and broken blobs (empty, no header, truncated at every length, a block past its end) read without a panic: both pass.
+  - Step display_props on both renderers: the answer headless is no connector and why, with no other field, and the output is unchanged by asking. 0.1 s each (table: 1 s).
+  - One line of the step assumed an unknown field is refused; the control socket accepts extra fields on requests that take none (as for every such request), so the line was wrong and is removed (35e3c05f).
+  - Not verified: a real device (connectors, properties, an EDID). That is the OS coordinator's reading on a machine.
+- 2026-12-22T17:06Z checked: The request and its answer, documented in the compositor's README beside the other control requests
+- 2026-12-22T17:06Z checked: A step of the headless check on the virtual device, with its measured time; what a real device adds is read on a machine by the OS coordinator
+- 2026-12-22T17:06Z checked: No device's name, id or figure in a tracked file or a task log

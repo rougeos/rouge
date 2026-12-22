@@ -5,7 +5,7 @@ status: in-progress
 owner: click agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:59Z
+updated: 2026-12-22T17:05Z
 blocked: The landing run 51072870709 has been queued since 13:44Z with no runner (T492). Nothing of T444's is left to do before it runs.
 ---
 
@@ -295,3 +295,4 @@ The first step is a design, not code: what waits for what (presses and keys held
   - Seeded: a 150 ms flash, a return to the old picture and a block from press to release must each fail; a plain click must pass.
   - Keys stay as on main.
   - Written and pushed [skip ci] (a266e19f). Queued on the remote machine: the A/B on the menu bar's Right key, then main's own settled parts ten times on 2 CPUs, then this round ten times on 2 CPUs and ten on 4.
+- 2026-12-22T17:05Z Waiting on the remote machine's line: the A/B job has been queued since 16:51, behind other agents' jobs (the line was 6 deep).
