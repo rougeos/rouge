@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:26Z
+updated: 2026-12-22T16:28Z
 ---
 
 ## Goal
@@ -35,3 +35,9 @@ To find out first: whether the control can report its animated size as its layou
 - 2026-12-22T16:26Z started
 - 2026-12-22T16:26Z Started on the coordinator's rulings (2026-12-22 16:26Z), branch kit/t532-follow-resize from main 3767d8cf.
   - First: reading, and the list of components with a curve of their own and whether an ancestor would newly animate under the rule; then the failing frame-recorder check; then Rust.
+- 2026-12-22T16:28Z Point 2, the list, sent to the coordinator (from the code; nothing built):
+  - A curve of its own: a spring prop, the layout prop, or any motion style (transition, duration-*, ease-*, spring-*; duration-250 with ease-out alone resolves as a spring). Motion runs only in animated batches.
+  - Library: Switch (track 250 ms, thumb overshoot), AnimatedNumber (spring-settle), CrossFade (box spring-settle when animated; its layer always has a curve from duration-* ease-out). Nothing else in components/src.
+  - Newly moving under the rule as written: content-sized groups around a switch (mild, visible); around an AnimatedNumber (intended); CrossFade's resize=instant would take its layer's curve and stop being instant (visible, wrong).
+  - Prototypes: the now-playing item would follow the first curve in order (the level's bars tick several times a second).
+  - Proposed refinements for the coordinator's ruling: (a) take only a descendant's layout curve (spring-*, the layout or spring prop), not a transition/duration/ease style; (b) nearest descendant first, ties by order.
