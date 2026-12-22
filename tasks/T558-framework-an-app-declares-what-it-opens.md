@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:51Z
+updated: 2026-12-22T20:53Z
 ---
 
 ## Goal
@@ -114,3 +114,5 @@ Two parts, the first small:
   - the bound did not run: the session's bus had gone after the behaviour part. The next job starts a fresh session first.
   - Second job 20261222-202925-05b7 at e600ecd5.
 - 2026-12-22T20:51Z From the apps side's early integration on main at 2eaf47ee: an app whose first commit at a visible start holds no window, then renders its window later, has it reopened even though the person closed the start window in between. The coordinator's rule: that close stays owed to the first window that claims it, whenever it comes; only a launch after the close shows a window. The agent reproduces it and fixes it as its own small commit ahead of this task's landing.
+- 2026-12-22T20:53Z The null first commit, read from the code by the agent: on main a visible start whose first commit holds no window hides the start window, and a window rendered later shows it again, so an app whose root returns nothing while it loads flashes at its start; the close the apps side saw reopened can only land in the short gap before that hide. The coordinator's earlier reading (a dropped close) is replaced by this one. Approved fix, its own commit ahead of this task's: at a visible start the start window waits for the first window claim; an app that wants none says so with a claim that is not shown.
+  - The first part's remote job passed at 3fc653a2: the core's 34 unit cases, the launcher's 30, launches 41 PASS 0 FAIL.

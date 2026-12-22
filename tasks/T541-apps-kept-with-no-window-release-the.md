@@ -5,7 +5,7 @@ status: in-progress
 owner: performance agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:51Z
+updated: 2026-12-22T20:53Z
 ---
 
 ## Goal
@@ -217,3 +217,12 @@ An app that is kept for hours with no window (Files, by design) should hold what
   - Young generation: major keeps about 12 MB; last-resort shrinks it to 256 kB, and each open grows it again.
   - The rest case failed on its own condition (its cycles reopen at once, so collections are held), not on memory: +2.4 to +4.5 MB against +30.9 to +62.3 MB off.
   - Proposed: the major collection, the rest condition 'collections at the reads', and job 18 for the room.
+- 2026-12-22T20:52Z Three arms on Files, interleaved over three rounds (off, a plain full collection, the last-resort one), opens 10 ms, 70 ms, 200 ms and 2 s after a close. Decided by the coordinator: the landing uses the plain full collection.
+  - Memory over 60 closes: off 52 to 88 MB and uneven; full 51 to 61 MB, flat; last-resort about 41 MB.
+  - The next open: the evidence that last-resort slows it is weak (+3.2 and +3.7 ms at the median 2 s after a close in two rounds, -4.5 in the third; the 95th percentiles differ by up to 12 ms even where no arm collects, so they say nothing).
+  - Why the full one all the same: that weak signal, a mechanism that explains it (last-resort shrinks the young generation to 256 kB and the next open grows it again; the full one keeps its 12 MB), half the pause (4.1 ms against 8) and a simpler call.
+  - The price: about 15 MB more resident memory for a kept app than last-resort would give.
+- 2026-12-22T20:53Z The coordinator decided (#3084): the plain full collection. The flavor's fallback and its unit case go, and the rest case needs a collection at each read.
+  - The coordinator's reading, as written in the doc and the comments: the 95th-percentile leg does not discriminate (with 15 opens it is the largest value, and the arms differ by up to 12 ms where none collects).
+  - The 2 s medians (+3.2 and +3.7 ms for last-resort, -4.5 in round 1) are a weak signal. Major rests on that signal, its cause (the young generation shrunk to 256 kB against 12 MB kept) and half the pause (4.1 against 8 ms), at about 15 MB more at rest.
+  - Committed 91d7da19 ([skip ci]). Job 18 (remote run 20261222-205313-f58d) is for the rest case's room with the full collection, the worst pause, and one Files run.
