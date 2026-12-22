@@ -112,6 +112,7 @@ def make_synthetic_profile(
     lease_timeout_ms=250,
     poll_timeout_ms=120,
     safe_gain_db=-20.0,
+    max_gain_db=-6.0,
     extra=None,
 ):
     prof = {
@@ -164,6 +165,8 @@ def make_synthetic_profile(
             }
         ],
     }
+    if max_gain_db is not None:
+        prof["max_gain_db"] = max_gain_db
     if extra:
         prof.update(extra)
     return prof
@@ -398,6 +401,22 @@ def check_ad2(V, tmp_root):
     rc, out, err = run_cmd([BIN, "--profiles-dir", d_sym, "--check-profile"])
     V.note("AD2", "symlink-profile", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
 
+    # Negative control 6: missing required max_gain_db -> refused.
+    d_nomax, _ = write_case(
+        "missing-max-gain",
+        make_synthetic_profile(machine_id, max_gain_db=None),
+    )
+    rc, out, err = run_cmd([BIN, "--profiles-dir", d_nomax, "--check-profile"])
+    V.note("AD2", "missing-max-gain", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
+
+    # Negative control 7: safe_gain_db > -6.0 -> refused.
+    d_shallow, _ = write_case(
+        "shallow-safe-gain",
+        make_synthetic_profile(machine_id, safe_gain_db=-3.0, max_gain_db=0.0),
+    )
+    rc, out, err = run_cmd([BIN, "--profiles-dir", d_shallow, "--check-profile"])
+    V.note("AD2", "shallow-safe-gain", rc != 0, f"rc={rc} out={out!r} err={err[-200:]!r}")
+
 
 def check_ad3(V, tmp_root):
     # Installed binary: regular file (not symlink), 0755, owned by 0:0, record byte size.
@@ -439,6 +458,8 @@ def main():
             "positive-safe-gain",
             "unknown-field",
             "symlink-profile",
+            "missing-max-gain",
+            "shallow-safe-gain",
         ],
         "AD3": ["binary", "no-profiles", "cleanup"],
     })

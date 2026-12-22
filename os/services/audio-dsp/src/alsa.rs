@@ -8,6 +8,12 @@
 //! All ABI struct sizes, field offsets, and ioctl request codes are verified at
 //! compile time for LP64 (`x86_64` and `aarch64`).
 
+#[cfg(all(target_os = "linux", not(target_env = "gnu")))]
+compile_error!("SigAction layout assumes glibc");
+
+#[cfg(not(target_endian = "little"))]
+compile_error!("PCM conversion assumes little-endian");
+
 use std::fs;
 use std::mem::{offset_of, size_of};
 use std::path::{Path, PathBuf};
@@ -141,8 +147,7 @@ pub struct SndCtlElemInfo {
     pub count: u32,
     pub owner: i32,
     pub value: SndCtlElemInfoValue,
-    pub dimen: [u16; 4],
-    pub reserved: [u8; 56],
+    pub reserved: [u8; 64],
 }
 
 impl Default for SndCtlElemInfo {
@@ -154,8 +159,7 @@ impl Default for SndCtlElemInfo {
             count: 0,
             owner: 0,
             value: SndCtlElemInfoValue { raw: [0; 128] },
-            dimen: [0; 4],
-            reserved: [0; 56],
+            reserved: [0; 64],
         }
     }
 }
@@ -190,9 +194,7 @@ pub struct SndCtlElemValue {
     pub id: SndCtlElemId,
     pub indirect: u32,
     pub value: SndCtlElemValueUnion,
-    pub tstamp_sec: i64,
-    pub tstamp_nsec: i64,
-    pub reserved: [u8; 112],
+    pub reserved: [u8; 128],
 }
 
 impl Default for SndCtlElemValue {
@@ -201,9 +203,7 @@ impl Default for SndCtlElemValue {
             id: SndCtlElemId::default(),
             indirect: 0,
             value: SndCtlElemValueUnion { integer: [0; 128] },
-            tstamp_sec: 0,
-            tstamp_nsec: 0,
-            reserved: [0; 112],
+            reserved: [0; 128],
         }
     }
 }
@@ -320,7 +320,8 @@ pub struct SndPcmHwParams {
     pub rate_num: u32,
     pub rate_den: u32,
     pub fifo_size: u64,
-    pub reserved: [u8; 64],
+    pub sync: [u8; 16],
+    pub reserved: [u8; 48],
 }
 
 impl SndPcmHwParams {
@@ -338,7 +339,8 @@ impl SndPcmHwParams {
             rate_num: 0,
             rate_den: 0,
             fifo_size: 0,
-            reserved: [0; 64],
+            sync: [0; 16],
+            reserved: [0; 48],
         }
     }
 
@@ -421,6 +423,7 @@ pub const SNDRV_PCM_IOCTL_SW_PARAMS: u32 = iowr::<SndPcmSwParams>(b'A', 0x13);
 pub const SNDRV_PCM_IOCTL_PREPARE: u32 = io(b'A', 0x40);
 pub const SNDRV_PCM_IOCTL_START: u32 = io(b'A', 0x42);
 pub const SNDRV_PCM_IOCTL_DROP: u32 = io(b'A', 0x43);
+pub const SNDRV_PCM_IOCTL_RESUME: u32 = io(b'A', 0x47);
 pub const SNDRV_PCM_IOCTL_READI_FRAMES: u32 = ior::<SndXferi>(b'A', 0x51);
 
 // Compile-time ABI layout verification for Linux LP64 (x86_64 & aarch64).
@@ -440,14 +443,12 @@ const _: () = {
     assert!(size_of::<SndCtlElemInfo>() == 272);
     assert!(offset_of!(SndCtlElemInfo, elem_type) == 64);
     assert!(offset_of!(SndCtlElemInfo, value) == 80);
-    assert!(offset_of!(SndCtlElemInfo, dimen) == 208);
-    assert!(offset_of!(SndCtlElemInfo, reserved) == 216);
+    assert!(offset_of!(SndCtlElemInfo, reserved) == 208);
 
     assert!(size_of::<SndCtlElemValue>() == 1224);
     assert!(offset_of!(SndCtlElemValue, indirect) == 64);
     assert!(offset_of!(SndCtlElemValue, value) == 72);
-    assert!(offset_of!(SndCtlElemValue, tstamp_sec) == 1096);
-    assert!(offset_of!(SndCtlElemValue, reserved) == 1112);
+    assert!(offset_of!(SndCtlElemValue, reserved) == 1096);
 
     assert!(size_of::<SndMask>() == 32);
     assert!(size_of::<SndInterval>() == 12);
@@ -457,7 +458,8 @@ const _: () = {
     assert!(offset_of!(SndPcmHwParams, intervals) == 260);
     assert!(offset_of!(SndPcmHwParams, rmask) == 512);
     assert!(offset_of!(SndPcmHwParams, fifo_size) == 536);
-    assert!(offset_of!(SndPcmHwParams, reserved) == 544);
+    assert!(offset_of!(SndPcmHwParams, sync) == 544);
+    assert!(offset_of!(SndPcmHwParams, reserved) == 560);
 
     assert!(size_of::<SndPcmSwParams>() == 136);
     assert!(offset_of!(SndPcmSwParams, avail_min) == 16);
@@ -485,46 +487,159 @@ const _: () = {
     assert!(SNDRV_PCM_IOCTL_PREPARE == 0x0000_4140);
     assert!(SNDRV_PCM_IOCTL_START == 0x0000_4142);
     assert!(SNDRV_PCM_IOCTL_DROP == 0x0000_4143);
+    assert!(SNDRV_PCM_IOCTL_RESUME == 0x0000_4147);
     assert!(SNDRV_PCM_IOCTL_READI_FRAMES == 0x8018_4151);
 };
 
 // --- Pure cross-platform mapping & discovery helpers ---
 
 /// Map an attenuation `db <= 0.0` onto a dynamically queried ALSA control `[min, max]`
-/// using `amp_step_db`.
+/// using `amp_step_db`, rounding attenuation steps UP (`.ceil()`) so non-integral dB
+/// targets always round toward MORE attenuation (never louder than requested).
 ///
+/// Uses `i128`/`u128` span arithmetic to avoid `i64` overflow on wide `INTEGER64` ranges.
 /// Positive `db` values are clamped to `0.0 dB` (`max`); non-finite `db` or invalid
-/// `amp_step_db` fail closed to `min` (maximum attenuation).
+/// `amp_step_db` fail closed to `min`.
 pub fn db_to_ctl_raw(db: f64, min: i64, max: i64, amp_step_db: f64) -> i64 {
     if min >= max || !db.is_finite() || !amp_step_db.is_finite() || amp_step_db <= 0.0 {
         return min;
     }
     let clamped_db = db.min(0.0);
-    let steps_down = ((-clamped_db) / amp_step_db).round();
-    if !steps_down.is_finite() || steps_down >= (max - min) as f64 {
+    let attenuation_db = -clamped_db;
+    let steps_f = (attenuation_db / amp_step_db).ceil();
+    if !steps_f.is_finite() || steps_f < 0.0 {
         return min;
     }
-    max.saturating_sub(steps_down as i64).clamp(min, max)
+    let span: u128 = ((max as i128) - (min as i128)) as u128;
+    if steps_f >= span as f64 {
+        return min;
+    }
+    let steps = steps_f as u128;
+    let raw = (max as i128) - (steps as i128);
+    raw.clamp(min as i128, max as i128) as i64
 }
 
-/// Select the integer representation of `unlock_magic` matching the control's reported `[min, max]`.
-pub fn unlock_magic_for_range(unlock_magic: u32, min: i64, max: i64) -> i64 {
+/// Single gain-write ceiling calculation enforcing `max_gain_db` unconditionally.
+///
+/// Whatever target is supplied to the gain-write point:
+/// - Any non-finite target (`NaN`, `+inf`, `-inf`) clamps to `safe_gain_db`.
+/// - Any finite target above `max_gain_db` clamps to `max_gain_db`.
+/// - Attenuation steps always round up (toward more attenuation).
+/// - The returned raw register value NEVER exceeds `db_to_ctl_raw(max_gain_db, ...)`.
+pub fn resolve_gain_write_raw(
+    target_db: f64,
+    safe_gain_db: f64,
+    max_gain_db: f64,
+    min: i64,
+    max: i64,
+    amp_step_db: f64,
+) -> i64 {
+    if min >= max
+        || !safe_gain_db.is_finite()
+        || !max_gain_db.is_finite()
+        || !amp_step_db.is_finite()
+        || amp_step_db <= 0.0
+        || max_gain_db > 0.0
+        || safe_gain_db >= max_gain_db
+    {
+        return min;
+    }
+    let ceiling_db = max_gain_db.min(0.0);
+    let safe_db = safe_gain_db.min(ceiling_db);
+    let effective_db = if target_db.is_finite() {
+        target_db.min(ceiling_db)
+    } else {
+        safe_db
+    };
+    let ceiling_raw = db_to_ctl_raw(ceiling_db, min, max, amp_step_db);
+    let raw = db_to_ctl_raw(effective_db, min, max, amp_step_db);
+    raw.min(ceiling_raw).clamp(min, max)
+}
+
+/// Verify that a control's `[min, max]` range can represent at least `safe_gain_db` of attenuation.
+pub fn verify_safe_gain_representable(
+    min: i64,
+    max: i64,
+    safe_gain_db: f64,
+    amp_step_db: f64,
+) -> Result<(), String> {
+    if min >= max {
+        return Err(format!("control range {min}..={max} is empty or inverted"));
+    }
+    if !safe_gain_db.is_finite() || safe_gain_db > -6.0 {
+        return Err(format!("safe_gain_db {safe_gain_db} is invalid"));
+    }
+    if !amp_step_db.is_finite() || amp_step_db <= 0.0 {
+        return Err(format!("amp_step_db {amp_step_db} is invalid"));
+    }
+    let span = ((max as i128) - (min as i128)) as f64;
+    let span_db = span * amp_step_db;
+    if !span_db.is_finite() || span_db + 1e-9 < safe_gain_db.abs() {
+        return Err(format!(
+            "control range {min}..={max} ({span_db:.2} dB span) cannot represent safe_gain_db ({safe_gain_db:.2} dB)"
+        ));
+    }
+    Ok(())
+}
+
+/// Validate exact ALSA control slot count without silent clamping.
+pub fn validate_ctl_slot_count(elem_type: i32, count: u32, name: &str) -> Result<usize, String> {
+    let max_slots = match elem_type {
+        SNDRV_CTL_ELEM_TYPE_INTEGER | SNDRV_CTL_ELEM_TYPE_BOOLEAN => 128,
+        SNDRV_CTL_ELEM_TYPE_INTEGER64 => 64,
+        other => {
+            return Err(format!("control '{name}' has unsupported type {other}"));
+        }
+    };
+    let c = count as usize;
+    if c == 0 || c > max_slots {
+        return Err(format!(
+            "control '{name}' reported unsupported slot count {count} (expected 1..={max_slots})"
+        ));
+    }
+    Ok(c)
+}
+
+/// Select the integer representation of `unlock_magic` matching the control's `[min, max]`,
+/// rejecting out-of-range values cleanly.
+pub fn unlock_magic_for_range(unlock_magic: u32, min: i64, max: i64) -> Result<i64, String> {
+    if min > max {
+        return Err(format!("unlock control has inverted range {min}..={max}"));
+    }
     let unsigned_val = i64::from(unlock_magic);
     if unsigned_val >= min && unsigned_val <= max {
-        unsigned_val
-    } else {
-        i64::from(unlock_magic as i32)
+        return Ok(unsigned_val);
     }
+    let signed_val = i64::from(unlock_magic as i32);
+    if signed_val >= min && signed_val <= max {
+        return Ok(signed_val);
+    }
+    Err(format!(
+        "unlock_magic {unlock_magic} does not fit control range {min}..={max}"
+    ))
 }
 
-/// Interpret a raw `activity_control` integer value into `0` (idle) or an active sample rate.
-pub fn decode_activity_rate(raw: i64, default_sample_rate: u32) -> u32 {
+/// Interpret a raw `activity_control` value into `0` (idle) or an active sample rate.
+///
+/// Boolean controls treat any `raw > 0` as active at `default_sample_rate`.
+/// Integer controls require `raw == 0` (idle) or a valid sample rate in `8000..=192000`.
+pub fn decode_activity_rate(
+    elem_type: i32,
+    raw: i64,
+    default_sample_rate: u32,
+) -> Result<u32, String> {
     if raw <= 0 {
-        0
-    } else if (8_000..=192_000).contains(&raw) {
-        raw as u32
+        return Ok(0);
+    }
+    if elem_type == SNDRV_CTL_ELEM_TYPE_BOOLEAN {
+        return Ok(default_sample_rate);
+    }
+    if (8_000..=192_000).contains(&raw) {
+        Ok(raw as u32)
     } else {
-        default_sample_rate
+        Err(format!(
+            "activity control reported unsupported integer rate {raw}"
+        ))
     }
 }
 
@@ -535,7 +650,7 @@ pub fn parse_hwmon_millicelsius(text: &str) -> Option<f64> {
         return None;
     }
     let c = mc / 1000.0;
-    // Filter out amplifier shutdown sentinels (e.g. -93 C) and impossible values.
+    // Filter out amplifier shutdown sentinels and impossible values.
     if (-40.0..150.0).contains(&c) {
         Some(c)
     } else {
@@ -543,7 +658,9 @@ pub fn parse_hwmon_millicelsius(text: &str) -> Option<f64> {
     }
 }
 
-/// Discover the lowest-numbered ALSA card whose `id` matches `card_id_match`.
+/// Discover the unique ALSA card whose `id` matches `card_id_match` exactly.
+///
+/// Refuses substring matches and refuses ambiguous duplicate card IDs.
 pub fn find_alsa_card_in(sound_sysfs_root: &Path, card_id_match: &str) -> Result<u32, String> {
     if card_id_match.is_empty() {
         return Err("card_id_match must not be empty".to_string());
@@ -563,18 +680,25 @@ pub fn find_alsa_card_in(sound_sysfs_root: &Path, card_id_match: &str) -> Result
         }
     }
     cards.sort_by_key(|(idx, _)| *idx);
+
+    let mut matched: Vec<u32> = Vec::new();
     for (idx, id_path) in cards {
         if let Ok(id_raw) = fs::read_to_string(&id_path) {
-            let id = id_raw.trim();
-            if id == card_id_match || id.contains(card_id_match) {
-                return Ok(idx);
+            if id_raw.trim() == card_id_match {
+                matched.push(idx);
             }
         }
     }
-    Err(format!(
-        "no ALSA card matching '{card_id_match}' found in {}",
-        sound_sysfs_root.display()
-    ))
+    match matched.as_slice() {
+        [] => Err(format!(
+            "no ALSA card with exact id '{card_id_match}' found in {}",
+            sound_sysfs_root.display()
+        )),
+        [idx] => Ok(*idx),
+        many => Err(format!(
+            "ambiguous ALSA card match for '{card_id_match}': cards {many:?}"
+        )),
+    }
 }
 
 /// Discover read-only `/sys/class/hwmon/hwmon*/temp1_input` files matching `hwmon_name`.
@@ -612,10 +736,77 @@ pub fn read_hwmon_max_temp_c(paths: &[PathBuf]) -> Option<f64> {
     max_c
 }
 
+/// Per-driver ALSA volume control descriptor with exact raw write cache.
+#[derive(Clone, Copy)]
+pub struct VolumeControl {
+    pub id: SndCtlElemId,
+    pub elem_type: i32,
+    pub count: usize,
+    pub min: i64,
+    pub max: i64,
+    pub last_written_raw: Option<i64>,
+}
+
+/// Single gain-write point across all volume controls.
+///
+/// - Enforces `max_gain_db` ceiling and non-finite -> `safe_gain_db` via `resolve_gain_write_raw`.
+/// - Populates ALL `0..ctl.count` slots explicitly with zero preceding `ELEM_READ`.
+/// - Attempts EVERY control even if an earlier control fails, collecting all errors.
+/// - Caches the exact raw `i64` written per control and invalidates any failed control's cache.
+pub fn apply_gain_to_controls<F>(
+    controls: &mut [VolumeControl],
+    target_db: f64,
+    safe_gain_db: f64,
+    max_gain_db: f64,
+    amp_step_db: f64,
+    force: bool,
+    mut write_ctl: F,
+) -> Result<(), String>
+where
+    F: FnMut(&VolumeControl, &SndCtlElemValue) -> Result<(), String>,
+{
+    let mut errors: Vec<String> = Vec::new();
+    for ctl in controls.iter_mut() {
+        let raw = resolve_gain_write_raw(
+            target_db,
+            safe_gain_db,
+            max_gain_db,
+            ctl.min,
+            ctl.max,
+            amp_step_db,
+        );
+        if !force && ctl.last_written_raw == Some(raw) {
+            continue;
+        }
+        let mut val = SndCtlElemValue {
+            id: ctl.id,
+            ..SndCtlElemValue::default()
+        };
+        for slot in 0..ctl.count {
+            val.set_int_slot(ctl.elem_type, slot, raw);
+        }
+        match write_ctl(ctl, &val) {
+            Ok(()) => {
+                ctl.last_written_raw = Some(raw);
+            }
+            Err(err) => {
+                ctl.last_written_raw = None;
+                errors.push(err);
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
 // --- Real Linux ALSA Control & PCM Capture Implementation ---
 
 #[cfg(target_os = "linux")]
 pub mod linux {
+    use std::collections::HashSet;
     use std::ffi::{c_int, c_short, c_ulong, c_void};
     use std::fs::{File, OpenOptions};
     use std::io;
@@ -627,33 +818,38 @@ pub mod linux {
 
     use crate::profiles::SpeakerProfile;
     use crate::safety::SafetyEngine;
+    use crate::{run_active_session_loop, SessionEvent, SessionExit, SessionOps};
 
     use super::{
-        db_to_ctl_raw, decode_activity_rate, discover_hwmon_temp_paths, find_alsa_card_in,
-        read_hwmon_max_temp_c, unlock_magic_for_range, SndCtlElemId, SndCtlElemInfo,
-        SndCtlElemList, SndCtlElemValue, SndCtlEvent, SndInterval, SndPcmHwParams, SndPcmSwParams,
-        SndXferi, HW_PARAM_INTERVAL_BUFFER_SIZE, HW_PARAM_INTERVAL_PERIODS,
-        HW_PARAM_INTERVAL_PERIOD_SIZE, SNDRV_CTL_ELEM_TYPE_BOOLEAN, SNDRV_CTL_ELEM_TYPE_INTEGER,
-        SNDRV_CTL_ELEM_TYPE_INTEGER64, SNDRV_CTL_IOCTL_ELEM_INFO, SNDRV_CTL_IOCTL_ELEM_LIST,
+        apply_gain_to_controls, decode_activity_rate, discover_hwmon_temp_paths, find_alsa_card_in,
+        read_hwmon_max_temp_c, unlock_magic_for_range, validate_ctl_slot_count,
+        verify_safe_gain_representable, SndCtlElemId, SndCtlElemInfo, SndCtlElemList,
+        SndCtlElemValue, SndCtlEvent, SndInterval, SndPcmHwParams, SndPcmSwParams, SndXferi,
+        VolumeControl, HW_PARAM_INTERVAL_BUFFER_SIZE, HW_PARAM_INTERVAL_PERIODS,
+        HW_PARAM_INTERVAL_PERIOD_SIZE, SNDRV_CTL_IOCTL_ELEM_INFO, SNDRV_CTL_IOCTL_ELEM_LIST,
         SNDRV_CTL_IOCTL_ELEM_LOCK, SNDRV_CTL_IOCTL_ELEM_READ, SNDRV_CTL_IOCTL_ELEM_UNLOCK,
         SNDRV_CTL_IOCTL_ELEM_WRITE, SNDRV_CTL_IOCTL_SUBSCRIBE_EVENTS, SNDRV_PCM_FORMAT_S16_LE,
         SNDRV_PCM_FORMAT_S32_LE, SNDRV_PCM_IOCTL_DROP, SNDRV_PCM_IOCTL_HW_PARAMS,
         SNDRV_PCM_IOCTL_HW_REFINE, SNDRV_PCM_IOCTL_PREPARE, SNDRV_PCM_IOCTL_READI_FRAMES,
-        SNDRV_PCM_IOCTL_START, SNDRV_PCM_IOCTL_SW_PARAMS,
+        SNDRV_PCM_IOCTL_RESUME, SNDRV_PCM_IOCTL_START, SNDRV_PCM_IOCTL_SW_PARAMS,
     };
 
     const MAX_CTL_ELEMENTS: u32 = 4096;
-    const MAX_CONSECUTIVE_XRUNS: u32 = 3;
+    const MAX_EVENTS_PER_DRAIN: usize = 64;
     const IDLE_POLL_MS: c_int = 1000;
     const SIGINT: c_int = 2;
     const SIGTERM: c_int = 15;
     const EINTR: i32 = 4;
+    const EAGAIN: i32 = 11;
     const EPIPE: i32 = 32;
+    const ENOSYS: i32 = 38;
+    const ESTRPIPE: i32 = 86;
     const POLLIN: c_short = 0x0001;
     const POLLERR: c_short = 0x0008;
     const POLLHUP: c_short = 0x0010;
     const POLLNVAL: c_short = 0x0020;
     const O_NONBLOCK_LINUX: i32 = 0o4000;
+    const O_CLOEXEC_LINUX: i32 = 0o2_000_000;
 
     #[cfg(target_arch = "x86_64")]
     const O_NOFOLLOW_LINUX: i32 = 0o400_000;
@@ -706,27 +902,38 @@ pub mod linux {
         STOP_REQUESTED.store(true, Ordering::SeqCst);
     }
 
-    fn install_signal_handlers() {
+    fn install_signal_handlers() -> Result<(), String> {
         STOP_REQUESTED.store(false, Ordering::SeqCst);
         let act = SigAction {
             sa_handler: handle_stop_signal as *const () as usize,
             sa_mask: SigSet { val: [0; 16] },
-            sa_flags: 0, // No SA_RESTART: blocking poll/ioctl returns EINTR immediately.
+            sa_flags: 0, // No SA_RESTART: blocking poll returns EINTR immediately.
             _pad: 0,
             sa_restorer: 0,
         };
         // SAFETY: `act` matches glibc LP64 `struct sigaction` (verified by const assertions
         // above) and `handle_stop_signal` performs only an async-signal-safe atomic store.
         unsafe {
-            let _ = sigaction(SIGINT, &act, std::ptr::null_mut());
-            let _ = sigaction(SIGTERM, &act, std::ptr::null_mut());
+            if sigaction(SIGINT, &act, std::ptr::null_mut()) < 0 {
+                return Err(format!(
+                    "failed to register SIGINT handler: {}",
+                    io::Error::last_os_error()
+                ));
+            }
+            if sigaction(SIGTERM, &act, std::ptr::null_mut()) < 0 {
+                return Err(format!(
+                    "failed to register SIGTERM handler: {}",
+                    io::Error::last_os_error()
+                ));
+            }
         }
+        Ok(())
     }
 
-    fn ioctl_ptr<T>(fd: c_int, req: u32, arg: *mut T) -> io::Result<()> {
+    fn ioctl_ptr_once<T>(fd: c_int, req: u32, arg: *mut T) -> io::Result<()> {
         // SAFETY: `fd` is an open ALSA device descriptor and `arg` points to a valid
         // `#[repr(C)]` kernel UAPI struct matching the ioctl request code `req`.
-        let rc = unsafe { ioctl(fd, c_ulong::from(req), arg) };
+        let rc = unsafe { ioctl(fd, c_ulong::from(req), arg as *mut c_void) };
         if rc < 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -734,23 +941,52 @@ pub mod linux {
         }
     }
 
+    /// Invoke a pointer ioctl, retrying `EINTR` so signals never abort protective control writes.
+    fn ioctl_ptr<T>(fd: c_int, req: u32, arg: *mut T) -> io::Result<()> {
+        loop {
+            match ioctl_ptr_once(fd, req, arg) {
+                Err(e) if e.raw_os_error() == Some(EINTR) => continue,
+                other => return other,
+            }
+        }
+    }
+
+    /// Invoke an `_IO` ioctl with explicit null pointer argument (matching glibc `va_arg`),
+    /// retrying `EINTR`.
     fn ioctl_none(fd: c_int, req: u32) -> io::Result<()> {
-        // SAFETY: `fd` is an open ALSA PCM descriptor and `req` is an `_IO` command taking no arg.
-        let rc = unsafe { ioctl(fd, c_ulong::from(req)) };
-        if rc < 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(())
+        loop {
+            // SAFETY: `fd` is an open ALSA PCM descriptor and `req` is an `_IO` command;
+            // passing `null_mut::<c_void>()` satisfies glibc's variadic `va_arg(ap, void *)`.
+            let rc = unsafe { ioctl(fd, c_ulong::from(req), std::ptr::null_mut::<c_void>()) };
+            if rc < 0 {
+                let err = io::Error::last_os_error();
+                if err.raw_os_error() == Some(EINTR) {
+                    continue;
+                }
+                return Err(err);
+            }
+            return Ok(());
         }
     }
 
-    #[derive(Clone, Copy)]
-    struct VolumeControl {
-        id: SndCtlElemId,
-        elem_type: i32,
-        count: usize,
-        min: i64,
-        max: i64,
+    fn find_unique_elem(
+        elems: &[SndCtlElemId],
+        name: &str,
+        card_index: u32,
+        role: &str,
+    ) -> Result<SndCtlElemId, String> {
+        let mut matches = elems.iter().copied().filter(|id| id.name_str() == name);
+        let Some(first) = matches.next() else {
+            return Err(format!(
+                "required {role} control '{name}' missing on card {card_index}"
+            ));
+        };
+        if matches.next().is_some() {
+            return Err(format!(
+                "ambiguous {role} control '{name}' on card {card_index}: multiple matching elements"
+            ));
+        }
+        Ok(first)
     }
 
     #[derive(Clone, Copy)]
@@ -765,12 +1001,14 @@ pub mod linux {
         unlock_id: SndCtlElemId,
         unlock_type: i32,
         unlock_magic: i64,
+        unlock_accepts_zero: bool,
         activity_ctl: Option<ActivityControl>,
         volume_controls: Vec<VolumeControl>,
         locked_ids: Vec<SndCtlElemId>,
         safe_gain_db: f64,
+        max_gain_db: f64,
         amp_step_db: f64,
-        last_applied_db: Option<f64>,
+        shutdown_done: bool,
     }
 
     impl AlsaControlGuard {
@@ -779,7 +1017,7 @@ pub mod linux {
             let file = OpenOptions::new()
                 .read(true)
                 .write(true)
-                .custom_flags(O_NOFOLLOW_LINUX | O_NONBLOCK_LINUX)
+                .custom_flags(O_NOFOLLOW_LINUX | O_NONBLOCK_LINUX | O_CLOEXEC_LINUX)
                 .open(&dev_path)
                 .map_err(|e| format!("failed to open {dev_path}: {e}"))?;
             let fd = file.as_raw_fd();
@@ -801,37 +1039,28 @@ pub mod linux {
             elems.truncate(used);
 
             let guard_cfg = &profile.kernel_guard;
+            let mut used_numids: HashSet<u32> = HashSet::new();
 
-            // Verify configured unlock control exists (refuse to proceed if missing).
-            let unlock_id = elems
-                .iter()
-                .copied()
-                .find(|id| id.name_str() == guard_cfg.unlock_control)
-                .ok_or_else(|| {
-                    format!(
-                        "required unlock control '{}' missing on card {card_index}",
-                        guard_cfg.unlock_control
-                    )
-                })?;
+            // Verify configured unlock control resolves uniquely.
+            let unlock_id =
+                find_unique_elem(&elems, &guard_cfg.unlock_control, card_index, "unlock")?;
+            used_numids.insert(unlock_id.numid);
 
-            // Resolve optional activity control (read-only status, never locked).
+            // Resolve optional activity control uniquely (read-only status, never locked).
             let activity_ctl = match guard_cfg.activity_control.as_deref() {
                 Some(name) => {
-                    let id = elems
-                        .iter()
-                        .copied()
-                        .find(|e| e.name_str() == name)
-                        .ok_or_else(|| {
-                            format!("configured activity control '{name}' missing on card {card_index}")
-                        })?;
-                    let info = Self::query_info(fd, id)?;
-                    if info.elem_type != SNDRV_CTL_ELEM_TYPE_BOOLEAN
-                        && info.elem_type != SNDRV_CTL_ELEM_TYPE_INTEGER
-                        && info.elem_type != SNDRV_CTL_ELEM_TYPE_INTEGER64
-                    {
+                    let id = find_unique_elem(&elems, name, card_index, "activity")?;
+                    if !used_numids.insert(id.numid) {
                         return Err(format!(
-                            "activity control '{name}' has unsupported type {}",
-                            info.elem_type
+                            "activity control '{name}' shares numid {} with another role",
+                            id.numid
+                        ));
+                    }
+                    let info = Self::query_info(fd, id)?;
+                    let slots = validate_ctl_slot_count(info.elem_type, info.count, name)?;
+                    if slots != 1 {
+                        return Err(format!(
+                            "activity control '{name}' must be scalar (count=1, got {slots})"
                         ));
                     }
                     Some(ActivityControl {
@@ -842,31 +1071,45 @@ pub mod linux {
                 None => None,
             };
 
-            // Resolve every driver's mixer volume control before locking anything.
+            // Resolve every driver's mixer volume control uniquely before locking anything.
             let mut driver_ids: Vec<SndCtlElemId> = Vec::with_capacity(profile.drivers.len());
             for drv in &profile.drivers {
-                let id = elems
-                    .iter()
-                    .copied()
-                    .find(|e| e.name_str() == drv.mixer_volume_control)
-                    .ok_or_else(|| {
-                        format!(
-                            "mixer volume control '{}' for driver '{}' not found on card {card_index}",
-                            drv.mixer_volume_control, drv.name
-                        )
-                    })?;
+                let id = find_unique_elem(
+                    &elems,
+                    &drv.mixer_volume_control,
+                    card_index,
+                    &format!("driver '{}' mixer volume", drv.name),
+                )?;
+                if !used_numids.insert(id.numid) {
+                    return Err(format!(
+                        "mixer volume control '{}' for driver '{}' shares numid {} with another role",
+                        drv.mixer_volume_control, drv.name, id.numid
+                    ));
+                }
                 driver_ids.push(id);
             }
 
-            // Query unlock control metadata.
+            // Query unlock control metadata and verify scalar count + magic range.
             let unlock_info = Self::query_info(fd, unlock_id)?;
+            let unlock_slots = validate_ctl_slot_count(
+                unlock_info.elem_type,
+                unlock_info.count,
+                &guard_cfg.unlock_control,
+            )?;
+            if unlock_slots != 1 {
+                return Err(format!(
+                    "unlock control '{}' must be scalar (count=1, got {unlock_slots})",
+                    guard_cfg.unlock_control
+                ));
+            }
             let (u_min, u_max, _) = unlock_info.integer_range().ok_or_else(|| {
                 format!(
                     "unlock control '{}' has unsupported type {}",
                     guard_cfg.unlock_control, unlock_info.elem_type
                 )
             })?;
-            let unlock_magic = unlock_magic_for_range(guard_cfg.unlock_magic, u_min, u_max);
+            let unlock_magic = unlock_magic_for_range(guard_cfg.unlock_magic, u_min, u_max)?;
+            let unlock_accepts_zero = u_min <= 0 && 0 <= u_max;
 
             let mut guard = Self {
                 file,
@@ -874,23 +1117,24 @@ pub mod linux {
                 unlock_id,
                 unlock_type: unlock_info.elem_type,
                 unlock_magic,
+                unlock_accepts_zero,
                 activity_ctl,
                 volume_controls: Vec::with_capacity(driver_ids.len()),
                 locked_ids: Vec::new(),
-                safe_gain_db: profile.safe_gain_db.min(0.0),
+                safe_gain_db: profile.safe_gain_db.min(profile.max_gain_db),
+                max_gain_db: profile.max_gain_db.min(0.0),
                 amp_step_db: profile.amp_step_db,
-                last_applied_db: None,
+                shutdown_done: false,
             };
 
             // Lock unlock_control and every driver volume control.
             guard.lock_id(unlock_id)?;
             for &id in &driver_ids {
-                if !guard.locked_ids.iter().any(|l| l.numid == id.numid) {
-                    guard.lock_id(id)?;
-                }
+                guard.lock_id(id)?;
             }
 
-            // Populate initial volume control descriptors (ranges are refreshed again after unlock).
+            // Populate initial volume control descriptors (ranges are refreshed and verified
+            // for full representability after unlock).
             for id in driver_ids {
                 let info = Self::query_info(guard.file.as_raw_fd(), id)?;
                 let (min, max, _) = info.integer_range().ok_or_else(|| {
@@ -900,13 +1144,20 @@ pub mod linux {
                         info.elem_type
                     )
                 })?;
-                let count = (info.count as usize).clamp(1, 64);
+                if min > max {
+                    return Err(format!(
+                        "volume control '{}' reported inverted range {min}..={max}",
+                        id.name_str()
+                    ));
+                }
+                let count = validate_ctl_slot_count(info.elem_type, info.count, id.name_str())?;
                 guard.volume_controls.push(VolumeControl {
                     id,
                     elem_type: info.elem_type,
                     count,
                     min,
                     max,
+                    last_written_raw: None,
                 });
             }
 
@@ -930,17 +1181,50 @@ pub mod linux {
             self.activity_ctl.is_some()
         }
 
-        /// Drain all queued `struct snd_ctl_event` records from the non-blocking control fd.
-        fn drain_events(&self) {
-            let mut buf = [0u8; std::mem::size_of::<SndCtlEvent>() * 8];
+        /// Drain up to `MAX_EVENTS_PER_DRAIN` queued `SndCtlEvent` records from the non-blocking
+        /// control fd, checking `STOP_REQUESTED` and distinguishing `EAGAIN`/`EINTR` from fatal errors.
+        fn drain_events(&self) -> Result<(), String> {
+            let mut ev = SndCtlEvent {
+                event_type: 0,
+                elem: super::SndCtlEventElem {
+                    mask: 0,
+                    id: SndCtlElemId::default(),
+                },
+            };
             let fd = self.file.as_raw_fd();
-            loop {
-                // SAFETY: `fd` is open with `O_NONBLOCK` and `buf` is sized for whole events.
-                let rc = unsafe { read(fd, buf.as_mut_ptr() as *mut c_void, buf.len()) };
-                if rc <= 0 {
-                    break;
+            for _ in 0..MAX_EVENTS_PER_DRAIN {
+                if STOP_REQUESTED.load(Ordering::SeqCst) {
+                    return Ok(());
+                }
+                // SAFETY: `fd` is open with `O_NONBLOCK` and `ev` is sized for one `SndCtlEvent`.
+                let rc = unsafe {
+                    read(
+                        fd,
+                        (&mut ev as *mut SndCtlEvent) as *mut c_void,
+                        std::mem::size_of::<SndCtlEvent>(),
+                    )
+                };
+                if rc > 0 {
+                    continue;
+                }
+                if rc == 0 {
+                    return Err("ALSA control event stream closed (EOF)".to_string());
+                }
+                let err = io::Error::last_os_error();
+                match err.raw_os_error() {
+                    Some(EAGAIN) => return Ok(()),
+                    Some(EINTR) => {
+                        if STOP_REQUESTED.load(Ordering::SeqCst) {
+                            return Ok(());
+                        }
+                        continue;
+                    }
+                    _ => {
+                        return Err(format!("ALSA control event read failed: {err}"));
+                    }
                 }
             }
+            Ok(())
         }
 
         /// Read `activity_control` if configured. Returns `Ok(None)` when no activity control
@@ -960,10 +1244,12 @@ pub mod linux {
                 )
             })?;
             let raw = val.get_int_slot(act.elem_type, 0);
-            Ok(Some(decode_activity_rate(raw, default_sample_rate)))
+            let rate = decode_activity_rate(act.elem_type, raw, default_sample_rate)?;
+            Ok(Some(rate))
         }
 
-        /// Re-query `[min, max]` for every driver volume control after unlocking the guard.
+        /// Re-query `[min, max]` for every driver volume control after unlocking and verify
+        /// that every control's range can represent `safe_gain_db`.
         fn refresh_volume_ranges(&mut self) -> Result<(), String> {
             let fd = self.file.as_raw_fd();
             for ctl in &mut self.volume_controls {
@@ -975,16 +1261,14 @@ pub mod linux {
                         info.elem_type
                     )
                 })?;
-                if min >= max {
-                    return Err(format!(
-                        "volume control '{}' reported invalid range {min}..{max}",
-                        ctl.id.name_str()
-                    ));
-                }
+                verify_safe_gain_representable(min, max, self.safe_gain_db, self.amp_step_db)
+                    .map_err(|e| format!("volume control '{}': {e}", ctl.id.name_str()))?;
+                let count = validate_ctl_slot_count(info.elem_type, info.count, ctl.id.name_str())?;
                 ctl.elem_type = info.elem_type;
-                ctl.count = (info.count as usize).clamp(1, 64);
+                ctl.count = count;
                 ctl.min = min;
                 ctl.max = max;
+                ctl.last_written_raw = None;
             }
             Ok(())
         }
@@ -1009,6 +1293,9 @@ pub mod linux {
         }
 
         fn ping_unlock(&self) -> Result<(), String> {
+            if STOP_REQUESTED.load(Ordering::SeqCst) {
+                return Err("refusing unlock renewal after stop request".to_string());
+            }
             let mut val = SndCtlElemValue {
                 id: self.unlock_id,
                 ..SndCtlElemValue::default()
@@ -1019,52 +1306,60 @@ pub mod linux {
         }
 
         fn clear_cached_gain(&mut self) {
-            self.last_applied_db = None;
+            for ctl in &mut self.volume_controls {
+                ctl.last_written_raw = None;
+            }
         }
 
-        fn force_apply_gain_db(&mut self, gain_db: f64) -> Result<(), String> {
-            self.last_applied_db = None;
-            self.apply_gain_db(gain_db)
+        /// Write safe attenuation to all volume controls while the kernel lock is still engaged.
+        fn apply_locked_safe_ceiling(&mut self) -> Result<(), String> {
+            self.clear_cached_gain();
+            self.apply_gain_db(self.safe_gain_db, true)
         }
 
-        fn apply_gain_db(&mut self, gain_db: f64) -> Result<(), String> {
-            let clamped = if gain_db.is_finite() {
-                gain_db.min(0.0)
-            } else {
-                self.safe_gain_db
-            };
-            if let Some(prev) = self.last_applied_db {
-                if (prev - clamped).abs() < 0.05 {
-                    return Ok(());
-                }
+        /// Single gain-write point enforcing `max_gain_db`, non-finite -> `safe_gain_db`,
+        /// full slot population, complete iteration across all controls, and raw `i64` caching.
+        fn apply_gain_db(&mut self, gain_db: f64, force: bool) -> Result<(), String> {
+            let fd = self.file.as_raw_fd();
+            apply_gain_to_controls(
+                &mut self.volume_controls,
+                gain_db,
+                self.safe_gain_db,
+                self.max_gain_db,
+                self.amp_step_db,
+                force,
+                |ctl, val| {
+                    let mut payload = *val;
+                    ioctl_ptr(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &mut payload).map_err(|e| {
+                        format!(
+                            "SNDRV_CTL_IOCTL_ELEM_WRITE '{}' failed: {e}",
+                            ctl.id.name_str()
+                        )
+                    })
+                },
+            )
+        }
+
+        /// Strictly idempotent shutdown: clamp all controls once, best-effort revoke lease
+        /// if `unlock_control` accepts `0`, and release element locks once.
+        fn safe_shutdown(&mut self) {
+            if self.shutdown_done {
+                return;
+            }
+            self.shutdown_done = true;
+            self.clear_cached_gain();
+            if let Err(err) = self.apply_gain_db(self.safe_gain_db, true) {
+                eprintln!("rouge-audio-dsp: shutdown clamp warning: {err}");
             }
             let fd = self.file.as_raw_fd();
-            for ctl in &self.volume_controls {
-                let raw = db_to_ctl_raw(clamped, ctl.min, ctl.max, self.amp_step_db);
-                let mut val = SndCtlElemValue {
-                    id: ctl.id,
+            if self.unlock_accepts_zero {
+                let mut revoke = SndCtlElemValue {
+                    id: self.unlock_id,
                     ..SndCtlElemValue::default()
                 };
-                // Read existing values first so any extra channels keep a valid state.
-                let _ = ioctl_ptr(fd, SNDRV_CTL_IOCTL_ELEM_READ, &mut val);
-                for slot in 0..ctl.count {
-                    val.set_int_slot(ctl.elem_type, slot, raw);
-                }
-                ioctl_ptr(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &mut val).map_err(|e| {
-                    format!(
-                        "SNDRV_CTL_IOCTL_ELEM_WRITE '{}' failed: {e}",
-                        ctl.id.name_str()
-                    )
-                })?;
+                revoke.set_int_slot(self.unlock_type, 0, 0);
+                let _ = ioctl_ptr(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &mut revoke);
             }
-            self.last_applied_db = Some(clamped);
-            Ok(())
-        }
-
-        fn safe_shutdown(&mut self) {
-            self.last_applied_db = None;
-            let _ = self.apply_gain_db(self.safe_gain_db);
-            let fd = self.file.as_raw_fd();
             for id in self.locked_ids.drain(..).rev() {
                 let mut unlock_id = id;
                 let _ = ioctl_ptr(fd, SNDRV_CTL_IOCTL_ELEM_UNLOCK, &mut unlock_id);
@@ -1085,7 +1380,9 @@ pub mod linux {
 
     enum ReadOutcome {
         Frames,
-        XrunRecovered,
+        WouldBlock,
+        Xrun,
+        Suspended,
         Stopped,
     }
 
@@ -1094,43 +1391,42 @@ pub mod linux {
         buffer: SenseBuffer,
         channels: usize,
         period_frames: usize,
-        consecutive_xruns: u32,
     }
 
     impl AlsaSenseCapture {
         fn open(
             card_index: u32,
             pcm_device: u32,
-            sample_rate: u32,
+            active_rate: u32,
+            fallback_rate: u32,
             channels: usize,
+            safety: &mut SafetyEngine,
         ) -> Result<Self, String> {
             let dev_path = format!("/dev/snd/pcmC{card_index}D{pcm_device}c");
             let file = OpenOptions::new()
                 .read(true)
                 .write(true)
-                .custom_flags(O_NOFOLLOW_LINUX)
+                .custom_flags(O_NOFOLLOW_LINUX | O_NONBLOCK_LINUX | O_CLOEXEC_LINUX)
                 .open(&dev_path)
                 .map_err(|e| format!("failed to open sense PCM {dev_path}: {e}"))?;
             let fd = file.as_raw_fd();
 
-            // Prefer S32_LE, falling back to S16_LE if hardware requires 16-bit sense capture.
-            let (is_s32, hw) = match Self::configure_hw(
-                fd,
-                SNDRV_PCM_FORMAT_S32_LE,
-                sample_rate,
-                channels as u32,
-            ) {
-                Ok(hw) => (true, hw),
-                Err(_) => {
-                    let hw = Self::configure_hw(
-                        fd,
-                        SNDRV_PCM_FORMAT_S16_LE,
-                        sample_rate,
-                        channels as u32,
-                    )?;
-                    (false, hw)
+            let (chosen_rate, is_s32, hw) = match Self::negotiate_format(fd, active_rate, channels)
+            {
+                Ok((is_s32, hw)) => (active_rate, is_s32, hw),
+                Err(first_err) if active_rate != fallback_rate => {
+                    let (is_s32, hw) = Self::negotiate_format(fd, fallback_rate, channels)
+                        .map_err(|fb_err| {
+                            format!(
+                                "sense PCM rate {active_rate} failed ({first_err}); \
+                                 fallback rate {fallback_rate} failed ({fb_err})"
+                            )
+                        })?;
+                    (fallback_rate, is_s32, hw)
                 }
+                Err(err) => return Err(err),
             };
+            safety.set_sample_rate(chosen_rate);
 
             let period_frames =
                 (hw.intervals[HW_PARAM_INTERVAL_PERIOD_SIZE].min as usize).clamp(32, 4096);
@@ -1156,14 +1452,35 @@ pub mod linux {
                 buffer,
                 channels,
                 period_frames,
-                consecutive_xruns: 0,
             })
+        }
+
+        fn negotiate_format(
+            fd: c_int,
+            sample_rate: u32,
+            channels: usize,
+        ) -> Result<(bool, SndPcmHwParams), String> {
+            match Self::configure_hw(fd, SNDRV_PCM_FORMAT_S32_LE, sample_rate, channels as u32) {
+                Ok(hw) => Ok((true, hw)),
+                Err(s32_err) => {
+                    let hw = Self::configure_hw(
+                        fd,
+                        SNDRV_PCM_FORMAT_S16_LE,
+                        sample_rate,
+                        channels as u32,
+                    )
+                    .map_err(|s16_err| format!("S32_LE: {s32_err}; S16_LE: {s16_err}"))?;
+                    Ok((false, hw))
+                }
+            }
         }
 
         fn raw_fd(&self) -> c_int {
             self.file.as_raw_fd()
         }
 
+        /// Two-stage `HW_REFINE` (pin `PERIOD_SIZE`, refine again, then pin `PERIODS`),
+        /// checking `min <= max` before every clamp.
         fn configure_hw(
             fd: c_int,
             pcm_format: usize,
@@ -1172,18 +1489,27 @@ pub mod linux {
         ) -> Result<SndPcmHwParams, String> {
             let mut hw = SndPcmHwParams::for_capture_refine(pcm_format, sample_rate, channels);
             ioctl_ptr(fd, SNDRV_PCM_IOCTL_HW_REFINE, &mut hw)
-                .map_err(|e| format!("SNDRV_PCM_IOCTL_HW_REFINE failed: {e}"))?;
+                .map_err(|e| format!("SNDRV_PCM_IOCTL_HW_REFINE stage 1 failed: {e}"))?;
 
-            let target_period = 256u32.clamp(
-                hw.intervals[HW_PARAM_INTERVAL_PERIOD_SIZE].min,
-                hw.intervals[HW_PARAM_INTERVAL_PERIOD_SIZE].max,
-            );
-            let target_periods = 4u32.clamp(
-                hw.intervals[HW_PARAM_INTERVAL_PERIODS].min,
-                hw.intervals[HW_PARAM_INTERVAL_PERIODS].max,
-            );
+            let p_min = hw.intervals[HW_PARAM_INTERVAL_PERIOD_SIZE].min;
+            let p_max = hw.intervals[HW_PARAM_INTERVAL_PERIOD_SIZE].max;
+            if p_min > p_max {
+                return Err(format!("invalid PERIOD_SIZE interval {p_min}..={p_max}"));
+            }
+            let target_period = 256u32.clamp(p_min, p_max);
             hw.intervals[HW_PARAM_INTERVAL_PERIOD_SIZE] =
                 SndInterval::range(target_period, target_period);
+            hw.rmask = u32::MAX;
+
+            ioctl_ptr(fd, SNDRV_PCM_IOCTL_HW_REFINE, &mut hw)
+                .map_err(|e| format!("SNDRV_PCM_IOCTL_HW_REFINE stage 2 failed: {e}"))?;
+
+            let n_min = hw.intervals[HW_PARAM_INTERVAL_PERIODS].min;
+            let n_max = hw.intervals[HW_PARAM_INTERVAL_PERIODS].max;
+            if n_min > n_max {
+                return Err(format!("invalid PERIODS interval {n_min}..={n_max}"));
+            }
+            let target_periods = 4u32.clamp(n_min, n_max);
             hw.intervals[HW_PARAM_INTERVAL_PERIODS] =
                 SndInterval::range(target_periods, target_periods);
             hw.rmask = u32::MAX;
@@ -1193,7 +1519,11 @@ pub mod linux {
             Ok(hw)
         }
 
-        fn recover_xrun(&self) -> Result<(), String> {
+        fn recover_xrun(&self, attempt: u32) -> Result<(), String> {
+            let backoff_ms = u64::from(attempt.clamp(1, 5)) * 10;
+            if sleep_interruptible(Duration::from_millis(backoff_ms)) {
+                return Err("stop requested during xrun recovery".to_string());
+            }
             let fd = self.file.as_raw_fd();
             ioctl_none(fd, SNDRV_PCM_IOCTL_PREPARE)
                 .map_err(|e| format!("sense PCM xrun PREPARE failed: {e}"))?;
@@ -1201,7 +1531,36 @@ pub mod linux {
                 .map_err(|e| format!("sense PCM xrun START failed: {e}"))
         }
 
-        /// Read one already-ready period (after `poll()` reported `POLLIN`) into `safety`.
+        /// Recover from `ESTRPIPE` suspend via `SNDRV_PCM_IOCTL_RESUME`, retrying `EAGAIN`
+        /// briefly and falling back to `PREPARE` + `START` on `ENOSYS`.
+        fn recover_suspend(&self) -> Result<bool, String> {
+            let fd = self.file.as_raw_fd();
+            for _ in 0..10 {
+                if STOP_REQUESTED.load(Ordering::SeqCst) {
+                    return Ok(false);
+                }
+                match ioctl_none(fd, SNDRV_PCM_IOCTL_RESUME) {
+                    Ok(()) => return Ok(true),
+                    Err(err) if err.raw_os_error() == Some(EAGAIN) => {
+                        if sleep_interruptible(Duration::from_millis(50)) {
+                            return Ok(false);
+                        }
+                        continue;
+                    }
+                    Err(err) if err.raw_os_error() == Some(ENOSYS) => {
+                        ioctl_none(fd, SNDRV_PCM_IOCTL_PREPARE)
+                            .map_err(|e| format!("sense PCM suspend PREPARE failed: {e}"))?;
+                        ioctl_none(fd, SNDRV_PCM_IOCTL_START)
+                            .map_err(|e| format!("sense PCM suspend START failed: {e}"))?;
+                        return Ok(true);
+                    }
+                    Err(_) => return Ok(false),
+                }
+            }
+            Ok(false)
+        }
+
+        /// Read one non-blocking period into `safety`, distinguishing `EAGAIN`, `EPIPE`, and `ESTRPIPE`.
         fn read_ready_period(&mut self, safety: &mut SafetyEngine) -> Result<ReadOutcome, String> {
             let fd = self.file.as_raw_fd();
             let frames = self.period_frames as u64;
@@ -1214,25 +1573,33 @@ pub mod linux {
                 buf: buf_ptr,
                 frames,
             };
-            if let Err(err) = ioctl_ptr(fd, SNDRV_PCM_IOCTL_READI_FRAMES, &mut xfer) {
-                if err.raw_os_error() == Some(EINTR) && STOP_REQUESTED.load(Ordering::SeqCst) {
-                    return Ok(ReadOutcome::Stopped);
-                }
-                if err.raw_os_error() == Some(EPIPE) {
-                    self.consecutive_xruns += 1;
-                    if self.consecutive_xruns > MAX_CONSECUTIVE_XRUNS {
-                        return Err("sense PCM repeated overrun (EPIPE)".to_string());
+            loop {
+                match ioctl_ptr_once(fd, SNDRV_PCM_IOCTL_READI_FRAMES, &mut xfer) {
+                    Ok(()) => break,
+                    Err(err) if err.raw_os_error() == Some(EINTR) => {
+                        if STOP_REQUESTED.load(Ordering::SeqCst) {
+                            return Ok(ReadOutcome::Stopped);
+                        }
+                        continue;
                     }
-                    self.recover_xrun()?;
-                    return Ok(ReadOutcome::XrunRecovered);
+                    Err(err) if err.raw_os_error() == Some(EAGAIN) => {
+                        return Ok(ReadOutcome::WouldBlock);
+                    }
+                    Err(err) if err.raw_os_error() == Some(EPIPE) => {
+                        return Ok(ReadOutcome::Xrun);
+                    }
+                    Err(err) if err.raw_os_error() == Some(ESTRPIPE) => {
+                        return Ok(ReadOutcome::Suspended);
+                    }
+                    Err(err) => {
+                        return Err(format!("SNDRV_PCM_IOCTL_READI_FRAMES failed: {err}"));
+                    }
                 }
-                return Err(format!("SNDRV_PCM_IOCTL_READI_FRAMES failed: {err}"));
             }
             let got = (xfer.result.max(0) as usize).min(self.period_frames);
             if got == 0 {
-                return Err("sense PCM returned 0 frames".to_string());
+                return Ok(ReadOutcome::WouldBlock);
             }
-            self.consecutive_xruns = 0;
             let sample_count = got * self.channels;
             match &self.buffer {
                 SenseBuffer::S32(v) => {
@@ -1250,6 +1617,18 @@ pub mod linux {
         fn drop(&mut self) {
             let _ = ioctl_none(self.file.as_raw_fd(), SNDRV_PCM_IOCTL_DROP);
         }
+    }
+
+    fn sleep_interruptible(duration: Duration) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < duration {
+            if STOP_REQUESTED.load(Ordering::SeqCst) {
+                return true;
+            }
+            let rem = duration.saturating_sub(start.elapsed());
+            std::thread::sleep(rem.min(Duration::from_millis(10)));
+        }
+        STOP_REQUESTED.load(Ordering::SeqCst)
     }
 
     fn maybe_update_hwmon(
@@ -1271,49 +1650,57 @@ pub mod linux {
         }
     }
 
-    enum ActiveExit {
-        ReturnToIdle,
-        ChangeRate(u32),
-        Stop,
-    }
-
-    fn run_active_session(
+    struct AlsaSessionAdapter<'a> {
         card_index: u32,
         active_rate: u32,
-        profile: &SpeakerProfile,
-        ctl: &mut AlsaControlGuard,
-        safety: &mut SafetyEngine,
-        hwmon_paths: &[PathBuf],
-        last_hwmon: &mut Instant,
-    ) -> Result<ActiveExit, String> {
-        safety.set_sample_rate(active_rate);
-        let mut capture = AlsaSenseCapture::open(
-            card_index,
-            profile.sense_pcm_device,
-            active_rate,
-            profile.sense_channels,
-        )?;
+        profile: &'a SpeakerProfile,
+        ctl: &'a mut AlsaControlGuard,
+        capture: Option<AlsaSenseCapture>,
+        hwmon_paths: &'a [PathBuf],
+        last_hwmon: &'a mut Instant,
+        epoch: Instant,
+    }
 
-        // Unlock once, refresh volume ranges now that hardware ceiling is lifted,
-        // and start clamped at safe_gain_db until live IV-sense frames are verified.
-        ctl.ping_unlock()?;
-        ctl.refresh_volume_ranges()?;
-        ctl.force_apply_gain_db(profile.safe_gain_db)?;
+    impl<'a> SessionOps for AlsaSessionAdapter<'a> {
+        fn stop_requested(&self) -> bool {
+            STOP_REQUESTED.load(Ordering::SeqCst)
+        }
 
-        let ping_interval = Duration::from_millis(profile.kernel_guard.ping_interval_ms);
-        let poll_timeout_ms = profile.kernel_guard.poll_timeout_ms.min(i32::MAX as u64) as c_int;
-        let hwmon_interval = Duration::from_millis(500);
+        fn has_activity_control(&self) -> bool {
+            self.ctl.has_activity_control()
+        }
 
-        let mut last_ping: Option<Instant> = Some(Instant::now());
-        let mut last_tick = Instant::now();
-        let mut in_idle_silence = false;
+        fn apply_locked_safe_ceiling(&mut self) -> Result<(), String> {
+            self.ctl.apply_locked_safe_ceiling()
+        }
 
-        loop {
-            if STOP_REQUESTED.load(Ordering::SeqCst) {
-                let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
-                return Ok(ActiveExit::Stop);
-            }
+        fn start_capture(
+            &mut self,
+            active_rate: u32,
+            safety: &mut SafetyEngine,
+        ) -> Result<(), String> {
+            let cap = AlsaSenseCapture::open(
+                self.card_index,
+                self.profile.sense_pcm_device,
+                active_rate,
+                self.profile.sample_rate,
+                self.profile.sense_channels,
+                safety,
+            )?;
+            self.capture = Some(cap);
+            Ok(())
+        }
 
+        fn poll_once(
+            &mut self,
+            timeout_ms: u64,
+            safety: &mut SafetyEngine,
+        ) -> Result<SessionEvent, String> {
+            let capture = self
+                .capture
+                .as_mut()
+                .ok_or_else(|| "sense capture not started".to_string())?;
+            let timeout = timeout_ms.min(i32::MAX as u64) as c_int;
             let mut pfds = [
                 PollFd {
                     fd: capture.raw_fd(),
@@ -1321,131 +1708,124 @@ pub mod linux {
                     revents: 0,
                 },
                 PollFd {
-                    fd: ctl.raw_fd(),
+                    fd: self.ctl.raw_fd(),
                     events: POLLIN,
                     revents: 0,
                 },
             ];
             // SAFETY: `pfds` is a valid 2-element array of `PollFd`.
-            let prc = unsafe { poll(pfds.as_mut_ptr(), 2, poll_timeout_ms) };
+            let prc = unsafe { poll(pfds.as_mut_ptr(), 2, timeout) };
             if STOP_REQUESTED.load(Ordering::SeqCst) {
-                let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
-                return Ok(ActiveExit::Stop);
+                return Ok(SessionEvent::StopRequested);
             }
             if prc < 0 {
                 let err = io::Error::last_os_error();
                 if err.raw_os_error() == Some(EINTR) {
-                    continue;
+                    return Ok(SessionEvent::WouldBlock);
                 }
-                let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
                 return Err(format!("ALSA poll failed: {err}"));
             }
+            if prc == 0 {
+                return Ok(SessionEvent::PollTimeout);
+            }
 
-            // Control events: check whether playback stopped or changed sample rate.
+            // Control events.
             if (pfds[1].revents & (POLLERR | POLLHUP | POLLNVAL)) != 0 {
-                let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
                 return Err(format!(
                     "ALSA control device error (revents=0x{:x})",
                     pfds[1].revents
                 ));
             }
             if (pfds[1].revents & POLLIN) != 0 {
-                ctl.drain_events();
-                if let Some(rate) = ctl.read_activity_rate(profile.sample_rate)? {
+                self.ctl.drain_events()?;
+                if let Some(rate) = self.ctl.read_activity_rate(self.profile.sample_rate)? {
                     if rate == 0 {
-                        let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
-                        return Ok(ActiveExit::ReturnToIdle);
+                        return Ok(SessionEvent::ConfirmedIdle);
                     }
-                    if rate != active_rate {
-                        let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
-                        return Ok(ActiveExit::ChangeRate(rate));
+                    if rate != self.active_rate {
+                        return Ok(SessionEvent::RateChanged(rate));
                     }
+                }
+                // If capture also became ready in the same poll, proceed to read it below.
+                if (pfds[0].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL)) == 0 {
+                    return Ok(SessionEvent::ControlWakeup);
                 }
             }
 
-            // Poll timeout (no sense frames arrived within poll_timeout_ms).
-            if prc == 0 {
-                let now = Instant::now();
-                let dt_s = now.duration_since(last_tick).as_secs_f64();
-                last_tick = now;
-
-                if ctl.has_activity_control() {
-                    if ctl.read_activity_rate(profile.sample_rate)? == Some(0) {
-                        let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
-                        safety.cool_idle(dt_s);
-                        return Ok(ActiveExit::ReturnToIdle);
-                    }
-                    let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
-                    return Err("sense PCM stalled during active playback".to_string());
-                }
-
-                // No activity_control configured: treat timeout as idle silence, clamp to
-                // safe_gain_db, stop renewing unlock lease, and cool passively without exiting.
-                if !in_idle_silence {
-                    ctl.force_apply_gain_db(profile.safe_gain_db)?;
-                    in_idle_silence = true;
-                }
-                last_ping = None;
-                safety.cool_idle(dt_s);
-                maybe_update_hwmon(hwmon_paths, safety, last_hwmon, hwmon_interval);
-                continue;
-            }
-
-            // Sense PCM events.
-            if (pfds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) != 0 {
-                let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
+            // Sense PCM events: only treat POLLHUP | POLLNVAL as immediate fatal poll errors.
+            // POLLERR accompanies XRUN (EPIPE) and SUSPEND (ESTRPIPE) and must reach read_ready_period().
+            if (pfds[0].revents & (POLLHUP | POLLNVAL)) != 0 {
                 return Err(format!(
-                    "sense PCM device error (revents=0x{:x})",
+                    "sense PCM device hangup/invalid (revents=0x{:x})",
                     pfds[0].revents
                 ));
             }
-            if (pfds[0].revents & POLLIN) != 0 {
-                match capture.read_ready_period(safety) {
-                    Ok(ReadOutcome::Stopped) => {
-                        let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
-                        return Ok(ActiveExit::Stop);
-                    }
-                    Ok(ReadOutcome::XrunRecovered) => {
-                        if ctl.has_activity_control()
-                            && ctl.read_activity_rate(profile.sample_rate)? == Some(0)
-                        {
-                            let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
-                            return Ok(ActiveExit::ReturnToIdle);
-                        }
-                        continue;
-                    }
-                    Ok(ReadOutcome::Frames) => {}
-                    Err(e) => {
-                        let _ = ctl.force_apply_gain_db(profile.safe_gain_db);
-                        return Err(e);
-                    }
-                }
-
-                let now = Instant::now();
-                last_tick = now;
-
-                if in_idle_silence {
-                    in_idle_silence = false;
-                    ctl.ping_unlock()?;
-                    ctl.refresh_volume_ranges()?;
-                    ctl.clear_cached_gain();
-                    last_ping = Some(now);
-                } else if last_ping.map_or(true, |prev| now.duration_since(prev) >= ping_interval) {
-                    ctl.ping_unlock()?;
-                    last_ping = Some(now);
-                }
-
-                let target_db = safety.targets().hw_gain_target_db;
-                ctl.apply_gain_db(target_db)?;
-                maybe_update_hwmon(hwmon_paths, safety, last_hwmon, hwmon_interval);
+            if (pfds[0].revents & (POLLIN | POLLERR)) != 0 {
+                return match capture.read_ready_period(safety)? {
+                    ReadOutcome::Frames => Ok(SessionEvent::Frames),
+                    ReadOutcome::WouldBlock => Ok(SessionEvent::WouldBlock),
+                    ReadOutcome::Xrun => Ok(SessionEvent::Xrun),
+                    ReadOutcome::Suspended => Ok(SessionEvent::Suspended),
+                    ReadOutcome::Stopped => Ok(SessionEvent::StopRequested),
+                };
             }
+            Ok(SessionEvent::WouldBlock)
+        }
+
+        fn apply_gain_db(&mut self, target_db: f64, force: bool) -> Result<(), String> {
+            self.ctl.apply_gain_db(target_db, force)
+        }
+
+        fn invalidate_gain_cache(&mut self) {
+            self.ctl.clear_cached_gain();
+        }
+
+        fn refresh_volume_ranges(&mut self) -> Result<(), String> {
+            self.ctl.refresh_volume_ranges()
+        }
+
+        fn ping_unlock(&mut self) -> Result<(), String> {
+            self.ctl.ping_unlock()
+        }
+
+        fn recover_xrun(&mut self, attempt: u32) -> Result<(), String> {
+            let capture = self
+                .capture
+                .as_ref()
+                .ok_or_else(|| "sense capture not started".to_string())?;
+            capture.recover_xrun(attempt)
+        }
+
+        fn recover_suspend(&mut self) -> Result<bool, String> {
+            let capture = self
+                .capture
+                .as_ref()
+                .ok_or_else(|| "sense capture not started".to_string())?;
+            capture.recover_suspend()
+        }
+
+        fn read_activity_rate(&mut self) -> Result<Option<u32>, String> {
+            self.ctl.read_activity_rate(self.profile.sample_rate)
+        }
+
+        fn maybe_update_hwmon(&mut self, safety: &mut SafetyEngine) {
+            maybe_update_hwmon(
+                self.hwmon_paths,
+                safety,
+                self.last_hwmon,
+                Duration::from_millis(500),
+            );
+        }
+
+        fn now_ms(&self) -> u64 {
+            self.epoch.elapsed().as_millis().min(u64::MAX as u128) as u64
         }
     }
 
     /// Run the real Linux ALSA IDLE <-> ACTIVE protection state machine.
     pub fn run_alsa_volume_lock_service(profile: &SpeakerProfile) -> Result<(), String> {
         profile.validate()?;
-        install_signal_handlers();
+        install_signal_handlers()?;
 
         let card_index = find_alsa_card_in(Path::new("/sys/class/sound"), &profile.card_id_match)?;
         let hwmon_paths: Vec<PathBuf> = profile
@@ -1473,11 +1853,11 @@ pub mod linux {
                 break Ok(());
             }
 
-            // Determine active sample rate (either via activity_control IDLE wait or nominal rate).
+            // Determine active sample rate (via confirmed IDLE wait or nominal rate).
             let active_rate = if let Some(rate) = pending_rate.take() {
                 rate
             } else if ctl.has_activity_control() {
-                let mut last_idle_tick = Instant::now();
+                let mut last_confirmed_idle: Option<Instant> = None;
                 let mut chosen_rate = 0u32;
                 let idle_res: Result<(), String> = loop {
                     if STOP_REQUESTED.load(Ordering::SeqCst) {
@@ -1488,9 +1868,23 @@ pub mod linux {
                             chosen_rate = rate;
                             break Ok(());
                         }
-                        Ok(_) => {}
+                        Ok(Some(0)) => {
+                            // Idle confirmed: credit passive cooling ONLY for elapsed time
+                            // since the previous confirmed-idle observation.
+                            let now = Instant::now();
+                            if let Some(prev) = last_confirmed_idle {
+                                let dt_s = now.duration_since(prev).as_secs_f64();
+                                safety.cool_idle(dt_s);
+                            }
+                            last_confirmed_idle = Some(now);
+                        }
+                        Ok(_) => {
+                            last_confirmed_idle = None;
+                        }
                         Err(e) => break Err(e),
                     }
+
+                    maybe_update_hwmon(&hwmon_paths, &mut safety, &mut last_hwmon, hwmon_interval);
 
                     // Keep sense PCM closed and do NOT ping unlock while idle.
                     let mut pfd = PollFd {
@@ -1516,15 +1910,11 @@ pub mod linux {
                             ));
                         }
                         if (pfd.revents & POLLIN) != 0 {
-                            ctl.drain_events();
+                            if let Err(e) = ctl.drain_events() {
+                                break Err(e);
+                            }
                         }
                     }
-
-                    let now = Instant::now();
-                    let dt_s = now.duration_since(last_idle_tick).as_secs_f64();
-                    last_idle_tick = now;
-                    safety.cool_idle(dt_s);
-                    maybe_update_hwmon(&hwmon_paths, &mut safety, &mut last_hwmon, hwmon_interval);
                 };
                 if let Err(e) = idle_res {
                     break Err(e);
@@ -1537,27 +1927,156 @@ pub mod linux {
                 profile.sample_rate
             };
 
-            match run_active_session(
+            if STOP_REQUESTED.load(Ordering::SeqCst) {
+                break Ok(());
+            }
+
+            let mut adapter = AlsaSessionAdapter {
                 card_index,
                 active_rate,
                 profile,
-                &mut ctl,
-                &mut safety,
-                &hwmon_paths,
-                &mut last_hwmon,
-            ) {
-                Ok(ActiveExit::Stop) => break Ok(()),
-                Ok(ActiveExit::ReturnToIdle) => continue,
-                Ok(ActiveExit::ChangeRate(next_rate)) => {
+                ctl: &mut ctl,
+                capture: None,
+                hwmon_paths: &hwmon_paths,
+                last_hwmon: &mut last_hwmon,
+                epoch: Instant::now(),
+            };
+
+            match run_active_session_loop(active_rate, profile, &mut adapter, &mut safety) {
+                Ok(SessionExit::Stop) => break Ok(()),
+                Ok(SessionExit::ReturnToIdle) => continue,
+                Ok(SessionExit::ChangeRate(next_rate)) => {
                     pending_rate = Some(next_rate);
                     continue;
                 }
-                Err(e) => break Err(e),
+                Ok(SessionExit::TransientBackoff) => {
+                    drop(adapter);
+                    let _ = ctl.apply_locked_safe_ceiling();
+                    if sleep_interruptible(Duration::from_millis(150)) {
+                        break Ok(());
+                    }
+                    continue;
+                }
+                Err(err) => {
+                    drop(adapter);
+                    let _ = ctl.apply_locked_safe_ceiling();
+                    if STOP_REQUESTED.load(Ordering::SeqCst) {
+                        break Ok(());
+                    }
+                    // Recover transient capture open errors in-service while clamped
+                    // (preserving thermal state) instead of exhausting StartLimitBurst.
+                    if err.contains("failed to open sense PCM")
+                        || err.contains("SNDRV_PCM_IOCTL_HW_")
+                    {
+                        eprintln!("rouge-audio-dsp: transient capture error (clamped): {err}");
+                        if sleep_interruptible(Duration::from_millis(250)) {
+                            break Ok(());
+                        }
+                        continue;
+                    }
+                    break Err(err);
+                }
             }
         };
 
-        // Always clamp to safe_gain_db and unlock all controls before exiting.
+        // Always clamp to safe_gain_db, best-effort revoke lease, and unlock controls once.
         ctl.safe_shutdown();
         run_result
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::super::SNDRV_CTL_ELEM_TYPE_INTEGER;
+        use super::*;
+        use std::io::Write;
+        use std::os::fd::FromRawFd;
+
+        extern "C" {
+            fn pipe2(fds: *mut c_int, flags: c_int) -> c_int;
+        }
+
+        #[test]
+        fn test_finding7_drain_events_is_bounded() {
+            let mut fds = [-1 as c_int; 2];
+            // SAFETY: `fds` is a valid 2-element array for Linux `pipe2`.
+            let rc = unsafe { pipe2(fds.as_mut_ptr(), O_NONBLOCK_LINUX) };
+            assert_eq!(rc, 0, "pipe2 failed");
+            // SAFETY: `fds[0]` and `fds[1]` are freshly created valid pipe descriptors.
+            let read_file = unsafe { File::from_raw_fd(fds[0]) };
+            let mut write_file = unsafe { File::from_raw_fd(fds[1]) };
+
+            // Write 80 whole SndCtlEvent records (80 * 72 = 5760 bytes < 64 KiB pipe buffer).
+            let payload = vec![0u8; std::mem::size_of::<SndCtlEvent>() * 80];
+            write_file.write_all(&payload).expect("write events");
+
+            let guard = AlsaControlGuard {
+                file: read_file,
+                unlock_name: "test".to_string(),
+                unlock_id: SndCtlElemId::default(),
+                unlock_type: SNDRV_CTL_ELEM_TYPE_INTEGER,
+                unlock_magic: 2,
+                unlock_accepts_zero: false,
+                activity_ctl: None,
+                volume_controls: Vec::new(),
+                locked_ids: Vec::new(),
+                safe_gain_db: -24.0,
+                max_gain_db: 0.0,
+                amp_step_db: 0.5,
+                shutdown_done: true,
+            };
+
+            guard.drain_events().expect("drain_events ok");
+
+            // A bounded drain (max 64 events) must leave 16 events unread in the pipe.
+            let mut probe = [0u8; std::mem::size_of::<SndCtlEvent>()];
+            // SAFETY: `guard.file` is a valid non-blocking pipe read descriptor.
+            let rem = unsafe {
+                read(
+                    guard.file.as_raw_fd(),
+                    probe.as_mut_ptr() as *mut c_void,
+                    probe.len(),
+                )
+            };
+            assert!(
+                rem > 0,
+                "drain_events() must be bounded per call (left {rem} bytes after 80 events)"
+            );
+        }
+
+        #[test]
+        fn test_finding9_safe_shutdown_is_idempotent() {
+            let mut fds = [-1 as c_int; 2];
+            // SAFETY: `fds` is a valid 2-element array for Linux `pipe2`.
+            let rc = unsafe { pipe2(fds.as_mut_ptr(), O_NONBLOCK_LINUX) };
+            assert_eq!(rc, 0);
+            // SAFETY: freshly created valid pipe descriptors.
+            let read_file = unsafe { File::from_raw_fd(fds[0]) };
+            let _write_file = unsafe { File::from_raw_fd(fds[1]) };
+
+            let mut guard = AlsaControlGuard {
+                file: read_file,
+                unlock_name: "test".to_string(),
+                unlock_id: SndCtlElemId::default(),
+                unlock_type: SNDRV_CTL_ELEM_TYPE_INTEGER,
+                unlock_magic: 2,
+                unlock_accepts_zero: false,
+                activity_ctl: None,
+                volume_controls: Vec::new(),
+                locked_ids: vec![SndCtlElemId::default()],
+                safe_gain_db: -24.0,
+                max_gain_db: 0.0,
+                amp_step_db: 0.5,
+                shutdown_done: false,
+            };
+
+            guard.safe_shutdown();
+            assert!(guard.shutdown_done);
+            assert!(guard.locked_ids.is_empty());
+            // Re-adding a dummy id proves a second call is a complete no-op.
+            guard.locked_ids.push(SndCtlElemId::default());
+            guard.safe_shutdown();
+            assert_eq!(guard.locked_ids.len(), 1);
+            guard.locked_ids.clear();
+        }
     }
 }

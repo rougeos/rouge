@@ -3,14 +3,17 @@
 //!
 //! Computes smooth, strictly protective hardware gain-reduction targets from live
 //! interleaved IV-sense samples:
-//! - Dual-time-constant voice-coil + magnet thermal ODE per driver with
-//!   optional ambient temperature tracking and copper-tempco impedance check.
+//! - Dual-time-constant voice-coil + magnet thermal ODE per driver integrated via
+//!   unconditionally stable single-step Backward (Implicit) Euler.
+//! - Conservative hot-start initialization: a newly created engine starts clamped
+//!   at `safe_gain_db` with an upper-bound thermal estimate and requires modeled
+//!   cooling below `warn_coil_temp_c - 5.0` before lifting toward `max_gain_db`.
+//! - Fail-closed handling of any non-finite input sample or arithmetic state:
+//!   latches a safety fault that holds `safe_gain_db` and blocks lease renewal.
 //! - 2nd-order electromechanical suspension model H_x(s) predicting peak
 //!   cone displacement in mm for each driver.
-//! - Passive idle cooling (`cool_idle`) so voice-coil and magnet temperatures
-//!   decay naturally toward ambient whenever speakers are silent.
-//! - Runtime sample-rate updates (`set_sample_rate`) so the excursion biquad
-//!   tracks playback rate changes cleanly without losing thermal state.
+//! - Passive idle cooling (`cool_idle`) credited only on confirmed idle intervals.
+//! - Runtime sample-rate updates (`set_sample_rate`) preserving thermal state.
 
 use std::f64::consts::PI;
 
@@ -18,7 +21,7 @@ use crate::profiles::{DriverConfig, SpeakerProfile};
 
 /// Strictly protective hardware gain targets emitted by `SafetyEngine`.
 ///
-/// All dB targets are guaranteed finite and `<= 0.0` (attenuation only).
+/// All dB targets are guaranteed finite and `<= max_gain_db <= 0.0` (attenuation only).
 #[derive(Debug, Clone, Copy)]
 pub struct SafetyTargets {
     /// Smooth broadband thermal attenuation (`<= 0.0 dB`).
@@ -27,15 +30,18 @@ pub struct SafetyTargets {
     pub excursion_attenuation_db: f64,
     /// Fast emergency clamp (`<= 0.0 dB`) when critical coil temperature is exceeded.
     pub emergency_clamp_db: f64,
-    /// Combined hardware mixer gain target (`<= 0.0 dB`), clamping to `<= safe_gain_db`
-    /// on thermal emergency or impedance fault.
+    /// Combined hardware mixer gain target clamped within `safe_gain_db..=max_gain_db`.
     pub hw_gain_target_db: f64,
     /// Highest voice-coil temperature across all drivers (deg C).
     pub max_coil_temp_c: f64,
     /// Highest cone excursion ratio (`peak_mm / x_max_mm`) across all drivers.
     pub max_excursion_ratio: f64,
-    /// True if any driver reported an impedance anomaly (open/short).
+    /// True if any driver reported an impedance anomaly.
     pub impedance_fault: bool,
+    /// True if any non-finite input or arithmetic safety fault is latched.
+    pub fault_active: bool,
+    /// True only when fresh valid sense frames were processed with no latched fault.
+    pub allow_renewal: bool,
 }
 
 impl Default for SafetyTargets {
@@ -44,10 +50,12 @@ impl Default for SafetyTargets {
             thermal_attenuation_db: 0.0,
             excursion_attenuation_db: 0.0,
             emergency_clamp_db: 0.0,
-            hw_gain_target_db: 0.0,
-            max_coil_temp_c: 25.0,
+            hw_gain_target_db: -24.0,
+            max_coil_temp_c: 80.0,
             max_excursion_ratio: 0.0,
             impedance_fault: false,
+            fault_active: false,
+            allow_renewal: false,
         }
     }
 }
@@ -64,11 +72,12 @@ pub struct DriverTelemetry {
     pub peak_excursion_mm: f64,
     pub excursion_ratio: f64,
     pub impedance_fault: bool,
+    pub non_finite_fault: bool,
 }
 
 /// Discretized 2nd-order electromechanical suspension filter H_x(s):
 ///   H_x(s) = k_x * w0^2 / (s^2 + (w0 / Q_ts) * s + w0^2)
-/// Computes cone displacement x(t) [mm] from drive voltage v(t) [V].
+/// Computes cone displacement x(t) [mm] from drive signal v(t).
 #[derive(Debug, Clone)]
 struct ExcursionBiquad {
     b0: f64,
@@ -109,22 +118,34 @@ impl ExcursionBiquad {
         self.z2 = 0.0;
     }
 
+    /// Filter one sample. Returns `None` on any non-finite input, coefficient, or state
+    /// so the caller latches a fail-closed safety fault rather than substituting zero.
     #[inline(always)]
-    fn process(&mut self, voltage_v: f64) -> f64 {
-        let v = if voltage_v.is_finite() {
-            voltage_v
-        } else {
-            0.0
-        };
-        let y = self.b0 * v + self.z1;
-        self.z1 = self.b1 * v - self.a1 * y + self.z2;
-        self.z2 = self.b2 * v - self.a2 * y;
-        if y.is_finite() {
-            y
+    fn process(&mut self, voltage_v: f64) -> Option<f64> {
+        if !voltage_v.is_finite()
+            || !self.b0.is_finite()
+            || !self.b1.is_finite()
+            || !self.b2.is_finite()
+            || !self.a1.is_finite()
+            || !self.a2.is_finite()
+            || !self.z1.is_finite()
+            || !self.z2.is_finite()
+        {
+            self.z1 = 0.0;
+            self.z2 = 0.0;
+            return None;
+        }
+        let y = self.b0 * voltage_v + self.z1;
+        let z1_next = self.b1 * voltage_v - self.a1 * y + self.z2;
+        let z2_next = self.b2 * voltage_v - self.a2 * y;
+        if y.is_finite() && z1_next.is_finite() && z2_next.is_finite() {
+            self.z1 = z1_next;
+            self.z2 = z2_next;
+            Some(y)
         } else {
             self.z1 = 0.0;
             self.z2 = 0.0;
-            0.0
+            None
         }
     }
 }
@@ -141,11 +162,16 @@ struct DriverState {
     peak_excursion_mm: f64,
     excursion_filter: ExcursionBiquad,
     impedance_fault: bool,
+    non_finite_fault: bool,
 }
 
 impl DriverState {
+    /// Conservative hot-start initialization: start at `warn_coil_temp_c` (coil) and
+    /// midpoint `(ambient + warn) / 2` (magnet) so a process restart never assumes
+    /// cold speakers and must observe modeled cooling before lifting hardware gain.
     fn new(config: DriverConfig, sample_rate: f64) -> Self {
         let amb = config.thermal.ambient_temp_c;
+        let warn = config.thermal.warn_coil_temp_c;
         let r_dc = config.thermal.r_dc_25c;
         let excursion_filter = ExcursionBiquad::new(
             sample_rate,
@@ -155,8 +181,8 @@ impl DriverState {
         );
         Self {
             config,
-            t_coil_c: amb,
-            t_magnet_c: amb,
+            t_coil_c: warn,
+            t_magnet_c: (amb + warn) * 0.5,
             t_ambient_c: amb,
             r_est_ohm: r_dc,
             t_imp_c: None,
@@ -164,7 +190,15 @@ impl DriverState {
             peak_excursion_mm: 0.0,
             excursion_filter,
             impedance_fault: false,
+            non_finite_fault: false,
         }
+    }
+
+    fn latch_non_finite_fault(&mut self) {
+        self.non_finite_fault = true;
+        self.t_coil_c = self.config.thermal.emergency_coil_temp_c;
+        self.t_magnet_c = self.config.thermal.max_coil_temp_c;
+        self.excursion_filter.reset();
     }
 
     fn set_sample_rate(&mut self, sample_rate: f64) {
@@ -176,31 +210,70 @@ impl DriverState {
         );
     }
 
+    /// Exact single-step Backward (Implicit) Euler for the coupled 2x2 coil/magnet ODE:
+    ///   (I + dt * A) * [T_c_next, T_m_next]^T = [T_c + dt * P / C_c, T_m + dt * T_amb / (R_ma * C_m)]^T
+    ///
+    /// Unconditionally stable for any `dt > 0` and any positive thermal constants with
+    /// zero substepping loop. Any non-finite input, parameter, or result latches a
+    /// fail-closed safety fault.
     fn integrate_thermal(&mut self, p_diss: f64, dt_total: f64) {
-        if !dt_total.is_finite() || dt_total <= 0.0 {
+        if !dt_total.is_finite()
+            || dt_total <= 0.0
+            || !p_diss.is_finite()
+            || p_diss < 0.0
+            || !self.t_coil_c.is_finite()
+            || !self.t_magnet_c.is_finite()
+            || !self.t_ambient_c.is_finite()
+        {
+            self.latch_non_finite_fault();
             return;
         }
         let r_cm = self.config.thermal.r_th_coil_to_mag;
         let c_c = self.config.thermal.c_th_coil;
         let r_ma = self.config.thermal.r_th_mag_to_amb;
         let c_m = self.config.thermal.c_th_mag;
-        let tau_coil = r_cm * c_c;
-        let max_step = (tau_coil * 0.25).max(1e-3);
-        let substeps = (dt_total / max_step).ceil().clamp(1.0, 10_000.0) as usize;
-        let dt = dt_total / substeps as f64;
-
-        for _ in 0..substeps {
-            let q_cm = (self.t_coil_c - self.t_magnet_c) / r_cm;
-            let q_ma = (self.t_magnet_c - self.t_ambient_c) / r_ma;
-            self.t_coil_c += ((p_diss - q_cm) / c_c) * dt;
-            self.t_magnet_c += ((q_cm - q_ma) / c_m) * dt;
+        if !r_cm.is_finite()
+            || r_cm <= 0.0
+            || !c_c.is_finite()
+            || c_c <= 0.0
+            || !r_ma.is_finite()
+            || r_ma <= 0.0
+            || !c_m.is_finite()
+            || c_m <= 0.0
+        {
+            self.latch_non_finite_fault();
+            return;
         }
 
-        self.t_coil_c = self.t_coil_c.clamp(-20.0, 220.0);
-        self.t_magnet_c = self.t_magnet_c.clamp(-20.0, 180.0);
+        let g_cc = dt_total / (r_cm * c_c);
+        let g_mc = dt_total / (r_cm * c_m);
+        let g_ma = dt_total / (r_ma * c_m);
+
+        let a11 = 1.0 + g_cc;
+        let a22 = 1.0 + g_mc + g_ma;
+        // Exact expanded determinant without cancellation:
+        // (1 + g_cc)(1 + g_mc + g_ma) - g_cc * g_mc = 1 + g_cc + g_mc + g_ma + g_cc * g_ma > 0.
+        let det = 1.0 + g_cc + g_mc + g_ma + g_cc * g_ma;
+
+        let b1 = self.t_coil_c + (dt_total * p_diss) / c_c;
+        let b2 = self.t_magnet_c + g_ma * self.t_ambient_c;
+
+        let t_c_next = (a22 * b1 + g_cc * b2) / det;
+        let t_m_next = (a11 * b2 + g_mc * b1) / det;
+
+        if !det.is_finite() || det <= 0.0 || !t_c_next.is_finite() || !t_m_next.is_finite() {
+            self.latch_non_finite_fault();
+            return;
+        }
+
+        self.t_coil_c = t_c_next.clamp(-20.0, 220.0);
+        self.t_magnet_c = t_m_next.clamp(-20.0, 180.0);
     }
 
     fn cool_idle(&mut self, dt_s: f64) {
+        if self.non_finite_fault {
+            return;
+        }
         self.last_power_w = 0.0;
         self.peak_excursion_mm = 0.0;
         self.impedance_fault = false;
@@ -229,16 +302,12 @@ impl DriverState {
             let base = f * sense_channels;
             let v_raw = sense_interleaved[base + v_slot];
             let i_raw = sense_interleaved[base + i_slot];
-            let v_norm = if v_raw.is_finite() {
-                f64::from(v_raw.clamp(-1.0, 1.0))
-            } else {
-                0.0
-            };
-            let i_norm = if i_raw.is_finite() {
-                f64::from(i_raw.clamp(-1.0, 1.0))
-            } else {
-                0.0
-            };
+            if !v_raw.is_finite() || !i_raw.is_finite() {
+                self.latch_non_finite_fault();
+                return;
+            }
+            let v_norm = f64::from(v_raw.clamp(-1.0, 1.0));
+            let i_norm = f64::from(i_raw.clamp(-1.0, 1.0));
 
             let v = v_norm * v_scale;
             let i = i_norm * i_scale;
@@ -246,7 +315,11 @@ impl DriverState {
             sum_vi += (v * i).max(0.0);
             sum_i2 += i * i;
 
-            let x_mm = self.excursion_filter.process(v).abs();
+            let Some(x_signed) = self.excursion_filter.process(v) else {
+                self.latch_non_finite_fault();
+                return;
+            };
+            let x_mm = x_signed.abs();
             if x_mm > peak_x {
                 peak_x = x_mm;
             }
@@ -261,28 +334,42 @@ impl DriverState {
             * (1.0 + self.config.thermal.tempco_alpha * (self.t_coil_c - 25.0)).max(0.5);
         let p_joule = mean_i2 * r_model;
         let p_diss = mean_p_vi.max(p_joule);
+        if !mean_p_vi.is_finite()
+            || !mean_i2.is_finite()
+            || !p_diss.is_finite()
+            || !peak_x.is_finite()
+        {
+            self.latch_non_finite_fault();
+            return;
+        }
+
         self.last_power_w = p_diss;
         self.peak_excursion_mm = peak_x;
 
         let dt_total = frames as f64 / sample_rate;
         self.integrate_thermal(p_diss, dt_total);
+        if self.non_finite_fault {
+            return;
+        }
 
         if i_rms > 0.035 && mean_p_vi > 0.01 {
             let r_inst = mean_p_vi / mean_i2;
             let r_dc = self.config.thermal.r_dc_25c;
-            if r_inst < r_dc * 0.35 || r_inst > r_dc * 3.5 {
+            if !r_inst.is_finite() || r_inst < r_dc * 0.35 || r_inst > r_dc * 3.5 {
                 self.impedance_fault = true;
             } else {
                 self.impedance_fault = false;
                 let alpha_r = 1.0 - (-dt_total / 0.10).exp();
                 self.r_est_ohm += (r_inst - self.r_est_ohm) * alpha_r;
-                let t_imp =
-                    25.0 + (self.r_est_ohm / r_dc - 1.0) / self.config.thermal.tempco_alpha;
-                if (15.0..=160.0).contains(&t_imp) {
-                    self.t_imp_c = Some(t_imp);
-                    if t_imp > self.t_coil_c {
-                        let pull = 1.0 - (-dt_total / 0.25).exp();
-                        self.t_coil_c += (t_imp - self.t_coil_c) * pull;
+                if self.config.thermal.tempco_alpha > 1e-6 {
+                    let t_imp =
+                        25.0 + (self.r_est_ohm / r_dc - 1.0) / self.config.thermal.tempco_alpha;
+                    if t_imp.is_finite() && (15.0..=160.0).contains(&t_imp) {
+                        self.t_imp_c = Some(t_imp);
+                        if t_imp > self.t_coil_c {
+                            let pull = 1.0 - (-dt_total / 0.25).exp();
+                            self.t_coil_c += (t_imp - self.t_coil_c) * pull;
+                        }
                     }
                 }
             }
@@ -307,6 +394,7 @@ pub struct SafetyEngine {
     sample_rate: f64,
     sense_channels: usize,
     safe_gain_db: f64,
+    max_gain_db: f64,
     drivers: Vec<DriverState>,
     targets: SafetyTargets,
     hw_clamp_engaged: bool,
@@ -316,34 +404,55 @@ pub struct SafetyEngine {
 impl SafetyEngine {
     pub fn new(profile: &SpeakerProfile) -> Self {
         let sample_rate = f64::from(profile.sample_rate);
-        let drivers = profile
+        let drivers: Vec<DriverState> = profile
             .drivers
             .iter()
             .cloned()
             .map(|cfg| DriverState::new(cfg, sample_rate))
             .collect();
-        let initial_amb = profile
-            .drivers
-            .first()
-            .map(|d| d.thermal.ambient_temp_c)
-            .unwrap_or(25.0);
+        let max_gain_db = profile.max_gain_db.min(0.0);
+        let safe_gain_db = profile.safe_gain_db.min(max_gain_db);
+        let initial_coil = drivers
+            .iter()
+            .map(|d| d.t_coil_c)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let initial_coil = if initial_coil.is_finite() {
+            initial_coil
+        } else {
+            180.0
+        };
         Self {
             sample_rate,
             sense_channels: profile.sense_channels,
-            safe_gain_db: profile.safe_gain_db.min(0.0),
+            safe_gain_db,
+            max_gain_db,
             drivers,
             targets: SafetyTargets {
-                hw_gain_target_db: 0.0,
-                max_coil_temp_c: initial_amb,
-                ..SafetyTargets::default()
+                thermal_attenuation_db: safe_gain_db,
+                excursion_attenuation_db: 0.0,
+                emergency_clamp_db: 0.0,
+                hw_gain_target_db: safe_gain_db,
+                max_coil_temp_c: initial_coil,
+                max_excursion_ratio: 0.0,
+                impedance_fault: false,
+                fault_active: false,
+                allow_renewal: false,
             },
-            hw_clamp_engaged: false,
+            hw_clamp_engaged: true,
             sense_f32_scratch: Vec::with_capacity(profile.sense_channels * 512),
         }
     }
 
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate as u32
+    }
+
+    pub fn max_gain_db(&self) -> f64 {
+        self.max_gain_db
+    }
+
+    pub fn allows_renewal(&self) -> bool {
+        self.targets.allow_renewal && !self.targets.fault_active
     }
 
     /// Update the active sense sample rate and cleanly re-initialize each driver's
@@ -362,11 +471,12 @@ impl SafetyEngine {
         }
     }
 
-    /// Advance passive thermal cooling with 0 W input power while speakers are idle.
+    /// Advance passive thermal cooling with zero input power while confirmed idle.
     ///
     /// Integrates each driver's voice-coil and magnet temperatures toward ambient
-    /// and clears emergency clamp hysteresis once all drivers have cooled below
-    /// `warn_coil_temp_c - 5.0`.
+    /// and clears clamp hysteresis once all drivers have cooled below
+    /// `warn_coil_temp_c - 5.0`. Does not authorize lease renewal until fresh
+    /// valid sense frames are processed.
     pub fn cool_idle(&mut self, dt_s: f64) -> SafetyTargets {
         if !dt_s.is_finite() || dt_s <= 0.0 {
             return self.targets;
@@ -374,7 +484,7 @@ impl SafetyEngine {
         for drv in &mut self.drivers {
             drv.cool_idle(dt_s);
         }
-        self.recompute_targets(dt_s)
+        self.recompute_targets(dt_s, false)
     }
 
     /// Process raw `S16_LE` interleaved sense PCM samples.
@@ -419,16 +529,17 @@ impl SafetyEngine {
             0
         };
         if frames == 0 {
+            self.targets.allow_renewal = false;
             return self.targets;
         }
         let dt_s = frames as f64 / self.sample_rate;
         for drv in &mut self.drivers {
             drv.process_block(sense_interleaved, self.sense_channels, self.sample_rate);
         }
-        self.recompute_targets(dt_s)
+        self.recompute_targets(dt_s, true)
     }
 
-    fn recompute_targets(&mut self, dt_s: f64) -> SafetyTargets {
+    fn recompute_targets(&mut self, dt_s: f64, from_valid_sense: bool) -> SafetyTargets {
         let mut max_temp = f64::NEG_INFINITY;
         let mut max_excursion_ratio = 0.0_f64;
         let mut desired_excursion_db = 0.0_f64;
@@ -436,11 +547,26 @@ impl SafetyEngine {
         let mut desired_emergency_db = 0.0_f64;
         let mut any_imp_fault = false;
         let mut any_emergency_temp = false;
+        let mut any_non_finite_fault = false;
         let mut all_cooled_for_recovery = true;
 
         for drv in &self.drivers {
             let th = &drv.config.thermal;
             let ex = &drv.config.excursion;
+
+            if !drv.t_coil_c.is_finite()
+                || !drv.t_magnet_c.is_finite()
+                || !drv.peak_excursion_mm.is_finite()
+                || drv.non_finite_fault
+            {
+                any_non_finite_fault = true;
+                any_emergency_temp = true;
+                all_cooled_for_recovery = false;
+                if th.emergency_coil_temp_c > max_temp {
+                    max_temp = th.emergency_coil_temp_c;
+                }
+                continue;
+            }
 
             if drv.t_coil_c > max_temp {
                 max_temp = drv.t_coil_c;
@@ -450,7 +576,7 @@ impl SafetyEngine {
             }
 
             let exc_ratio = drv.peak_excursion_mm / ex.x_max_mm;
-            if exc_ratio > max_excursion_ratio {
+            if exc_ratio.is_finite() && exc_ratio > max_excursion_ratio {
                 max_excursion_ratio = exc_ratio;
             }
             if drv.peak_excursion_mm > ex.x_warn_mm {
@@ -506,25 +632,36 @@ impl SafetyEngine {
         )
         .min(0.0);
 
-        if any_emergency_temp || any_imp_fault {
+        if any_non_finite_fault || any_emergency_temp || any_imp_fault {
             self.hw_clamp_engaged = true;
-        } else if self.hw_clamp_engaged && all_cooled_for_recovery && !any_imp_fault {
+        } else if self.hw_clamp_engaged
+            && all_cooled_for_recovery
+            && !any_imp_fault
+            && !any_non_finite_fault
+        {
             self.hw_clamp_engaged = false;
         }
 
-        self.targets.hw_gain_target_db = if self.hw_clamp_engaged {
-            desired_emergency_db.min(self.safe_gain_db).min(-18.0)
+        self.targets.hw_gain_target_db = if self.hw_clamp_engaged || any_non_finite_fault {
+            self.safe_gain_db
         } else {
             self.targets
                 .thermal_attenuation_db
                 .min(self.targets.excursion_attenuation_db)
                 .min(self.targets.emergency_clamp_db)
-                .min(0.0)
+                .min(self.max_gain_db)
+                .clamp(self.safe_gain_db, self.max_gain_db)
         };
 
-        self.targets.max_coil_temp_c = if max_temp.is_finite() { max_temp } else { 25.0 };
+        self.targets.max_coil_temp_c = if max_temp.is_finite() {
+            max_temp
+        } else {
+            180.0
+        };
         self.targets.max_excursion_ratio = max_excursion_ratio;
         self.targets.impedance_fault = any_imp_fault;
+        self.targets.fault_active = any_non_finite_fault;
+        self.targets.allow_renewal = from_valid_sense && !any_non_finite_fault;
         self.targets
     }
 
@@ -555,6 +692,7 @@ impl SafetyEngine {
                 peak_excursion_mm: d.peak_excursion_mm,
                 excursion_ratio: d.peak_excursion_mm / d.config.excursion.x_max_mm,
                 impedance_fault: d.impedance_fault,
+                non_finite_fault: d.non_finite_fault,
             })
             .collect()
     }

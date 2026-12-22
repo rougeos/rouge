@@ -111,7 +111,10 @@ impl JsonValue {
 
     pub fn get_usize(&self, key: &str) -> Result<usize, String> {
         let v = self.get_f64(key)?;
-        if !v.is_finite() || v < 0.0 || v.fract() != 0.0 || v > usize::MAX as f64 {
+        // IEEE-754 f64 represents integers exactly up to 2^53 - 1.
+        const MAX_EXACT_INT: f64 = 9_007_199_254_740_991.0;
+        let cap = (usize::MAX as f64).min(MAX_EXACT_INT);
+        if !v.is_finite() || v < 0.0 || v.fract() != 0.0 || v > cap {
             return Err(format!(
                 "field '{key}': expected non-negative integer, got {v}"
             ));
@@ -309,7 +312,11 @@ impl<'a> Parser<'a> {
                             if self.pos + 4 > self.bytes.len() {
                                 return Err(self.err("short unicode escape"));
                             }
-                            let hex = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
+                            let hex_bytes = &self.bytes[self.pos..self.pos + 4];
+                            if !hex_bytes.iter().all(|b| b.is_ascii_hexdigit()) {
+                                return Err(self.err("invalid hex in unicode escape"));
+                            }
+                            let hex = std::str::from_utf8(hex_bytes)
                                 .map_err(|_| self.err("invalid utf8 in unicode escape"))?;
                             let code = u32::from_str_radix(hex, 16)
                                 .map_err(|_| self.err("invalid hex in unicode escape"))?;

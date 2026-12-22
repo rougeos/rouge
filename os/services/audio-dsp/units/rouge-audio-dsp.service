@@ -23,16 +23,17 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-# Device access restricted strictly to ALSA character devices (/dev/snd/*) for
-# IV-sense capture and matched kernel-guard mixer controls. PrivateDevices=no
-# is required because DeviceAllow=char-alsa rw needs real /dev/snd nodes.
+# DeviceAllow=char-alsa rw allows the ALSA character device class at the cgroup
+# layer; udev and DAC permissions restrict the service to only the matched
+# card's control and sense PCM nodes. PrivateDevices=no is required so those
+# /dev/snd nodes remain visible.
 PrivateDevices=no
 DevicePolicy=closed
 DeviceAllow=char-alsa rw
-# No network, no SysV IPC, private kernel keyring.
+# No network or sockets; isolated SysV IPC namespace; private kernel keyring.
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=none
 PrivateIPC=yes
 RemoveIPC=yes
 KeyringMode=private
@@ -44,9 +45,11 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
+ProtectProc=invisible
 ProcSubset=pid
 RestrictNamespaces=yes
 RestrictRealtime=yes
+RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
@@ -55,7 +58,9 @@ SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # Single-process pure-Rust protection loop: tiny footprint, no thread pool.
+# Elevated nice priority reduces capture XRUN risk under CPU load without RT.
+Nice=-10
 MemoryMax=32M
-TasksMax=8
+TasksMax=2
 Restart=on-failure
 RestartSec=1

@@ -39,6 +39,7 @@ const TOP_LEVEL_FIELDS: &[&str] = &[
     "card_id_match",
     "kernel_guard",
     "safe_gain_db",
+    "max_gain_db",
     "amp_step_db",
     "amp_hwmon_name",
     "drivers",
@@ -229,6 +230,8 @@ pub struct SpeakerProfile {
     pub card_id_match: String,
     pub kernel_guard: KernelGuardConfig,
     pub safe_gain_db: f64,
+    /// Continuous-safe hardware gain ceiling (`safe_gain_db < max_gain_db <= 0.0`).
+    pub max_gain_db: f64,
     pub amp_step_db: f64,
     pub amp_hwmon_name: Option<String>,
     pub drivers: Vec<DriverConfig>,
@@ -281,6 +284,7 @@ impl SpeakerProfile {
         };
 
         let safe_gain_db = v.get_f64("safe_gain_db")?;
+        let max_gain_db = v.get_f64("max_gain_db")?;
         let amp_step_db = v.get_f64("amp_step_db")?;
         let amp_hwmon_name = v.get_optional_str("amp_hwmon_name")?;
 
@@ -340,6 +344,7 @@ impl SpeakerProfile {
             card_id_match,
             kernel_guard,
             safe_gain_db,
+            max_gain_db,
             amp_step_db,
             amp_hwmon_name,
             drivers,
@@ -379,15 +384,23 @@ impl SpeakerProfile {
             return Err("card_id_match must be non-empty and contain no NUL".to_string());
         }
         self.kernel_guard.validate()?;
-        if !self.safe_gain_db.is_finite() || self.safe_gain_db > 0.0 || self.safe_gain_db < -120.0 {
+        if !self.safe_gain_db.is_finite() || !(-60.0..=-6.0).contains(&self.safe_gain_db) {
             return Err(format!(
-                "safe_gain_db must be finite and within [-120.0, 0.0], got {}",
+                "safe_gain_db must be finite and within [-60.0, -6.0], got {}",
                 self.safe_gain_db
             ));
         }
-        if !self.amp_step_db.is_finite() || self.amp_step_db <= 0.0 || self.amp_step_db > 6.0 {
+        if !self.max_gain_db.is_finite()
+            || !(self.safe_gain_db < self.max_gain_db && self.max_gain_db <= 0.0)
+        {
             return Err(format!(
-                "amp_step_db must be finite and within (0.0, 6.0], got {}",
+                "max_gain_db ({}) must be finite and satisfy safe_gain_db ({}) < max_gain_db <= 0.0",
+                self.max_gain_db, self.safe_gain_db
+            ));
+        }
+        if !self.amp_step_db.is_finite() || !(0.05..=6.0).contains(&self.amp_step_db) {
+            return Err(format!(
+                "amp_step_db must be finite and within [0.05, 6.0], got {}",
                 self.amp_step_db
             ));
         }
@@ -396,19 +409,52 @@ impl SpeakerProfile {
                 return Err(format!("invalid amp_hwmon_name '{hwmon}'"));
             }
         }
+        if self
+            .kernel_guard
+            .activity_control
+            .as_deref()
+            .is_some_and(|act| act == self.kernel_guard.unlock_control)
+        {
+            return Err("kernel_guard.activity_control must not equal unlock_control".to_string());
+        }
         let nyquist_cap = f64::from(self.sample_rate) * 0.45;
         if self.drivers.is_empty() {
             return Err("profile must define at least one driver".to_string());
         }
 
+        let mut seen_driver_names: HashSet<&str> = HashSet::new();
+        let mut seen_mixer_ctls: HashSet<&str> = HashSet::new();
+        let mut seen_sense_slots: HashSet<usize> = HashSet::new();
+
         for d in &self.drivers {
             if d.name.is_empty() {
                 return Err("driver name must not be empty".to_string());
+            }
+            if !seen_driver_names.insert(d.name.as_str()) {
+                return Err(format!("duplicate driver name '{}'", d.name));
             }
             validate_alsa_ctl_name(
                 &d.mixer_volume_control,
                 &format!("driver '{}'.mixer_volume_control", d.name),
             )?;
+            if !seen_mixer_ctls.insert(d.mixer_volume_control.as_str()) {
+                return Err(format!(
+                    "duplicate mixer_volume_control '{}' across drivers",
+                    d.mixer_volume_control
+                ));
+            }
+            if d.mixer_volume_control == self.kernel_guard.unlock_control
+                || self
+                    .kernel_guard
+                    .activity_control
+                    .as_deref()
+                    .is_some_and(|act| act == d.mixer_volume_control)
+            {
+                return Err(format!(
+                    "driver '{}'.mixer_volume_control '{}' overlaps kernel_guard control",
+                    d.name, d.mixer_volume_control
+                ));
+            }
             if d.sense_v_slot >= self.sense_channels
                 || d.sense_i_slot >= self.sense_channels
                 || d.sense_v_slot == d.sense_i_slot
@@ -416,6 +462,13 @@ impl SpeakerProfile {
                 return Err(format!(
                     "driver '{}' sense slots ({}, {}) invalid for sense_channels {}",
                     d.name, d.sense_v_slot, d.sense_i_slot, self.sense_channels
+                ));
+            }
+            if !seen_sense_slots.insert(d.sense_v_slot) || !seen_sense_slots.insert(d.sense_i_slot)
+            {
+                return Err(format!(
+                    "driver '{}' sense slots ({}, {}) overlap another driver",
+                    d.name, d.sense_v_slot, d.sense_i_slot
                 ));
             }
             let th = &d.thermal;
@@ -439,29 +492,27 @@ impl SpeakerProfile {
                     d.name
                 ));
             }
-            if th.v_scale <= 0.0
-                || th.i_scale <= 0.0
-                || th.r_dc_25c <= 0.0
-                || th.tempco_alpha <= 0.0
-                || th.tempco_alpha >= 0.1
-                || th.r_th_coil_to_mag <= 0.0
-                || th.c_th_coil <= 0.0
-                || th.r_th_mag_to_amb <= 0.0
-                || th.c_th_mag <= 0.0
+            if !(0.1..=200.0).contains(&th.v_scale)
+                || !(0.05..=100.0).contains(&th.i_scale)
+                || !(0.5..=100.0).contains(&th.r_dc_25c)
+                || !(0.0..=0.02).contains(&th.tempco_alpha)
+                || !(0.1..=1000.0).contains(&th.r_th_coil_to_mag)
+                || !(1e-3..=1000.0).contains(&th.c_th_coil)
+                || !(0.1..=1000.0).contains(&th.r_th_mag_to_amb)
+                || !(1e-3..=1000.0).contains(&th.c_th_mag)
             {
                 return Err(format!(
                     "driver '{}' has out-of-range thermal constants",
                     d.name
                 ));
             }
-            if !(th.ambient_temp_c >= -20.0
-                && th.ambient_temp_c < th.warn_coil_temp_c
-                && th.warn_coil_temp_c < th.max_coil_temp_c
-                && th.max_coil_temp_c < th.emergency_coil_temp_c
-                && th.emergency_coil_temp_c <= 220.0)
+            if !(-20.0..=85.0).contains(&th.ambient_temp_c)
+                || !(th.ambient_temp_c + 5.0..=150.0).contains(&th.warn_coil_temp_c)
+                || !(th.warn_coil_temp_c + 1.0..=170.0).contains(&th.max_coil_temp_c)
+                || !(th.max_coil_temp_c + 1.0..=180.0).contains(&th.emergency_coil_temp_c)
             {
                 return Err(format!(
-                    "driver '{}' thermal thresholds must satisfy -20 <= ambient < warn < max < emergency <= 220",
+                    "driver '{}' thermal thresholds outside physical bounds",
                     d.name
                 ));
             }
@@ -477,16 +528,15 @@ impl SpeakerProfile {
                     d.name
                 ));
             }
-            if ex.f0_hz < 10.0
+            if !(10.0..=10_000.0).contains(&ex.f0_hz)
                 || ex.f0_hz >= nyquist_cap
-                || ex.q_ts < 0.1
-                || ex.q_ts > 20.0
-                || ex.bl_over_kms_mm_per_v <= 0.0
-                || ex.x_warn_mm <= 0.0
-                || ex.x_max_mm <= ex.x_warn_mm
+                || !(0.1..=20.0).contains(&ex.q_ts)
+                || !(1e-4..=100.0).contains(&ex.bl_over_kms_mm_per_v)
+                || !(1e-3..=50.0).contains(&ex.x_warn_mm)
+                || !(ex.x_warn_mm + 1e-4..=50.0).contains(&ex.x_max_mm)
             {
                 return Err(format!(
-                    "driver '{}' excursion limits must satisfy valid resonance and 0 < x_warn < x_max",
+                    "driver '{}' excursion limits outside physical bounds",
                     d.name
                 ));
             }
