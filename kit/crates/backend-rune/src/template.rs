@@ -71,6 +71,37 @@ thread_local! {
     static SCRATCH: RefCell<HashMap<NodeId, Scratch>> = RefCell::new(HashMap::new());
 }
 
+/// Deleted lists take their scratch trees and row actions with them (host.rs).
+pub(crate) fn forget_deleted(gone: &[NodeId]) {
+    SCRATCH.with(|s| {
+        let mut s = s.borrow_mut();
+        for list in gone {
+            let Some(sc) = s.remove(list) else { continue };
+            if let Some(a) = ACTIONS.lock().unwrap().as_mut() {
+                for id in sc.ids.values() {
+                    a.remove(id);
+                }
+            }
+        }
+    });
+}
+
+/// The template lists' tables, for the inspect interface's `memory` (T541): the scratch trees
+/// kept (one a list), their nodes and rows, and the row actions.
+pub(crate) fn counts() -> serde_json::Value {
+    let actions = ACTIONS.lock().unwrap().as_ref().map_or(0, |a| a.len());
+    SCRATCH.with(|s| {
+        let s = s.borrow();
+        serde_json::json!({
+            "scratches": s.len(),
+            "scratch_nodes": s.values().map(|sc| sc.host.tree.nodes.len()).sum::<usize>(),
+            "scratch_rows": s.values().map(|sc| sc.rows.len()).sum::<usize>(),
+            "scratch_ids": s.values().map(|sc| sc.ids.len()).sum::<usize>(),
+            "actions": actions,
+        })
+    })
+}
+
 /// A press the backend emits for a node of a template row becomes the row's event.
 pub fn translate(e: Event) -> Event {
     match e {

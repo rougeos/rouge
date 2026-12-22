@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T20:06Z
+updated: 2026-12-22T20:39Z
 ---
 
 ## Goal
@@ -152,3 +152,18 @@ What is not known yet and comes first, as a short written design: where each val
 - 2026-12-22T20:06Z The bar's taller surface, measured (2560x1600 at scale 1.75, a window moving under its clear part): on the CPU painter 4.05 ms a frame with the 28 pt bar and 7.42 ms with the 126 pt one; on the GPU painter 0.23 against 0.27 ms, within noise.
   - Decided by the coordinator: the bar lands with its 126 pt surface and the cost said in its README; the compositor is to draw only the part of a piece's surface that it has drawn into (T573). The grow-on-show alternative is not taken: it would put a wait in every overlay's first frame.
   - The pill now sits on a whole point.
+- 2026-12-22T20:08Z The coordinator's decision: the bar keeps its 126 pt surface and lands with the cost said; T573 removes the cost in the compositor.
+  - README updated with the four figures.
+  - Main merged, pushed at 92b9cbf1; kit run 51157398396 started with the coordinator's word.
+- 2026-12-22T20:08Z Kit run 51157398396 on 92b9cbf1 started with the coordinator's word.
+  - T573's design (a private shell-piece protocol for the drawn part, cropping in the compositor) sent to the coordinator for review before any code.
+- 2026-12-22T20:10Z Coordinator on T573's design: yes, but the piece declares its drawn part itself (a ShellSurface prop, proposed as drawnAreas), with no renderer patch.
+  - Nothing of T573 starts before the bar's half has landed.
+- 2026-12-22T20:26Z Run 51157398396: one failure, menubar.caps-lock-pill. The pill's point read white though its words were in the tree; the same check passed on the remote machine.
+  - The check now reads until the pill's black is there (up to 1.5 s) and reports where it read and the pill's bounds: cebfd573, [skip ci].
+  - Waiting for the coordinator's word for another run.
+- 2026-12-22T20:26Z The bar's run 51157398396 failed on one line, the new Caps Lock pill check on arm64: the words were in the bar's tree, but 0.6 s later the screen at the pill's point was not yet black. It had passed on the remote machine. Asked by the coordinator before any new run: twenty rounds pinned at 2 and 4 CPUs with the time to black, and a picture of a failing round, to tell late from absent from misplaced; a bound only if argued from those.
+- 2026-12-22T20:30Z Coordinator: a remote job first, not a run. Started remote job 20261222-202958-4243 at 8f08a081.
+  - The Caps Lock pill's timing, ten fresh-bar rounds at 2 CPUs and ten at 4.
+  - Each round records the times from the feed line to the tree, the first drawn frame, the point covered and black on screen, plus the pill's box at the old 0.6 s reading.
+- 2026-12-22T20:39Z Twenty pinned rounds (ten at 2 CPUs, ten at 4) did not reproduce the runner's failure: the pill was in place and black at the check's point every time, covering it 0.17 to 0.21 s after the change, its first frame 12 to 31 ms after. The coordinator's reading, not proven: the old check read the bar's tree first (0.63 s when cold, more on a loaded runner) and then waited a fixed 0.6 s, which can fall after the pill's 2 s stay. The check now times from the change, reads the screen first and polls until black within 1.5 s (worst good time 0.77 s); it prints both times. A run follows the agent's last remote job.
