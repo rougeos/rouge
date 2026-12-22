@@ -53,6 +53,7 @@ FRAME_P95_BOUND_MS = {"pixman": 5.0, "gles": 16.7}
 failures = []
 SLEPT = {"fixed": 0.0, "poll": 0.0}  # per step, for its time (main)
 DECODED = {"n": 0, "s": 0.0}
+LAST_PNG = [None, None]  # png_rgba's last picture and its decoding
 
 
 def check(ok, what):
@@ -104,28 +105,48 @@ def png_rgba(data):
         elif kind == b"IDAT":
             idat += body
         pos += 12 + n
+    if data == LAST_PNG[0]:  # the same picture again (a wait for a still screen)
+        w, h, rows = LAST_PNG[1]
+        return w, h, list(rows)
     raw = zlib.decompress(idat)
     stride, bpp = w * 4, 4
-    rows, prev, i = [], bytearray(stride), 0
+    assert len(raw) >= h * (1 + stride), "short image data"
+    # Each row's filter undone a channel (every 4th byte) at a time, with the
+    # loops in C where the filter allows it (None, Sub, Up). The same bytes
+    # as undoing it a byte at a time (T365: that took most of the check's time).
+    from itertools import accumulate
+    from operator import add
+    low = (255).__and__
+    rows, prev, i = [], bytes(stride), 0
     for _ in range(h):
-        f, line = raw[i], bytearray(raw[i + 1:i + 1 + stride])
+        f, line = raw[i], raw[i + 1:i + 1 + stride]
         i += 1 + stride
-        for x in range(stride):
-            a = line[x - bpp] if x >= bpp else 0
-            b = prev[x]
-            c = prev[x - bpp] if x >= bpp else 0
-            if f == 1:
-                line[x] = (line[x] + a) & 255
-            elif f == 2:
-                line[x] = (line[x] + b) & 255
-            elif f == 3:
-                line[x] = (line[x] + (a + b) // 2) & 255
-            elif f == 4:
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        rows.append(bytes(line))
+        if f == 2:
+            line = bytes(map(low, map(add, line, prev)))
+        elif f in (1, 3, 4):
+            out = bytearray(stride)
+            for ch in range(bpp):
+                got, a, c = [], 0, 0
+                if f == 1:
+                    got = map(low, accumulate(line[ch::bpp]))
+                elif f == 3:
+                    for v, b in zip(line[ch::bpp], prev[ch::bpp]):
+                        a = (v + ((a + b) >> 1)) & 255
+                        got.append(a)
+                else:
+                    for v, b in zip(line[ch::bpp], prev[ch::bpp]):
+                        pa, pb = b - c, a - c  # p - a and p - b, p = a + b - c
+                        pc = abs(pa + pb)
+                        pa, pb = abs(pa), abs(pb)
+                        a = (v + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+                        c = b
+                        got.append(a)
+                out[ch::bpp] = bytes(got)
+            line = bytes(out)
+        rows.append(line)
         prev = line
+    LAST_PNG[:] = [data, (w, h, rows)]
+    rows = list(rows)
     DECODED["n"] += 1
     DECODED["s"] += time.monotonic() - t0
     return w, h, rows
@@ -363,8 +384,9 @@ def protocol(renderer, target, work):
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-proto")
     probes = []
     try:
-        # 2. The first frame comes without any event to wake the loop.
-        time.sleep(1.0)
+        # 2. The first frame comes without any event to wake the loop (within
+        # the second it had as a fixed sleep).
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["first_frame_ms"] is not None, 1.0)
         f = ask(ctl, {"cmd": "frames"})["frames"]
         late = (f["first_frame_ms"] or 1e9) - (f["ready_ms"] or 0)
         check(f["first_frame_ms"] is not None and late < 200,
@@ -573,7 +595,7 @@ def faults(renderer, target, work):
     os.mkdir(rt, 0o700)
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-faults", {"ROUGE_COMPOSITOR_TEST_FAIL_RENDERS": "3"})
     try:
-        time.sleep(1.0)
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1, 1.0)  # the second it had as a fixed sleep
         f = ask(ctl, {"cmd": "frames"})["frames"]
         check(f["drawn"] >= 1, f"{renderer}: after 3 failed renders the first frame is drawn: {f['drawn']} (finding 1)")
         a = Probe(target, cenv)
@@ -6547,6 +6569,213 @@ def cursor_color(name):
     return (64 + (h & 0x7f), 64 + ((h >> 8) & 0x7f), 64 + ((h >> 16) & 0x7f))
 
 
+def cursor_pictures(renderer, target, work):
+    """T106 (D218): a client that sends a picture from our cursor theme
+    (desktop/cursor-theme) gets our cursor of that kind, as if it had named
+    it: at scale 1, 1.5 and 2, from a GTK 3 style commit (24 pixels at
+    buffer scale 1), a Qt or SDL style one (48 at buffer scale 2) and an SDL
+    style one through a viewport (the size for the scale, to 24 points); a
+    busy cursor's frame turns our spinner; an older name's file is the same
+    picture. Drawn as sent: one byte changed, a hot spot two points off, a
+    custom cursor; a hidden pointer stays hidden; with the switch off, or no
+    theme, every picture is drawn as sent and the start is not stopped.
+    Against the test painter's stand-ins, as `cursors`."""
+    rt = os.path.join(work, renderer + "-cursor-pictures")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    theme = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "cursor-theme", "rouge"))
+    files = os.path.join(theme, "cursors")
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::cursor_recognize=debug"}
+    WHITE = (255, 255, 255)
+    BOX = {"default": (24, 24), "text": (24, 24), "pointer": (28, 28), "progress": (28, 40)}
+
+    def near(a, b, tol=3):
+        return all(abs(x - y) <= tol for x, y in zip(a[:3], b[:3]))
+
+    def at_px(v, scale):
+        return math.floor(v * scale + 0.5)
+
+    def session(tag, scale, extra=(), more_env=None):
+        args = ("--no-shell-folders", "--shell", f"{tp} --set s") + (("--scale", str(scale)) if scale != 1 else ()) + tuple(extra)
+        return start(renderer, target, rt, tag, dict(env, **(more_env or {})), args)
+
+    def run_in(ctl, cenv, scale, body):
+        def pic():
+            return png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
+
+        def move(x, y):
+            ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+
+        def shows(cursor, x, y, settle=True):
+            if settle:
+                time.sleep(0.25)
+            rows = pic()
+            px, py = at_px(x, scale), at_px(y, scale)
+            bw = round(BOX.get(cursor, (24, 24))[0] * scale)
+            hx = bw // 4
+            c = cursor_color(cursor)
+            got = [pixel(rows, px, py), pixel(rows, px + 1, py), pixel(rows, px - hx + bw - 1, py), pixel(rows, px - 1, py), pixel(rows, px - hx + bw, py)]
+            ok = near(got[0], WHITE) and all(near(g, c) for g in got[1:3]) and not near(got[3], c) and not near(got[4], c)
+            return ok, got
+
+        def at_pointer(x, y):
+            time.sleep(0.25)
+            return pixel(pic(), at_px(x, scale), at_px(y, scale))
+
+        pr = Probe(target, cenv)
+        try:
+            pr("toplevel 300 200 3355aa")
+            w = window(ctl)
+            mx, my = w["x"] + 150, w["y"] + 100
+            move(mx, my)
+            wait_for(lambda: pr("pointer").split()[1] != "0", 2)
+            body(pr, pic, shows, at_pointer, mx, my)
+        finally:
+            pr.close()
+
+    dark = lambda p: sum(p[:3]) < 150
+
+    for scale in (1, 1.5, 2):
+        at = f"{renderer} at {scale}x"
+        styles = {1: [("b1", 24), ("vp", 24)], 1.5: [("b1", 24), ("b2", 48), ("vp", 36)], 2: [("b1", 24), ("b2", 48), ("vp", 48)]}[scale]
+        comp, ctl, cenv, log = session(f"{renderer}-pictures{scale}", scale, ("--cursor-theme", theme))
+
+        def body(pr, pic, shows, at_pointer, mx, my):
+            for style, nominal in styles:
+                for kind in ("text", "pointer", "progress"):
+                    r = pr(f"cursor-xcursor {files}/{kind} {nominal} 0 {style}")
+                    ok = r.startswith("ok") and wait_for(lambda: shows(kind, mx, my)[0], 3)
+                    check(ok, f"{at}: {kind}'s {nominal}-pixel picture, {style}: our {kind} ({r}; {shows(kind, mx, my, False)[1]})")
+            style, nominal = styles[-1]
+            # An older name: the same file, through its link.
+            r = pr(f"cursor-xcursor {files}/xterm {nominal} 0 {style}")
+            ok = r.startswith("ok") and wait_for(lambda: shows("text", mx, my)[0], 3)
+            check(ok, f"{at}: xterm (a link to text), {style}: our text ({r})")
+            # A busy cursor's frame: our spinner, turning at the display's rate.
+            r = pr(f"cursor-xcursor {files}/wait {nominal} 5 {style}")
+            time.sleep(0.4)
+            n0 = frames(ctl)
+            time.sleep(0.5)
+            n1 = frames(ctl)
+            centre = at_pointer(mx, my)
+            check(r.startswith("ok") and near(centre, (0x20, 0x20, 0x20)) and n1 - n0 >= 20,
+                  f"{at}: wait's sixth frame, {style}: our spinner on the pointer, turning (the centre {centre}, {n1 - n0} frames in 0.5 s)")
+            # One byte changed: drawn as sent (the I-beam's stem, dark, under the hot spot).
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} flip")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            p = at_pointer(mx, my)
+            check(r.startswith("ok") and not ok and not near(p, WHITE, 8), f"{at}: text with one byte changed, {style}: drawn as sent (at the pointer {p}, not our white hot spot; {got})")
+            # The same pixels with the buffer turned (a transform other than
+            # normal): drawn as sent (review finding 4).
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} turned")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            p = at_pointer(mx, my)
+            check(r.startswith("ok") and not ok, f"{at}: text with its buffer turned 180, {style}: drawn as sent, not our stand-in (at the pointer {p}; {got})")
+            # The hot spot a point off: ours, at our hot spot; two points off: as sent.
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 1 -1")
+            ok = r.startswith("ok") and wait_for(lambda: shows("text", mx, my)[0], 3)
+            check(ok, f"{at}: text with its hot spot a point off: ours, at our hot spot ({r}; {shows('text', mx, my, False)[1]})")
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 2 0")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            check(r.startswith("ok") and not ok, f"{at}: text with its hot spot two points off: drawn as sent ({r}; {got})")
+            # Why it is drawn as sent is said when it changes, not every
+            # frame (outside reading 7): ten frames drawn by moving the
+            # pointer, at most one more line.
+            def moved(n=10):
+                for i in range(n):
+                    ask(ctl, {"cmd": "test_motion", "x": mx + (i % 2), "y": my})
+                    time.sleep(0.03)
+                ask(ctl, {"cmd": "test_motion", "x": mx, "y": my})
+                time.sleep(0.2)
+
+            def lines(level, what):
+                with open(os.path.join(rt, f"{renderer}-pictures{scale}.log"), errors="replace") as f:
+                    return sum(1 for l in f if f" {level} " in l and what in l)
+
+            n0 = lines("DEBUG", "with its hot spot at")
+            moved()
+            n1 = lines("DEBUG", "with its hot spot at")
+            check(n0 >= 1 and n1 - n0 <= 1, f"{at}: the hot spot's miss said once, not each frame: {n0} line(s), then {n1 - n0} more over ten frames")
+            # Frame callbacks and releases come the same whether recognized
+            # or drawn as sent (outside reading 6).
+            for label, extra in (("recognized", ""), ("drawn as sent", " flip")):
+                r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style}{extra}")
+                d = pr("cursor-frames 500")
+                n = int(d.split()[1]) if d.startswith("done") else -1
+                check(n >= 10, f"{at}: text {label}, {style}: its frame callbacks come at the display's rate ({d} in 0.5 s)")
+                r0, r1 = pr("cursor-again"), pr("cursor-again")
+                a0 = int(r0.split()[1]) if r0.startswith("released") else -1
+                a1 = int(r1.split()[1]) if r1.startswith("released") else -1
+                check(a1 > a0 >= 0, f"{at}: text {label}, {style}: the buffer it replaces is released ({r0}, then {r1})")
+            # The debug mark (T106): green on a picture recognized, magenta
+            # on one drawn as sent; switched off, none. With it on, why a
+            # picture is drawn as sent is said at info, once.
+            green, magenta = (0, 204, 0), (255, 0, 255)
+            for on in (True, False):
+                a = ask(ctl, {"cmd": "cursor_debug", "on": on})
+                pr(f"cursor-xcursor {files}/text {nominal} 0 {style}")
+                p1 = at_pointer(mx + 6, my + 6)
+                pr(f"cursor-xcursor {files}/text {nominal} 0 {style} flip")
+                p2 = at_pointer(mx + 6, my + 6)
+                if on:
+                    check(a.get("cursor_debug") is True and near(p1, green, 8) and near(p2, magenta, 8),
+                          f"{at}: the debug mark on, {style}: green on our text {p1}, magenta on one changed {p2}")
+                    pr(f"cursor-xcursor {files}/text {nominal} 0 {style} 2 0")
+                    moved()
+                    n = lines("INFO", "with its hot spot at")
+                    check(n == 1, f"{at}: the debug mark on: the hot spot's miss said at info once over ten frames: {n} line(s)")
+                else:
+                    check(not any(near(p, c, 40) for p in (p1, p2) for c in (green, magenta)), f"{at}: the debug mark off, {style}: no mark ({p1}, {p2})")
+            # A custom cursor: as sent. A hidden pointer: nothing.
+            pr("cursor 00ff00")
+            p = at_pointer(mx + 2, my + 2)
+            check(near(p, (0, 255, 0), 8), f"{at}: a custom cursor, as sent: {p}")
+            pr("cursor-hide")
+            p = at_pointer(mx, my)
+            check(near(p, (0x33, 0x55, 0xaa), 8), f"{at}: a hidden pointer: the window under it, {p}")
+            # Its pool cut before it is read: the read faults, the guard
+            # takes it, and the compositor lives on (outside reading 1). The
+            # probe is disconnected for it; this comes last.
+            r = pr(f"cursor-xcursor {files}/text {nominal} 0 {style} cut")
+            time.sleep(0.5)
+            info = ask(ctl, {"cmd": "info"})
+            faulted = lines("DEBUG", "a cursor picture not read")
+            check(comp.poll() is None and info.get("ok") is True and faulted >= 1,
+                  f"{at}: a cursor whose pool is cut before it is read: the read faulted ({faulted} line(s)) and the compositor lives on (alive {comp.poll() is None})")
+
+        try:
+            run_in(ctl, cenv, scale, body)
+        finally:
+            stop(comp, log)
+
+    # The switch off, and no theme: every picture as sent; the start goes on.
+    for label, extra, more_env, said in (
+            ("off", ("--cursor-theme", theme), {"ROUGE_CURSOR_RECOGNITION": "off", "ROUGE_CURSOR_DEBUG": "on"}, "recognition is off"),
+            ("missing", ("--cursor-theme", os.path.join(rt, "no-such-theme")), None, "recognizes nothing")):
+        comp, ctl, cenv, log = session(f"{renderer}-pictures-{label}", 2, extra, more_env)
+
+        def body(pr, pic, shows, at_pointer, mx, my):
+            r = pr(f"cursor-xcursor {files}/text 48 0 b2")
+            time.sleep(0.3)
+            ok, got = shows("text", mx, my)
+            p = at_pointer(mx, my)
+            check(r.startswith("ok") and not ok and dark(p), f"{renderer}, {label}: text's picture drawn as sent ({p}; {got})")
+            if label == "off":
+                m = at_pointer(mx + 6, my + 6)
+                check(near(m, (255, 0, 255), 8), f"{renderer}, off: the debug mark switched on at start ({'ROUGE_CURSOR_DEBUG'}): magenta {m}")
+
+        try:
+            run_in(ctl, cenv, 2, body)
+        finally:
+            stop(comp, log)
+        with open(os.path.join(rt, f"{renderer}-pictures-{label}.log")) as f:
+            text = f.read()
+        check(text.count("cursor pictures:") == 1 and said in text, f"{renderer}, {label}: said once in the log ({said!r}): {text.count('cursor pictures:')} line(s)")
+
+
 def cursors(renderer, target, work):
     """T312 (D83): the compositor draws our cursors, asked of the painter by
     name at the output's scale and placed by their hot spot: the arrow over
@@ -7563,17 +7792,233 @@ def first_place(renderer, target, work):
         listener.close()
 
 
+def scrolling(renderer, target, work):
+    """T369 (D200): a finger's scroll reaches the client as the feel makes it,
+    and a wheel's or a continuous source's as it came. The feel is read and
+    set through the control socket (`scrolling`, `set_scrolling`): by default
+    linear, the points sent; at gain 0.5 and v_half 750, a stroke of 6 units
+    every 8 ms (750 a second) gets a quarter of them and one of 2 units every
+    8 ms (250 a second) an eighth; values out of bounds are refused and
+    change nothing; "default" puts the defaults back. Events carry their own
+    times (`time_us`), so a stroke's speed is exact."""
+    rt = os.path.join(work, renderer + "-scrolling")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: scrolling"
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-scrolling", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    pr = Probe(target, cenv)
+    clock = [5_000_000_000]
+
+    def stroke(dy, n, step_us=8_000, source="finger"):
+        clock[0] += 1_000_000
+        for _ in range(n):
+            clock[0] += step_us
+            ask(ctl, {"cmd": "test_scroll", "source": source, "dy": dy, "time_us": clock[0]})
+        if source == "finger":
+            clock[0] += step_us
+            ask(ctl, {"cmd": "test_scroll", "source": source, "dy": 0, "time_us": clock[0]})
+
+    def got():
+        r = pr("scrolled").split()
+        pr("scrolled-reset")
+        return {"v": float(r[2]), "h": float(r[1]), "stops": int(r[4]), "discrete": int(r[7]), "sources": r[9]}
+
+    try:
+        pr("toplevel 300 200 3355aa")
+        w = window(ctl)
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
+        pr("scrolled-reset")
+        feel = ask(ctl, {"cmd": "scrolling"}).get("scrolling", {})
+        check(feel.get("gain") == 1.0 and feel.get("v_half") == 0.0 and feel.get("default") == {"gain": 1.0, "v_half": 0.0},
+              f"{name}: the feel read back, by default linear: {feel}")
+
+        stroke(6, 10)
+        g = got()
+        check(abs(g["v"] - 60) < 0.02 and g["h"] == 0 and g["stops"] == 1 and g["sources"] == "finger",
+              f"{name}: by default a finger's 10 x 6 units arrive as 60 points, then its stop: {g}")
+
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": 0.5, "v_half": 750})
+        check(r.get("ok") and r["scrolling"]["gain"] == 0.5 and r["scrolling"]["v_half"] == 750,
+              f"{name}: set_scrolling gain 0.5 v_half 750 taken and read back: {r}")
+        stroke(6, 10)
+        g = got()
+        check(abs(g["v"] - 15) < 0.02 and g["stops"] == 1, f"{name}: 10 x 6 units at 750 a second arrive as a quarter, 15 points: {g}")
+        stroke(2, 10)
+        g = got()
+        check(abs(g["v"] - 2.5) < 0.02, f"{name}: 10 x 2 units at 250 a second arrive as an eighth, 2.5 points: {g}")
+
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        g = got()
+        check(abs(g["v"] - 15) < 0.02 and g["discrete"] == 1 and g["sources"] == "wheel",
+              f"{name}: a wheel's click arrives as it came, 15 points and one step, whatever the feel: {g}")
+        stroke(6, 3, source="continuous")
+        g = got()
+        check(abs(g["v"] - 18) < 0.02 and g["sources"] == "continuous", f"{name}: a continuous source's 3 x 6 units arrive as 18 points: {g}")
+
+        for bad in ({"gain": 0}, {"gain": 11}, {"v_half": -1}, {"gain": "fast"}, {"gain": "default", "v_half": 5}, {}):
+            r = ask(ctl, dict({"cmd": "set_scrolling"}, **bad))
+            check(r.get("ok") is False and r.get("error"), f"{name}: set_scrolling {bad} refused: {r}")
+        feel = ask(ctl, {"cmd": "scrolling"})["scrolling"]
+        check(feel["gain"] == 0.5 and feel["v_half"] == 750, f"{name}: a refused set changes nothing: {feel}")
+        r = ask(ctl, {"cmd": "set_scrolling", "v_half": 0})
+        check(r.get("ok") and r["scrolling"]["gain"] == 0.5 and r["scrolling"]["v_half"] == 0, f"{name}: v_half alone set, the gain kept: {r}")
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": "default"})
+        check(r.get("ok") and r["scrolling"]["gain"] == 1.0 and r["scrolling"]["v_half"] == 0, f"{name}: \"default\" puts the defaults back: {r}")
+        stroke(6, 10)
+        g = got()
+        check(abs(g["v"] - 60) < 0.02, f"{name}: and a finger's 60 units arrive as 60 points again: {g}")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+
+def touchpad(renderer, target, work):
+    """T370 (D200): the touchpads' settings are read and set through the
+    control socket (`touchpad`, `set_touchpad`): the defaults read back
+    (tap to click, tap and drag, natural scrolling and disable while typing,
+    all on), one set alone keeps the others, wrong values are refused and
+    change nothing, and `default` puts the defaults back. The headless
+    backend has no device, so none is listed; what each setting does on a
+    device is the unit tests' (touchpad.rs)."""
+    rt = os.path.join(work, renderer + "-touchpad")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: touchpad"
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-touchpad")
+    names = ("tap_to_click", "tap_and_drag", "natural_scrolling", "disable_while_typing")
+    on = {n: True for n in names}
+    try:
+        t = ask(ctl, {"cmd": "touchpad"}).get("touchpad", {})
+        check(t.get("settings") == on and t.get("default") == on and t.get("devices") == [],
+              f"{name}: the settings read back, all on by default, no device headless: {t}")
+        r = ask(ctl, {"cmd": "set_touchpad", "tap_to_click": False})
+        check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False),
+              f"{name}: tap_to_click set off alone, the others kept: {r}")
+        r = ask(ctl, {"cmd": "set_touchpad", "natural_scrolling": False, "disable_while_typing": False})
+        check(r.get("ok") and r["touchpad"]["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
+              f"{name}: two set at once: {r}")
+        for bad in ({"tap_to_click": 1}, {"tap_to_click": "on"}, {"default": False}, {"default": True, "tap_to_click": True}, {}, {"speed": True}):
+            r = ask(ctl, dict({"cmd": "set_touchpad"}, **bad))
+            check(r.get("ok") is False and r.get("error"), f"{name}: set_touchpad {bad} refused: {r}")
+        t = ask(ctl, {"cmd": "touchpad"})["touchpad"]
+        check(t["settings"] == dict(on, tap_to_click=False, natural_scrolling=False, disable_while_typing=False),
+              f"{name}: a refused set changes nothing: {t['settings']}")
+        r = ask(ctl, {"cmd": "set_touchpad", "default": True})
+        check(r.get("ok") and r["touchpad"]["settings"] == on, f"{name}: default puts them all back on: {r}")
+    finally:
+        stop(comp, log)
+
+
+# Each step's time on a hosted arm64 runner, pixman and gles, in seconds
+# (T365: measured on run 50933242678; the first gles step of each part there
+# paid llvmpipe's first start, and has its earlier time). Only for sharing
+# the steps out evenly: a step missing here counts as DEFAULT_SECONDS, and
+# the check prints each step's time to refresh these.
+STEP_SECONDS = {
+    "modes": (138, 138), "painter": (66, 41), "stuck": (51, 51), "scale_follow": (31, 31),
+    "scale_follow_review": (28, 28), "cursor_pictures": (43, 44), "cursors": (26, 26), "scale_review": (21, 22), "scale_ways": (19, 20),
+    "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
+    "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
+    "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
+    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "window_frames": (2, 3),
+    "popup_grabs": (2, 2), "control_file": (1, 2), "faults": (1, 1), "scale_after": (6, 7),
+    # T369: not yet measured on a runner; 1.5 s and 1.4 s on an arm64 build machine.
+    "scrolling": (2, 2),
+    # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
+    "touchpad": (1, 1),
+}
+DEFAULT_SECONDS = 15
+SHARD_TOTAL = [0]
+
+
+def warm_up(renderer, target, work):
+    """Not a check (T365): a compositor started and stopped on this renderer,
+    with a window drawn and a picture taken, so that the first step to run on
+    it does not pay the renderer's first start in its own timings (on a
+    runner, llvmpipe's first start took 3.7 s to ready and 200 ms to a first
+    frame, and failed a 50 ms check). In one order, `run` first, the steps had
+    this without asking; in parts, any step can come first.
+
+    Then a background over the whole output, as `layer_first` maps it (T380):
+    on llvmpipe, the first frame with a buffer that covers the whole output
+    compiles a variant of its own (25 ms on a build machine, about 68 on a
+    runner, where layer_first bounds the frame at 50), which a window does not
+    pay. Mesa keeps it in its shader cache, which each step starts from (main)."""
+    rt = os.path.join(work, renderer + "-warm-up")
+    os.mkdir(rt, 0o700)
+    t0 = time.monotonic()
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-warm", None, ("--shell", f"{probe} --connect {sock}"))
+    client, sh = None, None
+    try:
+        sh = ShellProbe(listener)
+        client = subprocess.Popen(
+            [os.path.join(target, "examples", "test-client"), "64", "64", "336699", "warm-up"],
+            env=cenv, stdout=subprocess.DEVNULL)
+        wait_for(lambda: any(w["mapped"] for w in ask(ctl, {"cmd": "windows"})["windows"]))
+        ask(ctl, {"cmd": "picture"})
+        sh("layer bg background 0 0 202020 anchor=tblr first")
+        sh("layer-first 1000 1 1")
+        ask(ctl, {"cmd": "picture"})
+    except Exception as e:
+        print(f"    NOTE warm-up {renderer}: {e!r}", flush=True)
+    finally:
+        if client:
+            client.terminate()
+            client.wait(5)
+        if sh:
+            sh.close()
+        stop(comp, log)
+        listener.close()
+    print(f"--- warm-up {renderer}: {time.monotonic() - t0:.1f} s (not a check)", flush=True)
+
+
+def shard_of(units, spec):
+    """The K-th of N parts of the (renderer, step) pairs, by spec "K/N". Every
+    pair is put in exactly one part: the longest first, each into the part
+    with the least time so far; the parts are then numbered from the shortest
+    (the workflow's first job also runs the unit tests and clippy). A part
+    runs its pairs in the usual order."""
+    k, n = (int(v) for v in spec.split("/"))
+    assert 1 <= k <= n, f"--shard {spec}: K from 1 to N"
+
+    def secs(i):
+        r, step = units[i]
+        known = STEP_SECONDS.get(step.__name__)
+        return known[r == "gles"] if known else DEFAULT_SECONDS
+    parts = [[0, []] for _ in range(n)]
+    for i in sorted(range(len(units)), key=lambda i: -secs(i)):
+        part = min(parts, key=lambda p: p[0])
+        part[0] += secs(i)
+        part[1].append(i)
+    parts.sort(key=lambda p: (p[0], min(p[1], default=0)))
+    mine = sorted(parts[k - 1][1])
+    SHARD_TOTAL[0] = len(units)
+    unknown = sorted({s.__name__ for _, s in units if s.__name__ not in STEP_SECONDS})
+    print(f"--- shard {spec}: {len(mine)} of {len(units)} steps, about {parts[k - 1][0]} s by the measured times "
+          f"(the parts: {', '.join(str(p[0]) for p in parts)} s): "
+          + ", ".join(f"{units[i][0] or 'any'} {units[i][1].__name__}" for i in mine), flush=True)
+    if unknown:
+        print(f"    NOTE no measured time for {', '.join(unknown)}: counted as {DEFAULT_SECONDS} s each (STEP_SECONDS)", flush=True)
+    return [units[i] for i in mine]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--renderer", default="all", choices=["pixman", "gles", "all"])
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
+    ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, cursors, cursor_pictures, scrolling, touchpad, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.only:
         steps = [f for f in steps if f.__name__ in a.only.split(",")]
-    else:
-        bad_options(a.target)
+    renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
+    units = ([] if a.only else [(None, bad_options)]) + [(r, s) for r in renderers for s in steps]
+    if a.shard:
+        units = shard_of(units, a.shard)
     # Where each step's time goes (T365): its sleeps (fixed ones, and the
     # pauses of wait_for's polling) and the decoding of pictures, counted
     # here and printed with the step; a sorted summary at the end.
@@ -7584,25 +8029,41 @@ def main():
         real_sleep(s)
     time.sleep = counted_sleep
     with tempfile.TemporaryDirectory(prefix="rouge-compositor-check-") as work:
-        for r in (["pixman", "gles"] if a.renderer == "all" else [a.renderer]):
-            for step in steps:
-                print(f"--- step {r} {step.__name__}", flush=True)
-                SLEPT.update(fixed=0.0, poll=0.0)
-                DECODED.update(n=0, s=0.0)
-                n0, t0 = len(failures), time.monotonic()
-                step(r, a.target, work)
-                t = (time.monotonic() - t0, r, step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
-                times.append(t)
-                if len(failures) > n0:
-                    failed_in.append(f"{r} {step.__name__} ({len(failures) - n0})")
-                print(f"--- step {r} {step.__name__}: {t[0]:.1f} s (fixed sleeps {t[3]:.1f} s, polling pauses {t[4]:.1f} s, "
-                      f"{t[5]} pictures decoded in {t[6]:.1f} s), {len(failures) - n0} failed", flush=True)
+        # Each step starts from Mesa's shader cache as the warm-up of its
+        # renderer left it, a copy of its own, and from nothing an earlier step
+        # compiled (T380): so the order of the steps, which the parts change
+        # whenever a step is added, cannot change a step's timings, and a step
+        # that passes here passes wherever it comes in a part.
+        warmed = {}
+        for i, (r, step) in enumerate(units):
+            if r and r not in warmed:
+                warmed[r] = os.path.join(work, f"mesa-{r}-warm-up")
+                os.environ["MESA_SHADER_CACHE_DIR"] = warmed[r]
+                warm_up(r, a.target, work)
+            cache = os.path.join(work, f"mesa-step-{i}")
+            if r and os.path.isdir(warmed[r]):
+                shutil.copytree(warmed[r], cache)
+            os.environ["MESA_SHADER_CACHE_DIR"] = cache
+            print(f"--- step {r or 'any'} {step.__name__}", flush=True)
+            SLEPT.update(fixed=0.0, poll=0.0)
+            DECODED.update(n=0, s=0.0)
+            n0, t0 = len(failures), time.monotonic()
+            step(r, a.target, work) if r else step(a.target)
+            shutil.rmtree(cache, ignore_errors=True)
+            t = (time.monotonic() - t0, r or "any", step.__name__, SLEPT["fixed"], SLEPT["poll"], DECODED["n"], DECODED["s"])
+            times.append(t)
+            if len(failures) > n0:
+                failed_in.append(f"{t[1]} {step.__name__} ({len(failures) - n0})")
+            print(f"--- step {t[1]} {step.__name__}: {t[0]:.1f} s (fixed sleeps {t[3]:.1f} s, polling pauses {t[4]:.1f} s, "
+                  f"{t[5]} pictures decoded in {t[6]:.1f} s), {len(failures) - n0} failed", flush=True)
     time.sleep = real_sleep
     print("--- step times, slowest first (seconds: total, fixed sleeps, polling pauses, pictures decoded, decoding)", flush=True)
     for t in sorted(times, reverse=True):
         print(f"    {t[0]:6.1f} {t[3]:6.1f} {t[4]:6.1f} {t[5]:5d} {t[6]:6.1f}  {t[1]} {t[2]}", flush=True)
     if failed_in:
         print("--- failed in: " + ", ".join(failed_in), flush=True)
+    if a.shard:
+        print(f"--- shard {a.shard}: ran {len(times)} of {SHARD_TOTAL[0]} steps", flush=True)
     print(f"{'FAIL' if failures else 'PASS'}: {len(failures)} failed", flush=True)
     sys.exit(1 if failures else 0)
 

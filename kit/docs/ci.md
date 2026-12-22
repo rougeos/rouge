@@ -128,8 +128,22 @@ lines are REPORT lines and carry the ratio beside their figures.
 | Run | arm64 | macOS | x86_64 |
 | --- | --- | --- | --- |
 | push to `main` | always | always | always; the coordinator reads it as before |
-| push to a `kit/` branch | always | when the branch changes, against `main`, a file of the macOS list below, or the head commit's message holds `[macos]` | when the branch changes a file of the x86_64 list below, or the head commit's message holds `[x86_64]` |
+| push to a `kit/` branch | when the branch changes, against `main`, a file of the workflow's own paths, or its head commit holds one of the words below (otherwise nothing runs: below) | when the branch changes, against `main`, a file of the macOS list below, or the head commit's message holds `[macos]` | when the branch changes a file of the x86_64 list below, or the head commit's message holds `[x86_64]` |
 | started by hand (`ci x86`, `ci macos`, `ci all`, or the Actions page with the boxes ticked) | always | when ticked | when ticked |
+
+A run on a branch that changes nothing of kit against `main` builds and checks nothing (T375). A
+push's path filter reads the files of the push, and a merge of `main` into a branch brings
+`main`'s files: on 2026-12-22 at 00:21 UTC, with the organization at its limit of 60 jobs and 34
+more waiting, three of the desktop's runs in flight tested nothing their branch had changed (the
+kit run of two compositor-only branches that had merged `main`, 8 jobs each, and the desktop run
+of a framework-only one). So `plan` first compares the branch with `main` (three dots: from the
+merge base, the same call as for the lists below) against the workflow's own paths (`on.push.paths`,
+which its `kit()` repeats in the same order); when nothing there changed, and the run was not
+started by hand, and the head commit holds none of `[x86_64]`, `[macos]` or `[painter]`, it says
+so in one line and every other job is skipped: the run is green in a few seconds, and `ci status`
+says "nothing built". When the comparison cannot be read, or 300 files or more changed, it runs.
+The desktop workflow (`desktop.yml`) has the same first job for its own paths. `main` is
+unchanged: a push there runs what its files touch.
 
 Why: on 2026-12-18 at 06:27 UTC eight kit runs were in flight at once (three running, five
 queued, `main`'s among them) beside two OS runs, about 130 jobs against the organization's limit

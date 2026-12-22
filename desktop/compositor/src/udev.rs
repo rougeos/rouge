@@ -32,7 +32,7 @@ use smithay::{
         },
         egl::{EGLContext, EGLDevice, EGLDisplay},
         input::{
-            AbsolutePositionEvent, Axis, AxisSource, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
+            AbsolutePositionEvent, Axis, Event, InputEvent, KeyboardKeyEvent, PointerAxisEvent,
             PointerButtonEvent, PointerMotionEvent,
         },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
@@ -41,10 +41,7 @@ use smithay::{
         udev::{all_gpus, primary_gpu},
     },
     desktop::utils::OutputPresentationFeedback,
-    input::{
-        keyboard::FilterResult,
-        pointer::AxisFrame,
-    },
+    input::keyboard::FilterResult,
     output::Mode,
     reexports::{
         calloop::{
@@ -695,29 +692,40 @@ impl Comp {
                 self.button_input(event.button_code(), event.state(), event.time());
             }
             InputEvent::PointerAxis { event } => {
-                let mut frame = AxisFrame::new(event.time()).source(event.source());
-                let finger = matches!(event.source(), AxisSource::Finger | AxisSource::Continuous);
-                for axis in [Axis::Horizontal, Axis::Vertical] {
-                    if let Some(v) = event.amount(axis) {
-                        // Fingers lifted: libinput's zero is the stop.
-                        if finger && v == 0.0 {
-                            frame = frame.stop(axis);
-                            continue;
-                        }
-                        frame = frame.value(axis, v);
-                        if let Some(d) = event.amount_v120(axis) {
-                            frame = frame.v120(axis, d as i32);
-                        }
-                    } else if let Some(d) = event.amount_v120(axis) {
-                        frame = frame.value(axis, d * 15.0 / 120.0).v120(axis, d as i32);
-                    }
+                let axes = [Axis::Horizontal, Axis::Vertical];
+                self.scroll_input(crate::scroll::Scroll {
+                    source: event.source(),
+                    amount: axes.map(|a| event.amount(a)),
+                    v120: axes.map(|a| event.amount_v120(a)),
+                    time: event.time(),
+                });
+            }
+            // A touchpad gets the values in force now (touchpad.rs, Pads).
+            InputEvent::DeviceAdded { device } => {
+                if let Some(applied) = self.touchpads.add(device) {
+                    tracing::info!("touchpad added: {:?}", applied);
                 }
-                let pointer = self.seat.get_pointer().unwrap();
-                pointer.axis(self, frame);
-                pointer.frame(self);
+            }
+            InputEvent::DeviceRemoved { device } => {
+                self.touchpads.remove(&device);
             }
             _ => {}
         }
     }
 
+}
+
+impl Comp {
+    /// The touchpads' settings changed now (the control socket's
+    /// `set_touchpad`), applied to every touchpad there is.
+    pub fn set_touchpad(&mut self, settings: crate::touchpad::Settings) {
+        self.touchpads.set(settings);
+        tracing::info!("touchpad settings: {:?}", settings);
+    }
+
+    /// What the touchpads' settings did on each touchpad: its name, and for
+    /// each setting true (taken), false (refused) or null (not offered).
+    pub fn touchpad_devices(&self) -> Vec<(String, crate::touchpad::Applied)> {
+        self.touchpads.each().map(|(d, a)| (d.name().to_string(), *a)).collect()
+    }
 }

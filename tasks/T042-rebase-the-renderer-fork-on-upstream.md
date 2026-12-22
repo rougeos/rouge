@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T00:24Z
+updated: 2026-12-22T02:30Z
 ---
 
 ## Goal
@@ -426,3 +426,52 @@ Lean: 1
   - The fork's patched follows the move by a merge that keeps the port's tree (the coordinator chose this); README steps 1 and 8 written, tried in a local clone (the diff against 1ae1efae is empty, the push is a fast-forward), eb4c0646.
   - The probe run without the scroll fix was cancelled (the organization was at its job limit): the README row says the factor of 12 was read in both places at the port, and T369 saw its check fail at the old pin.
   - The waits here are on runners: 34 jobs were queued at 00:22.
+- 2026-12-22T00:53Z Run 50934254766 on 47e99a4c failed.
+  - Cargo.lock: wayland-sys takes once_cell with dlopen. Fixed in 067d7899, not pushed yet.
+  - Conformance on both architectures: scroll-bar.shrinks-past-an-end.bar-long and bounce.always(.lists). Their two-finger drags of 80 points were 960 with the factor of 12; at one for one the stretch stays under their thresholds. These are T369's checks to adjust (main fails the same way with the old-pin fix). Asked the coordinator and T369's agent.
+  - Everything else passed, scroll-points included, on both architectures, macOS and the compositor job.
+  - The module links only libc, libm and libgcc_s again (read from the run's arm64 module).
+  - Item 5 sent to the base system's coordinator: crates 482 to 280 in the lock, 293 to 115 compiled; spellbook (MPL) gone, the renderer's own MIT engine; run-time libraries, what each one's absence does and the check that covers it.
+- 2026-12-22T00:54Z From the port agent's notes for the image's element: at the port an app's GPU path on Linux is Vulkan only (the EGL libraries are no longer loaded); without a Vulkan loader and driver a window stays on the CPU painter, quietly. Argued from the code, not observed, and no check of ours exercises it (the suites paint on the CPU).
+  - The coordinator's gate for the image's move, added: a reading on the image that a window with the GPU allowed was drawn by the GPU, in the GPU virtual machine, before the element moves; and the Mac variant's answer on whether its graphics stack gives apps a Vulkan driver. Asked of both coordinators.
+  - Also noted for the owner at the landing: the spelling engine at the port is the renderer's own (MIT), no longer the MPL-2.0 crate of D211; upstream describes it as an engine of its own design that matches the other's behaviour in places.
+- 2026-12-22T00:54Z The Mac hardware coordinator answered the Vulkan question: yes, its variant's image carries the Vulkan loader, a hardware driver and the software one, and it was tried on the laptop. So no hold for that variant; the gate that remains for the image's move is the reading that the GPU drew a window, in the image's graphics run.
+- 2026-12-22T00:55Z OS coordinator: for the image's step. The port agent's answers on the image's risks: ICU is looked up as libicuuc.so.85 down to .58 with versioned symbols (the image has .78: in range); a failed GPU hand-over prints a line and a diagnostic, and the positive reading (the adapter's name and the shader of the first GPU frame) exists in the renderer but is not exposed by the framework yet; under a software Vulkan driver the window stays on the CPU painter at idle by design, so the check must turn CPU-first off. Read on the lab PC's image (x86_64): every library loaded by name is present, with ICD files for lavapipe, virtio, Intel, Radeon, nouveau and Nvidia
+- 2026-12-22T01:05Z Two checks added for the image's graphics run, both passing on the remote machine (arm64, lavapipe):
+  - drawn-on: the inspect's window report says what draws the window (gpu, gpu-software, cpu, pending; the adapter; why the GPU was given up), and the log says it on each change. With the GPU asked for it read gpu-software on llvmpipe; on the software painter it read cpu.
+  - word-breaks: a double-click on a Japanese word replaces the whole word found by ICU (東京), not one ideograph.
+  - The renderer tries libicuuc .85 down to .58 with versioned symbols, so the image's ICU 78 is found; no patch needed.
+- 2026-12-22T01:05Z On the port's branch (0731e2e8), while it waits for the scroll branch: a real reading of what draws a window (the inspect's window report says gpu, a software GPU, or cpu, with the adapter's name and the reason when the GPU was given up, and one log line when it changes), with a behaviour check that read a software GPU under the workflow container's own Vulkan driver on the build machine; and a check that a double-click selects a whole Japanese word, which passed there. The system's ICU version on the image is inside what the renderer tries, so no patch.
+- 2026-12-22T01:12Z T369's finger checks merged (e15381ce, every swipe distance multiplied by 12, no threshold moved). Head 84cb2b66; run 50938291659 started.
+- 2026-12-22T01:12Z Correction: the head is 89af0985 and the run is 50942158369 (the ids in the entry before were wrong).
+- 2026-12-22T01:17Z Merged kit/t369-scroll-distance debf9f44 (which brings main 3716956c, localization included) into kit/t042-rebase: c461c8f7, pushed [skip ci] for the remote checks.
+  - Conflicts only in the parts list and shard 3: both kept (scroll-points, template, drawn-on, word-breaks).
+  - kit/Cargo.toml and Cargo.lock unchanged by the merge: the port's pin stays.
+  - Remote run 20261222-011708-3c69: build, typecheck and npm test (the localization package's tests included) at the port.
+- 2026-12-22T01:20Z Remote run 20261222-011708-3c69 at c461c8f7 passed: build, tsc, npm test (localization 45/45), Cargo.lock unchanged.
+  - Workflow run 50943624123 started by dispatch on c461c8f7 with x86_64, macOS and the painter's job, at the coordinator's word; it replaces 50942158369.
+- 2026-12-22T01:40Z Run 50943624123 (c461c8f7) failed in two places, everything else green (build, macOS, compositor, conformance, unit-pictures, behaviour-2, both architectures):
+  - tasks.title-bar-window-reported compares the whole window report and does not know the new drawnOn field. Fixed in 866ebeeb: that check leaves drawnOn to its own part.
+  - drawn-on.gpu: no first frame within 20 s on the GPU forced onto lavapipe, on both architectures; the log said gpu-software. On the remote machine it came at once. 866ebeeb waits up to 90 s and measures the time; remote run 20261222-014017-8943 tries it on four processors.
+- 2026-12-22T01:42Z drawn-on.gpu, first frame with the GPU forced onto lavapipe (the coordinator asked for the number):
+  - Workflow run 50943624123: more than 20 s on both architectures (the part's start and its traceback are 20.1 s apart); nothing in the app's log but the drawn-on line.
+  - Remote machine, same container: 1.0 s on 18 processors with 1.1 s of processor time; 0.9 s on four (taskset) with 1.0 s, then 0.1 s with Mesa's cache warm.
+  - So the processor count does not explain the runners' 20 s. e8aeb576 prints the app's processor time second by second beside the wait; run 50947067333 (dispatch, x86_64 + macOS + painter, on e8aeb576) will say whether it is work or a wait.
+- 2026-12-22T02:06Z Run 50947067333 (e8aeb576): everything green but drawn-on.gpu on both architectures, which this time waited the whole 90 s with no first frame. So on the runners it is not slow work: the GPU-first window never presents there, while on the remote machine it presents in about 1 s.
+  - The processor reading was only printed on success, so that run gave no profile. 46c56cea prints it on failure, with each thread's state and wait channel and the compositor's windows.
+  - Merged origin/main (80e6e928, the scroll fix as landed) into the branch: ea1352d5. Conflicts kept the port's pin and lock, main's compositor check, and the port's README rows.
+  - Remote run 20261222-020623-4f9a runs shard 3's parts in order up to drawn-on, on four processors, to find whether a part before it causes this.
+- 2026-12-22T02:06Z The port's second full run (50947067333) is green on everything but the new check that a window was drawn by the GPU, on both architectures: with the GPU forced on (software Vulkan), the window never presents a first frame on the workflow's runners, in 90 seconds; on the remote build machine, in the same container, it presents in one second. So it is a wait, not slow work. The coordinator's ruling: this is the port's first question and can stop the landing. What decides it is whether an app can reach that state by itself (default settings, a window handed over to the GPU while animating under a software adapter); if it can, the port does not land until such a window falls back instead of hanging.
+- 2026-12-22T02:09Z From the port agent, 02:09Z, read from the renderer's source: with default settings under a software adapter a window stays on the CPU at idle and moves to the software GPU only for a need the CPU path cannot draw (a list of eight kinds of drawing: among them element shaders, layer masks, effects, native surfaces); blurs and shadows stay on the CPU, degraded. And: our test app's default painter is the CPU one, so almost none of our checks runs the GPU path at all. A diagnostics run on the workflow's arm64 runner is started (the environment, each thread's wait, the last protocol messages).
+  - The coordinator's note: whatever the cause, a suite in which nothing draws on the GPU path cannot vouch for the path every app uses on real hardware. A check that draws a set of entries on the GPU path (software Vulkan) and compares them with the CPU pictures is owed with this update, not after it.
+- 2026-12-22T02:16Z Remote run 20261222-020623-4f9a replayed shard 3's parts in order up to drawn-on, on four processors: drawn-on.gpu passed, first frame in 0.1 s. So the hang does not come from an earlier part; it is something of the runners'.
+  - One timing failure there, animated-number.exit-visible.first-render (drawn 95 ms against the rule), on a machine loaded by taskset; not seen in the workflow.
+  - Diagnostics run 50951152774 (arm64, 0d433326) is reading the runner's environment, threads and protocol trace.
+- 2026-12-22T02:29Z drawn-on's hang on the runners was the check's own fault, not the renderer's.
+  - Runner evidence (diagnostics run 50951152774): the CPU case had no first frame in 90 s either; processor time flat; every thread asleep; the protocol trace shows the GPU window presented.
+  - drawn_on used the demo's bundle, which shard 3 never builds; the remote machine had a stale copy. A missing bundle opens a blank window that never renders and never exits, with no error (seen on the remote): a kit finding to report.
+  - Fix c56ad4fc: the components' test app. Remote: gpu 0.9 s, cpu 0.1 s, pass. Full run 50954380806 started (x86_64, macOS, painter).
+- 2026-12-22T02:30Z The hang is explained, and it was not the renderer (the port agent, 02:29Z): the new check started the test app on a bundle that its job does not build. On the runner the window opened and stayed blank, every thread asleep, with no error; on the build machine an old copy of that bundle happened to exist, so it passed there. Proof: the same start on a path that does not exist gives the same blank window on the build machine. The check now starts the test app its job builds (GPU first frame 0.9 s, CPU 0.1 s on the build machine); a full run is started.
+  - The blank window on a missing bundle is its own task, T384.
+  - The runner, for the record: 4 processors, 15.9 GB, no GPU device, software Vulkan.
+  - Still asked of the agent before landing: a window that needs the software GPU under default settings seen to draw on the runner, and the cost of a part that compares GPU pictures with CPU ones.

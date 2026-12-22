@@ -72,6 +72,10 @@ env:
 jobs:
   build-arm64:
     name: build (arm64)
+    # On a branch, only when the plan finds something of this workflow's changed against main
+    # (T375); every other arm64 job follows it.
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.kit == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     outputs:
@@ -174,12 +178,19 @@ jobs:
   # architectures (the container, the toolchain, the native module's build, the dependencies),
   # for macOS what the native module for macOS is compiled from (Rust, Cargo, the toolchain);
   # both lists hold this workflow. If the comparison cannot be read, both run.
+  # First of all, whether the run does anything (T375): on a branch, only when the branch changes,
+  # against main, a file of this workflow's own paths (the list in `on.push.paths` above, kept the
+  # same in `kit()` below), or when the run was started by hand or the head commit holds one of the
+  # words. A push's path filter reads the push's files, and a merge of main into a branch brings
+  # main's: without this, such a merge started the whole run for a branch that changed nothing here.
+  # If the comparison cannot be read, it runs.
   plan:
     name: plan
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      kit: ${{ steps.plan.outputs.kit }}
       x86_64: ${{ steps.plan.outputs.x86_64 }}
       macos: ${{ steps.plan.outputs.macos }}
       painter: ${{ steps.plan.outputs.painter }}
@@ -190,10 +201,38 @@ jobs:
         ASK_X86_64: ${{ inputs.x86_64 || false }}
         ASK_MACOS: ${{ inputs.macos || false }}
         ASK_PAINTER: ${{ inputs.painter || false }}
+        EVENT: ${{ github.event_name }}
         MESSAGE: ${{ github.event.head_commit.message }}
+        # What the branch is compared with (three dots: from the merge base).
+        BASE: main
       run: |
-        files=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq '(.files | length | tostring), .files[].filename') \
+        files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$GITHUB_SHA" --jq '(.files | length | tostring), .files[].filename') \
           && n=$(head -1 <<<"$files") || n=error
+        kit() { # on.push.paths above, in the same order: a later line wins over an earlier one
+          case "$1" in
+            kit/apps/tasks/fixture/*) return 0 ;;
+            kit/*.md|kit/docs/*|kit/apps/canvas/docs/*) return 1 ;;
+            kit/*|tools/task|tools/task_test.py|.github/workflows/kit.yml|\
+            desktop/compositor/protocols/rouge-painter-v1.xml|desktop/compositor/protocols/rouge-window-shape-v1.xml) return 0 ;;
+          esac
+          return 1
+        }
+        kit_why=
+        if [ "$EVENT" = workflow_dispatch ]; then kit_why="started by hand"
+        elif [[ "$MESSAGE" =~ \[(x86_64|macos|painter)\] ]]; then kit_why="the head commit asks for ${BASH_REMATCH[0]}"
+        elif [ "$n" = error ]; then kit_why="the branch's changes against $BASE could not be read"
+        elif [ "$n" -ge 300 ]; then kit_why="300 files or more changed: the list is cut"
+        else
+          while read -r f; do
+            if [ -n "$f" ] && kit "$f"; then kit_why="the branch changes $f"; break; fi
+          done < <(tail -n +2 <<<"$files")
+        fi
+        if [ -n "$kit_why" ]; then
+          echo "kit=true" >> "$GITHUB_OUTPUT"; echo "kit jobs: yes ($kit_why)"
+        else
+          echo "kit=false" >> "$GITHUB_OUTPUT"
+          echo "kit jobs: no. This branch changes $n file(s) against $BASE, none of them under this workflow's paths: nothing is built or checked. (A merge of main brings other parts' files into a push, and starts this run.) Start a run by hand to have it anyway."
+        fi | tee -a "$GITHUB_STEP_SUMMARY"
         x86_64() {
           case "$1" in
             kit/tests/ci/box-base|kit/tests/ci/setup-fedora.sh|kit/tests/ci/box.sh|kit/tests/ci/host-prepare.sh|\
@@ -219,16 +258,18 @@ jobs:
             kit/crates/backend-rune/src/shape.rs|kit/crates/backend-rune/src/window.rs|kit/packages/components/test/shape.py|\
             kit/packages/components/test/app/appWindow.tsx|kit/packages/components/src/windowFrame.tsx|\
             kit/packages/components/test/focus_at_start.py|kit/packages/components/test/app/focusAtStart.tsx|\
-            kit/packages/components/test/session_start.py|kit/apps/dev-strip/*|\
+            kit/packages/components/test/session_start.py|kit/apps/dev-strip/*|kit/packages/components/test/scroll_points.py|\
             desktop/compositor/protocols/rouge-window-shape-v1.xml) return 0 ;;
           esac
           return 1
         }
         decide() { # decide KIND ASKED: KIND is also the name of its file matcher above
           local why= f
+          # Nothing of kit's runs: neither do these (a list may hold a file the paths leave out).
+          if [ -z "$kit_why" ]; then echo "$1=false" >> "$GITHUB_OUTPUT"; return; fi
           if [ "$2" = true ]; then why="asked for when the run was started"
           elif [[ "$MESSAGE" == *"[$1]"* ]]; then why="the head commit asks for them"
-          elif [ "$n" = error ]; then why="the branch's changes against main could not be read"
+          elif [ "$n" = error ]; then why="the branch's changes against $BASE could not be read"
           elif [ "$n" -ge 300 ]; then why="300 files or more changed: the list is cut"
           else
             while read -r f; do
@@ -239,7 +280,7 @@ jobs:
             echo "$1=true" >> "$GITHUB_OUTPUT"; echo "$1 jobs: yes ($why)"
           else
             echo "$1=false" >> "$GITHUB_OUTPUT"
-            echo "$1 jobs: no (nothing of their list changed against main; start a run by hand with $1 ticked, or put [$1] in a commit message, to have them)"
+            echo "$1 jobs: no (nothing of their list changed against $BASE; start a run by hand with $1 ticked, or put [$1] in a commit message, to have them)"
           fi | tee -a "$GITHUB_STEP_SUMMARY"
         }
         decide x86_64 "$ASK_X86_64"
