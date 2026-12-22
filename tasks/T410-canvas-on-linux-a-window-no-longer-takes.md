@@ -5,7 +5,7 @@ status: in-progress
 owner: localization agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:36Z
+updated: 2026-12-22T04:39Z
 ---
 
 ## Goal
@@ -60,3 +60,8 @@ Who pays: every agent canvas request that changes the stage, a design round's pr
   - With the proposed patch, built through a cargo path patch of all 59 renderer crates: 5 of 5 grow on sway and on ours.
   - Our compositor at the pin as it is: 5 of 5 grow; the minimum 420x400 holds there too, with the log line.
   - Proposed patch: kit/patches/rune/proposed/wayland-stale-floating-configure.patch, with its note in the README. The coordinator is asked whether it goes on the fork.
+- 2026-12-22T04:39Z macOS, checked on the macOS test VM (the module built from this branch, the lists app at 1000x700, minimum 420x400):
+  - Every size asked is given as asked, below the minimum too: 528x288 and 248x148. AppKit holds only a person's resize to the minimum.
+  - Grow right after shrink: 5 of 5 grow. No log line, since nothing is clamped.
+  - Written in shell-surfaces.md and in the changes.md Note.
+  - Pushed 42daa33c with [painter], for the workflow run: arm64, macOS, and the compositor for shard 2. window-size.sway.grow-after-shrink is expected to fail until the patch is on the pin.
