@@ -5,9 +5,7 @@ status: in-progress
 owner: look agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T00:23Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T12:48Z
 ---
 
 ## Goal
@@ -30,6 +28,10 @@ To see: Foundations / Shadows / "Window shadows: macOS's size, before and after"
 3. Dark needs more work (say what)
 
 Lean: 1
+
+## Answer
+
+- 2026-12-22T12:48Z option 1: Keep dark, and take the proposed light too; We'll tweak further later.
 
 ## Done when
 
@@ -74,3 +76,6 @@ Lean: 1
   - To put to the owner as it is: by measurement macOS's shadow is not larger than ours was, it is darker close to the window, and the step between the two states is larger;
   - and the light values, behind the entry's switch.
 - 2026-12-22T00:23Z asked: Window shadows, sized against macOS's. To see: Foundations / Shadows / "Window shadows: macOS's size, before and after". - Dark is on main: the selected window's shadow reaches 56 pt (macOS 55), down from 88. - Light is unchanged. Values fitted the same way are behind the switch "Light window shadow: Proposed". (1: Keep dark, and take the proposed light too; 2: Keep dark, and leave light as it is; 3: Dark needs more work (say what))
+- 2026-12-22T12:48Z answered: option 1 (Keep dark, and take the proposed light too); We'll tweak further later.
+- 2026-12-22T12:48Z The owner answered, 2026-12-22T12:48Z: "Keep dark, and take the proposed light too; We'll tweak further later."
+  - So the proposed light window shadow becomes the default, for the selected and the unselected window. Given to the painter agent: the tokens, the canvas entry without its switch, the design notes, the pictures that change read one by one, and a run on both architectures. The real windows on our desktop take the same tokens through the painter's piece, so its pictures change too.

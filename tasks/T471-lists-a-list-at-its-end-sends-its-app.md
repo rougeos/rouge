@@ -5,7 +5,7 @@ status: in-progress
 owner: t042-rebase
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:41Z
+updated: 2026-12-22T12:44Z
 ---
 
 ## Goal
@@ -57,3 +57,5 @@ Measured by the held-input agent in Messages with its thread at the end: 9,164 R
 - 2026-12-22T12:41Z First measurements on main, 12:40Z (the agent's): a list at rest with nothing committing sends nothing, in Messages too (0 to 0.2% CPU). What repeats is one Range for each build of the list's element, the same range each time: 18 a second with a commit every 50 ms, one a key while typing. A loop that feeds itself was not reproduced.
   - That does not agree with the 190 a second seen in the held input's run. The coordinator asked both agents to settle which is true before either branch lands: something else commits that often in that run and Range rides on it; or Messages' own handler feeds itself in a state not yet tried; or it happens only with the hold.
   - The fix so far, on its branch: the last range is kept across builds and clamped (a template list at its end told its app rows 627 to 600 of 600). A new check, 5 failing before and none after, on the remote machine.
+- 2026-12-22T12:44Z The coordinator asks to reconcile the two measurements (190 a second in the prototypes run on the T444 branch, against none at rest on main) before the branch comes for landing.
+  - Replaying the prototypes' Messages checks' own steps and state (1000x600, the watched nodes, the sends, the replies, the search, ctrl+End), each phase recorded: Range, commits and frames a second and CPU. On main (with the scratch line so the template list's ranges are seen) and on the fix: remote runs 20261222-124447-17fc and 20261222-124448-763c.

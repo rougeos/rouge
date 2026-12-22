@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T12:39Z
+updated: 2026-12-22T12:44Z
 ---
 
 ## Goal
@@ -466,6 +466,8 @@ Lean: 1
 - 2026-12-22T10:47Z t257-image: build/t257/ cleaned on the kit coordinator's word: 5.2 GB deleted. Only the last run's report remains (run-51029963631, 7 MB), kept until the lab machine's look at the corners is logged.
 - 2026-12-22T11:10Z t257-image: the owner's pause is lifted (11:10Z). Nothing of mine was waiting on it. Next: the next desktop pin on the kit coordinator's 'pin: go'.
 - 2026-12-22T12:39Z The five elements pinned to 3f53d06b on base/kit-hold; full run 51059433370.
+- 2026-12-22T12:44Z For the pin that brings T343 (OS coordinator, #1945): the element that installs the framework's native module installs each word list's NOTICE as /usr/share/licenses/<that element>/data/<set>/NOTICE, in the same commit, said in the message to the OS coordinator.
+  - 3f53d06b does not bring T343 (no NOTICE file in the tree yet), so nothing for this pin.
 
 ## Result
 

@@ -48,6 +48,9 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - On a desktop with no battery, my lean: the room becomes 'Power & Storage' with the power mode and sleep only.
   - Search finds it from 'battery health', 'cycle count', 'battery usage', 'drain'. The test has two more items (what drained it this afternoon, is it worn out): one step in every organization.
   - your turn: do the charts read right, and is the desktop's room right?
+- 2026-12-22T12:44Z agent, iteration 4: One more choice for you, from your answer on T343 ('We'll have a page in the settings, or about or something with all the notices').
+  - I placed a Notices row (the licenses of the software and data the system ships) in About This Computer, which sits under Updates & Backup; typing 'licenses', 'open source' or 'legal' finds it. Only placed, not designed.
+  - your turn: notices in About This Computer inside Settings, also reachable from the system's About window (my lean), or only in the About window?
 
 ## Done when
 
@@ -95,3 +98,5 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-22T07:42Z For the Trackpad screen: 'Tap and drag' is a switch that is off by default (T370: with it on, every tap waits for a possible second touch, and the owner found the click late).
 - 2026-12-22T12:44Z Owner, 2026-12-22, answering T343 on the data under attribution licences (D221): "We'll have a page in the settings, or about or something with all the notices."
   - So the Settings design owes a place for a notices page: every NOTICE of data and code we ship that is not under our own licence, readable in the product. Where it lives (Settings, or an About screen) is the owner's to choose in the design round; it is owed before a release.
+- 2026-12-22T12:44Z From the OS coordinator, 2026-12-22, for the notices page: the image already keeps every licence text in one folder, one subfolder for each element, our own and the base's. The autocorrect data's two notices go there with the desktop pin that brings T343. So the page reads one folder and needs nothing new from the base; if it wants an index (name, licence, where the text is) instead of walking the folder, that is a task of area os from whoever builds the page.
+- 2026-12-22T12:44Z Notices placed (commit on the branch, [skip ci]): a row of About This Computer, found by search from licenses, open source, legal, credits; put to the owner as iteration 4, with the About window as the other option.

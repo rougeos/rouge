@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T12:44Z
+updated: 2026-12-22T12:48Z
 preview: canvas kit/t343-autocorrect-rule: Text fields: autocorrect
 ---
 
@@ -204,3 +204,8 @@ Lean: 1
 - 2026-12-22T12:42Z answered: option 1 (Yes to all three, with the notices as written); We'll have a page in the settings, or about or something with all the notices.
 - 2026-12-22T12:44Z The owner answered the licence question, 2026-12-22T12:42Z: "Yes to all three, with the notices as written; We'll have a page in the settings, or about or something with all the notices."
   - Recorded as D221 on main. The agent now lands the rule with As Measured as its default: its renderer patches to the coordinator for the fork, main merged, a run on both architectures. The choice between the three variants stays open in the thread.
+- 2026-12-22T12:48Z Landing, at the coordinator's word (As Measured stays the default; the variant choice stays a design round). Merged main at a91862aa and pushed, with [x86_64].
+  - Main's renderer pin cb0f6aa1 already carries the three spell patches, ported as abdd0afa, 9f58fe70 and 525c3242, so no new fork commit is needed. Type-checked in release against it: kit-node-host, kit-backend-rune and kit-autocorrect, no new warnings.
+  - The autocorrect part is now its own file, parts/405-autocorrect.sh, in shard 1. The floors job is placed in the workflow's new plan.
+  - Cargo.lock: main's, plus kit-autocorrect and its test dependency spellbook 0.4.2 (with foldhash), added by cargo.
+  - The crate's README links D221. kit/docs/changes.md has a New entry.
