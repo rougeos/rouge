@@ -492,6 +492,12 @@ escaped and is cut to 256 bytes. Every refusal is an error with a short
 name under `io.rouge.Launch.` (`UnknownCaller`, `OtherUser`, `Sandboxed`, `TooFast`, `TooMany`,
 `TooLong`, `NotAFile`, `BadPath`, `UnknownAction`, `BadInput`).
 
+**What the rules need of the system.** Control groups v2: a group is read from the unified line of
+`/proc/<pid>/cgroup` (`0::`), as written, and a process with none (a system of v1 only) is
+`UnknownCaller`. A bus that gives `ProcessFD` (Linux 6.5, with dbus-broker 34 or dbus-daemon
+1.16): without it the app owns no name and says so in one line at its start. Paths in UTF-8: the
+app's interface is text, so a name that is not UTF-8 is refused (`BadPath`).
+
 **On the image, said exactly.** The forwarding start compares the owner with the unit only when the
 image ships the app's unit: when `/usr/lib/systemd/user/app-<id>.service` exists. That folder is
 part of the image's read-only system, so no program of the person can add or remove the file, and
