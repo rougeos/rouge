@@ -62,6 +62,7 @@ Dated accounts, kept for their numbers and their reasoning; not updated when the
 | [records/accessibility-cost.md](records/accessibility-cost.md) | What keeping the accessibility tree costs a first visit (T088, T089) |
 | [icons-at-1x.md](icons-at-1x.md) | Icons at scale 1: fitting against drawing unfitted (T034, T041; Q91) |
 | [macos-scrolling-values.md](macos-scrolling-values.md) | macOS scrolling's constants and formulas, as the target for ours |
+| [perf-review/2026-12-22.md](perf-review/2026-12-22.md) | The first weekly review of the framework's and the compositor's bottlenecks, the build system and the product, with its ranked cuts (T389) |
 
 `threads.md`, `scrolling.md` and `caret.md` also hold measurements of their time beside the
 reference; the parts dated in their text are records.

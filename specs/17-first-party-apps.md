@@ -21,11 +21,16 @@ Across the apps:
 
 - **Adapters.** The apps that hold data from outside services reach them through adapters, so that providers and backends can be added.
 - **Reactive data (D41, D209).** Most apps read saved state through live SQLite queries in controller hooks. Apps outside JavaScript need comparable schema and migration tooling. [Spec 10](10-reactive-data.md) separates current support from proposals.
+- **Resume the user's work ([D501](../decisions/D501-restoring-work-in-apps.md)).** Design each app for reopening with the same windows, layout and unfinished work. Derive progress from facts already saved. [Spec 10](10-reactive-data.md#reopening-with-work-intact) gives examples and checks.
 - **One architecture, ideally.** "Ideally we re-use a single arch for a lot of these apps": libraries, adapters and sync designed once (Q209).
 - **Accounts once, in Settings.** An account added in Settings populates the apps that can use it.
 - **Our own services.** "We will offer our own services for email/calendar/files/notes sync, with a self-hosted server option" (with D149, D150).
 - **Other platforms.** "Some of these we'll release for other platforms too. Including the browser and Mail/Calendar clients."
 - **The list adds to what was said before** (owner: "in addition to others I've mentioned before, like the backup service integrated in settings"): Quick Look and Preview (D168), dictation (D146), the emoji picker (D147), screenshots and screen capture (D161), the agent manager, and the Tasks app that exists today.
+
+## Account packages and protocol adapters (D500, owner, 2026-12-21)
+
+Apple and Google each have a provider package, with multiple accounts per provider wherever possible. Our own future adapters use the signed-in system account without adding another account. Mail communicates with reusable OS protocol adapters according to the configured accounts. [D500](../decisions/D500-account-providers-and-protocol-adapters.md) records the direction. The [adapter proposal](19-adapters.md) also covers Messages, Calendar, Notes, Photos, cloud storage in Files and potentially Music. Delivery of shared protocols remains open (Q500).
 
 ## How they are built and delivered (D203, owner, 2026-12-21)
 

@@ -85,11 +85,11 @@ export function currentPlatform(): Platform {
 /** One stroke from its text ("Mod+Shift+N", "Alt+Up", "Mod++" for the plus key). Throws on a
  *  modifier or key it does not know, and on more than one stroke. */
 export function parseStroke(text: string): Stroke {
-  const t = text.trim();
-  if (!t || /\s/.test(t)) {
+  const stroke = text.trim();
+  if (!stroke || /\s/.test(stroke)) {
     throw new Error(`kit: shortcuts: "${text}" is not one stroke`);
   }
-  const parts = t.endsWith("++") ? [...t.slice(0, -2).split("+"), "+"] : t.split("+");
+  const parts = stroke.endsWith("++") ? [...stroke.slice(0, -2).split("+"), "+"] : stroke.split("+");
   const name = parts.pop()!;
   const modifiers = parts.map((p) => {
     const m = MODIFIERS[p];

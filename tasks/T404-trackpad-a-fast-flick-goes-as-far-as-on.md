@@ -5,7 +5,7 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:49Z
+updated: 2026-12-22T04:39Z
 ---
 
 ## Goal
@@ -41,3 +41,54 @@ Clean room, as the owner set it for the trackpad work: values come from behavior
   - So the curve is no longer found by asking the owner to flick each candidate. It is fitted and shown by measurement: the strokes already recorded on the laptop's pad (slow, medium and fast, 9 to 690 mm/s) are replayed with their real timings through the compositor's mapping into a real app of ours, the total travel (stroke and glide) is read from the app, and it is compared with the travel of the owner's own strokes recorded on macOS. The owner is asked again once, with a curve already shown to match for slow strokes and for flicks.
 - 2026-12-22T03:49Z Plan changed by the coordinator, from the owner's word ("you should be able to demonstrate that without needing my help"): no more single presets for the owner. A replay rig comes first.
   - The laptop's recorded strokes are replayed with their real timing through the compositor's mapping into our scrolling, and compared with the owner's own strokes on macOS, replayed through the same scrolling. Then a curve is fitted class by class, and the owner gets one command to try with the table.
+- 2026-12-22T03:57Z First numbers, from an offline model of our apps' scrolling (the renderer's launch and glide written out).
+  - The model was checked against what our app drew on macOS: drawn glide over modelled glide has a median of 0.95 to 1.05, on four recent recordings (111 strokes).
+  - On Linux, our apps time each scroll movement by when they read it, not by when it happened; on macOS they use the event's own timestamp. An app busy drawing reads a flick's movements together, and the glide's launch falls: in the model, with 16 ms frames the laptop's fast flicks go about half as far, and with 25 to 33 ms frames some lose the glide entirely. Put to the coordinator: the fix would be in the renderer's Wayland path.
+  - The compositor's 40 ms speed window does not start low (a first movement is taken over one report); it lags as a flick speeds up, which costs 3 to 11% under G.
+  - E costs flicks almost nothing at the lift (launch 0.98 of flat). So E felt slow because it is flat at speed.
+  - The owner's macOS flicks of 20 to 60 ms of movement: total median 670 points, p90 3200, p95 about 5000. The laptop's recorded flicks reach about p80 at flat and p95 and above under G.
+- 2026-12-22T03:58Z The finding, in plain words: on Linux, our apps time each scroll movement by the moment they read it, not by the moment it happened. When an app is busy drawing, a flick's movements are read together, the glide's starting speed is computed from the wrong times, and a flick goes about half as far, or does not glide at all. On macOS the event's own time is used, so this does not happen there.
+  - The coordinator's ruling: this is part of T404 and comes before the curve, because a curve fitted on top of it would be fitted to noise.
+  - First a check that replays a flick with its real event times, delivered in one burst; the glide must not drop. It fails today.
+  - Then a patch to the renderer, proposed on this branch; the coordinator moves it to the fork.
+  - A reading of how our apps receive movements on the laptop is to come passively, from the owner's ordinary use; nothing is asked of the owner.
+  - Checked meanwhile:
+  - The compositor sends the input library's own time on every axis event, the stop at the lift included, not its clock at dispatch.
+  - That time is in milliseconds. In the model, this moves a flick's launch speed by 1 to 3% (sd), 9% at worst on the shortest flicks (four movements). That is small next to the fault, so the finer timestamps protocol is not needed for now.
+- 2026-12-22T03:58Z From the trackpad agent's offline model of our own scrolling (checked against what our app drew on macOS: within 5% on 111 strokes), before the rig:
+  - A second cause, and not the curve: on Linux our apps time each scroll movement by when the app reads it, where on macOS they take the event's own time. The glide's launch is a speed computed from those times, so when an app is busy drawing, a flick's movements are read together and the launch falls. In the model, the laptop's recorded flicks lose up to half their travel at 16 ms frames, and some lose the whole glide at 25 to 33 ms frames, depending on where the frames fall: a flick that 'sometimes does not go'.
+  - Ruled by the coordinator: in this task, and before the curve. A check that fails today (a flick delivered in one burst keeps its glide), then a small patch for our renderer fork, handed to the coordinator.
+  - The speed window does not start low; it lags up to 40 ms as a flick speeds up, 3 to 11% of a flick's total. Minor.
+  - The setting that damps slow strokes costs flicks almost nothing at the launch: it felt slow because it is flat at speed.
+  - The macOS reference is weak in one way, to be said with the result: the owner's recordings are on short lists, so the class's median mixes nudges; the fit is to a band (p75 to p90), and the owner's one trial is the judge.
+- 2026-12-22T04:06Z Rig, first part (commit fc224b39, pushed without a run): the check flick (kit's behaviour, shard 2) and its long-list test app.
+  - It replays made-up flicks under our compositor, each movement with its own time. Each flick is sent three ways: as an idle app reads it, as an app drawing a frame every 25 ms reads it, and all at once after the lift. The late readings must travel within 10% of the first.
+  - The renderer patch is proposed beside it, under kit/patches/rune/proposed/: Wayland scrolls take the compositor's time for each event.
+  - Running on the remote machine at the pin and with the patch: run 20261222-040554-e6bf.
+- 2026-12-22T04:08Z The trackpad agent's proposal for the curve, approved in form by the coordinator: today's damping of slow strokes, times a growth term that rises with the square of finger speed toward a ceiling (two new named parameters, settable on a running session; a ceiling of 1 is today's curve exactly).
+  - From the model with event times right: against the owner's macOS strokes of the same duration, flat and the slow-damping preset put a flick at the middle of the reference; G puts it 20 to 30% beyond the reference's top; a ceiling of about 2 puts it inside the band.
+  - So the curve offered will be gentler than G: once flicks keep their glide when an app is busy, G would go further than what the owner called better.
+  - Constraint added by the coordinator: the ordinary deliberate scroll (a stroke of a fifth to a third of a second) must stay within about 15% of what the owner called good under the slow-damping preset; the growth is to start later if needed, and if no value does both, that is reported, not chosen around.
+  - Known weak points, to be given with the result: the macOS recordings are on short lists; the shortest flicks rest on few reference strokes; the laptop's real frame times are not known yet.
+- 2026-12-22T04:10Z Curve B approved by the coordinator, with the form gain, v_half, top, v_grow (top 1 is today's curve exactly), and the default unchanged until the owner has tried it.
+  - The first value to offer: top 2.5, v_grow 5000. In the model, flicks reach the middle of macOS's p75 to p90 band, and the ordinary scroll moves 9% from E.
+  - Building it on kit/t404-flick; checking on the build machine.
+  - Waiting: the rig's run on the remote machine (20261222-040554-e6bf) is queued behind two other agents' runs since 04:06Z.
+- 2026-12-22T04:14Z The rig's first reading, at the pin (remote run 20261222-040554-e6bf), under our compositor with a real app: the fault is real, and it shows even when the movements are sent at their own pace.
+  - The same flick's travel changes with when the app reads it. Read a frame late (25 ms), it goes 1.2 to 2.3 times as far; read all at once after the lift, 0.8 to 0.97 times. The check fails on frames for all three strokes, and on burst for the medium one.
+  - Sent at their own pace, the shortest flick travelled 972 points, where the model of our scrolling, with the movements' own times, gives 2099. A flick of six movements: 1352 against 1650. The app reads late even then, because it is drawing its own scroll.
+  - The patched run is going (20261222-041435-51a3; the first one stopped at a missing tool on the machine).
+- 2026-12-22T04:19Z The first form of the renderer patch (remote run 20261222-041435-51a3) was not good enough. A flick sent at its own pace now travels about as the model says (the shortest: 1904 points against 2099). But read late, it went 0.76 to 1.9 times as far.
+  - The cause: it estimated the compositor's clock from the shortest delay seen so far. While that minimum is still being learned, the last movements of a flick get squeezed together, and the launch weighs them most.
+  - The patch now takes the compositor's time as the monotonic clock, which is what compositors use (the input library's clock), and gives no time when the stamp is not on that clock (ahead of it, or more than a second behind).
+  - Run again: 20261222-041913-dd9d.
+- 2026-12-22T04:30Z Correction to the two entries above on the patched runs (041435-51a3 and 041913-dd9d): the patch was not applied in them. On the remote machine it was applied inside the slot's own repository, which applies nothing and reports no error.
+  - Those runs were the pin, built again. So their differences from the first run (a flick of 972 points, then 1904, 1906 and 1616) are the variation of the same unpatched app from one run to the next.
+  - That variation is the fault itself: the travel depends on when the app reads the events.
+  - Run again with the patch applied and checked: 20261222-043036-71a4.
+- 2026-12-22T04:39Z The renderer patch is proven in the rig. Remote run 20261222-043419-f1b9, with the patch applied and checked.
+  - Each stroke travels the same whether the app reads it at once, a frame late or all after the lift: the shortest flick 2098.9, 2099.0 and 2098.9 points; the six-movement flick 1650.0, 1650.1 and 1650.1; the medium stroke 679.3, 679.2 and 679.2.
+  - That is exactly what the offline model of our physics gives (2099, 1650, 679), so the model behind the curve's table now holds on Linux too, not only against the macOS recordings.
+  - The check now also holds each stroke to that travel (within 3%). At the pin it fails, with travels that change from run to run.
+  - The patch, its note and its row in the table of what proves each patch are on the branch (3d22852d, 0614164a). The patch is with the coordinator to read.
+  - Kit run 50973738100 is going; flick should fail in shard 2 at the pin, and nothing else.

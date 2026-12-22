@@ -158,6 +158,25 @@ def make_index(children):
                       separators=(",", ":"), sort_keys=True).encode()
 
 
+def read_back(get, want, name, tries=6, sleep=time.sleep):
+    """What was just written, read again: GET() gives the bytes or raises.
+    A registry may answer 404 for a few seconds after it accepted the write
+    (seen on main, run 50959883138), so a 404 is asked again, 3 s longer
+    each time (45 s in all); other bytes, or any other refusal, is a fault
+    at once."""
+    for attempt in range(tries):
+        try:
+            back = get()
+        except Fault as e:
+            if "HTTP 404" not in str(e) or attempt == tries - 1:
+                raise
+            sleep(3 * (attempt + 1))
+            continue
+        if sha(back) != sha(want):
+            raise Fault(f"{name} reads back as {sha(back)}, not {sha(want)}")
+        return sha(back)
+
+
 def index(ref, commit):
     reg = Registry(ref)
     children = []
@@ -177,9 +196,7 @@ def index(ref, commit):
     if not may_publish(ref, os.environ.get("GITHUB_REF", "")):
         raise Fault(f"not a run of main: {ref} is not written")
     reg.call("PUT", f"manifests/{commit}", body=body, ctype=OCI_INDEX, push=True)
-    back, _ = reg.manifest(commit)
-    if sha(back) != sha(body):
-        raise Fault(f"{ref}:{commit} reads back as {sha(back)}, not {sha(body)}")
+    read_back(lambda: reg.manifest(commit)[0], body, f"{ref}:{commit}")
     print(f"{ref}:{commit} @ {sha(body)} (index of {len(children)})")
     return sha(body)
 
@@ -480,6 +497,32 @@ def self_test():
     check("the index's platforms", [(m["platform"]["os"], m["platform"]["architecture"]) for m in i["manifests"]],
           [("linux", "amd64"), ("linux", "arm64")])
     check("the index's type", i["mediaType"], OCI_INDEX)
+    # The read-back after the index is written: the registry may answer 404
+    # for a few seconds after its own 201 (main's run 50959883138).
+    def getter(answers):
+        it = iter(answers)
+
+        def get():
+            x = next(it)
+            if isinstance(x, Exception):
+                raise x
+            return x
+        return get
+    nf = Fault("GET manifests/x: HTTP 404 b'manifest unknown'")
+    slept = []
+    check("a read-back that is 404 twice, then right, passes", read_back(getter([nf, nf, b"I"]), b"I", "r:x", sleep=slept.append), sha(b"I"))
+    check("it waited between the tries", slept, [3, 6])
+    for name, answers, part, waits in (
+            ("a read-back that stays 404 fails", [nf] * 6, "HTTP 404", 5),
+            ("a read-back of other bytes fails at once", [b"J"], "reads back as", 0),
+            ("a read-back refused for another reason fails at once", [Fault("GET manifests/x: HTTP 403 b''")], "HTTP 403", 0)):
+        slept = []
+        try:
+            read_back(getter(answers), b"I", "r:x", sleep=slept.append)
+            got = "passed"
+        except Fault as e:
+            got = str(e)
+        check(name, (part in got, len(slept)), (True, waits))
     # Pruning: commits c_old (40 days), c_new (3 days), c_gone (not in history).
     now = 100 * 86400
     t = {"a" * 40: now - 40 * 86400, "b" * 40: now - 3 * 86400, "d" * 40: now - 31 * 86400}

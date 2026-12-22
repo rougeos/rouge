@@ -5,7 +5,7 @@ status: in-progress
 owner: compositor agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T03:38Z
+updated: 2026-12-22T04:37Z
 ---
 
 ## Goal
@@ -25,7 +25,7 @@ The coordinator's design (an interface change in the framework, not the owner's 
 
 ## Done when
 
-- [ ] A reserving shell surface declares its thickness; the reservation is in the compositor at the surface's first commit, seen in a check that reads when the usable area shrank against when the first frame was presented.
+- [x] A reserving shell surface declares its thickness; the reservation is in the compositor at the surface's first commit, seen in a check that reads when the usable area shrank against when the first frame was presented.
 - [ ] The strip uses it; its docs (kit/docs/shell-surfaces.md) and an entry in kit/docs/changes.md say so.
 - [ ] On the image: the time from the session's start to the strip's reservation is printed by the graphics check, and READY no longer goes out at the bound for want of the strip.
 - [ ] Checked by the coordinator and on main.
@@ -38,3 +38,16 @@ The coordinator's design (an interface change in the framework, not the owner's 
   - session-start: the strip's first commit holds its zone, and the usable area shrank before its first frame;
   - shell (sway): the reservation follows a declared thickness, taller content is clipped and said once, and a reserving bar with no thickness is not shown;
   - kit-core unit tests (written, and failing to compile against the old core, locally).
+- 2026-12-22T04:01Z Run 50964954099 on the checks alone (4ff5c618) failed where it should:
+  - session-start: the strip's first commit holds zone Neutral, and the usable area never shrank;
+  - shell: taller content moved the window to 70 with no line, and a bar with no thickness was shown.
+  - Something else surfaced in that run: the strip never reserved its space at all within the check's 10 s, and READY went out at the 2 s bound. On main's latest run (e8bebc54) it reserves 29 points. The one difference for the strip in that commit is KIT_SHELL_TRACE=1, which the check now sets in the pieces' launcher. Being read; the next run prints the strip's own lines.
+  - Pushed the fix as 6f3fe139.
+- 2026-12-22T04:20Z Run 50968296925 on the fix (6f3fe139): everything passes but one check.
+  - The unit tests pass, and so do the macOS compile and conformance.
+  - sway: the bar follows its thickness; content of 60 in a thickness of 44 is clipped, said once, and the window stays at 44; a bar with no thickness is not shown, and says why.
+  - Our compositor: the strip's first commit, with no buffer, holds Exclusive(33). READY=1 at 119 ms (pixman) and 204 ms (gles), against 1453 and 292 on main. The first window ends at 767, above the strip.
+  - The one failure: zone-before-first-frame read the log about 100 ms after the strip's first commit, before any frame. d9a02b7a makes it wait for the frame, bounded at 10 s.
+- 2026-12-22T04:20Z checked: A reserving shell surface declares its thickness; the reservation is in the compositor at the surface's first commit, seen in a check that reads when the usable area shrank against when the first frame was presented.
+- 2026-12-22T04:21Z Correction: I ticked the first 'Done when' item one step early. Its frame half (the usable area shrank before the first frame was presented) is not yet seen passing; that is d9a02b7a's run. The tool has no way to untick, so this line stands for it until that run is read.
+- 2026-12-22T04:37Z From the image's gate (run 50965668633): on the image the strip reserved its space 4.2 s after the compositor started, READY went at its 2 s bound, and the first window was then placed again from 172,40 to 8,36: it jumps to the top left instead of keeping its place. With this task's fix the session's start no longer meets that. The fallback itself is still wrong and is owed after: a window that still fits does not move, one that does not moves the least.
