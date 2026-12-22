@@ -5,7 +5,7 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T09:02Z
+updated: 2026-12-22T09:08Z
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -105,3 +105,8 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - pill-ends.mjs (new picture check) passes at scale 1 and 2, light and dark: the bar's pills within 0.08 to 0.20 pt of the exact end, where today's end is 1.2 to 3.7 pt away; the liquid scene's pill at rest matches the element's to 0.00 device px.
   - The liquid scene draws the same end from the same theme value (coordinator's answer, #1730).
   - Commit 34c43c32 on the branch, local, not pushed (the pin moves after the fork has the patch).
+- 2026-12-22T09:08Z Start to first picture on the Mac (a one-entry canvas snapshot), main's module (de03c1af) against mine (28df50bc + the patch), alternated, 6 starts each.
+  - Cold (a fresh pipeline cache each start): median 6.8 s main, 5.0 s mine (one main start took 35 s, the Mac being shared).
+  - Warm: median 847 ms main, 856 ms mine; first entry 111 to 245 ms main, 130 to 287 ms mine.
+  - No cost of the patch beyond the noise. The cold start itself (4 to 8 s for both) is the run-time shader compile with no pipeline cache, already there on main.
+  - Building today's module (the pin without the patch) for the zero-difference comparison.

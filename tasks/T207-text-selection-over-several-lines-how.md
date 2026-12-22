@@ -5,7 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T09:02Z
+updated: 2026-12-22T09:07Z
 ---
 
 ## Goal
@@ -172,3 +172,7 @@ Lean: 1
 - 2026-12-22T09:02Z The owner, 2026-12-22, to the coordinator: 'Let's not round text selection.'
   - So: a selection's highlight has square corners everywhere, within one line and over several. The rest stays as built: one shape over several lines, each line run to the edge.
   - Given to an agent: the renderer's highlight radius goes to zero for fields and for selectable text, the pictures and caret.md follow, and the compare entry's note says it.
+- 2026-12-22T09:04Z started
+- 2026-12-22T09:07Z Where the radius lives: a 2 pt constant in the renderer, written four times
+  - runs.rs push_selection and push_field_selection, positioned.rs, the paint snapshot's field.rs
+  - No setting reaches it: a renderer patch is needed. Plan: one process-wide setting, default 2 pt, our backend sets 0

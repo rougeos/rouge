@@ -5,8 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:39Z
-blocked: On main (b77a9d70). Waiting on the owner's trial on the laptop, through the Mac coordinator's compositor swap.
+updated: 2026-12-22T09:08Z
 ---
 
 ## Goal
@@ -79,3 +78,8 @@ The values (how far along an edge the diagonal reaches, how far inside the outli
 - 2026-12-22T08:39Z blocked: On main (b77a9d70). Waiting on the owner's trial on the laptop, through the Mac coordinator's compositor swap.
 - 2026-12-22T08:39Z checked: Checked by the coordinator and on main.
 - 2026-12-22T08:39Z Correction: the coordinator ticked 'The owner has tried it on the laptop' by mistake (it meant the item below it) and has unticked it. The owner has not tried it yet.
+- 2026-12-22T09:08Z The owner, 2026-12-22, after trying it on the laptop (relayed by the Mac coordinator):
+  - 'Rounded corner resizing is still not good. The cursor changes way outside the window, and it's hard to find the right place. Look at best practices for this, and what macOS had to change for this when they release 26.'
+  - So the rule landed in b77a9d70 (the grip is everything outside the outline, up to 8 points beyond the rectangle; nothing inside is a grip) is not right. That rule was the coordinator's design.
+  - Next: research first, as asked (what other systems do, what macOS changed with its larger corners), then a proposal, with the band's values changeable on a running session so that the owner can settle them on the laptop without a build for each try.
+- 2026-12-22T09:08Z unblocked: The owner tried it: not good yet. Research and a second design.
