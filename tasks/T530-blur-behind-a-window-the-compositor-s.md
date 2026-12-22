@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:52Z
+updated: 2026-12-22T19:59Z
 ---
 
 ## Goal
@@ -150,3 +150,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - drawn: the test raced. The app told its rects and committed them, and the compositor applied them, but the check read the compositor before its next frame. It now waits up to 5 s for the compositor to plan the material.
   - on-again: a real fault. The app read the compositor's answer only after a frame, so an idle window never heard state 1. A thread of ours (kit-material) now reads the queue alongside the renderer's own reads and hands each change to the view at once.
   - Committed on the app branch at 6c6d7ba2a. Job 20261222-195223-ae57 runs the check again.
+- 2026-12-22T19:59Z Remote machine: slot 2 broken since 19:49Z (coordinator, #2974); no new remote job until it is repaired.
+  - My jobs ran 'git fetch' inside the slot, to read two patch files from the t535 branch. A fetch can start gc --auto, which prunes worktrees, so my fetch is a possible cause. I told the coordinator.
+  - My scripts no longer run any git command against the slot's repository.
