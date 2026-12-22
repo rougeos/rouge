@@ -42,9 +42,11 @@ wayland-scanner = "0.31"
 libc = "0.2"
 # The window's shape on our compositor (src/shape.rs): its protocol names xdg-shell's toplevel,
 # and its objects are made on the window's own connection (libwayland's, as the renderer's
-# windowing has it). Both in the lock already, MIT.
+# windowing has it). Both in the lock already, MIT. `dlopen`: libwayland-client is loaded at run
+# time, as the renderer loads it, so that the module links only libc, libm and libgcc_s (until
+# T042's move the renderer's windowing turned it on for us; upstream's own Wayland code does not).
 wayland-protocols = { version = "0.32", features = ["client"] }
-wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 
 # Surfaces on macOS: IOSurface use counts and the optional per-frame copy (src/surface.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
