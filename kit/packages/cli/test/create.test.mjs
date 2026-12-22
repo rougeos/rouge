@@ -85,7 +85,7 @@ test("the command line creates an app and says what to type next", () => {
   const folder = join(ROOT, "notes");
   const r = spawnSync(process.execPath, [join(KIT, "packages", "cli", "node", "cli.mjs"), "create", folder, "--id", "com.rougeos.Notes", "--name", "Notes"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /Created Notes \(io\.rouge\.Notes\)/);
+  assert.match(r.stdout, /Created Notes \(com\.rougeos\.Notes\)/);
   assert.equal(JSON.parse(readFileSync(join(folder, "package.json"), "utf8")).kit.name, "Notes");
   const again = spawnSync(process.execPath, [join(KIT, "packages", "cli", "node", "cli.mjs"), "create", folder, "--id", "com.rougeos.Notes", "--name", "Notes"], { encoding: "utf8" });
   assert.equal(again.status, 1);
