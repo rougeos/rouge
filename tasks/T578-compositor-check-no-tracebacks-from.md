@@ -5,7 +5,7 @@ status: in-progress
 owner: menu focus agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T21:27Z
+updated: 2026-12-22T21:48Z
 ---
 
 ## Goal
@@ -35,3 +35,5 @@ No check dies and nothing is left uncounted, but a log with 54 tracebacks hides 
   - But the whole check stopped after 647 PASS with an uncaught ValueError: a client closed by its step and again by its run's clean-up wrote to a closed pipe. The old close's catch-all had hidden that.
   - Fixed in 9a3f6be2: a second close only waits. The job goes on to main's check for its count; then one more run at the branch.
 - 2026-12-22T21:27Z Correction: the double-close fix is b7cb566c, not 9a3f6be2.
+- 2026-12-22T21:48Z Main's check on the same build (the branch does not touch the compositor): 2494 PASS, 0 FAIL, 0 UNJUDGED, 54 tracebacks; the count to match.
+  - The branch at b7cb566c runs alone now: 20261222-214839-c574 (the one before it, 20261222-214824-4dd4, stopped while queued, to print a traceback's context).
