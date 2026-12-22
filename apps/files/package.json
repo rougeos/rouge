@@ -1,0 +1,34 @@
+{
+  "name": "@rouge-apps/files",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Browse folders in Home",
+  "kit": {
+    "id": "io.rouge.Files",
+    "name": "Files",
+    "hasWindow": true,
+    "minSize": [
+      680,
+      360
+    ]
+  },
+  "scripts": {
+    "dev": "kit-react dev --size 980x600 --title-bar hidden",
+    "build": "kit-react build",
+    "start": "kit-react start --bundle dist/app.mjs --size 980x600 --title-bar hidden"
+  },
+  "dependencies": {
+    "@rouge-kit/canvas": "*",
+    "@rouge-kit/commands": "*",
+    "@rouge-kit/components": "*",
+    "@rouge-kit/icons": "*",
+    "@rouge-kit/intl": "*",
+    "@rouge-kit/react": "*",
+    "@rouge-kit/style": "*"
+  },
+  "devDependencies": {
+    "@rouge-kit/cli": "*"
+  }
+}
