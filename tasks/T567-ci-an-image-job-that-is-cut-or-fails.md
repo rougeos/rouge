@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T19:19Z
+updated: 2026-12-22T21:05Z
 ---
 
 ## Goal
@@ -47,3 +47,4 @@ A cut or a late failure of that job must lose minutes, not hours: what the build
   - the products job no longer goes on building for hours after an image job whose build step failed;
   - a finding: a fully cold x86_64 job cannot finish inside the six hours a hosted runner allows at all (the build step alone was 197 minutes before Node was added), so from empty it takes two runs, the first cut in its build step with its work saved.
   - Not seen in any run: the outcome a cut step really gets, the expression for the step's limit at run time, the partial keys restoring. So it does not go to main untested: once the combined run has saved its x86_64 entries, one warm run of this branch naming only the image jobs, with the aarch64 job's limit set to 30 minutes for that run only, so that its build step is cut after a minute and the cut path is read, while x86_64 takes the normal path
+- 2026-12-22T21:05Z Coordinator: waiting, nothing to do on the task itself. Its test run needs main's x86_64 cache entries, which main's run 51089909796 (attempt 2, build step since 20:06Z) should save near 23:25Z

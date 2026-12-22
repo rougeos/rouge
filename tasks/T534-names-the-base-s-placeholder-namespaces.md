@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T18:33Z
+updated: 2026-12-22T23:37Z
 ---
 
 ## Goal
@@ -31,3 +31,5 @@ Not a build of its own: each part rides with the next change that already runs t
 ## Log
 
 - 2026-12-22T18:33Z Coordinator: one more thing to ride with a later desktop pin (from the desktop coordinator): once a pin holds its T561 (an app's window size and title bar come from its package file), os/files/kit-play/apps.list and os/tests/integrity.py can drop the --size and --title-bar flags they pass for the Tasks, Files and Messages prototypes. A flag still wins over the field, so nothing breaks before; done in the merge of that pin or the one after
+- 2026-12-22T22:22Z Coordinator: the desktop's move of its ids to com.rougeos (kit T533) is being built and lands on main within hours. Three places of ours name the old ids and must move in the first pin past it: os/elements/kit/painter.bst (its id check), os/elements/kit/play.bst (its namespace check), and about 40 lines of os/tests/integrity.py. No run of ours breaks before that pin: every element takes kit at a pinned commit
+- 2026-12-22T23:37Z Coordinator: the desktop's ids moved on main (kit T533, bfa777b9): kit-react's namespace is com.rougeos; the framework's own apps are com.rougeos.Demo, .DevStrip, .Background, .MenuBar, .Painter, .Tasks, .Template and the two prototypes; their generated desktop entries, bus service files, user units, bus names and shell pieces' layer namespaces change name with the id. An app that already declared com.rougeos.X (Files) is byte for byte unchanged. The Files branch's pin (dda277c7) is before this. So this task's part for the desktop is the next pin's: os/elements/kit/painter.bst, os/elements/kit/play.bst, os/tests/integrity.py, and whatever names a shell piece's file

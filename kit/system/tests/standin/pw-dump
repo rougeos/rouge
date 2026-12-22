@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""A stand-in for the sound server's monitor (`pw-dump --monitor --no-colors`), for sound.py only.
+
+It writes the recorded output (sound-recording.json, beside this file's folder): the segment
+`start`, then each segment named on its control pipe ($FAKE_SOUND/control), one name a line.
+`exit` ends it as the real monitor ends when the server goes (status 0). `garbage` writes an array
+with a malformed object, an oversized one and a good one. With $FAKE_SOUND/no-server present it
+fails to connect as the real one does (status 255, nothing on its output)."""
+import json, os, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+state = os.environ["FAKE_SOUND"]
+if sys.argv[1:] != ["--monitor", "--no-colors"]:
+    sys.exit(f"pw-dump stand-in: unexpected arguments {sys.argv[1:]}")
+with open(os.path.join(state, "starts"), "a") as f:
+    f.write("start\n")
+if os.path.exists(os.path.join(state, "no-server")):
+    sys.stderr.write("can't connect: Host is down\n")
+    sys.exit(255)
+segments = json.load(open(os.path.join(os.path.dirname(here), "sound-recording.json")))["segments"]
+out = sys.stdout
+
+
+def write(arrays):
+    for a in arrays:
+        out.write(json.dumps(a, indent=2) + "\n")
+    out.flush()
+
+
+write(segments["start"])
+while True:
+    # A pipe: each writer's lines, then its end; it is opened again for the next writer.
+    with open(os.path.join(state, "control")) as control:
+        for line in control:
+            name = line.strip()
+            if name == "exit":
+                sys.exit(0)
+            if name == "garbage":
+                out.write('[\n  {"id": 900, "type": "PipeWire:Interface:Node", "info": {"props": ]},\n')
+                out.write('  {"id": 901, "s": "' + "x" * (2 << 20) + '"},\n')
+                out.write('  {"id": 902, "type": "PipeWire:Interface:Client", "info": {}}\n]\n')
+                out.flush()
+            elif name in segments:
+                write(segments[name])
+            with open(os.path.join(state, "done"), "a") as f:
+                f.write(name + "\n")
