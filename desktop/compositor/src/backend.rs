@@ -162,6 +162,18 @@ impl Backend {
         }
     }
 
+    /// The display properties of the screen's device (display_props.rs;
+    /// T537): none headless, and why.
+    pub fn display_properties(&self) -> serde_json::Value {
+        match self {
+            Backend::Headless(_) => serde_json::json!({
+                "connectors": [],
+                "why": "headless: no display device (its output is a picture in memory)",
+            }),
+            Backend::Udev(u) => u.display_properties(),
+        }
+    }
+
     pub fn describe(&self) -> String {
         match self {
             Backend::Headless(h) => format!("headless, {}", h.desc),

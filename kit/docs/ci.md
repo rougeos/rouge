@@ -418,6 +418,13 @@ machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard
 about 5 s in behaviour-3 (arm64) of run 51022116794, from the last line of `live-query` to its
 own last line, with its test app built before the session; it is in shard 1, the shortest
 without the compositor (9m27s, against 2's 9m09s plus `image-fonts` and the fonts' fetch).
+`lifetime` (T486: an app that runs without a window, 15 short app starts, on sway and under our
+compositor) needs the compositor and is in shard 2: 8 to 9 s in the workflow's container on the
+remote machine (arm64), where `closing` took 2 s. Its memory bound, 48 MB of private memory for
+the kept process with no window, is set from that container's figures: 32.9 to 34.7 MB in three
+runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
+figure the first workflow run gives, and for the framework's own growth; what the bound is there
+to catch is the allocator's pools coming back, which put the same process at about 88 MB.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 

@@ -6,6 +6,7 @@
 // fills the same tables from its fixture.
 import type { LiveDb } from "@rouge-kit/live-query";
 import { AREAS_FILE, parseAreas, parseTask, type Area, type Status } from "./parse.ts";
+import { parseReport, reportPlace } from "./report.ts";
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS tasks (
@@ -35,6 +36,19 @@ CREATE TABLE IF NOT EXISTS areas (
   coordinator TEXT NOT NULL,
   ord INTEGER NOT NULL,
   UNIQUE (folder, aid)
+);
+-- the coordinators' reports (reports/README.md), by the task folder they sit beside: one row per
+-- file of the reports folder, its day and area from its place, the problem of its fields or null
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY,
+  folder TEXT NOT NULL,
+  file TEXT NOT NULL,
+  day TEXT NOT NULL,
+  area TEXT NOT NULL,
+  coordinator TEXT,
+  body TEXT NOT NULL,
+  problem TEXT,
+  UNIQUE (folder, file)
 );`;
 
 /** The list's groups, in order. A task waiting on the owner is in its status group (with its
@@ -113,6 +127,52 @@ function setAreas(db: LiveDb, folder: string, areas: readonly Area[]) {
     [folder, a.id, a.name, a.coordinator, i], ["areas"]));
 }
 
+/** Applies changes to the files of the reports folder beside a task folder (paths inside it,
+ *  `2026-12-21/kit.md`) in one transaction. A path that is not a day's report is left out. */
+export function applyReports(db: LiveDb, folder: string, changes: readonly FileChange[]) {
+  const reports = changes.flatMap((c) => {
+    const place = reportPlace(c.file);
+    return place ? [{ ...c, ...place }] : [];
+  });
+  if (!reports.length) return;
+  db.transaction(() => {
+    for (const c of reports) {
+      if (c.text == null) {
+        db.run("DELETE FROM reports WHERE folder = ? AND file = ?", [folder, c.file], ["reports"]);
+        continue;
+      }
+      const r = parseReport(c.day, c.area, c.text);
+      db.run(`INSERT INTO reports (folder, file, day, area, coordinator, body, problem) VALUES (?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT (folder, file) DO UPDATE SET coordinator = excluded.coordinator, body = excluded.body, problem = excluded.problem`,
+        [folder, c.file, r.day, r.area, r.coordinator, r.body, r.problem], ["reports"]);
+    }
+  });
+}
+
+/** The days that have a report, newest first, with the areas that wrote one (their ids, by a
+ *  space). */
+export const REPORT_DAYS_SQL = `
+  SELECT min(id) AS id, day, group_concat(area, ' ') AS areas
+  FROM reports WHERE folder = ? GROUP BY day ORDER BY day DESC`;
+
+export interface ReportRow {
+  id: number;
+  file: string;
+  day: string;
+  area: string;
+  coordinator: string | null;
+  body: string;
+  problem: string | null;
+}
+
+/** A day's reports. */
+export const REPORTS_SQL = "SELECT id, file, day, area, coordinator, body, problem FROM reports WHERE folder = ? AND day = ? ORDER BY area";
+
+/** The reports a task folder has in the database (paths inside the reports folder). */
+export function reportFilesOf(db: LiveDb, folder: string): string[] {
+  return db.raw.all<{ file: string }>("SELECT file FROM reports WHERE folder = ?", [folder]).map((r) => r.file);
+}
+
 /** The files a folder has in the database. */
 export function filesOf(db: LiveDb, folder: string): string[] {
   return db.raw.all<{ file: string }>("SELECT file FROM tasks WHERE folder = ?", [folder]).map((r) => r.file);
@@ -120,8 +180,9 @@ export function filesOf(db: LiveDb, folder: string): string[] {
 
 export type Filter = "all" | Status;
 
-/** What the list shows: the owner's inbox, every task, or one area's (`area:kit`). */
-export type View = "inbox" | "all" | `area:${string}`;
+/** What the list shows: the owner's inbox, every task, one area's (`area:kit`), or the days of
+ *  the coordinators' reports. */
+export type View = "inbox" | "all" | "reports" | `area:${string}`;
 
 const SEARCH = `(? = '' OR title LIKE ? ESCAPE '\\' OR owner LIKE ? ESCAPE '\\' OR tid LIKE ? ESCAPE '\\'
          OR body LIKE ? ESCAPE '\\' OR file LIKE ? ESCAPE '\\')`;
@@ -132,7 +193,8 @@ const COLUMNS = `id, file, error, tid, title, status, owner, area, updated_at, b
 /** The list's rows for a view of a folder, a status filter and a search, in display order.
  *  - inbox: the waiting tasks across areas, oldest question first, in no groups;
  *  - all: every file in groups, the files that cannot be read first, whatever the filter;
- *  - an area: its tasks in groups. */
+ *  - an area: its tasks in groups;
+ *  - reports: none (the window lists the days of reports). */
 export function listQuery(folder: string, view: View, filter: Filter, search: string, pattern: string): { sql: string; params: string[] } {
   const s = [search, pattern, pattern, pattern, pattern, pattern];
   if (view === "inbox") {
@@ -141,6 +203,10 @@ export function listQuery(folder: string, view: View, filter: Filter, search: st
             ORDER BY asked_at, num, file`,
       params: [folder, filter, filter, ...s],
     };
+  }
+  if (view === "reports") {
+    // The window shows the days of reports instead of tasks: no task is listed.
+    return { sql: `SELECT ${COLUMNS} FROM tasks WHERE folder = ? AND 0`, params: [folder] };
   }
   if (view === "all") {
     return {

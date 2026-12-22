@@ -1,13 +1,13 @@
 // The Tasks app, run for real: the folder named by TASKS_DIR (dev/open passes --dir as it), else
 // the tasks/ folder of the main checkout of the repository it runs from, read before the first
-// frame and watched from then on.
+// frame and watched from then on; the same for the reports/ folder beside it (REPORTS_DIR).
 import { render, log } from "@rouge-kit/react";
 import { LiveDb, setDb } from "@rouge-kit/live-query";
 import { openSqliteSync } from "@rouge-kit/react/platform";
 import { useEffect, useState, type FC } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { dirname } from "node:path";
-import { answerWith, createWith, defaultFolder, FolderWatch, replyWith } from "./folder.ts";
+import { answerWith, createWith, defaultFolder, FolderWatch, replyWith, reportsFolder, ReportsWatch } from "./folder.ts";
 import { previewerFor } from "./preview.ts";
 import { localOffset } from "./format.ts";
 import { TasksView } from "./tasksView.tsx";
@@ -20,6 +20,11 @@ const watch = new FolderWatch(db, folder, {
 }).loadSync();
 watch.start();
 log(`[tasks] showing ${folder}`);
+// The coordinators' reports, beside the tasks (the Reports section).
+const reports = reportsFolder(folder);
+new ReportsWatch(db, folder, reports, {
+  onApplied: (changes) => log(`[tasks] reports ${changes.map((c) => `${c.text == null ? "-" : "+"}${c.file}`).join(" ")}`),
+}).loadSync().start();
 // The owner's answers to choices are written by tools/task (one writer, one set of rules).
 const onAnswer = answerWith(folder);
 const onCreate = createWith(folder);

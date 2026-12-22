@@ -21,6 +21,10 @@
 //!                       {"ok":true,"width":W,"height":H,"bytes":N}, then N bytes
 //!   {"cmd":"frames"}    the frame log: frames drawn since start, first-frame
 //!                       times, the last frames, the last frame's filters
+//!   {"cmd":"display_properties"}  each connector of the screen's device:
+//!                       its properties, its CRTC's and primary plane's,
+//!                       and its EDID's colour (display_props.rs); read
+//!                       only; headless, none and why
 //!   {"cmd":"scale"}     each output's scale, its default and what that
 //!                       was made from (scale.rs)
 //!   {"cmd":"touchpad"} the touchpads' settings (touchpad.rs), the defaults,
@@ -128,6 +132,10 @@ enum Request {
     Frames,
     /// Each output's scale, its default and why.
     Scale,
+    /// The screen's connectors, their CRTC and primary plane: their
+    /// properties as the kernel gives them, and what the EDID says of
+    /// colour (display_props.rs, T537). Read only.
+    DisplayProperties,
     /// An output's scale set: a number, or "default".
     SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
     /// The touchpads' settings (touchpad.rs).
@@ -653,6 +661,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::Windows => json!({"ok": true, "windows": windows(state)}),
         Request::Scale => json!({"ok": true, "outputs": [scale_report(state)]}),
+        Request::DisplayProperties => {
+            let mut v = state.backend.display_properties();
+            v["ok"] = json!(true);
+            v
+        }
         Request::SetScale { output: Some(name), .. } if name != state.output.name() => {
             json!({"ok": false, "error": format!("no output {name:?}")})
         }
