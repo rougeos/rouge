@@ -2153,8 +2153,7 @@ mod tests {
         r.clear();
         assert!(!r.due(now + s(1000)) && r.left(now).is_none(), "a success clears it");
         // The check's shorter first wait.
-        let mut q = Retry::default();
-        q.first = Duration::from_millis(300);
+        let mut q = Retry { first: Duration::from_millis(300), ..Default::default() };
         q.start(t0);
         assert!(q.due(t0 + Duration::from_millis(300)));
         q.failed(t0);

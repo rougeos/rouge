@@ -151,7 +151,9 @@ macro_rules! scene_input {
             corners: &$c.desktop_corners,
             corners_top: $c.corners_top(),
             grip_tints: &$c.grip_tints,
-            material: $c.material_global.drawn,
+            // Off for a failure, the materials stay in the scene, drawn as nothing, so that a
+            // blur can be tried again on one (blur.rs, `Retry`).
+            material: $c.material_global.drawn || $c.material_global.off_for_failure,
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
         }
