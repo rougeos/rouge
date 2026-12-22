@@ -6996,6 +6996,31 @@ def lesser(renderer, target, work):
         stop(comp, log)
 
 
+def display_props(renderer, target, work):
+    """T537: the control socket's `display_properties`. Headless there is
+    no display device: an empty list of connectors and why, and nothing
+    else changes (the output, a window's picture). What a real device adds
+    (connectors, their properties, an EDID) is read on a machine."""
+    rt = os.path.join(work, renderer + "-display-props")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, renderer + "-dp")
+    pr = Probe(target, cenv)
+    try:
+        pr("toplevel 300 200 3355aa")
+        before = ask(ctl, {"cmd": "info"})["output"]
+        r = ask(ctl, {"cmd": "display_properties"})
+        check(r.get("ok") is True and r.get("connectors") == [] and isinstance(r.get("why"), str) and "headless" in r["why"],
+              f"{renderer}: display_properties answers headless with no connector and why: {r}")
+        check(set(r) == {"ok", "connectors", "why"}, f"{renderer}: display_properties's answer has its fields and no more: {sorted(r)}")
+        after = ask(ctl, {"cmd": "info"})["output"]
+        check(before == after, f"{renderer}: asking changes nothing of the output: {before} then {after}")
+        r = ask(ctl, {"cmd": "display_properties", "connector": "x"})
+        check(r.get("ok") is False, f"{renderer}: an unknown field is refused, as for every request: {r}")
+    finally:
+        pr.close()
+        stop(comp, log)
+
+
 def control_file(renderer, target, work):
     """T303: the control socket's file. A stale one (its compositor died
     and left it) is taken over at start; the compositor's own goes at a
@@ -9976,7 +10001,7 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "control_file": (1, 2), "faults": (1, 1), "scale_after": (6, 7),
+    "popup_grabs": (2, 2), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
     # T377: measured on the remote build machine (pixman 2.7 s, gles 5.6 s
     # with four scales), one and a half times that for a hosted runner and
     # the fifth scale; pixman has no comparison.
@@ -10092,7 +10117,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, focus_after_menu, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
