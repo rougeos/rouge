@@ -5,7 +5,7 @@ status: in-progress
 owner: localization build agent (the checks agent)
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T01:33Z
+updated: 2026-12-22T03:14Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T165
@@ -130,3 +130,7 @@ One question it raised: is an app's name translated?
   - one decision with the base system's coordinator: formatting data compiled into each program (about 1.3 MB for all languages) or one shared file in the image; it can start compiled-in
   - the owner's questions it waits on: build time against run time for catalogs (the proposal's question 8), and the file format before the stage ends (question 6)
   - The unwrapped-text check is built at the proposal's recommended level (an error in the library, a warning in apps); that level is the owner's question 14, not yet asked.
+- 2026-12-22T03:14Z Stage 2: merged main (the renderer update) into kit/t170-stage2 at 58579491.
+  - Shard conflict resolved: pseudo-entries kept in shard 3, beside main's new parts.
+  - Remote: tsc clean, pseudo-entries passes, the Tasks behaviour passes.
+  - The landing run is started with the x86_64 jobs.

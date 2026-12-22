@@ -93,7 +93,9 @@ A client's cursor is recognized when all of these hold:
   scale 1, on any output), Qt's and SDL's at scale 2 (48 at buffer scale 2), and SDL's through a
   viewport (36 to 24 points at 1.5). Exact equality passed all three toolkits at 1, 1.5 and 2, so no
   tolerance is allowed on the size;
-- its hot spot is within a point of the frame's.
+- its hot spot is within a point of the frame's. The hot spot is the one set with
+  wl_pointer.set_cursor, moved by every buffer offset committed since (wl_surface.offset), as the
+  protocol says (T382).
 
 Recognized, it is drawn at **our** hot spot, not the client's. The worst case is the tolerance:
 the drawing is at most one point off, on each axis, from where the client's own hot spot would

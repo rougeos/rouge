@@ -136,6 +136,9 @@
 //!   cursor-frames MS                             the cursor surface committed again (damage, no new buffer)
 //!                                                with a frame callback each time the last one is done, for
 //!                                                MS ms: "done N"
+//!   cursor-hot HX HY                             the cursor surface set again with this hot spot: "ok"
+//!   cursor-offset DX DY                          the last cursor picture attached again in a new buffer with
+//!                                                wl_surface.offset DX DY, committed: "ok"
 //!   cursor-again                                 the last cursor-xcursor picture attached again in a new
 //!                                                buffer, committed: "released N", the buffers released so far
 //!   cursor-hide                                  wl_pointer.set_cursor with no surface: "ok"
@@ -604,6 +607,8 @@ fn main() {
             }
             ["cursor", rgb] => {
                 let surface = cx.compositor.create_surface(&cx.qh, ());
+                let c = u32::from_str_radix(rgb, 16).unwrap() | 0xff00_0000;
+                cx.state.cursor_px = Some((16, 16, c.to_le_bytes().repeat(16 * 16)));
                 let buf = cx.buffer(16, 16, u32::from_str_radix(rgb, 16).unwrap());
                 surface.attach(Some(&buf), 0, 0);
                 surface.damage_buffer(0, 0, 16, 16);
@@ -688,6 +693,28 @@ fn main() {
                     }
                 }
                 format!("done {}", cx.state.done - start)
+            }
+            ["cursor-hot", hx, hy] => {
+                // The current cursor surface set again with this hot spot.
+                let s = cx.state.cursor.clone().expect("a cursor surface");
+                if let Some(p) = &cx.state.pointer {
+                    p.set_cursor(cx.state.enter_serial, Some(&s), hx.parse().unwrap(), hy.parse().unwrap());
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["cursor-offset", dx, dy] => {
+                // The last picture again in a new buffer, moved by
+                // wl_surface.offset: the hot spot moves by minus the offset.
+                let s = cx.state.cursor.clone().expect("a cursor surface");
+                let (w, h, px) = cx.state.cursor_px.clone().expect("a cursor picture");
+                let buf = cx.buffer_of(w, h, &px);
+                s.offset(dx.parse().unwrap(), dy.parse().unwrap());
+                s.attach(Some(&buf), 0, 0);
+                s.damage_buffer(0, 0, w, h);
+                s.commit();
+                cx.roundtrip();
+                "ok".into()
             }
             ["cursor-again"] => {
                 let s = cx.state.cursor.clone().expect("a cursor surface");

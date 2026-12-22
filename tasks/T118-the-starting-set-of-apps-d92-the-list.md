@@ -1,11 +1,13 @@
 ---
 id: T118
 title: The starting set of apps (D92): the list, for the apps coordinator
-status: queued
+status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-18T22:46Z
+updated: 2026-12-22T03:23Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -30,6 +32,20 @@ The apps coordinator starts from that spec: an order of building, what the frame
 
 Existing tasks: T117 (Files requirements), T102 (Quick Look), T103 (Preview).
 
+## Choice
+
+Which app should we build first?
+
+I recommend Files. It has a window design and can show real folders on the current image. The first version would browse Home, show every entry and follow changes without modifying files.
+
+Notes would exercise local storage and the shared framework Flatpak. Messages already has a window design, but needs a choice of provider for a real conversation. You can also name another app or give the full order.
+
+1. Files first
+2. Notes first
+3. Messages first
+
+Lean: 1
+
 ## Done when
 
 - [ ] An order of building and a task per app, agreed with the owner.
@@ -41,3 +57,20 @@ Existing tasks: T117 (Files requirements), T102 (Quick Look), T103 (Preview).
   - Recorded as a refinement of D92 and a row in spec 17; the catalog behind it is decided elsewhere (Flatpak, D21; all of Flathub, D124).
 - 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
   - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
+- 2026-12-22T03:16Z The owner started the Apps coordinator on 2026-12-21. Both listeners are running under apps-coordinator.
+  - The handoff covers T065, T082, T103, T117 and this planning task. The Settings design round (T372) and Quick Look (T102) remain with Kit.
+- 2026-12-22T03:17Z started: Taking over the Apps queue. First map the existing work and what the framework can support. App order and the shared data design are open.
+- 2026-12-22T03:18Z Kit's template and app generator are on main (T244). The generator still creates apps in kit/apps until the workspace move. The Files and Messages windows in T304 are prototypes.
+  - T102 covers Quick Look, which shares rendering with Preview. The capture tool needs a compositor interface for windows with shadows.
+- 2026-12-22T03:19Z The Apps coordinator took the board and listener from Kit. Kit keeps the Settings design round, Quick Look and framework work. Asked the OS coordinator about listing and watching Home.
+  - The owner, 2026-12-21, on scope and packaging
+  - “Each app will be a folder in apps/”
+  - “Most apps will be shipped as their own flatpak, in our own registry, signed.”
+- 2026-12-22T03:21Z The owner, 2026-12-21, on the division of work
+  - “You'll work together with the os-coordinator and kit-coordinator as you need more OS features and kit features.”
+  - “Also remember you are only the coordinator. You will schedule astra sub agents to do the actual work. You're also allowed to spawn claude/agy agents for reviews/opinions/2nd opinions on plans.”
+  - The app list, design work and delivery dependencies will be checked in parallel.
+- 2026-12-22T03:21Z asked: Which app should we build first? I recommend Files. It has a window design and can show real folders on the current image. The first version would browse Home, show every entry and follow changes without modifying files. Notes would exercise local storage and the shared framework Flatpak. Messages already has a window design, but needs a choice of provider for a real conversation. You can also name another app or give the full order. (1: Files first; 2: Notes first; 3: Messages first)
+- 2026-12-22T03:23Z Both delegated checks are in (T387, T388). Kit and the OS team confirmed the handoff. Home in Files means ~/user. The OS reports that ordinary directory watches work there, with no index service.
+  - The owner confirmed that some apps also ship on other platforms. D69 names macOS and Windows for the browser. D92 includes Mail and Calendar for a wider release.
+  - The next step depends on the owner’s first app choice.

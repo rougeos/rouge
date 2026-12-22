@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T02:09Z
+updated: 2026-12-22T03:22Z
 ---
 
 ## Goal
@@ -327,3 +327,10 @@ Then: looked at by the coordinator booted in a VM, before the owner is told; and
   - The five pins to 80e6e928 (T361's re-placement, T369's scroll fix, the renderer at 8a60ba7f).
   - node-host's cargo-vendor ref regenerated: 4345484d...
   - Main merged in (07c2224e); the cursor theme installed and checked (T106); G7 waits for the strip's zone before reading the first windows.
+- 2026-12-22T03:13Z For the next pin's gate (the renderer update on the image), three readings in the image's graphics run: what drew a window (from an app's inspect interface), a typed word read back from a field, and a double-click on Japanese text selecting a word of two ideographs (it selects one when the text library's data is missing). The third needs a field holding Japanese in an app the image ships: the image agent adds one to the demo's text screen on a small branch of its own (kit/t299-demo-ja), agreed by the coordinator.
+- 2026-12-22T03:17Z Japanese field for the image's word-break reading (kit coordinator's go, #1259): kit/t299-demo-ja at 7db7bc99, kit run 50961717861.
+  - The demo's text screen gains a field testID ja-field holding 東京 five times; the demo's Field takes a localized label.
+  - On the remote machine: tsc clean, the demo's conformance groups all pass, and a double-click on the field then X typed reads 東京X東京東京東京.
+- 2026-12-22T03:22Z The play image's full run on the scroll fix's pin (50951162474, 52e3d798) ended red after 70 minutes on one check of the graphics group; every other job passed (the OS coordinator's reading, with the log kept).
+  - The failing line: the pointer over the demo window's right edge showed no cursor at all. The coordinator's reading of the log, to be confirmed by the image agent: a third window (the Messages prototype, typed into by the step before) covers that spot, so the check looked under another window. If so, a fault of the check's order, not of the cursor work.
+  - A second finding in the same log: the session sent READY at its 2-second bound without the strip's reserved space; the first windows were placed on the whole screen and moved when the space arrived. The check passed on what happened afterwards, and its wait matched the wrong log line. Why the strip needs more than 2 seconds to reserve its space is being measured by the compositor agent.
