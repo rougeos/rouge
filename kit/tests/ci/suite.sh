@@ -48,6 +48,9 @@ unit)
   stage style-conformance "${offline}bash tests/style-conformance/run.sh" || failed=1
   stage task-tool "python3 tests/ci/unittest-lines.py tools.task ../tools/task_test.py" || failed=1
   stage cargo-lock "git diff --exit-code -- Cargo.lock && echo PASS Cargo.lock unchanged || { echo 'FAIL Cargo.lock changed'; exit 1; }" || failed=1
+  # The image's own package resolver accepts this commit's workspace (T257): npm skips a folder
+  # under apps/* with no package.json, the image's build refuses it.
+  stage image-resolver "bash tests/ci/image-resolver.sh" || failed=1
   ;;
 behaviour)
   setup

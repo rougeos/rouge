@@ -9,16 +9,22 @@
     "id": "com.rougeos.Files",
     "name": "Files",
     "hasWindow": true,
+    "runsWithoutWindow": true,
+    "size": [
+      980,
+      600
+    ],
+    "titleBar": "hidden",
     "minSize": [
       680,
       360
     ]
   },
   "scripts": {
-    "dev": "kit-react dev --size 980x600 --title-bar hidden",
+    "dev": "kit-react dev",
     "build": "kit-react build",
     "test": "node --test test/*.test.mjs",
-    "start": "kit-react start --bundle dist/app.mjs --size 980x600 --title-bar hidden"
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
     "@rouge-kit/canvas": "*",

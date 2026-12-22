@@ -5,7 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T14:29Z
+updated: 2026-12-22T18:29Z
 ---
 
 ## Goal
@@ -195,3 +195,4 @@ What starts without waiting for you: every account gets its own subordinate ID r
   - The owner's question (could a Flatpak app run and manage only its own containers, in a similar sandbox) is Q181 and has a trial of its own, T475, placed before the socket is turned on: the socket is the whole of a person's power, so what it is given to is decided first.
   - Left on this task: the per-user socket for the person's own tools, and the graphics card in a container on the lab desktop
 - 2026-12-22T14:29Z Coordinator: nothing running on this task now. Its trial of containers for sandboxed apps (T475) has its answer with the owner; what is left here is the graphics card's device description (C4) and removing root's API socket from the presets, both batched with the next change to the image
+- 2026-12-22T18:29Z Coordinator: root's API socket is out of the presets since the desktop pin's merge (65d8a8a5, main's run in flight). Left: the per-user socket for sandboxed apps (the owner's answer on T475) and the graphics card. Read on the lab PC today for the card: Podman looks for device descriptions in /etc/cdi and /var/run/cdi and neither exists; the image has the driver's nvidia-smi, its GL, EGL and management libraries and the device nodes, but no tool that writes a description. So C4 is a small generator of ours that writes one at start on a machine with the driver, from the image's own list of the driver's files; not started, it waits behind the bricks

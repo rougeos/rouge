@@ -122,8 +122,11 @@ pub(crate) fn emit(e: Event) {
     rows::note_event(&e);
     let s = SINK.lock().unwrap().clone();
     if let Some(s) = s {
-        busy::sent(&e);
-        s(e)
+        let counted = busy::sent(&e);
+        s(e);
+        if counted {
+            busy::trail();
+        }
     }
 }
 

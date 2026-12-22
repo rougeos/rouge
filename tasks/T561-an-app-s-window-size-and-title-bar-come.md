@@ -1,11 +1,11 @@
 ---
 id: T561
 title: An app's window size and title bar come from its package file, however it is started
-status: in-progress
+status: done
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:02Z
+updated: 2026-12-22T19:03Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ The fix is in the framework, not in the generated files: an app says its window'
 
 ## Done when
 
-- [ ] The kit field holds the first size and the title bar; the launcher reads them, and a flag overrides; an unknown or malformed value is refused with a message naming the field
-- [ ] A window opened by a second launch in a kept app, and one opened after a start with no window, has them too, with a check for each way of starting
-- [ ] The generated service files need no window flag; the Files package file and the menu bar's move to the field (told to the apps coordinator, who changes Files); kit/docs/changes.md and app-structure.md say it; landed on a run the coordinator read
+- [x] The kit field holds the first size and the title bar; the launcher reads them, and a flag overrides; an unknown or malformed value is refused with a message naming the field
+- [x] A window opened by a second launch in a kept app, and one opened after a start with no window, has them too, with a check for each way of starting
+- [x] The generated service files need no window flag; the Files package file and the menu bar's move to the field (told to the apps coordinator, who changes Files); kit/docs/changes.md and app-structure.md say it; landed on a run the coordinator read
 
 ## Log
 
@@ -51,3 +51,15 @@ The fix is in the framework, not in the generated files: an app says its window'
   - The declared lines pass on both, our compositor's on arm64.
   - UNJUDGED only the 11 known compositor lines on x86_64. KNOWN only T444's three and T098's one.
   - Reported to the coordinator for landing.
+- 2026-12-22T19:02Z checked: The kit field holds the first size and the title bar; the launcher reads them, and a flag overrides; an unknown or malformed value is refused with a message naming the field
+- 2026-12-22T19:02Z checked: A window opened by a second launch in a kept app, and one opened after a start with no window, has them too, with a check for each way of starting
+- 2026-12-22T19:03Z checked: The generated service files need no window flag; the Files package file and the menu bar's move to the field (told to the apps coordinator, who changes Files); kit/docs/changes.md and app-structure.md say it; landed on a run the coordinator read
+- 2026-12-22T19:03Z done
+
+## Result
+
+An app's first window size and its title bar come from its package file (kit.size and kit.titleBar), however it is started.
+
+On main as 266e8305, from run 51139930792 at c13c7949, read by the coordinator: every job that ran passed on both architectures, no FAIL. The declared size (520 by 340) is seen for a plain start, a start with no window then opened, a close and reopen, and a start by the bus, on both architectures; under our compositor (arm64) the title bar is hidden at start and at reopen, and a flag shows it over the field. The generated service files carry no window flag.
+
+The kit template and the Files and Messages prototypes moved to the fields. Files' own package file is the apps side's (their T562); the base's play list still passes the flags, which keep working. Restoring a size the app kept is T565.
