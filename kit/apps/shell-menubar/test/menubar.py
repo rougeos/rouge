@@ -4,8 +4,16 @@ window, test/app/shell.tsx in the components' tests):
 
 - it is shown along the top of the display, as wide as the display and 28 high, drawn black,
   with the system menu's mark at its start (read from the display's pixels: the one check that
-  the bar is drawn at all), and the mark is labelled "System menu";
-- it reserves its height: a tiled window starts 28 below the display's top;
+  the bar is drawn at all), and the mark is labelled "System menu"; its surface is 126 high, for
+  what grows out of the bar's middle (T555);
+- it reserves the bar's height only: a tiled window starts 28 below the display's top;
+- only the bar takes the pointer: a press on the window's button, under the surface's clear part
+  below the bar, reaches the window (T555);
+- Caps Lock, from the feed: the first state is where the bar starts, and shows nothing; a change
+  grows the overlay's pill under the bar's middle, drawn black within 6 s and saying "Caps Lock
+  on", then "Caps Lock off" in place; it goes 2 s after the last change, and the window shows there
+  again (T555). On time, black within 1.5 s, is its own line, KNOWN on an empty shader cache
+  until T577 lands;
 - it never takes the keyboard: with the window's field focused, keys typed go to the field, and
   still do after a press on the bar;
 - the focused app's name follows the compositor's feed (a socket pair handed as the compositor
@@ -28,20 +36,24 @@ headless session:
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import fcntl, json, os, shutil, socket, sys, tempfile, time
+import fcntl, json, os, shutil, socket, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
-from kitapp import App, find, pointer  # noqa: E402
+from kitapp import App, centre, find, pointer  # noqa: E402
 from behaviour import check, failures, typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
 BAR = os.path.join(KIT, "apps", "shell-menubar")
 BUNDLE = os.environ.get("MENUBAR_BUNDLE") or os.path.join(BAR, "dist", "app.mjs")
 HEIGHT = 28
+# The surface: the bar and, under it, the room for what grows out of its middle (src/overlay.ts).
+SURFACE = HEIGHT + 8 + 90
+# The overlay's pill at rest: 8 under the bar, 232 by 44, centred.
+PILL_Y, PILL_W, PILL_H = HEIGHT + 8, 232, 44
 ZONE, ZONE_OFFSET = "Asia/Kolkata", 330  # minutes east of UTC, with no summer time
 
 # The clock's words, as src/clock.tsx writes them in English.
@@ -140,7 +152,7 @@ def main():
         black = colour_at(ow // 2, HEIGHT // 2)
         mark = ink(8, MARK_END)
         mark_label = label(bar, "menu-bar-system")
-        check("menubar.shown", surf.get("label") == "menu-bar" and surf["bounds"][2:] == [ow, HEIGHT]
+        check("menubar.shown", surf.get("label") == "menu-bar" and surf["bounds"][2:] == [ow, SURFACE]
               and near(black, (0, 0, 0), 8) and 8 <= span(mark) <= 20 and mark_label == "System menu",
               {"surface": surf, "output": [ow, oh], "middle_of_the_bar": black, "mark_columns": [mark[:1], mark[-1:]],
                "mark_label": mark_label})
@@ -173,6 +185,82 @@ def main():
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})
+
+        # Only the bar takes the pointer: the window's button is under the surface's clear part.
+        n = lambda text: int((text or "pressed -1").split()[-1])
+        x0, y0 = centre(w, "sh-press")
+        before = label(w, "sh-press")
+        pointer("move", int(x0), int(y0) + 1)
+        pointer("move", int(x0), int(y0))
+        time.sleep(0.3)
+        pointer("click")
+        time.sleep(0.5)
+        after = label(w, "sh-press")
+        check("menubar.passes-presses-under-the-bar", HEIGHT < y0 < SURFACE and n(after) == n(before) + 1,
+              {"at": [x0, y0], "before": before, "after": after})
+
+        # Caps Lock. A point inside the pill at rest, past its words: its black, or the window's.
+        px, py = ow // 2 + PILL_W // 2 - 20, PILL_Y + PILL_H // 2
+        send(ours, {"capsLock": False})
+        time.sleep(0.8)
+        at_start = label(bar, "bar-overlay-change")
+        # Two lines. menubar.caps-lock-pill: the pill is drawn (black at its point within 6 s of the
+        # change, its words in the tree, gone once the key is off). menubar.caps-lock-pill.on-time:
+        # black within 1.5 s, timed from the feed line, the screen read on its own while a thread
+        # reads the words (a read of the tree can take 0.6 s; T555, remote job
+        # 20261222-202958-4243: 0.21 to 0.77 s, twenty fresh bars at 2 and 4 CPUs).
+        # The second is KNOWN until T577 lands: the graphics driver compiles the blur's pipeline at
+        # its first use, about 0.7 s of one core on the remote machine and more on a hosted runner,
+        # and a hosted runner's shader cache is empty at every run (T577, remote jobs
+        # 20261222-211649-d81e and 20261222-212418-63e2). The cache's key follows the set of CPUs a
+        # process may use, so a machine whose cache was filled under another set misses it too.
+        sent = time.time()
+        words = {}
+
+        def watch_words():
+            while time.time() - sent < 3 and "at" not in words:
+                if label(bar, "bar-overlay-change") == "Caps Lock on":
+                    words["at"] = round(time.time() - sent, 2)
+                else:
+                    time.sleep(0.05)
+        reader = threading.Thread(target=watch_words, daemon=True)
+        reader.start()
+        send(ours, {"capsLock": True})
+        out, black_at = None, None
+        while time.time() - sent < 6:
+            out = colour_at(px, py)
+            if near(out, (0, 0, 0), 8):
+                black_at = round(time.time() - sent, 2)
+                break
+            time.sleep(0.05)
+        reader.join(4)
+        on_time = black_at is not None and black_at <= 1.5
+        # When late or never: what the bar says it drew, and whether it still draws.
+        late = None
+        if not on_time:
+            late = {}
+            for what, call in (("frames", lambda: bar.inspect.frames()),
+                               ("drawn", lambda: bar.inspect.drawn("bar-overlay", surface="menu-bar")),
+                               ("frames_later", lambda: (time.sleep(0.5), bar.inspect.frames())[1])):
+                try:
+                    late[what] = call()
+                except Exception as e:
+                    late[what] = "error: %s" % str(e)[:120]
+        send(ours, {"capsLock": False})
+        off = label_once(bar, "bar-overlay-change", "Caps Lock off", 3)
+        gone = label_once(bar, "bar-overlay-change", None, 5)
+        time.sleep(0.6)
+        after = colour_at(px, py)
+        seen = {"at_start": at_start, "black_at_s": black_at, "pill": out, "words_at_s": words.get("at"), "at": [px, py],
+                "off": off, "then": gone, "there_after": after, "late": late}
+        check("menubar.caps-lock-pill",
+              at_start is None and black_at is not None and words.get("at") is not None and off == "Caps Lock off"
+              and gone is None and not near(after, (0, 0, 0), 40), seen)
+        if on_time:
+            print(f"FIXED menubar.caps-lock-pill.on-time: black {black_at} s after the change; remove its known mark (T577)", flush=True)
+        else:
+            print(f"KNOWN menubar.caps-lock-pill.on-time: T577, black {black_at} s after the change, not within 1.5 s "
+                  "(the driver compiles the blur's pipeline at its first use, with an empty shader cache)", flush=True)
 
         # A second bar in UTC, which the compositor puts under the first; both clocks read in the
         # same minute, away from a minute's turn. The words are compared space for space as words:
