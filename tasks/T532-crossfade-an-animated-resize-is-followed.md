@@ -1,11 +1,11 @@
 ---
 id: T532
 title: CrossFade: an animated resize is followed by the boxes around it
-status: queued
-owner: coordinator
+status: in-progress
+owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:48Z
+updated: 2026-12-22T16:37Z
 ---
 
 ## Goal
@@ -30,3 +30,30 @@ To find out first: whether the control can report its animated size as its layou
   - a sibling after it (the artist's text) lands at its final place on the first frame, then only drifts: its box has no spring of its own and does not follow its parent's, which the framework's motion rules say it should. This is the library's or the renderer's, not the prototype's;
   - a fade-truncating box wrapped around a cross-fade cuts both texts to its moving width with a hard edge: the box belongs inside each layer. That one is a rule for the docs.
   - To settle here: whether a box laid out after an animated one follows it without asking, and where the fault is if it does not.
+- 2026-12-22T16:26Z assigned: cross-fade agent
+- 2026-12-22T16:26Z Assigned to the cross-fade agent, whose reading of the code matches the overlays agent's recording: an element with no curve of its own borrows one only from its parent or its direct children, so one box in between is enough for the boxes around a resizing child to jump. The coordinator's ruling: the narrow rule (an element that sizes to its content follows the first curve in its subtree; one sized by its parent or the window never does), confirmed first with the frame recorder, with a list of which components' ancestors would newly animate, the pictures' count at rest and the cost of the extra pass measured on the large table.
+- 2026-12-22T16:26Z started
+- 2026-12-22T16:26Z Started on the coordinator's rulings (2026-12-22 16:26Z), branch kit/t532-follow-resize from main 3767d8cf.
+  - First: reading, and the list of components with a curve of their own and whether an ancestor would newly animate under the rule; then the failing frame-recorder check; then Rust.
+- 2026-12-22T16:28Z Point 2, the list, sent to the coordinator (from the code; nothing built):
+  - A curve of its own: a spring prop, the layout prop, or any motion style (transition, duration-*, ease-*, spring-*; duration-250 with ease-out alone resolves as a spring). Motion runs only in animated batches.
+  - Library: Switch (track 250 ms, thumb overshoot), AnimatedNumber (spring-settle), CrossFade (box spring-settle when animated; its layer always has a curve from duration-* ease-out). Nothing else in components/src.
+  - Newly moving under the rule as written: content-sized groups around a switch (mild, visible); around an AnimatedNumber (intended); CrossFade's resize=instant would take its layer's curve and stop being instant (visible, wrong).
+  - Prototypes: the now-playing item would follow the first curve in order (the level's bars tick several times a second).
+  - Proposed refinements for the coordinator's ruling: (a) take only a descendant's layout curve (spring-*, the layout or spring prop), not a transition/duration/ease style; (b) nearest descendant first, ties by order.
+- 2026-12-22T16:28Z The agent's reading of which components have a curve of their own (the switch, the animated number, the cross-fade; none in the segmented control, the disclosure, the sidebar or the table) showed two faults in 'the first curve in the subtree': a cross-fade set to resize at once would stop being instant, and the now-playing item would follow its level's bars. The coordinator's rulings: an ancestor takes only a descendant's layout curve, never a paint timing; and it follows the child whose own frame changed in that batch, not the first in order.
+- 2026-12-22T16:31Z Coordinator's rulings, 2026-12-22 16:29Z:
+  - (a) An ancestor takes only a descendant's layout curve (spring-*, the layout prop, a spring prop), never a transition/duration/ease timing; no stop class.
+  - (b) It follows the child whose own frame changed in this batch, nearest first, then order; a child whose frame did not change gives nothing.
+  - Finding on (b): the backend does not have the new frames where it chooses curves. It builds the element tree before the renderer lays out, and the renderer alone compares each element's old and new frame, inside its commit.
+  - So (b) needs a commit on our renderer fork: a flag the backend sets on content-sized boxes, resolved bottom-up after layout. A rule on the nodes a batch touched is weaker and fails the now-playing level. Both are put to the coordinator.
+  - The failing check (centered row; a box between the text and its row) is committed on the branch as 50c616c3, [skip ci]. It has not run: the remote machine cannot be reached.
+- 2026-12-22T16:32Z The agent read that the backend does not have an element's old and new frames where the curve is chosen (layout runs later, inside the renderer), so 'the child whose frame changed' would need a patch on the renderer. The coordinator's ruling: no patch; a static rule instead: a layout curve goes up only through boxes that size to their content and stops at the first that does not (fixed size, or sized by its parent or the window); ties by nearest, then order. The renderer-side version stays the alternative if the static rule fails in one of the three real places.
+- 2026-12-22T16:36Z Coordinator's rule (b'), 16:32Z: a layout curve goes up only through content-sized boxes and stops at the first that is not one. Ties: the nearest in the tree, then order. No renderer patch.
+  - Checks from the code, sent to the coordinator:
+  - Content-sized on an axis: own size unset, auto or fit (min and max allowed). On the parent's main axis: no grow; shrink counts. On the cross axis: fit, or not stretched, or stretched in a parent that is itself content-sized. Absolute elements, aspect ratios, virtual lists and roots: never.
+  - The now-playing level's box is fixed in height but content-sized in width. So the rule also needs an element's own curve to go up only on axes where that element is content-sized. Its bars, fixed on both, then carry nothing. Proposed.
+  - Switch: the track is fixed and its curve is a transition. Nothing goes up.
+  - Newly moving: around AnimatedNumber and an animated CrossFade (intended); NowPlayingMover while it moves (transforms only, rare); the demo's toasts column (an improvement).
+  - Failing check started on the remote machine: run 20261222-163311-e629.
+- 2026-12-22T16:37Z The coordinator stopped the inferred rule after three rounds of refinement, before anything was built: stated statically it needed a per-axis definition of 'sized to its content', a clause for stretched children, a limit on where a curve may start and a two-way pass, and still moved things nobody asked to move; decided after layout it is one sentence but a patch on the renderer. Decided instead: the core's rule stays (an element with no curve takes its parent's or a direct child's); what surrounds an animated resize follows when its author gives it the same spring, documented with the smallest example in both components' READMEs and the motion doc; the library fixes only what is its own (the component's outermost element must be the one that carries the curve). Following decided after layout is written down as not done, with what it would take, for the next renderer move (T385).

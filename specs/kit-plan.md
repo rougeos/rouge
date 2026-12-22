@@ -150,6 +150,8 @@ Placed on 2026-12-21, in this order after what is already in work:
 - Wide-gamut (P3) color (T531; the base's part is T529): a study first, of how the tokens are written; no token changes before the owner has seen the proposal.
 - The compositor's control socket lists a display's color properties (T537): small, and it comes before the study, since the base's table of what each machine's screen offers (T529) and the study both read from it.
 - The scroll fade in every sidebar (T539; the owner, 2026-12-22: "we should scrollfade in all sidebars"): the fade becomes the Sidebar's own behaviour, after T298's values are on main; a design round on the Tasks app and the Files prototype first, since it changes about 120 pictures and meets the Tasks app's first-row alignment (T150).
+- The backend crate's own unit tests run in the workflow (T542): today no job runs them. Before the next piece that adds tests there; the cost against the unit job is measured first.
+- An app kept with no window releases its closed window's host and tree (T541): after the launch work (T486), measured first; it matters for Files, which stays running by design.
 
 ## Waiting
 

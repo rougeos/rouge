@@ -206,13 +206,16 @@ pub(crate) mod macos {
 /// carries the preset's 0.273 of the fingers' speed into the return, a native list's (T331).
 /// The glide after a lift is the physics' own on every platform (`with_own_glide`): on macOS the
 /// renderer's host would otherwise leave it to the system's momentum, which `on_scroll_event`
-/// drops, and a flick would stop where the fingers left it (T457).
+/// drops, and a flick would stop where the fingers left it (T457). Under the system's Reduce
+/// Motion the motion a person's own gesture gives (the stretch, the glide, the return, a settle
+/// onto a snap point) runs as usual (`with_glide_under_reduced_motion`; the owner, 2026-12-22:
+/// "Glide as usual: the glide is the person's own gesture, not an animation we start"; T469).
 pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
     let physics = match p {
         ScrollPhysics::MacList => with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
     };
-    physics.with_own_glide(true)
+    physics.with_own_glide(true).with_glide_under_reduced_motion(true)
 }
 
 /// Whether the window scrolls with a native list's physics, whose launch `set_launch` changes.

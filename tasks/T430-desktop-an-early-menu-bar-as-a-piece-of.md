@@ -5,9 +5,8 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:04Z
+updated: 2026-12-22T16:36Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
-waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
 ---
 
@@ -108,6 +107,9 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - It now sits halfway between the speaker's top and bottom, raised about 0.7 units, roughly half a pixel at 16 pt.
   - Its size and shape are unchanged.
   - Your turn: is the Wi-Fi right now? Also still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's width, and whether the bar is right as a whole.
+- 2026-12-22T16:19Z owner: Ok that's good. Ship it. Icon size 16.
+- 2026-12-22T16:19Z agent, state: seen
+- 2026-12-22T16:19Z agent: Thank you. Now the bar's checks and packaging, then the coordinator lands it. Each of these icons will be 16 pt in the bar.
 
 ## Done when
 
@@ -233,3 +235,19 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
 - 2026-12-22T15:59Z Iteration 9 pushed (dffe076b, [skip ci]): the canvas's Wi-Fi with a wedge of 5 (was 7), bands 3.6, gaps 2.4, so 16.6 high (was 19); half angle 38 degrees to keep the width (0.8 to 23.2). Checked: tsc clean; rendered at 1x and looked at, enlarged.
 - 2026-12-22T16:04Z Owner, in the thread, 2026-12-22: "It's a little too low. Center it vs the sound."
 - 2026-12-22T16:04Z Iteration 10 pushed (edba7adb, [skip ci]): the canvas's Wi-Fi centred on the filled speaker's middle (12.0) instead of resting on its bottom edge. Checked: tsc clean; rendered at 1x and looked at, enlarged.
+- 2026-12-22T16:19Z Owner, in the thread, 2026-12-22: "Ok that's good. Ship it. Icon size 16."
+  - The design is declared right, as of iteration 10.
+  - Settled: status icons at 16 pt (the prototype's), the battery outline at the set's 1.75 (no change asked), the wider battery, the asterisk as the system menu's placeholder, sound filled; the Wi-Fi glyph as in iteration 10 (canvas only: the bar has no network item yet).
+  - Next: the checks, the packaging list, the changes entry and the workflow's verdict.
+- 2026-12-22T16:20Z The owner declared the design right, 2026-12-22T16:19Z, read by the coordinator in the thread: "Ok that's good. Ship it. Icon size 16." The coordinator's go for the checks: the two glyphs of our own stay in the bar's folder for this landing (the shared set is a later task); proof of the merged head on the remote machine in one job, then one workflow run on the coordinator's word; the packaging list goes to the image's agent through the coordinator.
+- 2026-12-22T16:24Z Checks written and pushed (e2f8a610, [skip ci]):
+  - the behaviour part menubar (shard 1, kit/apps/shell-menubar/test/menubar.py): shown, reserves its height, never takes the keyboard (also after a press on the bar), name from a fake feed, clock in a fixed zone, battery only with one;
+  - kitapp.App takes pass_fds; changes.md entry; the canvas tidied to the settled values.
+  - The batched proof job for the remote machine is ready, with a keyboard=whileShown build of the bar to show the keyboard check fails on it. The remote machine could not be reached at 16:4x UTC; trying again shortly.
+- 2026-12-22T16:25Z Remote proof job submitted once: run 20261222-162522-3084 at e2f8a610 (build, type check, shard guard, the menubar part with its time, the same part on a keyboard=whileShown build of the bar, the pictures suite). Packaging list sent to the coordinator for the image's agent.
+- 2026-12-22T16:35Z First proof run 20261222-162522-3084 (e2f8a610), read:
+  - passed: npm ci, build, typecheck, the shard guard, the pictures suite (786 pictures);
+  - menubar part, 13 s: reserves its height PASS, never takes the keyboard PASS; on the keyboard=whileShown build, never-takes-the-keyboard FAILS (field empty), as it must;
+  - menubar.shown, the name and the clock FAILED: a shell app's inspect tree lists its surfaces only (crates/backend-rune/src/shell.rs), so no testID inside the bar can be read. The battery check passed only because of that, so it is dropped.
+  - Changed: the name and the clock are now read from the display's pixels (db4a922d). Second, smaller run submitted: 20261222-163520-cffe.
+- 2026-12-22T16:36Z The first remote proof (20261222-162522-3084): the build, the type check, the shard guard and the pictures suite pass; the bar reserves its 28 pt and never takes the keyboard, and that check fails on a build of the bar that takes it. Three checks could not work: a shell app's inspect tree lists only its surfaces, so no text inside the bar can be read; the battery check had passed for that reason only and is removed. The name and the clock are now read from pixels. The coordinator: the bar lands with those, saying plainly what they do not check; reading a shell piece's content is T543.
