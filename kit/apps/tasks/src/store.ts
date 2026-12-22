@@ -168,6 +168,11 @@ export interface ReportRow {
 /** A day's reports. */
 export const REPORTS_SQL = "SELECT id, file, day, area, coordinator, body, problem FROM reports WHERE folder = ? AND day = ? ORDER BY area";
 
+/** The reports a task folder has in the database (paths inside the reports folder). */
+export function reportFilesOf(db: LiveDb, folder: string): string[] {
+  return db.raw.all<{ file: string }>("SELECT file FROM reports WHERE folder = ?", [folder]).map((r) => r.file);
+}
+
 /** The files a folder has in the database. */
 export function filesOf(db: LiveDb, folder: string): string[] {
   return db.raw.all<{ file: string }>("SELECT file FROM tasks WHERE folder = ?", [folder]).map((r) => r.file);
