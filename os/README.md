@@ -78,7 +78,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `make-disk-subvol` | Builds the two-partition layout of D101 (an EFI system partition, and btrfs with `@os`, `@homes` and `@machine`) and installs an image into it with `bootc install to-filesystem`. |
 | `own-cache` | Exports our elements' artifacts at their current keys into a directory for GitHub's cache, and imports one back (`export`, `import`, `export-keys`; [08](../specs/08-base-build.md) section 4.2). |
 | `own-cache.py` | Copies the artifacts with the given strong keys, and every object they reference, from one BuildStream cache to another. Run by `own-cache` inside the `bst2` container. |
-| `own-elements` | The one list of our own elements (`cache`, `kernel`, `node`, `kit`, `kitbuild`, `repro`), read by `base.yml` (what it caches) and `repro.yml` (what it builds twice). A new element of ours is added here. |
+| `own-elements` | The one list of our own elements (`cache`, `kernel`, `node`, `kit`, `kitbuild`, `repro`), read by `base.yml` (what it caches) and `repro.yml` (what it builds twice). A new element of ours is added here; `own-elements check`, run in the lint job, fails when an element file is in no list and is not of a kind left out on purpose (T411). |
 | `pack-oci` | Writes a checked-out OCI layout as a reproducible tar, compressed with zstd on the way for an `OUTFILE.tar.zst`. |
 | `product-absent` | Checks that no product image element depends on an element named in `os/files/product-absent` (`check`, `self-test`; task T257). |
 | `repack-image` | A diagnostic: rewrites an image's single layer through podman. No workflow or script calls it. |

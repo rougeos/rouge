@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-22T04:19Z
+updated: 2026-12-22T04:24Z
 ---
 
 ## Goal
@@ -52,3 +52,7 @@ It ends in a ranked list and a plan in small stages. Each stage changes no behav
   - Later, as improvements that wait behind the bricks: one shared VM-runner setup, the accounts parts behind one list, the tests' library moved under os/tests, integrity.py (4,678 lines) and base.yml (1,982) split
 - 2026-12-22T04:19Z checked: A ranked list of what is out of place, each finding checked on main, with a plan in small stages, read by the coordinator
 - 2026-12-22T04:19Z Stage 1 (docs only) started on a local branch in a worktree of its own; nothing pushed
+- 2026-12-22T04:24Z Stage 1: os/README.md tables, os/docs/ci.md cache families, spec 08 lines 93 and 429, os-plan line 61 edited in the worktree; spec 08 lines 47 and 659 left (records of week three)
+- 2026-12-22T04:24Z Stage 1 committed on the local branch coord/t411-docs (c0e9d048), signed with SSH; not pushed
+  - 4 Markdown files: os/README.md, os/docs/ci.md, specs/08-base-build.md, specs/os-plan.md
+  - checked: a row for every file of os/tools and os/docs, the integrity groups and halves against integrity_groups.py, the accounts short split against accounts.yml, every link resolves

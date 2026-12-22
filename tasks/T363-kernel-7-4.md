@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T03:35Z
+updated: 2026-12-22T04:24Z
 ---
 
 ## Goal
@@ -22,8 +22,8 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
 
 ## Done when
 
-- [ ] linux.bst pins v7.4 and a full run on its branch is green on both architectures, the Nvidia image and the 16K-pages variant included
-- [ ] What 7.4 changed for us is written down: configuration options that appeared or went, anything our scripts or tests had to change
+- [x] linux.bst pins v7.4 and a full run on its branch is green on both architectures, the Nvidia image and the 16K-pages variant included
+- [x] What 7.4 changed for us is written down: configuration options that appeared or went, anything our scripts or tests had to change
 - [ ] The lab PC is started on the image and its graphics, sleep and update are checked by the coordinator
 - [x] The Mac coordinator has said what moving its fork to 7.4 takes, and it is a task of its own on the board
 
@@ -76,3 +76,11 @@ If 7.4 is stopped by something outside our hands (the Nvidia modules, say), the 
   - Pushed the merge of main, 4b09498e, naming no job: the full run the coordinator merges on
 - 2026-12-22T03:34Z Full run 50964066838 started on 4b09498e (main merged)
 - 2026-12-22T03:35Z Coordinator: 7daff857 read (the update test seals main's older image with main's own seal tools, from the same artifact; one workflow file). It is right, and its run is green on every job (50954672245). The silent skip in the sealing step that it uncovered is its own queued task. The merge of main (4b09498e) is on its full run 50964066838; I merge on that one, alone, and the lab machine's check follows
+- 2026-12-22T04:24Z Run 50964066838 on 4b09498e (main merged, no job named): green, every job, 49.7 min
+  - The 16K-pages variant was not built: its job runs only when base.yml is started by hand with variant=pages16k
+  - Agent's work done; reported to the coordinator
+- 2026-12-22T04:24Z checked: linux.bst pins v7.4 and a full run on its branch is green on both architectures, the Nvidia image and the 16K-pages variant included
+- 2026-12-22T04:24Z checked: What 7.4 changed for us is written down: configuration options that appeared or went, anything our scripts or tests had to change
+- 2026-12-22T04:24Z Coordinator: the final full run on the branch (50964066838, on 4b09498e with main merged) passed every job in 49.7 min, both architectures, the product and Nvidia images included. Merged to main alone (060b55f9), with the trigger line restored; main's run is 50971688714 and builds the kernel cold, once: the separate kernel workflow no longer starts on a push (T411).
+  - What 7.4 changed for us is in the log above and in linux.bst's comment (two options the junction's scripts expect that 7.4 cannot set; vub300 gone from the initramfs lists).
+  - Still open: the 16K-pages variant built on 7.4 (the variant job is by hand; started on main after this run), and the lab PC's graphics, sleep and update

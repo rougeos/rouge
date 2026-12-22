@@ -5,12 +5,34 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-22T04:23Z
+updated: 2026-12-22T04:25Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
 
 First-party apps are delivered as small Flatpaks on one shared copy of the app framework (Node, the native module, fonts), from a signed source of ours: the OS side of the desktop's packaging proposal (kit task T244)
+
+## Choice
+
+How first-party apps reach a machine, and how the framework is shared between them. An agent built and measured three forms offline in a VM; nothing is published or in the image. Two choices, and a third that is only yours.
+
+A. How apps share the framework (121 MB on disk, 49 MB to download):
+(1) The stock Freedesktop Platform, and the framework as one Flatpak extension every app of ours declares. My lean. A framework update between OS releases costs an account 49 MB at worst and 1.3 MB as a delta; the platform's security fixes stay freedesktop-sdk's; Flathub apps share the same platform.
+(2) One runtime of ours (platform and framework together). One trust root and no Flathub, but we publish the whole platform (about 351 MB per architecture per release), and with the platform in the image (D191) a framework update costs each account 262 MB and 822 MB of disk.
+(3) The framework bundled into each app. Least to build; a Node or renderer fix becomes a release of every app.
+
+B. Where they come from: with any of the three, my lean is a signed repository served as plain files from the CDN, its public key in the image. It was installed from and updated in the trial, and refused six kinds of tampering. The alternative, the container registry we already use, checks content but its index is unsigned and it cannot refuse an older version. Say if you want the registry instead.
+
+C. Only yours, before anything is published: where the signing key's private half lives. A workflow secret (simple; anyone who can change a workflow on main can sign), a protected environment that you approve at each publish, or a hardware token with signing done by hand. No real key is made until you say.
+
+Until the image carries the platform (D191), accounts would fetch it from Flathub, whose key the image already trusts. Say if that is not acceptable.
+
+1. A1 and B as leaned; I answer C separately
+2. A2: one runtime of ours
+3. A3: bundled in each app
+4. I answer point by point
 
 ## Done when
 
@@ -52,3 +74,14 @@ First-party apps are delivered as small Flatpaks on one shared copy of the app f
   - For the owner: the signing key's custody, the remote's name and URL, the Platform from Flathub per account until the image carries it.
   - Nothing built into the image or a workflow. The VM (19 GB) and the TEST keys are deleted.
 - 2026-12-22T04:23Z Stage 1 agent: finished stage 1; the result is for the coordinator to read and put to the owner.
+- 2026-12-22T04:25Z Coordinator: stage 1's proposal is read (the report and its raw outputs are in the untracked build/app-delivery/; measured offline in an aarch64 VM of main's dev image, with throwaway TEST keys, deleted since).
+  - The form: three were built and measured. The framework is 121 MB on disk and 49 MB to download.
+  - a runtime of ours (platform and framework together);
+  - the stock Freedesktop Platform with the framework as one Flatpak extension that every app declares;
+  - the framework bundled into each app.
+  - With the platform carried by the image (D191), an update of the framework between OS releases costs an account 262 MB and 822 MB of disk with a runtime of ours, against 49 MB and 121 MB as an extension; a framework step measured as a delta is 1.3 MB.
+  - Found on the way: the stock Platform lacks a library our Node links (the extension carries it, 0.27 MB); Flatpak installs an app's extension into the account even when the image's installation holds it (so the store installs the framework itself).
+  - The source: an ostree repository as static files, commits and summary signed, was installed from, updated, and refused six kinds of tampering; an OCI remote's index is unsigned and it has no check against an older version.
+  - Not refused by Flatpak itself, so ours to cover: a source that withholds updates goes unnoticed; a broken summary signature reads as 'nothing to update'; a file:// source is not re-hashed; a program of the account can add a key to its own remote.
+  - The choice is put to the owner; the key's custody is a separate question
+- 2026-12-22T04:25Z asked: How first-party apps reach a machine, and how the framework is shared between them. An agent built and measured three forms offline in a VM; nothing is published or in the image. Two choices, and a third that is only yours. A. How apps share the framework (121 MB on disk, 49 MB to download): (1) The stock Freedesktop Platform, and the framework as one Flatpak extension every app of ours declares. My lean. A framework update between OS releases costs an account 49 MB at worst and 1.3 MB as a delta; the platform's security fixes stay freedesktop-sdk's; Flathub apps share the same platform. (2) One runtime of ours (platform and framework together). One trust root and no Flathub, but we publish the whole platform (about 351 MB per architecture per release), and with the platform in the image (D191) a framework update costs each account 262 MB and 822 MB of disk. (3) The framework bundled into each app. Least to build; a Node or renderer fix becomes a release of every app. B. Where they come from: with any of the three, my lean is a signed repository served as plain files from the CDN, its public key in the image. It was installed from and updated in the trial, and refused six kinds of tampering. The alternative, the container registry we already use, checks content but its index is unsigned and it cannot refuse an older version. Say if you want the registry instead. C. Only yours, before anything is published: where the signing key's private half lives. A workflow secret (simple; anyone who can change a workflow on main can sign), a protected environment that you approve at each publish, or a hardware token with signing done by hand. No real key is made until you say. Until the image carries the platform (D191), accounts would fetch it from Flathub, whose key the image already trusts. Say if that is not acceptable. (1: A1 and B as leaned; I answer C separately; 2: A2: one runtime of ours; 3: A3: bundled in each app; 4: I answer point by point)

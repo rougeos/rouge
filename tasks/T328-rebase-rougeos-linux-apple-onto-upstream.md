@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-21T23:35Z
+updated: 2026-12-22T04:25Z
 ---
 
 ## Goal
@@ -31,3 +31,5 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
   - Whole-stack 3-way merge of our 40 Rouge commits onto dist-7.4.0-aurora2: 87/111 files merge cleanly, 24 files conflict (10 SEP Rust, 7 PCIe/USB4/ATC/Type-C/dpxbar, 3 DCP, 4 isolated); 2 commits drop completely (v7.3.9 merge fixup + J815 ext DCP PMP), 2 shrink (SEP stack frames, T8142 dpxbar), 155/156 defconfig-fragment symbols intact (plus 12 new Apple Kconfig symbols including DRM_AURORA, APPLE_PMP_T8103, COMMON_CLK_APPLE_PMGR, DRM_APPLE_DPTX_AUX).
   - Machine gains: M1 (30 PRs), M2 (16 PRs, M2 Ultra SEP + die-1 DP tunnels), M3 (24 PRs), M4 (49 PRs: GPU bring-up, M4 Pro live VRR, DWC3 USB3 LPM, CLPC idle), M5 (62 PRs: G17 GPU, T6050 sleep cluster power-down, T8142 ATC/dpxbar idle power-off, ISP 60fps, NVMe poweroff fix).
   - Sequencing: land Stages B and C on 7.3.9 first, then execute T328 onto dist-7.4.0-aurora2 (or latest 7.4.x point release) on branch rouge-apple-7.4 with full pre-push D193 reading, old tags preserved, kernel-check, CI variant build, and M1 HIL gate.
+- 2026-12-22T04:25Z OS coordinator merged generic Linux 7.4 onto main (060b55f9, notice #1408).
+  - When rebasing rougeos/linux-apple onto 7.4, check the two junction expected-list options dropped in linux.bst and drop vub300 from os/files/variants/apple/initramfs-required.
