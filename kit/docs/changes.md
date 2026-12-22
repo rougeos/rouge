@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **Fix. A flick glides under Reduce Motion** (T469; docs/scrolling.md, "Under Reduce Motion").
+  Nothing to change in an app.
+  - With the system's Reduce Motion on, a list stopped dead where the fingers lifted, and did not
+    stretch past its end. Now it glides, stretches and returns as it does with the setting off.
+    That is on a touchpad, a mouse that scrolls with phases and a touch screen, on Linux and macOS.
+  - The owner, 2026-12-22: "Glide as usual: the glide is the person's own gesture, not an
+    animation we start".
+  - What an app starts still jumps under the setting: a scroll asked by code, a scroll into view,
+    a wheel click's smooth step, a fling asked by code.
 - **Act. CrossFade's `whileChanging` is removed** (T342; D214, refined).
   - An app that passes it deletes the prop. Nothing else changes.
   - A change during a cross-fade now always waits for it to end and then goes to the latest:
