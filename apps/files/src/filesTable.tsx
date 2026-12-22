@@ -16,6 +16,7 @@ const COLUMNS: readonly TableColumn<FolderEntry>[] = [
   {
     id: "name", title: t`Name`, value: rowKey, isSortable: true,
     isIconFilled: true,
+    iconTone: entry => entry.kind === "directory" ? "accent" : "secondary",
     icon: entry => {
       if (entry.kind === "directory") {
         return folder;
@@ -33,7 +34,7 @@ const COLUMNS: readonly TableColumn<FolderEntry>[] = [
     },
   },
   {
-    id: "kind", title: t`Kind`, width: 160, tone: "secondary",
+    id: "kind", title: t`Kind`, width: 160,
     value: entry => {
       switch (entry.kind) {
         case "directory": return t.string`Folder`;
