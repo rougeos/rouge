@@ -35,7 +35,9 @@ process of the session may make them. Checked:
   anything), none while the window is open, and the app's code sees no `gc` at any launch, in its
   realm or in a context it makes. Each round is judged by the time from the release's arming to
   the launch's arrival, as the app saw both; a round between the two (RELEASE_SURE_MS of either
-  side) judges nothing.
+  side) judges nothing. The main thread is not looked at: an app that runs without a window runs
+  in the worker model only, so no code of the app runs there, and the launcher's realm on it was
+  made before the flag was set and is given no `gc`.
 
 Linux:
 

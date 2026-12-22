@@ -6,7 +6,7 @@
 // held 55 MB of heap pages after 60 closes with 13 MB of it alive (in use 115 to 123 MB of private
 // memory; T541, job 15). So once the window's tree is released, the reconciler asks for one
 // collection that gives pages back, RELEASE_AFTER_MS later, unless a launch, a window or the
-// process's end comes first: Files then holds 41 to 44 MB at rest over 60 closes, for 8 to 12 ms
+// process's end comes first (an action, which asks no window, holds it only while it is handled): Files then holds 41 to 44 MB at rest over 60 closes, for 8 to 12 ms
 // of the worker's time with nothing to draw. The main thread's isolate (the launcher's, 7 MB, the
 // same at every close) is left alone.
 //

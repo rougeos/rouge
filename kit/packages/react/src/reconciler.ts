@@ -323,15 +323,22 @@ function windowClosedByPerson() {
   }
 }
 
-/** No window open nor wanted, and no host node left: the window's tree is released. */
-function isAtRest() {
-  return !thread.windowShown && ![...thread.windows].some((c) => c.isOpen) && nodes.size === 0;
+/** No window open nor wanted. */
+function isClosed() {
+  return !thread.windowShown && ![...thread.windows].some((c) => c.isOpen);
 }
 
-/** After a commit: once a closed window's tree is released, the collection at rest is due
- *  (release.ts). */
+/** Closed, and no host node left: the window's tree is released. React forgets a removed
+ *  subtree's nodes in the passive effects after the commit that removed it, so this holds by the
+ *  collection's time, not at that commit's end. */
+function isAtRest() {
+  return isClosed() && nodes.size === 0;
+}
+
+/** After the commit that took a closed window's content down: the collection at rest is due
+ *  (release.ts), asked if the tree is released by then. */
 function armRelease() {
-  if (!keepsProcess || !releaseDue || !isAtRest()) return;
+  if (!keepsProcess || !releaseDue || !isClosed()) return;
   releaseDue = false;
   stats.releaseArmedAt = Date.now();
   releaseSoon(isAtRest, (ms) => {
@@ -343,10 +350,13 @@ function armRelease() {
 }
 
 /** A launch, a window or the process's end comes first: no collection at rest until the next
- *  close. */
-function holdRelease() {
+ *  close. Says whether one was due. */
+function holdRelease(): boolean {
+  const wasDue = releaseDue;
   releaseDue = false;
-  if (cancelRelease()) stats.releasesCancelled++;
+  if (!cancelRelease()) return wasDue;
+  stats.releasesCancelled++;
+  return true;
 }
 
 // ------------------------------------------------------------------ props -> wire
@@ -617,10 +627,16 @@ function handle(m: any, traced = false) {
   if (m.t === "windowclosed") return windowClosedByPerson();
   if (m.t === "launch") {
     // A launch may show the app after work of its own (Files prepares its cache first): the
-    // collection at rest is not asked from its arrival on.
-    holdRelease();
+    // collection at rest is not asked from its arrival on. An action asks no window: once it is
+    // handled, the collection held is due again, unless the action claimed a window.
+    const wasDue = holdRelease();
     const { t: _, ...launch } = m;
-    return runLaunch(launch as Launch);
+    runLaunch(launch as Launch);
+    if (wasDue && launch.kind === "action") {
+      releaseDue = true;
+      armRelease();
+    }
+    return;
   }
   // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
   if (m.t === "closing") {

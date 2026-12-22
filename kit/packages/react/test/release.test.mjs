@@ -1,6 +1,7 @@
 // A kept app's collection at rest (src/release.ts; T541): when its last window closes and the
 // window's tree is released, one collection is asked of the worker's heap 50 ms later, unless a
-// launch, a window or the process's end comes first; the app's code never sees a `gc`; and where V8
+// launch, a window or the process's end comes first (an action that shows no window holds it only
+// while it is handled); the app's code never sees a `gc`; and where V8
 // refuses the collection that gives pages back, a full one is asked, said once.
 // The reconciler, the `<Window>` and the release are compiled together with esbuild and run against
 // a fake native host (`globalThis.__kitHost`), as an app that runs without a window.
@@ -87,6 +88,20 @@ test("a launch that comes first holds it, from its arrival", async () => {
   await wait(RELEASE_AFTER_MS + 40);
   assert.equal(stats.releases, before.releases, "no collection");
   assert.equal(stats.releasesCancelled, before.releasesCancelled + 1, "the one due is cancelled");
+});
+
+test("an action that shows no window holds it only while it is handled: one collection, after it", async () => {
+  setOpen(true);
+  await settle();
+  const before = { ...stats };
+  deliver({ t: "windowclosed" });
+  await settle();
+  deliver({ t: "launch", kind: "action", name: "echo", input: "a" });
+  const handled = Date.now();
+  await wait(RELEASE_AFTER_MS + 40);
+  assert.equal(stats.releasesCancelled, before.releasesCancelled + 1, "held by the action's arrival");
+  assert.equal(stats.releases, before.releases + 1, "and asked again once it was handled");
+  assert.ok(stats.lastReleaseAt - handled >= RELEASE_AFTER_MS - 1, "the whole wait after the action");
 });
 
 test("a window that opens first holds it", async () => {
