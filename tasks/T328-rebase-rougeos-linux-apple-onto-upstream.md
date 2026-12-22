@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T06:28Z
+updated: 2026-12-22T06:31Z
 ---
 
 ## Goal
@@ -16,8 +16,8 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
 
 ## Done when
 
-- [ ] Rebase rougeos/linux-apple onto latest pinned aurora-silicon/linux and current Linux 7.3.x/7.x stable release
-- [ ] Verify zero D193 Apple interface notes in commits and commit messages (pre-push check)
+- [x] Rebase rougeos/linux-apple onto latest pinned aurora-silicon/linux and current Linux 7.3.x/7.x stable release
+- [x] Verify zero D193 Apple interface notes in commits and commit messages (pre-push check)
 - [ ] Pass os/tools/kernel-check, CI variant apple (aarch64) build, and bare-metal M1 HIL suite before landing the kernel.bst ref bump
 
 ## Log
@@ -45,3 +45,7 @@ Tracks the recurring rebase cadence agreed with the owner (same model as rougeos
   - Annotated signed tag rouge-apple-7.4.0-rev1 (e615ef6840b3) -> a1d5115b0624.
   - Previous 7.3.9 branch and tags (rouge-apple-7.3.9-rev6h, rouge-apple-7.3.9-rev6i) left untouched.
   - Prepared matching base/variant-apple commits locally in build/worktrees/variant-apple: cbaddcb1 (hardware/apple/sep/src/uapi.rs) and 71100ebe (kernel.bst, machine-secret.bst, defconfig-fragment), handed to os-coordinator for pre-push reading.
+- 2026-12-22T06:30Z checked: Rebase rougeos/linux-apple onto latest pinned aurora-silicon/linux and current Linux 7.3.x/7.x stable release
+- 2026-12-22T06:30Z checked: Verify zero D193 Apple interface notes in commits and commit messages (pre-push check)
+- 2026-12-22T06:30Z OS coordinator: the amended kernel branch (a1d5115b: upstream's numbers untouched, ours moved, compile-time check) read and cleared; pushed by the Mac coordinator with its signed tag. The two commits for base/variant-apple (the keeper's numbers, the pin, three options) read and cleared for push after a merge of main at 4afb77d8
+- 2026-12-22T06:31Z OS coordinator cleared cbaddcb1 and 71100ebe (#1568). Merged origin/main (4afb77d8: desktop 8af969d2 + containers + generic Linux 7.4) into base/variant-apple (signed merge 40c17018), pushed to origin, and started variant=apple variant-only=true CI run 50990960880.
