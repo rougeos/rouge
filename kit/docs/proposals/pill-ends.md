@@ -1,8 +1,28 @@
 # A smoother, longer end for pills (T347)
 
-A proposal, not a decision. The owner, 2026-12-21, in the system overlays round (T344): "I'm not
-fully satisfied with the shape of the pill though, the rounded corners are still too sharp (nor
-enough curvature continuity), and they could be a little more elongated."
+The proposal written for the design round, kept as its record. The owner, 2026-12-21, in the
+system overlays round (T344): "I'm not fully satisfied with the shape of the pill though, the
+rounded corners are still too sharp (nor enough curvature continuity), and they could be a little
+more elongated."
+
+**What was settled.** The owner, 2026-12-22, in the round: "Let's go with 0.25 for the bigger
+black pills. Let's keep what we had before for the rest."
+
+- The utility is `corner-smoothing-*`, theme values only, and the one value is named for its
+  place: `corner-smoothing-bar-pill` (`--corner-smoothing-bar-pill: 0.25` in `design/theme.css`).
+  The run and the exponent stay linked (run 1 + s, exponent 2 + 2s: 1.25 and 2.5); the round's
+  separate knobs did not ship.
+- It is on the overlay's pill and the now-playing pill (`nowPlayingGrowth.tsx`), and on the liquid
+  overlay's pill, whose scene draws the same end from the same theme value
+  (`kit_core::theme::bar_pill_end`), so the hand-over from the scene to the element shows no step.
+  Every other pill keeps `rounded-full` as it was.
+- The carrier stayed the tagged radius of the round (the section on an explicit carrier below was
+  not taken): it changes no format, and an element without it takes the old path everywhere. The
+  renderer's patch and its note are in `kit/patches/rune/` ("Shapes: a pill's longer, smoother
+  end"), with what it leaves as the plain pill.
+- Checked by `packages/components/test/pill-ends.mjs` (design/tokens.md, "The bar's black pills").
+
+What follows is the proposal as it was written for the round.
 
 ## How a pill's end is drawn today
 

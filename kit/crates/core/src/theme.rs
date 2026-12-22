@@ -2,7 +2,7 @@
 //! design tokens (specs/13-app-framework.md, section 8) will replace them.
 
 use crate::motion::Curve;
-use crate::style::{Color, ColorValue};
+use crate::style::{Color, ColorValue, CornerSmoothing};
 
 /// The window's background behind the app's content.
 pub fn window_background(dark: bool) -> Color {
@@ -352,6 +352,32 @@ pub fn scroll_fade_from(css: &str) -> ScrollFadeTokens {
         min: num("scroll-fade-min", "px", 4.0),
         reveal: num("scroll-fade-reveal", "px", 96.0),
     }
+}
+
+/// The end of the bar's black pills (`--corner-smoothing-bar-pill` of `kit/design/theme.css`,
+/// the value behind `corner-smoothing-bar-pill`), for what draws such a pill itself: the liquid
+/// scene's pill, so that it is the element's. Read once.
+pub fn bar_pill_end() -> CornerSmoothing {
+    static END: std::sync::OnceLock<CornerSmoothing> = std::sync::OnceLock::new();
+    *END.get_or_init(|| bar_pill_end_from(DESIGN_THEME))
+}
+
+/// [`bar_pill_end`] from a theme file's text; a token that does not read falls back to the
+/// owner's value (0.25) and says so on standard error.
+pub fn bar_pill_end_from(css: &str) -> CornerSmoothing {
+    let key = "--corner-smoothing-bar-pill:";
+    let parsed = css.find(key).and_then(|at| {
+        let rest = &css[at + key.len()..];
+        rest[..rest.find(';')?].trim().parse::<f32>().ok()
+    });
+    let s = match parsed {
+        Some(v) if v.is_finite() && v >= 0.0 => v,
+        _ => {
+            eprintln!("kit: the theme's --corner-smoothing-bar-pill does not read; using 0.25");
+            0.25
+        }
+    };
+    CornerSmoothing::from_smoothing(s)
 }
 
 /// A theme colour written `#hex` or `light-dark(#hex, #hex)`; other forms are not read here.

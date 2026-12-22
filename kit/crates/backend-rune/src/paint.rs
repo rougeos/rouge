@@ -345,8 +345,8 @@ pub fn apply_border(mut e: El, s: &Style, dark: bool, border_room: bool) -> El {
     }
     if s.curve == Some(CornerCurve::Continuous) {
         e = e.continuous_corners();
-        // A pill's longer, smoother end (T347, not final).
-        if let Some(c) = s.corner_smoothing {
+        // A pill's longer, smoother end (corner-smoothing-*); a smoothing of 0 keeps today's end.
+        if let Some(c) = s.corner_smoothing.filter(|c| c.run > 1.0) {
             e = e.pill_end(c.run, c.exponent)
         }
     }

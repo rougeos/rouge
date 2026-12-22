@@ -66,7 +66,7 @@ pub struct Style {
     pub corners: Option<[f32; 4]>,
     /// How the corners are drawn.
     pub curve: Option<CornerCurve>,
-    /// A pill's longer, smoother end with continuous corners ([`CornerSmoothing`]; T347, not final).
+    /// A pill's longer, smoother end with continuous corners ([`CornerSmoothing`], `corner-smoothing-*`).
     #[serde(rename = "cornerSmoothing")]
     pub corner_smoothing: Option<CornerSmoothing>,
     /// Border width and colour.

@@ -126,7 +126,7 @@ pub fn style_json(s: &Style, dark: bool) -> Value {
         put("cornerCurve", json!(if c == CornerCurve::Continuous { "continuous" } else { "circular" }));
     }
     if let Some(c) = s.corner_smoothing {
-        put("cornerSmoothing", json!([c.run, c.exponent]));
+        put("cornerSmoothing", json!(c.run - 1.0));
     }
     if let Some(w) = s.bws {
         put("borderWidth", json!(w));
