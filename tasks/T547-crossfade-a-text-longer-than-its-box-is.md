@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:26Z
+updated: 2026-12-22T17:49Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
 
 ## Done when
 
-- [ ] A check: a long text in a CrossFade stays inside its box and ends in an ellipsis, at rest and during a change; seen to fail without the fix
+- [x] A check: a long text in a CrossFade stays inside its box and ends in an ellipsis, at rest and during a change; seen to fail without the fix
 - [x] kit/docs/changes.md says what an app's author gets
 
 ## Log
@@ -40,3 +40,20 @@ The round's branch carries a two-line fix (the layer may shrink; the words may s
 - 2026-12-22T17:26Z Waiting on the remote machine since 17:16Z: job 20261222-171602-4f7f is queued, at place 5 of 6 in the line.
   - Meanwhile a727d9e6 ([skip ci]) adds the changes.md entry and the README row.
 - 2026-12-22T17:26Z checked: kit/docs/changes.md says what an app's author gets
+- 2026-12-22T17:47Z Job 20261222-171602-4f7f (7b82176a) has finished.
+  - Pictures suite: exit 0, no entry failed. Not counted against main's pictures.
+  - Cross-fade with the fix: 30 pass, 1 fail, truncate.longer.
+  - The fail is not a text: in every frame every text drawn stays inside the 200 pt row.
+  - It is the cross-fade's own box, which draws nothing: growing from the short text on its spring (spring-settle, under 1% overshoot), it passed the row by up to 1.0 pt for six frames.
+  - Without the fix (the lines removed in the job): all four truncate checks fail. At rest the text is 260 pt wide in the 200 pt row, the next long one is 336 pt, and both layers are drawn past the row. That is the bug, seen to fail.
+  - At rest with the fix: the text is 200 pt, and 7 of 5600 pixels differ from a plain truncated text.
+  - 79ba69a1 ([skip ci]): the check now judges the texts drawn and prints the box's overshoot. It has not run since that change.
+- 2026-12-22T17:47Z checked: A check: a long text in a CrossFade stays inside its box and ends in an ellipsis, at rest and during a change; seen to fail without the fix
+- 2026-12-22T17:49Z Coordinator, 17:48Z: no landing on a check that no run has seen. In the confirming job:
+  - A row with a fixed box after the cross-fade (a header's title and its button). If the box moves past its place in short-to-long, the spring's target gets capped and the box's bound stays 0.
+  - The truncation part at 2 and 4 CPUs, ten rounds each.
+  - Done in ea7aea18 ([skip ci]), the merge of main that also carries the test change, staged during the merge:
+  - The row ctb: the same texts with a fixed 24 pt box (ctb-tail) at its end.
+  - cross-fade.truncate.*.tail: in every frame of each change, the tail is never right of its rest and never past the row.
+  - CROSS_FADE_ONLY=truncate with CROSS_FADE_ROUNDS=n runs the truncation part alone, n times.
+  - Job 20261222-174935-13df, one batch: build, pictures, the cross-fade part, the truncation part at 2 and 4 CPUs (ten rounds each, pinned with taskset), then the same without the fix.

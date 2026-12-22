@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:35Z
+updated: 2026-12-22T17:52Z
 ---
 
 ## Goal
@@ -77,3 +77,10 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - But the popup's first frame came about 5 s after the view asked for it, every time: the popup host's events and the view's second pass waited for a later frame. So opens, keys, hover, press and longer failed on that path. Fix: the host's waker steps the popups on the tree's thread, and the overlay's measured size runs the view again at once.
 - 2026-12-22T17:13Z Remote run 20261222-165915-47b9: the popup path's Escape and keys now pass (Down, Return picks the first row in the popup, through P1). Still about 5 s from the view to the popup: the trace shows the size known 17 to 24 ms after the view, but the popup opened only at the next input event (the check's retry press). The anchor's place was read with the view's layout read, which did not run the view again. Next: the anchor read after layout from the measured copy's handler (Tx::read_layout), which runs the view again; a trace line for each view.
 - 2026-12-22T17:35Z Remote run 20261222-171310-8b59: on the popup path the handlers now all work through P1: keys (Down, Return), hover (the pointer's row, then Return), a press on a row, Escape, a press on the window (closes, presses nothing), a press on the desktop, the window closing. The trace shows why the popup still waited about 5 s: its size and its anchor were known 22 ms after the view, but the window does not run its view again for a layout, so it opened at the next input. Next run (20261222-173537-f920): the popup opens from the read after the layout itself.
+- 2026-12-22T17:45Z Remote run 20261222-173537-f920: the popup now opens about 25 ms after the view asks for it (size and anchor known after the window's next layout, 19 ms; open to placed 6 ms), against 2 to 3 ms for the in-window menu. The check stopped on a trace line without its times (fixed: such a try is not counted). Seen on today's in-window menu under our compositor: a press on the desktop does not close it (os.window.desktop).
+- 2026-12-22T17:52Z Remote run 20261222-174549-4b58, both paths on lavapipe under our compositor, 20 tries each:
+  - Press to the menu's first frame: in the window median 22.8 ms (18.6 to 227.9); in a popup median 62.3 ms (55.6 to 268.8); difference +39.5 ms, 2.4 frames at 60 Hz. From the view: 2.6 ms against 27.7 ms (the popup waits for the window's next layout for its size, then 6 ms from open to placed).
+  - Memory (RSS, warm app, menu open against closed): +0 kB in the window, +896 kB for the popup.
+  - Popup path, all pass: opens 20/20, Escape 20/20, keys, hover, press, a press on the window (closes, the button not pressed), a press on the desktop, the window closing with it open. It leaves the window at the bottom (y 524 to 654, window bottom 534).
+  - Rows added while open: the popup grew from 130 to 226 pt, but the menu was found closed after; run 20261222-175244-38e1 tells whether the check's press caused it.
+  - Today's in-window menu under our compositor does not close on a press on the desktop.
