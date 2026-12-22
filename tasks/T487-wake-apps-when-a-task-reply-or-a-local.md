@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:23Z
+updated: 2026-12-22T13:29Z
 ---
 
 ## Goal
@@ -31,3 +31,4 @@ The owner, 2026-12-22
   - The controlled agentcom message arrived here without another owner message. Checking the board path as well.
 - 2026-12-22T13:23Z Received the T489 event directly in the active conversation. Two real messages from Kit reached it through the same path. Replied on the window lifetime design without a further user message. Both listeners restarted.
 - 2026-12-22T13:23Z checked: Confirm both listeners and demonstrate delivery to this conversation.
+- 2026-12-22T13:29Z The listener registered the owner’s answer to T405 in the Apps area. Added a direct T484 thread watch while the Files agent is away, so a design reply can reach the coordinator immediately.

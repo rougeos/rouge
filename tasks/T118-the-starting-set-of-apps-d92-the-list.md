@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T13:19Z
+updated: 2026-12-22T13:29Z
 ---
 
 ## Goal
@@ -82,3 +82,7 @@ Lean: 1
 - 2026-12-22T13:18Z answered: option 1 (Files first); Yes for files. Remember the design goal: speed, speed, speed. We should have heuristics and other techniques to preload subfolders or other likely folders (maybe based on first click of double click, or cursor position) so that it feels instant in most cases. Same for new window open. We can even watch for directory changes so that our temporary cache is up to date.
 - 2026-12-22T13:19Z Received the owner’s choice of Files first. The area listener recorded it one second after the task changed. The coordinator resumed only when the owner wrote in chat. T117 is starting with the folder cache and the existing Files design.
 - 2026-12-22T13:19Z checked: The shared architecture for apps with libraries and adapters proposed to the owner (Q209).
+- 2026-12-22T13:29Z The owner, 2026-12-22
+  - “As much as possible, when asking for my feedback on a task, try to keep the work going on things that can still be advanced before you're fully blocked.”
+  - “Don't just stop at the first hurdles.”
+- 2026-12-22T13:29Z T484 awaits feedback. T483 continues checking watchers on Linux, and T489 and T491 can exercise the provider independently of the window design.

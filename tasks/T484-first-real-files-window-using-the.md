@@ -5,13 +5,21 @@ status: in-progress
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:22Z
+updated: 2026-12-22T13:24Z
+waiting: the owner
 parent: T117
+preview: canvas kit/files-window: Browse Home
 ---
 
 ## Goal
 
 Begin the real app in apps/files using Kit. Reuse the Files design for browsing Home without writes. Give the owner a focused preview with fixture data before visual verification.
+
+## Thread
+
+- 2026-12-22T13:23Z agent, iteration 1: Files opens on a made-up Home folder with dotfiles, joined Back and Forward buttons, and a searchable Name and Kind list.
+  - Double-click Projects, then Atlas. Try Back, or open Documents and its empty Receipts folder. This preview reads no personal files.
+  - your turn: Does this layout work for the first read-only window? What would you change?
 
 ## Done when
 
@@ -23,3 +31,9 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T13:20Z started: Reviewing the prototype, design round and app structure before making the focused Files entry.
 - 2026-12-22T13:21Z The focused window keeps the unified layout, joined navigation and table. The cache supplies names and kinds without a separate metadata read for each row.
 - 2026-12-22T13:22Z Scaffolded io.rouge.Files with the Kit template. The window uses a cache subscription, hints on first selection, keeps search and selection per visit and limits the Mac preview to fixtures.
+- 2026-12-22T13:23Z preview: canvas kit/files-window: Browse Home
+- 2026-12-22T13:23Z Posted Browse Home in Apps/Files on kit/files-window. The fixture entry is independent of the real cache implementation in T485.
+  - No windows opened, tests run or timing claims made. Waiting for design feedback.
+- 2026-12-22T13:23Z Correction to the task link above. T483 implements the cache, T485 investigates warm starts.
+- 2026-12-22T13:24Z Fast-forwarded kit/files-window to 60506ff0. Read the folder cache interface alongside the controller. Both use Home-relative keys, async hints, synchronous snapshots and change subscriptions.
+- 2026-12-22T13:24Z Signed local commit 8fa2654e contains the app and its fixture preview over the cache commit. The design remains open for owner feedback. No window, build or workflow started.
