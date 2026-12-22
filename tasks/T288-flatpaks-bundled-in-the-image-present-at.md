@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-21T23:46Z
+updated: 2026-12-22T00:45Z
 ---
 
 ## Goal
@@ -159,3 +159,25 @@ Lean: 1
 - 2026-12-21T23:33Z Trial 1 agent: started. Reading D191, spec 03, D184/D190/D196, the ceiling doc; Flatpak 1.18.6 with our three patches checked out for reading (gitignored build/core-apps-trial/).
 - 2026-12-21T23:38Z Coordinator: a point for the image side when Flatpak apps arrive, from the desktop coordinator (D218): the image will carry a cursor theme of our own, and it must be visible inside app containers, or a container's own theme wins and those apps show its cursors. Not part of trial 1; to place with the work that builds core apps into the image
 - 2026-12-21T23:46Z Trial 1 agent: the first VM disk build collided with another agent's build of the same CI run (the tool's work folder is per run); about 15 min lost. Started again alone.
+- 2026-12-22T00:26Z Trial 1 agent: A, measured in an aarch64 VM of main's dev image with no network (default routes removed, outgoing connections refused by nftables):
+  - a read-only installation (an erofs image mounted read-only under /usr/share/rouge/flatpak/core, declared in /etc/flatpak/installations.d) holding the Freedesktop 26.08 runtime, its GL extension, two Flathub apps and a test app.
+  - As the dev account: list, info, run all work; run takes about 1.4 s; nothing is written to the installation or to the account but the app's own data folder.
+  - Removing an image app as the account fails cleanly (our polkit rule: system operation not allowed for user).
+  - The ceiling caps an image app exactly as an account app (the test app asks for the session bus, host files and all devices, and gets network, wayland, dri and ~/user).
+- 2026-12-22T00:35Z Trial 1 agent: C, measured: with a copy of an image app in the account, the account's copy runs whatever its version.
+  - Mousepad from Flathub, image copy of Dec 13: an account copy of Dec 16 runs, and an account copy of Nov 23 runs too.
+  - Source at 1.18.6: flatpak-builtins-run.c moves the user installation to the front (around line 242), then the first installation holding the ref wins (flatpak-dir-utils.c, flatpak_find_deploy_for_ref_in). No version is compared anywhere.
+  - D, measured: flatpak update as the person, with an app only in the image and a newer one on Flathub, tries to update the image's installation in place through the system helper, is refused by our polkit rule, and exits 1; it does not install into the account. flatpak install --user of the same app works and reuses the image's runtime (13 MB in the account).
+- 2026-12-22T00:37Z Trial 1 agent: E, measured by swapping the read-only installation under two signed-in accounts (old set: runtime 25.08; new set: runtime 26.08 only), and back:
+  - a running image app kept running across the swap (the old filesystem stays until it exits);
+  - an account with no copies follows the image both ways;
+  - an account copy built on 25.08 stops starting on the new set ('runtime/org.freedesktop.Platform/aarch64/25.08 not installed'): Flatpak does not fall back to the image's copy;
+  - on rollback it starts again; the app's data folder is untouched throughout.
+  - D: removing the account's copy brings the image's copy back at once, data kept.
+- 2026-12-22T00:45Z Trial 1 agent: F, measured (aarch64): Flathub's runtime 26.08 is 99.8% byte-identical to files already in our image (766 of 767 MB) and its GL extension 100% (461 MB): both are freedesktop-sdk 26.08.6.
+  - The image's content store keeps one copy per content, so on disk the runtime, GL and two small apps add about 50 MiB (about 950 MiB with a runtime of another release: 25.08 shares 15%).
+  - Download: the installation's layer is about 380 MiB gzip, fetched only when it changes. Installation on disk 1,153 MiB; as erofs lzma 307 MiB, squashfs xz 281 MiB.
+  - G: an app drawing with GL (es2gears, Mesa 26.2.8 llvmpipe) started from the read-only installation under our compositor. Nvidia read only.
+  - H: Flatpak reads no overrides from the installation they concern; the ceiling applies to both copies alike.
+  - Surprise: an image app runs on the account's copy of the runtime when the account has one: precedence is per piece (app, runtime, each extension), the account's first.
+  - Report (gitignored): build/core-apps-trial/report.md. Finished; VM stopped.
