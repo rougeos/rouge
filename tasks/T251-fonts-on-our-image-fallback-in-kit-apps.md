@@ -5,8 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T13:05Z
-waiting: the owner
+updated: 2026-12-22T13:10Z
 ---
 
 ## Goal
@@ -50,6 +49,7 @@ Lean: 1
   - Emoji: agreed, that is T131's choice and this decides nothing about it. The preferences name the emoji font the image has today, and that one line changes when you pick.
   - If you would rather a different fallback than Noto for some script, say which: it is an element for the base system to add, and a line here.
   - your turn: option 1 or 2 for other toolkits' apps, or say what you want changed about the fallback.
+- 2026-12-22T13:10Z owner: Show me a preview to compare Noto vs Inter for UI. That way I can decide if Noto is primary or fallback.
 
 ## Done when
 
