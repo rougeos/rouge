@@ -434,11 +434,13 @@ What changes for an app that declares it:
   allocator's pools set to two (`MALLOC_ARENA_MAX=2`), unless the environment sets them already:
   without it the pools of the process's threads held most of what a kept process held (T486's
   figures, in the proposal, section 2). And 50 ms after the window's tree is released, the
-  framework asks the worker's JavaScript heap for one full collection, unless a launch, a window
-  or the process's end comes first (T541; `packages/react/src/release.ts`): Files held 52 to
-  60 MB at rest after 60 closes with it, flat, 115 to 123 MB without, for a 4 ms pause with no
-  window open. Not V8's last resort (41 MB: its next open later by a weak margin, twice the
-  pause): about 15 MB more is the price. It gives back
+  framework asks the worker's JavaScript heap for one collection that gives its pages back (V8's
+  last resort), unless a launch, a window or the process's end comes first (T541;
+  `packages/react/src/release.ts`): Files held 40 to 43 MB at rest after 60 closes with it, flat,
+  115 to 123 MB without. Its price: a pause of about 8 ms with no window open, and perhaps 3 ms
+  on the first open after a rest (two rounds of three at the median, within the noise at the
+  95th percentile). A full collection was tried: it keeps the young generation's high-water size
+  (74 to 85 MB of heap pages at rest after hard use, against 8 MB). It gives back
   what is dead, not what the app holds: a cache kept in the worker across the close costs its size
   for as long as the app is kept, so keep there only what makes the next window fast.
 

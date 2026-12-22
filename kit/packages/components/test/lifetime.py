@@ -118,10 +118,14 @@ LIST_FROM = 10
 LIST_ROOM_KB = 4 * 1024
 # The rest case (T541): the page of the cycles case, its memory read as it is, with no collection
 # of the check's own: the worker's heap is what the framework's collection at rest gave back
-# (react's release.ts). Without it Files held 115 to 123 MB at its 60th close, 52 with it.
+# (react's release.ts). Without it Files held 115 to 123 MB at its 60th close, 40 to 43 with it.
+# Close 10 to 60, on the remote machine's container: seven runs +2.4 to +4.5 MB (heap pages 7.7 to
+# 8.5 MB); with the collection off (job 16), ten runs +30.9 to +62.3 MB, and with a full
+# collection in its place (job 18), seven runs +25.5 to +61.2 MB: a room 11.5 MB above the worst
+# good run, 14.9 MB below the lowest run with it off and 9.5 MB below the lowest with a full one.
 REST_CLOSES = 60
 REST_FROM = 10
-REST_ROOM_KB = 8 * 1024
+REST_ROOM_KB = 16 * 1024
 
 
 def folder(work, name, kit):

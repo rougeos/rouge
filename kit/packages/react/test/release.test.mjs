@@ -1,5 +1,5 @@
 // A kept app's collection at rest (src/release.ts; T541): when its last window closes and the
-// window's tree is released, one full collection is asked of the worker's heap 50 ms later, unless a
+// window's tree is released, one collection is asked of the worker's heap 50 ms later, unless a
 // launch, a window or the process's end comes first (an action that shows no window holds it only
 // while it is handled); the app's code never sees a `gc`; and where V8
 // refuses the collection that gives pages back, a full one is asked, said once.
@@ -21,7 +21,7 @@ const src = (name) => JSON.stringify(fileURLToPath(new URL(`../src/${name}`, imp
 writeFileSync(join(dir, "entry.ts"), [
   `export { render, stats } from ${src("reconciler.ts")};`,
   `export { Window } from ${src("window.tsx")};`,
-  `export { RELEASE_AFTER_MS } from ${src("release.ts")};`,
+  `export { collectWith, RELEASE_AFTER_MS } from ${src("release.ts")};`,
 ].join("\n"));
 await build({
   entryPoints: [join(dir, "entry.ts")],
@@ -43,7 +43,7 @@ globalThis.__kitHost = {
   dropBytes() {},
 };
 process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
-const { render, stats, Window, RELEASE_AFTER_MS } = await import(pathToFileURL(join(dir, "kept.mjs")).href);
+const { render, stats, Window, collectWith, RELEASE_AFTER_MS } = await import(pathToFileURL(join(dir, "kept.mjs")).href);
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // A commit and its passive effects: a few turns of the event loop, well short of the release's wait.
@@ -124,4 +124,19 @@ test("the process's end holds it", async () => {
   await wait(RELEASE_AFTER_MS + 40);
   assert.equal(stats.releases, before.releases);
   assert.equal(stats.releasesCancelled, before.releasesCancelled + 1);
+});
+
+test("where the last-resort collection is refused, a full one is asked, said once", () => {
+  const asked = [];
+  const said = [];
+  const refusing = (options) => {
+    asked.push(options);
+    if (options.flavor) throw new TypeError(`unknown flavor ${options.flavor}`);
+  };
+  collectWith(refusing, (line) => said.push(line));
+  collectWith(refusing, (line) => said.push(line));
+  assert.deepEqual(asked.map((o) => [o.type, o.flavor ?? "regular"]),
+    [["major", "last-resort"], ["major", "regular"], ["major", "last-resort"], ["major", "regular"]]);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /last-resort collection was refused/);
 });
