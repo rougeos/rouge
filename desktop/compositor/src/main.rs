@@ -4,6 +4,7 @@
 
 mod backend;
 mod control;
+mod corners;
 mod cursor;
 mod decorations;
 mod frames;

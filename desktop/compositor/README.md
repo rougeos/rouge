@@ -214,6 +214,39 @@ shares no build with the renderer.
     headless output it reports the time the frame was drawn.
   - A popup's grab is given only for the client's own recent key press or click, on a popup
     whose root is shown; a refused grab dismisses the popup (`popup_done`).
+- **The desktop's rounded corners** (task T431; `src/corners.rs`; the canvas's look in
+  `kit/docs/screen-corners.md`). Off by default: with the radius at 0 nothing of it is in the
+  scene, and the picture is the one without it, byte for byte. When on:
+  - **The area** they round is the output less the space reserved at its top edge (the bar), with
+    the output's own sides and bottom: a strip or a dock at the bottom is inside it and cut by its
+    bottom corners. With nothing reserved at the top, the area is the whole output, so they can be
+    tried before there is a bar.
+  - **The curve** is the design's continuous corner, the same function as a window's (the shader
+    of `render.rs`, `sd_continuous`; a unit check holds the two together), at the radius in the
+    output's pixels, at any scale and either way of drawing it, on both renderers.
+  - **How they are drawn**: one small picture a round corner (a square of 1.25 times the radius
+    and a pixel), black with an alpha of one less the curve's coverage, over the scene. On what is
+    under it, that is the picture a cut gives, on pixman and OpenGL ES alike. The pictures are
+    made once for a radius, a scale and an area, and kept: they are drawn again only where
+    something under them changed. Turning them on or off, or a change of the area, draws the
+    output once in full (every element below them moves in the scene's order); frames after
+    that are not whole ones.
+  - **Where in the scene**: above the windows, their shadows, the background and bottom layers
+    and the top layer's other surfaces; under the top layer's surfaces that reserve the top edge
+    (the bar, with its menus), the overlay layer and the pointer. A full-screen front window is
+    drawn whole, with no corners (`drawn` false). There is no lock screen in the compositor yet;
+    when there is, it is drawn whole too.
+  - **Input is unchanged**: a press in the black reaches what is under it.
+  - **Set on a running session** through the control socket (`set_desktop_corners`, below): the
+    radius in points (0 to 64; 0 or `"default"` is off) and `"all"` four corners or the `"top"`
+    two. There is no session configuration for it yet: its home is the desktop's settings when
+    they exist, read here as the touchpad's and the scrolling's will be.
+  - **In pictures**: the control socket's `picture` has them (the checks need them there). A
+    person's screenshot should not, when there is a way for a person to take one; not built.
+  - **Known limits, accepted for now**: a window's menu or popup that opens under a corner is cut
+    like its window. In the shrink way on pixman the picture's right and bottom edges land up to
+    a pixel and a half from where OpenGL ES puts them (seen by the check, with or without the
+    corners; not traced).
 - **The shell's processes.** The desktop's own pieces (background, menu bar, dock, overlays,
   notifications, the launcher) are separate processes drawing layer-shell surfaces, so that none
   of them can take the compositor down. The compositor starts each one itself: `--shell
@@ -607,7 +640,8 @@ shares no build with the renderer.
   user. It speaks JSON lines, one request and one answer a line, and only reads: nothing in this
   stage injects input or changes the desktop, except `set_scale` (the display's scale, until there
   is a setting for it; the framework's checks use it too), `set_scrolling` (how far a finger's
-  travel scrolls, the same) and `set_touchpad` (the touchpads' settings, the same). Any process of the user can so make
+  travel scrolls, the same), `set_touchpad` (the touchpads' settings, the same) and
+  `set_desktop_corners` (the desktop's rounded corners, the same). Any process of the user can so make
   the compositor lay out and draw everything again as often as it asks: that is accepted, as it
   is the same user, the socket is mode 0600, and the product session never passes `--control`
   (the test image's session does). The check's `test_click`, `test_key`, `test_motion` and
@@ -624,6 +658,8 @@ shares no build with the renderer.
   | `{"cmd":"set_touchpad","tap_to_click":true}` | any of the four set now (true or false), on every touchpad, or `"default":true` alone for the defaults. Answers as `touchpad`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"scrolling"}` | how a finger's travel becomes scroll distance: `gain`, `v_half` (in libinput's units a second), the `default` of each, and a note on the units |
   | `{"cmd":"set_scrolling","gain":1,"v_half":130}` | either or both set now: `gain` above 0 and at most 10, `v_half` from 0 to 10000 (0: the gain at every speed), or `"gain":"default"` alone for both defaults. Answers as `scrolling`; anything else is refused with `ok: false` and changes nothing |
+  | `{"cmd":"desktop_corners"}` | the desktop's rounded corners: `radius` in points (0: off), `corners` (`all` or `top`), the `area` they round (x, y, width, height in points), whether they are `drawn` now (false when off or under a full-screen window), `square_px` (each round corner's square, a side in the output's pixels at its scale, to crop a picture of exactly them), `scale` and `radius_max` |
+  | `{"cmd":"set_desktop_corners","radius":16,"corners":"top"}` | either or both set now: `radius` a whole number of points from 0 (off) to 64, or `"default"` (off); `corners` `"all"` or `"top"`. Answers as `desktop_corners`; anything else is refused with `ok: false` and changes nothing |
   | `{"cmd":"frames"}` | the frame log: frames drawn since start, empty repaints, page flips, `ready_ms`, `first_frame_ms`, `first_flip_ms`, `first_window_ms`, `first_window_frame_ms`, the last 64 frames as [ms since start, µs to draw], and `sharp`: the last frame's enlarging filter, sharp (true) or smoothed, for the output's pass and the shrink way's picture (null: not drawn or not known), and `damaged_px`: the pixels damaged in the frames drawn since start (headless only; the sum of each frame's damage rectangles) |
 
   On the screen, the picture is the scene drawn again in full with the screen's renderer into a
@@ -1148,6 +1184,19 @@ Then the touchpads' settings (T370, `touchpad`): read back, all on by default an
 headless; one or two set keep the others; wrong values refused, changing nothing; `default` puts
 them back. What each setting does on a device is in the unit tests (`src/touchpad.rs`, against a
 stand-in for libinput's calls).
+
+Then the desktop's rounded corners (T431, `desktop_corners`), under a bar that reserves the top
+edge, over a background and a strip at the bottom, on both renderers at 1, 1.75 and 2 and at 1.75
+the shrink way:
+- off by default, and set back to 0 or `"default"`, the picture is the one before, byte for byte;
+- on, every pixel of each corner's square is the picture with them off times the curve's coverage
+  (a copy of `corners.rs`'s in the check), within 3 of 255 (64 in the shrink way, which smooths;
+  there, on pixman, only the top-left corner is judged and the others measured, see the known
+  limits). Every other pixel is the picture with them off. The bar is whole; the strip is cut;
+- `"top"` rounds the top two only; bad values are refused and change nothing;
+- at 1: a maximized window is cut, and a press in the black reaches it; with them on, the pointer
+  moved is not a whole frame (`damaged_px`); the scene drawn in full (`bench`) costs at most
+  1.2 ms more with them on (MEASURE); a full-screen window is whole, and `drawn` says false.
 
 Then the lesser findings of the outside readings (T303, `lesser` and `control_file`): a frame
 asked before a maximized window's first commit leaves the bar's room; a maximized window is placed

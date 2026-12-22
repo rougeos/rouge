@@ -322,6 +322,8 @@ pub struct Comp {
     pub shape_global: crate::shape::ShapeGlobal,
     /// Each framed window's shadow and corners for the next frame (frames.rs).
     pub frame_draws: crate::frames::Draws,
+    /// The desktop's rounded corners (corners.rs): off until set.
+    pub desktop_corners: crate::corners::DesktopCorners,
     /// Reduced motion: a stuck window's spinner holds one phase (frames.rs).
     /// From `ROUGE_REDUCED_MOTION=1` until the desktop's settings reach the
     /// compositor.
@@ -471,6 +473,7 @@ impl Comp {
             painter,
             shape_global,
             frame_draws: Default::default(),
+            desktop_corners: Default::default(),
             reduced_motion: std::env::var("ROUGE_REDUCED_MOTION").is_ok_and(|v| v == "1"),
             spin: Default::default(),
             bar_held: None,
