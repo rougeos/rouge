@@ -80,7 +80,7 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
         if (initialPath !== "") {
           void cache.preload("");
         }
-        await cache.preload(initialPath);
+        await cache.prepareForOpen(initialPath);
         if (finished) {
           return;
         }

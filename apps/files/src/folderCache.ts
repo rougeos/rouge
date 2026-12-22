@@ -83,6 +83,23 @@ export class FolderCache {
     return this.request(folder);
   }
 
+  // A window may open in the same turn as a rename, before the watch fires.
+  // Validate the pinned folder's identity and timestamps, even if an earlier
+  // read was already in flight. Ordinary hints skip this check.
+  async prepareForOpen(path: string): Promise<void> {
+    const folder = this.acquire(path);
+    this.trim();
+    if (folder.pending) {
+      await folder.pending.promise;
+      if (!folder.watcher) {
+        return;
+      }
+    }
+    if (this.folders.get(path) === folder) {
+      await this.request(folder);
+    }
+  }
+
   close(): void {
     this.closed = true;
     this.folders.forEach((folder, path) => this.drop(path, folder));
@@ -237,23 +254,23 @@ export class FolderCache {
       if (!present()) {
         return;
       }
-      if (verifyPath) {
-        const { dev, ino, mtimeNs, ctimeNs } = handle
-          ? await handle.stat({ bigint: true })
-          : await lstat(directory.name, { bigint: true });
-        if (!present() || folder.dirty) {
-          return;
-        }
-        const stamp = `${dev}:${ino}:${mtimeNs}:${ctimeNs}`;
-        if (checkStamp && stamp === folder.stamp) {
-          folder.pending?.resolve();
-          folder.pending = undefined;
-          this.retry(path, folder);
-          return;
-        }
-        folder.stamp = stamp;
-        folder.isStale = true;
+      const { dev, ino, mtimeNs, ctimeNs } = handle
+        ? await handle.stat({ bigint: true })
+        : await lstat(directory.name, { bigint: true });
+      if (!present() || folder.dirty) {
+        return;
       }
+      const stamp = `${dev}:${ino}:${mtimeNs}:${ctimeNs}`;
+      if (checkStamp && !folder.isStale && stamp === folder.stamp) {
+        folder.pending?.resolve();
+        folder.pending = undefined;
+        if (verifyPath) {
+          this.retry(path, folder);
+        }
+        return;
+      }
+      folder.stamp = stamp;
+      folder.isStale = true;
       // Reattach by path after a rename. Watch before enumerating so a change
       // during the read forces another pass before listeners see the result.
       folder.watcher?.close();
