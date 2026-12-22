@@ -173,6 +173,15 @@ Declared once, in the `kit` section of the app's `package.json`:
   is the compositor's, held to that minimum; a compositor's own command (sway's `resize set`) is
   not held by any window's minimum, and an app has no call to resize its own window. It is a fact
   about the app's layout, so it is declared here once, never on a command line.
+  - **On Linux a window is never smaller than the minimum it states** (since 2026-12-22, T410):
+    a size asked below it (the inspect interface's `resize`, which the agent canvas fits its
+    window with) is given the minimum on that axis. The renderer holds to it because xdg-shell
+    lets a compositor treat a smaller window as a protocol error. The `resize` answer is the size
+    the window was given, and the app's log says it once: `kit: the window was asked to be
+    528x288 points and was given 528x400, its minimum size 420x400`.
+  - A launcher whose window is not an app's states its own minimum with `launch({ minSize })`
+    (`packages/cli/node/launch.mjs`): the agent canvas, whose stage may be any size, states 1 by 1.
+  - A window cannot change its minimum while it is open: there is no window prop for it.
 - **`hasSurfaces`**: with `hasWindow` false, `false` for a piece that draws nothing on screen (the
   desktop's painter, [painter.md](painter.md)): `kit-react start` runs its script with no drawing
   loop, so that the connection the shell hands it stays the script's own. The default is `true`.
