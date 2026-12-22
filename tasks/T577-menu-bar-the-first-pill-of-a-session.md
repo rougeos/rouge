@@ -5,7 +5,8 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:17Z
+updated: 2026-12-22T22:27Z
+blocked: the first pill's time on the laptop's real GPU, from the Mac side once the bar is on it
 ---
 
 ## Goal
@@ -79,3 +80,14 @@ The cause is not known. The agent's guess, not checked: the session's first shap
 - 2026-12-22T22:17Z Job 20261222-221644-835a started, on the coordinator's word (kit/t577-effect-warm at 56250fdc).
   - Fresh bars at 2 CPUs with an empty cache, for the warm sets: default, +isolation, ALL|SECONDARY, none, and a probe (none, plus the pill's own fade drawn once where nothing shows).
   - Per bar: black time, the worker's ms, cache entries at rest and after the pill, memory and CPU by thread.
+- 2026-12-22T22:27Z Job 20261222-221644-835a (2 CPUs, empty cache, 2 rounds a case): no warm flag removes the stall, and drawing the pill's fade once does.
+  - Cold first pill black at 0.72 to 0.82 s for every set (default, +isolation, ALL|SECONDARY, none); 0.24 to 0.25 s with the probe.
+  - So the driver compiles at the first draw with the real state, on the drawing thread (690 to 735 ms of its CPU over the pill), not when the pipeline is built.
+  - The default warm costs about 40 MB RSS and 60 to 80 ms CPU at rest, and buys nothing on software rendering.
+  - The probe moves about 550 ms of drawing-thread CPU to start, plus about 30 MB.
+  - Reported to the coordinator, who chooses next.
+- 2026-12-22T22:27Z Measured by the agent, 2 CPUs, fresh bars with an empty cache: no set of warmed effects shortens the first pill (0.72 to 0.82 s with any or none), and one unseen draw of the pill's fade at start does (0.25 s).
+  - So the cost is the driver compiling on the drawing thread at the first real draw, which a background warm cannot take away.
+  - The coordinator's choice: the on-time line stays KNOWN on software rendering and no warm is built now. A warm by drawing would cost every session on software rendering 550 ms at start and 30 MB; the product draws on a real GPU, where nothing is measured yet.
+  - The proposed renderer patch is dropped and nothing goes to the fork. The task waits on the first pill's time on the laptop's GPU.
+- 2026-12-22T22:27Z blocked: the first pill's time on the laptop's real GPU, from the Mac side once the bar is on it
