@@ -1,0 +1,153 @@
+# Apple Silicon Per-Machine Vendor Firmware Extractor
+
+Pure-MIT, Python 3 standard-library-only, read-only extractor for Apple Silicon
+Macs. Stages strictly allowlisted per-machine vendor firmware into
+`/run/rouge-apple-firmware/firmware` fresh on every boot without bundling vendor
+firmware in the repository or OCI images and without ever opening internal NVMe
+partitions for write.
+
+## Staged Targets
+
+| Subsystem | Runtime target(s) under `/run/rouge-apple-firmware/firmware` | Mode |
+| --- | --- | --- |
+| Wi-Fi (`brcmfmac`) | `brcm/brcmfmac<chip><step>-pcie.apple,<board>*.{bin,txt,clm_blob,txcap_blob,sig}` | `0644` |
+| Bluetooth (`hci_bcm4377`) | `brcm/brcmbt<chip><step>-apple,<board>[-<vendor>].{bin,ptb}` | `0644` |
+| Touch ID (`apple-sep`) | `apple/mesacal-<board>.bin` (or `apple/mesa_calibration.bin`), optional `apple/msrk-<board>.bin` | `0600` |
+| Apple Video Decoder (`apple-avd`) | Excluded from runtime allowlist; uses open-source firmware in sealed `/usr/lib/firmware/apple/` | sealed |
+
+## Trust Boundary
+
+Whoever can write the internal disk can make this program stage bytes of their
+choosing under an allowed name; the hashes catch accidents, not an attacker.
+
+- APFS Fletcher-64 checksums and sealed B-tree SHA-256 node hashes detect
+  accidental corruption and unsealed tree downgrades, and any integrity,
+  permission, or ambiguity failure on a candidate source partition aborts the
+  entire run without falling back to another partition.
+- APFS B-tree metadata hashes do not cover raw file data blocks, and this
+  extractor does not independently anchor the APFS tree root or verify vendor
+  cryptographic signatures on factory manifests.
+- Protecting extracted firmware against an offline disk writer on Apple Silicon
+  depends on verified boot (Q114) and the open decision tracked in Q300.
+
+## Security Invariants
+
+1. **Read-only disk access**: Block devices are opened exclusively with
+   `O_RDONLY | O_NOFOLLOW | O_CLOEXEC`. Partition discovery restricts itself to
+   internal `nvme-apple` partitions typed by udev as Apple ISC or APFS GPT
+   partitions, sorted numerically.
+2. **Dedicated non-root confinement**: `rouge-apple-fwextract.service` runs as
+   dedicated system user `rouge-apple-fwextract` (UID `852`, registered in
+   `os/files/services/users`) with zero Linux capabilities,
+   `RestrictAddressFamilies=none`, `DevicePolicy=closed`,
+   `DeviceAllow=block-blkext r`, `InaccessiblePaths=-/dev/shm -/dev/mqueue`,
+   `Wants=systemd-udev-settle.service`,
+   `After=local-fs.target systemd-udev-settle.service`, and
+   `RuntimeDirectory=rouge-apple-firmware`
+   (`ReadWritePaths=/run/rouge-apple-firmware`). Udev rules in
+   `70-rouge-apple.rules` assign `GROUP:="rouge-apple-fwextract"` and
+   `MODE:="0440"` strictly to internal `nvme-apple` GPT partitions carrying the
+   Apple ISC or APFS partition type GUIDs — never to whole disks, external
+   drives, or Rouge's own Linux/LUKS/RecoveryOS partitions (while their GPT
+   partition type is untouched).
+3. **One candidate, or fail**: Every candidate APFS/ISC partition is inspected;
+   no partition silently wins by name order. If more than one container, or more
+   than one System volume in a container, holds `/usr/share/firmware`, the run
+   fails naming all candidates. A source partition that returns `EACCES`, is not
+   valid APFS, has a sealed System volume lacking `/usr/share/firmware`, or
+   fails any Fletcher-64, SHA-256, unsealed-downgrade, DER, or structure check
+   aborts the entire run with no fallback.
+4. **Run-level resource budgets**: A single shared `RunBudget` bounds total
+   B-tree node visits (`8192`), total media bytes read (`64 MiB`), total
+   inflated payload bytes (`32 MiB`, checked before decompression), total
+   staged files (`64`), and block cache memory (`16 MiB`) across the entire
+   run. Only the single newest snapshot (highest XID) is inspected per volume,
+   and B-tree cycle/depth bounds are enforced on every tree walk.
+5. **Strict allowlist, ASCII-only names, and anti-shadowing**: Input filenames
+   must be pure ASCII (no Unicode case-folding collisions). Distinct on-disk
+   files mapping to the same target relative path are refused. Every target
+   must match a compiled allowlist regex and must not exist (raw, `.zst`,
+   `.xz`, or symlink) in any of the kernel's four sealed firmware search
+   directories under `/usr/lib/firmware` (`<dir>`, `<dir>/updates`,
+   `<dir>/<release>`, `<dir>/updates/<release>`).
+6. **Fail-closed locked atomic publish**: Non-dry-run staging acquires an
+   exclusive non-blocking `flock` on `/run/rouge-apple-firmware/.fwextract.lock`,
+   validates the manifest path, removes stale temporary dot-entries, and wipes
+   any pre-existing `/run/rouge-apple-firmware/firmware` and `manifest.json`
+   before parsing begins (so even `SIGTERM`/`SIGKILL`/OOM leaves nothing
+   published). The JSON manifest (`/run/rouge-apple-firmware/manifest.json`,
+   outside the firmware tree) is validated and staged before swapping
+   `/run/rouge-apple-firmware/firmware`. Any error cleans up temporary
+   directories, wipes any stale output and manifest, emits a single-line reason
+   on stderr, and exits non-zero.
+7. **Privilege separation**: `rouge-apple-wireless-load.service` runs in a
+   separate unit (`Requires=rouge-apple-fwextract.service`) holding only
+   `CAP_SYS_MODULE`, with `PrivateDevices=yes`, `DevicePolicy=closed`,
+   `InaccessiblePaths=-/dev/shm -/dev/mqueue`, `RestrictAddressFamilies=none`,
+   `ProtectProc=invisible` (leaving `/proc/cmdline` visible to `modprobe` so
+   kernel command-line `module_blacklist=` and options remain honored), and
+   strict `ExecStart=/usr/bin/modprobe ...` lines (no `-` prefix) so a failed
+   module load leaves the unit visibly failed.
+
+## Threat List
+
+- **Who can reach it**: No socket, no IPC, no network listener. Started once at
+  boot by systemd as a oneshot unit (`rouge-apple-fwextract.service`).
+- **What it can do that an unprivileged user cannot**:
+  `rouge-apple-fwextract.service` (UID `852`, zero capabilities) holds
+  read-only `0440` group access strictly to internal `nvme-apple` GPT Apple
+  ISC/APFS partitions (never whole disks, external drives, or Rouge's own
+  partitions while their GPT partition type is untouched) and writes only under
+  `/run/rouge-apple-firmware`. `rouge-apple-wireless-load.service` holds only
+  `CAP_SYS_MODULE` to invoke `/usr/bin/modprobe` for `brcmfmac` and
+  `hci_bcm4377`, with no device access and no disk parsing.
+- **What it reads that an attacker with disk access controls**: Internal NVMe
+  APFS container metadata, B-trees, compressed streams, and DER/IMG4 records
+  (all treated as untrusted input).
+- **What it does when it cannot tell**: Fails closed with a non-zero exit code
+  and a single-line error on stderr, cleans up any temporary staging directory,
+  wipes any stale `/run/rouge-apple-firmware/firmware` and `manifest.json`, and
+  prevents `rouge-apple-wireless-load.service` from loading wireless drivers.
+- **Known resource-bound worst cases (tracked in `T473`)**:
+  - Linear internal B-tree node separator unpacking (`_iter_fext_extents` and
+    `iter_obj_records`) can execute high Python iteration counts on adversarial
+    64 KiB high-fanout nodes within the node-visit budget, potentially hitting
+    `TimeoutStartSec=30s`.
+  - Peak memory under adversarial caching and resource-fork decompression within
+    `RunBudget` can exceed the unit's `MemoryMax=128M` limit and trigger OOM
+    (`SIGKILL`).
+  - Both are accepted non-blocking DoS worst cases for boot extraction: because
+    pre-existing output and `manifest.json` are cleared under `.fwextract.lock`
+    before parsing begins, timeout or OOM leaves nothing published and prevents
+    `rouge-apple-wireless-load.service` from running. Binary-searching internal
+    nodes and sharing/trimming peak memory are tracked in `T473`.
+
+## Boot Integration
+
+Packaged by `os/elements/variants/apple/fwextract.bst` and
+`os/elements/variants/apple/config.bst`:
+
+- `os/files/variants/apple/kargs.d/50-rouge-apple.toml`:
+  `firmware_class.path=/run/rouge-apple-firmware/firmware`
+- `os/files/variants/apple/modprobe.d/50-rouge-apple.conf`:
+  blacklists `brcmfmac` and `hci_bcm4377` until extraction completes
+- `os/files/variants/apple/sysusers/rouge-apple-fwextract.conf`:
+  creates system user `rouge-apple-fwextract` (UID `852`)
+- `os/files/variants/apple/udev/70-rouge-apple.rules`:
+  sets `GROUP:="rouge-apple-fwextract"`, `MODE:="0440"` strictly on internal
+  `nvme-apple` GPT Apple ISC and APFS partitions
+- `os/files/variants/apple/systemd/rouge-apple-fwextract.service` and
+  `os/files/variants/apple/systemd/rouge-apple-wireless-load.service`
+
+## Usage
+
+```sh
+# Read-only check (no writes)
+python3 -IB rouge-apple-fwextract.py --check
+
+# Full read-only dry-run with SHA-256 plan
+python3 -IB rouge-apple-fwextract.py --dry-run
+
+# Stage fresh into /run/rouge-apple-firmware/firmware
+python3 -IB rouge-apple-fwextract.py --output-dir /run/rouge-apple-firmware/firmware
+```

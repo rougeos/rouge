@@ -284,9 +284,9 @@ const Column = tiwi.view`
 // The header over the thread's top: from the card's top, as tall as puts its centre on the bar's
 // centre line, the line of the window's lights and the New Message button (owner, T163: "align
 // the text (name) in the header with the button (and window controls)"): twice the lights'
-// centre less the card's inset above it, 28 pt with the 44 pt bar (set in the component). Its material is the card's own surface at 80% over a 12 pt backdrop blur (frosted-1,
-// the token for bars that content scrolls under; design/tokens.md), with no line under it: with
-// nothing beneath, it is the card's colour exactly (white in light, surface-1 in dark); with
+// centre less the card's inset above it, 28 pt with the 44 pt bar (set in the component). Its material is the card's own colour at 80% over a 12 pt backdrop blur (window-content at
+// 80%; design/tokens.md), with no line under it: with nothing beneath, it is the card's colour
+// exactly (white in light, #040404 in dark, T061); with
 // messages scrolled under it, their shapes show through, blurred (owner, T150). It does not
 // follow the window's material. The name at the start, vertically centred in the header, 16 pt
 // in: the thread's own inset (Item's px-4), so it lines up with the incoming bubbles' start edge.
@@ -301,7 +301,7 @@ const Header = tiwi.view`
   items-center
   justify-start
   px-4
-  bg-frosted-1
+  bg-window-content/80
   backdrop-blur-[12px]
 `;
 

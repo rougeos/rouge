@@ -1,0 +1,37 @@
+---
+id: T556
+title: Framework: how a TSX app reads and sets system values (D-Bus services, the sound server)
+status: in-progress
+owner: painter agent
+area: kit
+created: 2026-12-22
+updated: 2026-12-22T18:08Z
+---
+
+## Goal
+
+The menu bar needs values no TSX code can read today: the volume (PipeWire, no D-Bus interface), the players (D-Bus), the brightness (D-Bus and the kernel's files). Settings will need many more: the network, Bluetooth, displays, power, accounts.
+
+The owner decided on 2026-12-22 (D224) that an app is all TSX or all Rust for now. So an app's own Rust beside its TSX is not an answer the coordinator may pick alone.
+
+Three ways, to study with what each costs:
+
+- The framework offers the system's interfaces itself (a D-Bus binding and a small set of typed hooks, in a module loaded only by an app that asks). The Rust is the framework's, the app stays TSX.
+- A helper process of ours that an app starts and reads as lines of JSON. Nothing native in the app; a crash of the helper cannot take the app down.
+- An app's own Rust for data, loaded by the framework. This is part of what D224 deferred, so it is the owner's to reopen.
+
+What is not known: what Settings needs first (the apps coordinator's list), what a sandboxed app may reach at all (the OS coordinator's ceiling for the session and system buses), the cost of each in memory and start time for an app that uses none of it.
+
+## Done when
+
+- [ ] A short written study: the three ways against the bar's four values and Settings' first screens, with measured start time and memory where a prototype is cheap, and what a sandboxed app may reach, from the OS coordinator
+- [ ] The coordinator's recommendation; a question to the owner only if it touches D224
+- [ ] Placed before the bar's volume step (T555 step 2) and told to the apps coordinator
+
+## Log
+
+- 2026-12-22T17:53Z The apps coordinator's answer on what Settings needs first (study cases, not a screen order the owner approved): the first read is Battery and Power (presence, level, charging state, time to empty and to full, health and cycle count where reported; no battery told apart from a missing service, after a reconnect too); the first write to try is Sound (the default output, volume and mute, shared with the bar, following changes made elsewhere and reflecting a refusal); brightness for each display is another candidate. Settings stays unprivileged.
+- 2026-12-22T17:53Z The OS coordinator's reading for the battery (the interface checked on a machine without a battery, so the values are not): an unprivileged app of the image reads UPower on the system bus directly, with changes as signals and no polling; capacity, cycles, temperature and the two times may each be absent. A sandboxed app cannot reach the system bus at all. History is lost at each restart today and is the OS coordinator's to decide (its T379). So the study's first case is a D-Bus read on the system bus with signals, and its second the sound server, which has no D-Bus interface.
+- 2026-12-22T18:08Z assigned: painter agent
+- 2026-12-22T18:08Z started
+- 2026-12-22T18:08Z Given to the agent that wrote the shell pieces' surface and inspection, free since the menu bar's checks landed. What it has from the other coordinators: there is no D-Bus interface for the volume (PipeWire with its session manager; its command-line tools are in the image); the power service is on the system bus and an in-image app may read it with change signals; a sandboxed app cannot reach the system bus. Settings' first read is Battery and Power, its first write to try is Sound.

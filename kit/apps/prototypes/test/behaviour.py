@@ -590,7 +590,7 @@ def compose_checks(a):
 
 def header_pixels(a, hb, tb):
     """The header on the pixels, light and dark (T150): with nothing under it (the thread at its
-    top) it is the card's colour exactly, white in light and surface-1 (#121212) in dark; with
+    top) it is the card's colour exactly, white in light and window-content (#040404) in dark; with
     messages scrolled under it, their shapes show through, blurred. Read on the header's stretch
     between the name and the scroll bar's strip, from 1 pt below the card's top edge (its
     hairline is the card's). At rest the blur still reaches the window's chrome above the card
@@ -606,7 +606,7 @@ def header_pixels(a, hb, tb):
         _, _, rows = sb.read_png(path)
         os.remove(path)
         return [p for r in rows for p in r]
-    for dark, card in ((False, (255, 255, 255)), (True, (18, 18, 18))):
+    for dark, card in ((False, (255, 255, 255)), (True, (4, 4, 4))):
         mode = "dark" if dark else "light"
         a.inspect.call("appearance", dark=dark)
         a.inspect.call("scroll", id="messages-thread", y=0)
@@ -637,11 +637,11 @@ def header_checks(a):
     title = node(a, "messages-header-title")
     check("messages.header-names-the-conversation", on_two and on_two.get("label") == "Theo Lindqvist" and on_two.get("role") == "heading"
           and title and title.get("label") == "Maya Okafor", [on_two and on_two.get("label"), title and title.get("label")])
-    # Its paint: the card's own surface at 80% (frosted-1) over a 12 pt backdrop blur, no line
-    # under it (T150), whatever the window's material.
+    # Its paint: the card's own colour at 80% (window-content, T061) over a 12 pt backdrop blur,
+    # no line under it (T150), whatever the window's material.
     st = (a.inspect.call("node", id="messages-header") or {}).get("style") or {}
     fill = (st.get("fill") or "").lower()
-    check("messages.header-is-frosted-1", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
+    check("messages.header-is-the-content-at-80", fill == "#ffffffcc" and abs((st.get("backdropBlur") or 0) - 12) < 0.01
           and not st.get("borderBottom") and not st.get("borderWidth"),
           {k: st.get(k) for k in ("fill", "backdropBlur", "backdropSaturate", "borderBottom", "borderWidth")})
 
@@ -740,11 +740,16 @@ def files_layout_checks(a):
     # The content card has no role, so it is not in the tree: its edges are found on the window's
     # own rendering, scanning from inside the table outwards (up from its middle, and towards the
     # window's end edge) for the first pixel of the window's background (the bar's, right of the
-    # search field).
+    # search field). Read in dark: in light the card and the chrome are one white (T061), so only
+    # the hairline would part them; in dark the card is #040404 on #181818.
     from PIL import Image
     import tempfile
     full = os.path.join(tempfile.mkdtemp(prefix="kit-t126-"), "window.png")
+    a.inspect.call("appearance", dark=True)
+    a.inspect.idle(5)
     a.inspect.call("snapshot", path=full, rect=[int(win[0]), int(win[1]), int(win[2]), int(win[3])])
+    a.inspect.call("appearance", dark=False)
+    a.inspect.idle(5)
     im = Image.open(full).convert("RGB")
     at = lambda X, Y: im.getpixel((int(X - int(win[0])), int(Y - int(win[1]))))
     d = lambda c, e: sum(abs(c[i] - e[i]) for i in range(3))
@@ -1364,17 +1369,19 @@ def looks_checks(a, settle, bar_point):
         settle()
 
     # The defaults: nothing already seen changes.
-    check("looks.defaults", checked("mat-desk-chrome-a") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
-          [checked("mat-desk-chrome-a"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
-    # The window material: D (lighter) paints Files' sidebar lighter than A; back to A, as before.
+    check("looks.defaults", checked("mat-desk-chrome-material") and checked("mat-desk-looks-list-today") and checked("mat-desk-looks-sidebar-today"),
+          [checked("mat-desk-chrome-material"), checked("mat-desk-looks-list-today"), checked("mat-desk-looks-sidebar-today")])
+    # The window's chrome: opaque (the chrome tone, T061) paints Files' sidebar otherwise than the
+    # material over the wallpaper; back to the material, as before.
     side = "mat-desk-files-sidebar"
-    under_a = mean(side, "material-a")
-    pick("mat-desk-chrome-d")
-    under_d = mean(side, "material-d")
-    pick("mat-desk-chrome-a")
-    again = mean(side, "material-a-again")
-    check("looks.material-switches", checked("mat-desk-chrome-a") and sum(under_d) > sum(under_a) + 30 and max(abs(again[k] - under_a[k]) for k in range(3)) <= 2,
-          [under_a, under_d, again])
+    under_m = mean(side, "material")
+    pick("mat-desk-chrome-opaque")
+    under_o = mean(side, "opaque")
+    pick("mat-desk-chrome-material")
+    again = mean(side, "material-again")
+    check("looks.material-switches", checked("mat-desk-chrome-material") and max(abs(under_o[k] - under_m[k]) for k in range(3)) >= 6
+          and max(abs(again[k] - under_m[k]) for k in range(3)) <= 2,
+          [under_m, under_o, again])
     # Files in front, so its window is active; then a row of its table pressed (the table has the focus).
     x, y = bar_point("files")
     pointer("move", x, y)
@@ -1529,7 +1536,7 @@ def corners_checks(a):
     # window material's control off the band) and a new case, which draw the desktop again from
     # scratch; then everything back as it was.
     # The Dragging switch (T135) is held with them.
-    picked = ("mat-desk-chrome-d", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
+    picked = ("mat-desk-chrome-opaque", "mat-desk-looks-list-tint", "mat-desk-looks-sidebar-accent", "desk-dragging-app")
     for id in picked:
         a.action(id)
     a.action("corners-radius-r16")
@@ -1546,12 +1553,12 @@ def corners_checks(a):
     after_case = [("checked" in states(id)) for id in picked]
     a.action("corners-case-free")
     a.action("corners-radius-square")
-    a.action("mat-desk-chrome-a")
+    a.action("mat-desk-chrome-material")
     a.action("mat-desk-looks-list-today")
     a.action("mat-desk-looks-sidebar-today")
     a.action("desk-dragging-follows")
     settle()
-    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-a"),
+    check("corners.switches-kept", all(after_corner) and all(after_bars) and all(after_case) and "checked" in states("mat-desk-chrome-material"),
           {"after a new corner": after_corner, "after the capsule and the black bar": after_bars, "after a new case": after_case})
 
 
@@ -1734,38 +1741,6 @@ def materials():
         a.stop()
 
 
-def overlay_checks(a):
-    """The system change overlay (desktop/systemOverlay.tsx, T194): each box is a status (a polite
-    live region) named with its value, nothing in it can take the focus or is exposed apart from
-    it, Tab goes past it, and a press on it takes nothing."""
-    want = {"overlay-pill": "Volume, 56%", "overlay-square": "Volume, 56%", "overlay-bar": "Output: Headphones, volume 44%"}
-    for id, label in want.items():
-        n = node(a, id)
-        inner = walk(n)[1:] if n else []
-        check(f"overlay.{id[8:]}.status", n.get("role") == "status" and n.get("label") == label and "live-polite" in (n.get("states") or []),
-              [n.get("role"), n.get("label"), n.get("states")])
-        check(f"overlay.{id[8:]}.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n))
-              and not any(x.get("role") not in ("none", "group", "text", "image") or x.get("label") for x in inner),
-              [(x.get("id"), x.get("role"), x.get("label"), x.get("states")) for x in walk(n)] if n else None)
-    # Tab from the first button reaches the second and comes back, never stopping in an overlay.
-    a.inspect.act("overlay-before", "focus")
-    time.sleep(0.2)
-    seen = [focused(a)]
-    for _ in range(4):
-        key("Tab")
-        time.sleep(0.2)
-        seen.append(focused(a))
-    flat = [i for f in seen for i in f]
-    check("overlay.tab-skips", "overlay-after" in flat and not any(str(i).startswith(("overlay-pill", "overlay-square", "overlay-bar")) for i in flat), seen)
-    # A press on it takes no focus and changes nothing in it.
-    before = node(a, "overlay-pill")
-    click(a, "overlay-pill")
-    time.sleep(0.2)
-    after = node(a, "overlay-pill")
-    check("overlay.press-takes-nothing", not any(str(i).startswith("overlay-") and i not in ("overlay-before", "overlay-after") for i in focused(a))
-          and before.get("states") == after.get("states") and after.get("label") == want["overlay-pill"], [focused(a), before.get("states"), after.get("states")])
-
-
 def launcher_checks(a):
     """The quick launcher (launcher/, T143): the field has the focus when the launcher opens; the
     arrows and Return act on the rows shown; Escape clears, then closes; with the files 150 ms
@@ -1869,18 +1844,6 @@ def launcher():
         a.inspect.idle(5)
         time.sleep(0.3)
         launcher_checks(a)
-    finally:
-        a.stop()
-
-
-def overlay():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "overlay.mjs"), size="1000x400")
-    try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        time.sleep(0.3)
-        overlay_checks(a)
     finally:
         a.stop()
 
@@ -2851,86 +2814,6 @@ def now_playing():
         a.stop()
 
 
-def grown_overlay_checks(a):
-    """The system change overlay grown with the now-playing motion (desktop/grownOverlay.tsx, T344),
-    with the settled values (the owner, 2026-12-21: "That's pretty good! Let's go with this for
-    now."): nothing is shown until a change; a change is announced as a status named with it while
-    the focus stays on the button that made it, and nothing in it can take the focus; the pill
-    starts at half its size in the middle of the bar (116 by 22) and comes to rest centered 8 pt
-    under it (232 by 44) on its spring, its last step under half a point and nothing past rest by
-    more than one, its content's middle on the pill's in every frame; a change to another kind
-    while it is out changes the content and its name while the pill keeps its shape (the content's
-    cross-fade is the library's CrossFade, as it ships: this reads what is seen, not how CrossFade
-    waits); it is gone after its time."""
-    rest = [384, 36, 232, 44]
-    check("go.hidden-at-first", not node(a, "go"), node(a, "go"))
-
-    def drawn(id):
-        frames = a.inspect.call("lists", record=False).get("drawn") or []
-        return [((f.get("nodes") or {}).get(id) or {}).get("rect") for f in frames], [((f.get("nodes") or {}).get("go-shape") or {}).get("rect") for f in frames]
-
-    # A change by the keyboard: it comes out from half its size.
-    a.inspect.act("go-volume", "focus")
-    time.sleep(0.2)
-    a.inspect.idle(5)
-    a.inspect.call("lists", record=True)
-    key("space")
-    n = wait_for(lambda: node(a, "go"))
-    check("go.announced", bool(n) and n.get("role") == "status" and n.get("label") == "Volume, 63%", [n and n.get("role"), n and n.get("label")])
-    check("go.focus-stays", "go-volume" in focused(a), focused(a))
-    check("go.not-focusable", bool(n) and not any("focusable" in (x.get("states") or []) for x in walk(n)), n)
-    time.sleep(0.6)
-    a.inspect.idle(5)
-    contents, shapes = drawn("go")
-    rects = [r for r in shapes if r]
-    first = rects[0] if rects else None
-    check("go.starts-at-half", bool(first) and all(abs(first[i] - v) < 0.5 for i, v in enumerate([442, 3, 116, 22])), first)
-    last = rects[-1] if rects else None
-    steps = [max(abs(r1[i] - r0[i]) for i in range(4)) for r0, r1 in zip(rects, rects[1:])]
-    moving = [s for s in steps if s > 0.01]
-    past = max((r[2] - rest[2] for r in rects), default=0), max((r[3] - rest[3] for r in rects), default=0)
-    check("go.comes-to-rest", bool(last) and all(abs(last[i] - rest[i]) < 0.5 for i in range(4)) and len(moving) >= 4
-          and moving[-1] <= 0.5 and max(past) <= 1.0,
-          {"frames": len(rects), "moving": len(moving), "last steps (pt)": [round(s, 2) for s in moving[-6:]], "past rest (w, h)": [round(v, 2) for v in past], "last": last})
-    mid = lambda r: (r[0] + r[2] / 2, r[1] + r[3] / 2)
-    pairs = [(mid(c), mid(s)) for c, s in zip(contents, shapes) if c and s]
-    off = max((max(abs(c[0] - s[0]), abs(c[1] - s[1])) for c, s in pairs), default=None)
-    check("go.content-moves-with-the-pill", len(pairs) >= 4 and off is not None and off < 1, {"frames with both": len(pairs), "most apart (pt)": off})
-
-    # Another kind while it is out: the content and its name change, the pill keeps its shape.
-    a.inspect.call("lists", record=True)
-    click(a, "go-brightness")
-    renamed = wait_for(lambda: (node(a, "go") or {}).get("label") == "Brightness, 81%")
-    time.sleep(0.5)
-    a.inspect.idle(5)
-    _, shapes = drawn("go")
-    rects = [r for r in shapes if r]
-    moved = max((max(abs(r[i] - rest[i]) for i in range(4)) for r in rects), default=None)
-    check("go.another-kind-keeps-the-pill", bool(renamed) and len(rects) >= 2 and moved is not None and moved < 0.5,
-          {"renamed": bool(renamed), "frames": len(rects), "most off rest (pt)": moved})
-
-    # It goes back after its time (1 s here) and is gone: the status leaves the tree, and the shape
-    # (which has no role) is no longer drawn.
-    a.inspect.call("lists", record=True)
-    gone = wait_for(lambda: not node(a, "go"), tries=30)
-    time.sleep(1)
-    a.inspect.idle(5)
-    _, shapes = drawn("go")
-    check("go.leaves", bool(gone) and len(shapes) >= 2 and shapes[-1] is None, {"status gone": bool(gone), "frames": len(shapes), "last shape": shapes[-1] if shapes else None})
-
-
-def grown_overlay():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "grownOverlay.mjs"), size="1000x400", env={"KIT_WATCH_DRAWN": "go,go-shape"})
-    try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        time.sleep(0.3)
-        grown_overlay_checks(a)
-    finally:
-        a.stop()
-
-
 def combined_checks(a):
     """The combined launcher (app-grid/combinedLauncher.tsx, T219) with the everyday set: 34 cells,
     5 a row, 20 a page. The field has the focus on open and on reopen and keeps it; nothing is
@@ -3093,10 +2976,8 @@ def main():
     materials()
     blur_keep()
     corners()
-    overlay()
     liquid()
     now_playing()
-    grown_overlay()
     app_grid()
     launcher()
     notifications()

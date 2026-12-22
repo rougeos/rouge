@@ -249,7 +249,7 @@ All four are under Prototypes / Desktop, over the desktop prototype at 1440 by 9
 ### A: full screen, after Launchpad
 
 **Look:**
-- The whole screen, menu bar and dock included, under `frosted-1` and a 40 pt backdrop blur. It follows the appearance, so it is light over a light desktop and dark over a dark one, where Launchpad was always dark.
+- The whole screen, menu bar and dock included, under the material (`bg-material` over `backdrop-material`; it was `frosted-1` and a 40 pt blur until T061). It follows the appearance, so it is light over a light desktop and dark over a dark one, where Launchpad was always dark.
 - A 240 pt search field, large size (28 pt), 48 pt from the top.
 - 7 by 5 cells a page. A cell is 136 by 124 with an 80 pt icon and a 13 pt name on one line, cut with an ellipsis; cells are 16 pt apart across and 12 down.
 - Page dots under the grid.
@@ -266,7 +266,7 @@ All four are under Prototypes / Desktop, over the desktop prototype at 1440 by 9
 ### B: a panel over the dock, after Windows 11's Start and ChromeOS's launcher
 
 **Look:**
-- A 544 by 476 plate of the popup material (frosted-2, the popup blur, a line-1 hairline, the floating shadow, radius 18, the dock's), 8 pt above the dock and centered on the screen as the dock is.
+- A 544 by 476 plate of the material (`bg-material` over `backdrop-material`, a line-1 hairline, the floating shadow, radius 18, the dock's), 8 pt above the dock and centered on the screen as the dock is.
 - The rest of the screen is untouched.
 - A field across its top at the regular size.
 - 5 by 4 cells a page, each 96 by 88 with a 48 pt icon (the dock's tile), 8 pt apart.
@@ -279,7 +279,7 @@ All four are under Prototypes / Desktop, over the desktop prototype at 1440 by 9
 ### C: an overview where the field and the grid are one surface, after GNOME
 
 **Look:**
-- The screen under the menu bar, which stays: the desktop's bar is not covered. The overview lies under A's material (`frosted-1` and a 40 pt blur; GNOME's is always dark, ours follows the appearance, since dark names on the scrim could not be read in the light appearance), over the dock too; a real shell would keep the dock above it, as GNOME keeps its dash.
+- The screen under the menu bar, which stays: the desktop's bar is not covered. The overview lies under A's material (the material, as A; GNOME's is always dark, ours follows the appearance, since dark names on the scrim could not be read in the light appearance), over the dock too; a real shell would keep the dock above it, as GNOME keeps its dash.
 - A 320 pt field, large size, with the placeholder "Type to Search", over the grid as one column.
 - 6 by 4 cells a page, GNOME's choice for a 16:10 screen, at A's cell size and 40 pt apart across.
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: mac
 created: 2026-12-21
-updated: 2026-12-22T04:56Z
+updated: 2026-12-22T17:47Z
 ---
 
 ## Goal
@@ -169,3 +169,5 @@ Strict D193 boundary: all Apple interface wire specs and clean-room observations
 - 2026-12-22T04:55Z Stage C2 (hardware/apple/hil/: rouge-hil.py, baseline.schema.json, test_rouge_hil.py, README.md, LICENSE; 13/13 offline tests pass, D193-clean) cleared by OS coordinator (#1466) and fast-forward pushed to base/variant-apple as SSH-signed commit 9c2c4915 (including the requested README warning against running on machines with unsaved work). Ready for OS coordinator merge onto main.
 - 2026-12-22T04:56Z Coordinator: stage C2 is on main (the merge of 9c2c4915; the commit pushed differs from the one read only by a warning in its README, read after). No run started
 - 2026-12-22T04:56Z Stage C2 (hardware/apple/hil/, commit 9c2c4915) merged onto main by OS coordinator (#1469). base/variant-apple kept for upcoming stages.
+- 2026-12-22T16:48Z OS coordinator: the variant's build is green (run 51085814323 on 51ec6472, 122 minutes, the build itself 84): both new elements built with their tests, variant-check pass (196,702 files generic, 196,781 in the variant), service-check users pass (851, 852 match the registry), 17 checks passed, sealed with test keys. Read job by job. The merge into main is prepared and committed in my worktree; it is pushed when main's x86_64 image job in flight has saved its cache entries (they were evicted today, T538), so that this merge's run is not a second cold build beside it
+- 2026-12-22T17:47Z OS coordinator: the merge goes to main now, marked to start no run of its own. Why: it changes the variant's folders and the service users' registry only, so main's generic image is the same as before; the variant's own build tested the variant (51085814323); and the one thing the generic jobs read, the registry, I ran against the generic image on the lab PC (service-check users: pass, the two new users absent there, as they should be). The next run that includes it is the desktop pin's branch, which is put on top of it, with every job

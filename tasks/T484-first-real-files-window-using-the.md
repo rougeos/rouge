@@ -1,12 +1,11 @@
 ---
 id: T484
 title: First real Files window using the existing prototype design
-status: in-progress
+status: done
 owner: Files window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T17:00Z
-blocked: Awaiting both architectures in Kit run 51116698218 on the combined Files and Settings test branch.
+updated: 2026-12-22T18:05Z
 parent: T117
 preview: canvas kit/files-window: Browse Home
 ---
@@ -163,3 +162,29 @@ Begin the real app in apps/files using Kit. Reuse the Files design for browsing 
 - 2026-12-22T17:00Z I reviewed the merged light and dark previews. Both keep the approved layout with dotfiles visible, folders first and no extra sidebar favorites.
   - Verified the two source trees against the combined head 60b35564. Kit run 51116698218 started at 16:59 UTC. Its plan includes arm64 and then x86_64.
 - 2026-12-22T17:00Z blocked: Awaiting both architectures in Kit run 51116698218 on the combined Files and Settings test branch.
+- 2026-12-22T17:13Z At 17:13 UTC the arm64 build and all four behavior shards passed on 60b35564. Pictures, conformance, the aggregate result and x86_64 are still pending.
+  - The Apps coordinator and backup both watch the Files thread directly. Checked the Kit T532 note. Neither Files nor the Settings trial uses the affected animation controls.
+- 2026-12-22T17:24Z At 17:23 UTC the arm64 verdict and the x86_64 build passed. Waiting on the x86_64 suites. Sent Kit the Files entry for the T539 count because it is still absent from main.
+- 2026-12-22T17:24Z Verified all 44 signatures on the branch since its common history with main. A trial merge into c5d0ab00 has no conflicts and exactly the same 38 reviewed files. Nothing landed yet.
+  - Kit confirmed the normal main workflow will cover its Table, animation, Sidebar and compositor landings. Share the run ID with Kit after the branch passes.
+- 2026-12-22T17:35Z At 17:34 UTC the x86_64 behavior shard 3 failed on the notification prototype animation check onblack.edge-eases-into-rest. It reports a rise from 1050 to 1330 points per second after the peak. The arm64 check passed.
+  - The same check failed intermittently in T203 and T313. Reported the trace to Kit. Hold the merge for a passing verdict on both architectures.
+- 2026-12-22T17:36Z Kit confirmed the notification prototype had failed twice under load and passed on its own. Sent the full available failure line to Kit for T553. The test helper truncates the trace to 300 characters before writing the artifact.
+  - The only recorded rise after the peak was 26.7 percent. Retry just the failed job once the original workflow finishes. T552 can proceed independently on a separate branch.
+- 2026-12-22T17:45Z At 17:45 UTC attempt 1 of 51116698218 finished. GitHub reported overall success because x86_64 jobs are advisory. Checked every job. The only failure was x86_64 behavior shard 3.
+  - GitHub accepted a single retry of job 157865840619 on the original head. Kit requested this check before landing.
+- 2026-12-22T17:59Z Started the post-landing Linux check in a clean detached worktree at main 02a85204, using generated Home only.
+- 2026-12-22T17:59Z unblocked: Merged to main at 02a85204 after all jobs passed in 51116698218, including the x86_64 retry. Checking a clean install of that commit.
+- 2026-12-22T17:59Z The landing retained the new Kit menu bar package and added only the two Files lock entries. Files uses the framework window and content colors directly. Main push run 51129742704 follows Kit’s material update on bacd3199.
+- 2026-12-22T18:00Z Fresh npm ci installed 57 packages on Linux. T509 is an ancestor of 02a85204. The Mac-backed mount collapsed distinct byte names, as expected for that mount. Repeated on native Linux tmpfs under the worktree build folder. All 26 unit checks passed including T509 rollback, killed process, restart, key retirement and invalid byte names. TypeScript and the shipping bundle build passed. The existing app-id advisory remains.
+- 2026-12-22T18:03Z Verified the isolated headless seat after providing private writable temporary mounts. The fresh native Kit build is in its final crates. Prepared a second check for saved selection and sort order across termination, a fresh launch and explicit close.
+- 2026-12-22T18:04Z Clean main 02a85204 passed all 26 shipping-window checks on isolated Linux arm64. Inspected both 980 by 600 screenshots. Home shows six generated entries and keeps Music and Pictures out of Favorites. The first changed draw showed both Documents rows 6.47 ms after the second press. Search, sort, back and forward, watcher updates, dotfiles and four ambiguous byte names passed.
+  - A separate run of the shipping entry saved Z.txt in descending order through SIGTERM. A normal restart created a fresh ascending view with no selection, preserving the original key. An explicit close retired only the new key. SQLite integrity passed. Saved both trees, the row trace, database, pictures and logs for coordinator inspection. No image installation tested.
+- 2026-12-22T18:05Z Ran the real bundle myself on arm64 Linux on main at 02a85204 using a clean install and generated Home. All 26 unit and 26 mounted checks passed. I compared the two independent sets of light and dark images. Each pair matched byte for byte. The row trees include dotfiles, Music and Pictures. The sidebar correctly omits Music and Pictures.
+  - The content area has the new T061 colors. Kit still warns about the namespace until T533. Inclusion in an OS image has not been tested.
+- 2026-12-22T18:05Z done
+
+## Result
+
+The approved read-only Files window is on main at 02a85204. Verified both appearances, navigation, selection, search, sorting, live changes and Linux filenames from a clean install.
+This is the first window. Keeping the process alive after close is separate in T552, as are desktop folder requests in T557.

@@ -319,6 +319,7 @@ This is the renderer's part of the running list of patches that their own projec
 | A floating configure of a size the window has since left (`de03c1af`) | yes | xdg-shell lets a client choose its floating size; a late answer to a size it left takes its window back under sway |
 | A scroll physics keeps its own glide (`own-glide.patch`) | yes | an app that draws its own glide on macOS cannot have it while the host chooses the platform's momentum for every window |
 | A gesture's own motion under Reduce Motion (`glide-under-reduced-motion.patch`) | yes | an option, off by default: an app that holds a person's own glide to be no animation it starts cannot have it under the setting |
+| The verify code names and compares a soft clip's inset and bands (`verify-clip-inset-bands.patch`, `f3f5be97`, tag `pin-2026-12-22k`, in the pin from `0642cfaf`): a debug build of the renderer compiles (E0027 without it) | the job `debug check (arm64)`, `cargo check --locked -p kit-node-host` in the dev profile (seen to fail without it: run 51070372088, E0027 at `visuals.rs:131`) | T480 |
 | The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
 | One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 
@@ -1283,6 +1284,12 @@ This is the renderer's part of the running list of patches that their own projec
 - **Later**: `clamp_fade_line` keeps an unused `r_exact` parameter (drop it or use it), and
   `close_clip_bands` walks the ancestors once per open band at each close (fine while bands do
   not nest deeply).
+- **A debug build**: this patch added `clip_inset` and `clip_bands` to `VisualRareExtra` but not
+  to the destructuring in `memo/verify/diff/visuals.rs`, which is compiled only with debug
+  assertions; so from 91a388c5 on, a debug build of the renderer does not compile (E0027), and
+  release builds (CI, the image, the canvas) do not see it. The fix names both and compares them
+  as `clip_corners` is: `verify-clip-inset-bands.patch` (T480), the fork's f3f5be97 (tag
+  pin-2026-12-22k) on af8e03d0, in the pin since 0642cfaf (tag pin-2026-12-22l).
 
 ### Scrolling: a lift past an end carries its own share into the return
 
