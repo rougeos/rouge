@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T16:20Z
+updated: 2026-12-22T16:28Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -224,3 +224,4 @@ Lean: 2
 - 2026-12-22T16:20Z Merged origin/main (e46b1440, clean); the bar-center part renumbered 460 after main's new 450-range (shards check passes: 58 parts in 4 shards). Type check of the merged head clean on the Mac.
   - Step 6: nothing under packages/ changes for an app's author (only the new part's file), so no changes.md entry.
   - The remote run of the check (20261222-160148-e54a) is queued behind others; the coordinator says to wait for it, not use a workflow run.
+- 2026-12-22T16:28Z Waiting on the remote machine since 16:05Z: every call of the remote tool fails because the remote session holds its maximum of 64 windows (rex: 'limit reached ... status=409'). Told the coordinator at 16:40Z with the cause; I close no windows of others. The proof job for the merged head is written and waits for the first run to end (one job at a time).

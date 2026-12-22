@@ -5,7 +5,7 @@ status: in-progress
 owner: lock screen design agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T16:26Z
+updated: 2026-12-22T16:29Z
 waiting: the owner
 preview: canvas kit/t310-lock: Lock screen (compare)
 ---
@@ -334,3 +334,8 @@ It starts from the lock screen as it is on main (T232: the gold scene in the cho
   - docs/scenes.md: the gold's new settings (curve, reverse, streak, time blur, corner radius, color length, the time's look) and the mask's limit for a rolling digit; Rust unit tests for the curve and the corner radius (c09895d3)
   - found and fixed: the canvas's time switch had the time's own test id, so the scene hid its labels (21cc8892)
   - the layout D checks brought to the settled design (c8752164); remote run 20261222-161456-efbd started (build, the scene's unit tests, type check, the prototypes part)
+- 2026-12-22T16:29Z Remote run 20261222-161753-8a3f (9988f407), 325 s:
+  - build 33 s; the scene's unit tests 10 passed (31 s); type check clean
+  - prototypes part 246 s (was it measured before: see the part's history); lock 16 PASS, lock-bar 16 PASS
+  - lock-roll: rolled and after PASS; digits-inside FAIL only by the blur margin the check added (the last digit's box meets the time's right edge exactly; the scene's mask has no blur): the check now judges boxes only (next commit)
+  - the lens fade for the end of locking (iteration 24, 33422411) is after this run

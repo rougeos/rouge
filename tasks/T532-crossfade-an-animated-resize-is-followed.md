@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T16:28Z
+updated: 2026-12-22T16:32Z
 ---
 
 ## Goal
@@ -41,3 +41,11 @@ To find out first: whether the control can report its animated size as its layou
   - Newly moving under the rule as written: content-sized groups around a switch (mild, visible); around an AnimatedNumber (intended); CrossFade's resize=instant would take its layer's curve and stop being instant (visible, wrong).
   - Prototypes: the now-playing item would follow the first curve in order (the level's bars tick several times a second).
   - Proposed refinements for the coordinator's ruling: (a) take only a descendant's layout curve (spring-*, the layout or spring prop), not a transition/duration/ease style; (b) nearest descendant first, ties by order.
+- 2026-12-22T16:28Z The agent's reading of which components have a curve of their own (the switch, the animated number, the cross-fade; none in the segmented control, the disclosure, the sidebar or the table) showed two faults in 'the first curve in the subtree': a cross-fade set to resize at once would stop being instant, and the now-playing item would follow its level's bars. The coordinator's rulings: an ancestor takes only a descendant's layout curve, never a paint timing; and it follows the child whose own frame changed in that batch, not the first in order.
+- 2026-12-22T16:31Z Coordinator's rulings, 2026-12-22 16:29Z:
+  - (a) An ancestor takes only a descendant's layout curve (spring-*, the layout prop, a spring prop), never a transition/duration/ease timing; no stop class.
+  - (b) It follows the child whose own frame changed in this batch, nearest first, then order; a child whose frame did not change gives nothing.
+  - Finding on (b): the backend does not have the new frames where it chooses curves. It builds the element tree before the renderer lays out, and the renderer alone compares each element's old and new frame, inside its commit.
+  - So (b) needs a commit on our renderer fork: a flag the backend sets on content-sized boxes, resolved bottom-up after layout. A rule on the nodes a batch touched is weaker and fails the now-playing level. Both are put to the coordinator.
+  - The failing check (centered row; a box between the text and its row) is committed on the branch as 50c616c3, [skip ci]. It has not run: the remote machine cannot be reached.
+- 2026-12-22T16:32Z The agent read that the backend does not have an element's old and new frames where the curve is chosen (layout runs later, inside the renderer), so 'the child whose frame changed' would need a patch on the renderer. The coordinator's ruling: no patch; a static rule instead: a layout curve goes up only through boxes that size to their content and stops at the first that does not (fixed size, or sized by its parent or the window); ties by nearest, then order. The renderer-side version stays the alternative if the static rule fails in one of the three real places.
