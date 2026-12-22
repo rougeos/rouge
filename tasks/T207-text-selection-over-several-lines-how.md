@@ -5,7 +5,7 @@ status: in-progress
 owner: selection agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T09:32Z
+updated: 2026-12-22T09:43Z
 blocked: waiting for the coordinator's word that main's renderer pin holds the patch (T457 first)
 ---
 
@@ -199,3 +199,5 @@ Lean: 1
   - Pictures that change: 0 of 772 (remote 20261222-092227-807b: snapshots.sh at scale 2 with radius 0 and 2 on one patched build, sha1 compare); no canvas entry starts with a selection
   - Waiting for main's pin to reach the patch (T457's pin h) before the landing run
 - 2026-12-22T09:32Z blocked: waiting for the coordinator's word that main's renderer pin holds the patch (T457 first)
+- 2026-12-22T09:43Z Handed back to the coordinator before the landing run: branch kit/t207-square-selection at 150c30e5
+  - Left: after main's pin holds 9944ebd3, merge main, move the patch out of proposed/ (note 'In the pin'), one unmarked commit, push with [x86_64], read the run

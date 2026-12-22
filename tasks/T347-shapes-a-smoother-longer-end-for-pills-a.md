@@ -5,7 +5,8 @@ status: in-progress
 owner: pill shape agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T09:08Z
+updated: 2026-12-22T09:43Z
+blocked: Waiting for the coordinator to push the renderer patch to the fork and name the commit to pin (after T457's fix, which may take the place before it).
 preview: canvas kit/t347-pill-ends: Pill ends (compare)
 ---
 
@@ -110,3 +111,14 @@ It needs a change to the renderer, as a commit on our fork. The liquid pill's ow
   - Warm: median 847 ms main, 856 ms mine; first entry 111 to 245 ms main, 130 to 287 ms mine.
   - No cost of the patch beyond the noise. The cold start itself (4 to 8 s for both) is the run-time shader compile with no pipeline cache, already there on main.
   - Building today's module (the pin without the patch) for the zero-difference comparison.
+- 2026-12-22T09:43Z Zero-difference proof on the Mac: every snapshot folder (components, prototypes, Tasks, canvas; scale 1 and 2, light and dark; 1,132 pictures) with the patched module against today's (the same pin without the patch, the backend's call taken out and the liquid scene as before, temporary and not committed).
+  - 1,100 identical byte for byte, 32 differ.
+  - 24 are the change's own: Pill ends (compare), and the now-playing, overlay-from-the-bar, liquid stills and overlay-with-now-playing entries (largest channel difference 101 at an edge, 255 in the stills' magnified end).
+  - 8 are run-to-run noise, shown by running today's module twice: Motion/Loops (still moving), Template list: messages and System change overlay (they differ between two runs of the same module), Quick launcher dark (the caret's fade step).
+  - No other picture moved: none of the 88 component entries, the Tasks app or the examples.
+- 2026-12-22T09:43Z blocked: Waiting for the coordinator to push the renderer patch to the fork and name the commit to pin (after T457's fix, which may take the place before it).
+- 2026-12-22T09:43Z The renderer's change is on our fork (cb0f6aa1, tag pin-2026-12-22i; read by the coordinator: 26 files, the pill's end decoded in every copy of the corner's distance, nothing changed for an element that does not ask for it).
+  - The agent's proof: 1,132 pictures at both scales, light and dark, patched against today's: 1,100 identical byte for byte; 24 differ and are this change's own; 8 differ between two runs of today's module too.
+  - Start time on the Mac, six starts each, alternated: warm 847 ms on main, 856 ms patched.
+  - The liquid scene's pill takes the same end from the same named value, so the overlay does not jump where the scene hands over to the element at rest.
+  - It lands after the fonts fix and the macOS scrolling fix, which take the fork's earlier places.
