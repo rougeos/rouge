@@ -5,7 +5,7 @@ status: in-progress
 owner: kit coordinator
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T01:05Z
+updated: 2026-12-22T01:42Z
 ---
 
 ## Goal
@@ -442,3 +442,18 @@ Lean: 1
   - word-breaks: a double-click on a Japanese word replaces the whole word found by ICU (東京), not one ideograph.
   - The renderer tries libicuuc .85 down to .58 with versioned symbols, so the image's ICU 78 is found; no patch needed.
 - 2026-12-22T01:05Z On the port's branch (0731e2e8), while it waits for the scroll branch: a real reading of what draws a window (the inspect's window report says gpu, a software GPU, or cpu, with the adapter's name and the reason when the GPU was given up, and one log line when it changes), with a behaviour check that read a software GPU under the workflow container's own Vulkan driver on the build machine; and a check that a double-click selects a whole Japanese word, which passed there. The system's ICU version on the image is inside what the renderer tries, so no patch.
+- 2026-12-22T01:12Z T369's finger checks merged (e15381ce, every swipe distance multiplied by 12, no threshold moved). Head 84cb2b66; run 50938291659 started.
+- 2026-12-22T01:12Z Correction: the head is 89af0985 and the run is 50942158369 (the ids in the entry before were wrong).
+- 2026-12-22T01:17Z Merged kit/t369-scroll-distance debf9f44 (which brings main 3716956c, localization included) into kit/t042-rebase: c461c8f7, pushed [skip ci] for the remote checks.
+  - Conflicts only in the parts list and shard 3: both kept (scroll-points, template, drawn-on, word-breaks).
+  - kit/Cargo.toml and Cargo.lock unchanged by the merge: the port's pin stays.
+  - Remote run 20261222-011708-3c69: build, typecheck and npm test (the localization package's tests included) at the port.
+- 2026-12-22T01:20Z Remote run 20261222-011708-3c69 at c461c8f7 passed: build, tsc, npm test (localization 45/45), Cargo.lock unchanged.
+  - Workflow run 50943624123 started by dispatch on c461c8f7 with x86_64, macOS and the painter's job, at the coordinator's word; it replaces 50942158369.
+- 2026-12-22T01:40Z Run 50943624123 (c461c8f7) failed in two places, everything else green (build, macOS, compositor, conformance, unit-pictures, behaviour-2, both architectures):
+  - tasks.title-bar-window-reported compares the whole window report and does not know the new drawnOn field. Fixed in 866ebeeb: that check leaves drawnOn to its own part.
+  - drawn-on.gpu: no first frame within 20 s on the GPU forced onto lavapipe, on both architectures; the log said gpu-software. On the remote machine it came at once. 866ebeeb waits up to 90 s and measures the time; remote run 20261222-014017-8943 tries it on four processors.
+- 2026-12-22T01:42Z drawn-on.gpu, first frame with the GPU forced onto lavapipe (the coordinator asked for the number):
+  - Workflow run 50943624123: more than 20 s on both architectures (the part's start and its traceback are 20.1 s apart); nothing in the app's log but the drawn-on line.
+  - Remote machine, same container: 1.0 s on 18 processors with 1.1 s of processor time; 0.9 s on four (taskset) with 1.0 s, then 0.1 s with Mesa's cache warm.
+  - So the processor count does not explain the runners' 20 s. e8aeb576 prints the app's processor time second by second beside the wait; run 50947067333 (dispatch, x86_64 + macOS + painter, on e8aeb576) will say whether it is work or a wait.
