@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T13:25Z
+updated: 2026-12-22T15:02Z
 ---
 
 ## Goal
@@ -472,6 +472,7 @@ Lean: 1
   - For the first pin that includes it: kit/crates/autocorrect/data/NOTICE goes under /usr/share/licenses/<element>/data/<set>/NOTICE, in the commit that moves the pin.
   - tests/data/NOTICE is build-time only and does not ship.
   - No pin is asked for today.
+- 2026-12-22T15:02Z Pin 3f53d06b on main as 65d8a8a5. Next pin: autocorrect's data NOTICE under /usr/share/licenses/<element>/data/<set>/NOTICE.
 
 ## Result
 

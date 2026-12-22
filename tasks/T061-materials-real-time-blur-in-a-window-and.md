@@ -5,7 +5,7 @@ status: in-progress
 owner: frost agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-22T08:43Z
+updated: 2026-12-22T15:10Z
 waiting: the owner
 preview: canvas kit/t061-frost: Materials: frost, choose
 ---
@@ -55,6 +55,34 @@ Lean: 1
   - Today: white frost at 80%, no saturation, reads flat. A: macOS's menu as measured, grayer and heavier. B: today's white with macOS's blur and saturation. C: 60% tint, the most see-through.
   - My pick: B for all four. It keeps today's light, clean look, carries the backdrop's color that Today lacks, and the secondary labels stay readable; A reads gray over color, C loses the sidebar's labels over busy spots.
   - your turn: which one, for which surfaces, and any slider changes (or ask for menus and bars split)
+- 2026-12-22T14:46Z owner: This is not enough to decide. I need the windows example too.
+- 2026-12-22T14:46Z agent, state: seen; working on it: the windows example with the same switch
+- 2026-12-22T14:48Z agent, iteration 2: New: a Show switch at the top end, Surfaces or Windows. Windows is the desktop example: two windows you can drag over each other, their whole frame, the menu bar and the dock in the selected look; Today is today's opaque windows.
+  - The same Today/A/B/C switch and sliders drive both views, so you can tune on the windows and flip back to the menu. Try light and dark, and drag Messages over Files.
+  - Frame time per look on the windows is being measured now (drag bench, Linux CPU painter); I'll post the numbers here.
+  - your turn: which look for the windows, and does it change your pick for menus and bars?
+- 2026-12-22T14:51Z agent: Frame time on the windows, measured: dragging the Files window, 1200x760, Linux CPU painter (no GPU), median drawing time per frame and input-to-screen delay.
+  - Today (opaque windows): 11 ms light, 10 ms dark; delay 21 / 19 ms.
+  - A: 23 / 23 ms; delay 32 / 38 ms. B: 23 / 23 ms; delay 33 / 32 ms. C: 23 / 25 ms; delay 33 / 39 ms.
+  - So any translucent window roughly doubles the frame's cost on the CPU painter (about +12 ms); A, B and C cost about the same, C a little more in dark (30 pt blur). The Mac's GPU path is not measured (no off-screen frame loop yet).
+  - your turn: your pick for the windows and for menus and bars
+- 2026-12-22T14:54Z owner: Why is there now only 3 options? There are like 7 in the main canvas?
+- 2026-12-22T14:54Z agent, state: seen
+- 2026-12-22T14:54Z agent, state: seen; adding D to H (the desktop example's other materials) to the switch
+- 2026-12-22T14:54Z agent, iteration 3: New: the switch now has all nine: Today, A to C (this task's), and D to H, the same five the desktop example offers (D lighter, E the backdrop's color, F a tint of the accent, G white wash vivid, H lighter and opaque). Each has its sliders and a one-line description beside the switch.
+  - One difference from the desktop example: its Today paints the windows in frosted-2, while here Today is what ships, opaque windows and white frost on menus; frosted-2 on windows is what B is closest to.
+  - Frame times for D to H on the windows are being measured; I'll add them here.
+  - your turn: your pick for the windows, and for menus and bars
+- 2026-12-22T15:03Z agent: Frame times for D to H on the windows (same bench: Files dragged, Linux CPU painter): D, E, F and G draw in 20 to 24 ms a frame, like A to C; H, opaque with no blur, in 11 to 12 ms, like Today.
+  - (A first dark run gave F 39 and G 34 ms; a second run gave 20 ms for both, with A at 20: the first was another job on the same machine.)
+  - So on the windows the cost is translucent or not, about double; which translucent look you pick does not change it.
+  - your turn: your pick for the windows, and for menus and bars
+- 2026-12-22T15:09Z owner: G is probably best, but in dark mode the base color is just a little too dark and can blend with the content background. Can we tweak it just a little?
+- 2026-12-22T15:09Z agent, state: seen
+- 2026-12-22T15:09Z agent, state: seen; lightening G's dark tone a little, and adding a slider for it
+- 2026-12-22T15:10Z agent, iteration 4: New: G's dark tone is a little lighter, #161616 to #222222 (still 76%, 30 pt, saturation 2.4), so the window frames and the sidebar stand apart from the #121212 content. Light is unchanged.
+  - A fourth slider, Dark tone, moves it further either way with the hex shown; Reset goes back to the old #161616 to compare. Open G in dark, Windows, and look at the sidebar against the table.
+  - your turn: is that enough, or a step more (or less)?
 
 ## Done when
 
@@ -136,3 +164,19 @@ Lean: 1
 - 2026-12-22T08:09Z Iteration 1 looked at by the coordinator in the agent's off-screen render (candidate B, light): one switch paints a menu over a picture, a toolbar over scrolling rows, a sidebar over content and the menu bar with the dock; three sliders for tint, blur and saturation with their numbers.
 - 2026-12-22T08:43Z Iteration 1 in the thread; no answer from the owner after about 35 minutes of waiting.
   - The agent stops waiting and hands back to the coordinator, who resumes it when the owner writes; the branch and worktree stay as they are.
+- 2026-12-22T14:46Z The owner in the thread, 2026-12-22T14:46Z: "This is not enough to decide. I need the windows example too."
+  - Adding the desktop with windows (their frames in the material) under the same Today/A/B/C switch.
+- 2026-12-22T14:48Z Iteration 2 (db0ef2a4, pushed with [skip ci]): a Surfaces/Windows switch in the round; Windows is the Materials desktop with its frames, menu bar and dock in the selected look, Today opaque.
+  - Looked at off screen on the Mac (snapshot-mac, scale 1): windows under Today, A, B, C, light and dark; type check clean.
+- 2026-12-22T14:51Z Frame cost on the windows (remote run 20261222-144845-e596, tests/bench/window_drag.py --chrome, Linux CPU painter, scale 1, 1200x760, Files dragged, median).
+  - Encode, light / dark: opaque 11.0 / 9.6 ms; A 23.2 / 22.7; B 22.8 / 22.8; C 23.1 / 25.2.
+  - Input-to-frame delay: opaque 21.3 / 18.8 ms; A 32.1 / 37.6; B 32.5 / 32.2; C 33.3 / 39.3.
+  - Any translucent window about doubles the frame's encode; the three candidates cost about the same. Mac GPU not measured. Posted in the thread.
+- 2026-12-22T14:54Z The owner in the thread, 2026-12-22T14:54Z: "Why is there now only 3 options? There are like 7 in the main canvas?"
+  - Iteration 3 (3a076de7): D to H added to the switch, from material.ts's MORE, as the desktop example offers them.
+- 2026-12-22T15:03Z D to H on the windows (remote runs 20261222-145749-b3b9 and 20261222-150124-e489, window_drag.py --chrome, CPU painter, scale 1, median encode light / dark):
+  - D 23.4 / 22.6 ms; E 23.5 / 22.3; F 22.8 / 20.2; G 23.6 / 20.5; H (opaque) 11.7 / 11.4.
+  - A first dark run of F (38.7) and G (33.5) was under another job's load; repeated, with A at 20.1 for comparison.
+  - Two remote runs were lost (the machine's job script: KR_SCRATCH_DAYS unbound) and started again. Posted in the thread.
+- 2026-12-22T15:09Z The owner in the thread, 2026-12-22T15:09Z: "G is probably best, but in dark mode the base color is just a little too dark and can blend with the content background. Can we tweak it just a little?"
+- 2026-12-22T15:10Z Iteration 4 (pushed with [skip ci]): G's dark tint #161616 to #222222 in the round (material.ts unchanged), and a Dark tone slider (lift -16 to +48 from material.ts's, hex shown). Looked at off screen: G dark windows before and after; type check clean.

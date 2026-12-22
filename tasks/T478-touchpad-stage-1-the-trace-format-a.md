@@ -5,7 +5,7 @@ status: in-progress
 owner: t271-touchpad
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T13:45Z
+updated: 2026-12-22T15:07Z
 ---
 
 ## Goal
@@ -64,3 +64,11 @@ Clean room, the owner's word on T271 (2026-12-21): "we'll probably go for our ow
   - the recorder had one lint, fixed in d936e883 (pushed; the queued run is replaced by one at that head)
   - The coordinator moved the kit probe app (framework level) to its own task, after T444 lands. The macOS test VM's session t478-probe is ended; its folder ~/rouge-test/t478 is kept.
 - 2026-12-22T13:45Z Remote build machine at d936e883: the recorder's lint is clean; the 18 unit tests pass; the recorder refuses a node that is not an input device; the compositor steps that use the changed test requests (scrolling, holds, first_click, corner_grips) pass on pixman beside touchpad_replay. Waiting for the desktop workflow's run at d936e883, queued behind the organization's runner shortage.
+- 2026-12-22T14:00Z Report sent to the coordinator. The desktop run 51072780593 at d936e883 was still queued (runner shortage) when this session ended; its result is for the coordinator to read.
+- 2026-12-22T14:01Z The agent's session has ended with its report: everything compiles and passes on the remote build machine at d936e883 (18 unit tests; the replay check on both renderers, two replays giving the client the same 67 events; the compositor steps that use the changed test requests). The desktop workflow's run 51072780593 has not had a runner yet. The coordinator reads that run when it ends (the new job's time, the four existing parts as on main) and lands the work.
+  - Not verified by anyone yet: the recorder on a real touchpad; on macOS, touches, pinches and real momentum, which need a trackpad.
+- 2026-12-22T14:14Z Run 51072780593 at d936e883: its plan job passed (touchpad job and the four parts chosen); all five jobs still queued for a runner after about 30 minutes, past the run's usual length plus ten minutes. Left to the coordinator to read when the runners free.
+- 2026-12-22T15:02Z Desktop run 51072780593 on d936e883 read by the coordinator: the four compositor parts passed in 441 to 466 s, as on main. The new job 'touchpad (arm64)' took 101 s and failed in one check, the same way on both renderers: the two replays gave the client 67 and 68 events, the second log starting with one pointer move to the window's middle that the first does not hold.
+  - The coordinator's reading, not yet proven: the pointer's reset before a replay falls before log 1 starts and after log 2 starts, so it is the check's order, not the replay. The agent was woken to prove which, fix it without a sleep and without loosening the comparison, run the step 20 times on the remote machine, then push once.
+- 2026-12-22T15:02Z The coordinator's report: run 51072780593 failed in the touchpad job, the twice-equal check on both renderers (log 2 had one more event, a move to the window's middle, first). The four compositor parts passed. Investigating.
+- 2026-12-22T15:07Z The failure's cause, as read from the probe's code: before replay 2 the pointer moves inside the window, so the compositor sends a motion (before replay 1 it only enters, which the log does not write). The probe takes its next command as soon as its input is readable, and the compositor flushes a client's events after it has answered the control request, so the log could start before the probe had read that move. It passed 40 of 40 on the remote machine at d936e883 (18 cores, and pinned to one core): there the flush always won. Fix (7e0ba4e9, not pushed): log and log-stop start with a roundtrip; the check reads the pointer's place from the client before each replay. A deterministic reproduction (the probe's reading held with freeze) is running on the remote machine before and after the fix, then 20 runs a renderer. Merged origin/main (2862fb2c): under desktop/ main changed only docs, none of this branch's files.

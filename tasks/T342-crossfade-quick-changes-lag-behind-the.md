@@ -5,7 +5,7 @@ status: in-progress
 owner: cross-fade agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T13:46Z
+updated: 2026-12-22T14:51Z
 preview: canvas kit/t342-cross-fade-quick: Blur cross-fade
 ---
 
@@ -121,3 +121,6 @@ The round's preview now lets the owner compare the three. This task takes the an
   - 32250d85 (local, not pushed: holding at the coordinator's word): FLOOR 0.45 (a starting opacity of 0.82) with that reasoning beside it; D214, the control's comment and its entry say what is measured (never under about half, lowest seen 0.50), not never under half.
 - 2026-12-22T13:32Z Hold lifted; pushed 32250d85 with x86_64, run 51070189361.
 - 2026-12-22T13:46Z Waiting on run 51070189361: since the organization's plan change at 13:25Z, x86_64 jobs get almost no runner (the coordinator, 13:46Z; owner's question T492). Not pushing or re-running; reading the run every five minutes.
+- 2026-12-22T14:51Z The coordinator's landing plan (14:50Z; runs take two hours today): main merged locally as 6ba57e4b (not pushed while run 51070189361 runs).
+  - Only kit/docs/changes.md was changed on both sides: both entries kept. No source file merged from both sides; nothing on main uses whileChanging. Type check clean.
+  - Next, when the run ends: push this once with skip ci, then on the remote machine the build, the type check, the cross-fade part, the prototypes part (the now-playing title) and the autocorrect part.

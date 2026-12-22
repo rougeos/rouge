@@ -50,6 +50,19 @@ The owner chose it and did it in the same answer; no further reason was given. W
 - The figure of 500 is GitHub's published limit. It has not been seen reached, and the first busy night is its measurement.
 - At the minute the plan changed, every workflow run in progress on a work branch was cancelled (13:24:49 to 13:25:40 UTC, five runs, none by a push; the run on `main` was not). No agent had cancelled them. That the plan's change caused it is inferred from the time, not confirmed. The cancelled jobs were run again.
 
+## Found afterwards (2026-12-22, the same day)
+
+The limit did not go up at the change. It went down.
+
+- **Measured.** An hour before the change the organization ran 86 jobs at once. Right after it, about 5; then one more about every ten minutes (10 at 14:25 UTC), over all runner labels together. Jobs start in the order they were queued, 40 to 50 minutes late.
+- **What GitHub's documentation says.** Its page on trials of the Enterprise plan lists, among what a trial does not include: "For GitHub Actions, increased minutes, job concurrency, and larger runners", and says that an existing organization invited into a trial enterprise has these features disabled until it is removed from it. No number for a trial is written, and nothing about a limit that rises.
+- **One public report of the same thing** (GitHub's community forum, November 2026): an organization on a trial of the plan, its limit shown as 500, six or seven jobs at once, rising slowly. Nobody from GitHub had answered it.
+- **Not known.** Whether the organization is on a trial or on the paid plan: the agents' token cannot read it. Whether the paid plan starts at 500 or also rises from a low number.
+
+**The coordinator's part in this.** The question put to the owner (T424) gave the plan's 500 as a fact and did not say that a trial of the plan excludes it, nor that a new account might start lower. The coordinator had not read the page on trials before asking. The owner, asked by the other coordinator to look at the settings, answered (T492): "You're the one who asked me to move to enterprise, own that decision and if things are not panning out like you wanted, investigate online and find answers before asking me to do things." The finding out above is that.
+
+The rules for the time the low limit lasts are in [agents/ci.md](../agents/ci.md).
+
 ## What changes
 
 - The rule that no more than three full runs of the base are in flight is lifted ([agents/ci.md](../agents/ci.md)).

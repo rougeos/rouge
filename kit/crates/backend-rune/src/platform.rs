@@ -22,7 +22,7 @@
 //! The window's frame (an ordinary titled window, or one without its title bar that the app asked
 //! for) is window.rs's.
 
-use kit_core::backend::{Behavior, GlideLaunch, LiftReturn, PlatformBehavior, ScrollPhysics};
+use kit_core::backend::{Behavior, GlideLaunch, PlatformBehavior, ScrollPhysics};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{App, FontSmoothing, PopupMenuRequest, Tx, WindowEvent};
@@ -202,7 +202,8 @@ pub(crate) mod macos {
     }
 }
 
-/// The renderer's physics for the framework's setting, with the default launch and lift.
+/// The renderer's physics for the framework's setting, with the default launch. A lift past an end
+/// carries the preset's 0.273 of the fingers' speed into the return, a native list's (T331).
 /// The glide after a lift is the physics' own on every platform (`with_own_glide`): on macOS the
 /// renderer's host would otherwise leave it to the system's momentum, which `on_scroll_event`
 /// drops, and a flick would stop where the fingers left it (T457). Under the system's Reduce
@@ -211,14 +212,13 @@ pub(crate) mod macos {
 /// "Glide as usual: the glide is the person's own gesture, not an animation we start"; T469).
 pub(crate) fn scroll_physics(p: ScrollPhysics) -> rune::ScrollPhysics {
     let physics = match p {
-        ScrollPhysics::MacList => with_lift(with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()), LiftReturn::default()),
+        ScrollPhysics::MacList => with_launch(rune::ScrollPhysics::APPKIT_NATIVE, GlideLaunch::default()),
         ScrollPhysics::Renderer => rune::ScrollPhysics::RUNE,
     };
     physics.with_own_glide(true).with_glide_under_reduced_motion(true)
 }
 
-/// Whether the window scrolls with a native list's physics, whose launch `set_launch` and lift
-/// `set_lift_return` change.
+/// Whether the window scrolls with a native list's physics, whose launch `set_launch` changes.
 static MAC_LIST: AtomicBool = AtomicBool::new(false);
 
 /// A native list's physics with a flick's glide launched as `launch` says: an exponential
@@ -243,30 +243,6 @@ pub(crate) fn with_launch(mut p: rune::ScrollPhysics, launch: GlideLaunch) -> ru
 pub(crate) fn set_launch(launch: GlideLaunch) {
     if MAC_LIST.load(Ordering::Relaxed) {
         rune::set_scroll_physics(with_launch(rune::scroll_physics(), launch));
-    }
-}
-
-/// A native list's physics with fingers that lift past an end carrying into the return what
-/// `lift` says:
-/// - 0.273 of their speed (`Native`, the default since T331): fitted on a native list's returns
-///   under the owner's fingers, 37 lifts past its top at 1,100 to 20,000 points per second, whole
-///   returns within a median 1.2 points (kit/docs/scrolling.md, "A lift past an end");
-/// - 0.31 (`Earlier`): the carry of a glide that reaches an end, which a lift used until then; it
-///   pushed the stretch after a flick at an end about 9% deeper than a native list's. Kept as the
-///   canvas's switch.
-pub(crate) fn with_lift(mut p: rune::ScrollPhysics, lift: LiftReturn) -> rune::ScrollPhysics {
-    p.lift_carry = match lift {
-        LiftReturn::Native => 0.273,
-        LiftReturn::Earlier => 0.31,
-    };
-    p
-}
-
-/// Sets how much of the fingers' speed a lift past an end carries into the return, for the whole
-/// process (`Request::LiftReturn`); nothing changes under the renderer's own physics.
-pub(crate) fn set_lift_return(lift: LiftReturn) {
-    if MAC_LIST.load(Ordering::Relaxed) {
-        rune::set_scroll_physics(with_lift(rune::scroll_physics(), lift));
     }
 }
 

@@ -101,12 +101,6 @@ fn main() {
         let launch = kit_core::backend::GlideLaunch::parse(&l).expect("SCROLL_LAUNCH: chosen or native");
         p = kit_backend_rune::with_launch(p, launch);
     }
-    // SCROLL_LIFT=native|earlier: how much of the fingers' speed a lift past an end carries into
-    // the return under our physics (unset: the default, LiftReturn::default()).
-    if let (true, Ok(l)) = (ours, std::env::var("SCROLL_LIFT")) {
-        let lift = kit_core::backend::LiftReturn::parse(&l).expect("SCROLL_LIFT: native or earlier");
-        p = kit_backend_rune::with_lift(p, lift);
-    }
     let num = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
     if let Some(v) = num("RUBBER_COEFF") { p.rubber_coeff = v; }
     if let Some(v) = num("RUBBER_DIM") { p.rubber_dim = v; }

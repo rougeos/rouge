@@ -5,7 +5,7 @@ status: in-progress
 owner: Settings packaging agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T13:40Z
+updated: 2026-12-22T14:46Z
 parent: T489
 ---
 
@@ -31,3 +31,4 @@ Try a synthetic provider under Flatpak with standard input and output only. Use 
   - A shell peer tests the channel. Running the React provider and verifying launch policy on the OS image remain separate.
 - 2026-12-22T13:31Z checked: Make the local trial repeatable and report what is needed to test signed version changes.
 - 2026-12-22T13:40Z The package trial is part of branch kit/settings-provider-trial at 17ead84e. Waiting for Kit run 51071191695 before landing. The coordinator will check the results.
+- 2026-12-22T14:46Z Waiting on the same runner queue as T489. The trial passed in isolation. The arm64 build passed and tests remain in the queue.

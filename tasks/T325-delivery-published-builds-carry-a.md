@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T13:46Z
+updated: 2026-12-22T14:30Z
 ---
 
 ## Goal
@@ -69,3 +69,12 @@ Lean: 1
   - rouge_version.py (parse, order, show, compute; self-test), oci-labels (label rewrite of config and manifest; self-test), seal-image's SEAL_VERSION and composefs label, the plan job's version, lab-tag's version tag, the Release's title, rouge-update's labels and same-files rule, updates R1 and the arm64 dev start read the version.
   - Checked before the push: self-tests of rouge-update, rouge_version, oci-labels, lab-tag, dev-publish, dev-start, ci-plan all pass; lab-tag's version tag rehearsed against a registry in a Linux machine (written, kept on a second pass, a wrong label stops); skopeo reads a config by digest as rouge-update now does.
 - 2026-12-22T13:46Z Waiting: run 51069679756 has been queued since 13:29Z (16 minutes at 13:45Z), no job started; likely the organization's runner limit. Writing the docs meanwhile.
+- 2026-12-22T13:59Z Run 51069679756, job plan: version 1.20261222.2788 for 2a17af14. The history-only fetch took 363 ms on the runner, and the whole version step under 1 s (the plan job took 6 s). No GitHub API call.
+- 2026-12-22T14:28Z Waiting on runners: in run 51069679756 the five updates jobs (plain ubuntu-24.04) have been queued since about 13:56Z, more than 30 minutes at 14:28Z; both images built (x86_64 in 19 min). No action taken; waiting.
+- 2026-12-22T14:30Z Stopped on the coordinator's word: run 51069679756 is to be cancelled for runner room; no push, no re-run from me. What stands without a run:
+  - Branch base/versions: 2a17af14 (pushed; the code) and bc0634bd (docs only, committed locally, NOT pushed, on the coordinator's no-push word). 17 files, +989 -111 against 0362f79f.
+  - Self-tests passing: rouge_version.py, oci-labels (13 checks), rouge-update (in the Linux machine, under the light lock), lab-tag, dev-publish (version tags in pruning, the Release title), dev-start.py (booted version), ci-plan. bash -n on seal-image; the four workflows parse as YAML.
+  - Rehearsal against a registry on localhost in the Linux machine: lab-tag --profile dev rehearse wrote rouge-dev:1.20261222.2787 to the index, then the moving tag; a second pass kept both; a version that is not the image's label stopped the job; skopeo reads the config by digest as rouge-update does.
+  - From the run before its cancel: plan gave 1.20261222.2788 for 2a17af14; the history-only fetch took 363 ms; both images built.
+  - Not yet proved: the updates job (R1: both versions in bootc status, the same-files case), the lab's double seal with the version, the dev rehearsal on the runner, the arm64 boot showing the version; items 1 and 2 need main.
+  - Open points, for the coordinator and the owner: the os-release constant (VERSION_ID and PRETTY_NAME still read 0.1), D194's 'anything that does not match is refused' against 'unversioned orders lowest', no git tag per release, repro.yml seals with no version.
