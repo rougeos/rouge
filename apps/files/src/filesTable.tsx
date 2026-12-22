@@ -82,7 +82,9 @@ export const FilesTable: FC<FilesTableProps> = props => {
       columns={COLUMNS}
       selected={selected}
       sort={sort}
+      rowHeight={26}
       emptyText={emptyText}
+      shouldBounce
       shouldAutoFocus
       reveal={selected.length === 1 ? selected[0] : undefined}
       contentKey={path}

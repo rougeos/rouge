@@ -90,7 +90,14 @@ export const Files: FC<FilesProps> = props => {
     const needle = search.toLocaleLowerCase();
     const visible = snapshot?.entries.filter(entry => !needle || entry.name.toLocaleLowerCase().includes(needle)) ?? [];
     const direction = sort.direction === "ascending" ? 1 : -1;
-    return visible.sort((a, b) => direction * ORDER.compare(a.name, b.name));
+    return visible.sort((a, b) => {
+      const isFolderA = a.kind === "directory";
+      const isFolderB = b.kind === "directory";
+      if (isFolderA !== isFolderB) {
+        return isFolderA ? -1 : 1;
+      }
+      return direction * ORDER.compare(a.name, b.name);
+    });
   }, [snapshot, search, sort]);
   const byName = useMemo(() => new Map(rows.map(row => [row.name, row])), [rows]);
   const shown = visibleSelection(state, byName);
