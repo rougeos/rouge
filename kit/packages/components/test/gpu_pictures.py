@@ -7,8 +7,8 @@ on the CPU painter, so this is the one place the GPU path's drawing is read.
 
 - `gpu-pictures.<entry>`: the GPU window reads `gpu-software` or `gpu` (drawnOn), its picture is
   not blank, and at most SHARE_LIMIT of its pixels differ from the CPU's by more than CHANNEL_LIMIT
-  in any channel. The two painters rasterize edges and text on their own, so single pixels
-  differ along every edge; a share that grows past the limit is a region drawn differently.
+  in any channel. The two painters may rasterize edges and text each its own way; a share past
+  the limit is a region drawn differently.
   Each line prints the largest difference and the share over the limit. A capture that cannot
   be taken (no window to find, grim failing, an empty file) prints UNJUDGED with the reason,
   never a pass.
@@ -26,9 +26,10 @@ from behaviour import check, failures  # noqa: E402
 # Entries: a bundle the part's job builds, and the window's size.
 ENTRIES = [("controls", "app.mjs", "720x640"), ("lists", "lists.mjs", "900x480"), ("edge-fade", "edgeFade.mjs", "900x760")]
 # The tolerance: a pixel counts as different when a channel differs by more than CHANNEL_LIMIT
-# (of 255), and an entry passes while at most SHARE_LIMIT of its pixels do.
-CHANNEL_LIMIT = 48
-SHARE_LIMIT = 0.03
+# (of 255), and an entry passes while at most SHARE_LIMIT of its pixels do. Measured on arm64 at
+# the port (T042): the largest difference was 1 on every entry, no pixel over.
+CHANNEL_LIMIT = 16
+SHARE_LIMIT = 0.005
 
 
 class NoCapture(Exception):
