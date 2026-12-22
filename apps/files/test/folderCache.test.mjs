@@ -92,6 +92,29 @@ function interceptReads(t, read) {
   });
 }
 
+test("window open checks for an undelivered rename without enumerating unchanged folders", async t => {
+  const { root, cache } = await fixture(t);
+  await writeFile(join(root, "old"), "");
+  native.utimesSync(root, 1, 1);
+  const watch = native.watch;
+  t.mock.method(native, "watch", (path, options) => watch(path, options, () => {}));
+  let reads = 0;
+  interceptReads(t, items => {
+    reads++;
+    return items;
+  });
+  await cache.preload("");
+  const warm = cache.get("");
+  await cache.prepareForOpen("");
+  assert.equal(cache.get(""), warm);
+  assert.equal(reads, 1);
+  native.renameSync(join(root, "old"), join(root, "new"));
+  assert.equal(cache.get(""), warm);
+  await cache.prepareForOpen("");
+  assert.equal(cache.get("").entries[0].name, "new");
+  assert.equal(reads, 2);
+});
+
 test("a mutation during a shared read supersedes that result", async t => {
   const { root, cache } = await fixture(t);
   const gate = Promise.withResolvers();

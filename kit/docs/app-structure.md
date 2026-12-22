@@ -377,6 +377,24 @@ process of its own to end. The check that holds the event is `closing` in the be
 after each of the three signals, a handler that never settles and one that never returns are
 ended at the bound, and a second signal ends the process at once.
 
+## The window's first size and its title bar
+
+An app states them in its declaration, beside its minimum size (T561;
+[shell-surfaces.md](shell-surfaces.md), "The app's id"):
+
+```json
+"kit": { "id": "io.rouge.Files", "name": "Files", "minSize": [680, 360], "size": [980, 600], "titleBar": "hidden" }
+```
+
+- **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
+  that resumes the person's work keeps its window's last size in its database (D501), and that
+  size is the one to restore over this one; `size` is what a window opens at when nothing was
+  kept. Kit has no call yet for an app to open its window at a size of its own, so today every
+  window opens at `size`.
+- **Every way of starting reads them**: `kit-react start` and `dev`, the unit and the desktop entry
+  the image ships, a start by the session's bus, and a window a kept app opens again. So they are
+  never written on a command line; `--size` and `--title-bar` go over them, for development only.
+
 ## An app that runs without a window
 
 An app may keep its process, and all it holds, when the person closes its window, so that its next

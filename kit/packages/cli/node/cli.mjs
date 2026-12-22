@@ -19,8 +19,10 @@
 // The app's JavaScript runs in a worker thread by default (D76); --interface runs it on the
 // interface thread instead, an option that works on Linux (launch.mjs, docs/threads.md). --single (Linux only): one JavaScript context; needs the native module built against the
 // patched renderer (patches/rune/README.md). Backend flags after `--` are passed through
-// unchanged and are for diagnostics only. --title-bar hidden opens the window without its title
-// bar, the app drawing its own (docs/protocol.md, "The window's title bar"). --windowless starts
+// unchanged and are for diagnostics only. An app states its window's first size and its title bar
+// in its package.json (kit.size, kit.titleBar); --size and --title-bar override them, for
+// development (--title-bar hidden: the window without its title bar, the app drawing its own,
+// docs/protocol.md, "The window's title bar"). --windowless starts
 // an app that runs without a window (kit.runsWithoutWindow) with none: it opens one when it
 // wants (docs/app-structure.md, "An app that runs without a window"). An app with an id is one
 // process (Linux): a start while it runs hands it its launch (show the app, or --open these files

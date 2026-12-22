@@ -36,6 +36,38 @@ Each entry says what changed, and one of:
   the bar for what grows out of it. A piece declaring `takesSystemKeys` (with `readsShellFeed`)
   is told of the system keys and Caps Lock on the compositor's feed; only the menu bar does.
   Nothing changes for an app with a window.
+
+- **Note. Buttons on a window's material changed look** (T185; `material-context.ts`, the
+  `material-control` tokens in `design/theme.css`). Nothing to change in an app.
+  - The owner, 2026-12-22: "Ok. Ship it."
+  - On the unified window's chrome (its bar, its sidebar, what is beside the content card), the
+    light text button, the icon button (filled or bare), joined buttons and the segmented
+    control are drawn in light as an opaque white with a short shadow, in dark as a translucent
+    white that brightens when pressed, with a faint light top edge and no dark ring.
+  - The window frame sets it; there is no prop for it. On the content card, in a popover or a
+    dialog, and in a divided window, nothing changes.
+  - Unchanged on the material for now: the search field and text fields, a select's trigger, the
+    base and bare text buttons, and the light and accent icon buttons.
+  - An app that draws its own button on the chrome with `tiwi(Pressable)` does not get the look:
+    start from `bg-material-control`, `active:bg-material-control-pressed`,
+    `open:bg-material-control-pressed` and `shadow-material-control`, or use a `Button` or an
+    `IconButton`.
+
+- **Act. An app's window size and title bar go in its package.json: `kit.size`, `kit.titleBar`**
+  (T561; docs/shell-surfaces.md, "The app's id"; docs/app-structure.md, "The window's first size
+  and its title bar").
+  - What to do: move `--size WxH` and `--title-bar hidden` from your `start` and `dev` scripts to
+    the `kit` section: `"size": [W, H], "titleBar": "hidden"`. Every way of starting the app then
+    has them: `kit-react start` and `dev`, the unit and the desktop entry the image ships (which
+    carry no window flag), a start by the session's bus, and a window a kept app opens again.
+    Until you move them, a start that is not your script opens at 1000 by 760 with a title bar.
+  - `size` is the window's first size, at least `minSize` on each side; an app that keeps its last
+    size (D501) will restore that over it, once kit has the call for it.
+  - The flags still go over the fields, for development. A malformed field or flag is refused at
+    the start, with a message naming it.
+  - A check that read `--size` from your `start` script (as Files' `test/check.py` does) reads
+    `kit.size` instead. Kit's template and prototypes have moved.
+
 - **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
   `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
   bar or a panel with something of its own behind it is painted `bg-material` over

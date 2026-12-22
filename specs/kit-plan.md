@@ -163,6 +163,10 @@ Placed on 2026-12-21, in this order after what is already in work:
 - The bar's overlay and now playing as a real shell piece (T555): its design now (each value's source, what is asked of the base system, who takes the volume and brightness keys), since those asks take the longest; its build after the bar is on the laptop and menus may leave their window (T535).
 - How a TSX app reads and sets system values, the sound server and the D-Bus services (T556): a study with a recommendation, before the bar's volume (T555, step 2) and before Settings' first real screen; an app's own Rust is one of its three ways and was deferred by the owner (D224), so that one is not picked here.
 - An app declares what it opens, and an open launch for anything else is refused before the app starts (T558): right after the launch work lands (T486, step 2), before any app depends on an open launch being accepted; which app opens a kind of file by default is its second part, a design with the apps and OS coordinators.
+- An app's window size and title bar come from its package file, however it is started (T561): now, with the launch work, because the generated desktop entry, unit and bus service would otherwise open Files at the wrong size with a title bar; it blocks the apps side's move of Files onto the image.
+- An open menu closes when its window loses the focus, and a press on the empty desktop takes the focus from the windows (T560): now, a fault a user meets in the first minute on the laptop, and the popup work (T535) already fails one of its checks on it.
+- An app reopens its window at the size it kept (T565): after T561, before the first app that is used daily on the image; the package file's size is the first size only, and working state comes back from the database (D501).
+- Window corners at a fractional scale on the cpu painter (T563): waits. It only makes an existing brick better, on the fallback painter, and the blur (T530) records it without depending on it.
 
 ## Waiting
 

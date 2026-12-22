@@ -9,12 +9,14 @@
     "id": "io.rouge.Template",
     "name": "Template",
     "hasWindow": true,
-    "minSize": [360, 280]
+    "minSize": [360, 280],
+    "size": [480, 560],
+    "titleBar": "hidden"
   },
   "scripts": {
-    "dev": "kit-react dev --size 480x560 --title-bar hidden",
+    "dev": "kit-react dev",
     "build": "kit-react build",
-    "start": "kit-react start --bundle dist/app.mjs --size 480x560 --title-bar hidden"
+    "start": "kit-react start --bundle dist/app.mjs"
   },
   "dependencies": {
     "@rouge-kit/canvas": "*",
