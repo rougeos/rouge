@@ -14,10 +14,11 @@
 // content's size on the design's `spring-settle` (`resize`), so what sits beside it slides rather
 // than jumps. A change that arrives while a cross-fade plays waits for it to end, then cross-fades
 // to the latest content, skipping those in between: at most one layer leaves while one arrives, it
-// always ends on the latest, and a stream of changes stays readable in every frame. The one
-// behaviour, chosen by the owner over starting at once and over replacing a young arrival (T342,
-// 2026-12-22: "Ok yeah the held strategy is good. Ship it."). Under reduced motion the renderer
-// drops the blur and keeps a short fade.
+// always ends on the latest, and in a stream of changes the most opaque layer never falls under
+// about half (where one fade crosses the other). The one behaviour, chosen by the owner over
+// starting at once and over replacing a young arrival (T342, 2026-12-22: "Ok yeah the held
+// strategy is good. Ship it."). Under reduced motion the renderer drops the blur and keeps a short
+// fade.
 import { useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { Row } from "./row.tsx";

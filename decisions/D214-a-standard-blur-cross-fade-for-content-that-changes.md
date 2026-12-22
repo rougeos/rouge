@@ -97,8 +97,9 @@ Measured on the workflow's runners with a fade of 250 ms:
 - Three changes 60 ms apart: held shows the latest 260 ms after the first, as two fades back to
   back, and never shows the middle one; at once shows the latest at 126 ms, with up to four
   layers drawn in one frame; replacing, at about 150 ms.
-- A stream of changes every 5 ms, or every frame: held never drops below half opacity (median
-  0.91); at once was near blank, under half in 53 of 68 frames (median 0.03).
+- A stream of changes every 5 ms, or every frame: with held, the most opaque layer never falls
+  under about half (the lowest seen 0.50, where one fade crosses the other; median 0.91); at once
+  was near blank, under half in 53 of 68 frames (median 0.03).
 
 Cost accepted: under quick changes the latest content comes up to one fade later than it could.
 

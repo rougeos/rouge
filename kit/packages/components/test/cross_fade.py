@@ -29,10 +29,11 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
   are seen in any frame (one leaving, one arriving: drawn at more than 5% opacity) and at most
   three drawn at all (the renderer's fade ends on a spring's tail, a few ms after the duration,
   when the next change may start); the stream ends on its last text, named by it, with one layer
-  at rest. `.readable`: in every frame from the first change until the last has settled, some
-  layer is drawn at 0.4 of its opacity or more (two crossing fades meet near half, seen 0.49;
-  starting every change at once left the box under half in 53 of 68 frames, measured in T342).
-  Printed: how many changes were shown, and the lowest and the median of the most opaque layer.
+  at rest. `.readable`: in every frame from the first change until the last has settled, the
+  most opaque layer is drawn at 0.45 or more: about half, the floor where two fades cross (see
+  FLOOR; lowest drawn 0.50, T342), where starting every change at once left the box under half
+  in 53 of 68 frames. Printed: how many changes were shown, and the lowest and the median of the
+  most opaque layer.
 - `cross-fade.quick.latest`, `.continues`, `.layers`, `.width` (T342): three changes 60 ms apart,
   inside one fade, as quick presses make (see `quick`). Printed frame by frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
@@ -58,6 +59,8 @@ from kitapp import App, find  # noqa: E402
 
 OUT = os.path.join(KIT, "tests", "results", "cross-fade")
 LAST = "Last of the stream"
+# The lowest the most opaque layer may be drawn in a stream (cross-fade.flood.readable): see there.
+FLOOR = 0.45
 failures = []
 
 
@@ -335,17 +338,24 @@ def main():
             last = frames[-1][1] if frames else {}
             at_rest = [k for k, v in layers(last, box).items() if not v["exiting"]]
             # In each frame from the first change until the last has settled, the most opaque
-            # layer: a frame where none passes 0.4 is a faint or blank box. (Where two fades cross,
-            # the leaving and the arriving layer meet near half: seen 0.49 in one frame, T342.)
+            # layer: a frame where it is under FLOOR is a faint or blank box. Its floor is where
+            # one fade crosses the other. The arriving layer rises on the fade's curve e(t) and the
+            # leaving one falls on s * (1 - e(t)) from s, the opacity it had when the change came,
+            # so the two meet at s / (1 + s) whatever the curve, and no frame can show the most
+            # opaque layer lower than that. A held change starts when the fade before has run its
+            # duration, its layer at about 0.98 on the spring's tail (cross-fade.change): a floor
+            # of about 0.495, drawn as 0.50 and 0.51 at the lowest (T342), once under 0.5. FLOOR
+            # 0.45 is a starting opacity of 0.82; starting every change at once was under half in
+            # 53 of 68 frames, median 0.03.
             tops = [max((v["opacity"] for v in layers(f, box).values()), default=0) for _, f in frames]
             start = next((n for n, (_, f) in enumerate(frames) if len(layers(f, box)) > 1), len(frames))
             end = next((n for n in range(start, len(frames)) if is_settled(frames[n][1], box)), len(frames))
             run = tops[start:end]
-            faint = sum(1 for t in run if t < 0.4)
-            print(f"MEASURE cross-fade.{name}: frames {len(frames)}, changes shown {shown}, most drawn in one frame {most}, most seen (over 5% opacity) {seen}; while it runs ({len(run)} frames) the most opaque layer is under half in {sum(1 for t in run if t < 0.5)} and under 0.4 in {faint}, lowest {round(min(run), 2) if run else None}, median {round(sorted(run)[len(run) // 2], 2) if run else None}", flush=True)
+            faint = sum(1 for t in run if t < FLOOR)
+            print(f"MEASURE cross-fade.{name}: frames {len(frames)}, changes shown {shown}, most drawn in one frame {most}, most seen (over 5% opacity) {seen}; while it runs ({len(run)} frames) the most opaque layer is under half in {sum(1 for t in run if t < 0.5)} and under {FLOOR} in {faint}, lowest {round(min(run), 2) if run else None}, median {round(sorted(run)[len(run) // 2], 2) if run else None}", flush=True)
             check(f"cross-fade.{name}", seen <= 2 and most <= 3 and label_of(a, box) == LAST and len(layers(last, box)) == 1 and len(at_rest) == 1,
                   {"most seen": seen, "most drawn": most, "label": label_of(a, box), "last frame": {k: [round(v["opacity"], 2), v["exiting"]] for k, v in layers(last, box).items()}})
-            check(f"cross-fade.{name}.readable", len(run) > 0 and faint == 0, {"frames": len(run), "under 0.4": faint, "lowest": round(min(run), 2) if run else None})
+            check(f"cross-fade.{name}.readable", len(run) > 0 and faint == 0, {"frames": len(run), f"under {FLOOR}": faint, "lowest": round(min(run), 2) if run else None})
             if name == "flood":
                 check("cross-fade.live", (find(a.tree(), "cl") or {}).get("role") == "status" and label_of(a, "cl") == LAST,
                       {"role": (find(a.tree(), "cl") or {}).get("role"), "label": label_of(a, "cl")})

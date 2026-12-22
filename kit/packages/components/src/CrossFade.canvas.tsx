@@ -609,7 +609,7 @@ const CrossFadePage: FC = () => {
   return (
     <Page>
       <Notes>
-        <Note>What to look at: when the content changes, the old leaves where it stood, blurring as it fades out, while the new one sharpens as it fades in, in the same place. Nothing moves when the page first appears. The status line's box takes the new length on a spring, so the link after it slides; with Instant it jumps and the old text fades over it. A change that comes during a cross-fade (try the fast changes, or press Next Title quickly) waits for the fade to end, then goes straight to the latest: a stream of changes stays readable in every frame (T342).</Note>
+        <Note>What to look at: when the content changes, the old leaves where it stood, blurring as it fades out, while the new one sharpens as it fades in, in the same place. Nothing moves when the page first appears. The status line's box takes the new length on a spring, so the link after it slides; with Instant it jumps and the old text fades over it. A change that comes during a cross-fade (try the fast changes, or press Next Title quickly) waits for the fade to end, then goes straight to the latest: in a stream of changes the text never falls under about half its opacity, where one fade crosses the other (T342).</Note>
         <Note>Proposals to judge: the default duration, 0.25 s, ease-out; the blur by size, trailing the fade (mostly faded before it blurs wide, as the animated number since T283); the box's size on a spring.</Note>
       </Notes>
       <Knobs>
