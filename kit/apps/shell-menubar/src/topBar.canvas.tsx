@@ -17,7 +17,7 @@ import { useFocusedApp, type FocusedApp } from "./useFocusedApp.ts";
 // Types.
 //
 
-type Case = "tasks" | "none" | "long" | "charging" | "low" | "noBattery";
+type Case = "tasks" | "none" | "long" | "marks" | "charging" | "low" | "noBattery";
 type Wallpaper = "dark" | "light";
 
 interface State {
@@ -47,12 +47,22 @@ const CASES: Readonly<Record<Case, State>> = {
     app: { appId: "org.example.ReallyQuiteLongApplicationNameThatKeepsGoingOnAndOnForTheSakeOfIt", title: "Untitled" },
     battery: { level: 64, state: "discharging" },
   },
+  marks: {
+    label: "An app id of stacked marks",
+    // A window may set any app id: one letter under a pile of combining marks above and below,
+    // which the name's box must clip (T431's review).
+    app: { appId: "Z" + "\u0300\u0301\u0302\u0303\u0304\u0306\u0307\u0308\u030a\u030b\u0316\u0317\u0318\u0319\u031c\u031d\u031e\u031f".repeat(6), title: "" },
+    battery: { level: 64, state: "discharging" },
+  },
   charging: { label: "Charging", app: TASKS, battery: { level: 46, state: "charging" } },
   low: { label: "Low battery", app: TASKS, battery: { level: 8, state: "discharging" } },
   noBattery: { label: "No battery", app: TASKS, battery: undefined },
 };
 
 const CASE_ORDER: readonly Case[] = ["tasks", "none", "long", "charging", "low", "noBattery"];
+
+/** Every case: the laptop's entry's, and the ones only a review needs to see. */
+const EVERY_CASE: readonly Case[] = ["tasks", "none", "long", "marks", "charging", "low", "noBattery"];
 
 /** The fakes that make a case: the clock fixed in UTC, the app and the battery as the case says. */
 const fakesOf = (state: State): readonly Fake[] => [
@@ -207,10 +217,10 @@ export const OnTheLaptop = entry("Menu bar: on the laptop's screen", () => {
 
 export const States = entry("Menu bar: every case", () => (
   <Page>
-    {CASE_ORDER.flatMap((c) => [
+    {EVERY_CASE.flatMap((c) => [
       <Label key={`${c}-label`}>{CASES[c].label}</Label>,
       <Screen key={`${c}-dark`} state={CASES[c]} wallpaper="dark" height={64} />,
       <Screen key={`${c}-light`} state={CASES[c]} wallpaper="light" height={64} />,
     ])}
   </Page>
-), { group: GROUP, size: [SCREEN[0] + 48, 6 * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });
+), { group: GROUP, size: [SCREEN[0] + 48, EVERY_CASE.length * (18 + 2 * 64 + 3 * 12) + 48], padding: 24, background: "sunken" });

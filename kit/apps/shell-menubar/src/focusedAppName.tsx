@@ -37,10 +37,12 @@ const APP_NAMES: Readonly<Record<string, Text>> = {
 // Style.
 //
 
+// Clipped: a name drawn from a pile of combining marks must not draw over its neighbours.
 const NameBox = tiwi(Row)`
   items-center
   h-6
   px-2
+  overflow-hidden
 `;
 
 const Name = tiwi.text`
