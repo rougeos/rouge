@@ -8,7 +8,7 @@
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC, type ReactNode } from "react";
-import { ButtonSurfaceContext } from "./button-surface.ts";
+import { ButtonSurfaceContext, isRaisedSurface } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
@@ -115,7 +115,27 @@ const ButtonFrame = tiwi.view`
       none: "",
     },
     raised: "shadow-xs",
-    $defaultVariants: { variant: "base", fill: "none", solid: "none" },
+    // The dark candidates of T185's second round, raised as above in light (button-surface.ts).
+    darkFill: {
+      macos: `
+        dark:bg-white/25
+        dark:active:bg-white/35
+        dark:open:bg-white/35
+      `,
+      quiet: `
+        dark:bg-fill-3
+        dark:active:bg-fill-5
+        dark:open:bg-fill-5
+      `,
+      none: "",
+    },
+    darkEdge: {
+      macos: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
+      lifted: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(0_0_0/0.3)]",
+      quiet: "dark:shadow-none",
+      none: "",
+    },
+    $defaultVariants: { variant: "base", fill: "none", solid: "none", darkFill: "none", darkEdge: "none" },
   }}
 `;
 
@@ -158,12 +178,15 @@ export const Button: FC<ButtonProps> = props => {
       </JoinedMember>
     );
   }
+  const isOnMaterial = surface !== "today" && (variant ?? (isDefault ? "primary" : "base")) !== "primary";
   return (
     <ButtonFrame
       $variant={variant ?? (isDefault ? "primary" : undefined)}
       $fill={variant === "light" ? (isBare ? "bare" : "yes") : "none"}
-      $solid={surface !== "today" && (variant ?? (isDefault ? "primary" : "base")) !== "primary" ? "rest" : "none"}
-      $raised={surface === "raised" && (variant ?? (isDefault ? "primary" : "base")) !== "primary"}
+      $solid={isOnMaterial ? "rest" : "none"}
+      $raised={isOnMaterial && isRaisedSurface(surface)}
+      $darkFill={isOnMaterial && (surface === "macos" || surface === "quiet") ? surface : "none"}
+      $darkEdge={isOnMaterial && (surface === "macos" || surface === "lifted" || surface === "quiet") ? surface : "none"}
       style={controlStyle(m, { pill: isPill })}
       {...host}
     >

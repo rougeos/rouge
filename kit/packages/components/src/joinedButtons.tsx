@@ -27,7 +27,7 @@
 // edge, hence the transparency. On and open come from the members' props (`isChecked`, `isOpen`).
 import { tiwi } from "@rouge-kit/style";
 import { Children, Fragment, isValidElement, useContext, type FC, type ReactNode } from "react";
-import { ButtonSurfaceContext } from "./button-surface.ts";
+import { ButtonSurfaceContext, isRaisedSurface } from "./button-surface.ts";
 import { JoinedContext } from "./joined-context.ts";
 import { useInPreview, type ForcedState } from "./preview.tsx";
 import { useControlSize, useMetrics, type ControlSize } from "./scale.ts";
@@ -82,6 +82,20 @@ const Shape = tiwi.view`
       dark:bg-[#6a6a6a]
     `,
     raised: "shadow-xs",
+    // The dark candidates of T185's second round, raised as above in light (button-surface.ts);
+    // the members' presses brighten the translucent shapes as they do the solid one.
+    darkFill: {
+      macos: "dark:bg-white/25",
+      quiet: "dark:bg-fill-3",
+      none: "",
+    },
+    darkEdge: {
+      macos: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
+      lifted: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(0_0_0/0.3)]",
+      quiet: "dark:shadow-none",
+      none: "",
+    },
+    $defaultVariants: { darkFill: "none", darkEdge: "none" },
   }}
 `;
 
@@ -126,7 +140,16 @@ export const JoinedButtons: FC<JoinedButtonsProps> = props => {
   // is as tall as the shape, in their fill.
   const beside = (i: number) => (on[i - 1] && on[i] ? "both" : on[i - 1] || on[i] ? "one" : "none");
   return (
-    <Shape role="group" aria-label={label} $solid={surface !== "today"} $raised={surface === "raised"} style={{ h: m.height, radius: m.radius }} testID={testID}>
+    <Shape
+      role="group"
+      aria-label={label}
+      $solid={surface !== "today"}
+      $raised={isRaisedSurface(surface)}
+      $darkFill={surface === "macos" || surface === "quiet" ? surface : "none"}
+      $darkEdge={surface === "macos" || surface === "lifted" || surface === "quiet" ? surface : "none"}
+      style={{ h: m.height, radius: m.radius }}
+      testID={testID}
+    >
       {items.map((c, i) => (
         <Fragment key={i}>
           {i > 0 ? <Joint role="none" $beside={beside(i)} style={{ h: beside(i) === "both" ? m.height : Math.round(m.height / 2) }} testID={testID && `${testID}-sep-${i}`} /> : undefined}

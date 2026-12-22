@@ -3,7 +3,7 @@
 import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { useContext, type FC } from "react";
-import { ButtonSurfaceContext } from "./button-surface.ts";
+import { ButtonSurfaceContext, isRaisedSurface } from "./button-surface.ts";
 import { Icon, IconContext } from "./icon.tsx";
 import { JoinedContext, joinedCorners } from "./joined-context.ts";
 import { JoinedMember } from "./joinedMember.tsx";
@@ -122,7 +122,37 @@ const IconButtonFrame = tiwi.view`
       none: "",
     },
     raised: "shadow-xs",
-    $defaultVariants: { variant: "base", fill: "yes", solid: "none" },
+    // The dark candidates of T185's second round, raised as above in light (button-surface.ts).
+    darkFill: {
+      macos: `
+        dark:bg-white/25
+        dark:active:bg-white/35
+        dark:open:bg-white/35
+      `,
+      macosOn: `
+        dark:bg-white/35
+        dark:active:bg-white/45
+        dark:open:bg-white/45
+      `,
+      quiet: `
+        dark:bg-fill-3
+        dark:active:bg-fill-5
+        dark:open:bg-fill-5
+      `,
+      quietOn: `
+        dark:bg-fill-5
+        dark:active:bg-white/40
+        dark:open:bg-white/40
+      `,
+      none: "",
+    },
+    darkEdge: {
+      macos: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.15),0_0.5px_1px_rgb(0_0_0/0.25)]",
+      lifted: "dark:shadow-[inset_0_0.5px_0_rgb(255_255_255/0.2),0_1px_2px_rgb(0_0_0/0.3)]",
+      quiet: "dark:shadow-none",
+      none: "",
+    },
+    $defaultVariants: { variant: "base", fill: "yes", solid: "none", darkFill: "none", darkEdge: "none" },
   }}
 `;
 
@@ -159,6 +189,8 @@ export const IconButton: FC<IconButtonProps> = props => {
     );
   }
   const fill = variant === "primary" || variant === "danger" ? "none" : isBare ? "bare" : "yes";
+  const isOnMaterial = surface !== "today" && fill !== "none";
+  const darkFill = !isOnMaterial ? "none" : surface === "macos" ? (isChecked ? "macosOn" : "macos") : surface === "quiet" ? (isChecked ? "quietOn" : "quiet") : "none";
   return (
     <IconButtonFrame
       $variant={variant}
@@ -166,8 +198,10 @@ export const IconButton: FC<IconButtonProps> = props => {
       style={{ w: m.height, h: m.height, radius: isRound ? m.height / 2 : m.radius }}
       $fill={fill}
       $selected={isChecked}
-      $solid={surface === "today" || fill === "none" ? "none" : isChecked ? "on" : "rest"}
-      $raised={surface === "raised" && fill !== "none"}
+      $solid={!isOnMaterial ? "none" : isChecked ? "on" : "rest"}
+      $raised={isOnMaterial && isRaisedSurface(surface)}
+      $darkFill={darkFill}
+      $darkEdge={isOnMaterial && (surface === "macos" || surface === "lifted" || surface === "quiet") ? surface : "none"}
       {...host}
     >
       {glyph}
