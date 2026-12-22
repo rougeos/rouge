@@ -111,6 +111,16 @@ const SIGN_IN_LENGTH: Record<string, number> = { "0.8 s": 0.8, "0.9 s": 0.9, "1 
 const TRAVEL: Record<string, number> = { "0.4": 0.4, "1": 1, "1.6": 1.6, "2.4": 2.4, "3.2": 3.2 };
 /** T310: "The flake get distorted during the animation. Could we not?" */
 const STREAKS: Record<string, number> = { "keep their shape": 0, "streak (before)": 1 };
+/** Locking (T310, 16:34Z): "the problem is the animation curve of the zoom. I want it to be way
+ *  softer ending." Locking takes its own curve and length; the screen, the desktop, the blur and
+ *  the flakes all take them. */
+const LOCK_CURVES: Record<string, readonly [number, number, number, number]> = {
+  "long glide": [0.2, 0, 0, 1],
+  "softer landing": [0.4, 0, 0, 1],
+  "even": [0.3, 0, 0.3, 1],
+  "as signing in (before)": [0.5, 0, 0.1, 1],
+};
+const LOCK_LENGTH: Record<string, number> = { "1 s (before)": 1, "1.4 s": 1.4, "1.8 s": 1.8, "2.4 s": 2.4 };
 /** T310, 16:19Z, of locking: "the end is too brutal". As the camera goes back, the flakes it had
  *  passed came back all at once, large, near the lens, at the end of the move: they fade in now,
  *  over this band of depth (the scene's units). */
@@ -370,6 +380,8 @@ const Live: FC = () => {
   const [travelName, setTravelName] = useState("1.6");
   const [streakName, setStreakName] = useState("keep their shape");
   const [lensFadeName, setLensFadeName] = useState("fade in slowly");
+  const [lockCurveName, setLockCurveName] = useState("long glide");
+  const [lockLengthName, setLockLengthName] = useState("1.8 s");
   const k = useKnobs({
     color: knob<string>("person", Object.keys(COLORS)),
     speed: knob<string>("normal", Object.keys(SPEEDS)),
@@ -408,15 +420,19 @@ const Live: FC = () => {
   // at that point of the move. Reduced motion: the fade alone.
   const [phase, setPhase] = useState<Phase>("locked");
   const [hasArrived, setHasArrived] = useState(false);
-  const length = SIGN_IN_LENGTH[lengthName] ?? 1;
-  const curve = CURVES[curveName];
+  // Locking has its own curve and length (T310, 16:34Z).
+  const isLocking = phase === "locking";
+  const signInLength = SIGN_IN_LENGTH[lengthName] ?? 1;
+  const lockLength = LOCK_LENGTH[lockLengthName] ?? 1.8;
+  const length = isLocking ? lockLength : signInLength;
+  const curve = isLocking ? LOCK_CURVES[lockCurveName] : CURVES[curveName];
   const holdAt = HOLD_AT[k.holdAt];
   useEffect(() => {
     if (phase !== "leaving" || holdAt !== undefined) return;
     setHasArrived(true);
-    const t = setTimeout(() => setPhase("in"), length * 1000 + 150);
+    const t = setTimeout(() => setPhase("in"), signInLength * 1000 + 150);
     return () => clearTimeout(t);
-  }, [phase, holdAt, length]);
+  }, [phase, holdAt, signInLength]);
   // Locking again (T310): the sign-in's move backward. The lock screen comes in from grown and
   // blurred over the desktop, which shrinks back and blurs; then the desktop is removed.
   const lockAgain = () => {
@@ -426,9 +442,10 @@ const Live: FC = () => {
   };
   useEffect(() => {
     if (phase !== "locking") return;
-    const t = setTimeout(() => setPhase("locked"), length * 1000 + 150);
+    // A second after the move, so that a move whose first frames came late is never cut short.
+    const t = setTimeout(() => setPhase("locked"), lockLength * 1000 + 1000);
     return () => clearTimeout(t);
-  }, [phase, length]);
+  }, [phase, lockLength]);
   // Over the person's own wallpaper the background is the desktop's: it stays where it is, and only
   // what is over it moves (T310: "The enter animation will also be different when it's the same
   // background"). Blurred, it comes into focus as the desktop.
@@ -536,6 +553,14 @@ const Live: FC = () => {
         <Control>
           <ControlLabel>Flakes during the move</ControlLabel>
           <SegmentedControl label="Flakes during the move" options={Object.keys(STREAKS).map(t => ({ value: t, label: t }))} value={streakName} size="small" testID="lock-streak" onChange={setStreakName} />
+        </Control>
+        <Control>
+          <ControlLabel>Locking curve</ControlLabel>
+          <SegmentedControl label="Locking curve" options={Object.keys(LOCK_CURVES).map(c => ({ value: c, label: c }))} value={lockCurveName} size="small" testID="lock-lock-curve" onChange={setLockCurveName} />
+        </Control>
+        <Control>
+          <ControlLabel>Locking length</ControlLabel>
+          <SegmentedControl label="Locking length" options={Object.keys(LOCK_LENGTH).map(l => ({ value: l, label: l }))} value={lockLengthName} size="small" testID="lock-lock-length" onChange={setLockLengthName} />
         </Control>
         <Control>
           <ControlLabel>Flakes at the end of locking</ControlLabel>
