@@ -19,6 +19,9 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
   the last close is within CYCLES_ROOM_KB of the first close's, and the first close's within
   FIRST_ROOM_KB of the windowless start's (T541: nothing of a closed window is kept, its room in
   the core's tables included).
+- **list-cycles**: a list of 1,000 rows built from a template, opened and closed 30 times: the
+  memory after the last close is within LIST_ROOM_KB of the tenth close's (T541: a list that goes
+  takes its rows with it).
 - **arenas**: the process runs with MALLOC_ARENA_MAX=2 (the launcher's one new start, `execve`,
   keeps its process id) and an app that does not declare it runs with the allocator's default.
 - **quit**: asked to quit with its window open, then with none: `closing` with `quit`, status 0.
@@ -95,6 +98,12 @@ CYCLES_ROWS = 1000
 CYCLES_ROOM_KB = 8 * 1024
 FIRST_ROOM_KB = 64 * 1024
 RELEASE_WAIT_S = 0.5
+# The list cycles case (T541): a list of LIST_ROWS rows that the core builds from a template,
+# opened and closed CYCLES times; the private memory after the last close is within LIST_ROOM_KB
+# of the LIST_FROM-th close's, past what the first windows leave loaded. Set from five runs.
+LIST_ROWS = 1000
+LIST_FROM = 10
+LIST_ROOM_KB = 8 * 1024
 
 
 def folder(work, name, kit):
@@ -266,7 +275,8 @@ def settled_kb(s):
     time.sleep(RELEASE_WAIT_S)
     kb = s.steady_private_kb()
     native = s.a.inspect.call("memory")
-    return kb, {"heap_kb": js.get("heapUsedKb"), "host_nodes": js.get("nodes"), "tree_nodes": native["tree"]["nodes"], "malloc": native.get("malloc")}
+    return kb, {"heap_kb": js.get("heapUsedKb"), "host_nodes": js.get("nodes"), "tree_nodes": native["tree"]["nodes"],
+                "template": native["tree"].get("template"), "malloc": native.get("malloc")}
 
 
 def one_cycle(s):
@@ -298,6 +308,27 @@ def cycles_on_sway(work):
                "cycles": CYCLES, "median_open_ms": median([m for m in opens if m is not None]), "s": secs})
         # Whole, past the verdict line's length: the collection's and the native side's figures.
         print("  lifetime.sway.cycles " + json.dumps({"start": start, "first": first, "last": last}), flush=True)
+    finally:
+        s.stop()
+
+
+def list_cycles_on_sway(work):
+    """CYCLES opens and closes of a list of LIST_ROWS rows built from a template, kept with no
+    window between: what a list that goes leaves behind (T541)."""
+    s = Started(work, "sway-list-cycles", KEPT, args=["--windowless"], env={"LIFETIME_LIST": str(LIST_ROWS)}, wait_frame=False)
+    try:
+        time.sleep(KEPT_WAIT_S)
+        t = time.monotonic()
+        for _ in range(LIST_FROM):
+            one_cycle(s)
+        from_kb, at_from = settled_kb(s)
+        for _ in range(CYCLES - LIST_FROM):
+            one_cycle(s)
+        last_kb, last = settled_kb(s)
+        secs = round(time.monotonic() - t, 1)
+        check("lifetime.sway.list-cycles", last_kb - from_kb <= LIST_ROOM_KB,
+              {f"close_{LIST_FROM}_kb": from_kb, f"close_{CYCLES}_kb": last_kb, "growth_kb": last_kb - from_kb, "room_kb": LIST_ROOM_KB, "s": secs})
+        print("  lifetime.sway.list-cycles " + json.dumps({"from": at_from, "last": last}), flush=True)
     finally:
         s.stop()
 
@@ -468,6 +499,7 @@ def main():
         windowless_on_sway(work)
         declared_on_sway(work)
         cycles_on_sway(work)
+        list_cycles_on_sway(work)
         refused(work)
         unchanged_on_sway(work, kept_cold)
         if os.access(COMPOSITOR, os.X_OK):

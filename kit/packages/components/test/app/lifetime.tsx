@@ -13,7 +13,8 @@
 //                    host nodes that events can reach (`stats.nodes`) and those still alive
 //
 // With LIFETIME_ROWS set, the page holds that many buttons, each with its own handler, in place of
-// 40 lines of text: the heavier window of T541's measurement.
+// 40 lines of text: the heavier window of T541's measurement. With LIFETIME_LIST set, it holds a
+// list of that many rows instead, whose rows the core builds from a template (as a table's).
 //
 // Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each.
 import { appendFileSync, rmSync } from "node:fs";
@@ -22,7 +23,7 @@ import { createServer } from "node:net";
 import { getHeapStatistics, queryObjects, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { useEffect, useState, type FC } from "react";
-import { Button } from "@rouge-kit/components";
+import { Button, List, type ListItem } from "@rouge-kit/components";
 import { HostNode, isWindowlessStart, notifyOnNextCommit, onClosing, render, stats, Window } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -33,6 +34,7 @@ import { tiwi } from "@rouge-kit/style";
 const OUT = process.env.LIFETIME_OUT ?? "";
 const SOCK = process.env.LIFETIME_SOCK ?? "";
 const BUTTONS = Number(process.env.LIFETIME_ROWS ?? 0);
+const LISTED: readonly ListItem[] = Array.from({ length: Number(process.env.LIFETIME_LIST ?? 0) }, (_, i) => ({ id: `r${i}`, title: `Row ${i + 1}` }));
 const ROWS = Array.from({ length: BUTTONS || 40 }, (_, i) => `Row ${i + 1}`);
 
 const note = (line: object) => {
@@ -98,14 +100,18 @@ const App: FC = () => {
       }}
     >
       <Page id="page">
-        {ROWS.map((r) =>
-          BUTTONS ? (
-            <Button key={r} onPress={() => note({ event: "press", row: r })}>
-              {r}
-            </Button>
-          ) : (
-            <RowText key={r}>{r}</RowText>
-          ),
+        {LISTED.length ? (
+          <List label="Rows" items={LISTED} />
+        ) : (
+          ROWS.map((r) =>
+            BUTTONS ? (
+              <Button key={r} onPress={() => note({ event: "press", row: r })}>
+                {r}
+              </Button>
+            ) : (
+              <RowText key={r}>{r}</RowText>
+            ),
+          )
         )}
       </Page>
     </Window>
