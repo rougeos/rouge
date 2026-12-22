@@ -137,10 +137,15 @@ def activate(root, windowless):
                                      cwd=APP, capture_output=True, text=True, timeout=10)
             time.sleep(.3)
             diagnostic = Path(app.err_path).read_text(errors="replace")
+            # One refusal; beside it only the known advisory that the id is outside our
+            # apps' namespace (T533), which the start writes as it reads the declaration.
+            said = refused.stderr.strip().splitlines()
+            refusals = [l for l in said if "opens no file or folder" in l]
+            others = [l for l in said if l not in refusals and "is outside io.rouge, our apps' namespace" not in l]
             check(f"files-lifetime.{mode}.unsupported-open", refused.returncode == 1
-                  and "opens no file or folder" in refused.stderr and len(refused.stderr.strip().splitlines()) == 1
+                  and len(refusals) == 1 and not others
                   and unchanged() and "[Files] Open unsupported" not in diagnostic and outside.name not in diagnostic,
-                  {"status": refused.returncode, "said": refused.stderr[-200:], "rows": rows(app)})
+                  {"status": refused.returncode, "said": refused.stderr[-300:], "rows": rows(app)})
             # Below the bus caller's rate before the next launch.
             time.sleep(.12)
 
