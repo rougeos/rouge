@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:15Z
+updated: 2026-12-22T19:17Z
 ---
 
 ## Goal
@@ -64,3 +64,7 @@ It is fixed in the library, for every overlay that closes on an outside press, a
   - Compositor unit tests 97 of 97; clippy clean; --locked on every cargo command.
   - The overlay parts (main, menus, dialogs, menubar) at 2 CPUs on 5529c9b7: 198 PASS, 0 FAIL; the library's code is unchanged since.
   - Waiting on the coordinator's word for the workflow run.
+- 2026-12-22T19:16Z The agent's evidence, accepted: on main's code the new checks fail (5 headless lines, 8 in the library's part); on the fix, 113 headless lines pass, and the library's part passes 10 of 10 in six pinned rounds (three at 2 CPUs, three at 4). A second fault found on the way: at our pin the compositor's library reports a focus only when one is set, never when it is unset, so after a press on the desktop the bar's feed kept the last window's name; fixed. Word given for the workflow run, on main merged.
+- 2026-12-22T19:17Z The coordinator accepted the evidence and gave its word for the workflow run, after a merge of main and one more remote check at 2 CPUs.
+  - Merged origin/main (dba28cf0); the README says why desktop_press calls focus_changed (Smithay's pin), overlays.md that the switching-key case is unchecked until that key exists.
+  - Remote job 20261222-191654-5c30: main, menus, dialogs, menubar and focus-dismiss at 2 CPUs on the merged head.

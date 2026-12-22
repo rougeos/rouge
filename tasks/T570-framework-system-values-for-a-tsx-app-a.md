@@ -1,11 +1,11 @@
 ---
 id: T570
 title: Framework: system values for a TSX app, a typed source over a helper of ours
-status: queued
-owner: coordinator
+status: in-progress
+owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T19:15Z
+updated: 2026-12-22T19:18Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - power keeps unknown, no service and no battery distinct, across a reconnect too; a time or a cycle count that is not known is not zero; health may be missing where the hardware does not say.
   - sound tells no output from no service from unknown, and a refusal from the last value read back.
   - The apps coordinator is told the final import path when it lands.
+- 2026-12-22T19:18Z assigned: system-values agent
+- 2026-12-22T19:18Z started
