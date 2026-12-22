@@ -17,8 +17,8 @@ The cases:
   the check runs as root, who reads it anyway);
 - `throws`: a bundle that throws at its top level, in the worker model (the default) and on the
   interface thread;
-- `throws-after-render`: a bundle whose app is already drawn when its module throws (the renderer
-  loaded and connected first);
+- `throws-after-render`: a bundle that throws after the test app's bundle, imported first, has
+  loaded the renderer, connected to the window and rendered;
 - `dev`: a missing entry, and an entry that throws while loading, in dev mode.
 - `starts`: a bundle that loads starts, and is still running after the others' second.
 
