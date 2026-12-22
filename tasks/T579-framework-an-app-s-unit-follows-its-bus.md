@@ -5,7 +5,7 @@ status: in-progress
 owner: app launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:05Z
+updated: 2026-12-22T23:25Z
 ---
 
 ## Goal
@@ -58,3 +58,8 @@ The generator writes those two lines for every app that takes its name, and the 
   - closing 14 PASS, 3 s: closing.sway.third-signal (-15 at 119 ms, alive after the second).
   - Workflow run 51189684567 started at cfd136181, with the x86_64 jobs after arm64 and the macOS job.
 - 2026-12-22T23:05Z Run 51189684567 at cfd136181: every arm64 job green (behaviour 1 to 4, conformance, unit-pictures, macOS build); x86_64 running.
+- 2026-12-22T23:25Z Landed on main as dda277c7 (one signed commit, 15 files). The coordinator read run 51189684567 at cfd136181: success on both architectures and macOS, 0 FAIL, no traceback.
+  - arm64: conformance 252, unit-pictures 838, behaviour-1 416, behaviour-2 497, behaviour-3 596, behaviour-4 457. x86_64 the same, with behaviour-2 329 and the 26 lines not judged there by design (13 names).
+  - The lines it depends on, both architectures: handoff.stop-in-closing, signal-then-stop (status 0), third-signal (ended by the signal, 24 and 26 ms after the second), drain-bounded (111 calls, quit to exit 159 and 163 ms, status 0), across-the-end (8 opens, each once); closing's third-signal (alive after the second).
+  - The landed tree is the run's plus main's system values part and a docs line, which touch none of its files; the next run on main covers the sum.
+  - Known from the outside reader's second look at the launch work, to be changed with T558: the drain reads what is already buffered first, and a call that arrives once the ending began is answered Ending with nothing judged.

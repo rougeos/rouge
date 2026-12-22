@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:20Z
+updated: 2026-12-22T23:22Z
 ---
 
 ## Goal
@@ -99,3 +99,8 @@ More pieces will have clear margins (notifications, the control center, the laun
 - 2026-12-22T23:20Z The fork patch builds and the framework's side works against it (the bar's set reached the compositor, 2 parts); the races are cases in the check (a closed layer surface, one with no first configure: accepted, no error); the framebuffer equals a full redraw after every change on both painters.
   - But the saving is not reproduced: at 2560x1600 at 1.75 on the cpu painter, a window dragged under the bar costs 6.99 ms a frame with a 28 pt bar, 7.36 with the 126 pt surface whole and 7.31 with the set declared. The gap is 0.4 ms, not the 3.4 ms this task was created on, and nothing on the gpu.
   - The coordinator holds the fork patch and everything else until one interleaved measurement (three variants, two scenes, both painters, two sizes, and the earlier scene rebuilt). If the gap stays under about half a millisecond everywhere, the work stops on its branch: a protocol, a fork patch and a timing rule are not worth it.
+- 2026-12-22T23:22Z The coordinator stopped the fork patch until the saving is measured (#3287): one job, interleaved rounds.
+  - frame_cost.py rewritten: three bars (28, 126 whole, 126 drawn), scenes middle (T555's, a window under the middle), side (a window under the clear part only) and pill (the bar's own frames), and 100 full redraws; both painters; 2560x1600 at 1.75 and 1920x1080 at 1; 5 rounds taking every case in turn.
+  - The clock's tick is not measured apart: it draws inside the 28 pt strip, where the three bars are the same; the pill stands for the bar's own frames.
+  - T555's 3.4 ms came from this same script and scene (remote run 20261222-195944-ebf1): its 28 pt bar took 4.05 ms then, 6.99 ms in today's run, its 126 pt bar 7.42 then, 7.36 today.
+  - Job started on 18b94fde.

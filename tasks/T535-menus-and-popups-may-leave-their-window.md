@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:19Z
+updated: 2026-12-22T23:23Z
 ---
 
 ## Goal
@@ -235,3 +235,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - On the CPU painter the restyle is cheap, so no gap shows there.
   - Cure in the backend: while its popup holds the keyboard, the window keeps its active look, as on macOS. Committed, to run next.
   - Open: the compositor's late return of the keyboard is a desktop/compositor matter; I have not touched it.
+- 2026-12-22T23:23Z Run 20261222-231340-7e67: 34 of 38 lines in the part (focus-away and tree included), exit 6 in 67 s.
+  - Now passing: the context menu opens with its press (the memo fix), and follows.
+  - Failing on the popup path: submenu, submenu-press, triangle, triangle-out, wider. The cause: the nested popup is refused with InvalidPlacement, because the submenu's overlap is a negative gap and the positioner takes none. Fix: the anchor is narrowed instead, with a unit test.
+  - Failing: focus-away on the popup path. The keyboard trace was added to see why.
+  - Waiting from now on run 20261222-232322-86a2, in the background.

@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:20Z
+updated: 2026-12-22T23:21Z
 ---
 
 ## Goal
@@ -28,3 +28,7 @@ The framework's side keeps a window's active look while its own popup holds the 
 ## Log
 
 - 2026-12-22T23:20Z started
+- 2026-12-22T23:21Z The cause, read at Smithay's pin 82b88fd4: PopupKeyboardGrab moves the keyboard only in its own input, input_repeat and set_focus. Nothing reacts to a popup's destruction, so the keyboard leaves a destroyed menu only at the next key.
+  - has_ended() reads the grab's active list, which loses a destroyed popup only in PopupManager::cleanup(), called once a frame (render.rs).
+  - The compositor's own dismissal (a press outside) already gives the keyboard back in the same turn.
+  - Proposed to the coordinator, on our side only: in popup_destroyed, when a popup keyboard grab is set, clean up and set the focus to the destroyed popup's parent through the grab. Writing the checks meanwhile.
