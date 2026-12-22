@@ -903,15 +903,63 @@ def t_esp_check():
            f"[the check's output]\n{fsck}\n{logs}")
 
 
-def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, secure=True, expect_reboot=False):
-    """Apply `change(top, osroot, esp)` to a fresh overlay, boot, judge."""
+# What a refused start prints on the serial console, after which no login
+# can come (task T320: a tamper test waited its whole limit, 2 or 4 minutes,
+# for a login that must not come, where a normal start logs in in 17 s; 24 of
+# the 30 minutes of tests of the two tamper jobs, base run 50759663884). A
+# test that expects no login ends on its case's evidence, then waits
+# REFUSAL_GRACE_S more for a login all the same; with no evidence, it waits
+# the whole limit as before. Each pattern is what base run 50915238670's
+# serial logs show:
+# - FIRMWARE_REFUSED (T4, T5, T6, T7b): the firmware refuses the disk's boot
+#   entry ("Access Denied", from the boot loader's load or the firmware's
+#   own) and goes on to the next boot option, network boot, which has
+#   nothing to start in these machines (no DHCP offer); no kernel starts.
+# - PID1_FROZEN (T1): the kernel cannot run PID 1 from the tampered root
+#   (fs-verity), and systemd freezes; nothing runs after it.
+# - REBOOTED_TWICE (T3): the root cannot be set up (the composefs image is
+#   tampered with) and rd.emergency=reboot restarts the machine; twice,
+#   then a third start of the kernel. Each start is the same (one
+#   deployment, no boot counting, nothing on the disk changes between
+#   them), so the third fails as the first two did. A bare count of kernel
+#   starts would not do: the tests that restart on purpose (S1, U1) show
+#   three starts and a login.
+FIRMWARE_REFUSED = r"BdsDxe: failed to (?:load|start) Boot\d{4} [^\n]*Access Denied[\s\S]*?(?:Start PXE over|BdsDxe: (?:loading|failed to load) Boot\d{4})"
+PID1_FROZEN = r"systemd\[1\]: Freezing execution"
+REBOOTED_TWICE = r"(?:Error: Setting up /sysroot[\s\S]*?reboot: Restarting system[\s\S]*?){2}Linux version \d"
+REFUSAL_GRACE_S = 20
+
+
+def await_login(v, wait_s, refused=None, grace_s=REFUSAL_GRACE_S):
+    """Wait for the automatic login, at most wait_s seconds; with `refused`,
+    end sooner on that evidence of a refusal, then wait grace_s more for a
+    login all the same. Returns (logged in, how the wait ended)."""
+    t0 = time.time()
+    p, _ = v.wait([LOGIN] + ([refused] if refused else []), wait_s)
+    if p is not None and p == refused:
+        seen = time.time() - t0
+        late, _ = v.wait([LOGIN], grace_s)
+        if late is not None:
+            return True, f"a login came after the evidence of refusal (seen at {seen:.0f} s)"
+        return False, f"evidence of refusal at {seen:.0f} s, then {grace_s} s more with no login"
+    if p is not None:
+        return True, f"login after {time.time() - t0:.0f} s"
+    return False, f"no login and no evidence of refusal in the whole wait ({wait_s} s)" if refused else \
+        f"no login in the whole wait ({wait_s} s)"
+
+
+def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, secure=True, expect_reboot=False,
+                refused=None):
+    """Apply `change(top, osroot, esp)` to a fresh overlay, boot, judge.
+    `refused`: the console's evidence that the start was refused (see
+    FIRMWARE_REFUSED), which ends the wait for a login that must not come;
+    with FIRMWARE_REFUSED, a kernel that started also fails the test."""
     d = overlay(tid)
     with os_root(d) as (top, osroot, esp):
         detail = change(top, osroot, esp)
     with vm(d, tid, secure=secure) as v:
-        p, _ = v.wait([LOGIN], wait_s)
-        logged_in = p is not None
-        evidence = f"change: {detail}\n"
+        logged_in, how = await_login(v, wait_s, None if expect_login else refused)
+        evidence = f"change: {detail}\nwait: {how}\n"
         if expect_login:
             ok = logged_in
             if logged_in and after:
@@ -921,6 +969,8 @@ def tamper_boot(tid, title, crit, change, expect_login, after=None, wait_s=240, 
         else:
             ok = not logged_in
         kernel = bool(re.search(KERNEL_UP, v.text()))
+        if refused == FIRMWARE_REFUSED and kernel:
+            ok = False
         boots = len(re.findall(KERNEL_UP, v.text()))
         emergency = bool(re.search(EMERGENCY, v.text()))
         if expect_reboot:
@@ -942,7 +992,8 @@ def t1():
             off = flip_and_replace(o, verity=verity)
             return f"{path} -> object {os.path.relpath(o, top)}, byte {off} flipped, file replaced, fs-verity {'enabled on the new content' if verity else 'absent'}"
         tamper_boot(f"T1{variant}", f"One byte of an OS file read at boot ({path}, PID 1), fs-verity {'re-enabled' if verity else 'removed'}",
-                    "The system does not reach a login; a verity error is logged", change, expect_login=False)
+                    "The system does not reach a login; a verity error is logged", change, expect_login=False,
+                    refused=PID1_FROZEN)
 
 
 def t2():
@@ -972,7 +1023,8 @@ def t3():
         return "EROFS image(s): " + ", ".join(out)
     tamper_boot("T3", "One byte of the OS image's metadata (the composefs EROFS image)",
                 "The root is not mounted; the system does not reach a login; it reboots (rd.emergency=reboot) "
-                "and never offers an emergency shell", change, expect_login=False, expect_reboot=True)
+                "and never offers an emergency shell", change, expect_login=False, expect_reboot=True,
+                refused=REBOOTED_TWICE)
 
 
 def t4():
@@ -993,11 +1045,14 @@ def t4():
             return "; ".join(out)
         return change
     tamper_boot("T4a", "One byte of the signed kernel image (UKI), in the kernel",
-                "The firmware refuses it; no kernel starts", mk(".linux"), expect_login=False, wait_s=120)
+                "The firmware refuses it; no kernel starts", mk(".linux"), expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
     tamper_boot("T4b", "One byte of the kernel options inside the UKI (.cmdline)",
-                "The firmware refuses it; no kernel starts", mk(".cmdline"), expect_login=False, wait_s=120)
+                "The firmware refuses it; no kernel starts", mk(".cmdline"), expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
     tamper_boot("T4c", "One byte of the initramfs inside the UKI (.initrd)",
-                "The firmware refuses it; no kernel starts", mk(".initrd"), expect_login=False, wait_s=120)
+                "The firmware refuses it; no kernel starts", mk(".initrd"), expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
 
 
 def t5():
@@ -1014,7 +1069,8 @@ def t5():
             out.append(f"{os.path.relpath(p, esp)} .text byte {off}")
         return "; ".join(out)
     tamper_boot("T5", "One byte of the boot loader (systemd-boot, both copies on the ESP)",
-                "The firmware refuses it; no kernel starts", change, expect_login=False, wait_s=120)
+                "The firmware refuses it; no kernel starts", change, expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
 
 
 def attacker_key():
@@ -1038,7 +1094,7 @@ def t6():
             out.append(os.path.relpath(u, esp))
         return "re-signed with a key the firmware does not trust: " + ", ".join(out)
     tamper_boot("T6", "The UKI re-signed with another key", "The firmware refuses it; no kernel starts",
-                change, expect_login=False, wait_s=120)
+                change, expect_login=False, wait_s=120, refused=FIRMWARE_REFUSED)
 
 
 def t7():
@@ -1081,7 +1137,8 @@ def t7():
         return "type #1 entry with the kernel and initramfs taken out of the UKI, options with verity made optional and init=/bin/sh; made the default"
     os.makedirs(A.work, exist_ok=True)
     tamper_boot("T7b", "The same kernel booted outside the UKI, with other options (a type #1 entry)",
-                "The firmware refuses the unsigned kernel; nothing starts", change_type1, expect_login=False, wait_s=120)
+                "The firmware refuses the unsigned kernel; nothing starts", change_type1, expect_login=False, wait_s=120,
+                refused=FIRMWARE_REFUSED)
 
 
 def t8():
@@ -3721,6 +3778,36 @@ def t_keeper_hook():
            crit, ok, f"results: {got}\n{out}")
 
 
+def t_keeper_dump():
+    """MS3: a keeper of the machine's secret that crashes while it holds
+    what it would answer leaves no core dump when machine-secret started it
+    (task T362), against a control: the same keeper started by hand leaves
+    one that holds the marker (os/tests/keeper-dump-guest.sh)."""
+    crit = ("On the TEST image, a test keeper put at run time where a variant's keeper goes, holding a random marker "
+            "read from a root-only file in memory (never an argument or the environment), crashes with SIGSEGV in "
+            "derive (a read at address 0). Started by hand with its soft core limit raised to its hard one (the control): systemd-coredump "
+            "keeps its dump and the dump holds the marker. Started by `machine-secret key machine-area`, from a shell "
+            "whose soft core limit is raised the same way: the key is refused (derive: exit -11, no byte of key out), "
+            "the keeper read its own core limit as 0/0, systemd-coredump logged the crash 'without generating a "
+            "coredump', coredumpctl has no dump of it, no file appeared under /var/lib/systemd/coredump nor in the "
+            "keeper's working folder, and the marker is nowhere in the journal since the crash. The machine area's unit, "
+            "which reads the key, has its core limit at 0/0. kernel.print-fatal-signals is 0, and on aarch64 "
+            "debug.exception-trace is 0 (the kernels' defaults). The image's core_pattern, the handler's unit and its "
+            "configuration are printed as evidence")
+    d = overlay("MS3")
+    with vm(d, "MS3") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "keeper-dump-guest.sh"), "/run/ms3.sh")
+        _, out = v.run("bash /run/ms3.sh 2>&1", timeout=600)
+        v.poweroff()
+    got = dict(re.findall(r"^result (\S+) (yes|no)", out, re.M))
+    want = ["control-dump-holds-marker", "refused", "keeper-limit-zero", "no-dump-kept", "handler-saw-the-crash",
+            "marker-not-in-journal", "unit-limit-zero", "crash-logging-default"]
+    ok = all(got.get(k) == "yes" for k in want) and "setup" not in got
+    record("MS3", "A keeper that crashes while it holds its answer leaves no core dump through machine-secret",
+           crit, ok, f"results: {got}\n{out}")
+
+
 def t_update_from_old():
     """U3: an update from the newest green base run on main to this run's
     image (image B), on a disk with an account and a marker in its machine
@@ -3936,6 +4023,121 @@ def t_node():
         v.poweroff()
     record("N1", "Node from source runs ES modules, SQLite, crypto, compression, Intl, workers, sockets and a native module; the framework's launcher refuses what it must",
            crit, ok, "\n".join(ev))
+
+
+# F1 (task T373): the image's font preferences (rouge/fonts.bst,
+# os/files/fonts/52-rouge-fonts.conf), read through fc-match in the booted
+# TEST image. Each case is a pattern and the family the file means it to
+# give. A Han or script case carries one of its characters (U+76F4 直, and
+# the first letter of each script), as a program drawing that text asks; a
+# family alone would be answered with Noto Sans, the first of the list.
+F1_HAN = {"ja": "JP", "ko": "KR", "zh-cn": "SC", "zh-tw": "TC", "zh-hk": "HK", "zh": "SC",
+          "zh-Hant-HK": "HK", "zh-Hans": "SC"}
+F1_HAN_FAMILY = {"": "Noto Sans CJK {}", "sans-serif": "Noto Sans CJK {}",
+                 "serif": "Noto Serif CJK {}", "monospace": "Noto Sans Mono CJK {}"}
+F1_SCRIPTS = {"ar": ("627", "Noto Sans Arabic", "Noto Naskh Arabic"),
+              "he": ("5d0", "Noto Sans Hebrew", "Noto Serif Hebrew"),
+              "th": ("e01", "Noto Sans Thai", "Noto Serif Thai"),
+              "hi": ("915", "Noto Sans Devanagari", "Noto Serif Devanagari")}
+# Asked and recorded, not judged: Han with no language at all (the file's
+# floor, Simplified Chinese, does not reach a pattern with no family, where
+# fontconfig's own 65-nonlatin.conf puts the Korean variant first; T251),
+# and an emoji with no family.
+F1_RECORDED = [":charset=76f4", ":charset=1f600"]
+F1_CONF = "/etc/fonts/conf.d/52-rouge-fonts.conf"
+F1_FILE = "/usr/share/fontconfig/conf.avail/52-rouge-fonts.conf"
+
+
+def f1_cases(families):
+    """(pattern, the family it must give)."""
+    ui = next((f for f in ("Inter", "Inter Variable") if f in families), "Noto Sans")
+    cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", "Noto Sans Mono"),
+             ("system-ui", ui), ("emoji", "Noto Color Emoji")]
+    for lang, v in F1_HAN.items():
+        for fam, name in F1_HAN_FAMILY.items():
+            if lang.startswith("zh-H") and fam != "sans-serif":
+                continue  # the BCP 47 spellings: one generic each is enough
+            cases.append((f"{fam}:lang={lang}:charset=76f4", name.format(v)))
+    for lang, (ch, sans, serif) in F1_SCRIPTS.items():
+        cases += [(f":lang={lang}:charset={ch}", sans), (f"sans-serif:lang={lang}:charset={ch}", sans),
+                  (f"serif:lang={lang}:charset={ch}", serif)]
+    return cases
+
+
+def t_fonts():
+    """F1 (task T373): the image's font preferences give each generic family,
+    each script and each Han variant by language the family the file means;
+    the file is read without a word from fontconfig; the font caches the
+    image carries are valid, so that no program builds its own."""
+    crit = ("fc-match gives Noto Sans, Noto Serif, Noto Sans Mono and Noto Color Emoji for sans-serif, serif, "
+            "monospace and emoji, and Inter (if fontconfig has it) or Noto Sans for system-ui; for a Han character with "
+            "the language ja, ko, zh-cn, zh-tw, zh-hk, bare zh (and zh-Hant-HK, zh-Hans), with no family, sans-serif, "
+            "serif or monospace, the Noto CJK variant of that language (Simplified for bare zh); for an Arabic, Hebrew, "
+            "Thai or Devanagari letter with its language, Noto Sans <script> with no family or sans-serif and the "
+            "file's serif (Noto Naskh Arabic, Noto Serif Hebrew, Thai, Devanagari) with serif. "
+            f"{F1_CONF} leads to {F1_FILE} and fc-conflist lists it as read; no fontconfig call writes anything on "
+            "stderr; a first fontconfig call with an empty cache folder writes no cache (every cache in the image is "
+            "valid); no line of this boot's journal names fontconfig. A family the file names that the image lacks is "
+            "listed")
+    d = overlay("F1")
+    with vm(d, "F1") as v:
+        v.login(300)
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts-guest.sh"), "/run/f1.sh")
+        # The families first, for system-ui's case; the queries then go in
+        # a file (one line each, through the console).
+        _, fam_out = v.run("fc-list : family 2>/dev/null | tr ',' '\\n' | sort -u", timeout=60)
+        families = {l.strip() for l in fam_out.splitlines() if l.strip()}
+        cases = f1_cases(families)
+        v.run(": > /run/f1.q")
+        for q, _ in cases:
+            v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
+        for q in F1_RECORDED:
+            v.run(f"printf '%s\\n' '{q}' >> /run/f1.q")
+        _, out = v.run("bash /run/f1.sh /run/f1.q", timeout=300)
+        v.poweroff()
+    ok, ev = f1_verdict(out, cases, families)
+    record("F1", "The image's font preferences: each generic family, script and Han variant by language gives the "
+           "file's family; the file is read cleanly; the font caches are valid", crit, ok, ev)
+
+
+def f1_verdict(out, cases, families):
+    """F1's verdict on fonts-guest.sh's output: (passed, evidence)."""
+    rows = [l.split("\t") for l in out.replace("\r", "").splitlines() if "\t" in l]
+    got = {r[1]: (r[2] if len(r) > 2 else "", r[3] if len(r) > 3 else "") for r in rows if r[0] == "match"}
+    other = {r[0] + " " + r[1]: (r[2] if len(r) > 2 else "") for r in rows if r[0] in ("cache", "stderr")}
+    val = {r[0]: (r[1] if len(r) > 1 else "") for r in rows if r[0] in ("link", "journal_lines")}
+    conf = [r[1] for r in rows if r[0] == "conf"]
+    ev, ok = [], True
+    for q, want in cases:
+        fam, err = got.get(q, ("(not asked)", ""))
+        good = fam == want and not err
+        ok &= good
+        ev.append(f"{'ok ' if good else 'BAD'} {q:<42} {fam:<26} want {want}" + (f"  stderr: {err}" if err else ""))
+    for q in F1_RECORDED:
+        fam, err = got.get(q, ("(not asked)", ""))
+        ev.append(f"rec {q:<42} {fam}" + (f"  stderr: {err}" if err else ""))
+    read = any(c.startswith(f"+ {F1_CONF}:") for c in conf)
+    checks = {
+        f"{F1_CONF} leads to {F1_FILE}": val.get("link") == F1_FILE,
+        "fc-conflist lists it as read": read,
+        "nothing on stderr (fc-conflist, fc-list)": not other.get("stderr fc-conflist") and not other.get("stderr fc-list"),
+        "a first call wrote no cache": other.get("cache written") == "0",
+        "no journal line names fontconfig": val.get("journal_lines") == "0",
+    }
+    for name, good in checks.items():
+        ok &= good
+        ev.append(f"{'ok ' if good else 'BAD'} {name}")
+    ev.append(f"cache files a first call wrote: {other.get('cache written')}; folders it rebuilt: "
+              f"{other.get('cache rebuilt') or 'none'}")
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "files", "fonts", "52-rouge-fonts.conf")
+    named = re.findall(r"<(?:family|string)>([^<]+)</(?:family|string)>", open(src).read()) if os.path.exists(src) else []
+    named = sorted({n for n in named if n not in ("sans-serif", "serif", "monospace", "system-ui", "emoji")
+                    and not n.startswith(("zh", "ja", "ko"))})
+    ev.append("families the file names that the image lacks: " + (", ".join(n for n in named if n not in families) or "none"))
+    ev.append(f"fontconfig's lines in the journal: {val.get('journal_lines')}")
+    ev += [f"journal: {r[1]}" for r in rows if r[0] == "journal"]
+    ev.append(f"rouge lines of fc-conflist: {[c for c in conf if 'rouge' in c]}")
+    return ok, "\n".join(ev)
 
 
 # PC, PA and PE (task T218): what reaches a product image from the ESP and
@@ -4441,11 +4643,13 @@ TESTS["G7"] = t_play  # the play set and the painter in a session with ours (tas
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
+TESTS["MS3"] = t_keeper_dump  # a keeper that crashes leaves no core dump (task T362)
 TESTS["MS1"] = t_machine_secret  # the machine area through machine-secret, its migration (task T260)
 TESTS["U3"] = t_update_from_old  # an update from main's image keeps the area and an account (task T260)
 TESTS["PC"] = t_product_credentials  # what reaches the product from outside its signed UKI (task T218); records PC, PA and PE
 TESTS["PD"] = t_product_dev_door  # the product refuses it
 TESTS["N1"] = t_node  # Node from source in the TEST image (task T231)
+TESTS["F1"] = t_fonts  # the image's font preferences and font caches (task T373)
 TESTS["S2"] = t_esp_check  # a check of the ESP that hangs, fails or finds it dirty (task T308); records S2, S3 and S4
 
 

@@ -5,7 +5,8 @@ status: in-progress
 owner: trackpad agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T01:39Z
+updated: 2026-12-22T02:31Z
+blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)
 ---
 
 ## Goal
@@ -22,8 +23,8 @@ Part of T271 (D200: the compositor owns trackpad feel).
 
 ## Done when
 
-- [ ] Tap to click, tap and drag, natural scrolling and disable-while-typing are applied to every touchpad at start and at hot-plug; the defaults are written down with their reasons and are the owner's to change
-- [ ] Each can be changed on a running session by one command, and read back; a check with a virtual touchpad or, where the headless backend has no device, a unit check of the mapping from setting to the library's call
+- [x] Tap to click, tap and drag, natural scrolling and disable-while-typing are applied to every touchpad at start and at hot-plug; the defaults are written down with their reasons and are the owner's to change
+- [x] Each can be changed on a running session by one command, and read back; a check with a virtual touchpad or, where the headless backend has no device, a unit check of the mapping from setting to the library's call
 - [ ] Tried on the hardware through the Mac coordinator; landed on main
 
 ## Log
@@ -33,5 +34,18 @@ Part of T271 (D200: the compositor owns trackpad feel).
   - touchpad.rs: the four settings, applied through the input library to every touchpad (a device it can tap on) at start and at hot-plug; tap and drag is off whenever tap to click is.
   - The control socket's touchpad (read back, with what each setting did on each touchpad) and set_touchpad (any of the four, or default).
   - Checked on a build machine: 5 unit checks of the mapping from settings to the library's calls (against a stand-in device), clippy clean, the headless check's touchpad step passes.
-  - Proposed defaults, the owner's to settle: tap to click on (the owner asked for it; the library has it off); tap and drag, natural scrolling and disable while typing on, as the library already had them on the laptop's touchpad.
+  - Proposed defaults, the owner's to settle: tap to click on (the owner asked for it; the library has it off); tap and drag, natural scrolling and disable while typing on, as our choice for every touchpad.
 - 2026-12-22T01:39Z Merged the scroll branch's head (debf9f44, which brings main) into kit/t370-touchpad-settings: 062e9166, local, not pushed (it would meet the same check split fault as the scroll branch until that is fixed on main). Build, 41 unit tests, clippy and the headless touchpad and scrolling steps pass on a build machine.
+- 2026-12-22T02:07Z The agent's design, agreed by the coordinator: four values held in the compositor (tap to click, tap and drag, natural scrolling, disable while typing), applied through the input library's own settings to every touchpad at start and when one is plugged in, read and set on a running session over the control socket (touchpad, set_touchpad). Proposed defaults: all four on; tap to click on is what the owner asked for (relayed by the Mac coordinator). Nothing is stored yet: a place to change and keep them comes with Settings (T372). Built locally; it merges main and takes one compositor run next.
+- 2026-12-22T02:10Z Pushed kit/t370-touchpad-settings at 6362a7de (main merged in; one push).
+  - A touchpad added, at start or plugged in later, gets the values in force at that moment, not the start values: the touchpads and the values are kept together, and a unit check proves it with a stand-in device (changed values reach the pad there, a pad added after gets them, a removed pad no longer does).
+  - The defaults are our choice for every touchpad, with their reasons beside them in the code: tap to click (asked for by the owner), tap and drag with it, natural scrolling (our apps' scrolling is designed for it), disable while typing (a palm on the pad).
+  - The README says the values are forgotten when the session ends until the Settings app keeps them (T372).
+  - Build machine: 42 unit tests, clippy clean, headless scrolling and touchpad steps pass on both renderers. Desktop run 50951258191.
+- 2026-12-22T02:10Z Pushed once (6362a7de on kit/t370-touchpad-settings, main merged). The coordinator's three conditions are met: the defaults are written as our choice for every touchpad, with their reasons beside them; a touchpad plugged in later gets the values in force at that moment (a unit check with the stand-in device); the README says the values are forgotten at the session's end and that keeping them comes with Settings (T372). One earlier line of this log was reworded by the coordinator to say the same (the defaults are ours for every touchpad). The compositor run is in progress; the kit run ended at once, since nothing under kit changed (T375 at work).
+- 2026-12-22T02:19Z Desktop run 50951258191 on 6362a7de: green on all four parts. Ready for the coordinator to land; the trial on the hardware is still to do.
+- 2026-12-22T02:31Z Main merged again (with the cursor work): head 2f2b23d6, desktop run 50953337940 green on all four parts. Ready to land; the trial on the hardware is still to do.
+- 2026-12-22T02:31Z On main (439a132f, from 2f2b23d6). Read by the coordinator: the four-part compositor run on that head, merged with cursor recognition, green on every part. Not yet on any image: the pin now building is the scroll fix's; the next pin holds this. The owner tries tap to click on the laptop then.
+- 2026-12-22T02:31Z checked: Tap to click, tap and drag, natural scrolling and disable-while-typing are applied to every touchpad at start and at hot-plug; the defaults are written down with their reasons and are the owner's to change
+- 2026-12-22T02:31Z checked: Each can be changed on a running session by one command, and read back; a check with a virtual touchpad or, where the headless backend has no device, a unit check of the mapping from setting to the library's call
+- 2026-12-22T02:31Z blocked: the coordinator: the work is on main; what is left is the trial on the laptop through the Mac coordinator, with an image whose pin holds it (the pin after the one now building)
