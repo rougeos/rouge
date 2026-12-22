@@ -148,9 +148,13 @@ test("oversized folders remain complete while visible and leave the idle cache",
   const { cache } = await fixture(t);
   const item = { name: "item", isDirectory: () => false, isFile: () => true };
   interceptReads(t, () => Array(20_001).fill(item));
-  const leave = cache.subscribe("", () => {});
+  const release = cache.subscribe("", () => {});
   await cache.preload("");
-  assert.equal(cache.get("").entries.length, 20_001);
+  const home = cache.get("");
+  assert.equal(home.entries.length, 20_001);
+  const leave = cache.subscribe("", () => {});
+  release();
+  assert.equal(cache.get(""), home);
   leave();
   assert.equal(cache.get(""), undefined);
 });
@@ -168,4 +172,45 @@ test("a failed watch allows reading, then resubscribing revalidates", async t =>
   await writeFile(join(root, ".changed"), "");
   cache.subscribe("", () => {});
   await eventually(() => cache.get("").entries.length === 1);
+});
+
+test("sequential hints keep independent watches when Linux reuses directory descriptors", async t => {
+  const { root, cache } = await fixture(t);
+  const keys = Array.from({ length: 8 }, (_, i) => "dir" + i);
+  const watched = [];
+  const watch = native.watch;
+  t.mock.method(native, "watch", (path, ...args) => {
+    watched.push(path);
+    return watch(path, ...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  for (const key of keys) {
+    await mkdir(join(root, key));
+    await cache.preload(key);
+    const leave = cache.subscribe(key, () => {});
+    leave();
+  }
+  if (process.platform === "linux") {
+    assert.ok(new Set(watched).size < keys.length);
+  }
+  await Promise.all(keys.map(key => writeFile(join(root, key, key), "")));
+  await eventually(() => keys.every(key => cache.get(key)?.entries[0]?.name === key));
+});
+
+test("moving a watched parent invalidates its child without a watch on Home", async t => {
+  const { root, cache } = await fixture(t);
+  await mkdir(join(root, "parent/child"), { recursive: true });
+  await writeFile(join(root, "parent/child/old"), "");
+  await cache.preload("parent");
+  await cache.preload("parent/child");
+  cache.subscribe("parent/child", () => {});
+  await rename(join(root, "parent"), join(root, "moved"));
+  await eventually(() => cache.get("parent/child")?.error === "ENOENT");
+  await mkdir(join(root, "parent/child"), { recursive: true });
+  await writeFile(join(root, "parent/child/new"), "");
+  await eventually(() => cache.get("parent/child")?.entries[0]?.name === "new");
 });
