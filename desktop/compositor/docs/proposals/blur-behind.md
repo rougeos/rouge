@@ -146,19 +146,29 @@ If the real blur cannot hold a frame while a window moves, the coordinator prefe
 frozen during the move, made again when it stops" to a blur of the wallpaper alone; each is
 shown as a picture before one is chosen. MEASURE.
 
-## 7. Measurements (MEASURE)
+## 7. Measurements
 
-To be filled from the check's timing (`bench`) and a drag sequence, on the build machines'
-software renderers (llvmpipe for OpenGL ES, pixman), at scale 1 and 2:
+`test/material-look.py`, on the remote build machine's software renderers (llvmpipe for OpenGL
+ES, pixman), 2026-12-22: a 1280x800 pt screen, a 560x380 pt window that is material over its
+whole surface, partly over a busy window and a busy background. A frame's time to draw, median
+(p95), in ms:
 
-| | OpenGL ES (llvmpipe) | pixman |
-| --- | --- | --- |
-| idle, 10 s | | |
-| one window with material, drawn whole | | |
-| a window dragged over another and a busy background, per frame | | |
-| memory held | | |
+| | llvmpipe, scale 1 | llvmpipe, scale 2 | pixman, scale 1 | pixman, scale 2 |
+| --- | --- | --- | --- | --- |
+| whole frame, material off | 2.6 (4.1) | 5.5 (6.9) | 0.5 (0.5) | 2.8 (4.8) |
+| whole frame, the blur kept | 3.0 (6.8) | 6.0 (8.0) | 0.5 (0.5) | 2.7 (3.1) |
+| whole frame, blurred again | 7.4 (10.4) | 17.2 (20.2) | 3.8 (3.9) | 15.2 (15.5) |
+| one blur | 3.0 to 3.5 | 8.6 to 8.9 | 3.2 | 12.1 |
+| frames while the window is dragged | 8.4 (11.7) | 15.0 (18.9) | 3.7 (3.9) | 14.7 (14.8) |
+| memory the blur holds | 3.0 MB | 12.2 MB | 2.5 MB | 10.0 MB |
+| idle for 1 s | no frame, no blur | the same | the same | the same |
 
-Not measured here, to be arranged by the coordinator: a real GPU (integrated graphics).
+Read: the kept blur costs almost nothing; the cost is the blur made again, about the window's
+area in pixels. On pixman a drag holds a 60 Hz frame at scale 1 with room, and just under at
+scale 2, for one window; the frozen form (section 6) is built as a mode for its pictures.
+
+Not measured here, to be arranged by the coordinator: a real GPU (integrated graphics), and a
+slower CPU than the build machine's for pixman.
 
 ## 8. What a client can newly ask or learn (for the two outside readers)
 
