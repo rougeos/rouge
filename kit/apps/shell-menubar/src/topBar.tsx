@@ -20,9 +20,9 @@ import { FocusedAppName } from "./focusedAppName.tsx";
 // Constants.
 //
 
-/** The bar's height in points: the prototype's (its `h-7`, the Band's below), and the space it
- *  reserves at the top of the screen. The two are kept equal by hand until the thickness is
- *  declared to the surface (T390). */
+/** The bar's height in points: the prototype's, and the thickness the surface declares (main.tsx),
+ *  so the space it reserves at the top of the screen. The Band's `h-7` below is the same 28 pt,
+ *  so that the canvas, which has no surface, draws the bar at its height. */
 export const BAR_HEIGHT = 28;
 
 //

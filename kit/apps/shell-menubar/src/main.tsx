@@ -4,14 +4,13 @@
 // Desktop prototype's black bar (apps/prototypes/desktop/desktop.tsx, T133), which the owner tried
 // in the canvas. What it shows is in topBar.tsx.
 //
-// The bar's height is one constant, BAR_HEIGHT. Once a reserving surface declares its thickness
-// (T390), it is given here as `thickness={BAR_HEIGHT}`, so that the space is reserved from the
-// surface's first commit; until then the reservation follows the bar's laid-out height.
+// Its thickness is declared (T390), so that its space is reserved from the surface's first
+// commit, before anything is drawn: the session's first windows are placed under it.
 import { render, ShellSurface } from "@rouge-kit/react";
-import { TopBar } from "./topBar.tsx";
+import { BAR_HEIGHT, TopBar } from "./topBar.tsx";
 
 render(
-  <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved keyboard="never">
+  <ShellSurface name="menu-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={BAR_HEIGHT} keyboard="never">
     <TopBar />
   </ShellSurface>,
 );
