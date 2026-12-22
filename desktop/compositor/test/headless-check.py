@@ -8864,7 +8864,10 @@ def scrolling(renderer, target, work):
     """T369 (D200): a finger's scroll reaches the client as the feel makes it,
     and a wheel's or a continuous source's as it came. The feel is read and
     set through the control socket (`scrolling`, `set_scrolling`): by default
-    linear, the points sent; at gain 0.5 and v_half 750, a stroke of 6 units
+    T404's curve (gain 1, v_half 130, top 2.5, v_grow 5000), so a stroke of
+    6 units every 8 ms (750 a second) arrives as 0.8804 of them, one of 2
+    units (250 a second) as 0.6604 and one of 40 (5000 a second) as 1.7057;
+    linear when set so, the points sent; at gain 0.5 and v_half 750, a stroke of 6 units
     every 8 ms (750 a second) gets a quarter of them and one of 2 units every
     8 ms (250 a second) an eighth; with top 2 and v_grow 750 (T404) the
     first grows to 1.5 times and the second to 1.1, a wheel's click
@@ -8904,14 +8907,30 @@ def scrolling(renderer, target, work):
         ask(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
         pr("scrolled-reset")
         feel = ask(ctl, {"cmd": "scrolling"}).get("scrolling", {})
-        check(feel.get("gain") == 1.0 and feel.get("v_half") == 0.0 and feel.get("top") == 1.0
-              and feel.get("default") == {"gain": 1.0, "v_half": 0.0, "top": 1.0, "v_grow": 1300.0},
-              f"{name}: the feel read back, by default linear: {feel}")
+        default = {"gain": 1.0, "v_half": 130.0, "top": 2.5, "v_grow": 5000.0}
+        check(all(feel.get(k) == v for k, v in default.items()) and feel.get("default") == default,
+              f"{name}: the feel read back, by default T404's curve: {feel}")
 
+        # By default, f(N) = N * v / (v + 130) * (1 + 1.5 v² / (v² + 5000²)).
         stroke(6, 10)
         g = got()
-        check(abs(g["v"] - 60) < 0.02 and g["h"] == 0 and g["stops"] == 1 and g["sources"] == "finger",
-              f"{name}: by default a finger's 10 x 6 units arrive as 60 points, then its stop: {g}")
+        check(abs(g["v"] - 60 * 0.88040) < 0.05 and g["h"] == 0 and g["stops"] == 1 and g["sources"] == "finger",
+              f"{name}: by default a finger's 10 x 6 units at 750 a second arrive as 52.82 points, then its stop: {g}")
+        stroke(2, 10)
+        g = got()
+        check(abs(g["v"] - 20 * 0.66036) < 0.05, f"{name}: by default 10 x 2 units at 250 a second are damped to 13.21 points: {g}")
+        stroke(40, 10)
+        g = got()
+        check(abs(g["v"] - 400 * 1.70565) < 0.3, f"{name}: by default 10 x 40 units at 5000 a second grow to 682.26 points: {g}")
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        g = got()
+        check(abs(g["v"] - 15) < 0.02 and g["discrete"] == 1, f"{name}: by default a wheel's click is untouched: {g}")
+
+        r = ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        check(r.get("ok"), f"{name}: set linear (gain 1, v_half 0, top 1): {r}")
+        stroke(6, 10)
+        g = got()
+        check(abs(g["v"] - 60) < 0.02 and g["stops"] == 1, f"{name}: linear, a finger's 10 x 6 units arrive as 60 points: {g}")
 
         r = ask(ctl, {"cmd": "set_scrolling", "gain": 0.5, "v_half": 750})
         check(r.get("ok") and r["scrolling"]["gain"] == 0.5 and r["scrolling"]["v_half"] == 750,
@@ -8958,11 +8977,11 @@ def scrolling(renderer, target, work):
         r = ask(ctl, {"cmd": "set_scrolling", "v_half": 0})
         check(r.get("ok") and r["scrolling"]["gain"] == 0.5 and r["scrolling"]["v_half"] == 0, f"{name}: v_half alone set, the gain kept: {r}")
         r = ask(ctl, {"cmd": "set_scrolling", "gain": "default"})
-        check(r.get("ok") and r["scrolling"]["gain"] == 1.0 and r["scrolling"]["v_half"] == 0 and r["scrolling"]["top"] == 1,
+        check(r.get("ok") and all(r["scrolling"].get(k) == v for k, v in default.items()),
               f"{name}: \"default\" puts the defaults back: {r}")
         stroke(6, 10)
         g = got()
-        check(abs(g["v"] - 60) < 0.02, f"{name}: and a finger's 60 units arrive as 60 points again: {g}")
+        check(abs(g["v"] - 60 * 0.88040) < 0.05, f"{name}: and a finger's 60 units arrive as 52.82 points again: {g}")
 
         # Fingers resting on the touchpad (T449).
         r = pr("hold")

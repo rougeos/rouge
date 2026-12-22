@@ -38,20 +38,23 @@ shares no build with the renderer.
     (`v_half`: the speed given half the gain; 0, the gain at every speed). The second makes fast
     ones go further than the finger moved, as a flick does on macOS (T404): the factor grows
     toward `gain * top`, half of the growth at `v_grow`, squared so that it stays out of slow
-    strokes; `top` 1 is no growth. The default is linear, gain 1, `v_half` 0 and `top` 1: the
-    points libinput gives. A wheel's clicks, a continuous source and the stop at the end of a
-    finger scroll are sent as they come. Change the values on a running session through the
+    strokes; `top` 1 is no growth. The default is T404's curve, gain 1, `v_half` 130, `top` 2.5
+    and `v_grow` 5000: a slow stroke (10 mm/s) gets 0.45 of the points libinput gives, an
+    ordinary one (70 mm/s) 0.88, a brisk one (190 mm/s) 1.13 and a flick (480 mm/s) 1.71, toward
+    2.5. The owner tried it on the laptop and found fast scrolling better (relayed, 2026-12-22:
+    "Fast scrolling: yes better."); before it the default was linear, gain 1, `v_half` 0 and `top`
+    1, the points libinput gives. A wheel's clicks, a continuous source and the stop at the end
+    of a finger scroll are sent as they come. Change the values on a running session through the
     control socket (`set_scrolling`, below; the control socket must be on, as in the test image's
-    session), for example `gain 1, v_half 130` to damp slow strokes, with `top 2.5, v_grow 5000`
-    for flicks that go further:
+    session), for example back to linear:
 
     ```sh
     python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode()+b"\n"); print(s.makefile().readline())' \
-      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}'
+      "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" '{"cmd":"set_scrolling","gain":1,"v_half":0,"top":1}'
     ```
 
-    The values last until the compositor stops. They are not settled: the owner settles them by
-    trial on the hardware (T369, T404).
+    The values last until the compositor stops; `"gain":"default"` alone puts the default back.
+    The slow end is still the owner's to settle by trial on the hardware (T369, T404).
   - Fingers resting on a touchpad (T449; `src/scroll.rs`, `Holds`): libinput's hold gesture
     (fingers down without moving, which it reports about 40 ms after they land) is forwarded as
     the pointer-gestures protocol's hold (`zwp_pointer_gestures_v1`, version 3, Smithay's), begin
@@ -1319,8 +1322,10 @@ design's tokens that way.
 
 Then scrolling (T369, `scrolling`), with the probe summing the `wl_pointer.axis` it receives and
 the control socket's `test_scroll` (test input only; each event may carry its own time,
-`time_us`, so a stroke's speed is exact): the feel read back, linear by default, where a finger's
-60 units arrive as 60 points and then its stop; at gain 0.5 and `v_half` 750, a stroke at 750
+`time_us`, so a stroke's speed is exact): the feel read back, T404's curve by default, where a
+finger's 60 units at 750 a second arrive as 52.82 points and then its stop, 20 at 250 a second
+as 13.21 and 400 at 5000 a second as 682.26, and a wheel's click untouched; set linear, the 60
+units arrive as 60 points; at gain 0.5 and `v_half` 750, a stroke at 750
 units a second gets a quarter and one at 250 an eighth; a wheel's click (15 points, one step) and
 a continuous source arrive as they came; with `top` 2 and `v_grow` 750 (T404), a stroke at 750
 units a second gets one and a half times its units and one at 250 1.1 times; values out of bounds
