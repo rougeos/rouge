@@ -5,7 +5,7 @@ the center draws is settled (T194, T313: `apps/prototypes/desktop/barCenter.*`, 
 `useBarCenter.ts`, its values in `bar-center.ts`). This says where its values come from, who
 takes the keys, how it draws below the bar, and in what order to build it. Sources: **(R)** read in
 our files, **(OS)** the base system's coordinator's answer of 2026-12-22, read on main's
-development image on the lab PC (x86_64; nothing tried on aarch64 or on a laptop), **(S)** public
+development image in the test lab (nothing tried on aarch64 or on a laptop), **(S)** public
 specifications.
 
 ## Decided (before this proposal)
@@ -26,7 +26,7 @@ specifications.
 | Volume, mute, the output's name and kind | PipeWire 1.6 with WirePlumber (OS) | libwireplumber: the default sink is WirePlumber's `default.audio.sink` metadata; its node's volume and mute; its description, form factor and active port give the name and the kind (laptop, headphones, speaker, display). Registry events tell of every change, the ones made elsewhere too (a setting, a headset plugged in). (OS) |
 | Microphone mute | the same, `default.audio.source` | the same (OS) |
 | Screen brightness | the kernel's backlight class; logind | read `/sys/class/backlight/NAME/{brightness,max_brightness}`; set with logind's `Session.SetBrightness("backlight", NAME, v)` on the system bus, no root for the active session; no signal: a udev change event tells of another's change (OS) |
-| Keyboard light | UPower's `KbdBacklight` (system bus) | get, set and its `BrightnessChanged` signal; logind's `SetBrightness("leds", …)` the other way (OS; not tried, no such light on the lab PC) |
+| Keyboard light | UPower's `KbdBacklight` (system bus) | get, set and its `BrightnessChanged` signal; logind's `SetBrightness("leds", …)` the other way (OS; not tried: no such light where it was read) |
 | Caps Lock | the compositor's keyboard state | a line on the piece's feed (section 2) (OS: nothing of the base needed) |
 | Title, artist, state, artwork, position | MPRIS on the session bus (S: MPRIS D-Bus Interface Specification) | each `org.mpris.MediaPlayer2.*` name's `Player` properties and `PropertiesChanged`; `Previous`, `PlayPause`, `Next`; `Position` with `Rate` and `Seeked`. The player shown: the last to start playing. A sandboxed app may own its MPRIS name with no grant (OS) |
 | Spectrum | a PipeWire capture stream on the default sink's monitor | an unsandboxed session process may open it under WirePlumber's default policy (OS; not tried). 26 bands by frequency, 20 a second, computed in the piece, only while the indicator shows something playing. A sandboxed app cannot and should not (OS) |
@@ -88,7 +88,7 @@ drawn. T535 (anchored overlays as popups) is not needed: it confirmed that a pie
 3. **Now playing.** MPRIS: the item, its panel and controls, exclusive with the pill. The owner
    plays something in a player that speaks MPRIS.
 4. **The spectrum.** The monitor's capture, 26 bands; the visualizer follows the sound.
-5. **Brightness and the keyboard light.** On a laptop only; the VM and the lab PC have neither.
+5. **Brightness and the keyboard light.** Checked on a laptop only: the test machines have neither.
 
 ## Open
 
