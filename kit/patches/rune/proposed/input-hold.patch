@@ -1,41 +1,34 @@
 Subject: [PATCH] input: discrete input held in order while the app has an answer
  outstanding
 
-set_input_hold(fn(HoldInput) -> InputHold), unset by default: a process-wide hook the window
-host asks, for each discrete input (a pointer button, a key, input-method text, a touch's start
-or end), whether it goes now, waits or is discarded; it also waits while its window has
-handlers of earlier input queued and not yet run. A held input waits with every input of its
-window after it, in order (motion coalesced to its last position, a key's repeats to one; the
-pointer's movement waits behind held pointer input only, and passes held keys). A release is
-never discarded. When the loop is about to wait, the head is asked again, and an input let go is fed through the
-ordinary path once its window's tree is rebuilt (at most 100 ms later), with the time it
-arrived. Lifecycle, focus, geometry, redraws and close requests never wait, and pointer motion,
-scrolling and gestures never start a hold. input_held() and input_replayed() tell the hook's
-owner when to wake the loop and whether an event came out of the hold.
+set_input_hold(fn(HoldInput) -> InputHold), unset by default and Linux only for now (elsewhere a
+handler reads what the platform keeps beside the event being dispatched, which a held event
+would find gone): a process-wide hook the window host asks, for each discrete input (a pointer
+button, a key, input-method text, a touch's start or end), whether it goes now, waits or is
+discarded; it also waits while its window has handlers of earlier input queued and not yet run.
+A held input waits with every input of its window after it, in order (motion coalesced to its
+last position, a key's repeats to one; the pointer's movement waits behind held pointer input
+only, and passes held keys). A release is never discarded. When the loop is about to wait, the
+head is asked again, and an input let go is fed through the ordinary path once its window's tree
+is rebuilt (at most 100 ms later), with the time it arrived. Lifecycle, focus, geometry, redraws
+and close requests never wait, and pointer motion, scrolling and gestures never start a hold.
+input_held() and input_replayed() tell the hook's owner when to wake the loop and whether an
+event came out of the hold.
 
 A press counts its clicks by the input's arrival time, so two presses held and fed together are
-a double click only if they came within the interval. On macOS, what the platform keeps beside
-an event for its handler (a key binding's commands, text committed without marked text and the
-range it replaces, a composition's clauses, whether a press activated the window) is taken when
-the event is held and given back when it is fed.
+a double click only if they came within the interval.
 
 For a host whose app answers input on another thread: a second click or a Tab that came before
 the app's answer to the first was judged against the tree from before it.
 ---
  changelog/unreleased/2026-12-22-input-hold.md          |   1 +
  crates/rune-host/src/input.rs                          |   2 +
- crates/rune-host/src/input/hold.rs                     | 332 +++++++++++++++++++++++++++++++++++++
- crates/rune-host/src/input/press_activation.rs         |   4 +-
+ crates/rune-host/src/input/hold.rs                     | 280 +++++++++++++++++++++++++++++++++++++
  crates/rune-host/src/input/time.rs                     |   5 +
- crates/rune-host/src/overlay/any_host.rs               |   5 +
- crates/rune-host/src/platform/ime.rs                   |   3 +
- crates/rune-host/src/platform/ime/macos.rs             |  10 ++
- crates/rune-host/src/window/handler.rs                 |  24 +++
- crates/rune-host/src/window/host/any_host.rs           |   4 +
- crates/rune-host/src/window/wake.rs                    |   4 +
+ crates/rune-host/src/window/handler.rs                 |  17 +++
  crates/rune-runtime/src/runtime/input/pointer/press.rs |   4 +-
  crates/rune/src/lib.rs                                 |   2 +
- 13 files changed, 397 insertions(+), 3 deletions(-)
+ 7 files changed, 309 insertions(+), 2 deletions(-)
 
 diff --git a/changelog/unreleased/2026-12-22-input-hold.md b/changelog/unreleased/2026-12-22-input-hold.md
 new file mode 100644
@@ -59,10 +52,10 @@ index 3c2e9e00..80b0ffe4 100644
  #[doc(hidden)] pub mod key_diagnostics;
 diff --git a/crates/rune-host/src/input/hold.rs b/crates/rune-host/src/input/hold.rs
 new file mode 100644
-index 00000000..78bdbc9e
+index 00000000..314ae762
 --- /dev/null
 +++ b/crates/rune-host/src/input/hold.rs
-@@ -0,0 +1,332 @@
+@@ -0,0 +1,280 @@
 +//! Discrete input held, in order, while the app has an answer outstanding ([`set_input_hold`]).
 +//!
 +//! A host that hands input to an app running on another thread can have the app's answer to one
@@ -120,8 +113,16 @@ index 00000000..78bdbc9e
 +/// Sets the process's input hold, once. `hold` is asked from the event loop's thread, for each
 +/// discrete input as it arrives and again for the one at the head of the queue each time the
 +/// loop is about to wait; whoever answers `Wait` wakes the loop when the answer may change.
++///
++/// Linux only for now; elsewhere it does nothing. On macOS and Windows a key's and a press's
++/// handlers read what the platform keeps beside the event being dispatched (AppKit's key
++/// commands and direct commits, its current event; Win32's activating press), which a held event
++/// would find gone or replaced by a later one's.
 +pub fn set_input_hold(hold: fn(HoldInput) -> InputHold) {
++    #[cfg(all(unix, not(target_os = "macos")))]
 +    let _ = HOOK.set(hold);
++    #[cfg(not(all(unix, not(target_os = "macos"))))]
++    let _ = hold;
 +}
 +
 +/// Whether input is waiting in the hold.
@@ -139,66 +140,11 @@ index 00000000..78bdbc9e
 +    event: WindowEvent,
 +    arrived: Instant,
 +    kind: Option<HoldInput>,
-+    side: Side,
-+}
-+
-+/// What the platform keeps beside an event for its handler to read while it is handled: taken
-+/// when the event is held, and read from here when it is fed, when the platform holds a later
-+/// event's. On macOS: a key binding's commands, text the input method committed without marked
-+/// text and the range it replaces, a composition's clauses, and whether a press brought the
-+/// window to the front.
-+#[derive(Default)]
-+pub(crate) struct Side {
-+    #[cfg(target_os = "macos")] pub(crate) key_commands: Vec<String>,
-+    #[cfg(target_os = "macos")] pub(crate) direct_commit: Option<String>,
-+    #[cfg(target_os = "macos")] pub(crate) select: Option<std::ops::Range<usize>>,
-+    #[cfg(target_os = "macos")] pub(crate) clauses: Vec<crate::edit::Clause>,
-+    #[cfg(target_os = "macos")] pub(crate) first_mouse: bool,
-+}
-+
-+impl Side {
-+    /// `ev`'s, read from `window` as its handler would.
-+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
-+    pub(crate) fn of(window: Option<&winit::window::Window>, ev: &WindowEvent) -> Self {
-+        #[allow(unused_mut)]
-+        let mut side = Self::default();
-+        #[cfg(target_os = "macos")]
-+        match (ev, window) {
-+            (WindowEvent::MouseInput { state: ElementState::Pressed, .. }, _) => {
-+                side.first_mouse = winit::platform::macos::current_event_is_first_mouse();
-+            }
-+            (WindowEvent::KeyboardInput { event, .. }, Some(w)) if event.state == ElementState::Pressed => {
-+                side.key_commands = crate::platform::ime::take_key_commands(w);
-+                side.direct_commit = crate::platform::ime::take_direct_commit(w);
-+                if side.direct_commit.is_some() {
-+                    side.select = crate::platform::ime::take_select(w);
-+                }
-+            }
-+            (WindowEvent::Ime(ime @ (Ime::Preedit(..) | Ime::Commit(_))), Some(w)) => {
-+                if crate::input::host_events::ime::should_take_select(ime) {
-+                    side.select = crate::platform::ime::take_select(w);
-+                }
-+                if let Ime::Preedit(text, _) = ime {
-+                    side.clauses = crate::platform::ime::take_clauses(w, text);
-+                }
-+            }
-+            _ => {}
-+        }
-+        side
-+    }
-+}
-+
-+/// While an event fed from the hold is handled, `f` of what was taken beside it (`Side`), which
-+/// the platform's readers then give in place of their own.
-+#[cfg(target_os = "macos")]
-+pub(crate) fn fed_side<T>(f: impl FnOnce(&mut Side) -> T) -> Option<T> {
-+    SIDE.with(|s| s.borrow_mut().as_mut().map(f))
 +}
 +
 +thread_local! {
 +    static QUEUE: RefCell<VecDeque<Held>> = const { RefCell::new(VecDeque::new()) };
 +    static REPLAY: Cell<Option<Instant>> = const { Cell::new(None) };
-+    static SIDE: RefCell<Option<Side>> = const { RefCell::new(None) };
 +    /// Since when the input at the head was let go while its window's tree was not rebuilt.
 +    static LET_GO: Cell<Option<Instant>> = const { Cell::new(None) };
 +}
@@ -290,9 +236,8 @@ index 00000000..78bdbc9e
 +
 +/// Takes `event` into the hold when it must wait or be discarded; gives it back otherwise.
 +/// `queued`: the window holds handlers of earlier input it has not run yet, whose events the
-+/// app has therefore not been sent: a discrete input waits for them too. `side`: what the
-+/// platform keeps beside the event, taken only when it is held.
-+pub(crate) fn take(window: WindowId, event: WindowEvent, queued: bool, side: impl FnOnce(&WindowEvent) -> Side) -> Option<WindowEvent> {
++/// app has therefore not been sent: a discrete input waits for them too.
++pub(crate) fn take(window: WindowId, event: WindowEvent, queued: bool) -> Option<WindowEvent> {
 +    let Some(hold) = HOOK.get() else { return Some(event) };
 +    if REPLAY.with(Cell::get).is_some() || !is_input(&event) {
 +        return Some(event);
@@ -332,8 +277,7 @@ index 00000000..78bdbc9e
 +            let _scope = crate::input::time::arrived(&event);
 +            crate::input::time::current().unwrap_or_else(crate::time::now)
 +        };
-+        let side = side(&event);
-+        q.push_back(Held { window, event, arrived, kind: k, side });
++        q.push_back(Held { window, event, arrived, kind: k });
 +        HELD.store(true, Ordering::Release);
 +        None
 +    })
@@ -342,7 +286,7 @@ index 00000000..78bdbc9e
 +/// The next input the hold lets go, with when it arrived. `current` tells whether a window's
 +/// tree has been rebuilt from the app's last answer and its queued input handlers have run
 +/// (`None`: the window is gone, and its input with it).
-+pub(crate) fn next(mut current: impl FnMut(WindowId) -> Option<bool>) -> Option<(WindowId, WindowEvent, Instant, Side)> {
++pub(crate) fn next(mut current: impl FnMut(WindowId) -> Option<bool>) -> Option<(WindowId, WindowEvent, Instant)> {
 +    let hold = HOOK.get()?;
 +    QUEUE.with(|q| {
 +        let mut q = q.borrow_mut();
@@ -370,21 +314,19 @@ index 00000000..78bdbc9e
 +                }
 +            }
 +            LET_GO.with(|c| c.set(None));
-+            break q.pop_front().map(|h| (h.window, h.event, h.arrived, h.side));
++            break q.pop_front().map(|h| (h.window, h.event, h.arrived));
 +        };
 +        HELD.store(!q.is_empty(), Ordering::Release);
 +        out
 +    })
 +}
 +
-+/// While alive, the event being handled is one fed from the hold, which arrived at `at`, with
-+/// what was taken beside it.
++/// While alive, the event being handled is one fed from the hold, which arrived at `at`.
 +pub(crate) struct Replay;
 +
 +impl Replay {
-+    pub(crate) fn new(at: Instant, side: Side) -> Self {
++    pub(crate) fn new(at: Instant) -> Self {
 +        REPLAY.with(|r| r.set(Some(at)));
-+        SIDE.with(|s| *s.borrow_mut() = Some(side));
 +        Self
 +    }
 +}
@@ -392,24 +334,8 @@ index 00000000..78bdbc9e
 +impl Drop for Replay {
 +    fn drop(&mut self) {
 +        REPLAY.with(|r| r.set(None));
-+        SIDE.with(|s| *s.borrow_mut() = None);
 +    }
 +}
-diff --git a/crates/rune-host/src/input/press_activation.rs b/crates/rune-host/src/input/press_activation.rs
-index 77c2db38..4c7d1fbb 100644
---- a/crates/rune-host/src/input/press_activation.rs
-+++ b/crates/rune-host/src/input/press_activation.rs
-@@ -32,7 +32,9 @@ use crate::PressActivation;
-     #[cfg(target_os = "macos")]
-     {
-         let _ = window;
--        if winit::platform::macos::current_event_is_first_mouse() {
-+        // A press fed from the input hold: whether it activated the window, as it was made.
-+        let first = crate::input::hold::fed_side(|s| s.first_mouse);
-+        if first.unwrap_or_else(winit::platform::macos::current_event_is_first_mouse) {
-             PlatformActivation::Activating
-         } else {
-             PlatformActivation::Ordinary
 diff --git a/crates/rune-host/src/input/time.rs b/crates/rune-host/src/input/time.rs
 index ba4d923d..a5c41bcf 100644
 --- a/crates/rune-host/src/input/time.rs
@@ -426,91 +352,22 @@ index ba4d923d..a5c41bcf 100644
      if let Some(given) = person_input(event) {
          crate::marks::first_input(given);
      }
-diff --git a/crates/rune-host/src/overlay/any_host.rs b/crates/rune-host/src/overlay/any_host.rs
-index 5f81fbe2..8fe2e4e2 100644
---- a/crates/rune-host/src/overlay/any_host.rs
-+++ b/crates/rune-host/src/overlay/any_host.rs
-@@ -711,6 +711,11 @@ impl AnyHost for OverlayHost {
-         self.core.sync_file_dialog_suspension(&mut *self.app, event_loop, active);
-     }
- 
-+    #[cfg(target_os = "macos")]
-+    fn platform_window(&self) -> Option<std::sync::Arc<winit::window::Window>> {
-+        self.core.live_window().cloned()
-+    }
-+
-     #[cfg(any(feature = "tooling", feature = "hot", all(debug_assertions, feature = "json"), test, feature = "test-hooks"))]
-     fn as_inspect_overlay(&mut self) -> Option<&mut OverlayHost> {
-         Some(self)
-diff --git a/crates/rune-host/src/platform/ime.rs b/crates/rune-host/src/platform/ime.rs
-index 1c61b646..58b568d7 100644
---- a/crates/rune-host/src/platform/ime.rs
-+++ b/crates/rune-host/src/platform/ime.rs
-@@ -36,6 +36,9 @@
- #[cfg(target_os = "macos")]
- #[doc(hidden)] pub fn take_key_commands(window: &winit::window::Window) -> Vec<String> {
-     use winit::platform::macos::WindowExtMacOS;
-+    if let Some(cmds) = crate::input::hold::fed_side(|s| std::mem::take(&mut s.key_commands)) {
-+        return cmds;
-+    }
-     window.take_key_commands()
- }
- 
-diff --git a/crates/rune-host/src/platform/ime/macos.rs b/crates/rune-host/src/platform/ime/macos.rs
-index 55b37fbd..c83ad6f6 100644
---- a/crates/rune-host/src/platform/ime/macos.rs
-+++ b/crates/rune-host/src/platform/ime/macos.rs
-@@ -20,6 +20,10 @@ use crate::edit::{Clause, ImeText};
- }
- 
- #[doc(hidden)] pub fn take_clauses(window: &winit::window::Window, preedit: &str) -> Vec<Clause> {
-+    // An event fed from the input hold reads what was taken beside it (`input::hold::Side`).
-+    if let Some(clauses) = crate::input::hold::fed_side(|s| std::mem::take(&mut s.clauses)) {
-+        return clauses;
-+    }
-     window
-         .take_ime_clauses(preedit)
-         .into_iter()
-@@ -31,10 +35,16 @@ use crate::edit::{Clause, ImeText};
- }
- 
- #[doc(hidden)] pub fn take_select(window: &winit::window::Window) -> Option<Range<usize>> {
-+    if let Some(select) = crate::input::hold::fed_side(|s| s.select.take()) {
-+        return select;
-+    }
-     window.take_ime_replacement()
- }
- 
- #[doc(hidden)] pub fn take_direct_commit(window: &winit::window::Window) -> Option<String> {
-+    if let Some(text) = crate::input::hold::fed_side(|s| s.direct_commit.take()) {
-+        return text;
-+    }
-     window.take_direct_commit()
- }
- 
 diff --git a/crates/rune-host/src/window/handler.rs b/crates/rune-host/src/window/handler.rs
-index 7d121784..8e5ffade 100644
+index 7d121784..27f19dab 100644
 --- a/crates/rune-host/src/window/handler.rs
 +++ b/crates/rune-host/src/window/handler.rs
-@@ -429,6 +429,17 @@ impl ApplicationHandler<WakeEvent> for Windows {
+@@ -429,6 +429,10 @@ impl ApplicationHandler<WakeEvent> for Windows {
          });
      }
      fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
 +        // Discrete input that must wait for the app's answer to earlier input (`input::hold`), or
 +        // for the handlers of earlier input that the window has queued and not yet run.
 +        let queued = self.hosts.iter().flatten().find(|h| h.owns(id)).and_then(|h| h.as_inspect_host_ref()).is_some_and(|h| h.app.rt().has_input_waiting());
-+        let side = |ev: &WindowEvent| {
-+            #[cfg(target_os = "macos")]
-+            let window = self.hosts.iter().flatten().find(|h| h.owns(id)).and_then(|h| h.platform_window());
-+            #[cfg(not(target_os = "macos"))]
-+            let window: Option<std::sync::Arc<winit::window::Window>> = None;
-+            crate::input::hold::Side::of(window.as_deref(), ev)
-+        };
-+        let Some(event) = crate::input::hold::take(id, event, queued, side) else { return };
++        let Some(event) = crate::input::hold::take(id, event, queued) else { return };
          self.guard(event_loop, |this| {
              let _handling = crate::quit::handling();
              // Coalesce consecutive pure-hover `CursorMoved` events per turn; drags/hooks stay raw.
-@@ -534,6 +545,19 @@ impl ApplicationHandler<WakeEvent> for Windows {
+@@ -534,6 +538,19 @@ impl ApplicationHandler<WakeEvent> for Windows {
      }
  
      fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
@@ -520,46 +377,16 @@ index 7d121784..8e5ffade 100644
 +            step_pending_hover(&mut self.hosts, HoverCoalesceEvent::Flush);
 +        }
 +        while crate::input::hold::input_held() && !event_loop.exiting()
-+            && let Some((id, event, at, side)) = crate::input::hold::next(|w| {
++            && let Some((id, event, at)) = crate::input::hold::next(|w| {
 +                self.hosts.iter().flatten().find(|h| h.owns(w)).map(|h| h.as_inspect_host_ref().is_none_or(|h| !h.app.rt().needs_commit() && !h.app.rt().has_input_waiting()))
 +            })
 +        {
-+            let _replay = crate::input::hold::Replay::new(at, side);
++            let _replay = crate::input::hold::Replay::new(at);
 +            self.window_event(event_loop, id, event);
 +        }
          self.finish_event_loop_turn(event_loop);
      }
  
-diff --git a/crates/rune-host/src/window/host/any_host.rs b/crates/rune-host/src/window/host/any_host.rs
-index 06bdb663..8d85b215 100644
---- a/crates/rune-host/src/window/host/any_host.rs
-+++ b/crates/rune-host/src/window/host/any_host.rs
-@@ -85,6 +85,10 @@ impl AnyHost for Host {
-     fn owns(&self, id: WindowId) -> bool {
-         self.win.as_ref().is_some_and(|w| w.window.id() == id)
-     }
-+    #[cfg(target_os = "macos")]
-+    fn platform_window(&self) -> Option<std::sync::Arc<winit::window::Window>> {
-+        self.win.as_ref().map(|w| w.window.clone())
-+    }
-     #[cfg(target_os = "windows")]
-     fn is_in_win32_size_move(&self) -> bool {
-         self.win.as_ref().is_some_and(|w| crate::platform::win32::in_size_move(&w.window))
-diff --git a/crates/rune-host/src/window/wake.rs b/crates/rune-host/src/window/wake.rs
-index 17cc8dca..e73502dd 100644
---- a/crates/rune-host/src/window/wake.rs
-+++ b/crates/rune-host/src/window/wake.rs
-@@ -223,6 +223,10 @@ use super::*;
-     /// Direct shared access to a native window `Host` for `--inspect-socket` (overlays return `None`).
-     #[cfg_attr(not(any(feature = "tooling", feature = "hot", all(debug_assertions, feature = "json"), test, feature = "test-hooks")), allow(dead_code))]
-     fn as_inspect_host_ref(&self) -> Option<&Host> { None }
-+    /// The platform window, while it is open (the input hold reads what macOS keeps beside an
-+    /// event from it).
-+    #[cfg(target_os = "macos")]
-+    fn platform_window(&self) -> Option<std::sync::Arc<winit::window::Window>> { None }
-     /// Direct mutable access to a live [`OverlayHost`] for `--inspect-socket` (windows return `None`).
-     #[cfg(any(feature = "tooling", feature = "hot", all(debug_assertions, feature = "json"), test, feature = "test-hooks"))]
-     fn as_inspect_overlay(&mut self) -> Option<&mut crate::overlay::OverlayHost> { None }
 diff --git a/crates/rune-runtime/src/runtime/input/pointer/press.rs b/crates/rune-runtime/src/runtime/input/pointer/press.rs
 index 6e2dca74..3a74e6e0 100644
 --- a/crates/rune-runtime/src/runtime/input/pointer/press.rs
