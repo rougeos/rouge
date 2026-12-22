@@ -1,4 +1,4 @@
-# The automatic updates (task T262): rouge-update, which stages the next
+# The automatic updates (tasks T262, T265): rouge-update --auto, which stages the next
 # version for the next restart and restarts nothing. Not enabled: the update
 # policy is not decided (presets/10-rouge.preset, as for bootc's own timer).
 [Unit]

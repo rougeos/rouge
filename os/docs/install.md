@@ -104,24 +104,69 @@ The machine starts to a console, with root logged in; there is no sign-in screen
 
 ## 7. Update
 
-Updates are not automatic. As root:
+Updates are not automatic yet. As root:
 
 - `rouge-update`, then `systemctl reboot`: fetches the image the machine follows and runs it after the restart; the previous one is kept. When the machine already runs that version, or has it staged, it says so and does nothing else.
 - `rouge-update --to NAME`, then a restart: follow another name (a branch's or a commit's tag) and run its image. A name whose image the machine already runs or holds stages nothing; give the name at install instead.
-- `bootc status`: what runs, what is staged, and the name followed.
-- `bootc rollback`, then a restart: back to the previous image.
+- `rouge-update status`: what runs, what is staged, what is kept to go back to, the name followed, and what is set aside (below). `rouge-update status --json` gives the same for programs.
+- `rouge-update back`, then a restart: back to the previous version. The version you leave is set aside (below). If an update was staged, it is dropped.
+- `rouge-update --again`: install the version set aside anyway. When it is still on the disk this is instant (nothing is downloaded); then restart.
 
-`rouge-update` first finds how much free space the update will be refused without: the updater asks for the whole compressed image free (2.1 GB today), however little it fetches (on 2026-12-21 an update that fetched 214 MB and wrote 485 MB on the disk asked for 2.1 GB). It first checks that there is something new: the version the name gives for this machine (its manifest's digest) against the one the machine runs and the one it has staged. Only then does it add 256 MiB and ask the account service for the room: that much at least, and, if it can be had, about 2.25 times the compressed image (what an update that changes most of the image writes; a first measurement, to be checked on real updates). If someone is signed in, the service takes that space back from their folder once, never leaving the folder less than 5 % of the disk free (2 GiB at most), and keeps folders from growing into it until the update ends; it does not take more back as the update writes. While the update runs, a signed-in person sees their free space drop by up to that amount, and come back a few seconds after. A sign-in during an update still gets the space it needs. If their files leave too little, `rouge-update` stops before fetching anything and says how much is needed and what can be made free; delete files and try again. Nothing is staged then. If the account service is busy (rearranging space, or a folder is being opened or closed), `rouge-update` asks again for 30 s from its first busy answer; if it does not answer at all, the update is not started. The updater is given 3 h 30 min to fetch and stage; past that, or if `rouge-update` is stopped, the updater is ended first and `rouge-update` stops with an error. There is an automatic form (`rouge-update.timer`, which stages and does not restart), off until the update policy is decided.
+The automatic form, `rouge-update --auto`, is what `rouge-update.timer` runs (stages, never restarts); the timer is off until the update policy is decided.
+
+`rouge-update` first finds how much free space the update will be refused without: the updater asks for the whole compressed image free (2.1 GB today), however little it fetches (on 2026-12-21 an update that fetched 214 MB and wrote 485 MB on the disk asked for 2.1 GB). It first checks that there is something new: the version the name gives for this machine (its manifest's digest) against the one the machine runs and the one it has staged. Only then does it add 256 MiB and ask the account service for the room: that much at least, and, if it can be had, about 2.25 times the compressed image (what an update that changes most of the image writes; a first measurement, to be checked on real updates). If someone is signed in, the service takes that space back from their folder once, never leaving the folder less than 5 % of the disk free (2 GiB at most), and keeps folders from growing into it until the update ends; it does not take more back as the update writes. While the update runs, a signed-in person sees their free space drop by up to that amount, and come back a few seconds after. A sign-in during an update still gets the space it needs. If their files leave too little, `rouge-update` stops before fetching anything and says how much is needed and what can be made free; delete files and try again. Nothing is staged then. If the account service is busy (rearranging space, or a folder is being opened or closed), `rouge-update` asks again for 30 s from its first busy answer; if it does not answer at all, the update is not started. The updater is given 3 h 30 min to fetch and stage; past that, or if `rouge-update` is stopped, the updater is ended first and `rouge-update` stops with an error.
+
+### After going back (task T265, D185)
+
+After `rouge-update back` and a restart, the version you left is set aside:
+
+- It is never installed again by itself. The automatic updates skip it, with one line in the journal.
+- `rouge-update` by hand does not install it either: it says that this computer went back from it, and when, and how to install it anyway (`rouge-update --again`). It asks nothing.
+- When the name the machine follows gives a later version, the update takes it as usual, by hand or automatically, and the version set aside is no longer set aside (it stays in the record's history). After the restart, the version kept to go back to is the one you went back to, the one that worked; the version you left is gone from the disk.
+- If the name gives the version kept to go back to (and it is not set aside), nothing is staged: `rouge-update back` starts it.
+- While a change of version waits for the restart (after `back` or `--again`), no update is staged: staging then would drop the version to go back to.
+
+A going back made another way (by a developer with the updater's own command, or, one day, by the machine itself when a new version fails to start) is noticed by the next run of `rouge-update`, of any form, and the version left is set aside the same way; `status` says how it went back is not known.
+
+Versions are told apart by their digest for this machine's architecture. They carry no order yet, so "later" means "not one of these"; a name moved back to an older version that is no longer on the disk is staged like a new one.
+
+The record is `/var/lib/rouge/machine/update/record.json`, on the machine's own subvolume (`@machine`): the place that persists across restarts and updates and is the same for every version on the disk (`/etc` and `/var` are in memory on our images). A factory reset empties `@machine`, and with it the record: the machine then remembers nothing set aside. The record is written whole (a power cut leaves the old one or the new one), and root's alone. If it cannot be read (damaged, or not written by root alone), the automatic updates stop and say so in the journal, and `--again` cannot know what to install; `rouge-update` or `rouge-update back` by hand says so, keeps the file as `record.json.unreadable` and starts a new one.
+
+### What `status --json` says
+
+An interface: Settings reads it. Every field is always present.
+
+| Field | What it is |
+| --- | --- |
+| `schema` | 1. A later schema adds fields and changes no field's meaning. |
+| `follows` | The name the machine follows, or `null`. |
+| `running`, `staged`, `kept` | The version that runs, the one staged for the next restart, the one kept to go back to: each `null` or `{"digest", "image", "version", "timestamp"}` (`digest`: the image's manifest digest for this machine's architecture; `image`: the name it came from; `version` and `timestamp`: the image's labels, or `null`). |
+| `next_start` | What the next restart starts: `"running"`, `"staged"` or `"kept"` (a going back, or an `--again`, waits for it). |
+| `set_aside` | `null`, or the version set aside: `digest`, `image`, `version`, `since` (UTC, `2026-12-21T03:46:00Z`), `went_back_to` (a digest), `how` (`"back"`: with `rouge-update back`; `"noticed"`: found later, how unknown), `reason` (`null` until a reason is known: for a later stage, a version that did not start), `on_disk` (whether it is still one of the versions on the disk, so that installing it again is instant). |
+| `can_go_back` | Whether `rouge-update back` would go back now. |
+| `can_install_again` | Whether `rouge-update --again` would install the version set aside now. |
+| `record` | `"ok"`, or `"unreadable"`: then `set_aside` is `null` but unknown, and `record_error` says why. |
+| `record_error` | `null`, or why the record cannot be read. |
+| `update_running` | An update holds the lock: what is shown may change when it ends. |
+| `history` | The versions set aside before, oldest first (20 at most): the fields of `set_aside` without `on_disk`, and `closed` (UTC) and `closed_by` (`"later"`: a later version was staged; `"again"`: installed again; `"runs"`: it ran again some other way; `"back"`: gone back to with `back`). |
 
 Not covered yet:
 
-- An update started with the updater's own commands (`bootc upgrade`, `bootc switch`) does not ask for room: once someone is signed in it is refused with "Insufficient free space" on any disk whose reserve (min(4 GiB, an eighth of the partition)) is smaller than the compressed image. Use `rouge-update`.
-- Going back to the previous image and forward again by hand is being redone (task T265).
 - Disks with 4096-byte logical sectors are refused (a later task); so are RAID, LVM and other device-mapper volumes as targets.
 - A copy that fails leaves its temporary subvolume on the target disk until the next run, which formats the disk again.
 - A power cut between the end of the install and the writing of the keys leaves a system that may start without them; a new run installs again.
+- What a report of a going back sends (D185's third rule) is not built: what is collected and whether it is sent are open (Q129, Q172). The record keeps locally what such a report would need.
 
-### Power cuts during an update (task T270)
+### For developers of the OS: the updater underneath
+
+Nobody else types these. On a TEST/dev image the updater's own commands still work, and `rouge-update` copes with what they leave:
+
+- `bootc status`: the updater's own view (`rouge-update status` is the one to read).
+- `bootc rollback`, then a restart: goes back; the next `rouge-update` notices it and sets the version left aside (above).
+- `bootc upgrade` and `bootc switch` do not ask for room: once someone is signed in they are refused with "Insufficient free space" on any disk whose reserve (min(4 GiB, an eighth of the partition)) is smaller than the compressed image. A version staged with them is not in the record, so a going back from it is not noticed.
+- `rouge-update` stages by digest: `bootc switch --target-imgref docker://NAME NAME@DIGEST`, so that what is staged is the version the decisions were made on, and the machine goes on following `NAME`.
+
+#### Power cuts during an update (task T270)
 
 What was wrong. bootc writes its boot entries on the EFI partition, a FAT file system, and returned before they were on the disk. On FAT a renamed file's name reaches the disk only when the file itself is written back, while freed space reaches it at once. So a power cut:
 
@@ -237,6 +282,17 @@ Updates tests R1 to R4 (`os/tests/updates.py --room`, workflow `updates`, part M
 - R2: `dev`'s files are made to fill the folder so that it cannot give the room while keeping its headroom; `rouge-update` exits 3 with the plain message, nothing is staged or held, the folder keeps its size, and nothing but the image's description is fetched.
 - R3: `dev`'s folder holds 1 GiB at its top, so the take-back moves data; the power is cut while it resizes the folder; after the restart `dev` is signed in, the data reads back identical, scrub and the device's error counters are clean, the folder's size rule holds and nothing is held; `rouge-update` then stages the image.
 - R4: a second account whose folder is full and signed out signs in while a room request is held open from the guest for everything the folders can give: it is not refused, has at least 32 MiB free, and can delete a file; then the hold is released.
+
+Updates tests B1 to B6 (`os/tests/updates.py --back ours,two`, workflow `updates`, part B; task T265) take one machine from the installed TEST image A through every path a person can take after going back, with the record read after each restart. The machine follows the registry's tag `follow`, which the test points at `ours`, then at `two` (a later version published):
+
+- B1: `rouge-update --to` the tag stages `ours`, which runs after a restart; `rouge-update back` says a restart applies it and sets `ours` aside; after the restart A runs, and `status` says `ours` is set aside (by `back`, since the same time as before the restart), kept on the disk, and can be installed again. The record's folder is on `@machine`, 0700, and the file 0600, root's.
+- B2: `rouge-update` by hand, the tag giving `ours`: exit 0, nothing staged, no room asked; it says when this computer went back from it and how to install it anyway, asks nothing and names no updater command.
+- B3: `rouge-update --auto`: exit 0, one line, nothing staged.
+- B4: `rouge-update --again`: under a minute, under 1 MiB received; `ours` runs after the restart; the record closed, A kept.
+- B5: `back` again and a restart; then `two` is published under the tag; `rouge-update --auto` stages it and closes the record; after the restart `two` runs, A (the version that worked) is kept, and `ours` is not among the updater's deployments.
+- B6: the updater's own rollback and a restart: A runs; the next `rouge-update --auto` sets `two` aside (how: noticed), skips it and stages nothing; the record holds after one more restart.
+
+The decisions themselves, state by state and form by form, and the paths against a model of the updater's deployments, are in `rouge-update self-test` (the lint jobs).
 
 The publishing (workflow `dev`, job `dev tag`, `os/tools/dev-publish`) runs whole on a work branch whose head commit's message holds `[dev]`, against a registry on the runner: the same pushes (the x86_64 one registry to registry, from a stand-in of the lab's image), the index read back for each architecture, the tag's decision and its move, the Release's files and the versions to prune printed, not done. Writing to `ghcr.io` or the Release from anywhere but `main` is refused by the tool itself (its self-test, in the lint jobs, with the pruning's and the index's cases).
 
