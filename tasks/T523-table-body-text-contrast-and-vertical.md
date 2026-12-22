@@ -5,7 +5,7 @@ status: in-progress
 owner: table agent (t521-table)
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:47Z
+updated: 2026-12-22T15:48Z
 parent: T484
 ---
 
@@ -99,3 +99,9 @@ Lean: 1
   - The question is asked again with this in it.
 - 2026-12-22T15:46Z asked: The table's text: which white (and black)? You asked: "Does macOS use pure black white?" No. macOS's standard text color, the one a Finder list's file names use, is black at 85% in light and white at 85% in dark (the system's published values; not measured today). Our library's primary text is at 90%, so it is already a little stronger than macOS's. The sidebar's rows, titles and labels use it. The Files preview you approved drew the table's text pure (100%). The base table is built with the library's primary (90%) for now; your answer flips one value. (1: The table uses the library's primary text color, like the sidebar (90%; macOS is at 85%); 2: Make the library's primary text pure black and white everywhere (100%), tables included; 3: Only the table's text is pure black and white)
 - 2026-12-22T15:47Z answered: option 1 (The table uses the library's primary text color, like the sidebar (90%; macOS is at 85%))
+- 2026-12-22T15:48Z The owner answered, 2026-12-22T15:47Z: option 1, the table uses the library's primary text color, like the sidebar (90%). Nothing to flip: the base table is already built with it.
+  - Measured afterwards on the macOS test VM, through the system's public color interface, both appearances:
+  - label and control text (what a table's cells and a sidebar's rows use): black at 85% in light, white at 85% in dark;
+  - secondary label: 50% in light, 55% in dark; tertiary: 26% and 25%;
+  - the text color of text a person edits (a text field's or a text view's own text): pure black and pure white.
+  - So the 85% told to the owner holds for tables and labels; the one place macOS is pure is edited text.

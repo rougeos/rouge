@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:36Z
+updated: 2026-12-22T15:48Z
 ---
 
 ## Goal
@@ -22,3 +22,11 @@ To find out first: whether the control can report its animated size as its layou
 
 - [ ] The cause stated from the code, with the smallest example (a cross-fade in a centered row whose text changes width)
 - [ ] A fix in the library, or a documented rule with a check, shown to the owner in a design round on that example
+
+## Log
+
+- 2026-12-22T15:48Z From the frame recording of the overlays round (T194), 2026-12-22, four title changes of about 60 frames each:
+  - the cross-fade's own box and the item around it do take the new width on the spring, over about 300 ms;
+  - a sibling after it (the artist's text) lands at its final place on the first frame, then only drifts: its box has no spring of its own and does not follow its parent's, which the framework's motion rules say it should. This is the library's or the renderer's, not the prototype's;
+  - a fade-truncating box wrapped around a cross-fade cuts both texts to its moving width with a hard edge: the box belongs inside each layer. That one is a rule for the docs.
+  - To settle here: whether a box laid out after an animated one follows it without asking, and where the fault is if it does not.

@@ -5,7 +5,7 @@ status: in-progress
 owner: menu bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T15:35Z
+updated: 2026-12-22T15:48Z
 blocked: Waiting on the owner's answer to iteration 3 (mark, icon size, battery), and on the laptop's image with desktop pin 152a5462 for the trial.
 waiting: the owner
 preview: canvas kit/t430-menubar: Menu bar: on the laptop's screen; Menu bar: every case
@@ -88,6 +88,12 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - That window has since closed, so pressing Open Preview now should open a fresh one with the latest changes.
   - If it still does nothing, say so here and I'll take it to the coordinator.
 - 2026-12-22T15:35Z agent: A correction to what I wrote about Open Preview: I was wrong about the cause. The coordinator reproduced it: the button's script was ending silently before doing anything, which had nothing to do with a window already being open. It is fixed now. Press Open Preview once more.
+- 2026-12-22T15:47Z owner: Wifi new height is good. Make it a little wider.
+- 2026-12-22T15:47Z agent, state: seen
+- 2026-12-22T15:47Z agent, state: Working on it: Wi-Fi a little wider at the same height.
+- 2026-12-22T15:48Z agent, iteration 8: Wi-Fi a little wider, same height:
+  - It fans 33° either side of vertical instead of 30°. The height you kept is unchanged, and its point still sits on the speaker's bottom edge. The spread knob is gone.
+  - Your turn: is the width right? Also still open: the icon size (16, 18 or 20 pt), the battery outline's weight, the battery's width, and whether the bar is right as a whole.
 
 ## Done when
 
@@ -206,3 +212,6 @@ A visual change: it is shown to the owner first, in the focused canvas and on th
   - That process has since ended (no crash report, no error in its log), so the next press starts a fresh window.
   - I opened nothing myself.
 - 2026-12-22T15:35Z Correction: my reading of the Open Preview failure was wrong. The coordinator reproduced the real cause: preview-mac's first line piped the worktree list through head under pipefail, and with 211 worktrees it ended with status 141 before doing anything. It is fixed on main. I told the owner to press once more.
+- 2026-12-22T15:47Z Owner, in the thread, 2026-12-22: "Wifi new height is good. Make it a little wider."
+  - Settled: the Wi-Fi's height (reach 19, its point on the speaker's bottom edge).
+- 2026-12-22T15:48Z Iteration 8 pushed (54503ecf, [skip ci]): the canvas's Wi-Fi at 33 degrees (was 30), reach 19 kept; the spread knob removed. Checked: tsc clean; the three entries rendered at 1x and looked at, enlarged.

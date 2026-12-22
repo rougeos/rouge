@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T15:44Z
+updated: 2026-12-22T15:48Z
 preview: canvas kit/t194-unified-overlays: Desktop: overlays and now playing as one (try); Desktop: overlays and now playing as one, in stills (try); Desktop: overlays and now playing as one, every overlay (try)
 ---
 
@@ -183,3 +183,7 @@ Lean: 2
   - "The notch transition is good."
   - "Let's try using filled icons for the speaker/brightness/keyboard/mic/screen."
 - 2026-12-22T15:44Z Frame recording of the title change started on the remote build machine (run 20261222-154433-eec4, branch at 2ca7b394: iteration 4 plus test ids only), analysis only, as the coordinator agreed.
+- 2026-12-22T15:48Z Frames of iteration 4's title change (remote run 20261222-154433-eec4, Next four times in the 1440 bar):
+  - The title's box and the item take the new width on the spring (title 70 to 108 pt, item 199 to 236 pt, about 300 ms), the item re-centering smoothly.
+  - The artist jumps: on the first frame its box lands where it ends relative to the new title (+38 pt, then -16 pt), then only drifts; in the second case it sits on the leaving title for about 300 ms. Its fade-truncating wrapper does not follow its parent's spring (a renderer flow question, sent to the coordinator).
+  - The title is wiped: the fade-truncating place around the CrossFade clips the arriving text to the box's moving width with a hard edge, and cuts the leaving one as it shrinks.
