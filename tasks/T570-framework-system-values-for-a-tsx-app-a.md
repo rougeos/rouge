@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:52Z
+updated: 2026-12-22T23:14Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -123,3 +123,4 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - Fixed: the waiting writes run in the order they came, at most one per kind (volume, mute); a later write replaces only one of its own kind (1e9f64a8).
   - New case sound.writes-wait-by-kind: volume, mute, volume, volume sent while a slowed stand-in tool runs; expected done, done, superseded, done, and the tool called for the first volume, the mute and the last volume in that order.
   - Run 51190955405 on 78a63905 with x86_64 after arm64; the earlier one on 49031356 was replaced. A cleanup job for the other slot's leftovers waits in the line (20261222-225030-f806).
+- 2026-12-22T23:14Z Run 51190955405 on 78a63905: every arm64 job green (unit-pictures 10m57s, with the sound check and the new writes case). x86_64 running.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:58Z
+updated: 2026-12-22T23:19Z
 ---
 
 ## Goal
@@ -216,3 +216,22 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-22T22:57Z Correction to the entry above: its last line reads "Fix following". Also seen in run 20261222-224936-4987: on lavapipe the press to the view takes 39.1 ms on the popup path against 19.0 in the window (P3's run had them about equal). To be explained once the checks pass.
 - 2026-12-22T22:58Z The agent's job on the popup path: 31 of 36 lines pass; the remaining five (submenu, the triangle, the wider menu) have one cause, a popup opened from inside the window's layout, asked for only at the next input and then refused its grab; a fix is under test. The module grows by 524 KB (1.4%).
   - Measured, press to the menu's first frame, popup against in-window: 50.6 against 23.3 ms on the software GPU, 32.2 against 22.5 ms on the CPU painter. The coordinator asked for the cause before the default changes, and for a check that a window truly losing focus still closes its menu while the menu is a popup.
+- 2026-12-22T23:06Z Run 20261222-225721-5411: 32 of 36 in the part (exit 6 in 73 s).
+  - Window path: wider now passes; every window line passes.
+  - Popup path, still failing: submenu, submenu-press, triangle, triangle-out, wider, follows. The context menu's popup is asked for about 3 s after its anchor is known, even when followed at the next poll.
+  - Press to view, popup path against window: lavapipe 39.7 against 20.1 ms; CPU painter 19.4 against 19.7.
+  - Pushed since: has_popups documented, and the focus-away step (a second app window given the keyboard: the menu closes).
+  - The trace also prints the window's focus changes and when a popup is asked for. The check notes its first clicks' times.
+  - Waiting from now on remote run 20261222-230556-a9b1, in the background.
+- 2026-12-22T23:13Z Run 20261222-230556-a9b1 found the cause of the context menu's late open:
+  - The view reuses an unchanged subtree (its memo), so want() is not called again for an overlay inside it. A later view then dropped the context menu from the wanted list before its anchor was known. It opened only at the next view, after the next input, and the display server refused the grab.
+  - Fix: an overlay stays wanted while its node is in the tree with its overlay, and a node's popup owner is kept across views.
+  - The new focus-away line failed on the popup path: when the keyboard goes from a popup of ours to another app's window, the window gets no focus event. Fix: poll watches the popup losing the keyboard and closes what a press outside would (overlay::window_left).
+  - Waiting from now on remote run 20261222-231340-7e67, in the background.
+- 2026-12-22T23:19Z Where the press's extra 20 ms on lavapipe comes from (run 20261222-230556-a9b1, the app's focus trace against the check's click times):
+  - When the popup takes the keyboard, the window gets focus=false and is drawn whole in its inactive look.
+  - After Escape the keyboard does not come back to the window. Our compositor (Smithay's popup grab) gives it back only at the next input.
+  - So the next click first sets focus=true (0.1 ms after the click). The window is drawn whole again in its active look, about one lavapipe frame, before the press reaches the view: 34 to 41 ms against 19 to 21 in the window.
+  - On the CPU painter the restyle is cheap, so no gap shows there.
+  - Cure in the backend: while its popup holds the keyboard, the window keeps its active look, as on macOS. Committed, to run next.
+  - Open: the compositor's late return of the keyboard is a desktop/compositor matter; I have not touched it.

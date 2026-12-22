@@ -5,7 +5,7 @@ status: in-progress
 owner: app launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:45Z
+updated: 2026-12-22T23:05Z
 ---
 
 ## Goal
@@ -57,3 +57,4 @@ The generator writes those two lines for every app that takes its name, and the 
   - launches 31 PASS, 0 FAIL, 20 s: handoff.signal-then-stop (status 0, one closing, handlers to their end), handoff.third-signal (-15, 33 ms after the second, handlers cut), handoff.drain-bounded (92 calls at 5 ms; quit to exit 166 ms, status 0), stop-in-closing, across-the-end.
   - closing 14 PASS, 3 s: closing.sway.third-signal (-15 at 119 ms, alive after the second).
   - Workflow run 51189684567 started at cfd136181, with the x86_64 jobs after arm64 and the macOS job.
+- 2026-12-22T23:05Z Run 51189684567 at cfd136181: every arm64 job green (behaviour 1 to 4, conformance, unit-pictures, macOS build); x86_64 running.

@@ -5,7 +5,7 @@ status: in-progress
 owner: menu focus agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:20Z
+updated: 2026-12-22T23:13Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ No check dies and nothing is left uncounted, but a log with 54 tracebacks hides 
 
 - [x] The check closes its clients' pipes before the clients end, in the one place that tears a set of clients down
 - [ ] A whole run of the headless check on the remote machine prints no traceback, with the same PASS count as before
-- [ ] The check fails if its own output holds a traceback, so a real one cannot pass unseen
+- [x] The check fails if its own output holds a traceback, so a real one cannot pass unseen
 
 ## Log
 
@@ -43,3 +43,11 @@ No check dies and nothing is left uncounted, but a log with 54 tracebacks hides 
 - 2026-12-22T22:19Z Job 20261222-221544-3595 stopped while queued: it held a git fetch, which no job may run (the slots share one object store).
   - Merged origin/main a2bb079e on the Mac (2f28c813, pushed [skip ci]); the new job (20261222-221931-b645) reads main's check with git show from the pushed history into build/t578 and removes it at its end.
 - 2026-12-22T22:20Z The agent's comparison job was to fetch main inside the remote job, which the remote machine's rule forbids; the coordinator asked, the agent stopped it while it was still queued, so it never ran. Main is merged on the Mac instead and main's check file is read out of the pushed history.
+- 2026-12-22T23:12Z checked: The check fails if its own output holds a traceback, so a real one cannot pass unseen
+- 2026-12-22T23:12Z Side by side on one build (20261222-221931-b645; branch 2f28c813, main a2bb079e, the compositor's sources identical):
+  - main's check: 2513 PASS, 0 FAIL, 0 UNJUDGED, 54 tracebacks.
+  - the branch's: 2512 PASS, 0 FAIL, 1 UNJUDGED, 0 tracebacks, exit 0.
+  - The one step that differs: gles corners_review, a timing line (6000 subsurfaces over a corner) not judged because the machine was loaded. The branch's run before had its one timing FAIL in the same step (the corners' cost). Main's two runs passed both. No mechanism found: the change is in the check's clean-up and between steps, not inside a step's timing; left for the workflow's runners to judge.
+  - The slot keeps nothing of this task (build/t578 removed, the check file restored).
+- 2026-12-22T23:12Z Correction to the last entry: the two timing lines are in different steps (the FAIL in desktop_corners, the UNJUDGED in corners_review). corners_review does use Probe, opened before its timing and closed only at the step's end, after it. The UNJUDGED is the check's own load verdict.
+- 2026-12-22T23:13Z On the coordinator's word: the interleaved corners_review job was dropped while queued (it never ran), and the desktop run started by dispatch at 2f28c813: 51194994800. The coordinator reads its four parts (no traceback, no FAIL, the two timing lines).

@@ -5,7 +5,7 @@ status: in-progress
 owner: app lifetime agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:58Z
+updated: 2026-12-22T23:14Z
 ---
 
 ## Goal
@@ -175,3 +175,18 @@ Two parts, the first small:
   - The FAIL was the check's own: across-the-quiet-end sent the refused call and ten valid ones to one process within a second, past the 10 a caller may send (MAX_PER_SECOND). Fixed in 4e069ce2a (nine), with an unused function removed.
   - closing 12 PASS (ours UNJUDGED: no compositor in the slot).
   - Job 20261222-225840-c1ea reruns launches.
+- 2026-12-22T23:05Z Job 20261222-225840-c1ea at 4e069ce2a: launches 75 PASS, 0 FAIL, 42 s.
+  - from-bus.quiet-end: gone 2012 ms after its refused call, status 0, quiet_ms 2000.
+  - from-bus.across-the-quiet-end: four rounds, every valid open delivered once, all statuses 0 (at 280 ms the start took the burst; from 300 ms on it ended and the bus's next start took them).
+  - ci.md's time updated (87f0b840f). The workflow run waits for T579's landing.
+- 2026-12-22T23:07Z The coordinator's point (#3275): the Ending answer and the launcher's retry were never produced by the bursts. Made deterministic in 28fac98e2:
+  - under test-hooks only, KIT_HOLD_BEFORE_RELEASE_MS holds an ending between its gate and its name's release, traced as it begins;
+  - launches.from-bus.ending-retried: our launcher's open sent into that window is answered Ending, sent again (a new trace line, what retry), delivered once by the next process; the ending start exits 0. The bursts stay beside it.
+  - opens.md: what a caller that is not our launcher sees there (com.rougeos.Launch.Ending; a plain bus client must send it again or lose the open).
+  - Job 20261222-230730-65dc runs it.
+- 2026-12-22T23:12Z Job 20261222-230730-65dc at 28fac98e2 passed: cargo check with and without test-hooks clean; cli 41 of 41; launches 76 PASS, 0 FAIL, 45 s.
+  - from-bus.ending-retried: the hold traced (1500 ms); the launcher's open answered Ending and sent again (its retry traced after com.rougeos.Launch.Ending); delivered once, by the launcher as the next process, which owns the name; the ending start's status 0, one start by the bus.
+  - Head 0 after ci.md's time: see the next commit.
+- 2026-12-22T23:12Z Head f6a4f5012 (ci.md's launches time: 45 s, 76 checks). Reported to the kit coordinator; on T579's landing, main is merged in.
+- 2026-12-22T23:14Z The revision on top of the unit fix is at f6a4f5012: a start whose calls were all refused ends as a closing does, with a check that sends a call into the window between the gate shutting and the name being let go and sees it answered Ending, sent again by the launcher and delivered once by the next process. Build machine: launches 76 of 76, the cli's tests 41 of 41, kit-core 90 of 90.
+  - The coordinator read the start-by-the-bus code whole (the locks' order between the serving thread and the starting one, the gate, the drain) and found nothing to change; it went to the second outside reader for its second look, with the reader's earlier findings by number. Its run waits for the unit fix's landing.

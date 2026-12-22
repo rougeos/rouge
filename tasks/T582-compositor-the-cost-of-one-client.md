@@ -5,7 +5,7 @@ status: queued
 owner: coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:02Z
+updated: 2026-12-22T23:05Z
 ---
 
 ## Goal
@@ -23,3 +23,10 @@ What is not known is which side pays. If it is the compositor's loop, one client
 - [ ] The side that pays is named with a measurement: the compositor's own loop time during the binds, against the client's
 - [ ] If the compositor pays: a bound on it (objects a client may hold, or work done for one client a turn of the loop), with a check; both outside readers, since any client can reach it
 - [ ] If the client pays: the finding written where the compositor's limits are listed, and the blur's check argued as what the protocol adds over a plain bind
+
+## Log
+
+- 2026-12-22T23:05Z Read-only look at the Wayland library on the build machine (wayland-backend 0.3.17, its pure-Rust object map; job 20261222-225900-b171):
+  - A new object made on the client's side takes the first free slot of the client's map, found by a scan from its start: work that grows with the objects the client holds, so binding n objects costs about n squared on the client.
+  - The server side places a client's new id at its given number, no scan.
+  - So the curve in the table is most likely the client's own, not the compositor's. Not yet measured: the compositor's CPU time during the binds against the client's; that goes in T530's next remote job (read from /proc, no code change), and its figures come here.
