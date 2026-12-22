@@ -38,6 +38,16 @@ Each entry says what changed, and one of:
     press, a key, a scroll that crossed the removal) no longer calls that element's handler, as
     it already did not for the part's outermost element. A ref the app kept to a removed element
     still names it, as before; a measure of it answers nothing.
+- **Note. Fix: a text in a `CrossFade` longer than its room ends in an ellipsis** (T547). Before, it
+  was drawn past its box, and an author had to pass `className="shrink"` (and still saw it drawn
+  past, since its text did not shrink). Now the box, its layer and its text shrink by default, at
+  rest and while a change plays (both texts are cut to the box). Remove a `shrink` passed for
+  this. An element shown in a `CrossFade` does not shrink below its own size, and
+  `AnimatedNumber` is unchanged (its digits never truncate).
+  - For a row's author: while the text grows into all the room it has, the box and what follows
+    it (a header's button) pass the room's end by the spring's own overshoot, 0.63% of the way,
+    under a point for a title, for a few frames. Where a row clips its content, give it a point
+    of room or do not clip it.
 - **Act. One material: `bg-material` with `backdrop-material`; `frosted-1`, `frosted-2` and
   `blur-popup` are removed** (T061, the owner's choice in its design round). A menu, a popup, a
   bar or a panel with something of its own behind it is painted `bg-material` over
