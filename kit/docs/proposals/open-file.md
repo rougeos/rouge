@@ -198,9 +198,10 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
 
 **Run on Linux** (T625's last head, 2026-12-23, arm64 and x86_64): the reader's tests and the package's 27, with
-real programs and a real session bus. All pass; on the hosted machines one is skipped, which needs a
-namespace. Ten repairs were each taken out again, and the test that holds it failed. No real user manager
-and no real Flatpak has been tried yet. Two faults that the tests found, each held by one now:
+real programs and a real session bus. 26 of the package's pass. The 27th, that a started app is in none of the
+caller's namespaces, was skipped on every machine, since none lets a process make one. The same thing was
+read on the image with a script, not with this code. Ten repairs were each taken out again, and the test that
+holds it failed. This code has not met a real user manager or a real Flatpak yet. Two faults that the tests found, each held by one now:
 
 - **What a program printed would have gone into its first files.** Node marks its own two outputs to be closed
   when a program starts, so the program had none, and the first files it opened took their place.
