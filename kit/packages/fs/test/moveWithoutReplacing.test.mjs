@@ -7,7 +7,7 @@ import { closeSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, re
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { identifyEntries, moveWithoutReplacing } from "../src/index.ts";
-import { folder, hex } from "./folder.mjs";
+import { folder, hex, provingPlace } from "./folder.mjs";
 import { needsNative } from "./native.mjs";
 
 const { reason, skip } = needsNative("moveWithoutReplacing");
@@ -135,16 +135,13 @@ test("one folder given twice answers as the rename does", { skip }, async (t) =>
 });
 
 test("only the item that is meant is moved", { skip }, async (t) => {
-  const [work, archive] = [await folder(t), await folder(t)];
+  const place = await provingPlace();
+  const [work, archive] = [await folder(t, place), await folder(t, place)];
   const go = (item) => moveWithoutReplacing({ directory: work.handle, name: "a" }, { directory: archive.handle, name: "a" }, { item });
   const identity = async () => (await identifyEntries(work.handle, ["a"])).entries[0].identity;
   work.write("a", "seen");
   assert.deepEqual(await go(Buffer.from("any")), { kind: "otherItem" });
   const seen = await identity();
-  if (!seen) {
-    t.diagnostic("nothing proves an item in the temporary folder");
-    return;
-  }
   // A save that replaces the file.
   work.write("new", "saved since");
   renameSync(join(work.path, "new"), join(work.path, "a"));
