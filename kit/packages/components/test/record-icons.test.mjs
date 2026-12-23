@@ -53,6 +53,8 @@ const drawings = new Map();
  *  draws, by its key. Fails on a row that names a drawing before it is sent. */
 async function sent(element) {
   render(element);
+  // Every render here sends something: waited for, however busy the machine is.
+  for (const end = Date.now() + 10_000; !batches.length && Date.now() < end; ) await new Promise((r) => setTimeout(r, 5));
   await new Promise((r) => setTimeout(r, 20));
   const times = {};
   const rows = {};
