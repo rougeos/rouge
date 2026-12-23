@@ -34,6 +34,8 @@ Each entry says what changed, and one of:
   dialogs for others, with what a `FileRequest` has under the same two names. The dialog stands over the
   window that asked and, with `isModal`, holds it until it closes. Without a parent, or where the desktop
   cannot do it, it is an ordinary window and the app does nothing about it.
+- **Note. Escape closes a Quick Look panel before it reaches a Cancel button** (T1070): in a window with a
+  `<Button isCancel>`, such as a file dialog, one Escape did both.
 - **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a

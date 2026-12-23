@@ -349,6 +349,8 @@ def two_at_once(work, session, asker):
         left = wait_for(lambda: pairs() == [("two", True)], 5) and pairs()
         free = by_title(session, "one")["dialog"]["held_by"] is None
         check("window-parent.two-at-once", bool(both) and bool(left) and free, {"both": both or pairs(), "after_one_closed": left or pairs(), "the_first_is_free": free})
+    asker.close_window(one)
+    asker.close_window(two)
 
 
 class Portal:

@@ -817,7 +817,8 @@ fn reports_scroll(e: El, id: NodeId, p: &kit_core::props::Props) -> El {
 /// Adds node `c` to `parent`: in place, or as an overlay in the window's overlay layer.
 fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Option<Curve>) -> El {
     let tree = h.tree();
-    let overlay = tree.nodes.get(&c).and_then(|n| n.props.overlay.as_ref());
+    let node = tree.nodes.get(&c);
+    let overlay = node.and_then(|n| n.props.overlay.as_ref());
     // The overlays inside this one (a submenu in its menu) know what they are inside.
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::enter(c, overlay);
@@ -825,7 +826,7 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
     #[cfg(feature = "overlay-surfaces")]
     crate::popups::leave(overlay);
     match overlay {
-        Some(o) => overlay::attach(parent, built, o, c),
+        Some(o) => overlay::attach(parent, built, o, c, node.is_some_and(|n| n.props.listens(listen::DISMISS))),
         None => parent.child(built),
     }
 }

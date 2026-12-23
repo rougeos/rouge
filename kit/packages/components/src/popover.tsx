@@ -57,7 +57,7 @@ export const Popover: FC<PopoverProps> = props => {
   const { label, anchor, side = "bottom", align = "center", testID, children, onClose } = props;
   const isPreview = useInPreview();
   return (
-    <Surface overlay={{ anchor, side, align, gap: 4, modal: !isPreview }} onDismiss={onClose} role="dialog" aria-label={label} testID={testID}>
+    <Surface overlay={{ anchor, side, align, gap: 4, modal: !isPreview }} onDismiss={isPreview ? undefined : onClose} role="dialog" aria-label={label} testID={testID}>
       {/* Opaque: a popover opened from a control on the material is not on it (material-context.ts). */}
       <OnMaterial.Provider value={false}>
         <ControlSizeContext.Provider value={DEFAULT_SIZE}>{children}</ControlSizeContext.Provider>
