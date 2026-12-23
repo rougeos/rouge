@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:00Z
+updated: 2026-12-23T13:02Z
+waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
 ---
@@ -64,6 +65,9 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - Animation is still a little too slow.
 - 2026-12-23T12:56Z agent, state: seen
 - 2026-12-23T12:57Z agent, state: I’ll keep the picture visible through closing and speed up both directions. I’m also checking why the opening frame is blank.
+- 2026-12-23T13:02Z agent, iteration 7: Quick Look now waits for the picture or a drawable thumbnail before it starts opening. The picture stays visible while the panel closes. Both springs take 200 ms in this sample. It grows from 75% and shrinks to 85%.
+  - For a slow load, I’m trying a small, cancellable Loading… message after 200 ms. The picture still gets its own entrance once it’s ready.
+  - I saw the picture during both motions in the offscreen canvas. The actual window overlay still needs verification. Try Space to open and close, or Escape to dismiss. How does the timing feel now?
 
 ## Done when
 
@@ -210,3 +214,5 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - “Animation is still a little too slow.”
 - 2026-12-23T12:59Z Kit confirmed that the registered design starts decoding the file only once the panel is mounted. A decoded picture can be drawn on the first frame. The canvas draws the panel in place, so the installed app also needs a separate check of the actual overlay after design approval.
 - 2026-12-23T13:00Z Reviewed frames 06 and 11 of the offscreen sample. Both show the full picture during motion. This trial starts at 75% and closes to 85%, with 200 ms springs. Kit on main currently closes to 96%. Carry the agreed values explicitly when the design settles.
+- 2026-12-23T13:02Z Iteration 7 uses the same Quick Look entry on kit/t650-shared-panel. Canvas source matches main. The two 200 ms springs are motion-state for the entrance from 75% and motion-appear-out for the outer view’s exit to 85% on this host. Main uses 96% for exit-scale.
+  - A separate delayed first picture with no thumbnail showed a compact Loading… status, then the complete picture. Offscreen frames during both transitions retain the picture. The actual overlay and rapid live input remain unverified.
