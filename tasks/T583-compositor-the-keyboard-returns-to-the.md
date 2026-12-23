@@ -5,7 +5,7 @@ status: in-progress
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:44Z
+updated: 2026-12-23T00:04Z
 ---
 
 ## Goal
@@ -44,3 +44,10 @@ The framework's side keeps a window's active look while its own popup holds the 
   - With the change, cases 1, 2, 3 and 5 pass on both renderers, with 109/109 unit tests and clippy clean.
   - The nested case fails on both builds, base and branch: right after the submenu opens, the keyboard grab is already gone and the keyboard is on the window. I'm looking into it, with the log printed by the step.
   - Case 3, as the coordinator asked: a still right click after Escape, delivered once, with the focus order checked. It passed on the base as a moving left click, so it is now a still right click.
+- 2026-12-22T23:54Z The nested failure is a second cause, in Smithay (pin 82b88fd4): PopupPointerGrab::unset ends the keyboard grab whenever the keyboard grab carries the old pointer grab's serial.
+  - A submenu grabbed with its menu's serial (a submenu opened by hover) therefore loses the keyboard grab the moment its pointer grab replaces the menu's. Main does it too.
+  - Proposed to the coordinator: in grab(), set the keyboard grab under a fresh serial, then the pointer grab, then the keyboard grab under the grab's serial. No focus moves. Waiting for the answer before writing it.
+- 2026-12-23T00:04Z The first job's whole check (cases 1 to 5 of the first change): 2525 PASS. The only 2 FAIL were the nested case, on both renderers, and no other step changed. The 54 tracebacks are T578's, not merged yet.
+  - The coordinator agreed to fix the nested grab on our side, with conditions: the reason written at grab(), checks with the submenu's serial from hover and from a key, no leave or enter told to the window, and a press outside still dismissing the whole chain at once.
+  - Commit a4c85742 [skip ci]: grab() sets the keyboard grab under a fresh serial, then the pointer grab, then the keyboard grab under its own serial. docs/upstream.md starts the compositor's list of library workarounds, and the README names it.
+  - Remote job 20261223-000408-67e7: the step on the base's state.rs, then the branch's unit tests, clippy, the step and the whole check.

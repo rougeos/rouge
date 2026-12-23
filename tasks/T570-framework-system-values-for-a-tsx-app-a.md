@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:43Z
+updated: 2026-12-23T00:17Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -148,3 +148,9 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - New checks: a tool that does not answer; a flood of 400 clients of 100 KB and 300 nodes (memory, the cap); unit cases for what is kept and for the cap.
   - The real check now times wpctl (20 runs) and runs a server of 17 outputs and inputs, to measure the helper at rest there.
   - Remote job 20261222-234342-371c.
+- 2026-12-23T00:04Z Waiting for a remote slot since 23:52 (job 20261222-235239-dea2, first in the line for 10 minutes). Meanwhile, from the coordinator's #3332, in the same follow-up on kit/t570-bar (4f6f6bb4, [skip ci]):
+  - The README and main.rs show the first line as the helper prints it, keys sorted: {"family":"power","protocol":1}.
+  - The package's last fallback is made right: kit/system's build found from the package's own place in a checkout (as the React package finds the native module), no longer from the native module's folder, which named a path that exists nowhere on the image. A test checks the three places and that the last is the helper's workspace.
+  - KIT_SYSTEM_HELPER and KIT_SYSTEM_TOOLS are listed in kit/docs/environment.md.
+  - An unavailable write now carries the helper's words when it has some ('did not answer in 2 s'), with a package test.
+- 2026-12-23T00:17Z A one-minute typecheck job (20261223-000601-3c12) has waited for a remote slot for 12 minutes, first in the line.

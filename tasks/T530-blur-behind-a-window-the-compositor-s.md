@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:47Z
+updated: 2026-12-23T00:20Z
 ---
 
 ## Goal
@@ -261,3 +261,9 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - Job 20261222-233524-b211 at 7c5cc889d: unit 36/36, the materials step 106 passed and 0 failed, clippy clean.
   - Overlap after merging identical parts (pixman): one rectangle 1.01 ms, sixteen copies 1.00 ms.
   - Open for the coordinator: on pixman, drawing what is behind reads other clients' shm buffers at draw time; whether such a failure should count toward turning the blur off for everyone.
+- 2026-12-22T23:51Z Coordinator's ruling (#3325) built at f466501a7: a failure drawing what is behind (other clients' content) counts toward neither the blur's health nor the material's give-up; the material is tried again in the next frame, inside the same bounds.
+  - Unit case: 100 frames of such failures, never off, never given up, one try a frame.
+  - Probe case: a buffer made unreadable (its pool cut) under a material, both painters; what the main frame and the client do is printed.
+  - Job 20261222-235121-ae98: unit, clippy, the materials step, the whole check.
+- 2026-12-23T00:20Z Job 20261222-235121-ae98 at f466501a7: unit 37/37, the materials step 108 passed and 0 failed, clippy clean, the whole check exit 0 with 2601 passes. Head sent for the fourth look.
+  - The unreadable-buffer case: on pixman one frame of the output is lost before the client is ended (on main, not the blur's); on OpenGL ES nothing is lost. Reported to the coordinator.
