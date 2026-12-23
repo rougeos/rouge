@@ -44,20 +44,24 @@ What happens when the file is not as it should be:
 
 The log never quotes the file. The program never repairs or replaces it.
 
+The folder above it, `~/config`, has to be there: it is where the folder's coming is seen. Without it the program looks again every 30 s. The base system makes `~/config/desktop` at each sign-in.
+
 ## How it is made
 
 - `main.rs`: starts the rest, takes the name, and ends when the bus does.
 - `appearance.rs`: the file's text to values, and the values to the portal's keys. No input or output.
 - `store.rs`: reads and watches the file, on a thread of its own. At rest nothing wakes.
-- `settings.rs`: the interface, and the signals.
+- `settings.rs`: the interface, and the signals. What readers are given is the state whose signals have begun, never a newer one of the file: so an app is told of every change to what it has read.
 
-**An answer waits for nothing.** The front end calls this program and waits: once as it starts itself, and once for each read by an app. GTK 4 then waits for the front end with no limit of time. So whatever holds up an answer here holds up the start of apps.
+**An answer waits for nothing.** The front end calls this program and waits: once as it starts itself, and once for each read by an app. GTK 4 then waits for the front end with no limit of time. So whatever holds up an answer here holds up the start of apps. The one wait is at the program's own start: half a second at most, for the first read of the file.
+
+**It does not stay up half working.** When the bus is gone, a signal cannot be sent, or the file's thread has ended, the program ends with an error, and the service manager starts it again. It then signals every value once.
 
 **A new interface** is a module with its own state and its own task, served beside the others in `main.rs`:
 
 - No lock is shared with another interface, and no handler reads a file, starts a program and waits, or does any other blocking work: one thread answers for all of them.
 - What asks another program or a person has, from its first version, a limit on the requests under way and a time after which the caller gets an error. That is what the owner's choice in T692 rests on: a stalled Files ends in an error for the app, never in a wait.
-- What a caller sends is bounded as it is read. Its words go neither into a reply nor into the log.
+- What a caller sends is bounded as it is read. Its words go neither into the replies of our methods nor into the log. (The bus library answers a question about a property that is not there by itself, and names the property.)
 
 ## Threats
 
@@ -66,12 +70,13 @@ Who can reach it: every program of the person, directly; every sandboxed app, th
 - **What it can do that its caller cannot:** nothing. It runs as the person, answers everyone the same and holds nothing private: how the desktop looks. It checks no caller because no answer depends on one.
 - **What a caller controls:** the list of namespaces of `ReadAll`, which the front end passes on uncut, and the two names of `Read`. The list is refused past 64 names or 255 bytes a name, and nothing of it is kept.
 - **A flood:** a message is received whole before it can be refused, up to the bus's own limits (64 MB a list, 128 MB a message).
-  - Under a flood of the largest, sent to it directly, it held 199 MB at most and gave it back after. Another caller waited 2.3 s at the longest, 4 ms in the median.
-  - At the unit's limit, 384 MB with no swap, the kernel ends it. The calls under way get an error, and the next call starts it again.
-  - So a caller that never stops can keep the others at their toolkits' defaults. A sandboxed app may be able to, through the front end (a list of 100,000 names was tried there, not the largest).
-- **What the person's programs control:** the file, and everything else the person owns. The table above is what bad content can do. A sandboxed app cannot reach the file.
+  - Under a flood of the largest, sent to it directly, it held 199 MB at most, and no message is kept after. Another caller waited 2.3 s at the longest, 4 ms in the median.
+  - At the unit's limit, 384 MB with no swap, the kernel ends it. The calls under way get an error, and the next call starts it again, however often that happens.
+  - So a program of the person's that never stops can keep the others at their toolkits' defaults. It could as well end this program itself.
+  - A sandboxed app cannot: the largest lists, sent again and again by four callers through the front end, came here one after another, and it held 73 MB at most.
+- **What the person's programs control:** the file, and everything else the person owns. The table above is what bad content can do. A sandboxed app cannot reach the file. A link in the folder's own path is followed, and another file system may be mounted there: only the person's own programs can do either, and an answer still comes from memory.
 - **When it cannot tell:** the defaults, or what it last understood.
-- **A panic:** the lints forbid what panics (`unwrap`, `expect`, indexing, unchecked arithmetic), and `unsafe` is forbidden. One that happened all the same would end that call: its caller gets no answer, the others do.
+- **A panic:** the lints forbid what panics (`unwrap`, `expect`, indexing, unchecked arithmetic), and `unsafe` is forbidden. One that happened all the same in a call would end that call: its caller gets an error or no answer, the others are served. In the signals or the file's thread it would end the program, which is started again.
 
 ## In the image
 
@@ -84,10 +89,12 @@ The unit may read the person's folder and write nowhere, and has no network and 
 ```sh
 cargo test --locked --profile checked
 python3 -I test/check.py --program target/checked/rouge-portal
+python3 test/unit.py --program target/checked/rouge-portal
 python3 test/toolkits.py --program target/checked/rouge-portal
 ```
 
 - `test/check.py` runs the program on a private bus, started by it as in the session, and calls it directly and through the real front end. It covers each line of the table above, wrong and very large calls, a flood of them, rest, a restart, and the end of the bus. The workflow `desktop` runs it (job `portal`). It takes about 40 s.
+- `test/unit.py` starts it from `units/` with the person's own service manager and bus, ends it twelve times in a row, and sees it come back each time. It is run by hand: the workflow's machines have no such manager.
 - `test/toolkits.py` starts a GTK 4, a libadwaita, a GTK 3 and a Qt 6 app behind the front end, reading their settings as in a sandbox, and changes the file under them. It is run by hand, where those toolkits are.
 
 ## Crates

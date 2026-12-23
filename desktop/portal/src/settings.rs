@@ -10,7 +10,7 @@ use serde::de::{Deserialize, Deserializer, Error as _, SeqAccess, Visitor};
 use tokio::sync::watch;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{self, Signature};
-use zbus::{Connection, interface};
+use zbus::interface;
 
 use crate::appearance::{Appearance, NAMESPACES, Setting, Value};
 
@@ -18,9 +18,12 @@ use crate::appearance::{Appearance, NAMESPACES, Setting, Value};
 const MAX_NAMES: usize = 64;
 const MAX_NAME: usize = 255;
 
+/// Why the program ends when the file's thread is gone.
+pub const UNREAD: &str = "the file is no longer read";
+
 pub struct Settings {
-    /// None until the file was read.
-    pub values: watch::Receiver<Option<Appearance>>,
+    /// What apps are told: the state `announce` has begun to signal, never a newer one of the file.
+    pub shown: watch::Receiver<Appearance>,
 }
 
 #[derive(Debug, zbus::DBusError)]
@@ -35,14 +38,14 @@ pub enum Error {
 impl Settings {
     async fn read_all(&self, namespaces: Wanted) -> HashMap<&'static str, HashMap<&'static str, zvariant::Value<'static>>> {
         let mut all: HashMap<_, HashMap<_, _>> = HashMap::new();
-        for setting in current(&self.values).settings().filter(|setting| namespaces.has(setting.namespace)) {
+        for setting in self.current().settings().filter(|setting| namespaces.has(setting.namespace)) {
             all.entry(setting.namespace).or_default().insert(setting.key, setting.value.into());
         }
         all
     }
 
     async fn read(&self, namespace: &str, key: &str) -> Result<zvariant::Value<'static>, Error> {
-        let found = current(&self.values).settings().find(|setting| setting.namespace == namespace && setting.key == key);
+        let found = self.current().settings().find(|setting| setting.namespace == namespace && setting.key == key);
         // The caller's words are not sent back.
         found.map(|setting| setting.value.into()).ok_or_else(|| Error::NotFound("Requested setting not found".into()))
     }
@@ -56,25 +59,39 @@ impl Settings {
     }
 }
 
-/// Signals each value that changes, until the bus or the file's thread is gone. The first time,
-/// every value: this program may have been started again, and missed a change meanwhile.
-pub async fn announce(connection: Connection, path: &'static str, mut values: watch::Receiver<Option<Appearance>>) -> zbus::Result<()> {
-    let emitter = SignalEmitter::new(&connection, path)?;
-    let mut sent: Vec<Setting> = Vec::new();
-    loop {
-        let now: Vec<Setting> = values.borrow_and_update().unwrap_or_default().settings().collect();
-        for setting in now.iter().filter(|setting| !sent.contains(setting)) {
-            Settings::setting_changed(&emitter, setting.namespace, setting.key, setting.value.into()).await?;
-        }
-        sent = now;
-        if values.changed().await.is_err() {
-            return Ok(());
-        }
+impl Settings {
+    fn current(&self) -> Appearance {
+        *self.shown.borrow()
     }
 }
 
-fn current(values: &watch::Receiver<Option<Appearance>>) -> Appearance {
-    values.borrow().unwrap_or_default()
+/// Signals each value that changes. The first time, every value: this program may have been started
+/// again, and missed a change meanwhile. It returns only when no change would be told any more, and
+/// says why.
+pub async fn announce(emitter: &SignalEmitter<'_>, file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>) -> String {
+    let signal = async |setting: Setting| Settings::setting_changed(emitter, setting.namespace, setting.key, setting.value.into()).await;
+    announce_by(signal, file, show).await
+}
+
+/// A state is shown to readers as its signals begin, and the next one waits for them. So an app that
+/// reads is told of every later change to what it read, even when the file changes there and back
+/// while the signals are held up.
+async fn announce_by(signal: impl AsyncFn(Setting) -> zbus::Result<()>, mut file: watch::Receiver<Option<Appearance>>, show: watch::Sender<Appearance>) -> String {
+    let mut sent: Vec<Setting> = Vec::new();
+    loop {
+        let next = file.borrow_and_update().unwrap_or_default();
+        show.send_replace(next);
+        let now: Vec<Setting> = next.settings().collect();
+        for setting in now.iter().filter(|setting| !sent.contains(setting)) {
+            if let Err(error) = signal(*setting).await {
+                return format!("changes can no longer be signaled: {error}");
+            }
+        }
+        sent = now;
+        if file.changed().await.is_err() {
+            return UNREAD.into();
+        }
+    }
 }
 
 impl From<Value> for zvariant::Value<'static> {
@@ -111,10 +128,11 @@ impl Wanted {
     }
 }
 
-/// The interface's own rule: a name is itself, and `org.example.*` is everything under it.
+/// A name is itself, and `org.example.*` is everything under it. The interface's text says no more;
+/// a star after anything else, or alone, is taken as another desktop's backend answers it.
 fn is_match(name: &str, namespace: &str) -> bool {
-    match name.strip_suffix(".*") {
-        Some(start) => namespace.strip_prefix(start).is_some_and(|rest| rest.starts_with('.')),
+    match name.strip_suffix('*') {
+        Some(start) => namespace.starts_with(start),
         None => name == namespace,
     }
 }
@@ -156,7 +174,69 @@ impl<'de> Deserialize<'de> for Wanted {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::appearance::Scheme;
+    use std::cell::RefCell;
     use zbus::zvariant::{LE, serialized::Context, to_bytes};
+
+    fn run<T>(future: impl Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread().build().expect("a runtime").block_on(future)
+    }
+
+    #[test]
+    fn a_reader_sees_only_what_is_told() {
+        let [dark, light] = [Scheme::Dark, Scheme::Light].map(|scheme| Appearance { scheme, ..Appearance::default() });
+        let (write, file) = watch::channel(Some(dark));
+        let (show, shown) = watch::channel(Appearance::default());
+        let (write, told) = (RefCell::new(Some(write)), RefCell::new(Vec::new()));
+        // While dark is being told, the file turns light and dark again. Then its thread is gone.
+        let ended = run(announce_by(
+            async |setting| {
+                told.borrow_mut().push(setting.key);
+                let count = told.borrow().len();
+                match count {
+                    1 => write.borrow().as_ref().expect("the file's side").send(Some(light)).expect("a listener"),
+                    2 => write.borrow().as_ref().expect("the file's side").send(Some(dark)).expect("a listener"),
+                    _ => drop(write.take()),
+                }
+                assert_eq!(*shown.borrow(), dark, "signal {count}");
+                Ok(())
+            },
+            file,
+            show,
+        ));
+        assert_eq!(*told.borrow(), dark.settings().map(|setting| setting.key).collect::<Vec<_>>());
+        assert_eq!(ended, UNREAD);
+    }
+
+    #[test]
+    fn a_change_is_shown_and_told_once() {
+        let light = Appearance { scheme: Scheme::Light, ..Appearance::default() };
+        let (write, file) = watch::channel(None);
+        let (show, shown) = watch::channel(Appearance::default());
+        let (write, told) = (RefCell::new(Some(write)), RefCell::new(Vec::new()));
+        let all = Appearance::default().settings().count();
+        run(announce_by(
+            async |setting| {
+                told.borrow_mut().push((setting.key, shown.borrow().scheme));
+                if told.borrow().len() == all {
+                    write.take().expect("the file's side").send(Some(light)).expect("a listener");
+                }
+                Ok(())
+            },
+            file,
+            show,
+        ));
+        assert_eq!(told.borrow().len(), all + 1);
+        assert_eq!(told.borrow().last(), Some(&("color-scheme", Scheme::Light)));
+    }
+
+    #[test]
+    fn it_ends_when_a_signal_cannot_be_sent() {
+        let (_write, file) = watch::channel(None);
+        let (show, _shown) = watch::channel(Appearance::default());
+        let ended = run(announce_by(async |_| Err(zbus::Error::Failure("no bus".into())), file, show));
+        assert_eq!(ended, "changes can no longer be signaled: no bus");
+    }
 
     fn wanted(names: &[&str]) -> Result<Wanted, zvariant::Error> {
         let sent = to_bytes(Context::new_dbus(LE, 0), names).expect("a list of names");
@@ -171,15 +251,15 @@ mod tests {
     #[test]
     fn which_namespaces_a_list_asks_for() {
         // The last is GTK 4's own question.
-        for all in [&[][..], &[""], &["org.other", ""], &["org.*"], &NAMESPACES, &["org.gnome.*", "org.freedesktop.appearance"]] {
+        for all in [&[][..], &[""], &["org.other", ""], &["*"], &["org.*"], &NAMESPACES, &["org.gnome.*", "org.freedesktop.appearance"]] {
             assert_eq!(asked(all), [true; 3], "{all:?}");
         }
-        for first in [&["org.freedesktop.appearance"][..], &["org.freedesktop.*"], &["x", "org.freedesktop.appearance", "y"]] {
+        for first in [&["org.freedesktop.appearance"][..], &["org.freedesktop.*"], &["org.freedesktop.app*"], &["x", "org.freedesktop.appearance", "y"]] {
             assert_eq!(asked(first), [true, false, false], "{first:?}");
         }
         assert_eq!(asked(&["org.gnome.desktop.*"]), [false, true, true]);
         assert_eq!(asked(&["org.gnome.desktop.wm.*"]), [false, false, true]);
-        for none in ["org.freedesktop", "org.freedesktop.appearanc", "org.freedesktop.appearance.", "org.freedesktop.app*", "org.freedesktop.appearance.*", "org.free.*", ".*", "*", " "] {
+        for none in ["org.freedesktop", "org.freedesktop.appearanc", "org.freedesktop.appearance.", "org.freedesktop.appearance.*", "org.free.*", "*.appearance", ".*", " "] {
             assert_eq!(asked(&[none]), [false; 3], "{none}");
         }
     }

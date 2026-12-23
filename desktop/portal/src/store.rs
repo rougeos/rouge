@@ -14,6 +14,7 @@ use rustix::io::Errno;
 use tokio::sync::watch;
 
 use crate::appearance::Appearance;
+use crate::say;
 
 const FILE: &str = "appearance.json";
 /// Four keys are some hundred bytes.
@@ -71,7 +72,7 @@ struct Log(String);
 impl Log {
     fn say(&mut self, trouble: String) {
         if trouble != self.0 && !trouble.is_empty() {
-            eprintln!("rouge-portal: {FILE}: {trouble}");
+            say(format_args!("{FILE}: {trouble}"));
         }
         self.0 = trouble;
     }
@@ -114,7 +115,10 @@ impl Watch {
         let gone = inotify::WatchFlags::DELETE_SELF | inotify::WatchFlags::MOVE_SELF | inotify::WatchFlags::ONLYDIR;
         // The parent, for the folder made later or put in place of this one.
         inotify::add_watch(&queue, parent, gone | inotify::WatchFlags::CREATE | inotify::WatchFlags::MOVED_TO)?;
-        let changes = inotify::WatchFlags::CLOSE_WRITE | inotify::WatchFlags::MOVED_TO | inotify::WatchFlags::MOVED_FROM | inotify::WatchFlags::DELETE;
+        // Not CREATE or MODIFY, which come while a file is half written. ATTRIB is for one that could
+        // not be read and now can.
+        let written = inotify::WatchFlags::CLOSE_WRITE | inotify::WatchFlags::MOVED_TO | inotify::WatchFlags::ATTRIB;
+        let changes = written | inotify::WatchFlags::MOVED_FROM | inotify::WatchFlags::DELETE;
         match inotify::add_watch(&queue, folder, gone | changes) {
             Ok(_) | Err(Errno::NOENT | Errno::NOTDIR) => {}
             Err(error) => return Err(error.into()),

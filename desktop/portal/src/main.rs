@@ -1,20 +1,28 @@
 //! `rouge-portal`: the desktop's portal backend, one session service for the portals that show or
 //! hold something of the desktop's (README.md). An app reaches it through the portal's front end.
 //!
-//! Each interface is a module with its own state and its own task: none waits for another, none
-//! shares a lock, and a panic in a call or a task ends that one alone.
+//! Each interface is a module with its own state: none waits for another, none shares a lock, and a
+//! panic in a call ends that call alone.
 #![cfg_attr(test, allow(clippy::arithmetic_side_effects, clippy::expect_used, clippy::indexing_slicing))]
 
 mod appearance;
 mod settings;
 mod store;
 
+use std::fmt::Display;
+use std::future::poll_fn;
+use std::io::Write;
 use std::path::PathBuf;
+use std::pin::pin;
 use std::process::ExitCode;
+use std::task::Poll;
 use std::time::Duration;
 
 use tokio::sync::watch;
 use zbus::connection::Builder;
+use zbus::object_server::SignalEmitter;
+
+use crate::appearance::Appearance;
 
 const NAME: &str = "org.freedesktop.impl.portal.desktop.rouge";
 const PATH: &str = "/org/freedesktop/portal/desktop";
@@ -24,16 +32,22 @@ const FIRST_READ: Duration = Duration::from_millis(500);
 
 fn main() -> ExitCode {
     let Some(folder) = folder() else {
-        eprintln!("rouge-portal: usage: rouge-portal [--folder FOLDER] (by default ~/config/desktop)");
+        say("usage: rouge-portal [--folder FOLDER] (by default ~/config/desktop)");
         return ExitCode::from(2);
     };
     match start(folder) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("rouge-portal: {error}");
+            say(error);
             ExitCode::FAILURE
         }
     }
+}
+
+/// A line for the journal. When it cannot be written there is nobody to tell, and nothing stops for
+/// it (`eprintln!` would panic).
+fn say(line: impl Display) {
+    let _ = std::io::stderr().write_all(format!("rouge-portal: {line}\n").as_bytes());
 }
 
 /// The folder of the desktop's own settings (specs/04-state-model.md, section 9.3).
@@ -55,13 +69,23 @@ fn start(folder: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     runtime.block_on(serve(values))
 }
 
-/// Returns only when the bus is gone, or could not be had.
-async fn serve(mut values: watch::Receiver<Option<appearance::Appearance>>) -> Result<(), Box<dyn std::error::Error>> {
+/// Returns only when it could not start, the bus is gone, or no change would be told any more. Each
+/// is an error, and the service manager starts the program again.
+async fn serve(mut file: watch::Receiver<Option<Appearance>>) -> Result<(), Box<dyn std::error::Error>> {
     // Past the wait it starts with the defaults, and what the file says is signaled when it is read.
-    let _ = tokio::time::timeout(FIRST_READ, values.wait_for(Option::is_some)).await;
-    let settings = settings::Settings { values: values.clone() };
-    let connection = Builder::session()?.serve_at(PATH, settings)?.name(NAME)?.replace_existing_names(false).build().await?;
-    tokio::spawn(settings::announce(connection.clone(), PATH, values));
-    connection.closed().await;
-    Err("the session bus went away".into())
+    if matches!(tokio::time::timeout(FIRST_READ, file.wait_for(Option::is_some)).await, Ok(Err(_))) {
+        return Err(settings::UNREAD.into());
+    }
+    let (show, shown) = watch::channel(file.borrow().unwrap_or_default());
+    let builder = Builder::session()?.serve_at(PATH, settings::Settings { shown })?.name(NAME)?;
+    let connection = builder.replace_existing_names(false).allow_name_replacements(false).build().await?;
+    let emitter = SignalEmitter::new(&connection, PATH)?;
+
+    let mut closed = pin!(connection.closed());
+    let mut announcer = pin!(settings::announce(&emitter, file, show));
+    let why = poll_fn(|context| match closed.as_mut().poll(context) {
+        Poll::Ready(()) => Poll::Ready("the session bus went away".into()),
+        Poll::Pending => announcer.as_mut().poll(context),
+    });
+    Err(why.await.into())
 }

@@ -4,6 +4,8 @@
 Description=Portals of the desktop
 PartOf=graphical-session.target
 After=graphical-session.target
+# However often it was ended, it is started again: a flood must not leave the desktop without it.
+StartLimitIntervalSec=0
 
 [Service]
 Type=dbus
@@ -13,7 +15,11 @@ Slice=session.slice
 # It ends with an error when the bus goes, and a caller's flood may end it (MemoryMax). The bus
 # starts it again at the next call; this starts it sooner, for the signals.
 Restart=on-failure
-RestartSec=1
+# For the signals: a call does not wait for the delay but starts it at once. The delay grows for a
+# program that fails at every start.
+RestartSec=100ms
+RestartSteps=5
+RestartMaxDelaySec=5
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
