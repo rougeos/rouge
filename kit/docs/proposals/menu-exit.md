@@ -59,17 +59,22 @@ layer (`overlay.rs`), and nothing in the components:
 
 ## To look at when it is built
 
-Each could change what is proposed above; the first two are the owner's to see.
+Each could change what is proposed above; the first two are the owner's to see (the canvas entry
+"Menus: how they leave (compare)"). What is measured here was measured off-screen on a Mac, on the
+real components, the exit slowed 8 to 12 times where a picture was needed.
 
 1. **The select.** Its list lies with the chosen row over the trigger. While it fades, the trigger's
-   new label shows through the old list, and two different words can overlap for 0.2 s.
-2. **A menu with a submenu open.** Both leave together, each shrinking about its own middle, so the
-   4 points they share may open into a gap.
-3. **The material.** The panel blurs what is behind it. Whether the blur fades with the panel, or
-   stays and then drops, is not known.
-4. **What it is placed against leaves with it.** A submenu is placed against a row of the closing
-   menu, a context menu against a point that goes too. They must stay where they were drawn.
-5. **A dialog opened by a choice.** The fading menu must not be drawn above the dialog's scrim.
+   new label shows through the old list, and two different words overlap: from about 50 ms after
+   the choice, when the list is at half strength, to about 140 ms. Proposed: it fades all the same.
+2. **A menu with a submenu open.** Both leave together, each shrinking, and no gap opens: they share
+   4.6 points when open and 1.5 at the end, because the submenu follows the row it is placed
+   against. Proposed: both shrink, as a menu alone.
+3. **The material.** The blur fades with the panel: sharp stripes behind an empty part of it come
+   back evenly as it leaves, with no jump when it goes.
+4. **What it is placed against leaves with it.** A submenu stays on its row (2, above). A context
+   menu, placed against a point that goes too, is still to be looked at.
+5. **A dialog opened by a choice.** The menu still fades (kit coordinator, 2026-12-23), and must not
+   be drawn above the dialog's scrim: still to be looked at.
 
 ## Checks
 
