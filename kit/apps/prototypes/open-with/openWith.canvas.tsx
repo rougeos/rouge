@@ -75,6 +75,14 @@ const Caption = tiwi.text`
 
 const Labelled = tiwi(Column)`
   gap-1.5
+
+  ${{
+    height: {
+      answers: "w-[432px]",
+      chooser: "w-[432px]",
+      low: "w-[680px]",
+    },
+  }}
 `;
 
 const Behind = tiwi.view`
@@ -124,7 +132,7 @@ const Stage = tiwi.view`
 const Case: FC<CaseProps> = props => {
   const { caption, height, children } = props;
   return (
-    <Labelled>
+    <Labelled $height={height}>
       <Caption>{caption}</Caption>
       <Preview><Stage $height={height}>{children}</Stage></Preview>
     </Labelled>

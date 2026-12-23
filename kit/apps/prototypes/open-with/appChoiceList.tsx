@@ -78,6 +78,10 @@ const Rows = tiwi(TemplateList<Rec>)`
   py-1
 `;
 
+const Item = tiwi.view`
+  w-full
+`;
+
 const Heading = tiwi.view`
   flex
   flex-row
@@ -199,7 +203,7 @@ export const AppChoiceList: FC<AppChoiceListProps> = props => {
         initialScroll={chosen ? { visible: chosen } : undefined}
         testID={`${testID}-rows`}
         row={r => (
-          <>
+          <Item role="none">
             {when(r.kind.eq("heading"), (
               <Heading role="none">
                 <HeadingTitle>{r.title}</HeadingTitle>
@@ -224,7 +228,7 @@ export const AppChoiceList: FC<AppChoiceListProps> = props => {
                 </Line>
               </Outer>
             ))}
-          </>
+          </Item>
         )}
       />
     </Frame>
