@@ -1,7 +1,8 @@
 # Overlays in a surface of their own (T535)
 
-Status: a proposal, for the kit coordinator to rule on. Nothing of it is built. What is the
-owner's to decide is listed at the end (section 14).
+Status: the proposal, kept for its reasons. It is built behind a switch (`KIT_OVERLAY_SURFACES=1`):
+how it works is in [overlays.md](../overlays.md). What is the owner's to decide is listed at the end
+(section 14).
 
 The owner, 2026-12-22: "I don't think it should be a requirement that menus are drawn within
 window's edge. That's not how macOS works."

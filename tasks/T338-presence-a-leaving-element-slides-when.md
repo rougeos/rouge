@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T20:07Z
+updated: 2026-12-23T20:41Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ A leaving element stays where it was on screen while it fades, whatever its pare
 
 ## Done when
 
-- [ ] Reproduced in a small entry: a centered row losing a child that fades out; and CrossFade with resize instant in a centered parent
+- [x] Reproduced in a small entry: a centered row losing a child that fades out; and CrossFade with resize instant in a centered parent
 - [ ] The cause and the fix (in the framework's presence handling, or a renderer change through the fork), with a behaviour check that reads the leaving element's place over the frames of its fade
 - [ ] The lock screen's workaround removed if the fix makes it unneeded
 
@@ -39,3 +39,14 @@ A leaving element stays where it was on screen while it fades, whatever its pare
   - a box pushed by a line above it that gets taller (the motion page) was held; it carries what leaves it again,
   - and a box on its way on a spring was taken for one that jumped when something else changed (the bar's title, 2 to 3 points).
   - Next: the same job again with both cases in the check, and with the accepted now playing title (T313) played, for its figures.
+- 2026-12-23T20:37Z checked: Reproduced in a small entry: a centered row losing a child that fades out; and CrossFade with resize instant in a centered parent
+- 2026-12-23T20:37Z The narrower repair is proven (job gh-51426779602, hosted arm64, head 7734e328b): 10 of 10 leaving-place checks in 3 of 3 plays, and 754 checks in the 14 other parts, none failed, none unjudged. kit/t338-leaving-place is at 032108e6d, which adds notes only.
+  - What is seen to change in the designs that have checks:
+  - Now playing as accepted in T313 (one cross-fade of title and artist): the old text stays where it stood. Today it jumps by 7 to 18 points at the first frame of its fade (14.6, 10.5, 18.5 and 6.6 on the four track changes).
+  - Now playing as one system with the overlays (T194): nothing moves. The 2 to 3 points of the first version are gone.
+  - The lock screen's line under the field: held by the renderer in place of the fixed width.
+  - Not run: x86_64 and macOS. The second and third 'Done when' stay open until the patch is in the pin and the branch is on main.
+- 2026-12-23T20:41Z The coordinator's word (2026-12-23T20:40Z): the owner sees the changed title in now playing before this lands.
+  - The branch has main and the fifth joint tree, and the renderer's pin with the patch (9d987067); head 46b143c1f. One run on arm64, x86_64 and macOS is started.
+  - The preview is not on this task yet: a branch's macOS run keeps no native module, and a preview takes only one that main's workflow made. Opening it would compile on the Mac.
+  - Waiting for the coordinator's choice of how to show it.

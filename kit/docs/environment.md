@@ -33,6 +33,12 @@ the backend, whatever the app.
 | `KIT_SIZE_ASKED` | `packages/react/src/reconciler.ts` | `1`: this start was given a size (`--size`, or `launch({ size })`), which wins over the one the app gives its window's content (`<Window initialContentSize>`, T668). The launcher's own channel to the app's thread: it sets it, and clears it for a start with no size of its own. |
 | `KIT_MIN_SIZE` | `crates/core/src/backend.rs` (`min_size_from_env`) | The smallest the window may be made, `WIDTHxHEIGHT` in points. The launcher's own channel to the native module: `kit-react start` and `dev` set it from `kit.minSize` in the app's package.json and clear it when there is none, and a window that gives its own (`<Window minSize>`) goes over it (docs/shell-surfaces.md, "The app's id"). Unset: kit's default, 420 by 400, lowered to the window's size on each axis (`window_min_size`). |
 | `KIT_APP_ID` | `crates/node-host/src/lib.rs` | The app's id, the window's Wayland app id and the first part of its shell surfaces' names. `kit-react start` and `dev` set it from `kit.id` in the app's package.json, with `.Devel` in dev mode (docs/shell-surfaces.md). |
+| `KIT_OPENS`, `KIT_OPENS_WITHIN`, `KIT_LINKS`, `KIT_ACTIONS` | `crates/core/src/opens.rs`, `launch.rs` | What the app declares in its `package.json`, as the launcher passes it: the kinds of file it opens, the place it opens them in, the schemes of links it takes, the actions it exports (`docs/app-structure.md`, "Launches"). Not for a person to set. |
+| `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS` | `crates/node-host/src/lib.rs` | `1`: the process stays when its window closes; it starts with none. Set by the launcher from the declaration (`docs/app-structure.md`, "An app that runs without a window"). |
+| `KIT_NEW_INSTANCE` | `packages/cli/node/launch.mjs` | `1`: start a second process of an app that is open, as `--new-instance` does. The checks' session sets `test`. |
+| `KIT_LANG` | `packages/intl` | The language of the app's text; `pseudo-long` for the made-up one that shows text that is not localized or does not fit. |
+| `KIT_AUTOCORRECT_DIR` | `crates/autocorrect/src/load.rs` | The folders of the word lists, separated by `:`, before `/usr/share/rouge-kit/autocorrect`. The launcher sets it in the repository. |
+| `KIT_KEPT_AT` | `packages/cli/node/launch.mjs` | Set by the launcher for itself when, on Linux, it starts again with the allocator's pools bounded (`MALLOC_ARENA_MAX=2`): when the app was launched. Taken out before the app runs. |
 | `XDG_DATA_HOME`, `XDG_CACHE_HOME` | `packages/system/src/appFolders.ts` | The app's own data and cache folders, set by the system, and by `kit-react dev` for the `.Devel` id (`packages/cli/node/dev-folders.mjs`), which puts the session's own values beside them as `HOST_XDG_DATA_HOME` and `HOST_XDG_CACHE_HOME`, empty where it has none. Counted only when the folder is `<KIT_APP_ID>/data` or `<KIT_APP_ID>/cache`; anything else is the person's shared one, and the app has none (`packages/system/README.md`). |
 | `KIT_SHELL` | `crates/node-host/src/lib.rs` | `1`: the app has no window and draws shell surfaces (docs/shell-surfaces.md); where none can be had it exits with status 69. Set from `"hasWindow": false` in the app's package.json. |
 | `KIT_INSPECT` | `crates/node-host` | Serve the inspect interface on this Unix socket path (`crates/core/src/inspect.rs`). At most 94 bytes on macOS and 98 on Linux: the renderer's own socket is this path with a suffix of 9. Unset: no socket. |
@@ -43,6 +49,7 @@ the backend, whatever the app.
 | `KIT_ROWS_WAIT_MS` | `crates/backend-rune/src/rows.rs` | How long a frame waits for a virtual list's rows before it gives up and logs a line. Default 1000 ms (`docs/lists.md`). |
 | `KIT_VLIST_MAX` | `packages/react/src/virtualList.tsx` | The most rows a virtual list keeps mounted. Default 200; `0` means no limit. |
 | `KIT_LAUNCHED_AT` | `packages/react/src/reconciler.ts` | Set by the launcher (wall-clock milliseconds) so the app can report its start-up time. Not set by hand. |
+| `KIT_KEPT_AT`, `KIT_KEPT_OPEN` | `packages/cli/node/launch.mjs` | Handed by the launcher to its own second start (`keptArenas`): the first start's time and, when a path to open is not UTF-8, the paths' bytes in hexadecimal (T663). Taken from the environment before the app's code runs. Not set by hand. |
 | `KIT_WEB_DATA` | `crates/node-host/src/web.rs` | The web view's profile folder. Default: `kit-web` in the system's temporary folder. |
 | `KIT_CEF_DIR`, `KIT_WEB_HELPER`, `KIT_WEB_FLAGS` | `crates/web-cef` | The stand-in web engine's distribution folder, its helper executable, and extra engine flags (`docs/web-view.md`, `crates/web-cef/fetch.sh`). |
 
@@ -66,6 +73,9 @@ behavior for comparison.
 | `KIT_TRACE_WINDOW` | `reconciler.ts`, `backend-rune` (`lib.rs`, `closing.rs`, `launches.rs`, `activation.rs`) | A `trace-window` line on the app's log at each step of its window's state, from both sides: the person's close as the backend sees it (with whether the app's thread had connected), each event held for the thread's connection and the order they are sent in as it connects, a `<Window>` claimed, a `windowclosed` taken, the launches it drops, the window asked open or closed, the display server's word on whether the window is the active one (`activated`), and each change of its look (`look`). The process's end too: `closing` sent, taken by the app, answered, its bound passed, or the process still there 300 ms after that and ended by the closing's own thread. Set by the lifetime check's early close (T569), the canvas's control check (T712) and the active look's check (T593). |
 | `KIT_TRACE_LAUNCH` | `backend-rune` (`bus.rs`, `launches.rs`) | `trace-launch` lines on the app's log: what launch serving did with each call (the launches checks read them), and once for each window, in the shipped build, `first-commit` (the first batch applied with the window open and content in it, or the window opened on content already applied) and `first-frame` (the frame that put it on screen), each with `ms` from the launcher's start (`KIT_LAUNCHED_AT`); with the first present held (T590), `release` between them, when the window is let show, and on each line `hold`, the window's hold then (`held`, `loading`, `released`, `none`). The image's test reads the last two for a cold start's figure on real graphics (T590). Nothing is written when it is unset. |
 | `KIT_HERE_TRACE` | `crates/node-host/src/here.rs`, `launch.mjs` | Logs the interface-thread model's turns of Node's event loop. |
+| `KIT_HOLD_TRACE`, `KIT_INPUT_HOLD` | `crates/backend-rune/src/busy.rs` | The input held while the app answers (`docs/threads.md`): a line for each event sent to the app; `0` turns the hold off, to measure without it. |
+| `KIT_SCENE_TIMES` | `crates/backend-rune/src/scene/times.rs` | `1`: the GPU's time for each pass of a scene; `each`: for every frame. |
+| `KIT_DEV_HMR_LOG` | `packages/cli/node/dev-worker.mjs` | `1`: all that dev mode's module reloading says. |
 | `KIT_LIST_TRACE` | `tests/bench/threads.py` (passed to the app) | Logs list waits for the threads benchmark. |
 | `KIT_ROWS_SYNC` | `crates/backend-rune/src/rows.rs` | `0`: a frame does not wait for missing rows (the behavior before D70), for comparison in `tests/bench/lists.py`. Default on. |
 | `KIT_WATCH_NODES` | `crates/backend-rune/src/rows.rs` | Keys (comma-separated) whose props each recorded frame lists. |
@@ -84,6 +94,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_CANVAS_MODE` | `snapshot` or `agent`; unset, the interactive canvas. |
 | `KIT_CANVAS_FOLDERS` | The folders whose `*.canvas.tsx` files are shown (JSON). |
 | `KIT_CANVAS_ONLY` | In a snapshot run, the entries to render (patterns against "group/title" or id). |
+| `KIT_CANVAS_FOCUS` | What a focused canvas shows, a task's id, its folder and its entries (JSON). Set by `dev/focus-mac`. |
 | `KIT_CANVAS_ONE_PER_FILE` | In a snapshot run, `1`: only the first entry of each file is rendered (`kit-canvas snapshot --one-per-file`); every entry file is still loaded and its errors reported. Set by the snapshot command. |
 | `KIT_CANVAS_STATE` | The file that keeps the canvas's settings between starts. |
 | `KIT_CANVAS_DARK` | `1`: the system is dark (the first value only, before any setting is kept). |
@@ -104,8 +115,16 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_RUN_NOTED` | `tests/lib/kitapp.py` | Set once a run's fonts and machine have been printed, so they are printed once. |
 | `KIT_ONLY` | `packages/components/test/behaviour.py` | The behaviour parts to run (`behaviour.sh --only` sets it). |
 | `KIT_TEST_SHOW_BEFORE_CONTENT` | `crates/node-host` (the window's settings), `backend-rune` (`first_content.rs`) | `1`: no window's first present is held until its content (T590), so that the checks of a window shown before it (T569's early close, `lifetime`'s `.unheld` cases) still run, as on a platform that cannot hold one. For our checks only, never an app's choice: the launcher takes it from the app's environment once the native module has read it, so neither the app's code nor a program it starts has it. |
-| `KIT_MENU_ROW` | `packages/components/test/app/main.tsx` | The menu row size of the components' test app. |
 | `KIT_KEEP_INSETS` | `tests/lib/scroll_bar.py` | Keep the picture strips the scroll bar inset check measures. |
+| `KIT_TEST_*`, `KIT_QUIET_FOR_MS`, `KIT_HOLD_BEFORE_RELEASE_MS` | `crates/core`, `crates/backend-rune` | The behaviour checks' hooks, in a module built with the `test-hooks` feature only, never in the image's: a fault or a delay put in on purpose. Each is described where it is read; `packages/cli/test/test-hooks.test.mjs` lists them and keeps them out of the image. |
+| `KIT_PICTURES_OUT` | `packages/components/test/focusring.py`, `menu_ring.py` | Where they keep their pictures. |
+| `KIT_A11Y_RECORD` | `tests/conformance/demo_checks.py`, `packages/components/test/assistive.py` | `1`: write the stored accessibility trees instead of comparing with them. |
+| `KIT_EMOJI_GLYPHS` | `apps/prototypes/emoji-picker` | `font`: draw real emoji in a picture, where a stand-in is drawn otherwise. |
+| `KIT_SLOW_RATIO`, `KIT_SPEED_REFERENCE` | `tests/conformance/speed.py` | When a runner counts as slow, and the file it is compared with (`docs/ci.md`). |
+| `KIT_FS_VOLUMES`, `KIT_FS_SMALL`, `KIT_FS_DISK`, `KIT_FS_STICKS`, `KIT_FS_FULL` | `crates/core/src/fs` (tests), set by `tests/ci/fs-volumes.sh` | The file systems the file operations' tests run on; a test without its volume says it was skipped. |
+| `KIT_AUTOCORRECT_DICTIONARIES` | `crates/autocorrect/tests/floors.rs` | The folder `fetch-dictionaries.sh` filled. |
+| `KIT_SYSTEM_AGAIN`, `KIT_FAKE_UNITS`, `KIT_FAKE_GROUPS`, `KIT_FAKE_DECODER` | `system/` (the helper and its stand-ins) | The system helper's checks (`system/README.md`): how soon it asks again, and what stands for the units, the control groups and the picture decoder. |
+| `KIT_JOB_FILES` | `tests/tools/remote` | In a hosted job: the folder whose files come back (`docs/remote.md`). |
 | `KIT_MAC_LIST_FLICK` | `tests/conformance/mac_list.py` | The first flick tried, in points a move. Default 36. |
 | `KIT_SCROLL_TRACE` | `tests/conformance/scroll_checks.py` | The headless scrolling tool. Default `target/release/examples/scroll_trace`. |
 | `KIT_SWITCH_MIN_FREE_CORES`, `KIT_SWITCH_MAX_WAIT_MS` | `tests/conformance/switch_checks.py` | When a runner counts as too loaded to judge the switch timings (UNJUDGED). Defaults 2 cores, 15 ms. |
@@ -124,6 +143,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | --- | --- | --- |
 | `KIT_ADDON_LOCKED` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/build-mac` | Set while a build holds the native module's lock, so a nested call does not wait on itself. |
 | `KIT_ADDON_REUSE` | `apps/canvas/dev/build-mac` | `1`: take a native module already made from the same Rust inputs, here or by main's workflow, instead of building one. The previews and a worktree's pictures set it. |
+| `KIT_ADDON_FEATURES` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/addon-inputs` | Cargo features to add to the native module; the checks' build adds `test-hooks`. |
 | `KIT_MAC_PREPARED` | `apps/canvas/dev/build-mac` | Set while it holds its worktree's own lock (the packages, a module to reuse), so that its second start does not wait on itself. |
 | `KIT_MAC_BUILD` | `apps/canvas/dev/mac-env.sh` | The root of the Mac's build state. Default under the repository's `build/`. |
 | `KIT_RUNE_PATCH` | `apps/canvas/dev/build-mac` | Build the Mac canvas against a local checkout of the renderer's fork instead of the pinned revision. |

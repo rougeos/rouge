@@ -399,6 +399,14 @@ test("a folder request accepts one existing Home folder and never follows a link
   ]) {
     assert.equal(await request(paths), undefined, JSON.stringify(paths));
   }
+  assert.equal(await request([new Uint8Array(Buffer.from(child))]), "drafts/.hidden");
+  for (const path of [root + "-other", child + "/..", root + "/alias", child + "/note", child + "/missing", root + "/\0ff"]) {
+    assert.equal(await request([Buffer.from(path)]), undefined);
+  }
+  const bytes = Buffer.from(child);
+  for (const paths of [null, bytes, [bytes, child], [null], [{}], [[...bytes]], [Uint16Array.from(bytes)]]) {
+    assert.equal(await request(paths), undefined);
+  }
   // The warm entry must not authorize a later request through a new link.
   native.renameSync(join(root, "drafts"), join(root, "moved"));
   native.symlinkSync("moved", join(root, "drafts"));

@@ -75,6 +75,8 @@ Messages are Unicode MessageFormat 2 (MF2). Developers do not write it: the buil
 - Any other function: `:date`, `:time`, `:datetime`, `:currency`, `:percent`, `:unit`, custom
   ones (`:kit:relative` and its siblings come with formatting in the core, stage 3).
 - A function with no value before it (`{:integer}`).
-- An option whose value is a variable (`{$n :number minimumFractionDigits=$digits}`).
+- Any other option of a function (`{$n :number minimumFractionDigits=2}`), so that none is read and
+  then not followed.
+- An option whose value is a variable (`{$n :number select=$kind}`).
 - Options on markup, and attributes (`@name=value`) anywhere.
 - Other languages' rules and catalogs (stage 4).
