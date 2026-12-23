@@ -168,9 +168,9 @@ the running app has one door, and no way to recognize the desktop is needed.
 | The owner took the launch | nothing more | 0 |
 | No launch of its own (`--windowless`) | sends nothing | 0 |
 | The owner is ending | asks for the name again, for 1 s | the new app's, or 1 |
-| The owner judges another open | sends the open again every 250 ms, for 12 s | 0 or 1 |
+| The owner judges another open | sends the open again every 250 ms, for 22 s | 0 or 1 |
 | The owner refused (a kind it does not open, an unreadable path) | says why in a line | 1 |
-| **No answer** in 2 s (12 s for an open) | says so, never sends again, **never opens a second window** | 1 |
+| **No answer** in 12 s (22 s for an open) | says so, never sends again, **never opens a second window** | 1 |
 | The owner is not listed | says the name is held by something that is not this app | 1 |
 
 Only the last row's reason is new. A person sees nothing of the lines. An app that hangs is for the dock to

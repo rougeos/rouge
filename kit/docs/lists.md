@@ -150,10 +150,21 @@ record key while the record is unchanged, so a commit or a scroll back does not 
 reason: a component that uses hooks, a field inside a computed style object, an event other than
 press, a component whose structure (not only its style) depends on a field, more than one field
 driving one component's variants. Such rows are written differently: as a `<VirtualList>`, or,
-for a few rows of an otherwise plain list, through the **escape hatch**: the core already gives
-a slot to a React child with `index` over the template (as in a `vlist`), so a list can render
-its special rows in React at the old cost, for those rows only. The component prop for it
-(`escape={(item) => …}`) is designed, not built.
+for one row of an otherwise plain list, with `reactRow` (T754):
+
+```tsx
+<TemplateList items={files} keyField="id" rowHeight={28} row={(f) => <FileRow … />}
+  reactRow={editing && { key: editing.id, content: <FileRowWithField file={editing} … /> }} />
+```
+
+- React draws that record's row in the place of the template's, at the old cost for that row only;
+  every other row stays the template's. It can hold what a template cannot: a text field, hooks.
+- It is named by the record's key. When the records are sorted or changed, it moves with its record
+  and keeps its state and the focus; no other record ever takes it. Scrolled out of view it stays
+  as it is. A record that leaves the list takes it with it.
+- There is one. The core gives a slot to every React child with `index` over the template (as in a
+  `vlist`), so several are possible; the prop takes more when a list needs more.
+- `Table` draws the row of the cell being edited with it (`edit`).
 
 Files: `packages/react/src/template.ts` (the walk), `packages/react/src/templateList.tsx`,
 `crates/core/src/template.rs` (expressions and formats), `crates/backend-rune/src/template.rs`
@@ -209,7 +220,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | batch field `answers: req` | This batch, or an earlier one, holds what request `req` asked for. Sent even with no ops. |
 | batch field `trace` | Diagnostics only (timings of the commit); a backend may ignore it. |
 | kind `tlist` | A list whose rows the core builds. Props: `template`, `key` (the record field that names a record), `estimate`. |
-| op `["rd", id, start, delete, records]` | Splice records into a `tlist`. |
+| op `["rd", id, start, delete, records]` | Splice records into a `tlist`. A field drawn as an icon names its drawing by a shared id, `{"gls": id}` (protocol.md, "Shared styles and glyphs"); the React renderer writes it so by itself. |
 | prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), or `{"row": key}`. Its first frame is already there. |
 | prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. When its viewport changes height (a compose field below it grows) and it was at its end, its end stays in view in the frame of the change. React: `shouldFollowEnd` on `<TemplateList>`. Checked by `lists.follow-end`. |
 | op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |

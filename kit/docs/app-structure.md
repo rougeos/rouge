@@ -51,8 +51,9 @@ controller: never by starting a program or by a call on the bus of the app's own
 A rename of a person's file goes through `renameWithoutReplacing` of
 [`@rouge-kit/fs`](../packages/fs/README.md), and a move to another folder through its
 `moveWithoutReplacing`, never `node:fs`'s `rename`, which replaces what already has the new name
-(D505). An item of a listed folder that is opened to be shown (a thumbnail, a
-preview) is opened with `openRegularFile` of the same package: by then it can be a link or a pipe.
+(D505). One that is deleted goes to the Trash through its `moveToTrash`, and back through `putBack`.
+An item of a listed folder that is opened to be shown (a thumbnail, a preview) is opened with
+`openRegularFile` of the same package: by then it can be a link or a pipe.
 
 Two lines that are easy to cross:
 
@@ -587,6 +588,13 @@ type Launch =
 - **While the app ends** (from the start of `closing`), a call is answered
   `com.rougeos.Launch.Ending` and does not reach it; a `kit-react start` that gets that answer starts
   the app again.
+- **When the app cannot start** (it ends before it has its name on the bus), a call that waited for
+  it is answered `com.rougeos.Launch.DidNotStart`, with the app's id as the whole message, and a
+  `kit-react start` ends with status 1 and says so (T714). A program that opens apps must handle
+  that error, and say to the person which app could not start.
+  - The same answer is given when the app's code fails while it loads: a launch that had the app
+    started is answered once the code has loaded, not before. It waits 10 s at most, and an app
+    that still loads then has the launch.
 - **What the app does with one.** A window that is open has been brought forward already. An app
   that runs without a window opens it in its handler (it renders its `<Window>`). An `open` names
   paths the person asked to see: the app shows them, and never runs or hands to another program
@@ -628,9 +636,13 @@ type Launch =
   never sends it again.
 - **An id's unit name** (`app-<id>.service`, the id escaped as systemd escapes it) must fit
   systemd's 255 bytes: `kit-react` refuses a longer one when the app is built or started.
-- **The activation token** a launch carries is kept for the window it brings forward or opens. Our
-  compositor has no activation protocol yet (T511): until it has, the token is dropped, and the
-  window takes the keyboard by the compositor's rule of today.
+- **The activation token** a launch carries says that the person asked for it (T511,
+  `desktop/compositor/docs/activation.md`). The framework hands it to the compositor with the
+  window it brings forward or opens within ten seconds; the app never sees it, in its environment
+  either. A launch without a good one does not bring an open window forward: the window asks for
+  attention instead.
+- **A piece of the shell that starts a program** passes `await launchEnvironment()` on in the
+  program's environment, asked first thing in the press's handler.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
   second start starts a second process.
 - **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app

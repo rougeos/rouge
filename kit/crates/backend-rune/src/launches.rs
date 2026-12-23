@@ -11,20 +11,25 @@
 //! with none, the app decides (it renders its `<Window>`).
 //!
 //! The activation token a launch carries is kept for the window it brings forward or the next one
-//! the app opens. Our compositor has no activation protocol yet (T511): until it has, the token
-//! is dropped there, and the window takes the keyboard by the compositor's rule of today.
+//! the app opens, and handed to the compositor with it (T511): the token says that the person
+//! asked for the window (desktop/compositor/docs/activation.md). The other way, `give_token` asks
+//! the compositor for one, for a program the app starts. A token is a secret for a few seconds:
+//! it is never written to a log.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Instant;
 
-use kit_core::launch::Launch;
+use kit_core::launch::{Launch, WaitingToken};
 use kit_core::protocol::Event;
+
+use crate::host::Host;
 
 /// The launches, the person's close and the process's `closing`, that came before the app's
 /// thread connected.
 static PENDING: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 /// The latest launch's activation token, for the next window shown.
-static TOKEN: Mutex<Option<String>> = Mutex::new(None);
+static TOKEN: Mutex<Option<WaitingToken>> = Mutex::new(None);
 
 /// Whether the app's first content was seen, for what waits until its frame is on screen.
 #[cfg(target_os = "linux")]
@@ -76,10 +81,17 @@ pub(crate) fn window_opened() {
     CONTENT_TRACED.store(false, Ordering::Relaxed);
 }
 
+/// What waits, taken whatever became of the last thread that held it: the process's closing goes
+/// through here on its way to let the app's name go, and must not end on another's panic. Each
+/// holder leaves whole events in it.
+fn waiting() -> MutexGuard<'static, Vec<Event>> {
+    PENDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A launch for the app: sent now, or held until its thread connects.
 pub(crate) fn deliver(launch: Launch) {
     // Held while it is sent, so that one cannot pass those still waiting.
-    let mut pending = PENDING.lock().unwrap();
+    let mut pending = waiting();
     if !crate::connected() {
         crate::trace_window("held", &format!(r#""item":"launch:{}""#, kind(&launch)));
         pending.push(Event::Launch(launch));
@@ -92,7 +104,7 @@ pub(crate) fn deliver(launch: Launch) {
 /// The person's close of a kept app's window (`windowclosed`), or the process's `closing`: sent
 /// now, or held, in its place, until the app's thread connects.
 pub(crate) fn send_or_hold(event: Event) {
-    let mut pending = PENDING.lock().unwrap();
+    let mut pending = waiting();
     if !crate::connected() {
         crate::trace_window("held", &format!(r#""item":"{}""#, name(&event)));
         pending.push(event);
@@ -122,26 +134,88 @@ fn name(event: &Event) -> String {
 /// The app's thread connects (`connect` sets where events go): what waited goes out, in order,
 /// before any launch or close that comes after.
 pub(crate) fn connected(connect: impl FnOnce()) {
-    let mut pending = PENDING.lock().unwrap();
+    let mut pending = waiting();
     connect();
     let held: Vec<String> = pending.iter().map(name).collect();
     crate::trace_window("connected", &format!(r#""window_open":{},"sent":{:?}"#, crate::closing::WINDOW_OPEN.load(Ordering::Relaxed), held));
     for event in pending.drain(..) {
         crate::emit(event);
     }
+    // What `deliver` does for a launch that is not held: a token that still waits came with one
+    // that was, and is for the window open now. (A held launch with none asks nothing here: the
+    // window it would bring forward is only now getting its first content.)
+    if TOKEN.lock().unwrap().is_some() {
+        bring_forward();
+    }
+}
+
+/// The launches that wait for the app's thread to connect are taken back: the process ends, and their
+/// callers are told to send them again (bus.rs, `release`). False once the thread has connected: the
+/// app was handed them, and may have acted on them. A close or a `closing` that waits stays.
+#[cfg(target_os = "linux")]
+pub(crate) fn take_back() -> bool {
+    let mut pending = waiting();
+    if crate::connected() {
+        return false;
+    }
+    pending.retain(|event| !matches!(event, Event::Launch(_)));
+    true
 }
 
 /// Keeps a launch's activation token for the next window shown; none keeps the earlier one.
 pub(crate) fn keep_token(token: Option<String>) {
     if let Some(t) = token {
-        *TOKEN.lock().unwrap() = Some(t);
+        *TOKEN.lock().unwrap() = Some(WaitingToken::new(t, Instant::now()));
     }
 }
 
-/// The token for a window being shown, taken once. Dropped until the compositor can be handed
-/// it (T511).
-pub(crate) fn take_token() -> Option<String> {
-    TOKEN.lock().unwrap().take()
+/// The token this process was started with, kept as a launch's. The launcher takes it from the
+/// process's environment once this has read it (launch.mjs), so that no program the app starts,
+/// on whichever thread and before its first window or after, is handed it.
+pub(crate) fn keep_start_token() {
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").ok();
+    keep_token(token.as_deref().and_then(kit_core::launch::token).map(str::to_string));
+}
+
+/// The token that waits for the next window shown, once, if it has not waited too long.
+fn take_token() -> Option<String> {
+    TOKEN.lock().unwrap().take()?.take(Instant::now())
+}
+
+/// The window open from the start is made with the token that waits (the start's own, or that of
+/// the call the bus started the app for): asked before the drawing loop runs, the renderer takes
+/// it as it makes the window.
+pub(crate) fn start_window(app: &rune::AppHandle<Host>) {
+    if crate::closing::WINDOW_OPEN.load(Ordering::Relaxed)
+        && let Some(t) = take_token()
+    {
+        app.activate(t);
+    }
+}
+
+/// Shows the app's window, or brings it forward, with the latest launch's token when one waits
+/// (taken: it is good once). Without one the renderer asks the compositor for its own, which is
+/// good only if the person's last press was in this app.
+pub(crate) fn show(app: &rune::AppHandle<Host>) {
+    match take_token() {
+        Some(t) => app.activate(t),
+        None => app.open(),
+    }
+}
+
+/// Asks the compositor for a token for a program the app starts now, and answers with one
+/// `activationtoken` (kit-core's protocol.rs). From the shell surface the person pressed, whose
+/// last press or key the renderer names; none anywhere else for now: the renderer has no such
+/// call for an ordinary window.
+pub(crate) fn give_token(req: u64) {
+    let answer = move |token: Option<String>| {
+        let token = token.as_deref().and_then(kit_core::launch::token).map(str::to_string);
+        crate::emit(Event::ActivationToken { req, token });
+    };
+    match crate::shell::overlay() {
+        Some(o) => o.activation_token(answer),
+        None => answer(None),
+    }
 }
 
 /// The app's window, when open, comes forward (the renderer's request collapses with others).
@@ -150,7 +224,26 @@ fn bring_forward() {
         return;
     }
     if let Some(h) = crate::HANDLE.get() {
-        let _ = take_token();
-        h.app.open();
+        show(&h.app);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// The closing takes them back before it lets the app's name go: it must not end on that.
+    #[test]
+    fn launches_are_taken_back_after_a_panic_with_them_in_hand() {
+        let panicked = std::thread::spawn(|| {
+            let mut pending = waiting();
+            pending.push(Event::Launch(Launch::Activate));
+            pending.push(Event::WindowClosed);
+            panic!("the launches in hand");
+        });
+        assert!(panicked.join().is_err() && PENDING.is_poisoned());
+        assert!(take_back());
+        let left: Vec<String> = waiting().drain(..).map(|e| name(&e)).collect();
+        assert_eq!(left, ["windowclosed"]);
     }
 }

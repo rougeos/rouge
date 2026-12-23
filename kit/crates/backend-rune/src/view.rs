@@ -695,10 +695,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         } else {
             crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
         };
-        // The wrapper takes the element's entrance from it, but not how long that waits.
-        if plan.enter_delay > 0.0 {
-            e = e.enter_delay(plan.enter_delay)
-        }
+        e = motion::presence_timing(e, &plan)
     }
     if let Some((outer, _)) = boxed {
         e = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)
@@ -723,6 +720,8 @@ fn child(h: &Host, parent: El, c: NodeId, inh: &Inherited, env: Env, flow: Optio
 }
 
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
+    // Before the time of the view is counted: the app may answer here (docs/threads.md).
+    crate::display_scale::seen(cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();

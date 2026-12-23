@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:49Z
+updated: 2026-12-23T13:44Z
 ---
 
 ## Goal
@@ -86,3 +86,21 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
   - Not so in systemd 261's source: a restart that cannot begin its program keeps the older times. The unit leaves 'failed' again at each restart, and the program's times are forgotten at each start.
   - Next: the check of this head, then the prompt for the second look.
 - 2026-12-23T12:49Z The coordinator started a hosted run with x86_64 on the head a554fa714: run 51336130156. The build machine's job for the same head is fifth in line; it is the one that takes the fixes out one by one.
+- 2026-12-23T13:21Z The head a554fa714 passed on the build machine: the cli's 55 tests, kit-core's 36 of launches, the parts launches and lifetime (240 passed, 0 failed, 4 the container cannot judge), and the parts loading and not_started ten times more (170 passed, 0 failed).
+  - Three of the new rules taken out one at a time: each time exactly its own check fails.
+  - The hosted run 51336130156 is green on arm64 and macOS; x86_64 is building.
+  - Not shown: anything against the real user manager. The start by hand with no window, and the image's script, have no check here.
+  - The prompt for the second look is with the coordinator, for one reader.
+- 2026-12-23T13:35Z The second look is in (12 findings) and the coordinator questions the shape: whether a launch succeeded is decided in several places. No further outside reading; the coordinator reads the next diff.
+  - The change now under way:
+  - the answer to the launches that wait is one value under one lock, moved by one function, the first move wins;
+  - a failed import is told before its message is written;
+  - every reply taken out is counted until it is sent;
+  - the terminal's ten seconds are for a name to appear, and an unknown answer from the user manager is an error;
+  - the helper writes nothing while it holds the name.
+  - Open until the image shows it: whether the manager's times can be read wrongly for an app that ends at once after it took its name.
+- 2026-12-23T13:44Z The answer to waiting launches is one value under one lock now, moved by one function; the first move stays. On the branch at 3f070156b, main merged in; its job is queued on the build machine.
+  - A start with no thread or no name to serve with tells them that it did not start, and does not go on.
+  - A failed import is told to the backend before its message is written, so a write that throws loses nothing.
+  - A terminal's ten seconds count only the wait for a name; an unknown unit result is an error; a unit whose program could not begin is a failure, by its state.
+  - The hosted run at the head before it, a554fa714, passed on both architectures and macOS.

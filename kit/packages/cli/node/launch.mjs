@@ -63,9 +63,14 @@ const APP_WORKER = `
 const { workerData } = require("node:worker_threads");
 const { writeSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
-import(pathToFileURL(workerData.bundle).href).catch((e) => {
-  writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
-  require(process.env.KIT_ADDON).exitNow(1);
+const host = () => require(process.env.KIT_ADDON);
+import(pathToFileURL(workerData.bundle).href).then(() => host().appLoaded?.(true), (e) => {
+  host().appLoaded?.(false);
+  try {
+    writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
+  } finally {
+    host().exitNow(1);
+  }
 });
 `;
 
@@ -240,6 +245,9 @@ function claimInstance(host, decl, { open, windowless, isNewInstance, fromBus })
   // app's own unit found its name held by another process, said in one line; ends with 0 so that
   // the service manager does not start it again until its limit (T579).
   if (claim === "forwarded" || claim === "answered" || claim === "yielded") process.exit(0);
+  // The native module has read the activation token this start came with, for the app's first
+  // window (launches.rs, T511): gone from here on, so that no program the app starts is handed it.
+  delete process.env.XDG_ACTIVATION_TOKEN;
 }
 
 /** The environment the app's worker starts with: the process's, without the variables that name
@@ -326,7 +334,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     const start = () => {
       delete process.env[TEST_SHOWS]; // read as the window was made (runHere), before this
       trace("importing the app");
-      import(url).then(() => trace("app loaded"), (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
+      import(url).then(() => { trace("app loaded"); host.appLoaded?.(true); }, (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
     };
     // Started from a tick, not from here: this code may be running inside a promise reaction
     // (an awaited import), and promise reactions cannot run while one is running, so the app's
@@ -348,6 +356,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     delete process.env[TEST_SHOWS]; // read as the call made the window's settings
     try {
       await import(pathToFileURL(file).href);
+      host.appLoaded?.(true);
     } catch (e) {
       failStart(host, "start", `the app's bundle ${file} failed to load`, e);
     }

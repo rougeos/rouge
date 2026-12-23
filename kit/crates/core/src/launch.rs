@@ -114,6 +114,13 @@ pub const ENDING: &str = "com.rougeos.Launch.Ending";
 /// file system or taken, and a start that sent it sends it again, to the same app, every
 /// [`BUSY_AGAIN_EVERY`].
 pub const BUSY: &str = "com.rougeos.Launch.Busy";
+/// The error a call is answered with when the start made for it failed (T714), the app's id its whole
+/// message. Either the process ended before it owned the app's name, and the app's own unit answers
+/// what the bus held, as it stops (`kit-react did-not-start`), nothing of the call read; or the app's
+/// code failed as it loaded, and its process answers before it ends. Then the app may have been
+/// handed the launch already: this says that the start failed, not that nothing was done, and a
+/// sender does not send again by itself.
+pub const DID_NOT_START: &str = "com.rougeos.Launch.DidNotStart";
 /// How often a start sends an open again that was answered [`BUSY`]: 4 a second, well under the
 /// rate one caller is held to ([`MAX_PER_SECOND`]). The count for all callers together
 /// ([`MAX_PER_SECOND_ALL`]) still holds: with more than a dozen starts that each send an open again,
@@ -305,8 +312,10 @@ pub enum Read {
     /// Read through its process descriptor.
     Known(Caller),
     /// The bus answered about the caller, and its process could not be read through it (no
-    /// descriptor, the process ended, or its root could not be read).
+    /// descriptor, or its root could not be read).
     Unreadable,
+    /// The same, because the process has ended: the bus has yet to drop its connection.
+    Ended,
     /// The caller's connection has gone from the bus.
     Gone,
     /// Our own question failed: the connection it went on, or its answer in time.
@@ -326,6 +335,7 @@ impl Read {
         match self {
             Read::Known(_) => "Known",
             Read::Unreadable => "Unreadable",
+            Read::Ended => "Ended",
             Read::Gone => "Gone",
             Read::Transport => "Transport",
             Read::Stalled => "Stalled",
@@ -909,6 +919,62 @@ pub fn unit_again_after(asked: u32) -> Duration {
     Duration::from_millis(200) * 2u32.saturating_pow(asked.saturating_sub(1)).min(1 << 10)
 }
 
+/// What the user manager says of the last run of an app's unit. Its moments are on the machine's
+/// monotonic clock, in microseconds as it gives them, 0 for one that never was. All of it is read by one
+/// question, so that it is of one moment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UnitRun {
+    /// It has ended, and no other has begun ([`is_run_over`]).
+    pub is_over: bool,
+    /// The unit left `inactive` or `failed` (`InactiveExitTimestampMonotonic`): at each start, and as
+    /// it begins to wait for the manager's own restart (but with `RestartMode=direct`, which no unit
+    /// of ours has).
+    pub left_inactive: u64,
+    /// The unit became `inactive` or `failed` (`InactiveEnterTimestampMonotonic`): the end of its last
+    /// run that is over, what it runs as it stops included.
+    pub became_inactive: u64,
+    /// The unit became `active` (`ActiveEnterTimestampMonotonic`): for an app's, which is
+    /// `Type=dbus`, the moment the manager saw its name owned.
+    pub became_active: u64,
+    /// The main process of the last run began (`ExecMainStartTimestampMonotonic`); 0 when it could not
+    /// begin, which the manager forgets the one before for.
+    pub main_began: u64,
+}
+
+/// Whether a unit's last run has ended and no other has begun, by its `ActiveState` and `SubState`:
+/// it is down, or waits for the manager's own restart.
+pub fn is_run_over(active: &str, sub: &str) -> bool {
+    matches!(active, "inactive" | "failed") || sub.starts_with("auto-restart")
+}
+
+impl UnitRun {
+    /// Whether the manager saw the last run start, which for an app's unit is seeing it own its name
+    /// (T714). It decides whose a call is that the bus holds as the unit stops:
+    /// - a run seen to start ended the start that was asked for. A call that came later has asked for
+    ///   the next, which the manager keeps behind the stop: it must be left to it;
+    /// - one that was not is that start's failure, shared by every call that has asked for the app
+    ///   since, and nobody tells the bus.
+    ///
+    /// It is not quite whether the run owned its name. The manager reads that a process ended before
+    /// it reads that a name changed hands (systemd's order of events, manager.h), so a run that died
+    /// within moments of owning its name was not seen to start; the calls that wait then share its
+    /// failure like the others, which is what they are told.
+    pub fn did_start(&self) -> bool {
+        self.became_active != 0 && self.became_active >= self.left_inactive && self.became_active >= self.main_began
+    }
+
+    /// Whether the last run has ended since `asked` and was never seen to start: a run that ended before
+    /// the unit was asked for says nothing of the one that was. A run whose program could not even begin
+    /// never was (`main_began` is 0): that it failed is said by the unit's state, and not by a time.
+    ///
+    /// Not told by [`Self::did_start`], which is asked while the unit stops: a unit that waits to be
+    /// restarted has left `failed` again, and an app that crashed after it had started would be one that
+    /// never did.
+    pub fn failed_to_start_since(&self, asked: u64) -> bool {
+        self.is_over && self.became_inactive > asked && (self.main_began == 0 || self.became_active < self.main_began)
+    }
+}
+
 /// What a forwarding start does after a call to the name's owner failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AfterCall {
@@ -921,6 +987,8 @@ pub enum AfterCall {
     /// The call may have reached the app (no answer, or the connection ended after it was sent):
     /// say so, and never send it again.
     Unknown,
+    /// The app failed to start ([`DID_NOT_START`]): say so.
+    DidNotStart,
     /// The app, or the bus, answered with a refusal.
     Refused,
 }
@@ -930,6 +998,7 @@ pub fn after_call(error: Option<&str>) -> AfterCall {
     match error {
         Some("org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | ENDING) => AfterCall::Retry,
         Some(BUSY) => AfterCall::Again,
+        Some(DID_NOT_START) => AfterCall::DidNotStart,
         None | Some("org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.Disconnected" | "org.freedesktop.DBus.Error.Timeout" | "org.freedesktop.DBus.Error.TimedOut") => AfterCall::Unknown,
         Some(_) => AfterCall::Refused,
     }
@@ -1095,6 +1164,29 @@ pub fn printable(s: &str) -> String {
 /// control character), at most [`MAX_TOKEN_BYTES`].
 pub fn token(s: &str) -> Option<&str> {
     (!s.is_empty() && s.len() <= MAX_TOKEN_BYTES && s.bytes().all(|b| b.is_ascii_graphic())).then_some(s)
+}
+
+/// How long a launch's token waits for the window it is for: as long as the compositor counts the
+/// press it stands for (desktop/compositor/docs/activation.md). A window shown later was not asked
+/// for by that press.
+pub const TOKEN_WAITS: Duration = Duration::from_secs(10);
+
+/// A launch's activation token, kept for the next window shown. It has no `Debug`: its text is
+/// never written to a log.
+pub struct WaitingToken {
+    text: String,
+    since: Instant,
+}
+
+impl WaitingToken {
+    pub fn new(text: String, now: Instant) -> Self {
+        WaitingToken { text, since: now }
+    }
+
+    /// The token, unless it has waited too long.
+    pub fn take(self, now: Instant) -> Option<String> {
+        (now.saturating_duration_since(self.since) <= TOKEN_WAITS).then_some(self.text)
+    }
 }
 
 #[cfg(test)]
@@ -1386,7 +1478,7 @@ mod tests {
         // Our own connection failed, the caller had gone, or its process could not be read (which
         // may pass): refused this time, never remembered, so that the caller is taken on its next
         // call once it can be read.
-        for read in [&Read::Transport, &Read::Gone, &Read::Unreadable] {
+        for read in [&Read::Transport, &Read::Gone, &Read::Unreadable, &Read::Ended] {
             assert_eq!(check_caller(read.caller(), 1000), Err(Refusal::UnknownCaller));
             assert!(!is_remembered(read), "{read:?}");
         }
@@ -1545,6 +1637,44 @@ mod tests {
     }
 
     #[test]
+    fn a_units_run_that_started_is_told_from_one_that_never_did() {
+        // As it stops: what decides whose a held call is.
+        let stops = |left_inactive, became_active, main_began| UnitRun { is_over: false, left_inactive, became_inactive: 50, became_active, main_began };
+        // Its first run, or one after a run that had its name.
+        assert!(!stops(100, 0, 110).did_start() && !stops(300, 150, 310).did_start());
+        // It had its name, and ended: closed, or crashed later.
+        assert!(stops(100, 150, 110).did_start());
+        // No process could be begun this time: the manager forgets the one before as it starts the unit.
+        assert!(!stops(300, 150, 0).did_start());
+        assert!(!UnitRun::default().did_start());
+        // Not over yet: a terminal is told nothing.
+        assert!(!stops(100, 0, 110).failed_to_start_since(40));
+
+        // Over, asked for at 90.
+        let over = |left_inactive, became_inactive, became_active, main_began| UnitRun { is_over: true, left_inactive, became_inactive, became_active, main_began }.failed_to_start_since(90);
+        assert!(over(100, 200, 0, 110) && over(100, 200, 50, 110));
+        // Its program could not begin.
+        assert!(over(100, 120, 0, 0) && over(100, 120, 50, 0));
+        // It had started, and closed; or crashed, and waits to be restarted.
+        assert!(!over(100, 200, 150, 110) && !over(250, 200, 150, 110));
+        // It never started, and waits to be restarted.
+        assert!(over(250, 200, 50, 110));
+        // It ended before the unit was asked for.
+        assert!(!over(70, 90, 0, 75) && !over(70, 80, 0, 0));
+        assert!(!UnitRun { is_over: true, ..UnitRun::default() }.failed_to_start_since(0));
+    }
+
+    #[test]
+    fn a_run_is_over_when_its_unit_is_down_or_waits_to_be_restarted() {
+        for (active, sub) in [("inactive", "dead"), ("failed", "failed"), ("activating", "auto-restart"), ("activating", "auto-restart-queued")] {
+            assert!(is_run_over(active, sub), "{active} {sub}");
+        }
+        for (active, sub) in [("activating", "start"), ("active", "running"), ("deactivating", "stop-post"), ("deactivating", "stop-sigterm"), ("", "")] {
+            assert!(!is_run_over(active, sub), "{active} {sub}");
+        }
+    }
+
+    #[test]
     fn a_unit_whose_app_never_owns_its_name_is_asked_for_six_times_in_ten_seconds() {
         assert_eq!(unit_again_after(1), Duration::from_millis(200));
         assert_eq!(unit_again_after(2), Duration::from_millis(400));
@@ -1577,6 +1707,7 @@ mod tests {
         }
         // Busy judging another open: sent again to the same app.
         assert_eq!(after_call(Some(BUSY)), AfterCall::Again);
+        assert_eq!(after_call(Some(DID_NOT_START)), AfterCall::DidNotStart);
         assert_eq!(Refusal::Busy.name(), BUSY);
         assert!(BUSY_AGAIN_EVERY * MAX_PER_SECOND as u32 <= Duration::from_secs(3), "the retries stay well under the rate");
         // No answer: it may have been acted on.
@@ -1623,6 +1754,15 @@ mod tests {
         assert_eq!(v(Launch::Activate), serde_json::json!({"kind": "activate"}));
         assert_eq!(v(Launch::Open { paths: vec!["/a".into()] }), serde_json::json!({"kind": "open", "paths": ["/a"]}));
         assert_eq!(v(Launch::Action { name: "n".into(), input: None }), serde_json::json!({"kind": "action", "name": "n"}));
+    }
+
+    #[test]
+    fn a_token_waits_ten_seconds_for_its_window() {
+        let t = Instant::now();
+        let after = |ms| WaitingToken::new("tok".into(), t).take(t + Duration::from_millis(ms));
+        assert_eq!(after(0).as_deref(), Some("tok"));
+        assert_eq!(after(10_000).as_deref(), Some("tok"));
+        assert_eq!(after(10_001), None);
     }
 
     #[test]

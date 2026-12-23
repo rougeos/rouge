@@ -294,6 +294,15 @@ impl Fonts {
     }
 }
 
+/// The scale of a display as it gives it, from one kept in single precision. Displays give theirs
+/// in 120ths where it is not a whole number: 4/3 kept so is 1.3333334, and 864 points at that are
+/// a little over 1152 pixels, one more once rounded up. A scale that is no 120th is kept as it is.
+pub fn exact_scale(scale: f32) -> f64 {
+    let scale = f64::from(scale);
+    let near = (scale * 120.0).round() / 120.0;
+    if (near - scale).abs() < 1e-6 { near } else { scale }
+}
+
 pub trait Backend: Sync {
     /// Opens the window and runs the drawing loop on the calling thread until the window
     /// closes. On macOS this must be the process's main thread.
@@ -337,6 +346,20 @@ pub trait Backend: Sync {
         Claim::First
     }
 
+    /// The app's code has loaded, or failed to, the process then ending at once (T714): the launches
+    /// that a start by the bus gave the app meanwhile are answered now, as taken or with
+    /// [`crate::launch::DID_NOT_START`].
+    fn app_loaded(&self, _is_loaded: bool) {}
+
+    /// Run by an app's own unit as it stops (`kit-react did-not-start`, T714), in a process that is
+    /// not the app and shows nothing: if the unit's last run was not seen to start, every call the
+    /// session's bus holds for the app is answered [`crate::launch::DID_NOT_START`]. The name may
+    /// then be this process's until it ends, which it must do at once. An error, why it could not be
+    /// done: the name is then not held.
+    fn did_not_start(&self, _id: &str) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Renders a tree off screen, with no window (`crate::picture`, `docs/pictures.md`):
     /// `batch` holds the whole tree's operations, its top-level elements appended to the root.
     /// Returns at once: pictures render one at a time on a thread of the backend's own, and
@@ -369,10 +392,10 @@ pub trait Backend: Sync {
     /// the sink as [`crate::painter::Event::Failed`].
     fn painter_answer(&self, _serial: u32, _answer: Result<crate::painter::Answer, String>) {}
 
-    /// The app's JavaScript thread has ended while the window is open (a worker that exited,
-    /// whatever the reason): nothing will answer events again. The window says so in the log and
-    /// is drawn busy from now on, rather than drawing normally and ignoring input
-    /// (docs/threads.md, "Busy state"). `why` is for the log.
+    /// The app's JavaScript thread has ended (a worker that exited, whatever the reason): nothing
+    /// will answer events again. The window says so in the log and is drawn busy from now on,
+    /// rather than drawing normally and ignoring input (docs/threads.md, "Busy state"). With no
+    /// window open, the process ends with status 1. `why` is for the log.
     fn app_gone(&self, _why: &str) {}
 
     /// The app has handled every event the backend sent before its `ping` numbered `seq`
@@ -407,6 +430,16 @@ mod tests {
         assert_eq!(window_min_size(None, (400.0, 300.0)), (400.0, 300.0));
         assert_eq!(window_min_size(None, (600.0, 300.0)), (420.0, 300.0));
         assert_eq!(window_min_size(None, (1000.0, 760.0)), DEFAULT_MIN_SIZE);
+    }
+
+    #[test]
+    fn a_scale_in_120ths_is_exact_and_any_other_is_kept() {
+        for n in 30..=960 {
+            let scale = f64::from(n) / 120.0;
+            assert_eq!(super::exact_scale(scale as f32), scale, "{n}/120");
+        }
+        assert_eq!((864.0 * super::exact_scale(4.0_f32 / 3.0)).ceil(), 1152.0);
+        assert_eq!(super::exact_scale(1.0833), f64::from(1.0833_f32));
     }
 
     #[test]

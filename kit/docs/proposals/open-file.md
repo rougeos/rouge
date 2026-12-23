@@ -86,7 +86,7 @@ export type AppsResult =
 | `nameNotCarried` | `app` | This app cannot be given this name, because it is not text or is too long. |
 | `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not (T630). `byApp`: the app refused for another reason, such as too many calls. With no `app`, from `appsForFile` too: `temporaryFolder`, the file is in `/tmp` or `/var/tmp`; `sandboxed`, the caller runs in a sandbox. |
 | `noAnswer` | `app` | The app was asked and did not answer in time. It may have the file: nothing is sent again. |
-| `startFailed` | `app` | The app could not be started, or needs a terminal. |
+| `startFailed` | `app` | The app could not be started, ended while it was starting, or needs a terminal. |
 
 - **Access refused is two results:** `fileUnreadable` with `EACCES` is about the file, `refused` is
   about the app.
@@ -100,8 +100,8 @@ export type AppsResult =
 - **`needsChoice` is this step's stand-in for the chooser.** Files can show `apps` and call
   `openFileWith`. From step 2, `openFile` shows the chooser itself and gives `delivered` or
   `canceled` in its place; `needsChoice` then leaves the type, with an entry in `changes.md`.
-- **A call can take about 35 seconds**: 10 for a disk that wakes slowly, 10 for the app's unit to
-  start and 12 for the app's answer. The caller shows that it waits, and does not send the same open
+- **A call can take about 45 seconds**: 10 for a disk that wakes slowly, 10 for the app's unit to
+  start and 22 for the app's answer, which waits for the app's code to load (T714). The caller shows that it waits, and does not send the same open
   twice. Its `signal` gives the request up: `canceled` when nothing was handed over, which then never
   is, and `noAnswer` when the file was already on its way. An app that was being started for it may still
   open, without the file.
@@ -153,6 +153,8 @@ one we have, and GIO is not linked or run: this step writes no default.
     run a second time (`Restart=no`).
   - `startFailed` is said only for an answer that proves that the program never ran. A job that was
     canceled or ran out of time, and an error that can come once there is a job, are `noAnswer`.
+    For an app on the bus it is said too when the app ended while it was starting, or its code
+    failed to load, which the app or its unit then says (T714).
   - Its arguments go as they are: the manager is told not to put variables in them.
 - **On a system that has no user managers** (a test's, one that systemd did not start) the caller starts the program
   itself, out of its own session and with none of its open files, of the framework's variables or of what
@@ -319,7 +321,7 @@ export const MAX_FILES: number;
 - **An app takes or refuses its launch whole,** so its answer is the answer of each of its files. A file outside
   Home, sent to an app that opens only what is in Home, thus keeps that app's other files from opening. Nothing
   is sent a second time.
-- **The promise settles when every app has answered,** after about 35 seconds at most for apps that get one
+- **The promise settles when every app has answered,** after about 45 seconds at most for apps that get one
   start. The apps are asked at the same time, so one that hangs does not hold up another.
 - **`signal`** gives up the whole request. Each file is `canceled`, or `noAnswer` if it was on its way.
 - **`openFile(path)`** stays, and is the same code with one path.
@@ -420,7 +422,7 @@ that changes here:
 
 - **`openFile` still can ask by itself**, but over the bus: the calling app sends the question to
   Files and waits for the choice. That name is the one of the file dialogs and the portal's backend,
-  so this waits for its review. The person may take any time, so the 35 seconds do not hold while a
+  so this waits for its review. The person may take any time, so the 45 seconds do not hold while a
   chooser is open.
 - **`needsChoice` stays in the type.** It is the answer when no chooser can be shown, and the one
   Files itself uses: it draws the chooser in its own window, with no call to itself.

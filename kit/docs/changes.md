@@ -35,6 +35,93 @@ Each entry says what changed, and one of:
     `appsForFiles` gives the apps that every file of a selection has, for the Open With menu.
   - At most 256 files a call and 16 programs started by it; past either, `refused` with `tooMany`.
   - An app's `onLaunch` can now be given up to 256 paths in one open, where 64 was the most.
+- **Note. A launch of an app that cannot start is answered** (T714;
+  [app-structure.md](app-structure.md), "Launches"). When an installed app ended before it had its
+  name on the session's bus, whoever launched it waited two minutes for nothing. Now the call is
+  answered at once with `com.rougeos.Launch.DidNotStart` and the app's id, and a start from a
+  terminal says it and ends with status 1.
+  - It is the same when the app's code fails as it loads. A launch that had the app started is
+    answered once the code has loaded, 10 s at most; before, it was answered before the code ran.
+  - `openFile` and `openFileWith` answer `startFailed` for it (T625, below). An app that launches
+    others by itself handles the error. How it is shown to the person is still to be designed.
+  - The app's unit has one line more (`ExecStopPost=`), written by `kit-react service-files`.
+
+- **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
+  capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
+  2px more."). The pair stays centered on the controls' line, and a title alone does not move.
+  **Note.**
+
+- **Note. An app with no window open ends when its JavaScript thread ends** (T809;
+  [threads.md](threads.md), "When the app's worker ends"). An error that nothing catches, in a timer
+  or a promise, ends that thread. A piece of the desktop then stayed on screen and answered nothing
+  until the session ended.
+  - Its process now ends with status 1 and is started again: a piece by the compositor, an app with
+    `kit.runsWithoutWindow` by its unit.
+  - An app with its window open is as before: the window is drawn busy. A kept app ends once the
+    person closes that window.
+  - The compositor no longer gives a piece up after three restarts in a minute. It waits longer each
+    time, 30 s at most ([shell-surfaces.md](shell-surfaces.md)).
+
+- **New. The apps that run, and the processor time and memory of each: `apps.running` in
+  `@rouge-kit/system`** (T788). Read with `useSystemValue(apps.running)` in a controller of the app's: a list of
+  `{ id, cpu, memory }`, read about once a second while it is watched
+  ([README](../packages/system/README.md#appsrunning)).
+  - `cpu` is 1 for one core kept busy. Either figure is `undefined` while it is not known: show that as
+    unknown, not as 0.
+  - `noService` in a sandbox and on a Mac. No names or icons: they come with the list of installed apps (T773).
+
+- **Note. A source read in the app's own process can say `noService`** (T788): `OwnSource.observe` takes a
+  second function for it. A fake of one that ignores it keeps working.
+
+- **New. The scale of the display a component is shown on: `useDisplayScale()`** (T762;
+  `packages/react/src/displayScale.ts`). For an app that reads or makes pictures at the size they
+  are shown: a thumbnail 200 points wide is sharp at `Math.ceil(200 * useDisplayScale())` pixels. At
+  1 it is soft on a sharp display, and always at 2 it costs four times the memory on the others.
+  - A number, always: 1, 2, or one between such as 1.5. The component renders again when it
+    changes: the window moved to another display, or its display's scale changed. No other does.
+  - Before the window has its display it is the last scale known, else 1, and the component renders
+    again with the real one. So cancel the request made for the scale before (its signal).
+  - In an off-screen picture it is the picture's own. It is a controller, so a canvas entry can
+    give one with `fake(useDisplayScale, () => 2)`.
+
+- **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
+  was still ending made every value of its family `unknown` again, and a second or so later the app
+  had two of them. It is no longer heard once its last watch has ended.
+  - `power.battery` finds the power service by itself when the system bus comes late or is restarted.
+  - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
+    it read as "no battery".
+
+
+- **Note. A commit by another connection reaches the live queries while that connection stays open**
+  (T806). On macOS an app that uses `watchExternal` saw it only when the other one closed the
+  database. On both systems one that came about a quarter of a second after another could be missed.
+  - It holds for another process and for a second connection in the same one. A write that must show
+    in the next render still goes through `run` or `transaction`.
+  - The database is watched only while a live query has a reader. The first reader gets what was
+    committed before it.
+  - Call the function `watchExternal` returns before you close the database.
+
+- **Note. The compositor draws the wallpaper itself, a gradient** (T810;
+  [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
+  and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
+  `kit/` that does so has it. Behind see-through material the gradient shows, as on the desktop.
+
+- **Note. An app that closes a window and opens another no longer ends by itself, on our
+  compositor** (T668, T766). An app that runs without a window could end as its window closed, or
+  as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
+  the framework. Nothing to change in an app.
+
+- **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
+  (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler
+  and pass what it gives on in the program's environment:
+  `const more = await launchEnvironment()`. For a `<ShellSurface>` only; from an ordinary window it
+  is empty for now, and the program opens all the same.
+
+- **Note. An app that is open comes forward when the person asked for it, and only then** (T511).
+  On our desktop, a launch from a press brings the app's window to the front with the keyboard. A
+  launch nobody pressed for leaves it where it is, asking for attention. An app does nothing for
+  either.
+
 - **New. Opening a file in another app: `@rouge-kit/apps`** (T625;
   [packages/apps/README.md](../packages/apps/README.md)).
   - `openFile(path)` opens it in the default app for its kind, `openFileWith(path, appId)` in a
@@ -43,7 +130,7 @@ Each entry says what changed, and one of:
     apps and no default it answers `needsChoice` with the apps: there is no chooser yet.
   - `appsForFile` says whose choice the default is (`defaultFrom`: `person`, `system`, `onlyApp`), or
     the `reason` there is none. With `choicesUnreadable`, do not offer to save a choice.
-  - An answer can take about 35 seconds when a disk or an app does not answer: show that the app
+  - An answer can take about 45 seconds when a disk or an app does not answer: show that the app
     waits. A `signal` gives the request up.
   - An app is offered only for the kinds its entry declares by name: `image/*` counts for none. An
     editor that declares `text/plain` is offered for scripts and JSON too, by the system's own list.
@@ -66,6 +153,7 @@ Each entry says what changed, and one of:
     boundary's content down, so a window in one closes, and opens again when the data comes.
   - `<ViewTransition>` draws its children and animates nothing: motion is the elements' classes.
   - A ref on a `<Fragment>` stays `null`, and the app's log says so once. Put it on an element.
+
   - Known fault: when a boundary waits the first time it is shown, the elements of React's first try
     are never given back. Avoid it in an app that stays running, until T736 lands.
 
@@ -89,7 +177,7 @@ Each entry says what changed, and one of:
   - The caller closes the file, and keeps to one request for each picture being looked at and two for
     thumbnails (`isBackground: true`).
   - It answers `unsupported` where there is no helper: on macOS, in the canvas, and in a Flatpak until
-    a later step. An app cannot read its window's scale yet; that is a task of its own.
+    a later step. The size is points times `useDisplayScale()`.
 
 - **New. `appFolders()` gives an app its own `data`, `cache` and `temporary` folders** (T757, D513), from
   `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).
@@ -127,6 +215,31 @@ Each entry says what changed, and one of:
     First it takes one that a player sends inside its message, and a file of a sandboxed app's own;
     not a web address ([packages/system/README.md](../packages/system/README.md),
     "`player.artwork`").
+
+- **New. A cell of a Table edited in its row: `edit`** (T754; `packages/components/src/table.tsx`,
+  `TableEdit`). For a name changed where it stands, as Files' Rename:
+
+  ```tsx
+  <Table … edit={editing && {
+    row: editing.id, column: "name", label: t`Name`, text: editing.name,
+    initialSelection: { start: 0, end: stemEnd }, isInvalid, onChange, onCommit, onCancel,
+  }} />
+  ```
+
+  - It lasts as long as you give it. `onCommit(text)` comes at Return and when the focus leaves the
+    field (a press elsewhere, Tab); `onCancel` at Escape. To accept, give no `edit` any more: the
+    table has the focus again. To refuse, keep giving it: the field keeps its draft, its caret and
+    the focus, and `isInvalid` marks it. The words that say why are yours.
+  - End it in `onCommit` itself when the write takes time, and open it again if the write is refused.
+    An edit still given after a press on another row reads as refused, and that press selects nothing.
+  - `onCommit` comes for an unchanged text too. A row that leaves `rows` takes its field with it, with
+    neither call.
+  - What starts it is yours: a command on Return (`file.rename`), enabled with one row selected.
+    While it lasts, Return and Escape are the field's, and your commands of those keys do not run.
+  - The canvas has it to try: "Table: a name edited in its row".
+
+- **New. One row of a `TemplateList` drawn by React: `reactRow`** (T754;
+  [lists.md](lists.md)). For a row that needs what a template cannot express, such as a text field.
 
 - **Note. Starting an installed app again reaches the one that is open** (T661;
   [proposals/second-start.md](proposals/second-start.md)). A click on its icon arrives as an activate, a
@@ -184,6 +297,39 @@ Each entry says what changed, and one of:
   Two `WebView`s that take turns in one place under one `testID`, as tabs do, left the second blank,
   or at the size it last had, until the window was resized. It is now drawn at the box's size. An app
   that gave each its own `testID` to get around it may go back to one.
+- **Act. The framework's own defaults are the standard motion now** (T291, D229;
+  [motion.md](motion.md)). An app that sets nothing gets it:
+  - An element with an `enter-*` or `exit-*` and no spring of its own appears in 0.25 s and leaves
+    in 0.2 s, on springs with no bounce. It was 150 ms ease-out and 120 ms ease-in.
+  - A dragged element whose `drag` names no spring returns in 0.3 s with no bounce. It was 0.5 s,
+    passing its rest by about 7%.
+  - The `layout` prop moves in 0.3 s with no bounce. It was 0.45 s, bounce 0.2.
+  - A CrossFade's box moves on `motion-resize`, 0.3 s with no bounce. It was `spring-settle`.
+  - An AnimatedNumber is unchanged: it stays on its own `spring-settle`.
+  - **To do:** a box you gave `spring-settle` so that it follows a CrossFade takes `motion-resize`
+    instead, or it drifts from what it follows. No app in this repository does. A box that follows
+    an AnimatedNumber keeps `spring-settle`.
+  - An element that only appears and leaves needs no `motion-*` class.
+
+- **Note. A scroll area appears and leaves on its own motion** (T291). An `enter-*` or `exit-*` on
+  a `scroll` or a virtual list that draws its scroll bar played on a spring of 0.3 s, whatever its
+  `motion-*` class said. It now plays on the class, or on the default. Nothing to change in an app.
+
+- **New. To the Trash and back, never replacing anything: `moveToTrash`, `putBack` and
+  `readTrashRecord` in `@rouge-kit/fs`** (T784; [packages/fs/README.md](../packages/fs/README.md)).
+  - Over a Trash folder the app has open, in the freedesktop layout. One item a call.
+  - The record also holds the identities of the item and of the folder it came from. After a restart
+    they tell whether the folder and the item are still the ones they were.
+  - Another program's record says what it lacks; ask the person then.
+
+- **New. Knowing later whether an item is still the same one: `identifyEntries` in `@rouge-kit/fs`**
+  (T794; [packages/fs/README.md](../packages/fs/README.md)). For an app that remembers a file and
+  must not take another of the same name for it.
+  - `identifyEntries(directory, names)` gives the open folder's identity and one answer for each name:
+    `identified` with opaque bytes to keep and compare, `missing`, `unavailable`, `invalidName` or
+    `failed`. It opens nothing.
+  - It stays through an edit in place, a rename and a restart. A save that replaces the file makes
+    another item. On a USB stick, a share or a portal's document the answer is `unavailable`.
 
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
@@ -772,10 +918,11 @@ Each entry says what changed, and one of:
     10 points above the window's bottom. A Sidebar without `scrollFade` is unchanged.
 
 - **Note. What surrounds an animated size follows only when given the same spring** (T532;
-  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
-  its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
-  (a row centered in a wider box, a wrapper between it and its row) takes its new size and place
-  at once unless the box is given `spring-settle` too: give it that spring where it should follow.
+  docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) moves its own size on
+  `motion-resize` (`spring-settle` until 2026-12-23), an `AnimatedNumber` on `spring-settle`, and
+  what is beside it in the same row follows. A box around it (a row centered in a wider box, a
+  wrapper between it and its row) takes its new size and place at once unless the box is given the
+  same spring too: give it that spring where it should follow.
 
 - **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
   - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as

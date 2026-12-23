@@ -380,7 +380,7 @@ The motion is quick and quiet: fades and a 2% scale for things that appear, colo
 | Activity dots | 650 ms loop | opacity 15% → 82% → 15%, staggered |
 | Step transitions inside a window | 140 ms out, 180 ms in | cross-fade |
 
-**Springs.** Two springs back shape and position changes: `spring-expand` (damping 0.75: overshoots about 3%, 90% in 155 ms) for growing, and `spring-settle` (damping 0.85: overshoot under 1%, 90% in 180 ms) for collapsing, both at a response of 0.35 s. The reference samples them into easing curves for the web engine; for a spring engine they are response and bounce (`--spring-expand: 0.35 0.25`, `--spring-settle: 0.35 0.15`).
+**Springs.** A change of size or place takes the standard's `--motion-resize`, and an element that appears or leaves with no spring of its own the standard's `--motion-appear` (T291). The two springs before the set stay as tokens: `spring-expand` (damping 0.75: overshoots about 3%, 90% in 155 ms), used by nothing in the library now, and `spring-settle` (damping 0.85: overshoot under 1%, 90% in 180 ms), the animated number's own, both at a response of 0.35 s. The reference samples them into easing curves for the web engine; for a spring engine they are response and bounce (`--spring-expand: 0.35 0.25`, `--spring-settle: 0.35 0.15`).
 
 **Reduced motion:** loops (shimmer, dots) stop; the reference does not otherwise change transitions.
 

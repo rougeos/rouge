@@ -5,11 +5,13 @@
 //! Decoding runs on the caller's thread (for React, the JavaScript thread), so the thread that
 //! draws never parses anything.
 
+use std::sync::Arc;
+
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::NodeId;
-use crate::styles::StyleTable;
+use crate::styles::{Drawing, StyleTable};
 
 /// The kinds of node. A `Raw` node is a bare run of text inside a `Text` (what React calls a
 /// text instance).
@@ -104,8 +106,9 @@ pub enum Op {
     /// Show a place in a list or scroll area (its start, its end, a template list's row), at
     /// once, in the frame that draws this batch.
     Show { id: NodeId, place: crate::props::ScrollPlace },
-    /// Replace `delete` records of a template list from `start` with `records` (a splice).
-    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value> },
+    /// Replace `delete` records of a template list from `start` with `records` (a splice), which
+    /// name their icons among `drawings` ([`StyleTable::expand_records`]).
+    Records { id: NodeId, start: usize, delete: usize, records: Vec<Value>, drawings: Vec<Arc<Drawing>> },
     /// Set a named shared value (the source of `bind`s) from the interface: what is bound to it
     /// follows in the frame that draws this batch, with no element rebuilt (a table's column
     /// widths, bound by every row).
@@ -143,7 +146,7 @@ pub struct Batch {
     /// (docs/proposals/first-content.md).
     pub loading: Option<bool>,
     /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
-    pub pixels: Vec<std::sync::Arc<crate::image::Pixels>>,
+    pub pixels: Vec<Arc<crate::image::Pixels>>,
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -228,7 +231,7 @@ pub fn decode_batch(s: &str) -> Result<Batch, String> {
 /// `gl` ops define them there, and the `tws` and `gls` ids of its elements are replaced by what
 /// they name ([`crate::styles`]).
 pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, String> {
-    let v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
+    let mut v: Value = serde_json::from_str(s).map_err(|e| e.to_string())?;
     let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
     let notify = v.get("notify").and_then(Value::as_bool).unwrap_or(false);
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
@@ -239,10 +242,10 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         Some(InputAnswer { n: i.get("n")?.as_u64()?, received: f("received"), handled: f("handled"), committing: f("committing"), sent: f("sent") })
     });
-    let Some(list) = v.get("ops").and_then(Value::as_array) else { return Err("no ops".into()) };
+    let Some(list) = v.get_mut("ops").and_then(Value::as_array_mut) else { return Err("no ops".into()) };
     let mut ops = Vec::with_capacity(list.len());
     for op in list {
-        let a = op.as_array().ok_or("op is not an array")?;
+        let a = op.as_array_mut().ok_or("op is not an array")?;
         let tag = a.first().and_then(Value::as_str).ok_or("op without tag")?;
         ops.push(match tag {
             "st" => {
@@ -277,15 +280,15 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
-            "rd" => Op::Records {
-                id: id_at(a, 1)?,
-                start: u64_at(a, 2) as usize,
-                delete: u64_at(a, 3) as usize,
-                records: match a.get(4) {
-                    Some(Value::Array(r)) => r.clone(),
+            "rd" => {
+                // Taken, not copied: a folder's records are nearly all of its batch.
+                let mut records = match a.get_mut(4).map(Value::take) {
+                    Some(Value::Array(r)) => r,
                     _ => return Err("rd: records must be an array".into()),
-                },
-            },
+                };
+                let drawings = styles.expand_records(&mut records);
+                Op::Records { id: id_at(a, 1)?, start: u64_at(a, 2) as usize, delete: u64_at(a, 3) as usize, records, drawings }
+            }
             "sv" => Op::SetValue { name: str_at(a, 1), value: f32_at(a, 2) },
             "cm" => Op::Commands { doc: a.get(1).cloned().unwrap_or(Value::Null) },
             t => return Err(format!("unknown op {t}")),
@@ -296,7 +299,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
-/// interface will apply ops in process. Used by tests and tools.
+/// interface will apply ops in process. Used by tests and tools. The drawings that records name are
+/// not written.
 pub fn encode_batch(b: &Batch) -> String {
     use serde_json::json;
     let ops: Vec<Value> = b
@@ -313,7 +317,7 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
-            Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
+            Op::Records { id, start, delete, records, .. } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { doc } => json!(["cm", doc]),
         })
@@ -448,6 +452,14 @@ pub enum Event {
     /// `{"t":"launch","kind":"open","paths":[…]}`.
     #[serde(rename = "launch")]
     Launch(crate::launch::Launch),
+    /// The answer to [`Request::ActivationToken`], once for each: a token, or none where the
+    /// desktop gives none. A secret for a few seconds: never written to a log.
+    #[serde(rename = "activationtoken")]
+    ActivationToken {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -455,6 +467,11 @@ pub enum Event {
     /// start or a power cut.
     #[serde(rename = "closing")]
     Closing { reason: ClosingReason },
+    /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
+    /// 1.5 included: sent when it changes, and as the app connects when it is known already and
+    /// not 1, which is what an app takes it to be until told.
+    #[serde(rename = "displayscale")]
+    DisplayScale { scale: f64 },
     /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
     /// removing it; nothing closes by itself.
     #[serde(rename = "dismiss")]
@@ -545,6 +562,10 @@ pub enum Request {
     /// batches sent before this request are applied, so that the window's first frame draws
     /// them: `{"op":"window","open":true}`. An error for any other app.
     Window { open: bool },
+    /// A token that lets a program the app starts now bring its window forward, for the person's
+    /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
+    /// [`Event::ActivationToken`] with the same number.
+    ActivationToken { req: u64 },
 }
 
 impl Request {
@@ -562,6 +583,9 @@ impl Request {
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "activationToken" => Request::ActivationToken {
+                req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
             },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");

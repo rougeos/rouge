@@ -5,13 +5,26 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T11:59Z
+updated: 2026-12-23T14:15Z
+waiting: the owner
 parent: T118
+preview: canvas kit/t506-app: Running apps
 ---
 
 ## Goal
 
 Use T464 and Q503 to agree on which processes appear. Reuse desktop activity information where available. Review actions separately with the owner.
+
+## Thread
+
+- 2026-12-23T12:11Z agent, iteration 1: Running apps shows 12 fictional apps with generated readings. No live processes are read or controlled.
+  - Try searching for Splice Room and sorting by CPU or Memory. In this sample, 100% CPU means one full core.
+  - your turn: Does this layout work for comparing apps, or what would you change?
+- 2026-12-23T14:13Z owner: Position of the texts at the bottom are weird.
+- 2026-12-23T14:13Z agent, state: seen
+- 2026-12-23T14:13Z agent, state: I’m checking the two labels at the bottom together and at narrower widths. I’ll keep the table and search unchanged.
+- 2026-12-23T14:15Z agent, iteration 2: I grouped the sample label and CPU explanation into one centered line below the table. It stays centered at the minimum window width. The table and search are unchanged.
+  - Does the spacing feel right now?
 
 ## Done when
 
@@ -22,3 +35,58 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 
 - 2026-12-23T11:58Z assigned: apps-t506
 - 2026-12-23T11:59Z started: Preparing the running apps view with generated CPU and memory readings. Q503 stays open.
+- 2026-12-23T12:00Z Kit exposes no app resource feed yet. T108 covers background visibility and spec 32 proposes identity by app scope.
+  - The design sample will use complete snapshots keyed by app and running instance. It will include two instances of one app and a later exit.
+- 2026-12-23T12:02Z Worktree created before the shared machine came under memory pressure. Deferring the scoped type check until the coordinator schedules it.
+  - Adding the app and only its generated workspace lock entries in this branch.
+- 2026-12-23T12:03Z Added a generated sequence in apps/task-manager with CPU deltas per instance, grouped by app ID. Unknown readings stay separate from zero.
+  - Studio has two instances at 125% and 1,000 MB together, one at 75% and 640 MB, then none. The first reading after restart has no CPU baseline.
+- 2026-12-23T12:04Z Matched the OS proposal for generated readings. CPU uses the delta in usage_usec divided by elapsed microseconds. Memory adds the unit’s anonymous, kernel and shared memory bytes.
+  - These are proposed units for the sample. The live source and Q503 are still open.
+- 2026-12-23T12:05Z Added a searchable Kit table with sortable App, CPU and Memory columns and a visible sample label.
+  - Prepared the still and changing canvas entries, plus empty, loading and unavailable states. No preview is registered.
+- 2026-12-23T12:05Z App-only TypeScript check passed using the existing workspace dependencies under the shared Apps lock. Generated the workspace lock offline and removed an unrelated change in package order.
+  - No renders, workflow runs, installs or live readings.
+- 2026-12-23T12:06Z Read five consecutive generated snapshots without a window. Studio showed 125% CPU and 1,000 MB, 75% and 640 MB, then no row. The count fell from 12 to 11.
+  - The new instance started without a CPU value and showed 125% at the next reading. No live OS comparison yet.
+- 2026-12-23T12:07Z Renamed the generated film app to Splice Room. Preparing offscreen design images for the Apps coordinator from a matching local host, with no native build.
+- 2026-12-23T12:08Z Exported all five canvas entries offscreen in light and dark at 1× and 2× for design review. Sent the paths to Apps. No window or native build.
+  - Proposed preview entries are “Running apps” and “Splice Room exits and reopens” on kit/t506-app. Registration awaits review.
+- 2026-12-23T12:08Z blocked: Waiting for Apps to review the generated preview before registration.
+- 2026-12-23T12:08Z The app type check still passes after the rename. The existing workspace lock check found all 25 packages. Only the two Task Manager lock entries changed.
+- 2026-12-23T12:09Z Local design commit a2f40a25d on kit/t506-app. Kit read the app declaration with the 640 × 460 window and 480 × 280 minimum. No push.
+  - Live comparison awaits the Kit and OS activity source and Q503. The clean install check on main remains open.
+- 2026-12-23T12:10Z A generated second app with the same display name kept its own 0% and 10 MB. A counter reset and missing memory in one of the first app’s units made that app’s totals unknown.
+  - The rows are distinct by ID. The live source will need names and icons from the desktop.
+- 2026-12-23T12:11Z unblocked: Apps reviewed the offscreen designs after three minutes. Checking the preview loader and local host before posting the running apps view.
+- 2026-12-23T12:11Z The canvas already includes T674. Applied the T673 loader update from 235667e48 in the preview worktree.
+  - Canvas and loader match main. The cached native host matches this branch and both preview socket paths fit.
+- 2026-12-23T12:11Z preview: canvas kit/t506-app: Running apps
+- 2026-12-23T12:13Z The reading model now accepts a first snapshot without a baseline. A missing memory field makes only memory unknown. A missing or reset CPU counter or zero interval leaves memory intact.
+  - Scoped type check passed. Generated readings 250 ms apart gave 100% CPU, then recovered the full memory value when the missing field returned. The preview sample sequence is unchanged.
+- 2026-12-23T12:13Z Local controller follow-up 5d05bee33 on kit/t506-app. Running apps is registered and iteration 1 awaits the owner.
+  - The live OS comparison, final scope, visual verification and clean installation remain open.
+- 2026-12-23T12:14Z Proposed a read-only Kit system value to Apps for T787. It would publish one row per desktop app with a localized name, icon and independent CPU and memory values.
+  - Keep unit lifetimes inside the source and drop their baselines on restart. No command lines or helper rows. The shipping choice and broader Q503 scope remain open.
+- 2026-12-23T12:24Z Kit accepted T788. Checking an isolated controller copy with generated activity and installed-app data while the preview stays unchanged.
+  - T788 owns unit lifetimes and aggregation. T773 supplies names and icons by app ID. T787 remains open.
+- 2026-12-23T12:29Z The isolated controller and existing app type-check with T788. T773 confirms the shared desktop ID. Its icon type, subscription and availability states are still open, so the trial uses a generated adapter.
+  - The two-unit sample caught a temporary edit in the in-progress Kit copy that counted file cache. Refreshing against the current source.
+- 2026-12-23T12:30Z The refreshed T788 source passed the isolated check with the host path disabled. Two generated units totaled 1,000 MB, one left 640 MB, exit removed the row and restart had no CPU baseline.
+  - Missing files, incomplete memory, multicore CPU, zero, unavailability and recovery stayed distinct. Closing the last subscription cleared state.
+  - Generated registry changes updated names and icons by desktop ID. T773 needs an icon usable by Table. Sent that gap to Kit and Apps.
+  - Scoped type check passed. Preview unchanged. T787 and Q503 remain open.
+- 2026-12-23T12:47Z Kit confirmed the file-cache change was deliberate to check that its test fails. T788 also found that a newly started small unit can report zero bytes. Kit now treats that reading as unknown.
+  - The earlier generated trial predates that change. Use Kit’s published commit for the next isolated check. The registered preview is unchanged.
+- 2026-12-23T13:34Z Rechecking the isolated controller with the published T788 package b34b4f855 and generated status readings. Keeping the existing design, platform question and action policy unchanged.
+- 2026-12-23T13:35Z The earlier probe failed as expected at its zero-byte assertion. The published worker gave undefined for a new unit reporting all zero memory fields. The controller forwards that reading unchanged. Extending the generated trial to check recovery and a second unit without a baseline.
+- 2026-12-23T13:36Z Verified the published Kit source files against b34b4f855. The unchanged controller passed the isolated TypeScript check and 33 checkpoints over generated unit files. A second unit added its memory immediately while CPU waited for a baseline. A reset suppressed only CPU, and an all-zero unit suppressed only memory. Idle CPU stayed at zero.
+  - The real Kit worker read only the generated folder. Two units totaled 1,000 MB excluding file cache, then one totaled 640 MB. A missing desktop entry hid the unmatched row in the trial. An empty registry, unknown registry and noService stayed distinct. Closing the last watch cleared the published state and remount started without a baseline.
+  - A separate controlled source confirmed the controller preserves explicit numeric zeros and undefined fields independently. The worker itself converts a zero memory sum to unknown. T773 names and icons remain fixtures. T787, Q503 and actions remain open. No live samples, preview changes or app launch.
+- 2026-12-23T14:12Z T787 settles delivery. Ship with the desktop and read this account’s running app usage directly through Kit T788. No new service or action permissions. Keep broader visibility and controls in Q503.
+- 2026-12-23T14:14Z Owner, 2026-12-23 at 14:13 UTC. “Position of the texts at the bottom are weird.”
+  - Checking the footer together at normal and compact widths, with the current generated readings.
+- 2026-12-23T14:15Z The registered app sources were clean, the previous contributor is inactive, and the existing staged loader matches 235667e48. The canvas source matches main. At 640 × 460, the labels share a baseline but have a 342 px gap. Comparing a single centered status line at that size and the 480 × 280 minimum on an existing matched host.
+- 2026-12-23T14:15Z Reviewed the before and after drawings at 640 × 460 and 480 × 280, including the dark appearance. Verified the registered Running apps entry and local commit 317c56f10.
+- 2026-12-23T14:15Z The two notes are now one centered localized status line with room to wrap if a translation needs it. Compared the same generated table before and after at 640 × 460 and 480 × 280, in light and dark. The English line fits at both sizes.
+  - Signed local 317c56f10 on kit/t506-app after Apps review. Only taskManager.tsx changed. Scoped types and a fresh offscreen draw from the registered checkout passed. The existing loader stays untouched. No window or workflow.
