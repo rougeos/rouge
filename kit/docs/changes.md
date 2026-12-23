@@ -66,6 +66,16 @@ Each entry says what changed, and one of:
     with the reason `temporaryFolder` and no `app`, from `appsForFile` too. Say that a copy elsewhere opens.
   - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
     root, and build the native module again.
+- **New. The scale of the display a component is shown on: `useDisplayScale()`** (T762;
+  `packages/react/src/displayScale.ts`). For an app that reads or makes pictures at the size they
+  are shown: a thumbnail 200 points wide is sharp at `Math.ceil(200 * useDisplayScale())` pixels. At
+  1 it is soft on a sharp display, and always at 2 it costs four times the memory on the others.
+  - A number, always: 1, 2, or one between such as 1.5. The component renders again when it
+    changes: the window moved to another display, or its display's scale changed. No other does.
+  - Before the window has its display it is the last scale known, else 1, and the component renders
+    again with the real one. So cancel the request made for the scale before (its signal).
+  - In an off-screen picture it is the picture's own. It is a controller, so a canvas entry can
+    give one with `fake(useDisplayScale, () => 2)`.
 
 - **Note. React's transitions and `Suspense` work; before, using one ended the app** (T733):
   `startTransition`, `useTransition`, `useDeferredValue`, `useActionState`, `useOptimistic`,
@@ -88,6 +98,11 @@ Each entry says what changed, and one of:
     changes nothing.
   - An app that kept its own copy of the menu bar's Wi-Fi drawing should use `wifi` instead.
 
+- **Note. An app that closes a window and opens another no longer ends by itself, on our
+  compositor** (T668, T766). An app that runs without a window could end as its window closed, or
+  as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
+  the framework. Nothing to change in an app.
+
 - **New. Pictures and PDF pages an app did not make: `readPicture` in `@rouge-kit/pictures`** (T681;
   [packages/pictures/README.md](../packages/pictures/README.md)). For Files' thumbnails, Quick Look and
   Preview.
@@ -99,7 +114,7 @@ Each entry says what changed, and one of:
   - The caller closes the file, and keeps to one request for each picture being looked at and two for
     thumbnails (`isBackground: true`).
   - It answers `unsupported` where there is no helper: on macOS, in the canvas, and in a Flatpak until
-    a later step. An app cannot read its window's scale yet; that is a task of its own.
+    a later step. The size is points times `useDisplayScale()`.
 
 - **New. `appFolders()` gives an app its own `data`, `cache` and `temporary` folders** (T757, D513), from
   `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).
