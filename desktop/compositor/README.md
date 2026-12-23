@@ -542,7 +542,9 @@ shares no build with the renderer.
   protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep, with the design's line one point wide just outside the edge (T622), which is in
-  the piece too: a window is never left without one. The corners (T377, T563) are the same on
+  the piece too: a window is never left without one. The picture's corners are drawn pixel for pixel
+  at any scale, and its edges, stretched along the window, are read inside their ends, so that they
+  meet with no step (T622, T795). The corners (T377, T563) are the same on
   both renderers:
   - The window's surfaces (its subsurfaces too) are cut to its rounded rectangle as they are
     drawn (`src/render.rs`, `Rounded`): the design's continuous corner (a superellipse spanning
