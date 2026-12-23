@@ -70,7 +70,7 @@ const Title = tiwi.text`
   ${{
     look: {
       quiet: `
-        max-w-[280px]
+        max-w-[300px]
         text-sm
         text-secondary
       `,
@@ -84,6 +84,7 @@ const Title = tiwi.text`
 `;
 
 const Description = tiwi.text`
+  max-w-[300px]
   text-xs
   text-secondary
   text-center
@@ -91,14 +92,8 @@ const Description = tiwi.text`
 
   ${{
     look: {
-      quiet: `
-        max-w-[280px]
-        mt-0.5
-      `,
-      titled: `
-        max-w-[320px]
-        mt-1.5
-      `,
+      quiet: `mt-1`,
+      titled: `mt-1.5`,
     },
   }}
 `;

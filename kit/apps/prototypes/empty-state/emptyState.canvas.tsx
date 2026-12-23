@@ -68,12 +68,17 @@ interface AnswerProps {
 //
 
 const Page = tiwi(Column)`
-  gap-4
+  gap-8
 `;
 
 const Pair = tiwi(Row)`
   items-start
   gap-6
+`;
+
+// The panes stand clear of each other's shadows.
+const Panes = tiwi(Column)`
+  gap-10
 `;
 
 const Stack = tiwi(Column)`
@@ -119,7 +124,9 @@ const Wide: FC = () => (
     {LOOKS.map(({ look, caption }) => (
       <Stack key={look}>
         <Caption>{caption}</Caption>
-        {ENGLISH.map((example) => <Pane key={example.id} look={look} example={example} size={WIDE} testID={`es-${look}-${example.id}`} />)}
+        <Panes>
+          {ENGLISH.map((example) => <Pane key={example.id} look={look} example={example} size={WIDE} testID={`es-${look}-${example.id}`} />)}
+        </Panes>
       </Stack>
     ))}
   </Pair>
@@ -185,6 +192,6 @@ const Loading: FC = () => {
   );
 };
 
-export const EmptyStates = entry("Empty state (compare)", () => <Wide />, { group: GROUP, size: [952, 1048] });
-export const EmptyStatesNarrow = entry("Empty state: narrow, long words (compare)", () => <Narrow />, { group: GROUP, size: [756, 824] });
-export const EmptyStatesLoading = entry("Empty state: while loading", () => <Loading />, { group: GROUP, size: [936, 440], moving: true });
+export const EmptyStates = entry("Empty state (compare)", () => <Wide />, { group: GROUP, size: [952, 1100], padding: 24 });
+export const EmptyStatesNarrow = entry("Empty state: narrow, long words (compare)", () => <Narrow />, { group: GROUP, size: [756, 870] });
+export const EmptyStatesLoading = entry("Empty state: while loading", () => <Loading />, { group: GROUP, size: [936, 460], padding: 24, moving: true });
