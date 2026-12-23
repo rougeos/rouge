@@ -3,7 +3,7 @@
 //! On the bus at DBUS_SESSION_BUS_ADDRESS (a private bus the check starts), it takes the name
 //! `org.mpris.MediaPlayer2.NAME` and answers what `kit-system player` reads and calls: the media
 //! player interface's root (`Identity`) and player (`PlaybackStatus`, `Metadata`, the `Can`
-//! properties; `Play`, `Pause`, `Next`, `Previous`), with the change signal a real player sends.
+//! properties; `Play`, `Pause`, `Next`, `Previous`, `SetPosition`), with the change signal a real player sends.
 //! Each player is a process of its own, so that a check can stop one (a player that never
 //! answers) with SIGSTOP.
 //!
@@ -29,6 +29,10 @@
 //! more each time (`fake-player: seeked` after). `{"hasPosition":false}` leaves its position out of
 //! its answers. A new title, Next and Previous are a new track (its `mpris:trackid`), at 0.
 //!
+//! `SetPosition` moves it there and says `Seeked`, as the interface has it: nothing for a track that
+//! is not the one it is at, nor past the end. It is called whatever `{"canSeek":false}` says.
+//! `{"saySeeks":false}` has it move and say nothing.
+//!
 //! `{"artUrl":"file:///…"}` is its picture's address, any text (`null` for none), the track staying
 //! the same. `{"track":N}` after a title makes its track the Nth, as when a song is played again.
 //! `{"atRead":{"title":"B",…,"afterReads":N,"announceAfter":MS}}` changes its song (title, track and
@@ -52,7 +56,7 @@ use futures_lite::StreamExt;
 use zbus::interface;
 use zbus::message::Type as MessageType;
 use zbus::names::BusName;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
@@ -64,7 +68,7 @@ struct State {
     status: String,
     title: Option<String>,
     artist: Option<Vec<String>>,
-    can: [bool; 4],
+    can: [bool; 5],
     refusal: Option<String>,
     /// Refused with the bus's error for a player that has gone.
     is_refused_as_gone: bool,
@@ -78,6 +82,7 @@ struct State {
     at_read: Option<(serde_json::Value, u64)>,
     has_position: bool,
     is_track_unsaid: bool,
+    is_seek_unsaid: bool,
     is_new_at_each_read: bool,
     is_speaking_at_each_read: bool,
     is_saying_reads: bool,
@@ -87,7 +92,7 @@ struct State {
     since: Instant,
 }
 
-const CAN: [&str; 4] = ["CanPlay", "CanPause", "CanGoNext", "CanGoPrevious"];
+const CAN: [&str; 5] = ["CanPlay", "CanPause", "CanGoNext", "CanGoPrevious", "CanSeek"];
 
 impl State {
     fn metadata(&self) -> HashMap<String, OwnedValue> {
@@ -98,7 +103,7 @@ impl State {
         if let Some(a) = &self.artist {
             m.insert("xesam:artist".to_string(), OwnedValue::try_from(Value::from(a.clone())).unwrap());
         }
-        let id = zbus::zvariant::ObjectPath::try_from(format!("/org/mpris/MediaPlayer2/Track/{}", self.track)).unwrap();
+        let id = ObjectPath::try_from(self.track_id()).unwrap();
         m.insert("mpris:trackid".to_string(), OwnedValue::try_from(Value::from(id)).unwrap());
         if let Some(v) = self.length.as_ref().and_then(as_value) {
             m.insert("mpris:length".to_string(), OwnedValue::try_from(v).unwrap());
@@ -107,6 +112,10 @@ impl State {
             m.insert("mpris:artUrl".to_string(), OwnedValue::try_from(Value::from(a.clone())).unwrap());
         }
         m
+    }
+
+    fn track_id(&self) -> String {
+        format!("/org/mpris/MediaPlayer2/Track/{}", self.track)
     }
 
     fn rate(&self) -> f64 {
@@ -183,6 +192,12 @@ impl Player {
             return Err(error(words.clone()));
         }
         change(&mut s);
+        Ok(())
+    }
+
+    /// A call that changes its state, which it says on the bus.
+    fn call_and_say(&self, method: &str, change: impl FnOnce(&mut State)) -> zbus::fdo::Result<()> {
+        self.call(method, change)?;
         let _ = self.1.send(None);
         Ok(())
     }
@@ -191,30 +206,45 @@ impl Player {
 #[interface(name = "org.mpris.MediaPlayer2.Player")]
 impl Player {
     fn play(&self) -> zbus::fdo::Result<()> {
-        self.call("Play", |s| {
+        self.call_and_say("Play", |s| {
             s.settle();
             s.status = "Playing".into();
         })
     }
     fn pause(&self) -> zbus::fdo::Result<()> {
-        self.call("Pause", |s| {
+        self.call_and_say("Pause", |s| {
             s.settle();
             s.status = "Paused".into();
         })
     }
     fn next(&self) -> zbus::fdo::Result<()> {
-        self.call("Next", |s| {
+        self.call_and_say("Next", |s| {
             s.skips += 1;
             s.title = Some(format!("next {}", s.skips));
             s.new_track();
         })
     }
     fn previous(&self) -> zbus::fdo::Result<()> {
-        self.call("Previous", |s| {
+        self.call_and_say("Previous", |s| {
             s.skips += 1;
             s.title = Some(format!("previous {}", s.skips));
             s.new_track();
         })
+    }
+    fn set_position(&self, track: ObjectPath<'_>, us: i64) -> zbus::fdo::Result<()> {
+        let mut is_said = false;
+        self.call(&format!("SetPosition {us}"), |s| {
+            let is_within = us >= 0 && s.length.as_ref().and_then(|l| l.as_i64()).is_none_or(|l| us <= l);
+            if is_within && track.as_str() == s.track_id() {
+                s.position = us;
+                s.since = Instant::now();
+                is_said = !s.is_seek_unsaid;
+            }
+        })?;
+        if is_said {
+            let _ = self.1.send(Some(serde_json::json!({ "seeked": us }).to_string()));
+        }
+        Ok(())
     }
     #[zbus(property)]
     fn position(&self) -> zbus::fdo::Result<i64> {
@@ -294,6 +324,10 @@ impl Player {
     fn can_go_previous(&self) -> bool {
         self.0.lock().unwrap().can[3]
     }
+    #[zbus(property)]
+    fn can_seek(&self) -> bool {
+        self.0.lock().unwrap().can[4]
+    }
 }
 
 struct Root(Arc<Mutex<State>>);
@@ -341,7 +375,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         status: "Stopped".into(),
         title: None,
         artist: None,
-        can: [true; 4],
+        can: [true; 5],
         refusal: None,
         is_refused_as_gone: false,
         skips: 0,
@@ -351,6 +385,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         at_read: None,
         has_position: true,
         is_track_unsaid: false,
+        is_seek_unsaid: false,
         is_new_at_each_read: false,
         is_speaking_at_each_read: false,
         is_saying_reads: false,
@@ -407,6 +442,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let conn = conn.clone();
                 async move { conn.emit_signal(None::<BusName>, PATH, PLAYER, "Seeked", &(us,)).await }
             };
+            // A call moved it.
+            if let Some(us) = change.get("seeked").and_then(|n| n.as_i64()) {
+                seek(us).await?;
+                continue;
+            }
             if let Some(us) = change.get("seek").and_then(|n| n.as_i64()) {
                 {
                     let mut s = state.lock().unwrap();
@@ -486,6 +526,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(v) = change.get("signalTrack").and_then(|v| v.as_bool()) {
                     s.is_track_unsaid = !v;
                 }
+                if let Some(v) = change.get("saySeeks").and_then(|v| v.as_bool()) {
+                    s.is_seek_unsaid = !v;
+                }
                 if let Some(v) = change.get("newAtEachRead").and_then(|v| v.as_bool()) {
                     s.is_new_at_each_read = v;
                 }
@@ -511,7 +554,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         s.is_refused_as_gone = is_gone;
                     }
                 }
-                for (i, k) in ["canPlay", "canPause", "canGoNext", "canGoPrevious"].iter().enumerate() {
+                for (i, k) in ["canPlay", "canPause", "canGoNext", "canGoPrevious", "canSeek"].iter().enumerate() {
                     if let Some(v) = change.get(*k).and_then(|v| v.as_bool()) {
                         s.can[i] = v;
                     }

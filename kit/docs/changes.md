@@ -230,6 +230,12 @@ Each entry says what changed, and one of:
   - One case still throws to the writer after the write was saved: writes that go round without end,
     as an effect that writes each time its component is drawn. React's error ("Maximum update depth
     exceeded") or the stack's overflow is what ends the round. Correct the effect; do not try again.
+- **New. Go to a place in the song: a `seek` write on `player.current`** (T837). `canSeek` says where
+  it can be asked; `set({ action: "seek", player, track, seconds })` asks. It names the song, so a press
+  as the song changes moves nothing in the next one.
+  - Ask once, as the pointer lets go, and show the position read back.
+    [packages/system/README.md](../packages/system/README.md).
+
 - **Act. `player.current` gives the app behind the player, not the player's name** (T825, D408).
   `name` is gone: it was what the player says of itself, which any program can say. `appId` is new:
   the id of the app the player's process belongs to.
