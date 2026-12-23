@@ -12,6 +12,8 @@ broken at one, and the line that ends there shows a hyphen.
 - `....width`: made wide, the box shows the text on one line with no hyphen; narrow again, with it.
 - `....unbroken`: with room for all of it, a marked text is the same picture as one without marks.
 - `....said-whole`: a screen reader is given the text, and an accessibility label, without the marks.
+- `....area.<state>`: in a text area the marked text is the same picture as one with a hyphen written
+  in it: at rest, with the line that ends at the mark selected, and with the hyphen alone selected.
 - `....copied-as-written`: selected and pasted into a field, the text still has its marks.
 - `....no-font-looked-up`: a word with a mark opens no more font files than one without.
 Linux, in the headless session (tests/lib/session.sh), at the session's scale.
@@ -23,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, find, pointer, screenshot, window_rect  # noqa: E402
+from kitapp import App, find, pointer, window_rect  # noqa: E402
 from behaviour import check, click, failures, key, not_judged  # noqa: E402
 from truncate_middle import differing, is_inked  # noqa: E402
 import caret as C  # noqa: E402
@@ -70,14 +72,32 @@ def copied(a):
         pointer("move", int(o["x"] + x + 1 + (w - 4) * i / 8), int(o["y"] + y + 6 + (h - 12) * i / 8))
     pointer("up")
     key("ctrl+c")
-    # As the display shows it, for a person to look at.
-    screenshot(a, os.path.join(SHOTS, "selected.png"))
     click(a, "sh-into")
     key("ctrl+v")
     end = time.time() + 5
     while pasted(a) is None and time.time() < end:
         time.sleep(0.05)
     return pasted(a)
+
+
+def area(a):
+    """The marked text area against the one with a written hyphen, each brought to the same state."""
+    states = {"rest": (), "line": ("ctrl+Home", "Down", "shift+End"), "hyphen": ("Left", "End", "shift+Left")}
+    got = {}
+    for id in ("sh-area", "sh-area-want"):
+        for state, keys in states.items():
+            if state == "line":
+                click(a, id)
+            for k in keys:
+                key(k)
+            a.inspect.idle(5)
+            p = os.path.join(SHOTS, f"{id}-{state}.png")
+            a.inspect.call("snapshot", path=p, id=f"{id}-box")
+            got[id, state] = C.read_png(p)
+    for state in states:
+        d = differing(got["sh-area", state], got["sh-area-want", state])
+        selected = differing(got["sh-area", state], got["sh-area", "rest"])
+        check(f"soft-hyphens.area.{state}", d == 0 and (state == "rest" or selected > 0), {"pixels that differ": d, "from the area at rest": selected})
 
 
 class Opened:
@@ -139,6 +159,7 @@ def main():
         said = {id: (find(tree, id) or {}).get("label") for id in ("sh-one", "sh-every", "sh-named")}
         want = {"sh-one": TEXT.replace(MARK, ""), "sh-every": TEXT.replace(MARK, ""), "sh-named": "Benannt"}
         check("soft-hyphens.said-whole", said == want, {k: ascii(v) for k, v in said.items()})
+        area(a)
         got = copied(a)
         check("soft-hyphens.copied-as-written", got == TEXT, ascii(got))
         line = find(tree, "sh-line")["bounds"][2]

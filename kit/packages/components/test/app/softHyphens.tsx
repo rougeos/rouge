@@ -8,10 +8,11 @@
 //   sh-wide, sh-wide-want  a marked text with room for all of it, and the text without marks.
 //   sh-width-box           a marked text in a box that the button sh-width makes wide and narrow.
 //   sh-clamp, sh-clamp-want  a marked text cut at its third line, and that line as text cut with "…".
+//   sh-area, sh-area-want  a text area holding the marked text, and one with a hyphen written in it.
 //   sh-read, sh-into       a text that can be selected, and a field to paste it into.
 // SH_ONLY=marked or plain draws one word alone, for the fonts it makes the renderer open.
 import { useState, type FC, type ReactNode } from "react";
-import { Button, TextInput } from "@rouge-kit/components";
+import { Button, TextArea, TextInput } from "@rouge-kit/components";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -102,8 +103,19 @@ const Clamped = tiwi(Title)`
   line-clamp-3
 `;
 
-const Cut = tiwi(Title)`
+const Cut = tiwi.text`
   truncate
+  text-xl
+  font-semibold
+  text-primary
+`;
+
+// Room for a field's focus ring, which its picture has too.
+const AreaBox = tiwi.view`
+  flex
+  flex-col
+  p-2
+  w-[166px]
 `;
 
 const Read = tiwi(Title)`
@@ -136,6 +148,7 @@ const App: FC = () => {
             <Title testID={`sh-${c.id}`} $align={c.align}>{mark(c.text)}</Title>
           </Box>
         ))}
+        <AreaBox testID="sh-area-box"><TextArea label="Marked" defaultValue={mark(CASES[0]!.text)} spelling="off" testID="sh-area" /></AreaBox>
       </Column>
       <Column>
         {CASES.map(c => (
@@ -143,6 +156,7 @@ const App: FC = () => {
             {c.want.map(line => <Title key={line} $align={c.align}>{line}</Title>)}
           </Box>
         ))}
+        <AreaBox testID="sh-area-want-box"><TextArea label="Written" defaultValue={CASES[0]!.text.replace("|", H)} spelling="off" testID="sh-area-want" /></AreaBox>
       </Column>
       <Column>
         <Own><Title testID="sh-line">{`Wiederherstellungs${H}`}</Title></Own>
