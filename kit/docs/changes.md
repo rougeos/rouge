@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Calls to the system's own services: `callService` and `followService` in `@rouge-kit/system`**
+  (T817, D237; [packages/system/README.md](../packages/system/README.md#calling-a-service-of-the-systems)).
+  One answer, or progress and then an end. No app writes socket code.
+  - A result says first whether the service may have acted: `done`, `failed` (its own error), `notSent`,
+    or `unknown`. An empty list is only ever a `done`. Nothing is sent again by itself.
+  - `appsService` is the apps service (T807): `list`, `look` and `refresh`, typed, for the App Store,
+    Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+  - `startFakeService` in `@rouge-kit/system/testing` stands in for a service in an app's tests.
+
 - **New. Pictures and PDF pages an app did not make: `readPicture` in `@rouge-kit/pictures`** (T681;
   [packages/pictures/README.md](../packages/pictures/README.md)). For Files' thumbnails, Quick Look and
   Preview.
