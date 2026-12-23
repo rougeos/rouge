@@ -71,11 +71,21 @@ Most such daemons are started by the first question. Each way of doing that was 
 
 It runs as root, because the kernel's files are root's, with no capability and in a user namespace of its own. Of `/sys` it can write only `/sys/devices/system/cpu` and the platform profile. It has no network and no devices. About 10 MB of memory in use, 64 MB at most.
 
-It is ordered before `systemd-user-sessions.service`, and may take 5 seconds at most: a daemon that hangs does not keep anybody from signing in.
+It is ordered before `systemd-user-sessions.service`, and may take 5 seconds at most: a daemon that hangs, or a polkit that does not start, does not keep anybody from signing in.
+
+What that costs a start, by `systemd-analyze blame` in the Mac's VM with a processor made for the test (2026-12-23), eight starts each:
+
+| | Time |
+| --- | --- |
+| polkit running already | 36 to 51 ms |
+| polkit started by it | 69 to 85 ms |
+| the same, with the file caches dropped first | 87 to 108 ms |
+
+A sign-in also waits for the machine area, which took 296 ms in that VM from the same moment. So the daemon should add nothing to it; that is worked out, not measured on a start of an image that carries it.
 
 ## The checks
 
-**G14**, an image test in G7's machine (`os/tests/integrity.py`, `os/tests/power-modes-guest.py`). The daemon reads its files from another folder when `UMOCKDEV_DIR` names one, which is how its own tests work; the test gives it an Intel processor's files there. The rest is the image's own.
+**G15**, an image test in G7's machine (`os/tests/integrity.py`, `os/tests/power-modes-guest.py`). The daemon reads its files from another folder when `UMOCKDEV_DIR` names one, which is how its own tests work; the test gives it an Intel processor's files there. The rest is the image's own.
 
 What no test shows:
 

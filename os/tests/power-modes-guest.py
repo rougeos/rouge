@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The power modes (T899), inside the test machine; run by integrity.py's G14.
+"""The power modes (T899), inside the test machine; run by integrity.py's G15.
 
     power-modes-guest.py USER
 
