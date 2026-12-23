@@ -42,6 +42,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | `openSettings({ page, kind? })` | Opens Settings at a page, for the person to change something there. The section "A page of Settings" has the rest. |
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
 | `appsForFiles(paths)` | For the Open With menu of a selection: `files`, what `appsForFile` says of each, and `common`, the apps that every file has. Empty, they have none in common; `undefined`, a file has no list, being missing or not readable. |
+| `appsForKind(kind)`, `openableKinds()` | For Settings: the same as `appsForFile`, for a kind with no file at hand, and for every kind that an app opens. The section "Kinds of file" has the rest. |
 | `matchFilters(names, filters, options?)` | Which names of a folder each filter of a file dialog lets through. The section "Filters of a file dialog" has the rest. |
 
 - **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is read byte for byte, for a Linux
@@ -128,7 +129,36 @@ const result = await openSettings({ page: "apps.defaults", kind: "application/pd
 
 Settings gets the link as a launch (`{ kind: "link", uri }`) and reads it with `readSettingsLink(uri)`: the page
 and the kind, or `undefined` for a page that is not on the list. It never shows the link's text, and does not say
-who asked, since it cannot know. In Default Apps it leaves the kind `x-scheme-handler/rouge-settings` out.
+who asked, since it cannot know. It looks the kind up with `appsForKind`.
+
+## Kinds of file
+
+For Settings' Default Apps, which shows the default for a kind when there is no file:
+
+```ts
+const all = await openableKinds();
+if (all.kind === "kinds") show(all.kinds);
+const one = await appsForKind("application/pdf");
+```
+
+- **It says what `appsForFile` says of a file of that kind,** by the same rules: `apps`, `defaultId`, `defaultFrom`
+  and `reason` mean the same. Each call reads everything again and changes nothing.
+- **`openableKinds`** has every kind that an app opens, and every kind that the person chose an app for, also when
+  that app is gone (`savedAppUnavailable`), so that the choice can be repaired. The web and mail come first and are
+  always there.
+- **`group`** tells links from files. `web` is `x-scheme-handler/https` and `mail` is `x-scheme-handler/mailto`.
+- **The browser is one choice for http and https.** Ask for https. `x-scheme-handler/http` answers `unknownKind`,
+  which does not mean that there is no browser. What saves the choice has to save both.
+- **`name`** is the system's name for the kind in the session's language ("PDF document"), and `extensions` are the
+  endings of such files. The web and mail have no name, and a kind may have none: show its endings then, or
+  `fileKind`.
+- **`fileKind`** is the system's own name for the kind. Asked with another one (`image/x-png`), the answer has that
+  one (`image/png`), as Files does.
+- **`unknownKind`** is a kind that no file here can have. One that no app opens is another thing: it is answered
+  with empty `apps`, and is not in the list.
+- **A kind from a link can be passed as it is.** It is checked, and nothing of the text comes back. Show what the
+  answer says, never what was asked. The links of Settings itself are `unknownKind`: there is no app to choose.
+- **`unavailable`:** `sandboxed`, or `timedOut` when the system's disk did not answer.
 
 ## Filters of a file dialog
 
@@ -255,6 +285,9 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
   looked at: all are then `fileUnreadable`, `ETIMEDOUT`, after 10 seconds. The files before them still open.
 - **An app whose program is on a disk that does not answer** is listed all the same, and its files are
   `startFailed`. Whether it is there is not known, and another app is not used in its place unasked.
+- **One app has at most 64 entries and 1,024 kinds,** all its entries together; the person's own folder of apps, 512
+  entries. The rest is left out, the last by name first, and the log says so once. No real app comes near it, and
+  one that does takes no other app's place.
 - **An entry that would have a shell run the file's name is left out** (`sh -c %f`, `sh -c 'view '%f`): a
   name can hold a command. `sh -c 'view "$1"' sh %f` is taken.
 
@@ -265,4 +298,5 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
 files and starts apps in real processes, on Linux, with the native module built with the checks' hooks. What a
 filter lets through is checked in `crates/core/src/filters.rs`, and the call in `test/matchFilters.test.mjs`. The
 dialogs of other apps are checked in `crates/core/src/file_requests.rs` and `test/serveFileRequests.test.mjs`, with a
-stand-in for the desktop's portal service.
+stand-in for the desktop's portal service. That a kind has the apps of a file of it is checked in
+`crates/core/src/apps/kinds.rs`.
