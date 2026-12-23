@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""An element's accessible description, a longer text beside its name (T544), as assistive technology
-reads it from outside the app: over AT-SPI on Linux, over the system's accessibility interface on
-macOS (macax.swift). The app is app/description.tsx.
+"""An element's accessible description, a longer text beside its name (T544), and a window's own name
+(T376), as assistive technology reads them from outside the app: over AT-SPI on Linux, over the
+system's accessibility interface on macOS (macax.swift). The app is app/description.tsx.
 
 - `description.inspect`: the inspect interface's tree has the description of the elements given one,
   and none for the others.
@@ -10,13 +10,16 @@ macOS (macax.swift). The app is app/description.tsx.
 - `description.long-name`: a name taken from an element's own text stops at 400 bytes, at the end of
   a character, for a status, and is the whole text for a button (docs/component-style.md, "Names
   and descriptions").
+- `description.window-name`: the window has the name that the app declares (`kit.name`), in the
+  inspect tree and as it is read from outside. For two apps: this one, and the same code under
+  another declaration.
 
 It posts no input. UNJUDGED on macOS where the system does not let the check read other apps.
 
     python3 description.py    # Linux, in the headless session; on macOS with KIT_ADDON
 
 Exit status: 1 with a failure, 2 when it could not be judged, else 0."""
-import json, os, subprocess, sys, tempfile, time
+import functools, json, os, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -33,6 +36,8 @@ LONG_STATUS = "a" + "ä" * 199  # 399 bytes: one more letter would be 401
 LONG_BUTTON = "b" + "ö" * 300
 # A button's role as each reader gives it: AT-SPI's number for it, macOS's name.
 BUTTON = "AXButton" if IS_MAC else "43"
+WINDOW = "AXWindow" if IS_MAC else "23"
+REFUSED = "this system does not let the check read other apps (the Accessibility permission)"
 
 
 class Refused(Exception):
@@ -55,13 +60,19 @@ def linux_reader(pid):
     return read
 
 
-def mac_reader(pid):
+@functools.cache
+def macax():
+    """The reader for macOS, compiled once, in a folder that goes when this process ends."""
     work = tempfile.TemporaryDirectory(prefix="kit-ax-", dir="/tmp")
-    tool = os.path.join(work.name, "macax")
-    subprocess.run(["swiftc", "-O", "-o", tool, os.path.join(HERE, "macax.swift")], check=True, capture_output=True, text=True)
+    subprocess.run(["swiftc", "-O", "-o", os.path.join(work.name, "macax"), os.path.join(HERE, "macax.swift")], check=True, capture_output=True, text=True)
+    return work
+
+
+def mac_reader(pid):
+    work = macax()
 
     def read():
-        r = subprocess.run([tool, str(pid)], capture_output=True, text=True, timeout=30, cwd=work.name)
+        r = subprocess.run([os.path.join(work.name, "macax"), str(pid)], capture_output=True, text=True, timeout=30, cwd=work.name)
         if r.returncode == 3:
             raise Refused()
         return [(n.get("role", ""), n.get("title") or n.get("description") or "", n.get("help")) for n in map(json.loads, r.stdout.splitlines())]
@@ -89,6 +100,21 @@ def until(read, holds, timeout=10):
         time.sleep(0.3)
 
 
+def declared(folder, name):
+    """A folder whose package.json declares an app of that name, to start an app in."""
+    os.makedirs(folder)
+    with open(os.path.join(folder, "package.json"), "w") as f:
+        json.dump({"name": "declared", "kit": {"id": f"com.rougeos.test.{name.replace(' ', '')}", "name": name}}, f)
+    return folder
+
+
+def window_names(a):
+    """The name of the app's window: in the inspect tree, and each one read from outside."""
+    read = (mac_reader if IS_MAC else linux_reader)(a.p.pid)
+    seen = until(read, lambda s: any(role == WINDOW for role, _, _ in s))
+    return a.tree().get("label"), [name for role, name, _ in seen if role == WINDOW]
+
+
 def run(a):
     tree = a.tree()
     inside = {id: (find(tree, id) or {}).get("description") for id in ("empty", "save", "plain", "long-status")}
@@ -97,7 +123,7 @@ def run(a):
         read = (mac_reader if IS_MAC else linux_reader)(a.p.pid)
         elements = until(read, lambda s: all(k in described(s) for k in WANT))
     except Refused:
-        not_judged("description.read", "this system does not let the check read other apps (the Accessibility permission)", {})
+        not_judged("description.read", REFUSED, {})
         return
     seen = described(elements)
     got = {k: seen.get(k, "not found") for k in WANT}
@@ -117,15 +143,26 @@ def run(a):
 def main():
     if not IS_MAC:
         subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "on"], check=True, capture_output=True, timeout=10)
-    # As scroll_into_view.py: on macOS the renderer chooses what draws.
-    a = App(bundle=os.path.join(HERE, "app", "dist", "description.mjs"), size="640x480", painter="shipped" if IS_MAC else "cpu")
+    names = {}
     try:
-        a.wait_first_frame()
-        a.wait_sockets()
-        a.inspect.idle(5)
-        run(a)
+        with tempfile.TemporaryDirectory(prefix="kit-declared-") as work:
+            for n, name in enumerate(["Descriptions", "Another App"]):
+                # As scroll_into_view.py: on macOS the renderer chooses what draws.
+                a = App(bundle=os.path.join(HERE, "app", "dist", "description.mjs"), size="640x480", n=n,
+                        cwd=declared(os.path.join(work, str(n)), name), painter="shipped" if IS_MAC else "cpu")
+                try:
+                    a.wait_first_frame()
+                    a.wait_sockets()
+                    a.inspect.idle(5)
+                    if n == 0:
+                        run(a)
+                    names[name] = window_names(a)
+                finally:
+                    a.stop()
+        check("description.window-name", all(got == (name, [name]) for name, got in names.items()), names)
+    except Refused:
+        not_judged("description.window-name", REFUSED, {})
     finally:
-        a.stop()
         if not IS_MAC:
             subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", "off"], check=False, capture_output=True, timeout=10)
     return 1 if failures else 2 if unjudged else 0
