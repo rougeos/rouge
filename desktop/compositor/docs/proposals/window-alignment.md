@@ -362,14 +362,27 @@ on 2026-12-23. Where one changes section 4, this section wins.
    most `hold` points on each axis. "Inside the frame" would have cut an upward hold to the press
    point's height on the bar (about 14 points). So one hold always holds in full, and holds in a
    row cannot carry the window away from the pointer.
-9. **Speed**: the distance from the oldest pointer sample in the last 50 ms (or the previous sample
-   when none is that recent) to the current one, over their time apart, at least 1 ms, in points a
-   second. A sample more than 100 ms old is not used: the speed is then 0. So a pause followed by
-   one large jump reads as slow: the jump holds at the line, and if it is larger than the hold, it
-   lets go in the same motion, with no catch-up. A pointer that stops on the line and starts again
-   slowly holds. The press is the first sample when the compositor saw it (a drag of a frame's bar
-   or edge), so a jump at once after the press is fast and passes; the existing checks' one-motion
-   drags (`test_drag`) rely on that.
+9. **Speed** (changed while building, 2026-12-23): the pointer's speed is the distance from the
+   oldest sample in the last 50 ms (or the previous sample, when none is that recent) to the
+   current one, over their time apart, in points a second.
+   - **The press is the first sample**, when the compositor sees the press (a drag of a frame's bar
+     or edge, or the Ctrl+Logo chord). A client's own move or resize request has no press time
+     known, and starts with no sample.
+   - **The interval is at least 20 ms.** Two samples closer than that count as 20 ms apart. A press
+     and a motion in the same instant give a finite speed, never a division by 0. A careful start
+     from rest, 2 points in 4 ms, reads as 100 points a second and is held. A throw of 100 points at
+     once after the press reads as 5000 and passes.
+   - **A sample more than 100 ms old is not used**; the speed is then 0. So a press, a pause, then a
+     jump or a slow approach reads as slow and holds: a jump larger than the hold lets go in the same
+     motion, with no catch-up. A pointer that stops on the line and starts again slowly holds.
+
+   Why it changed: the first rule had no sample before a drag's first motion, so a jump at once
+   after the press read as slow. The hosted check showed it: its one-motion drags (`test_drag`, a
+   press and one motion in the same instant) were held and landed 32 points short, in six checks.
+   A hand that throws a window right after pressing is fast, so the press became a sample. The
+   20 ms floor then keeps a careful first motion from reading as fast; without it, 2 points in 4 ms
+   would have read as 500 points a second and passed a line beside the window, which is the case
+   most likely to be felt first. The kit coordinator accepted the change, and asked for the floor.
 10. **A resized edge travelling back during its hold** lowers what was absorbed, and stays on the
     line until the pointer is back at it, then follows it. It has no slip (it must come back under
     the pointer), so the edge never jumps forward while the pointer goes back.

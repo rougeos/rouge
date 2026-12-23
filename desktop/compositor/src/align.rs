@@ -91,6 +91,12 @@ const SPEED_WINDOW_MS: u32 = 50;
 /// A sample older than this is not used: a pause, or a slow event loop,
 /// reads as no speed, never as a fast drag.
 const SPEED_STALE_MS: u32 = 100;
+/// The shortest interval a speed is divided by: two samples closer than
+/// this (a press and a motion in the same instant, or the first motions of
+/// a drag from rest) count as this far apart. A careful start, 2 points in
+/// 4 ms, then reads as 100 points a second, not 500; a throw of 100 points
+/// at once after the press reads as 5000; and no interval is ever 0.
+const SPEED_MIN_INTERVAL_MS: u32 = 20;
 
 /// The pointer's recent places, for its speed.
 #[derive(Clone, Debug, Default)]
@@ -110,8 +116,8 @@ impl Recent {
 
     /// Points a second: from the oldest sample within the window (or the
     /// one just before the latest, if none is that recent) to the latest,
-    /// over their time apart (at least 1 ms). None recent enough, or none at
-    /// all: 0.
+    /// over their time apart (at least `SPEED_MIN_INTERVAL_MS`). None recent
+    /// enough, or none at all: 0.
     pub fn speed(&self) -> f64 {
         let Some(&(t, p)) = self.samples.back() else { return 0.0 };
         let n = self.samples.len();
@@ -123,7 +129,7 @@ impl Recent {
             return 0.0;
         }
         let (dx, dy) = (p.x - p0.x, p.y - p0.y);
-        (dx * dx + dy * dy).sqrt() * 1000.0 / dt.max(1) as f64
+        (dx * dx + dy * dy).sqrt() * 1000.0 / dt.max(SPEED_MIN_INTERVAL_MS) as f64
     }
 }
 
@@ -799,9 +805,34 @@ mod tests {
         assert_eq!(rc.speed(), 0.0);
         // The clock wrapping.
         let mut rc = Recent::default();
-        rc.push(u32::MAX - 5, p(0.0, 0.0));
-        rc.push(4, p(10.0, 0.0));
+        rc.push(u32::MAX - 9, p(0.0, 0.0));
+        rc.push(20, p(30.0, 0.0));
         assert!((rc.speed() - 1000.0).abs() < 1e-9, "{}", rc.speed());
+        // Two samples in the same instant: over the shortest interval, 20 ms;
+        // finite, never a division by 0.
+        let mut rc = Recent::default();
+        rc.push(500, p(0.0, 0.0));
+        rc.push(500, p(2.0, 0.0));
+        assert_eq!(rc.speed(), 100.0);
+        rc.push(500, p(100.0, 0.0));
+        assert_eq!(rc.speed(), 5000.0);
+        // A careful start from rest: 2 points in 4 ms is 100 points a second.
+        let mut rc = Recent::default();
+        rc.push(500, p(0.0, 0.0));
+        rc.push(504, p(2.0, 0.0));
+        assert_eq!(rc.speed(), 100.0);
+    }
+
+    #[test]
+    fn a_careful_start_next_to_a_line_holds() {
+        // Pressed 8 points from the line (its right edge at 692, the line at
+        // 700); a first motion of 4 points in 8 ms, then a point every 16 ms.
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        let mut d = Drag::new(392, 150);
+        d.st = Hold::pressed(d.pointer, 1000);
+        let mut xs = vec![d.step(&sc, 4.0, 0.0, 8).x];
+        xs.extend((0..60).map(|_| d.step(&sc, 1.0, 0.0, 16).x));
+        assert_eq!(held_for(&xs, 400), 32, "{xs:?}");
     }
 
     #[test]

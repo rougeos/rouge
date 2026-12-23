@@ -11496,7 +11496,7 @@ def window_align(renderer, target, work):
         set_align(hold=a["hold"], pass_speed=a["pass_speed"], gap=a["gap"])
         return fr(i)[:2] == (fx, fy)
 
-    def drag(what, i, steps, dt=20, off=100, first=None, keys=()):
+    def drag(what, i, steps, dt=20, off=100, first=None, keys=(), first_dt=None):
         """A drag of i's bar from `off` points along its top: a first motion
         of `first` (at least 4 points, away from every line: the press is
         known to have arrived when the window moves by it), then each step
@@ -11513,7 +11513,7 @@ def window_align(renderer, target, work):
             px, py = x + off, y + BAR_Y
             button(px, py, "press", 1000)
             px, py = px + first[0], py + first[1]
-            motion(px, py, dt)
+            motion(px, py, dt if first_dt is None else first_dt)
             x1, y1, _, _ = fr(i)
             if (x1, y1) == (x, y):
                 button(px, py, "release", dt)  # the press was lost: again
@@ -11605,6 +11605,28 @@ def window_align(renderer, target, work):
         seq = drag("with Alt", A, [(1, 0)] * 90, keys=(56,))
         check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 156,
               f"{name}: a slow drag with Alt held across B's left edge: held {held(seq, 0, 100 - GAP)}, ended at {seq[-1][2]} (want 0, 156)")
+
+        # The press is the speed's first sample: a jump at once after it
+        # passes; a press, a pause of 150 ms, then a slow approach is held; and
+        # a careful start from rest 8 points from a line is held.
+        place(A, 60, 240)
+        jumped = None
+        for _ in range(3):
+            button(160, 254, "press", 1000)
+            motion(240, 254, 1)
+            button(240, 254, "release", 1)
+            jumped = fr(A)[0]
+            if jumped != 60:
+                break
+        check(jumped == 140, f"{name}: a jump of 80 points 1 ms after the press, across B's left edge: the frame at {jumped} (want 140: not held)")
+        place(A, 60, 240)
+        seq = drag("a pause after the press", A, [(1, 0)] * 90, first_dt=150)
+        n = held(seq, 0, 100 - GAP)
+        check(ok_hold(n), f"{name}: a press, 150 ms still, then a point every 20 ms to B's left edge: held for {n} (want {HOLD})")
+        place(A, 91, 240)
+        seq = drag("a careful start", A, [(1, 0)] * 60, dt=16, first=(4, 0), first_dt=8)
+        n = held(seq, 0, 100 - GAP)
+        check(ok_hold(n), f"{name}: a careful start from rest 8 points from B's left edge (4 points in 8 ms, then a point every 16 ms): held for {n} (want {HOLD})")
 
         # Two holds in a row on one axis (B's left edge, B's right edge, the
         # screen's side), pressed 170 points along a frame of 200: the press
