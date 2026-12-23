@@ -333,9 +333,10 @@ nothing.
 - **Base system:** nothing new for the declaration. The generated desktop entry carries
   `MimeType=` and the unit carries `--from-bus`, both written by `kit-react service-files`, and
   the image ships them as written. The MIME cache is T564.
-- **Apps:** Files declares `"opens": ["inode/directory"]`. Until then, Files handles `open` as
-  `activate`, leaves the paths untouched, writes one line to its log, and says nothing in its UI
-  about the paths being opened (the coordinator, 2026-12-22).
+- **Apps:** Files declares `"opens": ["inode/directory"]`, and its desktop entry's `Exec` ends in
+  `--files %F` (on `main` since 2026-12-23, with its handler, T557). Before that, Files handled
+  `open` as `activate`, left the paths untouched, wrote one line to its log, and said nothing in
+  its UI about the paths being opened (the coordinator, 2026-12-22).
 
 ## What stays open
 
@@ -344,7 +345,7 @@ nothing.
   bus's success then still means "taken": the app leaves its view as it was, and the caller is
   not told. And the window has come forward already: a launch that passes the check is
   delivered, and delivering it brings the window forward before the app's handler runs. So a
-  folder outside Home, once Files declares folders, raises Files' window for a path Files then
+  folder outside Home raises Files' window for a path Files then
   declines (the apps coordinator, 2026-12-22). Only the refusal by kind raises nothing. Until the
   way back exists, this is a documented limit: the app keeps its view, and the raise stands. The way back is a reply that waits for the app's handler, bounded in time, with the window
   brought forward only once the handler has taken the launch. It needs a
