@@ -8,7 +8,7 @@
 //      loop on the main thread (the default model, docs/threads.md), or a thread for
 //      JavaScript other than the main thread (the worker model);
 //   2. a synchronous SQLite with prepared statements (openSqlite);
-//   3. a file watcher (watchPath) for writes to the database from other processes;
+//   3. a file watcher (watchFile) for writes to the database from other processes;
 //   4. a synchronous write to stderr (log), because a worker's console may be relayed through
 //      the blocked main thread;
 //   5. queueMicrotask, setTimeout and performance.now (React's scheduler needs nothing else).
@@ -87,6 +87,35 @@ export interface NativeHost {
   openRegularFile?(directory: number, name: Uint8Array): Promise<
     | NativeOpenedFile
     | { kind: "notRegular" | "missing" | "invalidName" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** The lasting identities of an open directory and of entries of it (`@rouge-kit/fs`; absent from
+   *  older modules): `names` one after the other, each as long as its number in `lengths` says. The
+   *  answers' form is read by the package's `identifyEntries.ts`. */
+  identifyEntries?(directory: number, names: Uint8Array, lengths: Uint32Array): Promise<{
+    kinds: Uint8Array;
+    values: Int32Array;
+    identities: Uint8Array;
+  }>;
+  /** Moves an entry of an open directory to an open Trash folder, with its record (`@rouge-kit/fs`;
+   *  absent from older modules). */
+  moveToTrash?(directory: number, name: Uint8Array, item: Uint8Array | undefined, trash: number, path: Uint8Array, deletedAt: string): Promise<
+    | { kind: "trashed"; trashName: Uint8Array }
+    | { kind: "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "invalidName" | "noTrash" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** Moves an item of an open Trash folder to an open directory only if its name is free there
+   *  (`@rouge-kit/fs`; absent from older modules). */
+  putBack?(trash: number, name: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array): Promise<
+    | { kind: "restored"; isRecordLeft: boolean }
+    | { kind: "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" | "noTrash" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; errno: number }
+  >;
+  /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
+  readTrashRecord?(trash: number, name: Uint8Array): Promise<
+    | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array }
+    | { kind: "missing" | "unreadable" | "invalidName" | "noTrash" }
     | { kind: "failed"; errno: number }
   >;
   /** Dev setting (T343): the English word list stands in for the dictionary where the platform's checker
@@ -189,9 +218,12 @@ function wrapSqlite(mod: any, path: string): SyncDb {
   return db;
 }
 
-/** Calls `cb` when anything in `dir` changes (used for the WAL file of a database). */
-export function watchPath(dir: string, cb: (file: string) => void): () => void {
-  const w = watch(dir, (_ev, f) => cb(String(f ?? "")));
+/** Calls `onWrite` at each write to the file at `path`, also while its writer keeps it open; and
+ *  `onError` if the watch ends by itself. Throws if the file cannot be watched. A watch on its folder
+ *  would not do: on macOS that one tells of a file only once its writer has closed it. */
+export function watchFile(path: string, onWrite: () => void, onError: (error: Error) => void): () => void {
+  const w = watch(path, () => onWrite());
+  w.on("error", onError);
   return () => w.close();
 }
 

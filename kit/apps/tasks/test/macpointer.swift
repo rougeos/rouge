@@ -10,6 +10,9 @@
 //                                   WIDTH HEIGHT ALPHA OWNER; with PID, also that process's windows
 //                                   that are off screen, marked "off" (what a check saw when `top`
 //                                   found nothing)
+//   macpointer own PID              the process's windows on screen, front to back, a line each:
+//                                   LAYER X Y WIDTH HEIGHT (a menu the system shows is one of
+//                                   them, above layer 0)
 //   macpointer move X Y             the pointer to X Y
 //   macpointer click X Y [COUNT]    COUNT presses in a row (2: a double press)
 //   macpointer rclick X Y           a secondary press (right-click) at X Y
@@ -18,8 +21,6 @@
 //   macpointer typeat GAP TEXT      types TEXT a character every GAP ms, printing when each key
 //                                   went down (wall-clock ms) on a line of its own (key_delay_mac.py)
 //   macpointer front                the pid of the frontmost application
-//   macpointer activate PID         makes the process the active application, all its windows
-//                                   in front; prints whether the system took it
 //   macpointer key CODE             a key by its virtual key code (no modifiers: a modifier posted
 //                                   to the HID state can stay down for the whole session)
 //   macpointer cmdkey CODE          the key with Command held, as a flag of the key's own events,
@@ -96,6 +97,14 @@ case "windows":
             print(line(w, "off "))
         }
     }
+case "own":
+    let pid = Int32(a[1])!
+    let on = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    for w in on where (w[kCGWindowOwnerPID as String] as? Int32) == pid {
+        let b = w[kCGWindowBounds as String] as? [String: Double] ?? [:]
+        let layer = w[kCGWindowLayer as String] as? Int ?? 0
+        print(layer, b["X"] ?? 0, b["Y"] ?? 0, b["Width"] ?? 0, b["Height"] ?? 0)
+    }
 case "move":
     mouse(.mouseMoved, CGPoint(x: num(1), y: num(2)))
 case "click":
@@ -155,9 +164,6 @@ case "typeat":
     }
 case "front":
     print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
-case "activate":
-    let app = NSRunningApplication(processIdentifier: Int32(a[1])!)
-    print(app?.activate(options: [.activateAllWindows]) ?? false)
 case "key":
     let code = CGKeyCode(a[1])!
     for down in [true, false] {
