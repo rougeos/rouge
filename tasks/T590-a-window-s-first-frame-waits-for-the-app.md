@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:30Z
+updated: 2026-12-23T06:31Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -142,3 +142,5 @@ Lean: 1
   - null-first.no-flash held: mapped 12 ms after the first render; unheld: 1532 ms before it.
   - Not judged there: lifetime.ours (no compositor build). overlay-surfaces was not in the job. The macOS half is not compiled yet.
   - Ready for the hosted run on the coordinator's word; proposed after the T584 train lands, since the two conflict in changes.md and macpointer.swift.
+- 2026-12-23T06:31Z The coordinator started the macOS half alone on d501dfa1f (run 51266518582): its first build.
+  - The full run comes once the T584 train is on main and main is merged here.

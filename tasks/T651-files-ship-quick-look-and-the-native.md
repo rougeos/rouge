@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:36Z
+updated: 2026-12-23T06:39Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T118
@@ -48,3 +48,5 @@ Lean: 1
 - 2026-12-23T06:36Z A dialog should open above the requesting app even with every Files window closed. Check that browsing or previewing grants no new access, cancellation and caller exit return no selection, and a decoder failure leaves the dialog usable.
   - Try two callers at once. Keep each dialog’s selection independent of the other dialog and of a normal Files window. Only the confirmed selection goes back through the portal.
 - 2026-12-23T06:36Z asked: Should the Files system component ship Quick Look and the native Open and Save dialogs? I recommend yes. Someone attaching a picture in Mail would get the same folders, thumbnails and Space preview as in Files. They could dismiss the dialog without opening a Files window. The desktop portal would give Mail access only to what they confirm. This keeps the experience together. It also means a Files regression could affect dialogs across apps. We can test the running Files process against a separate helper before deciding how to isolate failures. Document decoding stays separate either way. (1: Ship Quick Look and Open and Save dialogs with Files; 2: Ship Quick Look with Files and keep the dialogs in the desktop; 3: Keep both in the desktop and reuse Files components)
+- 2026-12-23T06:39Z The current Files launcher directs a second launch to its existing window. Compare an independent dialog in the resident app with a helper shipped in the same component. Neither should navigate or restore the ordinary window.
+  - Check a cold start after memory pressure as well as an idle process. Use a test caller without broad Home access. Previewing and cancelling should leave the item and its sibling inaccessible. Confirming a single item should leave the sibling inaccessible.

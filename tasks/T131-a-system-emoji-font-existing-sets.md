@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T06:26Z
+updated: 2026-12-23T06:37Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: canvas kit/t131-emoji-render: Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
@@ -160,3 +160,13 @@ Lean: 1
 - 2026-12-23T06:25Z The coordinator looked at stage 2's pictures (the 64 pt, 13 pt and text comparisons; the 130 at 13, 16 and 64 pt in the 48 and 96 px build, light and dark; the sequences and the newest) and set the preview to the six entries on kit/t131-emoji-render. Seen: baselines and spacing right beside Latin; the 96 px pictures slightly soft at 64 pt on a 2x screen beside the 128 px ones; Emoji 18.0's single characters as NO GLYPH boxes; families as grey tiles. The choice is in the owner's inbox with the sizes; the memory of a 3D build mapped as a system font is still to measure.
 - 2026-12-23T06:26Z Coordinator asked for one more measurement: a 3D build mapped as a system font (Pss and private memory after the 130 and the 1,000; the 58 MB split and the full 128 build; one process and two at once)
   - plan: one remote job that first tries an unprivileged user and mount namespace binding a fonts folder onto /usr/local/share/fonts for the measured processes; if the container refuses it, the job says so and stops
+- 2026-12-23T06:32Z Mapped measurement started: remote job 20261223-063200-0738, branch at ae15db5f7
+  - it tries a user and mount namespace first, and the container's own sudo if that is refused (the coordinator's word); it stops before building if both are refused
+  - six conditions (no color font, the container's own vector font, the 58 MB split and the full 128 build, each mapped and on the heap), one process and two at once, both painters, three rounds
+  - its shell part was tried in a Linux machine first, without the renderer
+- 2026-12-23T06:35Z Mapped measurement: refused by the remote container both ways, so there is still no figure for a mapped 3D build
+  - run 20261223-063200-0738 ended in under a second (exit 4), before building or downloading anything
+  - the user and mount namespace: "unshare failed: Operation not permitted"
+  - the container's sudo: it ignores the job user's rule because that file is world-writable, and then asks for a password
+  - stopped there as told; waiting for the coordinator's word on a run in a Linux machine on the Mac, where the namespace is allowed (tried without the renderer)
+- 2026-12-23T06:37Z Mapped measurement started in the framework's Linux machine, on the coordinator's word: the same script, through the shared lock at low priority, from a clone of its own that is removed at the end

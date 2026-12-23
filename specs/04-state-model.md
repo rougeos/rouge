@@ -462,7 +462,7 @@ What none of these stop: an app with network access reading documents and sendin
 | `XDG_CONFIG_HOME` | `~/config/xdg/config` |
 | `XDG_DATA_HOME` | `~/config/xdg/data` |
 | `XDG_STATE_HOME` | `~/config/xdg/state` |
-| `XDG_CACHE_HOME` | `~/config/cache` (excluded from snapshots and backup; thumbnails of private files stay encrypted) |
+| `XDG_CACHE_HOME` | `~/config/cache` (excluded from snapshots and backup). [Files keeps its thumbnails in its own app directory](../decisions/D507-files-thumbnail-storage.md). |
 | `FLATPAK_USER_DIR` | `~/config/flatpak`, a subvolume of its own (the user's apps and runtimes, re-downloadable, excluded from snapshots; not under `~/config/cache`, which an app granted `xdg-cache` would reach; [03](03-app-model.md) section 4.1) |
 | `XDG_RUNTIME_DIR` | `/run/user/<uid>` (tmpfs) |
 | `GNUPGHOME` | `~/config/xdg/data/gnupg` (gpg otherwise fails: "can't create directory") |

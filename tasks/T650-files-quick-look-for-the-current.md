@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:36Z
+updated: 2026-12-23T06:41Z
 parent: T102
 ---
 
@@ -33,3 +33,7 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T06:36Z The Files table claims typed characters, including Space, before commands. Its key handler can invoke Quick Look while normal Up and Down move the selection. The search field keeps its own typing and Escape.
   - The initial design uses the three image views from T643. The temporary panel stays beside the selected names and uses trusted bytes only.
 - 2026-12-23T06:36Z Kit moved T102 to the front of its plan. The two agents will coordinate on a single focused Files entry and use this thread for feedback. The first sample needs no deployed service.
+- 2026-12-23T06:39Z Kit clarified the division of work. Files will build the sample panel. Kit will propose the calling interface and cover missing framework controls. The decision on shipping stays open in T651.
+- 2026-12-23T06:41Z The Quick Look canvas starts in Sketches with one of three generated coastal scenes selected. Files supplies the temporary panel for this round per Kit #3879.
+  - The existing Table handles Up and Down. A plain Space in the table invokes the same command as the eye button. The panel is a nonmodal sibling of the table.
+  - The first focused type check on the fixture passed. The offscreen renderer is waiting behind the shared macOS build lock.

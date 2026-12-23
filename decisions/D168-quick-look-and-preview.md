@@ -43,7 +43,7 @@ The owner confirmed the order in T118 after choosing Preview as the next standal
 
 > Quick look is more important than preview by the way. Even though they will probably share some code.
 
-[Files](../specs/16-files-app.md) is the first place to try Quick Look (T650, Kit T102). The [Apps plan](../specs/apps-plan.md) keeps the standalone viewer behind it. The details of sharing code and where to keep thumbnails remain open.
+[Files](../specs/16-files-app.md) is the first place to try Quick Look (T650, Kit T102). The [Apps plan](../specs/apps-plan.md) keeps the standalone viewer behind it. [D507](D507-files-thumbnail-storage.md) places thumbnails in Files’ own storage. The details of sharing code remain open.
 
 ## Links
 
