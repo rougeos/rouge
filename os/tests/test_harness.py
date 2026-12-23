@@ -12,7 +12,6 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -121,8 +120,6 @@ class MacVmSlots(unittest.TestCase):
         loader.exec_module(self.m)
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
-        self.out = os.path.join(root.name, "test-g7")
-        os.makedirs(self.out)
         os.makedirs(os.path.join(root.name, "build", "locks"))
         open(os.path.join(root.name, "build", "locks", "heavy"), "w").close()
         self.holders, popen = [], subprocess.Popen
@@ -136,19 +133,24 @@ class MacVmSlots(unittest.TestCase):
             p = unittest.mock.patch.object(target, name, value)
             p.start()
             self.addCleanup(p.stop)
-        self.addCleanup(lambda: [(h.kill(), h.wait()) for h in self.holders])
+        self.addCleanup(self.end_holders)
+
+    def end_holders(self):
+        for h in self.holders:
+            h.kill()
+            h.wait()
+            h.stdin.close()
+            h.stdout.close()
 
     def test_a_second_run_right_after_the_first_lets_its_slot_go(self):
-        first = self.m.hold_slot(self.out)
+        first = self.m.hold_slot()
+        self.assertIsNone(first.poll())
         self.m.release_slot(first)
-        # What the next run does at once: its folder emptied, a slot taken.
-        shutil.rmtree(self.out)
-        os.makedirs(self.out)
-        second = self.m.hold_slot(self.out)
-        self.assertEqual(self.holders[0].wait(timeout=10), 0)
-        self.assertIsNone(self.holders[1].poll())
+        second = self.m.hold_slot()
+        self.assertEqual(first.wait(timeout=10), 0)
+        self.assertIsNone(second.poll())
         self.m.release_slot(second)
-        self.assertEqual(self.holders[1].wait(timeout=10), 0)
+        self.assertEqual(second.wait(timeout=10), 0)
 
 
 class NoTpmWaits(unittest.TestCase):
