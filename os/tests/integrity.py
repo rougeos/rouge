@@ -2861,6 +2861,24 @@ for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.serv
 done
 """
 
+# G8's temporary folders (T657, files/presets/50-rouge-app-tmp.conf), as the
+# user: two apps more, one whose name holds an escaped "-" and one that the
+# first starts through the user's manager; then, for each app-*.service, a
+# line `unit|NAME|PrivateTmp|its main process's TMPDIR|that folder's mode,
+# owner and type`; then the two stopped, and what is left of their folders.
+G8_TMP = r"""T=$XDG_RUNTIME_DIR/app-tmp
+systemd-run --user --quiet --collect --slice=app.slice --unit='app-org.example.t\x2dmp@1.service' \
+  sh -c 'systemd-run --user --quiet --collect --slice=app.slice --unit=app-org.example.kid@1.service sleep 120; exec sleep 120'
+sleep 2
+systemctl --user list-units --plain --no-legend --state=active 'app-*.service' | awk '{print $1}' | while read -r n; do
+  p=$(systemctl --user show -P MainPID "$n")
+  d=$(tr '\0' '\n' < "/proc/$p/environ" | sed -n 's/^TMPDIR=//p')
+  printf 'unit|%s|%s|%s|%s\n' "$n" "$(systemctl --user show -P PrivateTmp "$n")" "$d" "$(stat -c '%a %U %F' "$d" 2>&1)"
+done
+systemctl --user stop 'app-org.example.t\x2dmp@1.service' app-org.example.kid@1.service
+echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
+"""
+
 # G8's opens (apps T557, T576): Files' saved windows, read from its own
 # database (apps/files/src/windowState.ts at the pin: the table open_windows,
 # one row a window, its folder `path` relative to Files' Home, $HOME/user)
@@ -3372,7 +3390,12 @@ def t_play():
              "with the same main process owning the name, the only one running Files, and its restart count unchanged; "
              "and Files' database ($HOME/apps/com.rougeos.Files/data/windows.sqlite, table open_windows, read-only with "
              "Node's SQLite as the user) holds exactly one row it did not hold before, whose path is g8-open-<hex>. "
-             "The window's title is recorded, not judged. Recorded: the unit's journal, the installed files, the data "
+             "The window's title is recorded, not judged. Temporary folders (T657), in the first session before the "
+             "launches: the main process of every active app-*.service of the user (Files', Tasks', the demo's, a "
+             "transient one whose name holds an escaped '-', and one that this one starts with systemd-run) has TMPDIR "
+             "$XDG_RUNTIME_DIR/app-tmp/<its own unit's name without .service>, a directory of the user's, mode 700, and "
+             "PrivateTmp=no; the two transient ones stopped, their folders are gone; and in the next session Files' is "
+             "there before its unit is stopped and gone after. Recorded: the unit's journal, the installed files, the data "
              "folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
@@ -4292,6 +4315,23 @@ def t_play():
         checks8["still the same process, with no window, before any launch"] = (
             files_one_process(f_before, files_pid) and files_no_window(f_before))
 
+        # G8, a temporary folder of its own for every app (T657), before the
+        # launches below, which show that Files still answers with it.
+        t_tmp = time.time()
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
+            t.write(G8_TMP)
+        push_file(v, t.name, "/run/g7/app-tmp.sh")
+        os.unlink(t.name)
+        _, o_t = v.run(f"chmod 644 /run/g7/app-tmp.sh; {mgr} bash /run/g7/app-tmp.sh 2>&1", timeout=90)
+        tmp_units = {x[1]: x[2:] for x in (line.split("|") for line in o_t.splitlines()) if x[0] == "unit" and len(x) == 5}
+        checks8["every app has a temporary folder of its own, named in TMPDIR, gone when it stops"] = (
+            {files_unit, "app-org.example.t\\x2dmp@1.service", "app-org.example.kid@1.service"} <= set(tmp_units)
+            and all(any(n.startswith(f"app-{a}@") for n in tmp_units) for a in ("com.rougeos.Tasks", "com.rougeos.Demo"))
+            and all(x == ["no", f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
+                    for n, x in tmp_units.items())
+            and re.search(r"^left=0$", o_t, re.M) is not None)
+        ev8.append(f"--- temporary folders, in {round(time.time() - t_tmp, 1)} s\n{o_t}")
+
         # G8, its opens (apps T557, T576): Files declares inode/directory, and
         # the image's desktop entries' cache (T564) makes it GIO's default.
         rc_m, o_m = rcrun(f"{mgr} gio mime inode/directory", timeout=60, lines=40)
@@ -4620,6 +4660,8 @@ def t_play():
         # G10 (T591), Files not running: its unit stopped, the name with no
         # owner; the sandboxed call makes the bus start the unit, and is
         # refused by that start before any of the app's code runs.
+        files_tmp = f"/run/user/{uid}/app-tmp/{files_unit.removesuffix('.service')}"
+        rc_t1, _ = rcrun(f"test -d {files_tmp}", timeout=60)
         rc_s, o_s = rcrun(f"{mgr} systemctl --user stop {files_unit}", timeout=60, lines=3)
         end, f10c = time.time() + 15, {}
         while time.time() < end:
@@ -4627,6 +4669,8 @@ def t_play():
             if not f10c.get("owner_pid") and not f10c.get("procs", "").strip() and f10c.get("ActiveState") == "inactive":
                 break
             time.sleep(1)
+        rc_t2, _ = rcrun(f"test ! -e {files_tmp}", timeout=60)
+        checks8["Files' temporary folder is gone once its unit is stopped"] = rc_t1 == 0 and rc_t2 == 0
         stopped10 = (rc_s == 0 and not f10c.get("owner_pid") and not f10c.get("procs", "").strip()
                      and f10c.get("ActiveState") == "inactive" and f10c.get("windows_ok") is True and f10c["windows"] == [])
         ev10.append(f"--- Files stopped (rc {rc_s})\n{o_s}\n--- then: {f10c}")
