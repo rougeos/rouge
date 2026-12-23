@@ -5,18 +5,18 @@
 //!
 //! Two ways the app can fail to answer, one per threading model:
 //!
-//! - **JavaScript on the interface thread** (the default): a script that runs long holds the
+//! - **JavaScript on the interface thread** (an option): a script that runs long holds the
 //!   thread that draws, so nothing in this process can draw the loader; the window keeps its
 //!   last frame on screen (the compositor holds its buffer) and input waits in the queue. The
 //!   watchdog here only notices and reports it (the log, and the inspect request `busy`, which is
 //!   answered off the interface thread). Drawing the loader over the held frame is the
 //!   compositor's part on our OS, and the system's on macOS (docs/threads.md).
-//! - **JavaScript in a worker**: the interface thread is free, so it draws the busy state itself.
-//!   A list that waited for rows past the limit stops waiting, or events have waited for the
-//!   app past the limit (a ping the app answers tells when it has reached them), and the whole
-//!   window is drawn with a dimmed layer and a loader over it, which takes every pointer event,
-//!   until the app answers. A worker that has ended (`app_gone`) leaves the window busy for good,
-//!   and says so in the log; with no window open, the process ends ([`end_without_app`]).
+//! - **JavaScript in a worker** (the default): the interface thread is free, so it draws the busy
+//!   state itself. A list that waited for rows past the limit stops waiting, or events have waited
+//!   for the app past the limit (a ping the app answers tells when it has reached them), and the
+//!   whole window is drawn with a dimmed layer and a loader over it, which takes every pointer
+//!   event, until the app answers. A worker that has ended (`app_gone`) leaves the window busy for
+//!   good, and says so in the log; with no window open, the process ends ([`end_without_app`]).
 //!
 //! The watchdog is a thread that polls every 20 ms, but only while there is something to watch:
 //! a script running on the interface thread, or events the app has not answered. Otherwise it is
@@ -114,17 +114,36 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
     if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. } | Event::DisplayScale { .. }) {
         return false;
     }
-    let n = SENT.fetch_add(1, Ordering::AcqRel) + 1;
+    let n = expect_answer();
     if input_made(e) {
         INPUT_SENT.store(n, Ordering::Release);
     }
+    true
+}
+
+/// The app has one more thing to answer, an event or a ping alone (a close its window refused,
+/// closing.rs: were nothing to answer, an app that is stuck would never be found so, and its window
+/// would refuse for good). The count it answers.
+pub fn expect_answer() -> u64 {
+    let n = SENT.fetch_add(1, Ordering::AcqRel) + 1;
     ANSWERED_ALL.store(false, Ordering::Release);
     let _ = WAITING_SINCE.compare_exchange(0, now_ms() as u64, Ordering::AcqRel, Ordering::Acquire);
     // With the app on the interface thread these events arm nothing ([`armed`]).
     if !crate::rows::js_here() {
         wake();
     }
-    true
+    n
+}
+
+/// The count of what the app has been sent to answer.
+pub fn sent_so_far() -> u64 {
+    SENT.load(Ordering::Acquire)
+}
+
+/// The app has handled everything up to `count`. On the interface thread it handles each event as it
+/// is sent.
+pub fn has_reached(count: u64) -> bool {
+    crate::rows::js_here() || ANSWERED.load(Ordering::Acquire) >= count
 }
 
 /// The app answered the ping numbered `seq`: it has handled every event sent before it.
@@ -224,6 +243,7 @@ fn input_made(e: &kit_core::protocol::Event) -> bool {
     match e {
         Event::Press { .. }
         | Event::DoublePress { .. }
+        | Event::LongPress { .. }
         | Event::Context { .. }
         | Event::Row { .. }
         | Event::Key { .. }
@@ -400,6 +420,7 @@ pub fn app_gone(why: &str) {
     if CLOSING.load(Ordering::Acquire) || GONE.swap(true, Ordering::AcqRel) {
         return;
     }
+    crate::unfinished::set(None);
     let gone = json!({"event": "app-gone", "why": why, "at": now_ms()});
     if !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) {
         eprintln!("{gone}");

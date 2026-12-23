@@ -244,7 +244,7 @@ What the base system ships:
 
 1. **A portal backend of ours for `org.freedesktop.impl.portal.Settings`** (spec 34 plans `rouge-portals.conf`), serving:
    - `org.freedesktop.appearance`: `color-scheme`, `accent-color` (the light accent in both schemes), `contrast`, `reduced-motion`, `button-placement` (`close, minimize, maximize` on the left);
-   - `org.gnome.desktop.interface`: `font-name` (`Inter 9.75`), `document-font-name`, `monospace-font-name` (`Fira Code 9`), `gtk-theme`, `icon-theme`, `cursor-theme`, `cursor-size`, `text-scaling-factor`, `enable-animations`, `overlay-scrolling`, the font rendering keys;
+   - `org.gnome.desktop.interface`: `font-name` (`Inter Variable 9.75`: the family as the font's file names it), `document-font-name`, `monospace-font-name` (`Fira Code 9`), `gtk-theme`, `icon-theme`, `cursor-theme`, `cursor-size`, `text-scaling-factor`, `enable-animations`, `overlay-scrolling`, the font rendering keys;
    - `org.gnome.desktop.wm.preferences`: `button-layout` (`close,minimize,maximize:`);
    - `org.gnome.desktop.peripherals.mouse`: `double-click`, `drag-threshold`; `org.gnome.desktop.a11y.interface`: `high-contrast`;
    - `org.kde.kdeglobals.General`, `.KDE`, `.Icons` and `.Colors:*`: fonts and our colors, for Qt apps in the KDE runtime;

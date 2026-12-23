@@ -97,10 +97,10 @@ Which list to use, and why, is in the next section.
    stops waiting and the window is drawn busy (dimmed, a loader, no input) until the app's next
    batch (docs/threads.md, "Busy state"). Without it a script stuck in a loop would freeze the
    whole window.
-5. **With the app on the interface thread** (the default, docs/threads.md), steps 2 and 3 are
-   the same code, but there is nothing to wait for: `rows` is emitted as a direct call into the
-   app, which answers before the call returns. The cost of rows is then the app's render time,
-   inside the frame.
+5. **With the app on the interface thread** (an option; a worker is the default, docs/threads.md),
+   steps 2 and 3 are the same code, but there is nothing to wait for: `rows` is emitted as a
+   direct call into the app, which answers before the call returns. The cost of rows is then the
+   app's render time, inside the frame.
 
 Files: `crates/backend-rune/src/rows.rs` (the wait and the small tree), the `vlist` arm of
 `crates/backend-rune/src/view.rs`, `packages/react/src/virtualList.tsx`, and the `rows` case in
@@ -134,9 +134,10 @@ field read gives a placeholder. What the function returns is walked, components 
   the walker call the component once per value; where only the style differs, the node gets a
   **style chosen by the field** (`styles: [{by, cases}]`). A boolean variant needs no `.is`;
 - `when(cond, <El/>)` shows an element only for records where `cond` is truthy;
-- `onPress` handlers stay in JavaScript, numbered. A press on a template row sends `row` with
-  the record's key and the handler's number; the handler then runs with `f` reading the pressed
-  record's real fields (`f.id` is that row's id), as long as it reads them before it returns.
+- `onPress` and `onLongPress` handlers stay in JavaScript, numbered. A press on a template row, or
+  on a part of it, sends `row` with the record's key and the handler's number; the handler then
+  runs with `f` reading the pressed record's real fields (`f.id` is that row's id), as long as it
+  reads them before it returns.
 
 The template and the records cross to the core once (`tlist`, op `rd`); afterwards only splices
 of what changed, found by identity (a live query keeps a row's identity while it is unchanged,
@@ -146,10 +147,14 @@ them with the same code as any other node, so a template row looks, animates and
 assistive technology exactly as the same elements sent one by one. Rows keep their nodes by
 record key while the record is unchanged, so a commit or a scroll back does not rebuild them.
 
+`List` and `Table` make the records from their items or rows, and send those that differ, field by
+field, from what they sent before. So an app may make its items, rows and columns anew at each render
+(`rows.map(…)`), with localized titles: only the rows that show something else are sent (T926).
+
 **What a template cannot express** is an error at that first render, naming the element and the
 reason: a component that uses hooks, a field inside a computed style object, an event other than
-press, a component whose structure (not only its style) depends on a field, more than one field
-driving one component's variants. Such rows are written differently: as a `<VirtualList>`, or,
+a press or a held press, a component whose structure (not only its style) depends on a field, more
+than one field driving one component's variants. Such rows are written differently: as a `<VirtualList>`, or,
 for one row of an otherwise plain list, with `reactRow` (T754):
 
 ```tsx
@@ -171,6 +176,25 @@ Files: `packages/react/src/template.ts` (the walk), `packages/react/src/template
 (building rows), the demo's "Template rows" tab and the canvas's "Lab/Template lists" group
 (`apps/canvas/entries/lists.canvas.tsx`: a file row, a message row with an avatar, two lines
 and an unread dot, and a task row with a checkbox and a delete button shown on hover).
+
+### Press and hold on a part of a row
+
+`onLongPress` beside `onPress` on a row, or on any part of it, such as an emoji's cell in a row of
+eight (T872):
+
+```tsx
+<Cell onPress={() => insert(r.key, column)} onLongPress={() => openTones(r.key, column)}>
+```
+
+- **The same action must also have a key, a button or a menu item:** a key or assistive technology
+  never calls `onLongPress`. The emoji picker has Option-Return.
+- Held still for half a second, it is called once, with the pointer still down, and `onPress` is not
+  called when it lifts. A shorter press calls `onPress` alone.
+- A press that becomes a scroll, or leaves the cell, calls neither. A move of more than 4 pt inside
+  the cell ends the hold, and letting go there is an ordinary press.
+- It is a prop of every element, in a list or not. The time is not a prop.
+
+Checked by `long-press.*` in the behaviour suite.
 
 ### Three rows in the template form
 
@@ -221,7 +245,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | batch field `trace` | Diagnostics only (timings of the commit); a backend may ignore it. |
 | kind `tlist` | A list whose rows the core builds. Props: `template`, `key` (the record field that names a record), `estimate`. |
 | op `["rd", id, start, delete, records]` | Splice records into a `tlist`. A field drawn as an icon names its drawing by a shared id, `{"gls": id}` (protocol.md, "Shared styles and glyphs"); the React renderer writes it so by itself. |
-| prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), or `{"row": key}`. Its first frame is already there. |
+| prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), `{"row": key}`, or `{"top": {"key": key, "inset": 8}}` (that row first in view). Its first frame is already there. |
 | prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. When its viewport changes height (a compose field below it grows) and it was at its end, its end stays in view in the frame of the change. React: `shouldFollowEnd` on `<TemplateList>`. Checked by `lists.follow-end`. |
 | op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
 | a record's field `{"pixels": N}` | A picture decoded elsewhere, by its number (`docs/images.md`, "Decoded pixels"): the list keeps its pixels while one of its records names them. |
@@ -230,7 +254,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | inspect `{"op":"scroll","id":S,"y":N,"glide":ms}` | Scroll by id, at once or gliding (a fling or a scroll-bar jump in a script). |
 
 A template node: `{kind, props, bind: {id, label, text, checked, selected, expanded, shown, glyph, filled, pixels}, styles:
-[{by, cases}], on: {press: n}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
+[{by, cases}], on: {press: n, longPress: n}, children}`, where `kind` is `view`, `text`, `icon` or `image`. An
 image draws decoded pixels only, which a field names (`pixels`): a file or bytes would be decoded
 after the row is drawn, and a row is whole in its first frame. Fitted whole (`contain`) in a box of
 both sides in points, it takes the picture's own shape inside that box, so that its corners and its
@@ -270,6 +294,33 @@ the new rows. A keyboard move in a list, table or sidebar sends `{"visible": key
 effect of the commit that changes the selection, so the selected row is never drawn outside
 the list (`table.held-down-row-always-in-view` in the components' behaviour suite). Checked frame by frame by `lists.place-first-frame` and `lists.show-same-frame`
 in the conformance suite.
+
+### A row at the list's top
+
+`native.show(list, { top: key })` makes one row the first in view, such as a section's header
+(T874); `initialScroll={{ top: key }}` opens the list there. The row is placed from the rows as they
+are laid out, not from `rowHeight`, so rows of several heights and a padding above them are right,
+also for a row that was not built yet.
+
+```tsx
+useLayoutEffect(() => {
+  if (list.current && section) {
+    native.show(list.current, { top: `h:${section}` });
+  }
+}, [section]);
+```
+
+- **In a list with a `scroll-fade`** the row stands clear of the whole fade: 40 pt below the edge
+  with the default fade, where the end of the row before it shows, faded.
+- **`{ top: key, inset: 8 }`** puts the row's top 8 pt below the edge instead, whatever the fade: for
+  a header with room of its own above its words.
+- **Always a move:** a row already in view goes to the top too. `{ visible: key }` is the place that
+  leaves it.
+- **The list's own padding** above its first row is scrolled past, as for any other row.
+  `native.show(list, "start")` is the place that shows it.
+- **Near an end** the list goes as far as it scrolls. A key that no item has moves nothing.
+
+Checked frame by frame by `list-top.*` in the behaviour suite.
 
 ## No asynchronous loading: the rule for apps
 

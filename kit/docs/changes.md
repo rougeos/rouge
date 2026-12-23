@@ -34,6 +34,158 @@ Each entry says what changed, and one of:
   - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
     element that has the focus: the `testID` of the active row.
 
+- **Note. A list or a table sends only the rows that show something else** (T926;
+  [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
+  changed when it was another object, so an app that maps its rows at each render sent the whole list
+  at every change: 3,000 records for one edit in a library of 3,000 notes. They now compare what each
+  row shows. Nothing to change; keeping unchanged items the same objects still saves some of the work.
+- **New. A picture's checked pixels, to show and to keep with one decoding: `readPixels` in
+  `@rouge-kit/pictures`** (T768; [packages/pictures/README.md](../packages/pictures/README.md)). For a
+  store of thumbnails. It takes `readPicture`'s request and gives its answers.
+  - Make the picture with `decodedImage(read.pixels)`, which copies them. After that the bytes are
+    yours alone, and their buffer can go to a worker.
+  - Look at the signal before storing. `noRoom` comes from `decodedImage`, as `tooLarge`.
+  - `readPicture` is unchanged: use it where the picture is only shown.
+- **New. A scroll view opens where the person left it, both ways** (T549). Keep what `onScroll` tells
+  and give it back: `<scroll onScroll={keep} initialScroll={place && { offset: place }}>`.
+  - It is there from the first frame, on a page that Back builds again and in a window that opens.
+  - `place` is `{ x, y }`, for an area that scrolls down, sideways or both. A number still goes along
+    the way the area scrolls. `native.show` takes both.
+  - It is read when the scroll view is built. Build it with its content: over a page still loading,
+    the place is past the end and is lost. Past the end of content that got shorter, it is the end.
+  - Save it when the scrolling rests or the page is left, not in every frame.
+  - A list goes back to a row and not to a number: `{ top: key, inset }`.
+
+- **New. A file's name that does not fit can be cut in its middle, so that its end stays**
+  (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
+  survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".
+  - In a table: `cut: "middle"` on the column. In a list: `titleCut="middle"`.
+  - In any text on one line: the class `truncate-middle`. Under a large icon, over two lines:
+    `line-clamp-2 truncate-middle`.
+  - The whole name stays the accessible name and what is copied. Pass the name as it is; do not
+    shorten it yourself.
+  - Resting the pointer on a name that is cut shows the whole of it in a tooltip. Such a table or
+    list does it by itself. Around content of your own (a grid of icons), put
+    `<CutTextTooltip isEnabled testID="…">`: it covers every cut text in it, and shows nothing for
+    a text that fits.
+  - A dialog's title stays a fixed phrase, cut at its end. The name goes in the description, which
+    wraps, or in a text of your own with the class.
+- **Note. In dev mode, an error no longer leaves the window blank** (T823; [threads.md](threads.md),
+  "An error that nothing catches, in dev mode"). A controller (`useName.ts`) can gain or lose a hook
+  while the app runs: its component starts anew. An error of a render or an effect that no boundary
+  catches is shown in the window, and the app is drawn again at the next save. One in a timer or a
+  promise still ends the app's thread.
+- **New. An app that only shows files can say so: `kit.opensReadOnly`** (D239, T920;
+  [app-structure.md](app-structure.md), "What the app opens").
+  - In the app's `package.json`: `"opensReadOnly": true`. Without it nothing changes.
+  - Its desktop entry then has the line `X-Rouge-OpensReadOnly=true`, in a package (a trial build's too)
+    and in the image's files.
+  - `kit-react service-files` now refuses a field it does not know, as `kit-react package` does: a
+    misspelt one would give an app more than it says. Every app on `main` passes.
+  - The line only says it. Files and the Open dialog giving such an app its files for reading alone is
+    T625's and T844's.
+- **New. Where a field's caret is in the window, and a text put at it** (T873).
+  - `native.caret(input)` also gives `rect`, the caret's line in the window's points: the place for
+    a panel that opens at the caret. It is the last frame's, so ask before you open, not from
+    `onSelectionChange`. It is `null` for a field in a popup drawn in a surface of its own.
+  - `native.insertText(input, text)` inserts at the caret, or over the selection, as a paste does.
+    The person can undo it in one step, and `onChangeText` tells of it. The field needs not have the
+    keyboard. While an input method composes in it, the text waits for the end. A secure field
+    ignores it, as it answers no `native.caret`.
+
+- **New. A field tells where its caret is, and a long text opens where it was left** (T791).
+  - `onSelectionChange` on an input gives `{ start, end }` as the caret moves, however it moves; equal
+    ends are a caret. `native.caret(input)` asks for the same. Neither answers for a secure field.
+  - What they give, `initialSelection` takes back.
+  - A multi-line input now has `onScroll`, `initialScroll` and `native.scrollTo`.
+  - `{ offset: 240 }` is a new place for `initialScroll` and `native.show`: so many points from the start.
+  - Keep them per document, with a React `key` per document, so that nothing late reaches another one.
+- **Note. Tab enters a RadioGroup and a SegmentedControl at the chosen option** (T915), as our docs
+  said. It entered at the first one, chosen or not. Nothing to change in an app.
+  - Where none is chosen, or the chosen one is disabled, it enters at the first that is not.
+  - A dialog whose first control is such a group opens with the focus on the chosen option too, if
+    that option is in view.
+  - A check that counts its way with Tab and then an arrow key now starts from the chosen option.
+
+- **New. Where the focus is: `native.focusPlace(node)`** (T915; [protocol.md](protocol.md), `fp`). It
+  resolves to the place of what has the keyboard's focus inside the element, all of it and the part in
+  view, or to `undefined` when nothing in it has the focus.
+
+- **Note. A Dialog fits a low window** (T860; [design/components.md](../design/components.md), section 13).
+  It keeps 16 points of the window above and below it. The title and the buttons always stay in view;
+  the description and the children between them scroll when they do not fit.
+  - Nothing to pass. Take out a height or a scroll area an app put around a dialog's content for this.
+  - Tab and the arrow keys bring the control they reach into view.
+  - A dialog opens at its first line, unless a field in it has `shouldAutoFocus`: that field is in view.
+    A control further down than what is in view gets the focus from Tab, not at the opening.
+  - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog.
+    Space presses the button.
+  - A dialog that fits is drawn as before.
+
+- **Note. A Checkbox's and a Switch's long label wraps** (T870), as a radio's does, in place of ending
+  in “…”. The box, or the switch, stays on the first line and every line can be pressed. A label that
+  fits is drawn as before.
+  - A row of a fixed height around one does not grow with it: give it `min-h-*` if its label can
+    be long, in another language too.
+- **Note. `completedBytes` of `copyWithoutReplacing` counts what reached the disk, not what was
+  written** (T847; [packages/fs/README.md](../packages/fs/README.md)). On a slow stick it grows at the
+  stick's speed, and `finalizing` is short.
+  - It grows in steps and can stand still for a second or more. Take a speed over a second or more,
+    never between two calls.
+  - On macOS and in a container's own layers it is as before: keep showing `finalizing` as a wait.
+- **New. A question before a quit cuts work short: `setUnfinishedWork({ summary, onQuitRequest })`
+  and `quit()`** (T858; [app-structure.md](app-structure.md), "Work under way").
+  - While it is set, Quit calls `onQuitRequest` and the app goes on. So does the close of the window of
+    an app that ends with it.
+  - In an app that runs without a window, the last window's close leaves it on screen until the app has
+    answered, so another `<Window>` can take its place with nothing blank between.
+  - `summary` can be read by any program on the computer: no names in it. On Linux the framework also
+    keeps it in the login service's list, which the desktop is to read before the session ends.
+- **Act, if a menu of yours has them. `role("quit")` and `role("close")` now work** (T858;
+  [commands.md](commands.md), "Roles"). They were drawn disabled unless the app handled them. An app
+  with its own handler sees no change. One that should have no Quit takes the role out of its menus.
+
+- **New. A window that may not be closed or minimized: `<Window isClosable={false}
+  isMinimizable={false}>`** (T858; [app-structure.md](app-structure.md), "A window that stays"). For the
+  one window that shows work under way.
+  - The person's close does nothing and `onClose` is not called, until the app says true again. A quit
+    and the session's end go past it.
+  - An app that has stopped answering has no say: its window can be closed.
+  - On a Mac the buttons are grey. Our compositor still draws them live; that comes later.
+  - A drawn `WindowFrame` takes the same two props and shows the two controls disabled.
+- **New. A list can show a given row at its top** (T874; [lists.md](lists.md), "A row at the list's top").
+  `native.show(list, { top: key })` makes a template list's row, such as a section's header, the first
+  in view, and `initialScroll={{ top: key }}` opens the list there.
+  - The row stands clear of the list's `scroll-fade`. `{ top: key, inset: 8 }` puts its top 8 pt below
+    the edge instead.
+  - It is right for rows of several heights, so an app no longer works the offset out itself.
+- **A field that gets shorter keeps the line with its caret in view** (T900). When something takes
+  room from a text that is being written in (a warning under it, a smaller window), the text moves by
+  just what that line needs, with no key pressed. It holds for a one-line field in a form that
+  scrolls too. Someone who has scrolled away from the caret stays where they are. **Note.**
+
+- **New. Press and hold on any element, a part of a template list's row included** (T872;
+  [lists.md](lists.md), "Press and hold on a part of a row"). `onLongPress` beside `onPress` is called
+  once the pointer has been held still for half a second, and `onPress` is then not called.
+  - A key or assistive technology never calls it: give the same action a shortcut, a button or a
+    menu item too.
+  - The library's own controls do not have it.
+- **New. Starting an app by its id: `startApp(appId)`** of `@rouge-kit/apps` (T773;
+  [packages/apps/README.md](../packages/apps/README.md), "Starting an app"). For the desktop's parts and the
+  apps we ship.
+  - It answers `activated` when the app ran and was asked to come forward, `started` when it did not run. An
+    app that only its command line reaches is `started` every time, also when a copy runs.
+  - The ids are those of `apps.names` in `@rouge-kit/system`. There is no second list.
+  - Call it first thing in the press's handler: the app then comes in front with the keyboard. `openFile`
+    and `openFiles` do the same from now on, for a press in a piece of the shell.
+  - To use it: build the native module again.
+
+- **New. Several files in one call: `openFiles`, `openFilesWith`, `appsForFiles`** (T850;
+  [packages/apps/README.md](../packages/apps/README.md), "Several files").
+  - Files that go to the same app reach it in one launch, in their order. Each path has its own answer.
+    `appsForFiles` gives the apps that every file of a selection has, for the Open With menu.
+  - At most 256 files a call and 16 programs started by it; past either, `refused` with `tooMany`.
+  - An app's `onLaunch` can now be given up to 256 paths in one open, where 64 was the most.
 - **New. A menu opens out of a shell surface** (T879; [shell-surfaces.md](shell-surfaces.md), "Menus"). A
   `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` opens in a surface of its own, under a
   bar of any height, and has the keyboard while it is open, though the bar never takes it. Nothing
@@ -90,6 +242,15 @@ Each entry says what changed, and one of:
   - A window keeps its active look while a shell piece, such as the launcher, has the keyboard, as
     on macOS with Spotlight (D63). Before, it was drawn inactive. Its open menus still close.
 
+- **New. A picture's own size before it is decoded: `onFacts` in `readPicture`'s request** (T912;
+  [packages/pictures/README.md](../packages/pictures/README.md)). For a window that takes its size from
+  its picture: give the size to `initialContentSize`.
+  - It is told once, before the picture, with the upright size, the format and the pages. It is not told
+    when nothing is known of the file, nor once the request's `signal` has fired.
+  - Its size is a hint for the window. Where the picture's own size differs, the picture's is right.
+  - Start no decoding or request from inside it.
+  - Leave it out for thumbnails: it costs a second, short run of the picture helper.
+
 - **New. A window that opens at its document's size: `<Window initialContentSize>`** (T668;
   [app-structure.md](app-structure.md#a-window-that-opens-at-its-documents-size)).
   - `initialContentSize={{ width, height, isProportional }}` is the size of the content alone, in
@@ -140,8 +301,9 @@ Each entry says what changed, and one of:
   - Nothing has the name until the copy is whole and on the disk. A cancel or a refusal leaves
     nothing.
   - `isShared` says that the volume made the copy at once, without writing: show no speed then.
-  - The count is of what was written, not of what is on the disk. The phase `finalizing` is the wait
-    for the disk, which can be long on a slow stick: show it as a wait.
+  - The count is of what reached the disk (T847), so on a slow stick it grows at the stick's speed. On
+    macOS and in a container's own layers it is of what was written. The phase `finalizing` is the
+    rest of the wait for the disk, and can be long there: show it as a wait.
   - Given `item`, only that file is copied, not another that has come under its name.
   - A folder, extended attributes and sparse files are not covered yet.
 - **Note. Quick Look decodes nothing in the app** (T102). `<QuickLook>` reads the file through
@@ -199,10 +361,37 @@ Each entry says what changed, and one of:
     kept, and the other parts go on.
   - In a program that uses `Part`, an error in a timer or a promise is logged and the program goes on.
 
+- **New. The icon of an installed app: `<AppIcon>`** (T869). `apps.names` also gives `icons`, each app's
+  icon file by the same ids, and `apps`, each app once with `isSystem` and `isUnlisted`
+  ([packages/system/README.md](../packages/system/README.md), "`apps.names`").
+  - `<AppIcon icon={installed.icons.get(id)} size={48} standIn={…} />` draws it. Its `standIn` is drawn
+    until the icon is decoded, and for an app with none.
+  - A table's rows take pictures: `useAppIcons(ids, installed.icons, 16).pictures.get(id)`, the same
+    object until that icon is drawn anew. Missing, the row shows your stand-in.
+  - A list of apps to start goes over `apps`, never over `names`, which has the ids of windows too.
+  - On a Mac and in a canvas entry nothing is decoded: `fake(useAppIcon, …)` puts a picture there.
+  - Our own apps have no icon in the image yet, so they show their stand-in.
+
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
   2px more."). The pair stays centered on the controls' line, and a title alone does not move.
   **Note.**
+
+- **New. The size of an element, as a value a component renders with: `useViewSize(ref)`** (T865;
+  `packages/react/src/viewSize.ts`). For what needs the number, such as a picture made at the size it
+  is shown. A layout that a style can express stays a style, which is right in the same frame.
+  - `{ width, height }` in points, of an element that the same component draws and names by `ref`. The
+    component renders again when the size changes, and not for a move or a scroll.
+  - `undefined` means "not laid out yet" and nothing else. So it is in the first render; the real size
+    comes one render later, and the first frame is drawn without it. An off-screen picture is rendered
+    once, before its layout, so there it is always `undefined`.
+  - In a window that opens at its document's size (`initialContentSize`) the first size is the one it
+    opens at, never one from before.
+  - `useViewSize(ref, { when: "settled" })` gives the first size at once, then a new one only after
+    200 ms without a change: one request for a picture when the drag of a window's edge rests, not one
+    a frame. The example is in [images.md](images.md), "A picture at the size it is shown".
+  - A hidden element keeps its last size, with no render. It is a controller, so a canvas entry can give one
+    with `fake(useViewSize, () => ({ width: 400, height: 300 }))`.
 
 - **Note. An app with no window open ends when its JavaScript thread ends** (T809;
   [threads.md](threads.md), "When the app's worker ends"). An error that nothing catches, in a timer

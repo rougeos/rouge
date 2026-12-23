@@ -1,8 +1,28 @@
 import { isTextName } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
+import { folderIndex } from "./folderRows.ts";
 import type { WindowState } from "./windowState.ts";
 
-export type Dialog = { readonly kind: "open" } | { readonly kind: "save"; readonly name: string };
+// The chooser must return the whole ordered choice within the desktop limit.
+const MAX_CHOICES = 1_000;
+
+export type Dialog =
+  | { readonly kind: "open"; readonly picks?: undefined; readonly allowsSeveral?: undefined }
+  | { readonly kind: "open"; readonly picks: "files"; readonly allowsSeveral: boolean }
+  | { readonly kind: "open"; readonly picks: "folders"; readonly allowsSeveral: false }
+  | { readonly kind: "save"; readonly name: string };
+
+// These are internal choices. Decline unhandled options such as filters or
+// a starting path before acquiring a listing, even from an untyped caller.
+function supported(dialog: Dialog) {
+  const fields = dialog.kind === "save" ? ["kind", "name"] : ["kind", "picks", "allowsSeveral"];
+  if (Object.keys(dialog).some(key => !fields.includes(key))) return false;
+  if (dialog.kind === "save") return typeof dialog.name === "string" && (!dialog.name || isTextName(dialog.name));
+  if (dialog.kind !== "open") return false;
+  if (dialog.picks === undefined) return dialog.allowsSeveral === undefined;
+  if (dialog.picks === "folders") return dialog.allowsSeveral === false;
+  return dialog.picks === "files" && typeof dialog.allowsSeveral === "boolean";
+}
 
 export interface DialogState extends WindowState {
   readonly name?: string;
@@ -11,13 +31,17 @@ export interface DialogState extends WindowState {
 
 export type DialogResult =
   | { readonly kind: "confirmed"; readonly target: string }
+  | { readonly kind: "confirmed"; readonly targets: readonly string[] }
   | { readonly kind: "cancelled" }
+  | { readonly kind: "unsupported" }
   | { readonly kind: "failed" };
 
 // One transient view of the shared cache. The Files view owns its own Back,
 // Forward and search. Dialogs never acquire a saved browser window key.
 export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortSignal) {
   const isSaving = dialog.kind === "save";
+  const allowsSeveral = !isSaving && dialog.allowsSeveral;
+  const expected = !isSaving && dialog.picks === "folders" ? "directory" : "file";
   const listeners = new Set<() => void>();
   let resolve!: (outcome: DialogResult) => void;
   const result = new Promise<DialogResult>(done => { resolve = done; });
@@ -85,6 +109,8 @@ export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortS
   state = Object.freeze(isSaving ? { ...initial, name: dialog.name } : initial);
   if (caller.aborted) {
     cancel();
+  } else if (!supported(dialog)) {
+    finish({ kind: "unsupported" });
   } else {
     caller.addEventListener("abort", cancel, { once: true });
     void visit("");
@@ -127,17 +153,23 @@ export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortS
         return;
       }
       const snapshot = shown.snapshot;
-      const name = isSaving ? shown.name : shown.selected[0];
-      if (!name || (isSaving ? !isTextName(name) : shown.selected.length !== 1)) {
-        return;
-      }
-      const existing = snapshot.entries.find(row => row.name === name);
-      if (!isSaving || replace) {
-        if (existing?.kind !== "file") {
-          return;
-        }
-      } else if (existing) {
-        return;
+      const rows = folderIndex(snapshot);
+      const target = (name: string) => shown.path ? `${shown.path}/${name}` : name;
+      let choice: DialogResult;
+      if (isSaving) {
+        const { name } = shown;
+        if (!name || !isTextName(name)) return;
+        const existing = rows.get(name);
+        if (replace ? existing?.kind !== "file" : existing) return;
+        choice = { kind: "confirmed", target: target(name) };
+      } else {
+        const { selected } = shown;
+        if (!selected.length || selected.length > MAX_CHOICES || (!allowsSeveral && selected.length !== 1)
+          || new Set(selected).size !== selected.length
+          || selected.some(name => rows.get(name)?.kind !== expected)) return;
+        choice = allowsSeveral
+          ? { kind: "confirmed", targets: selected.map(target) }
+          : { kind: "confirmed", target: target(selected[0]) };
       }
       // The watch may not have delivered a change yet. A changed choice
       // or listing invalidates an outstanding confirmation, including Replace.
@@ -150,7 +182,7 @@ export function dialogRequest(cache: FolderCache, dialog: Dialog, caller: AbortS
         return;
       }
       if (state === shown && cache.get(shown.path) === snapshot) {
-        finish({ kind: "confirmed", target: shown.path ? `${shown.path}/${name}` : name });
+        finish(choice);
       }
     },
   };

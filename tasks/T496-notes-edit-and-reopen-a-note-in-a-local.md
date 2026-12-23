@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t496
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T15:56Z
+updated: 2026-12-23T18:15Z
 blocked: Waiting for owner review of iteration 2. Kit T791 separately covers the editable title and short-note layout.
 waiting: the owner
 parent: T118
@@ -75,3 +75,8 @@ Start with durable notes in one local library. Preserve library identity so a se
   - The SQLite schema, write path and Retry logic are unchanged. The registered preview stays at 8874f63db for review.
 - 2026-12-23T15:56Z Kit reported 27 successful headless Linux design checks with 8db80e46e on T791. Return from the title now opens the text at the start. A save warning can still hide the caret until the next key.
   - Requested Tab insertion in the note body only if keyboard users can also leave the editor in either direction. Keep focus navigation in the title. The existing preview is unchanged.
+- 2026-12-23T16:56Z T923 measured a median 5.86 ms to commit an edit outside the summary in a 3,000-note library. The two readers reused the same result but every edit still fetched all summaries. No change to the design preview. Asked Kit about refreshing only the data currently visible.
+- 2026-12-23T17:02Z T923 and T924 measured the list cost while typing. With 3,000 notes, ten edits took 31.75 ms when all summaries were read and 1.52 ms with a 64-note range. Kit T926 covers keyboard navigation and revealing a note outside the loaded range. The design and storage format are unchanged.
+- 2026-12-23T17:12Z Read the T926 proposal and confirmed the Notes item mapping. The Kit trial found that one changed title sent 3,000 records, 1.27 MB. Comparing fields sent one record and reduced the median from about 9.5 to 4 ms before native drawing. Recommended that change first and a real window measurement before choosing a range. A failed save must keep the draft selected.
+- 2026-12-23T18:15Z Kit T926 measured a title edit in an actual arm64 window. Sending only changed rows took the median for 3,000 notes from 26.2 to 11.7 ms. At 20,000 notes it still took 60.8 ms.
+  - Use the changed-row improvement first. Hold range loading until the larger library needs it. The measurements used the Kit trial. The full Notes editor and draft still need their own check.

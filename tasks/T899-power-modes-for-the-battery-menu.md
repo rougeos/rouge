@@ -5,7 +5,7 @@ status: in-progress
 owner: os-coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:27Z
+updated: 2026-12-23T16:51Z
 parent: T197
 ---
 
@@ -24,3 +24,11 @@ The battery menu's power modes: a service of the image that sets the processor's
   - The mode is not remembered over a restart for now: whether it should be is one of the later questions of T197.
 - 2026-12-23T16:27Z Taken by the agent of T896 and T897, after T896's push. First the reading, before any build: which kernel files the daemon drives, and what a caller reads on a machine that has none.
 - 2026-12-23T16:27Z started
+- 2026-12-23T16:51Z The shape is settled, after trials in a VM. Branch base/power-modes, not pushed yet.
+  - The daemon is started by systemd, and only where the kernel offers something to drive: the processor's energy preference, its older form on Intel, or the firmware's platform profile.
+  - The bus does not start it. On a machine with nothing to drive its name does not exist, and a question fails in 2 ms (20 of 20).
+  - Why not a condition with a start by the bus: the caller then waits 25 s. Why not the daemon alone: it answers "balanced" with an empty list and leaves.
+  - With a driver (a mocked processor): it is ordered before anybody can sign in, and the first question right after its start got the three modes, 60 of 60.
+  - The person in front changes the mode and the kernel's file shows it. Another account, and a session put in the background, are refused. A sandboxed app has no system bus.
+  - Holds are refused by the bus for everybody: nothing of ours uses them.
+  - A platform profile that appears late (its driver is loaded by udev) starts the daemon again, and the mode is kept. Shown with another device in its place: no machine of ours has such a profile.

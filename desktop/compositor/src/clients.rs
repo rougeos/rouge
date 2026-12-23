@@ -61,6 +61,7 @@ use smithay::reexports::{
 use smithay::wayland::{dmabuf::get_dmabuf, shm::with_buffer_contents};
 
 use crate::{
+    awake,
     launched::Process,
     sandbox::App,
     state::{ClientState, Comp},
@@ -181,6 +182,8 @@ pub struct Peer {
     told: AtomicBool,
     /// The buffers it destroyed that may still be held here.
     kept: Mutex<Kept>,
+    /// `Peers::left`, set when a connection of its goes.
+    pub left: Arc<AtomicBool>,
 }
 
 /// What a buffer holds of ours.
@@ -258,11 +261,13 @@ pub struct Peers {
     unknown: libc::pid_t,
     /// A client that has gone already, kept ready for `clear_away`.
     ghost: Option<UnixStream>,
+    /// A connection went since this was last asked (awake.rs).
+    pub left: Arc<AtomicBool>,
 }
 
 impl Peers {
     pub fn new(limit: libc::rlim_t) -> Self {
-        Peers { ceiling: ceiling(limit), known: HashMap::new(), unknown: 0, ghost: ghost().ok() }
+        Peers { ceiling: ceiling(limit), known: HashMap::new(), unknown: 0, ghost: ghost().ok(), left: Arc::default() }
     }
 
     /// The key of a process. One of another namespace has no number here
@@ -280,7 +285,7 @@ impl Peers {
         self.known.retain(|_, p| p.strong_count() > 0);
         let share = key.share();
         let Some(peer) = self.known.get(&key).and_then(Weak::upgrade) else {
-            let peer = Arc::new(Peer { key: key.clone(), told: AtomicBool::new(false), kept: Mutex::default() });
+            let peer = Arc::new(Peer { key: key.clone(), told: AtomicBool::new(false), kept: Mutex::default(), left: self.left.clone() });
             self.known.insert(key, Arc::downgrade(&peer));
             return Some(peer);
         };
@@ -404,10 +409,12 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             },
         };
         let Some(peer) = state.peers.one_more(key) else { continue };
+        let pid = pid.ok();
+        let app_by_unit = pid.filter(|_| app.is_none()).and_then(|pid| awake::app_by_unit(&stream, pid, &state.awake.places));
         // The process itself, in a sandbox or not: who started it is outside.
-        let process = pid.ok().map(Process::connected_now);
+        let process = pid.map(Process::connected_now);
         let asked = process.and_then(|p| state.started_for(p));
-        let data = ClientState { peer: Some(peer), app: app.cloned(), process, asked, ..ClientState::default() };
+        let data = ClientState { peer: Some(peer), app: app.cloned(), app_by_unit, process, asked, ..ClientState::default() };
         if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
             tracing::warn!("client: {e}");
         }

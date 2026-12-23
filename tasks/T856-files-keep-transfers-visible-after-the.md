@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:42Z
-blocked: Waiting for T858 and T820, design approval in T797 and both Linux results in 51380399829 by 17:28 UTC. Apply the notification ordering change with the host connection.
+updated: 2026-12-23T18:20Z
+blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
 
@@ -72,3 +72,21 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T16:33Z The injected notification failure requires a mismatched native module in practice. No retry loop. Match Kit’s updated ordering when connecting the host. Window presentation and exit behavior remain separate.
 - 2026-12-23T16:33Z blocked: Waiting for T858 and T820, design approval in T797 and both Linux results in 51380399829 by 17:28 UTC. Apply the notification ordering change with the host connection.
 - 2026-12-23T16:42Z The shared API budget was exhausted at about 16:40 UTC. Apps received a refusal at 16:41. Kit will report the current run after the 16:49:33 reset so that we avoid duplicate polling. The final results remain unknown.
+- 2026-12-23T16:54Z Queue quit handling landed in dc456757c. The arm64 Files suite in 51380399829 passed 279 tests and skipped the no-helper check. The x86_64 run started. T917 will close queue admission on session end. Native transfer windows still require T820 and T858.
+- 2026-12-23T17:23Z Checked the two unit logs from 51380399829 at 2b074cd70 against the Apps files on main. The five app suites passed 326 checks per Linux target. Two checks for a missing decoder skipped because it was present.
+  - The x86_64 job failed in the separate Kit app-name monitor. Kit confirmed the five-second delay is tracked in T937.
+- 2026-12-23T17:23Z blocked: The queue checks passed. Waiting for T858 and T820, the T797 design review and the actual last-window handoff. Apply the notification ordering change with the host connection.
+- 2026-12-23T18:04Z Kit’s T858 application API is on main in 171946f81. A summary must contain no names. T820 still gates real separate windows and the compositor sign-out change has its own review.
+- 2026-12-23T18:11Z unblocked
+- 2026-12-23T18:11Z Check how the new session teardown and batch admission work together with the landed Kit API. Exercise the real Files entry point and a recording backend. Keep the window design and the eventual host connection separate.
+- 2026-12-23T18:12Z started
+- 2026-12-23T18:13Z Using d6579deaa in fresh scratch. The closing, launch and unfinished-work JavaScript sources match 171946f81. Files still creates a hostless queue and remembers a summary before sending it. Comparing the original, a connected host and the same connection with successful-send ordering.
+- 2026-12-23T18:14Z Reached the actual startup, SQLite window state, Kit launch and closing handlers, Files folder cache and batch queue on Linux arm64. The isolated Kit identity module checked generated files. The screen, native messages and producer outcome remain controlled.
+  - Three copies made one pair of identity calls with a peak of two producers. The current process sent no summary. The scratch connection sent 3, 2, 1 and clear. Closing the browser and refusing a later request both rendered null. Reactivation opened a new browser against the same queue with no extra start or announcement.
+- 2026-12-23T18:17Z All thirteen isolated startup scenarios gave identical traces in three Linux arm64 runs. Strict Files types passed. Reproduce with bash build/t856-session/prepare and bash build/t856-session/run. The method and limits are in build/t856-session/README.md.
+  - Three Quit events at a conflict produced one question. Finish waited for Keep Both and sent one clear then quit. Two real no-replace Linux renames through the test adapter both stayed confirmed after Stop, including the delayed raw-byte destination.
+  - Ending during copy or move admission returned staleListing after cache teardown or canceled with an aborted caller. No dispatch, duplicate close, retained subscriptions or open fixture descriptors. The Kit JS work record on termination lives until process exit.
+  - Record the summary only after a successful send. The next structural change recovered a forced failed first notification without a transfer replay. A synthetic failed clear can leave an idle Quit question. The real native service and sign-out were not tested.
+- 2026-12-23T18:17Z blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
+- 2026-12-23T18:20Z Reviewed the session traces and the two real renames in a generated folder. Stop preserved both committed moves. Three Quit requests at a conflict produced one question. The display and native Quit callback were simulated.
+  - After the T797 review, replace the browser with a differently keyed progress window in both dismissal paths when work remains. That uses Kit T858. Only separate simultaneous windows need T820.

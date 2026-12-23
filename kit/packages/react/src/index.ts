@@ -21,7 +21,7 @@ export type { Paint, PieceAnswer, PieceFailure, PieceKind, PieceRequest, ServeOp
 export type { ImageProps, ImageSource, ImageFit, ImageAlign, ImageErrorKind } from "./image.tsx";
 export type { ShellSurfaceProps } from "./shellSurface.tsx";
 export type { WebViewHandle, WebViewProps, WebViewState } from "./webView.tsx";
-export type { Binding, Cursor, Role, CompiledStyle, Intrinsics, ZoomEvent, AdjustEvent, TrackEvent, Glyph, KeyDownEvent, PressEvent, IconProps, BaseProps, TextProps, SceneProps, OverlaySpec, ScrollPlace } from "./elements.ts";
+export type { Binding, Cursor, Role, CompiledStyle, Intrinsics, ZoomEvent, AdjustEvent, TrackEvent, Glyph, KeyDownEvent, PressEvent, IconProps, BaseProps, TextProps, SceneProps, OverlaySpec, ScrollPlace, TextCaret, TextSelection, FocusPlace } from "./elements.ts";
 export {
   axis, step, stops, within,
   type DragConstraint, type DragDrives, type DragEvent, type DraggableSpec, type DragLength, type DragLimits, type DragPadding, type DragPlace,
@@ -32,8 +32,13 @@ export { when, plural, TemplateError, type FieldRef, type Field, type Fields } f
 export { log, runtimeName, heapBytes, shellFeed, isWindowlessStart } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { useDisplayScale } from "./displayScale.ts";
+export { useViewSize } from "./viewSize.ts";
+export type { ViewSize, ViewSizeOptions } from "./viewSize.ts";
 export { onClosing } from "./closing.ts";
+export { quit, setUnfinishedWork, WindowActionsContext } from "./unfinishedWork.ts";
+export type { UnfinishedWork, WindowActions } from "./unfinishedWork.ts";
 export type { ClosingReason, ClosingHandler } from "./closing.ts";
+export { type CutText } from "./cutText.ts";
 export { launchEnvironment, onLaunch } from "./launch.ts";
 export type { Launch, LaunchHandler } from "./launch.ts";
 export type { Fake } from "./fakes.tsx";

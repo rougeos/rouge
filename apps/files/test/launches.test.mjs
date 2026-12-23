@@ -559,7 +559,7 @@ async function windowlessSession(t) {
     await act(() => renderer.unmount());
     host.finish("ended");
   });
-  return { session, windows };
+  return { session, windows, user };
 }
 
 async function listed(request) {
@@ -602,6 +602,57 @@ test("dialog-only requests share Home without claiming the next activation or cl
   await save.confirm(draft);
   assert.deepEqual(await save.result, { kind: "confirmed", target: "Work/Draft.txt" });
   assert.deepEqual(windows.keys(), []);
+});
+
+test("only ending the Files session stops transfers and closes admission before teardown", async t => {
+  const { session, windows } = await windowlessSession(t);
+  const queue = session.cache.transfers;
+  const events = [];
+  const calls = [];
+  // Keep the session's own queue. Hold its producer at the publication boundary.
+  t.mock.method(queue, "produce", ({ name }, { signal }) => {
+    const { promise, resolve } = Promise.withResolvers();
+    signal.addEventListener("abort", () => events.push(name));
+    calls.push(resolve);
+    return promise;
+  });
+  const add = name => queue.enqueue({ operation: "copy", source: "", destination: "Work", name }, {
+    sourceParent: Uint8Array.of(1), destinationParent: Uint8Array.of(2), item: Uint8Array.of(3),
+  });
+  const rows = () => queue.snapshot().transfers;
+  await act(() => session.open());
+  assert.equal(windows.keys().length, 1);
+  for (const name of ["conflict", "published", "copying", "queued"]) add(name);
+  calls[0]({ kind: "exists" });
+  await Promise.resolve();
+  await act(() => host.close());
+  assert.deepEqual(windows.keys(), []);
+  assert.deepEqual(events, []);
+  assert.equal(queue.snapshot().quit, undefined);
+  assert.equal(rows()[0].phase, "conflict");
+  assert.equal(rows()[3].isQueued, true);
+  assert.equal(calls.length, 3);
+
+  const dialog = session.requestDialog({ kind: "open" }, new AbortController().signal);
+  dialog.subscribe(() => {
+    if (!dialog.get()) events.push(add("during disposal") ?? "closed to work");
+  });
+  const close = session.cache.close.bind(session.cache);
+  t.mock.method(session.cache, "close", () => { events.push("cache"); close(); });
+  const pending = Promise.resolve().then(() => add("late admission"));
+  host.finish("ended");
+  host.finish("quit");
+  assert.deepEqual(events, ["published", "copying", "closed to work", "cache"]);
+  assert.equal(await pending, undefined);
+  assert.equal(queue.snapshot().quit.phase, "ended");
+  assert.deepEqual(rows().map(row => row.isCanceling), [false, true, true, false]);
+
+  calls[1]({ kind: "copied", isShared: false, completedBytes: 40 });
+  calls[2]({ kind: "exists" });
+  await Promise.resolve();
+  assert.deepEqual(rows().map(row => row.phase), ["canceled", "completed", "canceled", "canceled"]);
+  assert.equal(rows()[1].completedBytes, 40);
+  assert.equal(calls.length, 3);
 });
 
 test("ending the session fails a pending read and confirmation once and keeps settled results", async t => {
@@ -773,3 +824,59 @@ test("a Files shutdown fails active calls and leaves the service with no late vi
   assert.deepEqual(await service.choose({ id: "job-3", kind: "open" }, caller.signal), { kind: "failed" });
   assert.deepEqual(service.active(), []);
 });
+
+test("unsupported chooser requests never prepare Home or become a single-file Open", async t => {
+  const { session } = await windowlessSession(t);
+  const service = fileRequests(session);
+  const prepare = t.mock.method(session.cache, "prepareForOpen");
+  const caller = new AbortController();
+  for (const request of [
+    { kind: "saveSeveral", names: ["one", "two"] },
+    { kind: "open", picks: "folders", allowsSeveral: true },
+    { kind: "open", picks: "files" },
+    { kind: "open", allowsSeveral: true },
+    { kind: "open", picks: "either", allowsSeveral: false },
+    { kind: "open", filters: [{ patterns: ["*.jpg"] }] },
+    { kind: "open", folder: "Work" },
+    { kind: "save", name: "Work/note" },
+    { kind: "save", name: "draft", file: "note" },
+  ]) {
+    const result = service.choose({ id: "unsupported", ...request }, caller.signal);
+    assert.deepEqual(service.active(), []);
+    assert.deepEqual(await result, { kind: "unsupported" });
+  }
+  assert.equal(prepare.mock.callCount(), 0);
+  assert.equal(getEventListeners(caller.signal, "abort").length, 0);
+});
+
+for (const stop of ["cancel", "caller loss", "loss before reply"]) {
+  test(stop + " with several files withholds all targets and preserves a Save draft", async t => {
+    const { session, windows, user } = await windowlessSession(t);
+    await writeFile(join(user, "second"), "");
+    const service = fileRequests(session);
+    const caller = new AbortController();
+    const a = service.choose({ id: "files", kind: "open", picks: "files", allowsSeveral: true }, caller.signal);
+    const b = service.choose({ id: "save", kind: "save", name: "first" }, new AbortController().signal);
+    const files = service.dialog("files");
+    const save = service.dialog("save");
+    files.update(await listed(files), { selected: ["second", "note"] });
+    save.update(await listed(save), { path: "Work", name: "draft" });
+    const draft = await listed(save);
+    const gate = Promise.withResolvers();
+    const prepare = t.mock.method(session.cache, "prepareForOpen", () => gate.promise);
+    const pending = files.confirm(files.get());
+    assert.equal(prepare.mock.callCount(), 1);
+    prepare.mock.restore();
+    if (stop === "cancel") files.cancel();
+    else if (stop === "caller loss") caller.abort();
+    else files.subscribe(() => { if (!files.get()) caller.abort(); });
+    gate.resolve();
+    await pending;
+    assert.deepEqual(await a, { kind: "cancelled" });
+    assert.deepEqual(service.active(), ["save"]);
+    assert.equal(save.get(), draft);
+    await save.confirm(draft);
+    assert.deepEqual(await b, { kind: "confirmed", target: "Work/draft" });
+    assert.deepEqual(windows.keys(), []);
+  });
+}

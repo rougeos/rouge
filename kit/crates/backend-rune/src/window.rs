@@ -21,6 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use kit_core::NodeId;
 use kit_core::backend::TitleBar;
+use kit_core::protocol::WindowControls;
 use rune::{App, Chrome, Cx, El, Titlebar, WindowOptions};
 
 use crate::view::Host;
@@ -29,6 +30,10 @@ use crate::view::Host;
 static FRAMELESS: AtomicBool = AtomicBool::new(false);
 /// The app asked for the window without its title bar, wherever it runs.
 static ASKED_HIDDEN: AtomicBool = AtomicBool::new(false);
+/// What the person may do with the window, as the app's open `<Window>` last said it
+/// ([`set_controls`]).
+static CLOSABLE: AtomicBool = AtomicBool::new(true);
+static MINIMIZABLE: AtomicBool = AtomicBool::new(true);
 
 thread_local! {
     /// Where the window's controls end, from its start edge, in the last view run: the
@@ -71,6 +76,35 @@ pub(crate) fn apply(app: App<Host>, title_bar: TitleBar, shell: bool) -> App<Hos
 /// Whether the window was opened without its title bar where that changes the window.
 pub(crate) fn frameless() -> bool {
     FRAMELESS.load(Ordering::Relaxed)
+}
+
+/// The app's word on the person's close and minimize, from the batch that carries it.
+pub(crate) fn set_controls(c: WindowControls) {
+    CLOSABLE.store(c.closable, Ordering::Relaxed);
+    MINIMIZABLE.store(c.minimizable, Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    macos::set_buttons(controls());
+}
+
+/// A new JavaScript thread has said nothing yet: both, as its reconciler takes it.
+pub(crate) fn connected() {
+    CLOSABLE.store(true, Ordering::Relaxed);
+    MINIMIZABLE.store(true, Ordering::Relaxed);
+}
+
+/// What the person may do with the window now: what the app said, while it answers. Once its window
+/// is drawn busy, or its thread has ended, it could not take its word back: both then.
+fn controls() -> WindowControls {
+    let has_word = !crate::busy::shown();
+    WindowControls {
+        closable: CLOSABLE.load(Ordering::Relaxed) || !has_word,
+        minimizable: MINIMIZABLE.load(Ordering::Relaxed) || !has_word,
+    }
+}
+
+/// Whether a close the person asks for does nothing.
+pub(crate) fn refuses_close() -> bool {
+    !controls().closable
 }
 
 /// What draws the window, as the inspect's `window` request reports it and the log says when it
@@ -154,11 +188,14 @@ pub(crate) fn mover(e: El) -> El {
 pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
     crate::shape::after_build(h);
     crate::material::after_build(h);
+    // A window just opened has all its buttons, and one drawn busy gets them back.
+    #[cfg(target_os = "macos")]
+    macos::set_buttons(controls());
     crate::content_size::after_build(h);
     if !frameless() {
         return;
     }
-    let asked = ASKED.with(Cell::get).and_then(|id| h.tree.nodes.get(&id)).and_then(|n| n.props.window_controls);
+    let asked = ASKED.with(Cell::get).and_then(|id| h.tree().nodes.get(&id)?.props.window_controls);
     let Some(c) = asked else {
         ASKED.with(|a| a.set(None));
         return;
@@ -175,13 +212,19 @@ pub(crate) fn after_build(h: &Host, cx: &mut Cx<Host>) {
 
 /// The inspect interface's `window` request: the title bar the app asked for, whether that
 /// changed the window here (`frameless`), its shape and its material as told to our compositor
-/// (null where nothing is asked), the frames of its own controls over the content, and what draws
-/// it (`drawnOn`, as of the last build).
+/// (null where nothing is asked), the frames of its own controls over the content, whether the
+/// person may close and minimize it (`closable`, `minimizable`; `buttons`: which of macOS's close,
+/// minimize and zoom buttons take a press), and what draws it (`drawnOn`, as of the last build).
 pub(crate) fn report() -> serde_json::Value {
     #[cfg(target_os = "macos")]
     let (controls, full_screen) = macos::controls();
     #[cfg(not(target_os = "macos"))]
     let (controls, full_screen): (Vec<[f32; 4]>, bool) = (Vec::new(), false);
+    #[cfg(target_os = "macos")]
+    let buttons = macos::enabled_buttons();
+    #[cfg(not(target_os = "macos"))]
+    let buttons: Option<[bool; 3]> = None;
+    let may = self::controls();
     let drawn = DRAWN_ON.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone().unwrap_or_default();
     serde_json::json!({
         "titleBar": if ASKED_HIDDEN.load(Ordering::Relaxed) { "hidden" } else { "shown" },
@@ -190,6 +233,9 @@ pub(crate) fn report() -> serde_json::Value {
         "shape": crate::shape::report(),
         "material": crate::material::report(),
         "controls": controls,
+        "closable": may.closable,
+        "minimizable": may.minimizable,
+        "buttons": buttons,
         "fullScreen": full_screen,
         "drawnOn": { "on": if drawn.on.is_empty() { "pending" } else { drawn.on }, "gpu": drawn.gpu, "why": drawn.why },
     })
@@ -221,10 +267,98 @@ mod macos {
     /// NSWindowStyleMaskFullScreen and NSWindowStyleMaskFullSizeContentView.
     const FULL_SCREEN: u64 = 1 << 14;
     const FULL_SIZE_CONTENT: u64 = 1 << 15;
+    /// NSWindowStyleMaskTitled, NSWindowStyleMaskClosable and NSWindowStyleMaskMiniaturizable.
+    const TITLED: u64 = 1;
+    const CLOSABLE: u64 = 1 << 1;
+    const MINIATURIZABLE: u64 = 1 << 2;
 
     thread_local! {
         /// The close button's frame height, once read.
         static HEIGHT: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// The app's window, titled and no panel (a menu's surface): the backend opens one. Null without.
+    ///
+    /// # Safety
+    /// On the main thread.
+    unsafe fn app_window() -> *mut AnyObject {
+        // SAFETY: AppKit getters on the main thread, as the caller says.
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let windows: *mut AnyObject = if app.is_null() { app } else { msg_send![app, windows] };
+            let n: usize = if windows.is_null() { 0 } else { msg_send![windows, count] };
+            for i in 0..n {
+                let win: *mut AnyObject = msg_send![windows, objectAtIndex: i];
+                let mask: u64 = msg_send![win, styleMask];
+                let is_panel: bool = msg_send![win, isKindOfClass: class!(NSPanel)];
+                if mask & TITLED != 0 && !is_panel {
+                    return win;
+                }
+            }
+            std::ptr::null_mut()
+        }
+    }
+
+    /// Whether the window's close and minimize buttons, their menu items and their shortcuts take the
+    /// person's press: AppKit draws the ones that do not in the grey of an inactive window. The
+    /// renderer sets this only as it makes a window, all on. Done when it changes, and looked at each
+    /// time the view is built while one is off, for a window opened since.
+    pub(super) fn set_buttons(may: super::WindowControls) {
+        thread_local! {
+            static IS_ANY_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+        let is_any_off = !(may.closable && may.minimizable);
+        if !is_any_off && !IS_ANY_OFF.with(std::cell::Cell::get) {
+            return;
+        }
+        // SAFETY: AppKit on the main thread (the caller runs on the drawing thread, macOS's main
+        // thread); null objects are checked before use.
+        unsafe {
+            let win = app_window();
+            if win.is_null() {
+                return;
+            }
+            IS_ANY_OFF.with(|c| c.set(is_any_off));
+            let was: u64 = msg_send![win, styleMask];
+            let mut mask = was & !(CLOSABLE | MINIATURIZABLE);
+            if may.closable {
+                mask |= CLOSABLE;
+            }
+            if may.minimizable {
+                mask |= MINIATURIZABLE;
+            }
+            if mask == was {
+                return;
+            }
+            // AppKit may take the keyboard from the content as the style changes: given back, as
+            // the renderer's own change of the style does.
+            let responder: *mut AnyObject = msg_send![win, firstResponder];
+            let _: () = msg_send![win, setStyleMask: mask];
+            let now: *mut AnyObject = msg_send![win, firstResponder];
+            if now != responder && !responder.is_null() {
+                let _: bool = msg_send![win, makeFirstResponder: responder];
+            }
+        }
+    }
+
+    /// Whether the window's close, minimize and zoom buttons take a press; None without a window.
+    pub(super) fn enabled_buttons() -> Option<[bool; 3]> {
+        // SAFETY: as in set_buttons.
+        unsafe {
+            let win = app_window();
+            if win.is_null() {
+                return None;
+            }
+            // NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton.
+            Some([0usize, 1, 2].map(|kind| {
+                let b: *mut AnyObject = msg_send![win, standardWindowButton: kind];
+                if b.is_null() {
+                    return false;
+                }
+                let is_enabled: bool = msg_send![b, isEnabled];
+                is_enabled
+            }))
+        }
     }
 
     /// The height of the window's close button's frame, in points: what the renderer's

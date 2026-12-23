@@ -31,11 +31,14 @@ with its next piece of work, and reads the result when it is ready. The workflow
    ```
 
    `status` lists every job with its result and time and, for a failed job, its FAIL lines
-   pulled from the job's log. `wait` asks GitHub once every two minutes, no faster: the API allows 5,000 calls an hour
-   for the one account every agent shares, and when they are spent every call fails for everyone
-   (it happened on 2026-12-18). So do not loop on `status` yourself and never use `gh run watch`;
-   use `wait`. When GitHub cannot be asked, the tool says `not known` and exits 3 (`wait` keeps
-   waiting): a failed call is never a finished or a failed run.
+   pulled from the job's log. The API allows 5,000 calls an hour for the one account every agent shares, and when
+   they are spent every call fails for everyone (it happened on 2026-12-18 and 2026-12-23). So the
+   runs' states come from one answer that all waits share, at most a minute old
+   (`kit/tests/tools/github_runs.py`, T918), and a run's jobs are asked for once it has ended, or on
+   `status`. Do not loop on `status` yourself and never use `gh run watch`; use `wait`. Straight
+   after a push `status` may still show the run before it, and says as of when; `wait` takes only an
+   answer asked for after it began. When GitHub cannot be asked, `status` says `not known` and
+   exits 3, and `wait` says so once and goes on: a failed call is never a finished or a failed run.
 3. Every job also writes a short summary on the run's page (counts of PASS, FAIL, KNOWN and
    FIXED per stage, and every FAIL line verbatim) and uploads its logs as an artifact
    (`kit-logs-<job>-<arch>`): `gh run download <run id> --name kit-logs-behaviour-1-ARM64 --dir build/...`.
@@ -387,8 +390,13 @@ seconds either way; x86_64 gives the same order):
 | `start-failures` (a start that cannot load its app ends at once, and the launcher bundled into one file as the image has it starts an app; T384, added after the measure) | about 12 on the remote machine (5 of them working starts left running) | 3 |
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
+| `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
+| `shorter-field` (a field that gets shorter keeps its caret's line in view, on both painters; T900, added after the measure) | 22 on a hosted runner | 3 |
+| `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
+| `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
+| `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
 
 The parts that use our compositor (above, "Our compositor") stay in
 shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
@@ -433,6 +441,9 @@ split, from estimates, left shard 3 at 12m13s (`prototypes` took 259 s, not the 
 | 2 | `lists` 310, `canvas-pan` 27, `focus-at-start` 20, `switch` 19, `cross-fade` 18, `settled` 17, `painter` 14, `window-size` 12, `flick` 12, `shape` 10, `scroll-points` 6, `session-start` 3, `patches` 1 | 469 |
 | 3 | `prototypes` 259, `motion-set` 118, `shell-appearance` 15, then `tasks` 88 | 480 |
 | 4 | `caret` 156, `animated-number` 63, `desktop` 56, `fade` 53, `canvas-reload` 50, `assistive` 26, `table-columns` 22, `pseudo-entries` 21, `fallback-fonts` 15, `min-size` 10, `template` 9, `blur` 9 (last), and twelve parts of 1 to 7 s | 520 |
+
+`caret` is longer since T909 by its run between the whole scales: 39 s on a hosted arm64 runner
+(gh-51393706331), so shard 4 comes to about 560 s until the parts are evened again.
 
 Four parts came after that run, each in the shard with room for it: `shell-feed` (T431, 5 s) in
 shard 1, `closing` (T432, under our compositor, 3 s) and `image-fonts` (T371, 16 s on the remote
@@ -510,8 +521,12 @@ every other check's starts of one app are processes of their own; `launches` uns
 `scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
 takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
 
+`list-top` (T874: a list shown with one row first in view), `long-press` (T872: a press held still,
+by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
+hosted runner) are in shard 1.
+
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
-the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
+the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
 the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
 
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
@@ -551,6 +566,14 @@ to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` i
 `desktop-look` (T810: our compositor with the wallpaper it draws, the menu bar, the windows' painter
 and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
 `desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
+
+`dialog-height` and `checkbox-label` (T860, T870: dialogs in a window 360 points high, with real keys
+through every choice, and labels too long for their row) took 35 s and 2 s on a hosted arm64 runner
+(job gh-51377483246). They need no compositor and are in shard 4, the shortest.
+
+`radio-tab` (T915: where Tab enters a radio group and a segmented control, and arrow keys pressed
+faster than an app answers) took 13 s on a hosted arm64 runner (job gh-51385072108). It needs no
+compositor and is in shard 4.
 
 `lock-screen` (T310: the lock screen as the owner settled it: its one bar, the clock's roll frame by
 frame, the field's dots until the answer, and signing in and locking again in the canvas's live
@@ -641,6 +664,20 @@ scale a component is given (`useDisplayScale`) in an open window, then switches 
 display to a mode of another scale (`macscale.swift`; the system puts the mode back as the check
 ends) and reads it again. UNJUDGED where the display offers one scale only. It refuses to run
 anywhere but in the workflow.
+
+A fourth, `view-size` (T865; `packages/components/test/view_size.py`), is the Linux part's own script:
+the size a component reads of an element (`useViewSize`) as the window is resized and the element is
+moved, hidden and left alone. It goes through the inspect interface, so none of it is UNJUDGED.
+
+A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_mac.py`), opens the
+app of `packages/components/test/app/lifetime.tsx` with its window said to stay, reads which of the
+window's three buttons take a press, and presses close and minimize through the system. UNJUDGED
+where the session takes no posted input.
+Another, `os.mac.present` (T843; `packages/components/test/present_mac.py`), asks a window that
+stands still for one more frame (the inspect request `present`) again and again, with the painter
+the renderer chooses and with its software one, and holds a still window to drawing nothing. A
+request fails when no frame was drawn for it. The runner's display gives no frame a time on screen,
+so its answers say `discarded`, or `sent` after 3 s, and both count.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when

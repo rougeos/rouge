@@ -1,9 +1,8 @@
-import { isAbsolute } from "node:path";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as kitApps from "@rouge-kit/apps";
 import type { AppsResult, OpenResult } from "@rouge-kit/apps";
 import { controller } from "@rouge-kit/react";
-import { isNameKey, nameBytes } from "./byteNames.ts";
+import { filePath } from "./filePath.ts";
 import type { FolderEntry } from "./folderCache.ts";
 
 //
@@ -33,26 +32,6 @@ export interface OpenItemController {
 // Controller.
 //
 
-// Only the selected file's key is a name. Its label can also be another
-// file's literal name. Every component of its parent may itself be bytes.
-function filePath(home: string, folder: string, key: string): Buffer {
-  if (!isAbsolute(home) || home.includes("\0") || /[\ud800-\udfff]/u.test(home)) {
-    throw new TypeError("Invalid Files home");
-  }
-  const bytes: Buffer[] = [Buffer.from(home.replace(/\/+$/, ""))];
-  for (const part of [...(folder ? folder.split("/") : []), key]) {
-    if (!isNameKey(part)) {
-      throw new TypeError("Invalid Files entry");
-    }
-    if (part.startsWith("\0")) {
-      bytes.push(Buffer.from("/"), nameBytes(part));
-    } else {
-      bytes.push(Buffer.from("/" + part));
-    }
-  }
-  return Buffer.concat(bytes);
-}
-
 // No access to window state. Navigation, history and the current selection
 // stay with the browser, even on cancellation or a missing default.
 export const useOpenItem = controller(function useOpenItem(
@@ -76,8 +55,9 @@ export const useOpenItem = controller(function useOpenItem(
     current.current = target;
     show(undefined);
     return () => {
+      // Retire this row’s actions and replies. Only Cancel can stop a
+      // submitted Open or Open With while the viewer is starting.
       current.current = undefined;
-      latest.current?.pending?.controller.abort();
       latest.current = undefined;
     };
   }, [target]);

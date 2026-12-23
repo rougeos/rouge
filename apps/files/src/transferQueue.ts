@@ -226,14 +226,26 @@ export class TransferQueue {
   // Scheduling can start the producer before enqueue returns. Keep the
   // binding on the job, never on a public snapshot or in a caller's buffer.
   enqueue(request: TransferRequest, binding: TransferBinding | undefined): string | undefined {
-    // A preparation that finishes after a Quit choice was never queued.
+    return this.enqueueAll([{ request, binding }])?.[0];
+  }
+
+  // Stage the entire selection before a producer, a quit handler or a view
+  // can observe the queue. The jobs are independent once admitted.
+  enqueueAll(selection: readonly {
+    readonly request: TransferRequest;
+    readonly binding: TransferBinding | undefined;
+  }[]): readonly string[] | undefined {
     if (this.quit && this.quit.phase !== "question") return undefined;
-    const id = String(this.nextId++);
-    const { operation, source, destination, name } = request;
-    this.submit({ operation, source, destination, name, id, attempt: 1, targetName: name },
-      binding?.sourceParent?.byteLength && binding.item?.byteLength && binding.destinationParent?.byteLength
-        ? copyBinding(binding) : undefined);
-    return id;
+    const ids = selection.map(({ request, binding }) => {
+      const id = String(this.nextId++);
+      const { operation, source, destination, name } = request;
+      this.stage({ operation, source, destination, name, id, attempt: 1, targetName: name },
+        binding?.sourceParent?.byteLength && binding.item?.byteLength && binding.destinationParent?.byteLength
+          ? copyBinding(binding) : undefined);
+      return id;
+    });
+    this.schedule();
+    return ids;
   }
 
   // A progress tick keeps a pending action valid. A result or a fresh
@@ -264,7 +276,8 @@ export class TransferQueue {
     if (this.isStopping) return;
     const job = this.current(shown);
     if (job?.result?.kind === "exists" && targetName !== job.request.targetName) {
-      this.submit({ ...job.request, attempt: shown.attempt + 1, targetName }, job.binding);
+      this.stage({ ...job.request, attempt: shown.attempt + 1, targetName }, job.binding);
+      this.schedule();
     }
   }
 
@@ -272,7 +285,8 @@ export class TransferQueue {
     if (this.quit && this.quit.phase !== "question") return;
     const job = this.current(shown);
     if (job?.result && resultPhase(job.result) === "failed") {
-      this.submit({ ...job.request, attempt: shown.attempt + 1 }, job.binding);
+      this.stage({ ...job.request, attempt: shown.attempt + 1 }, job.binding);
+      this.schedule();
     }
   }
 
@@ -289,26 +303,25 @@ export class TransferQueue {
     this.listeners.forEach(listener => listener());
   }
 
-  private submit(request: TransferAttempt, binding: TransferBinding | undefined) {
+  private stage(request: TransferAttempt, binding: TransferBinding | undefined) {
     const job = { request, binding };
     this.jobs.set(request.id, job);
     const { source, destination, name, targetName } = request;
     if (!isNameKey(name) || (source !== "" && !source.split("/").every(isNameKey))) {
-      this.finish(job, { kind: "invalidName", name: "from" });
+      this.record(job, { kind: "invalidName", name: "from" });
       return;
     }
     if (!isNameKey(targetName) || (destination !== "" && !destination.split("/").every(isNameKey))) {
-      this.finish(job, { kind: "invalidName", name: "to" });
+      this.record(job, { kind: "invalidName", name: "to" });
       return;
     }
     if (!binding) {
-      this.finish(job, { kind: "unsupported" });
+      this.record(job, { kind: "unsupported" });
       return;
     }
     this.waiting.add(job);
     this.meter.remove(request.id);
     this.meter.observe({ id: request.id, phase: "discovering", completedBytes: 0 }, this.now());
-    this.schedule();
   }
 
   private schedule() {

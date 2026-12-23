@@ -93,7 +93,7 @@ use smithay::{
     utils::{Buffer as BufferCoords, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
-use crate::damage::{App, share};
+use crate::damage::{App, Claims, share};
 use crate::render::{BG, OutElem, OutElems};
 use crate::schedule::{ADMIT_MAX, Decision, Health, LOOKED_MAX, Now, Told, admit, decide, drawing};
 
@@ -236,7 +236,7 @@ pub(crate) fn clip(r: Rect, to: Rect) -> Option<Rect> {
 }
 
 /// The box of both.
-fn merge(a: Rect, b: Rect) -> Rect {
+pub(crate) fn merge(a: Rect, b: Rect) -> Rect {
     let (ax0, ay0, ax1, ay1) = ends(a);
     let (bx0, by0, bx1, by1) = ends(b);
     of_ends(ax0.min(bx0), ay0.min(by0), ax1.max(bx1), ay1.max(by1))
@@ -467,9 +467,9 @@ pub struct MaterialElement<T> {
     inside: Vec<Rect>,
     edges: Vec<Rect>,
     opaque: Vec<Rect>,
-    /// Whom it is counted with, and whether what is opaque of it is looked at (damage.rs).
+    /// Whom it is counted with, and what is looked at of where it is opaque (damage.rs).
     pub app: App,
-    pub claims: bool,
+    pub claims: Claims,
     /// How many elements right behind it are its window's own shadow: not
     /// in its backdrop (it is drawn in front of them, so that the shadow's
     /// slices, which reach under the window's edge, do not darken it).
@@ -510,7 +510,7 @@ impl<T> MaterialElement<T> {
             edges: Vec::new(),
             opaque: Vec::new(),
             app: App::of(surface),
-            claims: true,
+            claims: Claims::default(),
             skip: 0,
             grabbed: false,
             rank: if surface.client().is_some_and(|c| crate::shell::is_shell(&c)) { 0 } else { 2 },
@@ -564,7 +564,7 @@ impl<T: Texture> Element for MaterialElement<T> {
     }
 
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        if self.claims { OpaqueRegions::from_slice(&self.opaque) } else { OpaqueRegions::default() }
+        self.claims.of(&self.opaque)
     }
 
     fn kind(&self) -> Kind {
@@ -640,6 +640,9 @@ pub trait MaterialDraw: Renderer + Sized {
         parts: &[PxPart],
         outline: Option<&PxPart>,
     ) -> Result<(), Self::Error>;
+
+    /// A popup's kept picture (leaving.rs) as this renderer's texture; None: another drew it.
+    fn kept(picture: &crate::leaving::Picture) -> Option<&Self::TextureId>;
 }
 
 /// pixman: the picture holds the coverage already (`cpu`), drawn as it is.
@@ -679,6 +682,10 @@ impl MaterialDraw for PixmanRenderer {
             frame.render_texture_from_to(tex, src, shift(*place, at.loc), &rel, &[], Transform::Normal, 1.0)?;
         }
         Ok(())
+    }
+
+    fn kept(picture: &crate::leaving::Picture) -> Option<&PixmanTexture> {
+        if let crate::leaving::Picture::Pixman(t) = picture { Some(t) } else { None }
     }
 }
 
@@ -741,6 +748,10 @@ impl MaterialDraw for GlesRenderer {
             // The prepass found the program: only a pass of no pixels, or a context lost since.
             None => Frame::draw_solid(frame, at, edges, Color32F::from(tone)),
         }
+    }
+
+    fn kept(picture: &crate::leaving::Picture) -> Option<&GlesTexture> {
+        if let crate::leaving::Picture::Gles(t) = picture { Some(t) } else { None }
     }
 }
 
@@ -1065,6 +1076,24 @@ impl<T> Cache<T> {
     /// behind had changed.
     pub fn blur_again(&mut self) {
         self.again = true;
+    }
+
+    /// A surface's material given the picture the last frame drew it with (leaving.rs); false when
+    /// it was drawn without, or has another shape since. `m` is as `MaterialElement::new` makes it,
+    /// `out` the pass's pixels.
+    pub(crate) fn as_drawn(&self, m: &mut MaterialElement<T>, scale: f64, out: Size<i32, Physical>) -> bool
+    where
+        T: Clone,
+    {
+        m.enter(guard_of(out, scale));
+        let (Some((seen, at)), Some(e)) = (place(m, Rectangle::from_size(out)), self.entries.get(&m.key)) else { return false };
+        let mask = e.made.mask.as_ref().map(|_| Mask::of(at, &m.parts, m.outline.as_ref(), &seen));
+        if !e.made.fits(&Made { scale, at, region: at, mask }) {
+            return false;
+        }
+        (m.inside, m.edges) = pieces(&m.parts, m.outline.as_ref());
+        m.tex = e.tex.clone().map(|tex| (tex, at));
+        m.tex.is_some()
     }
 
     /// Whether another frame is wanted since last asked: the caller draws again shortly.
@@ -1583,10 +1612,19 @@ where
     R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
+    draw_onto(r, target, behind, region, scale, BG)
+}
+
+/// `elems` drawn into a picture of `region` (the pass's pixels), over `clear`.
+pub(crate) fn draw_onto<R>(r: &mut R, target: &mut R::Framebuffer<'_>, elems: &[OutElem<R>], region: Rect, scale: f64, clear: [f32; 4]) -> Result<(), String>
+where
+    R: Renderer + smithay::backend::renderer::ImportAll + ImportMem + crate::render::RoundDraw + MaterialDraw,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
     let sc = Scale::from(scale);
-    let moved: Vec<Moved<'_, OutElem<R>>> = behind.iter().filter(|e| meets(e.geometry(sc), region)).map(|e| Moved { inner: e, by: region.loc }).collect();
+    let moved: Vec<Moved<'_, OutElem<R>>> = elems.iter().filter(|e| meets(e.geometry(sc), region)).map(|e| Moved { inner: e, by: region.loc }).collect();
     let mut dt = OutputDamageTracker::new(region.size, scale, Transform::Normal);
-    dt.render_output(r, target, 0, &moved, BG).map_err(|e| format!("{e:?}"))?;
+    dt.render_output(r, target, 0, &moved, clear).map_err(|e| format!("{e:?}"))?;
     Ok(())
 }
 
@@ -1753,7 +1791,7 @@ void main() {
 /// Compile the blur's programs into the renderer's context, once; false if
 /// they cannot be (materials are then drawn without their blur, logged once,
 /// and the clients told: `Cache::failed`).
-fn programs(r: &mut GlesRenderer) -> bool {
+pub(crate) fn programs(r: &mut GlesRenderer) -> bool {
     if r.egl_context().user_data().get::<Programs>().is_some() {
         return true;
     }
@@ -2292,7 +2330,7 @@ mod tests {
             edges: Vec::new(),
             opaque: Vec::new(),
             app: App::default(),
-            claims: true,
+            claims: Claims::default(),
             skip: 0,
             grabbed: false,
             rank: 2,

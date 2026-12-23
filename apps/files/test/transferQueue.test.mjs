@@ -56,12 +56,12 @@ test("views share one operation, and closing all of them leaves two workers runn
   const rejoin = queue.subscribe(() => { separate = row(a); });
   calls[0].progress(0, 400);
   calls[1].progress(0, 200);
-  advance(500);
+  advance(1_000);
   calls[0].progress(100, 400);
   calls[1].progress(25, 200);
   assert.deepEqual(summary.transfers[0], separate);
   assert.equal(separate.fraction, 0.25);
-  assert.equal(summary.bytesPerSecond, 250);
+  assert.equal(summary.bytesPerSecond, 125);
   rejoin();
   calls[0].progress(100, 500);
   assert.equal(summary.transfers[0].fraction, 0.2);
@@ -168,9 +168,9 @@ test("Keep Both takes a new turn with a fresh attempt, even when the proposed na
   assert.equal(next.signal.aborted, false);
   assert.equal(row(id).completedBytes, 0);
   assert.equal(row(id).bytesPerSecond, undefined);
-  advance(500);
+  advance(1_000);
   next.progress(50, 100);
-  assert.equal(queue.snapshot().bytesPerSecond, 100);
+  assert.equal(queue.snapshot().bytesPerSecond, 50);
   assert.equal(queue.snapshot().transfers.length, 3);
   await next.finish({ kind: "exists" });
   assert.equal(row(id).result.sizes, undefined);
@@ -587,4 +587,35 @@ test("a failed Quit leaves the empty queue available without repeating a committ
   const next = start("next");
   assert.equal(calls[1].request.id, next);
   await calls[1].finish(copied(1));
+});
+
+test("the first notification can request Quit and cancel one job from a complete selection", async () => {
+  const { queue, calls, work, quits, question } = withHost();
+  const selection = ["first", "second", "third", "last"].map(name => ({
+    request: { operation: "copy", source: "", destination: "To", name }, binding: binding(),
+  }));
+  const snapshots = [];
+  queue.subscribe(() => {
+    const shown = queue.snapshot().transfers;
+    snapshots.push(shown);
+    if (snapshots.length === 1) {
+      work.at(-1).onQuitRequest();
+      queue.answerQuit(question(), "finish");
+      queue.cancel(shown[2]);
+    }
+  });
+  const ids = queue.enqueueAll(selection);
+  assert.deepEqual(snapshots[0].map(job => job.id), ids);
+  assert.deepEqual(snapshots[0].map(job => job.isQueued), [false, false, true, true]);
+  assert.equal(snapshots.at(-1)[2].result.kind, "canceled");
+  assert.deepEqual(work.map(entry => entry.summary), ["Copying 4 items", "Copying 3 items"]);
+  assert.equal(question().phase, "finish");
+  assert.equal(queue.enqueueAll(selection), undefined);
+  assert.equal(calls.length, 2);
+  await calls[0].finish(copied(1));
+  assert.equal(calls[2].request.name, "last");
+  await calls[1].finish(copied(2));
+  await calls[2].finish(copied(3));
+  assert.equal(quits(), 1);
+  assert.ok(snapshots.every(snapshot => snapshot.length === 4));
 });

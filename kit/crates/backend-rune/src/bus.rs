@@ -38,6 +38,8 @@
 //!   or judged, or is left unread when the connection closes (the bus then answers its caller
 //!   `NoReply`). Then the name is let go, and what the bus had already routed here is read for at most
 //!   DRAIN_WITHIN. Our launcher sends a launch answered `Ending` again, to the next process.
+//! - [`work_line`]: the one thing asked of the system bus, a line in the login service's list
+//!   (work_line.rs, T858).
 //!
 //! **What a launch is answered, when a start by the bus takes it before the app's code has loaded**
 //! (T714). One value says where that code stands ([`Code`]), under the gate's lock with the replies that
@@ -79,6 +81,10 @@ use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Inter
 
 use crate::start::{self, NotStarted, Program};
 
+/// Where a launch carries the token of the person's press: a call's platform data, and a program's
+/// environment.
+const TOKEN_IN_CALL: &str = "activation-token";
+const TOKEN_VARIABLE: &str = "XDG_ACTIVATION_TOKEN";
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
 /// How long a forwarded launch may wait for the owner's answer: past it, the owner is taken to
@@ -101,6 +107,9 @@ const HANDOVER_WITHIN: Duration = Duration::from_secs(1);
 /// How long a start through the unit waits for the app to own its name. The time a launch sent to the
 /// app waits for its answer is not counted.
 const UNIT_WITHIN: Duration = Duration::from_secs(10);
+/// The login service, and how long it may take to give a line ([`work_line`]).
+const LOGIN: &str = "org.freedesktop.login1";
+const WORK_LINE_WITHIN: Duration = Duration::from_secs(5);
 /// How long a launch that a start by the bus gave the app waits for its answer while the app's code
 /// loads (T714), counted from the first that waits. Past it the launch is answered as taken,
 /// which it was: an app that hangs as it loads is the desktop's to show, not the caller's to wait for.
@@ -979,16 +988,33 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     Claim::Refused(format!("{id} is ending and its name is still held after {} s: start it again", HANDOVER_WITHIN.as_secs()))
 }
 
-/// Whether this start is in a Flatpak's sandbox, from its own root, and then its listing for its
-/// copies (T661). A root that cannot be read is not a sandbox's: callers are then asked about as
-/// outside one, and refused where they cannot be read. A sandboxed start that cannot list itself
-/// says once why. It then runs if the app's name is free, and ends if it is held ([`forward`]).
-fn sandbox_of(conn: &Connection, id: &str) -> Sandbox {
+/// Whether this process is in a Flatpak's sandbox, from its own root. A root that cannot be read is
+/// not a sandbox's.
+pub(crate) fn is_sandboxed() -> bool {
     let root = copies::root();
-    let is_sandboxed = if root == Path::new("/") { our_root().is_some_and(|(_, has_info)| *has_info) } else { root.join(".flatpak-info").exists() };
-    if !is_sandboxed {
+    if root == Path::new("/") { our_root().is_some_and(|(_, has_info)| *has_info) } else { root.join(".flatpak-info").exists() }
+}
+
+/// A line in the login service's list, that a sign-out, a restart or a shutdown would cut `text`
+/// short: there until what is returned is closed. Or why there is none. No password is asked for: a
+/// caller the service would ask for one is refused.
+pub(crate) fn work_line(text: &str) -> Result<OwnedFd, String> {
+    let conn = Connection::system_timeout(SETUP_WITHIN).map_err(|e| launch::printable(&e.to_string()))?;
+    let who = crate::first_content::app_id().unwrap_or("an app");
+    let args = ("shutdown", who, launch::printable(text), "block-weak");
+    conn.call(Some(LOGIN), "/org/freedesktop/login1", Some("org.freedesktop.login1.Manager"), "Inhibit", &args, WORK_LINE_WITHIN)
+        .map_err(|e| launch::printable(&e.to_string()))
+}
+
+/// This start's listing for its copies, in a sandbox (T661). Where the root cannot be read, callers
+/// are asked about as outside one, and refused where they cannot be read. A sandboxed start that
+/// cannot list itself says once why. It then runs if the app's name is free, and ends if it is held
+/// ([`forward`]).
+fn sandbox_of(conn: &Connection, id: &str) -> Sandbox {
+    if !is_sandboxed() {
         return Sandbox::None;
     }
+    let root = copies::root();
     let began = Instant::now();
     let bus: Result<String, _> = conn.call(Some(BUS), BUS_PATH, Some(BUS), "GetId", &(), SETUP_WITHIN);
     let listed = bus
@@ -1512,7 +1538,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
     };
     let mut platform_data = VarDict::new();
     if let Some(token) = crate::command_token::get() {
-        platform_data.insert("activation-token".into(), Value::Str(token));
+        platform_data.insert(TOKEN_IN_CALL.into(), Value::Str(token));
     }
     let Some(path) = object_path(id) else { return Forward::Done(Claim::First) };
     hold_before_send();
@@ -1722,7 +1748,8 @@ pub(crate) fn did_not_start(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Files opened in other apps (docs/proposals/open-file.md; `kit_core::apps` has the rules). Each
+/// Files opened in other apps, and apps started or brought forward (docs/proposals/open-file.md and
+/// installed-apps.md; `kit_core::apps` has the rules). Each
 /// request has a connection of its own, closed with it: this process may own no name, and what it
 /// serves under its own is not touched.
 pub(crate) struct Apps;
@@ -1732,10 +1759,19 @@ impl Deliver for Apps {
     /// to the process that then holds the name, checked as [`forward`] checks it, and never to the
     /// name: what is asked is what was checked. An entry of the image's without a unit of the image's
     /// is not used: there would be nothing to check the holder of the name by.
-    fn on_bus(&self, id: &str, is_image: bool, uri: &str, handing: &Handing) -> Handed {
+    fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Handed {
         let not_started = |why: &str| {
-            eprintln!("kit: {} was not opened with a file: {why}", launch::printable(id));
+            eprintln!("kit: {} was not opened{}: {why}", launch::printable(id), if uris.is_empty() { "" } else { " with a file" });
             Handed::NotStarted
+        };
+        // Asked to start, with no answer that says it will not. The files are still here; with none, the
+        // start was all there was, and it may have it.
+        let not_seen = |why: &str| {
+            if !uris.is_empty() {
+                return not_started(why);
+            }
+            eprintln!("kit: {} may have started, or not: {why}", launch::printable(id));
+            Handed::NoAnswer
         };
         let Some(path) = object_path(id) else { return not_started("its id is not a bus name") };
         let conn = match BusAt::for_request(handing).connect(SETUP_WITHIN) {
@@ -1746,7 +1782,13 @@ impl Deliver for Apps {
         if is_image && unit.is_none() {
             return not_started("its entry is the system's, which has no unit for it");
         }
+        let mut platform_data = VarDict::new();
+        if let Some(token) = handing.press_token() {
+            platform_data.insert(TOKEN_IN_CALL.into(), Value::Str(token));
+        }
         let mut deadline = Instant::now() + UNIT_WITHIN;
+        // Of an app too whose processes each end as they are asked, however long each takes to say so.
+        let last = deadline + FORWARD_OPEN_WITHIN;
         let start = |deadline: Instant| match &unit {
             Some(unit) => start_unit(&conn, unit).map(drop),
             // Answered once the app holds the name, or cannot be started.
@@ -1763,12 +1805,14 @@ impl Deliver for Apps {
                 Ok(owner) => {
                     let sent = Instant::now();
                     let within = if asked.is_some() { FORWARD_OPEN_WITHIN } else { RUNNING_OPEN_WITHIN };
-                    if let Some(reply) = open_in(&conn, &owner, &path, uri, within, handing) {
-                        return reply;
+                    let within = within.min(last.saturating_duration_since(sent));
+                    match open_in(&conn, &owner, &path, uris, &platform_data, within, handing) {
+                        Some(Handed::Taken) if asked.is_none() => return Handed::TakenByRunning,
+                        Some(reply) => return reply,
+                        None => {}
                     }
                     // Not time spent waiting for the name.
-                    deadline += sent.elapsed();
-                    handing.did_not_arrive();
+                    deadline = (deadline + sent.elapsed()).min(last);
                 }
                 Err(NoOwner::Gone) => {}
                 Err(why) => return not_started(&why.line(id, unit.as_deref())),
@@ -1780,7 +1824,8 @@ impl Deliver for Apps {
                 return Handed::NotHanded;
             }
             if Instant::now() >= deadline {
-                return not_started(&format!("it did not take its name within {} s", UNIT_WITHIN.as_secs()));
+                let why = format!("it did not take its name within {} s", UNIT_WITHIN.as_secs());
+                return if asked.is_some() { not_seen(&why) } else { not_started(&why) };
             }
             // As in `through_unit`: a run that ended after it was asked for, never seen to start.
             if let (Some(unit), Some((_, _, since))) = (&unit, asked)
@@ -1790,10 +1835,15 @@ impl Deliver for Apps {
             }
             if asked.is_none_or(|(times, at, _)| at.elapsed() >= launch::unit_again_after(times)) {
                 let (times, since) = asked.map_or_else(|| (0, monotonic_us()), |(times, _, since)| (times, since));
+                // Here and not only above: the manager was asked since.
+                if !handing.may_start() {
+                    return Handed::NotHanded;
+                }
                 if let Err(e) = start(deadline)
                     && asked.is_none()
                 {
-                    return not_started(&launch::printable(&e.to_string()));
+                    let why = launch::printable(&e.to_string());
+                    return if launch::after_call(call_error(&e).as_deref()) == AfterCall::Unknown { not_seen(&why) } else { not_started(&why) };
                 }
                 asked = Some((times + 1, Instant::now(), since));
             }
@@ -1845,7 +1895,9 @@ impl Deliver for Apps {
         }
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| eprintln!("kit: no user manager on the session bus: an app started from here is started by this process"));
-        let Some(program) = Program::new(command) else { return not_started("its command line holds a zero byte") };
+        let mut command = command.clone();
+        command.env.extend(handing.press_token().map(|token| (TOKEN_VARIABLE.into(), token.into())));
+        let Some(program) = Program::new(&command) else { return not_started("its command line holds a zero byte") };
         if handing.is_given_up() {
             return Handed::NotHanded;
         }
@@ -1871,7 +1923,8 @@ impl Deliver for Apps {
 ///   to say so; the image's check holds that no file of its own changes it (os/).
 /// - `no-env-expand`: without it the manager would put its variables in the arguments, in a file
 ///   named `$HOME` too.
-/// - Its environment and its two outputs are the manager's: nothing of this process goes with it.
+/// - Its environment and its two outputs are the manager's: nothing of this process goes with it, but
+///   for the token of the person's press, good for one window and a few seconds.
 fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Command, handing: &Handing) -> Result<Option<Handed>, String> {
     // The bus carries text alone.
     if !command.is_name_text {
@@ -1885,7 +1938,7 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
     let array = |of: &str, values: Vec<Value>| Ok::<_, String>(Value::Array(Signature::new(of).map_err(|e| e.to_string())?, values));
     let text = |s: &str| Value::Str(s.to_string());
     let line = vec![text(program), array("s", args.into_iter().map(text).collect())?, array("s", vec![text("no-env-expand")])?];
-    let properties: Vec<(String, Value)> = vec![
+    let mut properties: Vec<(String, Value)> = vec![
         ("Type".into(), text("exec")),
         ("ExitType".into(), text("cgroup")),
         ("ExecStartEx".into(), array("(sasas)", vec![Value::Struct(line)])?),
@@ -1895,6 +1948,10 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
         // Gone with its last process, however that one ended.
         ("CollectMode".into(), text("inactive-or-failed")),
     ];
+    if let Some(token) = handing.press_token() {
+        // Beside the manager's own variables.
+        properties.push(("Environment".into(), array("s", vec![text(&format!("{TOKEN_VARIABLE}={token}"))])?));
+    }
     let auxiliary: Vec<(String, Vec<(String, Value)>)> = Vec::new();
     let unit = launch::start_unit_name(id, std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), id));
     // Asked for before the start: the job may end before its number is told.
@@ -1937,21 +1994,33 @@ fn start_as_service(conn: &Connection, manager: &str, id: &str, command: &Comman
     }
 }
 
-/// `Open` with one file, sent to `owner`, whose answer is waited for `within`. None when it is known
-/// not to have reached the app, which was ending: another process may take its name.
-fn open_in(conn: &Connection, owner: &str, path: &str, uri: &str, within: Duration, handing: &Handing) -> Option<Handed> {
-    if !handing.may_go() {
-        return Some(Handed::NotHanded);
-    }
+/// `Open` with `uris`, or `Activate` with none, sent to `owner`, whose answer is waited for `within`.
+/// Sent again to one that is busy, unless the request was given up meanwhile. None when it is known not to
+/// have reached the app, which was ending: another process may take its name.
+fn open_in(conn: &Connection, owner: &str, path: &str, uris: &[String], platform_data: &VarDict, within: Duration, handing: &Handing) -> Option<Handed> {
     let first_sent = Instant::now();
     loop {
+        if !handing.may_go() {
+            return Some(Handed::NotHanded);
+        }
         let left = within.saturating_sub(first_sent.elapsed());
-        let answer: Result<(), _> = conn.call(Some(owner), path, Some(APPLICATION), "Open", &(vec![uri.to_string()], VarDict::new()), left);
+        let answer: Result<(), _> = if uris.is_empty() {
+            conn.call(Some(owner), path, Some(APPLICATION), "Activate", &(platform_data.clone(),), left)
+        } else {
+            conn.call(Some(owner), path, Some(APPLICATION), "Open", &(uris.to_vec(), platform_data.clone()), left)
+        };
         let Err(e) = answer else { return Some(Handed::Taken) };
         let name = call_error(&e);
         match launch::after_call(name.as_deref()) {
-            AfterCall::Again if first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < within => std::thread::sleep(launch::BUSY_AGAIN_EVERY),
-            AfterCall::Retry => return None,
+            // It has nothing of the call: until the next, the files are here.
+            AfterCall::Again if first_sent.elapsed() + launch::BUSY_AGAIN_EVERY < within => {
+                handing.did_not_arrive();
+                std::thread::sleep(launch::BUSY_AGAIN_EVERY);
+            }
+            AfterCall::Retry => {
+                handing.did_not_arrive();
+                return None;
+            }
             AfterCall::DidNotStart => return Some(Handed::NotStarted),
             AfterCall::Unknown => return Some(Handed::NoAnswer),
             AfterCall::Again | AfterCall::Refused => return Some(Handed::Refused(name.unwrap_or_default())),
@@ -2448,7 +2517,7 @@ impl Interface for Application {
 
 /// The activation token in a call's platform data, when it is one.
 fn token(platform_data: &VarDict) -> Option<String> {
-    ["activation-token", "desktop-startup-id"].into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
+    [TOKEN_IN_CALL, "desktop-startup-id"].into_iter().find_map(|k| match platform_data.get(k).cloned().map(Value::into_unwrapped) {
         Some(Value::Str(s)) => launch::token(&s).map(str::to_string),
         _ => None,
     })

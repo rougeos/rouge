@@ -5,8 +5,10 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:31Z
+updated: 2026-12-23T16:54Z
+waiting: the owner
 parent: T634
+preview: canvas kit/t887-edit-error: Table: why a name is refused
 ---
 
 ## Goal
@@ -14,6 +16,15 @@ parent: T634
 In the Files rename sample, rename Book list.txt to Projects and press Return. A folder already uses that name. The field stays outlined, but the explanation is twelve rows away. On a short window it is easy to miss.
 
 TableEdit exposes isInvalid. Files has no public way to put a message next to that field. Please support feedback attached to the editor without making Files guess a private test ID or calculate the position of a scrolled row. T634 has a generated example and T854 records the review.
+
+## Thread
+
+- 2026-12-23T15:51Z agent, iteration 1: When a new name cannot be used, the reason now stands right under the field, with a warning sign.
+  - Until now it was a line at the bottom of Files' window, twelve rows away from the name.
+  - It lies over the rows below and moves none of them. On the last rows, where the window ends, it goes above the field.
+  - It goes away as soon as you type, and it hides while its row is scrolled out of view.
+  - To look at: a short reason, a longer one, and a translated one on the first row. To try, in the table at the bottom right: press Return, type Packing, press Return again.
+  - Is this the right place and look for it?
 
 ## Done when
 
@@ -29,3 +40,23 @@ TableEdit exposes isInvalid. Files has no public way to put a message next to th
   - Under and not beside: beside, it covers the next column, and with a long name it runs out of the window.
   - The announcement was lost because an overlay that lets presses through is taken out of the accessibility tree. The table will keep a status of its own during the edit.
   - To prove first: the message follows its row in the same frame during a scroll; a second refusal of the same name is said again.
+- 2026-12-23T15:37Z Built as agreed, on kit/t887-edit-error (7e3d4cfa1): an edit's error is drawn under the field with a warning sign, and a status beside the field says it.
+  - Files needs no change on main: its use is only in a design checkout, which stays untouched.
+  - A canvas entry, "Table: why a name is refused", shows a short reason, a long name with two lines, a translated one on the first row, and a table to try. Looked at in light and dark, off screen.
+  - Before it goes to the owner, a trial on the build machine (20261223-153653-e570) checks what a picture cannot: that the reason follows its row in a glide, goes above at the window's end, and is said again at a second refusal.
+- 2026-12-23T15:51Z preview: canvas kit/t887-edit-error: Table: why a name is refused
+- 2026-12-23T15:51Z The trial in a real window passes on what matters, and the entry is with the owner (iteration 1).
+  - Under the field; above it at the window's end; at its field in each of 34 pictures of a glide; gone with its row and back with it.
+  - A screen reader hears the reason, and again at a second refusal. The first trial found that it did not: a status that keeps its identity is not announced for the same words. Fixed.
+  - The existing checks of the inline editing still pass (28).
+  - Hosted jobs gh-51372359572 and gh-51373257461; a third, gh-51373821518, puts three faults in to prove the check can fail.
+  - Waiting for the owner's word on the look. Then the full run.
+- 2026-12-23T15:54Z Hosted trial gh-51373821518 on e8f23232a: the check as written passes, 13 of 13.
+  - Three faults put in on purpose, to see whether it can fail: the reason drawn above the field gives 4 fails, one status kept for all refusals gives 1 fail.
+  - The third was missed: with the hiding taken out, all 13 still passed. The check scrolled so far that the row was gone altogether, and the reason with it.
+  - The check now also looks just past the list's start and just past its end, where the row is still laid out (538819db2). Trial gh-51374495208 runs it with the hiding and without it.
+- 2026-12-23T15:56Z Hosted trial gh-51374495208 on 538819db2 (arm64): the check as written passes, 14 of 14.
+  - With the hiding taken out it now gives 2 fails, one just past the list's start and one just past its end. So each of the three faults put in on purpose is caught.
+  - Looked at the pictures of both edges: with the fault the reason hangs over another row; as written it is gone with its row.
+  - Not checked yet: a full hosted run, x86_64, macOS, a screen reader. The full run waits for the owner's word on the look (iteration 1).
+- 2026-12-23T16:54Z Main now has T871 in the same file (ae4703ecd). This branch still merges with it without a conflict; the merge and the full run come after the owner's word on iteration 1.

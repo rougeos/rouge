@@ -5,7 +5,7 @@ status: in-progress
 owner: t291-motion-round
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:02Z
+updated: 2026-12-23T18:03Z
 waiting: the owner
 preview: canvas kit/t760-round: Menus: how they leave (compare)
 ---
@@ -126,3 +126,22 @@ Popovers appear and leave with the spring, as the preview the owner said yes to 
   - Everything else of the run passed, macOS included. The select's fix holds there: its list is drawn in 17 leaving frames and moves by 0 points (menu-exit.stays). x86_64 did not run.
   - Corrected in e4cd11e33, with main taken in and two lines of the pages: motion.md, the blur fade can be the fade; the review checklist's rule on motion, which said that nothing animates.
   - A run of e4cd11e33 with x86_64 is started, and the fault job again (20261223-150220-0d3f, 17th in the line). The earlier fault job stopped at the same wrong key.
+- 2026-12-23T15:44Z The faults put in on purpose: the stopped job had shown the unbroken case clean and two of the seven caught (no exit, no replacing at once). The job is given again, whole, on a hosted runner: gh-51372422209.
+- 2026-12-23T15:55Z Run 51363331507 on e4cd11e33 is green on both architectures and on macOS. All 22 lines of the menus' check pass on arm64 and on x86_64, the corrected one (settled) among them.
+  - Not judged there, and not of this change: 19 parts on x86_64 that need our compositor, which that side does not build, and 4 on each side that need a process's own root or namespace.
+  - Main has moved since: this head no longer merges cleanly (host.rs, where T593 changed the same lines, and changes.md). I have the two resolved. They go in with the renderer's new pin once it is on main, then one full run, so that one head is checked and not two.
+  - Still waiting: the faults job (gh-51372422209), and the owner's word on iteration 2.
+- 2026-12-23T15:59Z Faults put in on purpose (gh-51372422209): the unbroken case is clean, and six of the seven are caught (no exit, no replacing at once, no page rule, no order, something left in the way, something left on screen).
+  - The seventh was not: a select's list that goes on following its row as it leaves passed the check meant for it, menu-exit.stays.
+  - The check was blind, by where the select stands: near the window's top, a list lying by a lower row is held at the edge, so it could not have moved.
+  - It now chooses the first row, whose list lies lower, and opens the next list to see that it does lie elsewhere (de2a399a3).
+  - Until that is run against the fault, nothing but the design says that the list stays: it is running, gh-51375655242.
+- 2026-12-23T16:12Z The corrected check that a select's list stays as it leaves was still not right: it failed on the unbroken code three times of three (gh-51375655242). The menus themselves did nothing wrong: the list moved by 0 points as it faded, and by 3.5 with the fault put in.
+  - The cause is the test page. Its select stood in the window's first line, where the window's top edge holds the list in place, so the next list lay only 3.5 points away and the check asks for more than 5.
+  - The select now stands lower on the page, where its list has room. The check itself is not loosened. It runs again, three times unbroken and once with the fault.
+- 2026-12-23T16:23Z The check that a select's list stays as it leaves is right now (gh-51378491438): three of three clean on the unbroken code, 22 checks each, and it fails with the fault put in. The next list lies 24 points away; the leaving one moves by 0, and by 24 with the fault.
+  - The renderer's pin is on main, so main is merged into kit/t760-layer and pushed, 597cdc8c6. The full run is started, x86_64 and macOS with it.
+  - Landing waits for that run and for the owner's word on iteration 2.
+- 2026-12-23T17:20Z The full run passes on arm64, x86_64 and macOS, nothing failed (51380741531, 597cdc8c6); the menus' 22 checks pass on both Linux sides. The parts that need our own compositor are judged on arm64 only, since it is not built for x86_64 there.
+  - All that is left is the owner's word on iteration 2. The branch takes main once more before it lands.
+- 2026-12-23T18:03Z Main with tonight's tree A (171946f81) is merged in and pushed: 0f02a75a7. The types are clean. A check of it together with T769's framework half runs (gh-51401734372). It waits for the owner's word on iteration 2.

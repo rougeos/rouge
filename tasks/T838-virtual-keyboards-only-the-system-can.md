@@ -1,11 +1,11 @@
 ---
 id: T838
 title: Virtual keyboards: only the system can make one
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:14Z
+updated: 2026-12-23T16:40Z
 ---
 
 ## Goal
@@ -32,3 +32,5 @@ Found on the test machine on 2026-12-23, while preparing the Quick Look measurem
 - 2026-12-23T15:14Z checked: Game controllers keep the access they have today
 - 2026-12-23T15:14Z checked: A test of the image refuses the device to the signed-in person, and spec 32 says what is checked
 - 2026-12-23T15:14Z OS coordinator: landing now. Only root opens the device that makes virtual keyboards; the controllers' other rules are unchanged, line for line.
+- 2026-12-23T16:40Z OS coordinator: main's full run 51365989487 at fef56bfad is green, 38 jobs of 38. On main.
+- 2026-12-23T16:40Z done

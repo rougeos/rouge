@@ -58,16 +58,20 @@ pub enum Effect {
     /// Move keyboard focus to the node with this key.
     Focus(String),
     Blur,
-    /// Scroll the scroll area with this key to an offset.
-    ScrollTo(String, f32, f32),
+    /// Scroll the scroll area or the multi-line input with this key and id to an offset.
+    ScrollTo(String, NodeId, f32, f32),
     /// Show a place in the list or scroll area with this key (the node's id for a template
     /// list's rows): on its creation (`scroll_start`) or by the `show` op.
     Show(String, NodeId, crate::props::ScrollPlace),
+    /// Insert this text at an input's caret, over its selection.
+    InsertText(NodeId, String),
     /// Bring the node with this key into view, by the smallest move on each axis.
     Reveal(String),
     /// Focus this node or the first thing in it that can take the focus, bring the node into
     /// view, and answer the ask with whether there was one ([`Tree::first_focusable`]).
     FocusFirst(NodeId, u64),
+    /// Answer the ask with the place of what has the focus inside this node.
+    FocusPlace(NodeId, u64),
     /// The records of a template list that follows its end changed: if it was at its end, the
     /// backend keeps it there in the frame that draws the change.
     Follow(String, NodeId),
@@ -318,8 +322,10 @@ impl Tree {
                 if parent != ROOT && !self.nodes.contains_key(&parent) {
                     return Err(format!("insert: unknown parent {parent}"));
                 }
-                if parent != ROOT && self.nodes[&child].kind == Kind::ShellSurface {
-                    return Err(format!("insert: shell surface {child} inside node {parent}: a shell surface is only at the top of the tree"));
+                let kind = self.nodes[&child].kind;
+                if parent != ROOT && kind.is_root() {
+                    let what = if kind == Kind::Window { "window" } else { "shell surface" };
+                    return Err(format!("insert: {what} {child} inside node {parent}: a {what} is only at the top of the tree"));
                 }
                 if self.is_attached(child) {
                     self.detach(child)
@@ -363,9 +369,17 @@ impl Tree {
             }
             Op::ScrollTo { id, x, y } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::ScrollTo(n.key.clone(), x, y))
+                    self.effects.push(Effect::ScrollTo(n.key.clone(), id, x, y))
                 }
                 Ok(false)
+            }
+            Op::InsertText { id, text } => {
+                // The editor's text changes, and the app may answer nothing: drawn again for it.
+                let takes = self.takes_insert(id);
+                if takes {
+                    self.effects.push(Effect::InsertText(id, text))
+                }
+                Ok(takes)
             }
             Op::Show { id, place } => {
                 if let Some(n) = self.nodes.get(&id) {
@@ -382,6 +396,10 @@ impl Tree {
             // A node that is gone is answered too: the app waits for it.
             Op::FocusFirst { id, ask } => {
                 self.effects.push(Effect::FocusFirst(id, ask));
+                Ok(false)
+            }
+            Op::FocusPlace { id, ask } => {
+                self.effects.push(Effect::FocusPlace(id, ask));
                 Ok(false)
             }
             Op::SetValue { name, value } => {
@@ -430,7 +448,18 @@ impl Tree {
         std::mem::take(&mut self.effects)
     }
 
-    /// Problems found since the last call (props that could not be decoded).
+    /// The roots, in order: the nodes at the top that are drawn on their own, each in its surface
+    /// or its window ([`Kind::is_root`]). None in an app whose window has no node.
+    pub fn roots(&self) -> impl Iterator<Item = (NodeId, &Node)> {
+        self.root.iter().filter_map(move |id| Some((*id, self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
+    }
+
+    /// What is drawn for `root`, in order: its own node, and with it what is at the top in no
+    /// root. For [`ROOT`], the one window of an app that has no node for it: all of the top.
+    pub fn drawn_in(&self, root: NodeId) -> impl Iterator<Item = NodeId> {
+        self.root.iter().copied().filter(move |id| root == ROOT || *id == root || self.nodes.get(id).is_some_and(|n| !n.kind.is_root()))
+    }
+
     /// The shell surfaces at the top of the tree, in order, with their place on the display
     /// (`docs/shell-surfaces.md`). One without a `shell` prop, or whose props have a problem
     /// (`ShellSurface::problem`), is left out (it was warned of).
@@ -446,6 +475,7 @@ impl Tree {
             .collect()
     }
 
+    /// Problems found since the last call (props that could not be decoded).
     pub fn take_warnings(&mut self) -> Vec<String> {
         std::mem::take(&mut self.warnings)
     }
@@ -459,6 +489,12 @@ impl Tree {
         let seq = i.seq;
         self.bump(id);
         Some(seq)
+    }
+
+    /// Whether the app may insert text in this node: an input, not one that is disabled (it takes
+    /// no typing either), nor a secure one, which the app reads and writes as a whole only.
+    pub fn takes_insert(&self, id: NodeId) -> bool {
+        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled && !n.props.secure)
     }
 
     /// The child of virtual list `list` that renders row `index`, if the interface sent it.
@@ -509,5 +545,14 @@ impl Tree {
     /// The node with this key, if any (keys are unique when the interface gives unique ids).
     pub fn find_key(&self, key: &str) -> Option<NodeId> {
         self.nodes.iter().find(|(_, n)| n.key == key).map(|(id, _)| *id)
+    }
+
+    /// Whether node `id` is `around` or inside it.
+    pub fn is_inside(&self, mut id: NodeId, around: NodeId) -> bool {
+        while id != around {
+            let Some(n) = self.nodes.get(&id) else { return false };
+            id = n.parent;
+        }
+        true
     }
 }

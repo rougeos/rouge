@@ -141,6 +141,12 @@ export interface BaseProps {
    *  second press of a double press by the pointer, 1 otherwise. */
   onPress?: (e: PressEvent) => void;
   onDoublePress?: (e: unknown) => void;
+  /** Never called by a key or assistive technology: give the same action a shortcut, a button or a
+   *  menu item too. The pointer was held still on the element for half a second and is still
+   *  down; the press ends there, so `onPress` is not called when it lifts. A scroll or a move off
+   *  the element calls neither, and a move of more than 4 pt inside it leaves an ordinary press.
+   *  Of nested elements that listen, the innermost is called. */
+  onLongPress?: (e: PressEvent) => void;
   onFocus?: (e: unknown) => void;
   onBlur?: (e: unknown) => void;
   /** The focus entered this element or a descendant (true), or left them all (false): moved
@@ -279,7 +285,8 @@ export interface ZoomEvent {
   wheel: boolean;
 }
 
-/** A press: by the pointer, a key (Space, Return) or assistive technology. */
+/** A press: by the pointer, a key (Space, Return) or assistive technology; or a press the pointer
+ *  holds (`onLongPress`). */
 export interface PressEvent {
   type: "press";
   target: HostNode;
@@ -326,6 +333,23 @@ export interface IconProps extends BaseProps {
   filled?: boolean;
 }
 
+/** A field's caret, or its selection: offsets into its text as JavaScript indexes it (UTF-16 code
+ *  units), `start` never after `end`; equal for a caret. */
+export interface TextSelection {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Where a field's caret is, in its text and in the window (`native.caret`). */
+export interface TextCaret extends TextSelection {
+  /** The caret's line, `[x, y, width, height]` in the window's points, as last drawn. With a
+   *  selection, the end that moves with Shift and an arrow. A caret scrolled out of the field keeps
+   *  its true place, outside the field's own. `null` until a frame has drawn the field, and always for
+   *  a field in a popup that is drawn in a surface of its own: open such a panel at the field's
+   *  side instead. */
+  readonly rect: readonly [number, number, number, number] | null;
+}
+
 export interface InputProps extends BaseProps {
   value?: string;
   defaultValue?: string;
@@ -344,7 +368,16 @@ export interface InputProps extends BaseProps {
    *  the text and widened to whole characters as a person sees them. Spent at that first focus:
    *  focus by code, Tab or `autoFocus` shows it, a click places its own caret, and nothing later
    *  (a render, a new object, a new value) sets it again. */
-  initialSelection?: { readonly start: number; readonly end: number };
+  initialSelection?: TextSelection;
+  /** Where a multi-line field shows from when it is built, before its first frame is drawn. Read
+   *  then only: `native.scrollTo` moves it later. */
+  initialScroll?: ScrollPlace;
+  /** The caret moved or the selection changed, however it did: typing, a key, a press, undo, a
+   *  text the app gave. At most once a frame, after the `onChangeText` of the same edit; never for
+   *  a secure field. What it gives, `initialSelection` takes back. */
+  onSelectionChange?: (selection: TextSelection) => void;
+  /** A multi-line field scrolled its text. */
+  onScroll?: (pos: { x: number; y: number }) => void;
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;
   onSubmit?: (text: string) => void;
@@ -352,9 +385,23 @@ export interface InputProps extends BaseProps {
 
 /** A place in a list or scroll area: its start, its end (left and right for an area that scrolls
  *  sideways only, top and bottom for any other), a template list's row by its record's
- *  key (centred unless already in view), or that row brought into view by the smallest move
- *  (`visible`: none if it is already fully visible; the keyboard moving a selection). */
-export type ScrollPlace = "start" | "end" | { row: string } | { visible: string };
+ *  key (centred unless already in view), that row brought into view by the smallest move
+ *  (`visible`: none if it is already fully visible; the keyboard moving a selection), that row
+ *  as the first in view (`top`: a section's header), clear of the list's whole `scroll-fade`, or
+ *  with its top `inset` points below the list's edge, or so many points from its start (`offset`:
+ *  a document shown where the person left it): a number along the way it scrolls, or the
+ *  `{ x, y }` that `onScroll` gave. Near its end, a list goes as far as it scrolls. A key that no
+ *  item has moves nothing. */
+export type ScrollPlace =
+  | "start" | "end" | { row: string } | { visible: string } | { top: string; inset?: number }
+  | { offset: number | { x: number; y: number } };
+
+/** Where what has the keyboard's focus is (`native.focusPlace`): `[x, y, width, height]` in window
+ *  points of all of it, and of what the areas it scrolls in leave in view. */
+export interface FocusPlace {
+  readonly rect: readonly [number, number, number, number];
+  readonly visible: readonly [number, number, number, number];
+}
 
 export interface ScrollProps extends BaseProps {
   /** Scrolls horizontally; with `vertical` too, both ways (alone, a scroll area scrolls vertically). */
@@ -373,6 +420,8 @@ export interface ScrollProps extends BaseProps {
   scrollBar?: boolean;
   /** Publish the vertical offset as a shared value for `bind`. */
   scrollValue?: string;
+  /** It scrolled: how far its content is from its start, each way. `initialScroll` takes it back as
+   *  `{ offset: pos }`. */
   onScroll?: (pos: { x: number; y: number }) => void;
 }
 

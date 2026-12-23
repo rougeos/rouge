@@ -546,6 +546,10 @@ fn fade_em(s: &Style, inh: &Inherited) -> f32 {
     }
 }
 
+/// The letters a clamp with the middle cut keeps at the text's end: a revision and an extension
+/// ("rev 2.pdf"). Where they do not fit a line, the text is cut at its end.
+const CLAMP_TAIL: usize = 10;
+
 /// Text properties that do not inherit, and the inherited colour and alignment.
 pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     let c = inh.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
@@ -564,6 +568,10 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
         // text's own direction, so a Hebrew or Arabic title fades at its left. The length is
         // given in points and the renderer takes it in ems of the text's size.
         Some(Truncate::Fade) => e = e.truncate_fade_width(fade_em(s, inh)),
+        // One line, the ellipsis in its middle where it is cut, between whole graphemes; the
+        // element keeps the whole text (its name, a copy). A box narrower than what is left
+        // clips it, with no `clip` of ours.
+        Some(Truncate::Middle) => e = e.truncate_middle(),
         Some(Truncate::Off) | None => {}
     }
     // OpenType features, in one call (a second would replace the first).
@@ -584,9 +592,11 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     }
     if let Some(n) = s.lines.filter(|n| *n > 0) {
         // A clamp with the fade: the last line it keeps fades out at its end when lines were
-        // cut, in place of the ellipsis.
+        // cut, in place of the ellipsis. With the middle cut, `CLAMP_TAIL` letters stay after the
+        // ellipsis: an even split over two lines can cut into the revision.
         e = match s.truncate {
             Some(Truncate::Fade) => e.wrap_anywhere().max_lines_fade_width(n, fade_em(s, inh)),
+            Some(Truncate::Middle) => e.wrap_anywhere().max_lines(n).elide_middle_with(rune::text::MiddleTruncate::tail(CLAMP_TAIL)),
             _ => e.wrap_anywhere().max_lines(n),
         }
     }

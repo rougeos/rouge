@@ -31,7 +31,7 @@ use smithay::{
         },
     },
     desktop::{
-        LayerSurface, PopupManager, Space, Window, layer_map_for_output,
+        LayerSurface, PopupKind, PopupManager, Space, Window, layer_map_for_output,
         utils::{
             OutputPresentationFeedback, surface_presentation_feedback_flags_from_states,
             surface_primary_scanout_output, update_surface_primary_scanout_output, with_surfaces_surface_tree,
@@ -89,6 +89,8 @@ smithay::backend::renderer::element::render_elements! {
     Material=crate::blur::MaterialElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
     /// What a surface asked its material to be filled with, tinted (fill.rs).
     Fill=crate::fill::FillElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
+    /// A popup that has gone, as its picture (leaving.rs).
+    Leaving=crate::leaving::LeavingElement<<R as smithay::backend::renderer::RendererSuper>::TextureId>,
 }
 
 /// The scene's elements for a renderer.
@@ -134,6 +136,8 @@ pub struct SceneInput<'a> {
     /// The window with the keyboard's focus (its popups' included): its
     /// materials take part before others' (schedule.rs, `taking_part`).
     pub focused: Option<Window>,
+    /// The popups that have gone and are still seen (leaving.rs).
+    pub gone: &'a [crate::leaving::Gone],
 }
 
 /// A `SceneInput` from `Comp`'s fields, so that its backend (which holds
@@ -167,6 +171,7 @@ macro_rules! scene_input {
             tint: $c.tint,
             grabbed: $c.grab_window.as_ref(),
             focused: $c.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| $c.window_of(&f)),
+            gone: &$c.leaving.gone,
         }
     }};
 }
@@ -278,6 +283,7 @@ where
 /// refused it.
 fn filters<R: Renderer>(r: &mut R, sharp: bool) -> bool {
     let up = if sharp { TextureFilter::Nearest } else { TextureFilter::Linear };
+    SHARP.set(sharp);
     match r.upscale_filter(up).and_then(|_| r.downscale_filter(TextureFilter::Linear)) {
         Ok(()) => true,
         Err(e) => {
@@ -861,8 +867,23 @@ impl<R: RoundDraw, E: RenderElement<R>> RenderElement<R> for Rounded<E> {
     }
 }
 
-/// How a renderer draws an element cut to a rounded rectangle.
+/// How a renderer draws a client's element: cut to a rounded rectangle, and
+/// out to its outermost pixels when it is enlarged.
 pub trait RoundDraw: Renderer + Sized {
+    /// `e` drawn as it is, each of its outermost pixels wholly the
+    /// picture's own (T904).
+    fn draw_to_ends<E: RenderElement<Self>>(
+        e: &E,
+        frame: &mut Self::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), Self::Error> {
+        e.draw(frame, src, dst, damage, opaque_regions, cache)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
@@ -891,6 +912,18 @@ fn split_damage(damage: &[Rectangle<i32, Physical>], squares: &[Rectangle<i32, P
     (inside, outside)
 }
 
+/// What of an element of `size` drawn from `from` pixels of its buffer is
+/// further in than its ends: where a pixel, smoothed, is read half a buffer's
+/// pixel or more inside the picture on every side. All of it when it is not
+/// enlarged.
+fn inside_ends(from: Size<i32, BufferCoords>, size: Size<i32, Physical>) -> Rectangle<i32, Physical> {
+    // How many of the output's pixels are read nearer than that to one end.
+    let end = |from: i32, to: i32| if from <= 0 || to <= from { 0 } else { (f64::from(to) / f64::from(from) / 2.0) as i32 + 1 };
+    let (x, y) = (end(from.w, size.w), end(from.h, size.h));
+    let left = |to: i32, n: i32| to.saturating_sub(n.saturating_mul(2)).max(0);
+    Rectangle::new((x, y).into(), (left(size.w, x), left(size.h, y)).into())
+}
+
 /// How many corners' coverages are kept (`corner_mask`): one a radius in
 /// pixels, and a few more while a window smaller than its corners need is
 /// resized.
@@ -901,6 +934,10 @@ const CORNER_MASKS_MAX: usize = 8;
 type CornerKey = (u64, u64, i32);
 
 thread_local! {
+    /// Whether the pass enlarges by repeating pixels (`filters`): a frame
+    /// does not say which filter its renderer has.
+    static SHARP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+
     /// The coverages last computed, the oldest first.
     static CORNER_MASKS: std::cell::RefCell<Vec<(CornerKey, std::rc::Rc<[u8]>)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -1036,6 +1073,35 @@ fn draw_corners<F: Frame>(
 /// pixman has no program to cut with, and Smithay's frame takes no mask but
 /// an opacity: each corner is cut on its own small picture (`draw_corners`).
 impl RoundDraw for PixmanRenderer {
+    /// Smithay's pixman reads clear outside a buffer, so the outermost pixels
+    /// of an enlarged one, read partly there, came out too dark. They are
+    /// drawn apart, from the nearest of the buffer's.
+    fn draw_to_ends<E: RenderElement<Self>>(
+        e: &E,
+        frame: &mut Self::Frame<'_, '_>,
+        src: Rectangle<f64, BufferCoords>,
+        dst: Rectangle<i32, Physical>,
+        damage: &[Rectangle<i32, Physical>],
+        opaque_regions: &[Rectangle<i32, Physical>],
+        cache: Option<&smithay::utils::user_data::UserDataMap>,
+    ) -> Result<(), Self::Error> {
+        let inside = inside_ends(e.transform().transform_size(src.to_i32_up::<i32>().size), dst.size);
+        if SHARP.get() || inside.size == dst.size {
+            return e.draw(frame, src, dst, damage, opaque_regions, cache);
+        }
+        let (inside, ends) = split_damage(damage, &[inside], Vec::new());
+        if !inside.is_empty() {
+            e.draw(frame, src, dst, &inside, opaque_regions, cache)?;
+        }
+        if ends.is_empty() {
+            return Ok(());
+        }
+        frame.renderer().as_mut().upscale_filter(TextureFilter::Nearest)?;
+        let drawn = e.draw(frame, src, dst, &ends, opaque_regions, cache);
+        frame.renderer().as_mut().upscale_filter(TextureFilter::Linear)?;
+        drawn
+    }
+
     fn draw_round<E: RenderElement<Self>>(
         e: &E,
         frame: &mut Self::Frame<'_, '_>,
@@ -1641,15 +1707,17 @@ where
             .map(|f| f.bar.iter().fold(f.shadow.as_ref().map_or(bbox, |s| bbox.merge(s.bounds(scale))), |b, (_, _, at)| b.merge(*at)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
             .unwrap_or(bbox);
-        if !out_geo.overlaps(reach) {
+        let leaves = w.toplevel().is_some_and(|t| s.gone.iter().any(|g| g.root == *t.wl_surface()));
+        if !out_geo.overlaps(reach) && !leaves {
             continue;
         }
         let render_loc = (origin - out_geo.loc).to_physical_precise_round(scale);
         // A window with a material and no frame of ours is drawn the framed
-        // way, with nothing of a frame, so that its material has its place.
+        // way, with nothing of a frame, so that its material has its place;
+        // so is one that a popup is leaving from.
         let bare = crate::frames::Frame::default();
         let frame = match frame.filter(|f| f.draws()) {
-            None if has_material(w, s.material) => Some(&bare),
+            None if leaves || has_material(w, s.material) => Some(&bare),
             f => f,
         };
         match frame {
@@ -1657,7 +1725,7 @@ where
                 let app = w.toplevel().map(|tl| App::of(tl.wl_surface())).unwrap_or_default();
                 out.extend(w.render_elements::<WaylandSurfaceRenderElement<R>>(r, render_loc, Scale::from(scale), 1.0).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))));
             }
-            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s.material, s.tint, s.grabbed == Some(w), s.focused.as_ref() == Some(w)),
+            Some(f) => window_framed(r, &mut out, w, f, origin - out_geo.loc, out_geo.loc, scale, s),
         }
     }
     if front_full {
@@ -1690,8 +1758,24 @@ fn desktop_corners(s: &SceneInput<'_>, scale: f64) -> Vec<crate::corners::Piece>
     s.corners.pieces(Rectangle::new((0, top).into(), (w, h - top).into()), scale)
 }
 
-/// A framed window, front to back: its popups, its bar, a stuck window's
-/// spinner, its corners, a stuck window's dark layer, its surfaces cut to
+/// A popup's surface from its window's surface, in points: `offset` is its
+/// place from the window's geometry (Smithay's `popups_for_surface`).
+pub fn popup_from(w: &Window, popup: &PopupKind, offset: Point<i32, Logical>) -> Point<i32, Logical> {
+    crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc - crate::shape::sane_rect(popup.geometry()).loc
+}
+
+/// Where that is in pixels, from `base`, the window's surface: by the
+/// window's one rule (frames.rs, `edge`), so that the popup meets the
+/// window's parts where they meet in points (6 of the outside reading of
+/// T352).
+pub fn popup_px(base: Point<i32, Physical>, from: Point<i32, Logical>, scale: f64) -> Point<i32, Physical> {
+    let e = |v: i32| crate::frames::edge(v as i64, scale);
+    (base.x.saturating_add(e(from.x)), base.y.saturating_add(e(from.y))).into()
+}
+
+/// A framed window, front to back: its popups (one that has gone and is
+/// still seen over the one it opened from, or under them all; leaving.rs),
+/// its bar, a stuck window's spinner, its corners, a stuck window's dark layer, its surfaces cut to
 /// its body (or whole), its shadow.
 #[allow(clippy::too_many_arguments)]
 fn window_framed<R>(
@@ -1702,28 +1786,24 @@ fn window_framed<R>(
     rel: Point<i32, Logical>,
     origin: Point<i32, Logical>,
     scale: f64,
-    material: bool,
-    tint: crate::fill::Tint,
-    grabbed: bool,
-    focused: bool,
+    s: &SceneInput<'_>,
 ) where
     R: Renderer + ImportAll + ImportMem + RoundDraw + MaterialDraw,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let Some(tl) = w.toplevel() else { return };
     let surface = tl.wl_surface();
+    let (material, tint) = (s.material, s.tint);
+    let (grabbed, focused) = (s.grabbed == Some(w), s.focused.as_ref() == Some(w));
     // (Its popups' too: a popup is of its parent's client.)
     let app = App::of(surface);
     // The window's surfaces' origin on the output, in points, and in
-    // pixels; a popup at its distance from that origin by the window's one
-    // rule (frames.rs, `edge`), so that it meets the window's parts where
-    // they meet in points (6 of the outside reading of T352).
+    // pixels.
     let render_loc: Point<i32, Physical> = rel.to_physical_precise_round(scale);
-    for (popup, offset) in PopupManager::popups_for_surface(surface) {
-        let d = crate::shape::geometry(w).loc + crate::shape::sane_rect(Rectangle::new(offset, Default::default())).loc
-            - crate::shape::sane_rect(popup.geometry()).loc;
-        let e = |v: i32| crate::frames::edge(v as i64, scale);
-        let at = Point::<i32, Physical>::from((render_loc.x.saturating_add(e(d.x)), render_loc.y.saturating_add(e(d.y))));
+    let popups: Vec<(PopupKind, Point<i32, Logical>)> = PopupManager::popups_for_surface(surface).collect();
+    for (popup, offset) in &popups {
+        crate::leaving::draw(r, out, s.gone, surface, render_loc, scale, |from| from == popup.wl_surface());
+        let at = popup_px(render_loc, popup_from(w, popup, *offset), scale);
         out.extend(
             render_elements_from_surface_tree(r, popup.wl_surface(), at, scale, 1.0, Kind::Unspecified).into_iter().map(|e| OutElems::Surface(Counted::new(app, e))),
         );
@@ -1739,6 +1819,7 @@ fn window_framed<R>(
             out.push(OutElems::Material(m));
         }
     }
+    crate::leaving::draw(r, out, s.gone, surface, render_loc, scale, |from| popups.iter().all(|(p, _)| p.wl_surface() != from));
     // Every part of the window on the pixels the one rule gives it, from
     // its surfaces' origin (frames.rs, `snap`; T352).
     let anchor = rel + origin;
@@ -2206,6 +2287,7 @@ impl Comp {
         if let CursorImageStatus::Surface(s) = &self.cursor_status {
             with_surfaces_surface_tree(s, update);
         }
+        self.popups_shown();
     }
 
     /// A pass begins, before anything of it is composed: now the clients may
@@ -2216,15 +2298,23 @@ impl Comp {
     /// refresh (`render`).
     pub fn before_frame(&mut self) {
         self.pass_began = self.clock.now();
+        // (Its step before the callbacks: the app draws it in that frame.)
+        self.glide_frame();
         self.send_frame_callbacks();
     }
 
     /// After a frame, drawn or with nothing to draw.
     pub fn after_frame(&mut self, drawn: bool) {
+        self.glide_next(drawn);
         self.render_failures = 0;
         self.keep_awake_look();
         self.frames_shown();
         self.last_empty_pass = (!drawn).then(Instant::now);
+        // A popup that leaves (leaving.rs): the next frame, at the next
+        // refresh (on the screen, once this one's page flip is done).
+        if self.leaving.runs() {
+            self.schedule_redraw();
+        }
         self.after_pass();
     }
 
@@ -2404,6 +2494,28 @@ pub fn encode_png(w: u32, h: u32, data: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Further in than an element's ends, no pixel is read nearer than half
+    /// a buffer's pixel to one, and the ends are no wider than they need
+    /// be; nothing is apart when it is not enlarged (T904).
+    #[test]
+    fn the_ends_of_an_enlarged_element() {
+        for (from, to) in [(301, 376), (301, 452), (301, 527), (100, 200), (100, 290), (100, 300), (7, 100), (1, 40), (1000, 1001)] {
+            let r = inside_ends((from, from).into(), (to, to).into());
+            assert_eq!((r.loc.x, r.size.w), (r.loc.y, r.size.h));
+            let read = |x: i32| (f64::from(x) + 0.5) * f64::from(from) / f64::from(to);
+            if !r.is_empty() {
+                assert!(read(r.loc.x) > 0.5 && read(r.loc.x + r.size.w - 1) < f64::from(from) - 0.5, "{from} to {to}: {r:?}");
+            }
+            assert!(read(r.loc.x - 1) < 1.0, "{from} to {to}: the nearest pixel is not the outermost: {r:?}");
+        }
+        let whole = |w: i32, h: i32| Rectangle::from_size((w, h).into());
+        assert_eq!(inside_ends((300, 200).into(), (300, 200).into()), whole(300, 200), "one for one");
+        assert_eq!(inside_ends((300, 200).into(), (150, 199).into()), whole(150, 199), "shrunk");
+        assert_eq!(inside_ends((300, 100).into(), (300, 150).into()), Rectangle::new((0, 1).into(), (300, 148).into()), "enlarged one way");
+        assert_eq!(inside_ends((0, 0).into(), (9, 9).into()), whole(9, 9), "nothing to read");
+        assert!(inside_ends((1, 1).into(), (i32::MAX, i32::MAX).into()).size.w <= 1);
+    }
 
     /// A clip at the far ends of the coordinates (`place` saturates there):
     /// its squares are computed without overflow, and stay inside it.
