@@ -1,0 +1,446 @@
+//! Changes to the person's files that the platform's ordinary calls cannot make safely
+//! (packages/fs/README.md; D505). One today: renaming an entry of an open directory only if its
+//! new name is free, which never replaces another item, even one created a moment before by
+//! another program. The check and the rename are one call of the system's, so nothing can come
+//! between them.
+//!
+//! - Linux: `renameat2` with `RENAME_NOREPLACE`. A file system that cannot do it answers
+//!   `EINVAL` (a network share, a FUSE file system without the call, one day a FAT drive): the
+//!   operation answers [`RenameError::Unsupported`] and never falls back to a check followed by a
+//!   plain rename, which would bring the race back.
+//! - macOS: `renameatx_np` with `RENAME_EXCL` (rename(2), macOS 10.12 and later). A volume that
+//!   cannot do it answers `ENOTSUP`: [`RenameError::Unsupported`].
+//! - Elsewhere: [`RenameError::Unsupported`], after the names are checked.
+//!
+//! Both names are single entries of the one directory, given as bytes, which are passed to the
+//! system exactly (a Linux name need not be text). A name that is not one entry's (empty, `.`,
+//! `..`, or holding a `/` or a NUL byte) is refused before any call. No error carries a path.
+//!
+//! The call blocks, as `std::fs` does: an app calls it away from its interface thread. The Node
+//! module runs it on Node's thread pool (crates/node-host, `rename_without_replacing`).
+
+use std::ffi::{CString, OsStr};
+use std::fmt;
+use std::io;
+use std::os::fd::{AsRawFd, BorrowedFd};
+use std::os::unix::ffi::OsStrExt;
+
+/// Which of the two names of a rename.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    /// The entry's present name.
+    From,
+    /// Its new name.
+    To,
+}
+
+/// Why an entry was not renamed. Nothing was changed in each case.
+#[derive(Debug)]
+pub enum RenameError {
+    /// An item has the new name already: it and the entry are both as they were.
+    Exists,
+    /// There is no entry of that name in the directory (or the directory itself was removed).
+    Missing,
+    /// This file system cannot rename without replacing; nothing was tried in its place.
+    Unsupported,
+    /// The name is not a single entry's: refused before any call.
+    InvalidName(Which),
+    /// The system refused for another reason (no permission, a read-only file system, a name too
+    /// long for it, ...): its own error, which names no path.
+    Other(io::Error),
+}
+
+impl fmt::Display for RenameError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RenameError::Exists => f.write_str("an item with the new name exists"),
+            RenameError::Missing => f.write_str("the item to rename is not there"),
+            RenameError::Unsupported => f.write_str("this file system cannot rename without replacing"),
+            RenameError::InvalidName(Which::From) => f.write_str("the present name is not a single entry's name"),
+            RenameError::InvalidName(Which::To) => f.write_str("the new name is not a single entry's name"),
+            RenameError::Other(e) => write!(f, "the rename failed: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for RenameError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            RenameError::Other(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+/// Renames the entry `from` of `directory` to `to`, only if no entry is named `to`; one call of
+/// the system's, so that no item can appear under `to` between a check and the rename. Both names
+/// are single entries of `directory`, compared and passed as their bytes.
+pub fn rename_without_replacing(directory: BorrowedFd<'_>, from: &OsStr, to: &OsStr) -> Result<(), RenameError> {
+    let from = entry_name(from).ok_or(RenameError::InvalidName(Which::From))?;
+    let to = entry_name(to).ok_or(RenameError::InvalidName(Which::To))?;
+    sys::rename(directory.as_raw_fd(), &from, &to).map_err(classify)
+}
+
+/// The name as the system takes it, if it is one entry's.
+fn entry_name(name: &OsStr) -> Option<CString> {
+    let bytes = name.as_bytes();
+    if matches!(bytes, b"" | b"." | b"..") || bytes.contains(&b'/') {
+        return None;
+    }
+    // None for a name that holds a NUL byte.
+    CString::new(bytes).ok()
+}
+
+/// What a system error from the call means.
+fn classify(e: io::Error) -> RenameError {
+    match e.raw_os_error() {
+        Some(libc::EEXIST) => RenameError::Exists,
+        Some(libc::ENOENT) => RenameError::Missing,
+        Some(code) if sys::UNSUPPORTED.contains(&code) => RenameError::Unsupported,
+        _ => RenameError::Other(e),
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod sys {
+    use std::ffi::CStr;
+    use std::io;
+
+    /// `EINVAL`: the file system does not take the flag (the names, checked before, rule out the
+    /// call's other reasons for it: `.`, `..`, a directory moved into itself). `ENOSYS`: a kernel
+    /// without the call, or a filter that refuses it. `EOPNOTSUPP`: a file system that says so.
+    pub const UNSUPPORTED: &[i32] = &[libc::EINVAL, libc::ENOSYS, libc::EOPNOTSUPP];
+
+    /// `RENAME_NOREPLACE`, from `<linux/fs.h>`; not in the libc crate for Linux.
+    const RENAME_NOREPLACE: libc::c_uint = 1;
+
+    pub fn rename(fd: libc::c_int, from: &CStr, to: &CStr) -> io::Result<()> {
+        // SAFETY: both names are NUL-terminated and live through the call; `fd` is borrowed by the
+        // caller for the call's length. The call reads them and changes nothing but the directory.
+        let r = unsafe { libc::renameat2(fd, from.as_ptr(), fd, to.as_ptr(), RENAME_NOREPLACE) };
+        if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+}
+
+#[cfg(target_vendor = "apple")]
+mod sys {
+    use std::ffi::CStr;
+    use std::io;
+
+    /// rename(2): `ENOTSUP` when the volume does not take `RENAME_EXCL`.
+    pub const UNSUPPORTED: &[i32] = &[libc::ENOTSUP, libc::EOPNOTSUPP];
+
+    pub fn rename(fd: libc::c_int, from: &CStr, to: &CStr) -> io::Result<()> {
+        // SAFETY: as for Linux's: both names are NUL-terminated and live through the call, and
+        // `fd` is borrowed for it.
+        let r = unsafe { libc::renameatx_np(fd, from.as_ptr(), fd, to.as_ptr(), libc::RENAME_EXCL) };
+        if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
+mod sys {
+    use std::ffi::CStr;
+    use std::io;
+
+    pub const UNSUPPORTED: &[i32] = &[libc::ENOSYS];
+
+    /// No call with the guarantee is bound here: answered as unsupported, never a plain rename.
+    pub fn rename(_fd: libc::c_int, _from: &CStr, _to: &CStr) -> io::Result<()> {
+        Err(io::Error::from_raw_os_error(libc::ENOSYS))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::{self, File};
+    use std::io::{Read, Write};
+    use std::os::fd::AsFd;
+    use std::os::unix::ffi::OsStringExt;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+
+    /// A fresh folder under the system's temporary folder (`TMPDIR`), removed when dropped: never
+    /// a person's files.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(tag: &str) -> Scratch {
+            static N: AtomicU32 = AtomicU32::new(0);
+            let n = N.fetch_add(1, Ordering::Relaxed);
+            let p = std::env::temp_dir().join(format!("kit-fs-{tag}-{}-{n}", std::process::id()));
+            fs::create_dir(&p).expect("the scratch folder");
+            Scratch(p)
+        }
+
+        fn dir(&self) -> File {
+            File::open(&self.0).expect("the scratch folder opens")
+        }
+
+        fn path(&self, name: &[u8]) -> PathBuf {
+            self.0.join(OsStr::from_bytes(name))
+        }
+
+        fn write(&self, name: &[u8], content: &str) {
+            File::create_new(self.path(name)).unwrap().write_all(content.as_bytes()).unwrap();
+        }
+
+        fn read(&self, name: &[u8]) -> Option<String> {
+            let mut s = String::new();
+            File::open(self.path(name)).ok()?.read_to_string(&mut s).ok()?;
+            Some(s)
+        }
+
+        fn names(&self) -> Vec<Vec<u8>> {
+            let mut v: Vec<Vec<u8>> = fs::read_dir(&self.0).unwrap().map(|e| e.unwrap().file_name().into_vec()).collect();
+            v.sort();
+            v
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn rename(s: &Scratch, from: &[u8], to: &[u8]) -> Result<(), RenameError> {
+        rename_without_replacing(s.dir().as_fd(), OsStr::from_bytes(from), OsStr::from_bytes(to))
+    }
+
+    #[test]
+    fn renames_a_file() {
+        let s = Scratch::new("file");
+        s.write(b"a.txt", "a");
+        rename(&s, b"a.txt", b"b.txt").unwrap();
+        assert_eq!(s.names(), vec![b"b.txt".to_vec()]);
+        assert_eq!(s.read(b"b.txt").as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn renames_a_folder_with_its_content() {
+        let s = Scratch::new("folder");
+        fs::create_dir(s.path(b"old")).unwrap();
+        fs::write(s.path(b"old").join("inner"), "x").unwrap();
+        rename(&s, b"old", b"new").unwrap();
+        assert_eq!(s.names(), vec![b"new".to_vec()]);
+        assert_eq!(fs::read_to_string(s.path(b"new").join("inner")).unwrap(), "x");
+    }
+
+    #[test]
+    fn an_existing_file_is_kept_and_named() {
+        let s = Scratch::new("exists-file");
+        s.write(b"a", "mine");
+        s.write(b"b", "theirs");
+        assert!(matches!(rename(&s, b"a", b"b"), Err(RenameError::Exists)));
+        assert_eq!(s.read(b"a").as_deref(), Some("mine"));
+        assert_eq!(s.read(b"b").as_deref(), Some("theirs"));
+    }
+
+    #[test]
+    fn an_existing_folder_is_kept_and_named() {
+        let s = Scratch::new("exists-folder");
+        // An empty folder is what a plain rename of a folder replaces silently.
+        fs::create_dir(s.path(b"a")).unwrap();
+        fs::write(s.path(b"a").join("inner"), "mine").unwrap();
+        fs::create_dir(s.path(b"b")).unwrap();
+        assert!(matches!(rename(&s, b"a", b"b"), Err(RenameError::Exists)));
+        assert_eq!(fs::read_to_string(s.path(b"a").join("inner")).unwrap(), "mine");
+        assert!(s.path(b"b").is_dir());
+        assert_eq!(fs::read_dir(s.path(b"b")).unwrap().count(), 0);
+        // A file over a folder, and a folder over a file.
+        s.write(b"f", "file");
+        assert!(matches!(rename(&s, b"f", b"b"), Err(RenameError::Exists)));
+        assert!(matches!(rename(&s, b"a", b"f"), Err(RenameError::Exists)));
+        assert_eq!(s.read(b"f").as_deref(), Some("file"));
+    }
+
+    #[test]
+    fn the_same_name_and_a_hard_link_are_existing() {
+        let s = Scratch::new("same");
+        s.write(b"a", "a");
+        assert!(matches!(rename(&s, b"a", b"a"), Err(RenameError::Exists)));
+        // A plain rename between two links of one file succeeds and does nothing.
+        fs::hard_link(s.path(b"a"), s.path(b"b")).unwrap();
+        assert!(matches!(rename(&s, b"a", b"b"), Err(RenameError::Exists)));
+        assert_eq!(s.names(), vec![b"a".to_vec(), b"b".to_vec()]);
+    }
+
+    #[test]
+    fn a_link_is_renamed_not_followed() {
+        let s = Scratch::new("link");
+        std::os::unix::fs::symlink("nowhere", s.path(b"l")).unwrap();
+        rename(&s, b"l", b"m").unwrap();
+        assert_eq!(fs::read_link(s.path(b"m")).unwrap(), Path::new("nowhere"));
+        // A dangling link under the new name is an item all the same.
+        s.write(b"x", "x");
+        assert!(matches!(rename(&s, b"x", b"m"), Err(RenameError::Exists)));
+    }
+
+    #[test]
+    fn a_missing_source() {
+        let s = Scratch::new("missing");
+        s.write(b"b", "b");
+        assert!(matches!(rename(&s, b"a", b"c"), Err(RenameError::Missing)));
+        // Missing also when the new name is taken.
+        assert!(matches!(rename(&s, b"a", b"b"), Err(RenameError::Missing)));
+        assert_eq!(s.names(), vec![b"b".to_vec()]);
+    }
+
+    /// Linux only: the Mac's file systems refuse a name that is not UTF-8.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn names_that_are_not_text_are_kept_as_given() {
+        let s = Scratch::new("bytes");
+        let raw: &[u8] = b"caf\xe9 \xff\xfe.txt";
+        let other: &[u8] = b"\x80\x81";
+        s.write(raw, "r");
+        rename(&s, raw, other).unwrap();
+        assert_eq!(s.names(), vec![other.to_vec()]);
+        rename(&s, other, raw).unwrap();
+        assert_eq!(s.names(), vec![raw.to_vec()]);
+        s.write(other, "o");
+        assert!(matches!(rename(&s, raw, other), Err(RenameError::Exists)));
+        assert_eq!(s.read(raw).as_deref(), Some("r"));
+        assert_eq!(s.read(other).as_deref(), Some("o"));
+    }
+
+    #[test]
+    fn a_name_that_is_not_one_entry_is_refused_before_any_call() {
+        let s = Scratch::new("refused");
+        fs::create_dir(s.path(b"sub")).unwrap();
+        s.write(b"a", "a");
+        let bad: [&[u8]; 7] = [b"", b".", b"..", b"sub/a", b"/a", b"a/", b"a\0b"];
+        for b in bad {
+            assert!(matches!(rename(&s, b, b"z"), Err(RenameError::InvalidName(Which::From))), "{:?}", OsStr::from_bytes(b));
+            assert!(matches!(rename(&s, b"a", b), Err(RenameError::InvalidName(Which::To))), "{:?}", OsStr::from_bytes(b));
+        }
+        // The refused "sub/a" would have moved the file into the folder: nothing moved.
+        assert_eq!(s.names(), vec![b"a".to_vec(), b"sub".to_vec()]);
+        assert_eq!(fs::read_dir(s.path(b"sub")).unwrap().count(), 0);
+        // The source's name is checked first.
+        assert!(matches!(rename(&s, b"..", b"."), Err(RenameError::InvalidName(Which::From))));
+    }
+
+    #[test]
+    fn the_directory_given_is_the_one_used() {
+        let s = Scratch::new("handle");
+        fs::create_dir(s.path(b"d")).unwrap();
+        fs::write(s.path(b"d").join("a"), "a").unwrap();
+        let d = File::open(s.path(b"d")).unwrap();
+        // The folder moves after it was opened: the handle still names it.
+        fs::rename(s.path(b"d"), s.path(b"e")).unwrap();
+        rename_without_replacing(d.as_fd(), OsStr::new("a"), OsStr::new("b")).unwrap();
+        assert!(s.path(b"e").join("b").exists());
+        // A handle on a file is no directory.
+        let f = File::open(s.path(b"e").join("b")).unwrap();
+        match rename_without_replacing(f.as_fd(), OsStr::new("b"), OsStr::new("c")) {
+            Err(RenameError::Other(e)) => assert_eq!(e.raw_os_error(), Some(libc::ENOTDIR)),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Another writer creates the new name while the renames run: never a replaced item, never a
+    /// lost one. Each round the two start together, one of them held back by a few steps, so that
+    /// each comes first in many rounds, and close to the other in many more.
+    #[test]
+    fn a_name_created_meanwhile_is_never_replaced() {
+        const ROUNDS: usize = 4000;
+        let s = Scratch::new("race");
+        let dir = s.dir();
+        let dst = s.path(b"dst");
+        // The round that may start, and the round the creator has finished (1 and up).
+        let (go, done) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let created = AtomicUsize::new(0);
+        let wait_for = |a: &AtomicUsize, round| {
+            while a.load(Ordering::Acquire) != round {
+                std::thread::yield_now();
+            }
+        };
+        let hold_back = |steps: usize| (0..steps).for_each(|_| std::hint::spin_loop());
+        // Which side is held back, and how long, changes from round to round.
+        let steps = |round: usize, side: usize| if round % 2 == side { (round / 2 % 100) * 20 } else { 0 };
+        let (mut renamed, mut kept) = (0, 0);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                for round in 1..=ROUNDS {
+                    wait_for(&go, round);
+                    hold_back(steps(round, 0));
+                    // A failure here is told by `created`: a panic would leave the other side waiting.
+                    if let Ok(mut f) = File::create_new(&dst)
+                        && f.write_all(format!("theirs {round}").as_bytes()).is_ok()
+                    {
+                        created.store(round, Ordering::Release);
+                    }
+                    done.store(round, Ordering::Release);
+                }
+            });
+            // The first round that went wrong; the rounds go on, so that the creator ends.
+            let mut wrong = None;
+            for round in 1..=ROUNDS {
+                s.write(b"src", &format!("source {round}"));
+                go.store(round, Ordering::Release);
+                hold_back(steps(round, 1));
+                let result = rename_without_replacing(dir.as_fd(), OsStr::new("src"), OsStr::new("dst"));
+                wait_for(&done, round);
+                let is_created = created.load(Ordering::Acquire) == round;
+                let (src, dst) = (s.read(b"src"), s.read(b"dst"));
+                let (mine, theirs) = (Some(format!("source {round}")), Some(format!("theirs {round}")));
+                let is_right = match result {
+                    // The rename came first: the creator found the name taken.
+                    Ok(()) => {
+                        renamed += 1;
+                        !is_created && src.is_none() && dst == mine
+                    }
+                    // The creator came first: both items are there, each with its own content.
+                    Err(RenameError::Exists) => {
+                        kept += 1;
+                        is_created && src == mine && dst == theirs
+                    }
+                    Err(_) => false,
+                };
+                if !is_right {
+                    wrong.get_or_insert(format!("round {round}: {result:?}, created: {is_created}, src: {src:?}, dst: {dst:?}"));
+                }
+                for n in s.names() {
+                    fs::remove_file(s.path(&n)).unwrap();
+                }
+            }
+            assert_eq!(wrong, None);
+        });
+        println!("{ROUNDS} rounds: the rename came first in {renamed}, the other writer in {kept}");
+        // Otherwise the two never met and nothing was checked.
+        assert!(renamed > 0 && kept > 0, "renamed {renamed}, kept {kept}");
+    }
+
+    #[test]
+    fn errors_name_no_path() {
+        for e in [
+            RenameError::Exists,
+            RenameError::Missing,
+            RenameError::Unsupported,
+            RenameError::InvalidName(Which::From),
+            RenameError::InvalidName(Which::To),
+            RenameError::Other(io::Error::from_raw_os_error(libc::EACCES)),
+        ] {
+            assert!(!e.to_string().contains('/'), "{e}");
+        }
+    }
+
+    #[test]
+    fn the_system_errors_mean_what_they_say() {
+        let of = |code| classify(io::Error::from_raw_os_error(code));
+        assert!(matches!(of(libc::EEXIST), RenameError::Exists));
+        assert!(matches!(of(libc::ENOENT), RenameError::Missing));
+        assert!(matches!(of(libc::EACCES), RenameError::Other(_)));
+        #[cfg(target_os = "linux")]
+        for code in [libc::EINVAL, libc::ENOSYS, libc::EOPNOTSUPP] {
+            assert!(matches!(of(code), RenameError::Unsupported), "{code}");
+        }
+        #[cfg(target_vendor = "apple")]
+        for code in [libc::ENOTSUP, libc::EOPNOTSUPP] {
+            assert!(matches!(of(code), RenameError::Unsupported), "{code}");
+        }
+    }
+}
