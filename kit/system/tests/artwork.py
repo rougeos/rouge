@@ -95,13 +95,21 @@ class Fake:
 
     def __init__(self, name):
         self.proc = subprocess.Popen([FAKE, name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        self.buf = b""
         assert self.line() == "fake-player: ready"
         _, _, self.unique, pid = self.line().split()
         self.pid = int(pid)
 
     def line(self):
-        assert select.select([self.proc.stdout], [], [], 5)[0], "the stand-in player says nothing"
-        return self.proc.stdout.readline().decode().strip()
+        # Its lines are cut here: two may come in one read, and a buffered reader would hold the
+        # second where `select` does not see it.
+        while b"\n" not in self.buf:
+            assert select.select([self.proc.stdout], [], [], 5)[0], "the stand-in player says nothing"
+            chunk = os.read(self.proc.stdout.fileno(), 4096)
+            assert chunk, "the stand-in player ended"
+            self.buf += chunk
+        line, _, self.buf = self.buf.partition(b"\n")
+        return line.decode().strip()
 
     def names(self, address):
         self.tell({"title": "A", "artUrl": address})
