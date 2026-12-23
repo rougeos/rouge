@@ -30,6 +30,8 @@ BUNDLE = os.path.join(HERE, "app", "dist", "listEnds.mjs")
 WIDE, NARROW = 700, 400
 KIT_SECTION = {"id": "com.rougeos.test.ListEnds", "size": [WIDE, 500], "minSize": [300, 200]}
 NEAR = 1.0
+# How far short of its end the list stands, in points: one of them is what the layout then moves it by.
+SHORT = range(20, 620, 20)
 STEPS = {
     "both-smaller": [(NARROW, 340)],
     "both-larger": [(WIDE, 500)],
@@ -122,14 +124,20 @@ def run(folder, painter, scale):
         moved = round(w.list()["offset"] - before, 2)
         heights = [tall, height(places(w.a))]
         check(f"list-ends.wraps.{where}", heights[1] > heights[0] + NEAR and moved > NEAR, {"row_heights": heights, "layout_moves": moved})
-        for name, short in (("far", 900), ("near", moved)):
-            w.resize([(WIDE, 500)])
-            w.scroll(w.list()["max"] - short)
-            was, at = w.short(), first_row(places(w.a))
-            frames = w.resize([(NARROW, 340)])
-            tops = [round(f[at[1]]["rect"][1] - f["ends"]["rect"][1], 2) if at[1] in f else None for f in frames]
-            ok = short > NEAR and was > NEAR and bool(tops) and all(t is not None and abs(t - at[0]) <= NEAR for t in tops) and w.short() > NEAR
-            check(f"list-ends.away.{name}.{where}", ok, {"short_by": [was, w.short()], "layout_moves": moved, "row": at, "its_top": tops[:6]})
+        for name, distances in (("far", [900]), ("near", SHORT)):
+            held, seen = [], []
+            for short in distances:
+                w.resize([(WIDE, 500)])
+                w.scroll(w.list()["max"] - short)
+                was, at = w.short(), first_row(places(w.a))
+                frames = w.resize([(NARROW, 340)])
+                tops = [round(f[at[1]]["rect"][1] - f["ends"]["rect"][1], 2) if at[1] in f else None for f in frames]
+                if was <= NEAR:
+                    continue
+                held.append(bool(tops) and all(t is not None and abs(t - at[0]) <= NEAR for t in tops) and w.short() > NEAR)
+                seen.append({"short_by": [was, w.short()], "row": at, "its_top": tops[:3]})
+            lost = [s for s, ok in zip(seen, held) if not ok]
+            check(f"list-ends.away.{name}.{where}", bool(held) and all(held), {"tried": [s["short_by"][0] for s in seen], "moved": lost[:4]})
     except Exception as e:
         check(f"list-ends.{where}", False, {"error": repr(e)[:600], "status": w.a.p.poll()})
     finally:
