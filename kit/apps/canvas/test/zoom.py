@@ -6,11 +6,13 @@ toolbar's zoom buttons are clicked, Control is held with the wheel, and two fing
 page. For each kind of page the stage shows, one with a fixed size, one sized to its content (a
 large and a small one) and one that fills the stage:
 
-- at 200% and at 400%, swipes in each direction, until the page stops, bring each of its four
+- at 200% and at 400%, swipes toward each corner, until the page stops, bring each of its four
   edges into the stage, with the stage's padding where the page has one;
-- Control with the wheel keeps the page's point under the pointer where it is, in and out;
-- a swipe while the zoom still glides, and one as soon as it has ended, moves the page and is not
-  undone (from the page's end, zooming out: the zoom's own offset is then past the new end);
+- Control with the wheel keeps the page's point under the pointer where it is, in and out, as far
+  as the page's edges allow; the toolbar's zoom keeps the stage's center in every frame it is seen;
+- a swipe while the zoom still glides (seen gliding as the swipe starts), and one as soon as it has
+  ended, moves the page and is not undone (from the page's end, zooming out: the zoom's own offset
+  is then past the new end). Not on the small page, which has nowhere to go at 200%;
 - at 50% the page takes the room it is drawn in; back at 100% it is where it was.
 
 And once each: the mouse wheel reaches the ends too, and an entry sized to its content that is
@@ -22,7 +24,7 @@ Where things are is read from the inspect tree, as drawn. Run inside a headless 
     python3 apps/canvas/test/zoom.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, subprocess, sys, time
+import json, math, subprocess, sys, time
 
 from pan import SMALL, Canvas, check, failures, walk
 from kitapp import pointer
@@ -127,20 +129,31 @@ def edge(v, side, pad):
 
 
 def edges(c, name, pad, magnified):
-    """Swipes to each end and checks the edge there. `magnified`: the page's size at this zoom."""
+    """Swipes toward two corners and checks the edges there. `magnified`: the size at this zoom."""
     v = still(c)
     size = v["page"][2:]
     check(f"{name}.size", all(abs(a - b) <= CLOSE for a, b in zip(size, magnified)), {"drawn": size, "expected": magnified, "stage": v["stage"][2:]})
-    for side, dx, dy in (("left", -FAR, 0), ("top", 0, -FAR), ("right", FAR, 0), ("bottom", 0, FAR)):
-        v = to_end(c, dx, dy)
-        axis = 0 if dx else 1
-        overflows = v["page"][2 + axis] + 2 * pad > v["stage"][2 + axis]
-        gap = edge(v, side, pad)
-        # An edge of a page larger than the stage stops at the stage's; a smaller page is whole.
-        check(f"{name}.{side}", gap >= -CLOSE and (gap <= CLOSE or not overflows), {"inside_by": gap, "larger_than_stage": overflows, "page": v["page"], "stage": v["stage"]})
+    for sides, by in ((("left", "top"), -FAR), (("right", "bottom"), FAR)):
+        v = to_end(c, by, by)
+        for axis, side in enumerate(sides):
+            overflows = v["page"][2 + axis] + 2 * pad > v["stage"][2 + axis]
+            gap = edge(v, side, pad)
+            # An edge of a page larger than the stage stops at the stage's; a smaller page is whole.
+            check(f"{name}.{side}", gap >= -CLOSE and (gap <= CLOSE or not overflows), {"inside_by": gap, "larger_than_stage": overflows, "page": v["page"], "stage": v["stage"]})
 
 
-def held(c, name, clicks):
+def placed(v, at, x, y, pad):
+    """Where the page's corner should be for its point `at` (parts of the page) to be at (x, y).
+    A page that would show past its own edge stops at the edge instead, and the point moves by the
+    rest. Only for a page larger than the stage."""
+    out = []
+    for i, p in enumerate((x, y)):
+        size, start, room = v["page"][2 + i], v["stage"][i], v["stage"][2 + i]
+        out.append(min(start + pad, max(start + room - pad - size, p - at[i] * size)))
+    return out
+
+
+def held(c, name, clicks, pad):
     """Control with the wheel at a point away from the stage's middle: the page's point stays."""
     v = still(c)
     (sx, sy, sw, sh), p = v["stage"], v["page"]
@@ -155,30 +168,55 @@ def held(c, name, clicks):
     pointer("scroll", 15 * clicks)
     keys.wait(timeout=5)
     now = still(c)
-    q = now["page"]
-    off = [round(q[0] + at[0] * q[2] - px, 1), round(q[1] + at[1] * q[3] - py, 1)]
-    check(name, now["zoom"] != v["zoom"] and max(map(abs, off)) <= 1.5, {"moved_by": off, "zoom": [v["zoom"], now["zoom"]], "page": q, "stage": now["stage"]})
+    q, want = now["page"], placed(now, at, px, py, pad)
+    off = [round(q[i] - want[i], 1) for i in (0, 1)]
+    stopped = [round(want[0] + at[0] * q[2] - px, 1), round(want[1] + at[1] * q[3] - py, 1)]
+    check(name, now["zoom"] != v["zoom"] and max(map(abs, off)) <= 1.5, {"off_by": off, "moved_by_the_edge": stopped, "zoom": [v["zoom"], now["zoom"]], "page": q, "stage": now["stage"]})
 
 
-def kept(c, name, pad, is_during):
+def glides(c, name, pad, width):
+    """The toolbar's zoom from 200% to 400%: the stage's center stays in every frame that is seen."""
+    v = zoom_to(c, 200)
+    (sx, sy, sw, sh), p = v["stage"], v["page"]
+    x, y = sx + sw / 2, sy + sh / 2
+    at = [(x - p[0]) / p[2], (y - p[1]) / p[3]]
+    click(c, "zoom-in")
+    seen, worst, end = set(), 0, time.time() + 5
+    while time.time() < end:
+        now = view(c)
+        q = now["page"]
+        seen.add(round(q[2]))
+        worst = max(worst, abs(q[0] + at[0] * q[2] - x), abs(q[1] + at[1] * q[3] - y))
+        if abs(q[2] - 4 * width) <= CLOSE:
+            break
+    still(c)
+    check(name, worst <= 2 and len(seen) > 2, {"center_moved_by_at_most": round(worst, 1), "widths_seen": sorted(seen)})
+
+
+def kept(c, name, pad, width, is_during):
     """From the page's end at 400%, zoomed out to 200% and swiped back at once."""
-    zoom_to(c, 400)
-    to_end(c, FAR, FAR)
-    click(c, "zoom-out")
-    if not is_during:
-        until(c, lambda v: v["zoom"] == "200%")
-    v = view(c)
-    middle(c, v)
-    pointer("swipe2", -NEAR, -NEAR, 10, 16, 300)
-    time.sleep(0.5)  # the swipe itself
-    v = still(c)
+    for _ in range(5):
+        zoom_to(c, 400)
+        to_end(c, FAR, FAR)
+        click(c, "zoom-out")
+        if not is_during:
+            until(c, lambda v: abs(v["page"][2] - 2 * width) <= CLOSE)
+        x, y = c.screen(c.node("canvas-stage")["bounds"], 600, 400)
+        pointer("move", x, y)
+        starts_at = round(view(c)["page"][2] / width * 100)
+        pointer("swipe2", -NEAR, -NEAR, 10, 16, 300)
+        time.sleep(0.5)  # the swipe itself
+        v = still(c)
+        if not is_during or 201 < starts_at < 399:
+            break
+    else:
+        return check(name, False, "no swipe started while the zoom was seen gliding, in 5 tries")
     size = [n + 2 * pad for n in v["page"][2:]]
     room = [max(0, size[i] - v["stage"][2 + i]) for i in (0, 1)]
     back = [max(0, round(-edge(v, side, pad), 1)) for side in ("right", "bottom")]
     sent = NEAR * 10
-    # While the zoom glides, the fingers' first moves may fall under its last steps.
-    least = [min(r, sent * (0.6 if is_during else 0.95)) for r in room]
-    check(name, all(b >= n - CLOSE for b, n in zip(back, least)), {"back_from_end": back, "sent": sent, "room": room, "at_least": least, "zoom": v["zoom"]})
+    least = [min(r, sent * 0.95) for r in room]
+    check(name, all(b >= n - CLOSE for b, n in zip(back, least)), {"back_from_end": back, "sent": sent, "room": room, "at_least": least, "starts_at_percent": starts_at, "zoom": v["zoom"]})
 
 
 def page(c, name, entry, pad):
@@ -186,18 +224,22 @@ def page(c, name, entry, pad):
     first = zoom_to(c, 100)
     w, h = first["page"][2:]
     print(f"INFO zoom.{name}: {entry} at 100% " + json.dumps(first), flush=True)
+    # A page that fills the stage is magnified from the stage's size in whole points (use-stage.ts,
+    # Math.round), so a stage of 1310.5 points makes a page of 1311 of them, 5244 at 400%.
+    if name == "free":
+        w, h = math.floor(w + 0.5), math.floor(h + 0.5)
     for percent in (200, 400):
         zoom_to(c, percent)
         edges(c, f"zoom.{name}-{percent}", pad, [w * percent / 100, h * percent / 100])
-    zoom_to(c, 400)
-    to_end(c, -FAR, -FAR)
+    if name != "fit-small":
+        kept(c, f"zoom.{name}-swipe-after-zoom", pad, w, False)
+        kept(c, f"zoom.{name}-swipe-during-zoom", pad, w, True)
+        glides(c, f"zoom.{name}-center-stays-in-glide", pad, w)
     middle(c, still(c))
-    pointer("swipe2", 60, 60, 10, 16, 100)
+    pointer("swipe2", -60, -60, 10, 16, 100)
     time.sleep(0.3)  # the swipe itself
-    held(c, f"zoom.{name}-point-stays-in", -1)
-    held(c, f"zoom.{name}-point-stays-out", 1)
-    kept(c, f"zoom.{name}-swipe-during-zoom", pad, True)
-    kept(c, f"zoom.{name}-swipe-after-zoom", pad, False)
+    held(c, f"zoom.{name}-point-stays-in", -1, pad)
+    held(c, f"zoom.{name}-point-stays-out", 1, pad)
     v = zoom_to(c, 50)
     to_end(c, -FAR, -FAR)
     v = still(c)

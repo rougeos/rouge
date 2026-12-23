@@ -7,7 +7,7 @@ import { addKeyListener, instantly, native, notifyOnNextCommit, type HostNode, t
 import type { Item } from "./entries.ts";
 import { frameSize, isContentFit } from "./frame-size.ts";
 import type { Settings } from "./state.ts";
-import { useStageZoom, type StageGeometry } from "./use-stage-zoom.ts";
+import { useStageZoom, type Glide, type StageGeometry } from "./use-stage-zoom.ts";
 
 /** One zoom key press multiplies or divides by this. */
 const KEY_STEP = 1.25;
@@ -29,6 +29,8 @@ export interface StageView {
   readonly isFit: boolean;
   /** A free entry shown zoomed, at the stage's size. */
   readonly isFreeZoom: boolean;
+  /** How the stage's content is drawn while a zoom glides; null at rest. */
+  readonly glide: Glide | null;
   readonly freeSize: [number, number] | null;
   /** The box of an entry sized to its content, which the entry's own size at 100% is read from. */
   readonly fitBox: RefObject<HostNode | null>;
@@ -37,7 +39,7 @@ export interface StageView {
   readonly box: RefObject<HostNode | null>;
   readonly scroll: RefObject<HostNode | null>;
   readonly onZoom: (e: ZoomEvent) => void;
-  readonly onScroll: (p: { x: number; y: number }) => void;
+  readonly onScroll: () => void;
   /** Zooms to a scale about the stage's centre (the Scale control, the control API). */
   readonly onScale: (s: number) => void;
 }
@@ -48,17 +50,20 @@ export function useStage(current: Item | undefined, settings: Settings, set: (p:
   // sized one, so the stage scrolls over it.
   const [freeSize, setFreeSize] = useState<[number, number] | null>(null);
   const isFit = !!current && isContentFit(current, settings);
-  const isFreeZoom = !!current && !sized && !isFit && settings.scale !== 1 && !!freeSize;
-  const size = sized ?? (isFreeZoom ? freeSize : null);
   const box = useRef<HostNode>(null);
   const scroll = useRef<HostNode>(null); // the stage's scroll, both ways
   // An entry sized to its content has its size from its layout, so it is read from the screen:
-  // before each step of a zoom, and as a zoomed page is scrolled, in case the entry has changed.
+  // as a zoom starts, and as a zoomed page is scrolled, in case the entry has changed. While a
+  // zoom glides it is on the screen at another size than its own, so the last one read stands.
   const fitBox = useRef<HostNode>(null);
   const [fitSize, setFitSize] = useState<readonly [number, number] | null>(null);
+  const lastFitSize = useRef<readonly [number, number] | null>(null);
+  const isGliding = useRef(false);
   const readFitSize = useCallback(() => {
+    if (isGliding.current) return lastFitSize.current;
     const now = drawnSize(fitBox.current);
     if (now) {
+      lastFitSize.current = now;
       setFitSize((was) => (was && Math.abs(was[0] - now[0]) < 0.5 && Math.abs(was[1] - now[1]) < 0.5 ? was : now));
     }
     return now;
@@ -69,7 +74,10 @@ export function useStage(current: Item | undefined, settings: Settings, set: (p:
     const page = sizedW !== undefined && sizedH !== undefined ? [sizedW, sizedH] as const : isFit ? readFitSize() : stage;
     return stage && page ? { stage, page, pad: sizedW !== undefined ? STAGE_PAD : 0, isCentered: isFit } : null;
   }, [sizedW, sizedH, isFit, readFitSize]);
-  const zoom = useStageZoom(settings.scale, set, scroll, geometry);
+  const zoom = useStageZoom(settings.scale, set, scroll, geometry, isGliding);
+  // Zoomed back to 100%, a free entry keeps its size until the glide has ended.
+  const isFreeZoom = !!current && !sized && !isFit && (settings.scale !== 1 || !!zoom.glide) && !!freeSize;
+  const size = sized ?? (isFreeZoom ? freeSize : null);
   const stageCentre = useCallback((): [number, number] => {
     const r = box.current ? native.rect(box.current) : null;
     if (r && !sized) setFreeSize([Math.round(r[2]), Math.round(r[3])]);
@@ -83,8 +91,9 @@ export function useStage(current: Item | undefined, settings: Settings, set: (p:
     }
   }, [current?.id, sized, settings.scale, freeSize, stageCentre]);
   // An entry sized to its content that opens in a stage already zoomed, or is loaded again there:
-  // its size is read once the frame with it has been drawn.
+  // its size is read once the frame with it has been drawn, or once the glide it opened in ends.
   const isFitZoom = isFit && settings.scale !== 1;
+  const isAtRest = !zoom.glide;
   useLayoutEffect(() => {
     if (!isFitZoom) return;
     let isShown = true;
@@ -94,13 +103,12 @@ export function useStage(current: Item | undefined, settings: Settings, set: (p:
       }
     });
     return () => { isShown = false; };
-  }, [current, isFitZoom, readFitSize]);
-  const onScroll = useCallback((p: { x: number; y: number }) => {
-    zoom.onScroll(p);
+  }, [current, isFitZoom, isAtRest, readFitSize]);
+  const onScroll = useCallback(() => {
     if (isFitZoom) {
       instantly(readFitSize);
     }
-  }, [zoom.onScroll, isFitZoom, readFitSize]);
+  }, [isFitZoom, readFitSize]);
   // Before a free entry is zoomed the first time, take the stage's size.
   const onZoom = useCallback((e: ZoomEvent) => { stageCentre(); zoom.onZoom(e); }, [stageCentre, zoom.onZoom]);
   const onScale = useCallback((s: number) => { const [x, y] = stageCentre(); zoom.zoomTo(s, x, y); }, [stageCentre, zoom.zoomTo]);
@@ -111,5 +119,5 @@ export function useStage(current: Item | undefined, settings: Settings, set: (p:
     else if (key === "-" || key === "_") { const [x, y] = stageCentre(); zoom.zoomBy(1 / KEY_STEP, x, y, true); }
     else if (key === "0") { const [x, y] = stageCentre(); zoom.zoomTo(1, x, y); }
   }), [stageCentre, zoom.zoomBy, zoom.zoomTo]);
-  return { sized, size, isFit, isFreeZoom, freeSize, fitBox, fitSize, box, scroll, onZoom, onScroll, onScale };
+  return { sized, size, isFit, isFreeZoom, glide: zoom.glide, freeSize, fitBox, fitSize, box, scroll, onZoom, onScroll, onScale };
 }
