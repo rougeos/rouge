@@ -100,6 +100,15 @@ Each entry says what changed, and one of:
   - A window keeps its active look while a shell piece, such as the launcher, has the keyboard, as
     on macOS with Spotlight (D63). Before, it was drawn inactive. Its open menus still close.
 
+- **New. A picture's own size before it is decoded: `onFacts` in `readPicture`'s request** (T912;
+  [packages/pictures/README.md](../packages/pictures/README.md)). For a window that takes its size from
+  its picture: give the size to `initialContentSize`.
+  - It is told once, before the picture, with the upright size, the format and the pages. It is not told
+    when nothing is known of the file, nor once the request's `signal` has fired.
+  - Its size is a hint for the window. Where the picture's own size differs, the picture's is right.
+  - Start no decoding or request from inside it.
+  - Leave it out for thumbnails: it costs a second, short run of the picture helper.
+
 - **New. A window that opens at its document's size: `<Window initialContentSize>`** (T668;
   [app-structure.md](app-structure.md#a-window-that-opens-at-its-documents-size)).
   - `initialContentSize={{ width, height, isProportional }}` is the size of the content alone, in
