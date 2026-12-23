@@ -201,8 +201,9 @@ jobs:
         esac
 
     # As the build machine runs it (kit/tests/tools/remote): the same shell, folder, user and
-    # variables. KIT_JOB_FILES is the folder whose files come back. The runner reads no workflow
-    # command (`::name::`) in the output.
+    # variables, and CI as in a kit run: the renderer's build script watches it, so without it cargo
+    # compiles the renderer's main crate again. KIT_JOB_FILES is the folder whose files come back.
+    # The runner reads no workflow command (`::name::`) in the output.
     - name: Run the command
       id: run
       env:
@@ -212,7 +213,7 @@ jobs:
       run: |
         out=$RUNNER_TEMP/kit-job; t=$(date +%s); code=0
         quiet=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); echo "::stop-commands::$quiet"
-        timeout -k 10 45m docker exec -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs -e KIT_JOB_FILES=/src/build/job-files \
+        timeout -k 10 45m docker exec -e CI=true -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs -e KIT_JOB_FILES=/src/build/job-files \
           -e KIT_BUILT="${MODULES:+yes}" -e CARGO_BUILD_JOBS="$(nproc)" \
           -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
           -u "$BOX_USER" -w "$BOX_DIR" "$BOX" bash -lc "set -o pipefail; cd $BOX_DIR; $COMMAND" </dev/null 2>&1 \
