@@ -1454,9 +1454,15 @@ jobs:
         python3 -I os/tools/oci-labels self-test
     # Every element of ours is in a cache list, or of a kind that is not
     # cached on purpose (task T411): one that is in none is built again in
-    # every run and nobody sees it.
+    # every run and nobody sees it. And in a group of the reproducibility
+    # check, or named as not compared (task T264): one that is in none would
+    # never be compared, and nobody would know.
     - name: Every element is in os/tools/own-elements
       run: os/tools/own-elements check
+    # The comparison of the reproducibility check (repro.yml), on made-up
+    # files, archives and images.
+    - name: Self-test of os/tools/build-again
+      run: python3 -I os/tools/build-again self-test
     # The desktop entries' check's refused kinds (task T576): its verdict on
     # made-up entries, with no image; the image's own run is further down.
     - name: Self-test of os/tools/desktop-entries-check

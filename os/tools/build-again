@@ -1,32 +1,53 @@
 #!/usr/bin/env python3
-"""Build elements once more and compare them with the artifacts main ships
-(task T264; os/docs/ci.md, "The reproducibility check").
+"""Build elements once more and compare them with what main ships (task
+T264; os/docs/ci.md, "The reproducibility check"). Used by repro.yml.
 
-    os/tools/build-again check OUT ELEMENT... -- [BST OPTIONS...]
-        BST_CACHE (os/tools/bst) holds main's artifacts of the elements,
-        restored from GitHub's cache. They are copied to OUT/main, deleted
-        from BST_CACHE and built again there, and each pair is compared.
-        Needs root and podman, as os/tools/own-cache does.
+    os/tools/build-again pending OUT GROUP ARCH [--entry DIR] [--verdicts FILE]
+        Which elements of GROUP have no verdict under their present key:
+        written to OUT, and their number to GITHUB_OUTPUT as `pending`.
+        GROUP is kernel, node, rust or image (os/tools/own-elements), or
+        fdsdk: the elements of freedesktop-sdk that main's cache entry DIR
+        holds because its public cache does not serve them.
+    os/tools/build-again check OUT ARCH --run ID
+        Those elements, built again and compared. BST_CACHE (os/tools/bst)
+        holds main's artifacts, restored from GitHub's cache: they are
+        copied to OUT/main, deleted from BST_CACHE and built there again.
+        No entry holds the images, so main's are the archives that its run
+        ID uploaded (fetched with GH_TOKEN). OUT/verdicts.json then holds a
+        verdict for each key that came out identical.
+    os/tools/build-again prove OUT ARCH
+        Builds test/build-again-plant.bst twice, which differs each time,
+        and fails unless every difference is found and named.
+    os/tools/build-again merge OUT.json IN.json...
+        One file of verdicts from several, without those past their time.
     os/tools/build-again self-test
-        The comparison and the reading of a build log, with no BuildStream.
+        Everything that needs no BuildStream.
+
+TREE is the checkout whose elements are built, by default this one: the
+check builds the commit of main's run with the tools of its own commit.
+check and prove need root and podman, as os/tools/own-cache does.
 
 What is compared is all that an artifact holds: every file's contents and
 whether it is executable, every link's target, every folder, and the
 element's public data. BuildStream keeps no date, owner or other mode of a
 file in an artifact, so none can differ there. Where they do exist, in an
-archive an element makes (an image's layers), they are part of a file's
-contents; when two archives differ, their entries are compared and named,
-with mode, owner and date.
+archive an element makes, they are part of a file's contents; when two
+archives differ, their entries are compared and named, with mode, owner and
+date. An image's layers are such archives, each named after its contents:
+they are paired by their place in the image first.
 
-It fails, and never passes for want of a comparison, when: an artifact of
-main's is missing; BuildStream still finds one after the deletion; the
-build's log does not show that the element was built; the build fails; or
-anything differs. OUT/report.txt names every difference, and OUT/differing
-holds both copies of the first files that differ.
+It fails, and never passes for want of a comparison, when: something of
+main's is missing; BuildStream still finds an artifact after the deletion;
+the build's log does not show that the element was built; the build fails;
+or anything differs. OUT/report.txt names every difference, and
+OUT/differing holds both copies of the first files that differ.
 
 Exit status: 0 all identical; 1 not; 2 wrong arguments.
 """
+import datetime
+import difflib
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -41,6 +62,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SHOWN = 40
 # Files of which both copies are kept, and the largest worth keeping.
 KEPT, KEPT_BYTES = 25, 200_000_000
+# A verdict's life, that of the artifact that carries it (GitHub's longest).
+LIFE = datetime.timedelta(days=90)
+FDSDK = "freedesktop-sdk.bst:"
+PLANT = "test/build-again-plant.bst"
+# The images, which are in no cache entry: the artifact of main's run that
+# holds each, and its file.
+IMAGES = {
+    "oci/image.bst": ("image-product-{0}", "rouge-{0}.oci.tar.zst"),
+    "oci/test/image.bst": ("image-{0}", "rouge-test-{0}.oci.tar.zst"),
+    "oci/nvidia/image.bst": ("image-nvidia-{0}", "rouge-nvidia-{0}.oci.tar.zst"),
+}
+# What the planted element must be reported for, line by line, and what must
+# not be named, since it never changes.
+PLANTED = [r"/contents: contents", r"/link: link", r"/name-\S+: only in main's", r"/name-\S+: only in the new one", r"/modes/\w: executable",
+           r"/archive\.tar: contents", r"  in it, contents: contents", r"  in it, date: date", r"  in it, owner: mode, owner",
+           r"/image, layer 2 of 2: contents"]
+NOT_PLANTED = r"fixed|layer 1 of"
 
 
 class Stop(Exception):
@@ -73,7 +111,7 @@ def archive_listing(path):
     listing = {}
     try:
         with tarfile.open(path) as tar:
-            for n, m in enumerate(tar):
+            for m in tar:
                 contents = ""
                 if m.isreg():
                     sha = hashlib.sha256()
@@ -83,30 +121,137 @@ def archive_listing(path):
                     contents = sha.hexdigest()
                 listing[m.name] = {"kind": m.type.decode("latin1"), "contents": contents, "link": m.linkname,
                                    "mode": m.mode, "owner": (m.uid, m.gid, m.uname, m.gname), "date": m.mtime,
-                                   "attributes": sorted((k, v) for k, v in m.pax_headers.items() if k != "mtime"),
-                                   "place in the archive": n}
+                                   "attributes": sorted((k, v) for k, v in m.pax_headers.items() if k != "mtime")}
     except (tarfile.TarError, OSError, EOFError):
         return None
     return listing
 
 
 def inside(a, b):
-    """What differs in two archives, as lines; empty when they are none."""
+    """What differs in two archives that are not the same, as lines; empty
+    when they are no archives."""
     la, lb = archive_listing(a), archive_listing(b)
     if la is None or lb is None:
         return []
-    return [f"{p}: {', '.join(f)}" for p, f in differences(la, lb).items()]
+    lines = [f"{p}: {', '.join(f)}" for p, f in differences(la, lb).items()]
+    if [p for p in la if p in lb] != [p for p in lb if p in la]:
+        lines.append("the order of the entries")
+    return lines or ["every entry is alike: only the archive's own form differs"]
+
+
+def json_differences(a, b, at=""):
+    """Where two JSON values differ, but for what names a blob: those are
+    compared themselves."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [line for k in sorted(a.keys() | b.keys()) if k not in ("digest", "size", "diff_ids")
+                for line in json_differences(a.get(k), b.get(k), f"{at}.{k}" if at else k)]
+    if at == "layers" and len(a or ()) != len(b or ()):
+        return []  # a layer more or less is said of the layer itself
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [line for n, (x, y) in enumerate(zip(a, b), 1) for line in json_differences(x, y, f"{at}[{n}]")]
+    return [] if a == b else [f"{at}: {json.dumps(a)[:80]} in main's, {json.dumps(b)[:80]} in the new one"]
+
+
+def image_differences(top, stored_a, stored_b, keep):
+    """The differences of two OCI layouts, each in the folder `top`, part by
+    part: ([line], the paths these lines speak for). A part is named after
+    its contents, so it is found by its place: the manifest, the
+    configuration, each layer. For stored_* and keep, see compared()."""
+    def load(stored, path):
+        with open(stored(path), "rb") as f:
+            return json.loads(f.read())
+
+    def parts(stored):
+        def blob(d):
+            return f"{top}/blobs/{d['digest'].replace(':', '/')}"
+        found = []
+        for m in load(stored, f"{top}/index.json")["manifests"]:
+            manifest = load(stored, blob(m))
+            found.append((blob(m), blob(manifest["config"]), [blob(x) for x in manifest["layers"]]))
+        return found
+
+    pa, pb = parts(stored_a), parts(stored_b)
+    if len(pa) != len(pb):
+        return [], set()
+    lines, spoken = [], {f"{top}/index.json"}
+    name = f"{top or '/'}, "
+    lines += [f"{name}index: {d}" for d in json_differences(*(load(s, f"{top}/index.json") for s in (stored_a, stored_b)))]
+    for (ma, ca, la), (mb, cb, lb) in zip(pa, pb):
+        for what, x, y in (("manifest", ma, mb), ("configuration", ca, cb)):
+            if x != y:
+                spoken |= {x, y}
+                lines += [f"{name}{what}: {d}" for d in json_differences(load(stored_a, x), load(stored_b, y))]
+        for op, i, j, k, l in difflib.SequenceMatcher(None, la, lb, autojunk=False).get_opcodes():
+            for x, y in itertools.zip_longest(range(i, j), range(k, l)) if op != "equal" else ():
+                if y is None:
+                    spoken.add(la[x])
+                    lines.append(f"{name}layer {x + 1} of {len(la)}: only in main's")
+                elif x is None:
+                    spoken.add(lb[y])
+                    lines.append(f"{name}layer {y + 1} of {len(lb)}: only in the new one")
+                else:
+                    spoken |= {la[x], lb[y]}
+                    lines.append(f"{name}layer {x + 1} of {len(la)}: contents")
+                    lines += [f"  in it, {d}" for d in inside(stored_a(la[x]), stored_b(lb[y]))]
+                    keep(la[x], lb[y])
+    return lines, spoken
+
+
+def folder_listing(top):
+    """The files of a folder on disk, as an artifact lists them, and
+    {contents: file}."""
+    listing, files = {}, {}
+    for folder, folders, names in os.walk(top):
+        for n in folders + names:
+            path = os.path.join(folder, n)
+            shown = "/" + os.path.relpath(path, top)
+            if os.path.islink(path):
+                listing[shown] = {"kind": "link", "link": os.readlink(path)}
+            elif os.path.isdir(path):
+                listing[shown] = {"kind": "folder"}
+            else:
+                with open(path, "rb") as f:
+                    contents = hashlib.file_digest(f, "sha256").hexdigest()
+                listing[shown] = {"kind": "file", "contents": contents, "executable": bool(os.stat(path).st_mode & 0o100)}
+                files[contents] = path
+    return listing, files
+
+
+def compared(la, lb, stored_a, stored_b, keep):
+    """The lines that say how two listings differ. stored_* gives the file
+    that holds a path; keep(path of main's, path of the new one) is told of
+    each pair whose contents differ."""
+    diff, lines = differences(la, lb), []
+    if diff:
+        for index in (p for p in la if p.endswith("/index.json") and p in lb):
+            top = index.removesuffix("/index.json")
+            if f"{top}/oci-layout" not in la:
+                continue
+            try:
+                found, spoken = image_differences(top, stored_a, stored_b, keep)
+            except (KeyError, TypeError, ValueError):
+                continue  # no layout after all: its files are named as they are
+            if found:
+                lines += found
+                diff = {p: f for p, f in diff.items() if p not in spoken}
+    for path, fields in diff.items():
+        lines.append(f"{path}: {', '.join(fields)}")
+        if "contents" in fields:
+            lines += [f"  in it, {x}" for x in inside(stored_a(path), stored_b(path))]
+            keep(path, path)
+    return lines
 
 
 # -- in BuildStream's container ------------------------------------------------
 
 def compare(main, again, out):
-    """OUT/elements.json: [[key, name]]. Writes OUT/compare.json."""
+    """OUT/elements.json: [[key, name]]; main's images: OUT/main-images/NAME.
+    Writes OUT/compare.json."""
     from buildstream._protos.build.bazel.remote.execution.v2 import remote_execution_pb2
     from buildstream._protos.buildstream.v2 import artifact_pb2
 
-    def stored(cache, digest):
-        return os.path.join(cache, "cas", "objects", digest.hash[:2], digest.hash[2:])
+    def stored(cache, contents):
+        return os.path.join(cache, "cas", "objects", contents[:2], contents[2:])
 
     def artifacts(cache):
         found = {}
@@ -135,7 +280,7 @@ def compare(main, again, out):
         if not digest.hash:
             return into
         d = remote_execution_pb2.Directory()
-        with open(stored(cache, digest), "rb") as f:
+        with open(stored(cache, digest.hash), "rb") as f:
             d.ParseFromString(f.read())
         if where:
             into[where] = {"kind": "folder", **properties(d)}
@@ -151,34 +296,39 @@ def compare(main, again, out):
     with open(os.path.join(out, "elements.json")) as f:
         elements = json.load(f)
     for key, name in elements:
-        a, b = theirs.get(key), ours.get(key)
-        if a is None or b is None:
-            result[name] = {"missing": "main's artifact" if a is None else "the new artifact"}
+        a, b, image = theirs.get(key), ours.get(key), os.path.join(out, "main-images", name.replace("/", "-"))
+        # An image's folder is there or not; it is never taken from a cache.
+        there = os.path.isdir(image) if name in IMAGES else a is not None
+        if not there or b is None:
+            result[name] = {"missing": "the new artifact" if there else "main's"}
             continue
-        la, lb = listing(main, a.files), listing(again, b.files)
-        diff = differences(la, lb)
-        lines = []
-        for path, fields in diff.items():
-            lines.append(f"{path}: {', '.join(fields)}")
-            if "contents" not in fields:
-                continue
-            files = [stored(c, remote_execution_pb2.Digest(hash=l[path]["contents"])) for c, l in ((main, la), (again, lb))]
-            lines += [f"  in it, {x}" for x in inside(*files)]
-            if kept < KEPT and max(map(os.path.getsize, files)) < KEPT_BYTES:
+        lb, hold_b = listing(again, b.files), lambda c: stored(again, c)
+        if name in IMAGES:
+            la, files = folder_listing(image)
+            hold_a, same_public, same_log = files.get, True, False
+        else:
+            la, hold_a = listing(main, a.files), lambda c: stored(main, c)
+            same_public = a.public_data.hash == b.public_data.hash
+            same_log = bool(a.logs) and [l.digest.hash for l in a.logs] == [l.digest.hash for l in b.logs]
+
+        def keep(path_a, path_b):
+            nonlocal kept
+            pair = (("main", path_a, hold_a(la[path_a]["contents"])), ("again", path_b, hold_b(lb[path_b]["contents"])))
+            if kept < KEPT and all(os.path.getsize(file) < KEPT_BYTES for _, _, file in pair):
                 kept += 1
-                for side, f in zip(("main", "again"), files):
-                    to = os.path.join(out, "differing", side, name.replace("/", "-") + path)
+                for side, path, file in pair:
+                    to = os.path.join(out, "differing", side, name.replace("/", "-").replace(":", "-") + path)
                     os.makedirs(os.path.dirname(to), exist_ok=True)
-                    shutil.copyfile(f, to)
-        if a.public_data.hash != b.public_data.hash:
+                    shutil.copyfile(file, to)
+
+        lines = compared(la, lb, lambda p: hold_a(la[p]["contents"]), lambda p: hold_b(lb[p]["contents"]), keep)
+        if not same_public:
             lines.append("the element's public data: contents")
         kinds = [e["kind"] for e in la.values()]
-        result[name] = {"entries": len(la), "differing": len(diff) + (a.public_data.hash != b.public_data.hash),
-                        "files": kinds.count("file"), "links": kinds.count("link"), "folders": kinds.count("folder"),
+        result[name] = {"files": kinds.count("file"), "links": kinds.count("link"), "folders": kinds.count("folder"),
                         "dated": sum("date" in e or "mode" in e for e in la.values()), "lines": lines,
-                        "tree": [a.files.hash, b.files.hash],
-                        "logs": [[l.name for l in x.logs] for x in (a, b)],
-                        "same_log": bool(a.logs) and [l.digest.hash for l in a.logs] == [l.digest.hash for l in b.logs]}
+                        "same": la == lb and same_public, "same_log": same_log,
+                        "logs": [[l.name for l in x.logs] if x else [] for x in (a, b)]}
     with open(os.path.join(out, "compare.json"), "w") as f:
         json.dump(result, f, indent=1)
     return 0
@@ -186,118 +336,254 @@ def compare(main, again, out):
 
 # -- on the runner -------------------------------------------------------------
 
-LINE = re.compile(r"\[(\d+):(\d\d):(\d\d)\]\[\w* *\]\[ *build:(\S+) *\] SUCCESS +\S+-build\.\S+\.log\s*$")
+DONE = re.compile(r"\[(\d+):(\d\d):(\d\d)\]\[\w* *\]\[ *(build|pull):(\S+) *\] SUCCESS +\S+-(?:build|pull)\.\S+\.log\s*$")
 
 
 def built(log):
-    """{element: seconds} of the elements a build's log says were built."""
-    return {m[4]: int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) for m in map(LINE.search, log.splitlines()) if m}
+    """What a build's log says: ({element: seconds} of those built,
+    {elements pulled from freedesktop-sdk's public cache})."""
+    found = [m.groups() for m in map(DONE.search, log.splitlines()) if m]
+    return ({e: int(h) * 3600 + int(m) * 60 + int(s) for h, m, s, what, e in found if what == "build"},
+            {e for *_, what, e in found if what == "pull"})
 
 
-def report(elements, result, seconds):
-    """The report's lines, and whether everything is identical."""
-    lines, ok = [], True
+def report(elements, result, seconds, pulled=()):
+    """The report's lines, and the names of the identical elements."""
+    lines, same = [], []
     for _, name in elements:
         r = result.get(name, {"missing": "the comparison"})
+        # Its public cache may serve an element again that it did not when
+        # main ran: then that copy, which others built, is compared.
+        how = (f"built again in {seconds[name] // 60} min {seconds[name] % 60:02d} s" if name in seconds else
+               "freedesktop-sdk's own copy, which its cache serves again" if name in pulled and name.startswith(FDSDK) else None)
         if "missing" in r:
             lines.append(f"{name}: NOT COMPARED: {r['missing']} is missing")
-        elif name not in seconds:
+        elif not how:
             lines.append(f"{name}: NOT COMPARED: the log does not show that it was built again")
         elif r["same_log"]:
             lines.append(f"{name}: NOT COMPARED: both artifacts come from one build")
         else:
-            what = (f"{r['files']} files, {r['links']} links, {r['folders']} folders; "
-                    f"built again in {seconds[name] // 60} min {seconds[name] % 60:02d} s")
-            if not r["differing"] and r["tree"][0] == r["tree"][1]:
+            what = f"{r['files']} files, {r['links']} links, {r['folders']} folders; {how}"
+            if r["same"] and not r["lines"]:
                 lines.append(f"{name}: identical ({what})")
-                continue
-            lines.append(f"{name}: DIFFERENT: {r['differing']} of {r['entries']} entries ({what})")
-            lines += [f"    {x}" for x in r["lines"]]
-        ok = False
-    return lines, ok
+                same.append(name)
+            else:
+                n = sum(not x.startswith(" ") for x in r["lines"])
+                lines.append(f"{name}: DIFFERENT, {n} differences ({what})" if n != 1 else f"{name}: DIFFERENT, one difference ({what})")
+                lines += [f"    {x}" for x in r["lines"]]
+    return lines, same
 
 
-def check(out, elements, options):
-    bst = [os.path.join(HERE, "bst"), *options]
-    cache = os.environ["BST_CACHE"]
+def shortened(lines):
+    """At most SHOWN lines of differences for each element."""
+    shown, n = [], 0
+    for line in lines:
+        n = n + 1 if line.startswith(" ") else 0
+        if n <= SHOWN:
+            shown.append(line)
+        elif n == SHOWN + 1:
+            shown.append("    ... the rest is in report.txt")
+    return shown
 
-    def run(*command, **how):
-        p = subprocess.run(command, text=True, **how)
-        if p.returncode:
-            raise Stop(f"exit status {p.returncode}: {' '.join(command)[:300]}")
-        return p.stdout
 
-    def states():
-        shown = run(*bst, "show", "--deps", "none", "--format", "@@%{state}@@%{full-key}@@%{name}", *elements, stdout=subprocess.PIPE)
-        found = {l[3]: (l[1].strip(), l[2]) for l in (line.split("@@") for line in shown.splitlines() if line.startswith("@@"))}
+def errors(lines):
+    """One line for each element that is not identical, with its first
+    difference."""
+    return [line + (f"; the first: {after.strip()}" if after.startswith(" ") else "")
+            for line, after in zip(lines, lines[1:] + [""]) if not line.startswith(" ") and ": identical (" not in line]
+
+
+def run(*command, **how):
+    p = subprocess.run(command, text=True, **how)
+    if p.returncode:
+        raise Stop(f"exit status {p.returncode}: {' '.join(command)[:300]}")
+    return p.stdout
+
+
+def write(path, value):
+    with open(path, "w") as f:
+        json.dump(value, f, indent=1)
+
+
+def read(path):
+    with open(path) as f:
+        return json.load(f)
+
+
+class Tree:
+    """The checkout whose elements are built, with base.yml's options."""
+
+    def __init__(self, arch, path=None):
+        self.path = path or os.environ.get("TREE") or os.path.dirname(os.path.dirname(HERE))
+        self.bst = [os.path.join(self.path, "os/tools/bst"), "--option", "arch", arch, "--option", "kernel", "rouge", "--option", "accounts", "own"]
+
+    def show(self, elements, deps="none"):
+        """{element: (state, key)}"""
+        shown = run(*self.bst, "show", "--deps", deps, "--format", "@@%{state}@@%{full-key}@@%{name}", *elements, stdout=subprocess.PIPE)
+        found = {l[3].strip(): (l[1].strip(), l[2]) for l in (line.split("@@") for line in shown.splitlines() if line.startswith("@@"))}
         if missing := [e for e in elements if e not in found]:
             raise Stop(f"BuildStream does not show {', '.join(missing)}")
         return found
 
+
+def fresh(verdicts):
+    """The verdicts that are not past their time."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    return {k: v for k, v in verdicts.items() if now - datetime.datetime.fromisoformat(v["date"]) < LIFE}
+
+
+def pending(out, group, arch, entry, verdicts):
+    tree = Tree(arch)
+
+    def ours(g):
+        """A group's elements that the tree has: it may be some commits older
+        than this list."""
+        listed = run(os.path.join(HERE, "own-elements"), arch, "rouge", "own", f"again-{g}", stdout=subprocess.PIPE).split()
+        return [e for e in listed if os.path.exists(os.path.join(tree.path, "os/elements", e))]
+
+    if group == "fdsdk":
+        held = {f for _, _, files in os.walk(os.path.join(entry, "buildstream/artifacts/refs")) for f in files}
+        everything = tree.show([e for g in ("kernel", "node", "rust", "image") for e in ours(g)], "all")
+        shown = {n: k for n, (_, k) in everything.items() if n.startswith(FDSDK) and k in held}
+    else:
+        shown = {n: k for n, (_, k) in tree.show(ours(group)).items()}
+    if not shown:
+        raise Stop(f"no element in the group {group}")
+    had = fresh(read(verdicts)) if verdicts and os.path.exists(verdicts) else {}
+    left = [[k, n] for n, k in shown.items() if k not in had]
     os.makedirs(out, exist_ok=True)
-    say("== main's artifacts")
-    before = states()
+    write(os.path.join(out, "elements.json"), left)
+    say(f"{group}: {len(shown)} elements, {len(shown) - len(left)} with a verdict under their present key, {len(left)} to build again")
+    for k, n in left:
+        say(f"  {k[:12]} {n}")
+    for path, line in ((os.environ.get("GITHUB_OUTPUT"), f"pending={len(left)}"),
+                       (os.environ.get("GITHUB_STEP_SUMMARY"), f"**{group}**: {len(shown)} elements, {len(left)} without a verdict under their present key\n")):
+        if path:
+            with open(path, "a") as f:
+                f.write(line + "\n")
+    return 0
+
+
+def fetch_images(out, arch, names, main_run):
+    """Main's images, unpacked where compare() reads them. One that cannot be
+    had is reported there as missing."""
+    for name in names:
+        artifact, file = (x.format(arch) for x in IMAGES[name])
+        to, archives = os.path.join(out, "main-images", name.replace("/", "-")), os.path.join(out, "archives")
+        try:
+            run(os.path.join(HERE, "ci-get-artifact"), artifact, archives, "--run", main_run)
+            os.makedirs(to + ".part")
+            run("tar", "--zstd", "-xf", os.path.join(archives, file), "-C", to + ".part")
+            os.rename(to + ".part", to)
+        except Stop as e:
+            say(f"{name}: {e}")
+        shutil.rmtree(archives, ignore_errors=True)
+
+
+def build_and_compare(tree, arch, out, main_run):
+    """(the report's lines, the names of the identical elements, whether the
+    build ended well)."""
+    elements = read(os.path.join(out, "elements.json"))
+    cache, names, keys = os.environ["BST_CACHE"], [n for _, n in elements], {n: k for k, n in elements}
+
+    say("== main's")
+    before = tree.show(names)
     for name, (state, key) in before.items():
         say(f"{key[:12]} {state:12} {name}")
-    if absent := [n for n, (state, _) in before.items() if state != "cached"]:
-        raise Stop(f"nothing of main's to compare with: no artifact of {', '.join(absent)} at its present key")
-    keys = [[before[e][1], e] for e in elements]
-    with open(os.path.join(out, "elements.json"), "w") as f:
-        json.dump(keys, f)
+        if key != keys[name]:
+            raise Stop(f"the key of {name} has moved since it was listed")
+    fetch_images(out, arch, [n for n in names if n in IMAGES], main_run)
+    held = [n for n in names if before[n][0] == "cached"]
+    build = [n for n in names if n in held or n in IMAGES]
+    if not build:
+        raise Stop("nothing of main's to compare with: no artifact at the present keys")
     with open(os.path.join(out, "keys"), "w") as f:
-        f.write("".join(k + "\n" for k, _ in keys))
+        f.write("".join(keys[n] + "\n" for n in held))
     run(os.path.join(HERE, "own-cache"), "export-keys", os.path.join(out, "main"), os.path.join(out, "keys"))
 
-    say("== deleted from the cache")
-    run(*bst, "artifact", "delete", *elements)
-    after = states()
-    for name, (state, key) in after.items():
-        say(f"{key[:12]} {state:12} {name}")
-        if state == "cached" or key != before[name][1]:
-            raise Stop(f"{name} is still in the cache after its deletion, or its key has moved")
+    if held:
+        say("== deleted from the cache")
+        run(*tree.bst, "artifact", "delete", *held)
+        for name, (state, key) in tree.show(held).items():
+            say(f"{key[:12]} {state:12} {name}")
+            if state == "cached" or key != keys[name]:
+                raise Stop(f"{name} is still in the cache after its deletion, or its key has moved")
 
     say("== built again")
     t0 = time.time()
     with open(os.path.join(out, "build.log"), "w") as log:
-        p = subprocess.Popen([os.path.join(HERE, "bst-fetch-retry"), *bst, "build", *elements],
+        p = subprocess.Popen([os.path.join(HERE, "bst-fetch-retry"), *tree.bst, "build", *build],
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         for line in p.stdout:
             log.write(line)
             sys.stdout.write(line)
-        if p.wait():
-            raise Stop("the second build failed")
-    say(f"build step: {(time.time() - t0) / 60:.1f} min")
+        failed = p.wait()
+    say(f"build step: {(time.time() - t0) / 60:.1f} min, exit status {failed}")
 
     say("== compared")
-    with open(os.path.join(HERE, "bst")) as f:
+    with open(tree.bst[0]) as f:
         image = re.search(r'registry[^}"]*@sha256:[0-9a-f]+', f.read())[0]
     run("podman", "run", "--rm", "-v", f"{cache}/buildstream:/again:ro", "-v", f"{os.path.realpath(out)}:/out",
         "-v", f"{os.path.realpath(__file__)}:/build-again:ro", image, "python3", "/build-again", "compare", "/out/main/buildstream", "/again", "/out")
-    with open(os.path.join(out, "compare.json")) as f:
-        result = json.load(f)
+    result = read(os.path.join(out, "compare.json"))
     with open(os.path.join(out, "build.log"), errors="replace") as f:
-        lines, ok = report(keys, result, built(f.read()))
+        lines, same = report(elements, result, *built(f.read()))
     for name, r in result.items():
         if "logs" in r:
-            say(f"{name}: main's from {', '.join(r['logs'][0]) or 'no log'}; the new one from {', '.join(r['logs'][1]) or 'no log'}; "
+            theirs = f"run {main_run}" if name in IMAGES else ", ".join(r["logs"][0]) or "no log"
+            say(f"{name}: main's from {theirs}; the new one from {', '.join(r['logs'][1]) or 'no log'}; "
                 f"entries with a date or a mode of their own: {r['dated']}")
     with open(os.path.join(out, "report.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
-    shown = []
-    for line in lines:
-        more = len(shown) - max((i for i, l in enumerate(shown) if not l.startswith(" ")), default=0)
-        if not line.startswith(" ") or more < SHOWN:
-            shown.append(line)
-    text = "\n".join(shown)
+    return lines, same, not failed
+
+
+def check(out, arch, main_run):
+    lines, same, ended_well = build_and_compare(Tree(arch), arch, out, main_run)
+    elements = read(os.path.join(out, "elements.json"))
+    verdict = {"date": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "run": os.environ.get("GITHUB_RUN_ID", "")}
+    write(os.path.join(out, "verdicts.json"), {k: {"element": n, **verdict} for k, n in elements if n in same})
+    text = "\n".join(shortened(lines))
     say(text)
     if path := os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(path, "a") as f:
-            f.write(f"### Built again\n\n```\n{text}\n```\n")
-    for i, line in enumerate(lines):
-        if not line.startswith(" ") and ": identical (" not in line:
-            first = lines[i + 1].strip() if i + 1 < len(lines) and lines[i + 1].startswith(" ") else ""
-            say(f"::error::{line}{'; the first: ' + first if first else ''}")
-    return 0 if ok else 1
+            f.write(f"{len(same)} of {len(elements)} identical\n\n```\n{text}\n```\n")
+    if not ended_well:
+        say("::error::the second build failed; what it built before is compared")
+    for line in errors(lines):
+        say(f"::error::{line}")
+    return 0 if ended_well and len(same) == len(elements) else 1
+
+
+def unproven(lines):
+    """What is wrong with the planted element's report."""
+    wrong = [f"not named: {p}" for p in PLANTED if not any(re.fullmatch(" {4}" + p, x) for x in lines)]
+    return wrong + [f"named, though it never changes: {x.strip()}" for x in lines if x.startswith(" ") and re.search(NOT_PLANTED, x)]
+
+
+def prove(out, arch):
+    tree = Tree(arch, os.path.dirname(os.path.dirname(HERE)))
+    os.makedirs(out, exist_ok=True)
+    run(*tree.bst, "build", PLANT)
+    write(os.path.join(out, "elements.json"), [[k, n] for n, (_, k) in tree.show([PLANT]).items()])
+    lines, same, ended_well = build_and_compare(tree, arch, out, None)
+    say("\n".join(lines))
+    wrong = unproven(lines) + (["the build failed"] if not ended_well else []) + (["called identical"] if same else [])
+    for w in wrong:
+        say(f"::error::the check does not find what it must: {w}")
+    say("the check finds every planted difference" if not wrong else f"{len(wrong)} faults")
+    return 1 if wrong else 0
+
+
+def merge(out, files):
+    every = {}
+    for f in files:
+        for key, v in read(f).items():
+            if key not in every or every[key]["date"] < v["date"]:
+                every[key] = v
+    write(out, fresh(every))
+    say(f"{len(read(out))} verdicts from {len(files)} files, {len(every) - len(read(out))} past their time left out")
+    return 0
 
 
 # -- self-test -----------------------------------------------------------------
@@ -333,54 +619,131 @@ def self_test():
                         setattr(m, k, v)
                     t.addfile(m, io.BytesIO(data))
             return path
-        one = tar("one", [("x", b"1", {}), ("y", b"2", {})])
-        expect("two equal archives", inside(one, tar("same", [("x", b"1", {}), ("y", b"2", {})])), [])
+        x, y = ("x", b"1", {}), ("y", b"2", {})
+        one = tar("one", [x, y])
         for what, fields in (("date", {"mtime": 5}), ("mode", {"mode": 0o4755}), ("owner", {"uid": 7})):
-            expect(f"in an archive, another {what}", inside(one, tar(what, [("x", b"1", {}), ("y", b"2", fields)])), [f"y: {what}"])
-        expect("in an archive, other contents", inside(one, tar("c", [("x", b"3", {}), ("y", b"2", {})])), ["x: contents"])
+            expect(f"in an archive, another {what}", inside(one, tar(what, [x, ("y", b"2", fields)])), [f"y: {what}"])
+        expect("in an archive, other contents", inside(one, tar("c", [("x", b"3", {}), y])), ["x: contents"])
+        expect("in an archive, one entry more names no other", inside(one, tar("m", [("w", b"", {}), x, y])), ["w: only in the new one"])
+        expect("in an archive, another order", inside(one, tar("o", [y, x])), ["the order of the entries"])
+        with open(one, "rb") as f, open(os.path.join(top, "longer"), "wb") as g:
+            g.write(f.read() + bytes(10240))
+        expect("two archives with the same entries", inside(one, os.path.join(top, "longer")), ["every entry is alike: only the archive's own form differs"])
         with open(os.path.join(top, "text"), "w") as f:
             f.write("no archive")
         expect("two files that are no archives", inside(os.path.join(top, "text"), os.path.join(top, "text")), [])
 
+        # Images: folders on disk, each part named after its contents.
+        def image(name, layers, config):
+            folder = os.path.join(top, name)
+            os.makedirs(os.path.join(folder, "blobs/sha256"))
+
+            def blob(data):
+                digest = hashlib.sha256(data).hexdigest()
+                with open(os.path.join(folder, "blobs/sha256", digest), "wb") as f:
+                    f.write(data)
+                return {"digest": f"sha256:{digest}", "size": len(data)}
+
+            def text(value):
+                return json.dumps(value).encode()
+            blobs = []
+            for n, entries in enumerate(layers):
+                with open(tar(f"{name}-{n}", entries), "rb") as f:
+                    blobs.append(blob(f.read()))
+            config = blob(text({**config, "rootfs": {"diff_ids": [b["digest"] for b in blobs]}}))
+            for path, data in (("index.json", text({"manifests": [blob(text({"config": config, "layers": blobs}))]})),
+                               ("oci-layout", b"{}"), ("notes", b"the same")):
+                with open(os.path.join(folder, path), "wb") as f:
+                    f.write(data)
+            return folder
+
+        def differ(a, b):
+            (la, fa), (lb, fb) = folder_listing(a), folder_listing(b)
+            kept = []
+            lines = compared(la, lb, lambda p: fa[la[p]["contents"]], lambda p: fb[lb[p]["contents"]], lambda p, q: kept.append(1))
+            return lines, len(kept)
+        layers = [[x], [y], [("z", b"3", {})]]
+        first = image("first", layers, {"created": "then"})
+        expect("two equal images", differ(first, image("equal", layers, {"created": "then"})), ([], 0))
+        expect("an image's second layer, another date", differ(first, image("dated", [[x], [("y", b"2", {"mtime": 5})], layers[2]], {"created": "then"})),
+               (["/, layer 2 of 3: contents", "  in it, y: date"], 1))
+        expect("an image's layer more names no other", differ(first, image("more", [[("w", b"", {})], *layers], {"created": "then"})),
+               (["/, layer 1 of 4: only in the new one"], 0))
+        expect("an image's configuration", differ(first, image("config", layers, {"created": "now"})),
+               (['/, configuration: created: "then" in main\'s, "now" in the new one'], 0))
+        with open(os.path.join(image("notes", layers, {"created": "then"}), "notes"), "w") as f:
+            f.write("other")
+        expect("a file beside an image's parts", differ(first, os.path.join(top, "notes")), (["/notes: contents"], 1))
+        broken = image("broken", layers, {"created": "then"})
+        with open(os.path.join(broken, "index.json"), "w") as f:
+            f.write("{}")
+        expect("no layout after all", differ(first, broken), (["/index.json: contents"], 1))
+
+        old, new = ({"element": "e", "date": (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=d)).isoformat(), "run": str(d)} for d in (91, 1))
+        write(os.path.join(top, "v1"), {"k": old, "gone": old, "a": new})
+        write(os.path.join(top, "v2"), {"k": new})
+        merge(os.path.join(top, "v"), [os.path.join(top, "v1"), os.path.join(top, "v2")])
+        expect("verdicts, the newest of each key, none past its time", read(os.path.join(top, "v")), {"k": new, "a": new})
+
     log = ("[18:33:07][--:--:--][ab12cd34][   build:kernel/linux.bst ] START   rouge/kernel-linux/ab12cd34-build.20261223-183307.log\n"
            "[18:33:07][01:22:33][ab12cd34][   build:kernel/linux.bst ] SUCCESS rouge/kernel-linux/ab12cd34-build.20261223-183307.log\n"
            "[18:33:07][00:00:03][ab12cd34][   build:kernel/linux.bst ] SUCCESS Staging dependencies\n"
-           "[18:33:07][00:00:03][ab12cd34][    pull:rouge/bootc.bst ] SUCCESS rouge/rouge-bootc/ab12cd34-pull.20261223-183307.log\n")
-    expect("what a log says was built", built(log), {"kernel/linux.bst": 4953})
+           "[18:33:07][00:00:03][ab12cd34][    pull:freedesktop-sdk.bst:components/a.bst ] SUCCESS freedesktop-sdk/components-a/ab12cd34-pull.20261223-183307.log\n"
+           "[18:33:07][00:00:03][ab12cd34][    pull:freedesktop-sdk.bst:components/b.bst ] SKIPPED Pull\n")
+    expect("what a log says was built and pulled", built(log), ({"kernel/linux.bst": 4953}, {"freedesktop-sdk.bst:components/a.bst"}))
 
-    good = {"entries": 3, "files": 1, "links": 1, "folders": 1, "differing": 0, "lines": [], "tree": ["t", "t"], "same_log": False}
+    good = {"files": 1, "links": 1, "folders": 1, "lines": [], "same": True, "same_log": False}
 
-    def verdict(result, seconds):
-        lines, ok = report([["k", "e.bst"]], result, seconds)
-        return ok, lines[0].split(" (")[0]
-    expect("identical", verdict({"e.bst": good}, {"e.bst": 60}), (True, "e.bst: identical"))
-    expect("a difference is red", verdict({"e.bst": {**good, "differing": 1, "tree": ["t", "u"], "lines": ["/a: contents"]}}, {"e.bst": 60}),
-           (False, "e.bst: DIFFERENT: 1 of 3 entries"))
-    expect("trees that differ with no difference found are red", verdict({"e.bst": {**good, "tree": ["t", "u"]}}, {"e.bst": 60}),
-           (False, "e.bst: DIFFERENT: 0 of 3 entries"))
-    expect("not built again is red", verdict({"e.bst": good}, {}), (False, "e.bst: NOT COMPARED: the log does not show that it was built again"))
-    expect("one build twice is red", verdict({"e.bst": {**good, "same_log": True}}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: both artifacts come from one build"))
-    expect("no artifact is red", verdict({"e.bst": {"missing": "main's artifact"}}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: main's artifact is missing"))
-    expect("no result is red", verdict({}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: the comparison is missing"))
+    def verdict(result, seconds, pulled=(), name="e.bst"):
+        lines, same = report([["k", name]], {name: result} if result else {}, seconds, pulled)
+        return bool(same), lines[0].split(" (")[0], len(errors(lines))
+    expect("identical", verdict(good, {"e.bst": 60}), (True, "e.bst: identical", 0))
+    expect("a difference is red", verdict({**good, "same": False, "lines": ["/a: contents", "  in it, x: date"]}, {"e.bst": 60}), (False, "e.bst: DIFFERENT, one difference", 1))
+    expect("listings that differ with no line are red", verdict({**good, "same": False}, {"e.bst": 60}), (False, "e.bst: DIFFERENT, 0 differences", 1))
+    expect("not built again is red", verdict(good, {}), (False, "e.bst: NOT COMPARED: the log does not show that it was built again", 1))
+    expect("one of ours pulled is red", verdict(good, {}, {"e.bst"}), (False, "e.bst: NOT COMPARED: the log does not show that it was built again", 1))
+    expect("freedesktop-sdk's own copy", verdict(good, {}, {FDSDK + "e.bst"}, FDSDK + "e.bst"), (True, FDSDK + "e.bst: identical", 0))
+    expect("one build twice is red", verdict({**good, "same_log": True}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: both artifacts come from one build", 1))
+    expect("nothing of main's is red", verdict({"missing": "main's"}, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: main's is missing", 1))
+    expect("no result is red", verdict(None, {"e.bst": 60}), (False, "e.bst: NOT COMPARED: the comparison is missing", 1))
+    long = ["e.bst: DIFFERENT"] + ["    /a: contents"] * (SHOWN + 5) + ["f.bst: identical (…)"]
+    expect("a long report is cut, the next element is not", (len(shortened(long)), shortened(long)[-1]), (SHOWN + 3, long[-1]))
+    expect("an error names the first difference", errors(long), ["e.bst: DIFFERENT; the first: /a: contents"])
+
+    planted = ["e.bst: DIFFERENT"] + ["    " + x for x in (
+        "/contents: contents", "/link: link", "/name-1: only in main's", "/name-2: only in the new one", "/modes/3: executable", "/archive.tar: contents",
+        "  in it, contents: contents", "  in it, date: date", "  in it, owner: mode, owner", "/image, layer 2 of 2: contents")]
+    expect("the planted differences, all named", unproven(planted), [])
+    expect("a planted difference not named", len(unproven(planted[:-1])), 1)
+    expect("a file named that never changes", len(unproven(planted + ["    /fixed: contents"])), 1)
     print("all passed" if not fails else f"{fails} failed")
     return 1 if fails else 0
 
 
 def main():
-    args = sys.argv[1:]
-    if args == ["self-test"]:
-        return self_test()
-    if args[:1] == ["compare"] and len(args) == 4:
-        return compare(*args[1:])
-    if args[:1] == ["check"] and "--" in args and args.index("--") >= 3 and "BST_CACHE" in os.environ:
-        cut = args.index("--")
-        try:
-            return check(args[1], args[2:cut], args[cut + 1:])
-        except Stop as e:
-            say(f"::error::build-again: {e}")
-            return 1
-    print(__doc__.split("\n\n")[1] + "\n\nBST_CACHE must be set for check.", file=sys.stderr)
-    return 2
+    import argparse
+    parser = argparse.ArgumentParser(add_help=False, usage=__doc__.split("\n\n")[1] + "\n")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, positional, options in (
+            ("pending", ("out", "group", "arch"), ("entry", "verdicts")), ("check", ("out", "arch"), ("run",)), ("prove", ("out", "arch"), ()),
+            ("merge", ("out", "files"), ()), ("compare", ("main", "again", "out"), ()), ("self-test", (), ())):
+        command = commands.add_parser(name, add_help=False, usage=parser.usage)
+        for p in positional:
+            command.add_argument(p, **({"nargs": "+"} if p == "files" else {}))
+        for o in options:
+            command.add_argument("--" + o, required=o == "run", default="")
+    a = parser.parse_args()
+    if a.command == "pending" and (a.group == "fdsdk") != bool(a.entry):
+        parser.error("--entry goes with the group fdsdk")
+    if a.command in ("check", "prove") and "BST_CACHE" not in os.environ:
+        parser.error("BST_CACHE must be set")
+    try:
+        return {"pending": lambda: pending(a.out, a.group, a.arch, a.entry, a.verdicts), "check": lambda: check(a.out, a.arch, a.run),
+                "prove": lambda: prove(a.out, a.arch), "merge": lambda: merge(a.out, a.files),
+                "compare": lambda: compare(a.main, a.again, a.out), "self-test": self_test}[a.command]()
+    except Stop as e:
+        say(f"::error::build-again: {e}")
+        return 1
 
 
 if __name__ == "__main__":

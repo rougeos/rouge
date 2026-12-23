@@ -1,10 +1,10 @@
 #!/bin/bash
 # The one list of our own elements, for the workflows that cache them
-# (base.yml) and that build and compare them (repro.yml), so that the two
-# cannot drift apart (task T084: layerkeep was missing from base.yml's list
-# and rebuilt in every run).
+# (base.yml) and that build them once more to compare (repro.yml), so that
+# the two cannot drift apart (task T084: layerkeep was missing from
+# base.yml's list and rebuilt in every run).
 #
-#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|node|kit|kitbuild|repro] [VARIANT]
+#   os/tools/own-elements ARCH KERNEL ACCOUNTS [cache|kernel|node|kit|kitbuild|again-GROUP] [VARIANT]
 #   os/tools/own-elements check
 #
 #   cache   our elements kept in GitHub's cache between runs, without the
@@ -18,9 +18,11 @@
 #           with the element's pin (task T257)
 #   kitbuild  the framework's build tools (kit/tools/*.bst, task T257), kept
 #           apart: build-only, with a key that moves only with their elements
-#   repro   what repro.yml builds twice and compares: the kernel, Node, the cache
-#           list without the sealing tools (compared through two sealings)
-#           and oci/stack.bst (a stack), and the images
+#   again-kernel, again-node, again-rust, again-image
+#           the groups of the reproducibility check (repro.yml, task T264;
+#           os/docs/ci.md), each built again in a job of its own: the kernel
+#           and Nvidia's modules; Node; bootc and the framework's module and
+#           tools; every other element of the cache list, and the images
 #
 # KERNEL and ACCOUNTS are the build options of the same names (rouge or
 # fdsdk; own or homed). VARIANT, the option `variant` (default generic): for
@@ -29,31 +31,49 @@
 # in an entry of their own (os/docs/hardware-variant.md). Prints one element
 # per line.
 #
-#   check   every element file under os/elements is in one of the lists above
-#           (for some architecture, kernel and account service), or is one
-#           of the kinds that are not cached on purpose: the junction and
-#           the plugins, what composes an image (oci/), a hardware
-#           variant's elements (its job keeps its kernel only,
-#           os/docs/hardware-variant.md), test/cargo-vendor.bst (built
-#           by no image), the two parts of delivery/repo.bst, and
-#           test/build-again-plant.bst (in no image: what the
-#           reproducibility check must catch, os/tools/build-again). An element of ours in no list is built again in
-#           every run without anyone seeing it. Exit 1 with the names.
+#   check   every element file under os/elements is
+#           1. in one of the cache lists above (for some architecture,
+#              kernel and account service), or of a kind that is not cached
+#              on purpose. An element of ours in no list is built again in
+#              every run without anyone seeing it.
+#           2. in one of the groups again-*, for the images main ships on
+#              x86_64 or aarch64, or named below as not compared, with the
+#              reason. In no group, nobody would ever know whether it comes
+#              out the same.
+#           Exit 1 with the names.
 set -euo pipefail
 if [ "${1:-}" = check ]; then
   here="$(cd "$(dirname "$0")" && pwd)"
-  listed="$(for a in x86_64 aarch64; do for acc in own homed; do for w in cache kernel node kit kitbuild; do
+  elements="$(cd "${here}/../elements" && find . -name '*.bst' | sed 's#^\./##' | sort)"
+  # The junction and the plugins are not built; a hardware variant's
+  # elements are its own job's, which keeps its kernel only
+  # (os/docs/hardware-variant.md), and no check covers them;
+  # test/cargo-vendor.bst and test/build-again-plant.bst are in no image, and
+  # the second must come out different each time; the two parts of
+  # delivery/repo.bst are in it.
+  neither=(-e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^variants/' -e '^test/cargo-vendor\.bst$'
+    -e '^test/build-again-plant\.bst$' -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$')
+  # Not cached: what composes an image.
+  uncached=(-e '^oci/')
+  # Not compared: what an image is made from (its files are compared in the
+  # image), and the other account service, which main does not ship.
+  uncompared=(-e '^oci/\(.*/\)\?\(filesystem\|init-scripts\|owners\|stack\)\.bst$' -e '^rouge/accounts-homed\.bst$')
+  bad=0
+  left() { # left LISTED PATTERN...: the elements neither listed nor of a kind left out
+    local listed="$1"; shift
+    printf '%s\n' "${elements}" | grep -v "${neither[@]}" "$@" | grep -vxF -f <(printf '%s\n' "${listed}") || true
+  }
+  refuse() { # refuse WHAT NAMES
+    [ -z "$2" ] || { echo "own-elements: in no $1 (add each to one, or to the kinds left out on purpose, with the reason):" >&2; sed 's/^/  /' <<<"$2" >&2; bad=1; }
+  }
+  cached="$(for a in x86_64 aarch64; do for acc in own homed; do for w in cache kernel node kit kitbuild; do
     "$0" "$a" rouge "$acc" "$w"; done; done; done | sort -u)"
-  missing="$(cd "${here}/../elements" && find . -name '*.bst' | sed 's#^\./##' | sort \
-    | grep -v -e '^freedesktop-sdk\.bst$' -e '^plugins/' -e '^oci/' -e '^variants/' -e '^test/cargo-vendor\.bst$' \
-        -e '^delivery/framework\.bst$' -e '^delivery/test-app\.bst$' -e '^test/build-again-plant\.bst$' \
-    | grep -vxF -f <(printf '%s\n' "${listed}") || true)"
-  if [ -n "${missing}" ]; then
-    echo "own-elements: in no list (add each to a list, or to the kinds not cached on purpose):" >&2
-    printf '  %s\n' ${missing} >&2
-    exit 1
-  fi
-  echo "own-elements: every element is in a list ($(printf '%s\n' "${listed}" | wc -l | tr -d ' ') listed)"
+  grouped="$(for a in x86_64 aarch64; do for w in kernel node rust image; do "$0" "$a" rouge own "again-$w"; done; done | sort -u)"
+  refuse "cache list" "$(left "${cached}" "${uncached[@]}")"
+  refuse "group of the reproducibility check" "$(left "${grouped}" "${uncompared[@]}")"
+  [ "${bad}" = 0 ] || exit 1
+  count() { printf '%s\n' "$1" | wc -l | tr -d ' '; }
+  echo "own-elements: every element is in a cache list ($(count "${cached}") listed) and in a group of the reproducibility check ($(count "${grouped}"))"
   exit 0
 fi
 arch="$1"; kernel="$2"; accounts="$3"; what="${4:-cache}"; variant="${5:-generic}"
@@ -118,22 +138,29 @@ cache_elements() {
   echo oci/stack.bst
 }
 
+again_kernel() {
+  kernel_elements
+  if nvidia; then echo nvidia/kernel-modules.bst; fi
+}
+again_rust() {
+  echo rouge/bootc.bst
+  "$0" "${arch}" "${kernel}" "${accounts}" kit
+  "$0" "${arch}" "${kernel}" "${accounts}" kitbuild
+}
+
 case "${what}" in
   cache) cache_elements ;;
   kernel) kernel_elements ;;
   node) echo rouge/nodejs.bst ;;
   kit) echo kit/node-host.bst ;;
   kitbuild) printf '%s\n' kit/tools/oxc-parser.bst kit/tools/esbuild.bst kit/tools/npm-packages.bst ;;
-  repro)
-    kernel_elements
-    echo rouge/nodejs.bst
-    echo kit/node-host.bst
-    # Without the sealing tools (compared through two sealings) and the
-    # product image's stack (no files of its own; repro.yml reads every oci/
-    # element as an image).
-    cache_elements | grep -vx -e rouge/seal-tools.bst -e oci/stack.bst
+  again-kernel) again_kernel ;;
+  again-node) "$0" "${arch}" "${kernel}" "${accounts}" node ;;
+  again-rust) again_rust ;;
+  again-image)
+    cache_elements | grep -vxF -f <(again_kernel; again_rust)
     printf '%s\n' oci/image.bst oci/test/image.bst
     if nvidia; then echo oci/nvidia/image.bst; fi
     ;;
-  *) echo "own-elements: cache, kernel, node, kit, kitbuild or repro" >&2; exit 1 ;;
+  *) echo "own-elements: cache, kernel, node, kit, kitbuild or again-GROUP" >&2; exit 1 ;;
 esac

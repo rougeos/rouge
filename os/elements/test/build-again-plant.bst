@@ -1,10 +1,11 @@
 # In no image. What the reproducibility check must catch: an element that
 # comes out different each time it is built, from the same inputs and so
-# under the same key (os/tools/build-again, task T264). The check builds it
-# twice and must fail, with every changing file named: by its contents, by
-# a link's target, by its name, by whether it is executable, and inside an
-# archive by date, mode and contents. /fixed never changes and must not be
-# named.
+# under the same key (os/tools/build-again prove, task T264). Each run of
+# the check builds it twice and must find and name every difference: a
+# file's contents, a link's target, a file's name, whether it is
+# executable, inside an archive an entry's date, mode, owner and contents,
+# and in an image the layer. What is named fixed never changes and must not
+# be named, nor the image's first layer.
 kind: manual
 
 build-depends:
@@ -34,9 +35,27 @@ config:
     # An archive, as an image's layer is: here a file has a date, a mode
     # and an owner, which the artifact itself does not keep.
     mkdir "$work/entries" && cd "$work/entries"
-    echo "the same each time" > fixed
-    echo "the same each time" > date
+    echo "the same each time" | tee fixed date > owner
     chance > contents
-    touch -d @1000000000 fixed contents
+    touch -d @1000000000 fixed contents owner
     touch -d "@$(date +%s)" date
-    tar --sort=name --owner=0 --group=0 --numeric-owner -cf "%{install-root}/archive.tar" fixed date contents
+    pack() { tar --sort=name --numeric-owner "$@"; }
+    pack --owner=0 --group=0 -cf "$work/one" fixed
+    pack --owner=0 --group=0 -cf "$work/two" fixed date contents
+    pack --owner="$((0x$(chance | cut -c1-5)))" --group=0 --mode="$(printf '%o' "$((0x$(chance | cut -c1-3)))")" -rf "$work/two" owner
+    cp "$work/two" "%{install-root}/archive.tar"
+    # The two as the layers of an image: its parts are named after their
+    # contents, so the second layer, the manifest and the configuration have
+    # other names each time.
+    mkdir -p "%{install-root}/image/blobs/sha256" && cd "%{install-root}/image"
+    part() {
+      local sum
+      sum="$(sha256sum < "$1" | cut -d' ' -f1)"
+      cp "$1" "blobs/sha256/$sum"
+      printf '{"digest": "sha256:%s", "size": %s}' "$sum" "$(stat -c %s "$1")"
+    }
+    one="$(part "$work/one")" && two="$(part "$work/two")"
+    printf '{"rootfs": {"diff_ids": ["%s", "%s"]}}' "$(sha256sum < "$work/one")" "$(sha256sum < "$work/two")" > "$work/config"
+    printf '{"config": %s, "layers": [%s, %s]}' "$(part "$work/config")" "$one" "$two" > "$work/manifest"
+    printf '{"manifests": [%s]}' "$(part "$work/manifest")" > index.json
+    printf '{"imageLayoutVersion": "1.0.0"}' > oci-layout

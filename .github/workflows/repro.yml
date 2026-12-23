@@ -1,19 +1,22 @@
-# Bit-for-bit comparison (D10): build our own elements twice from scratch,
-# on two separate hosted runners, with no cache for our elements (the
-# public freedesktop-sdk cache still serves its own), then compare every
-# file of every one of our artifacts and of the image, and run diffoscope on
-# what differs. With our kernel (the default) the kernel and its modules are
-# compared too: they are built unsigned. Then both test images are sealed
-# with ONE set of throwaway test keys made in the compare job, each with its
-# own build's sealing tools, and the two sealings are compared: same
-# composefs digest, same kernel, initramfs, boot loader and UKI (spec 21
-# section 6.4).
+# The reproducibility check (D10, task T264; os/docs/ci.md, "The
+# reproducibility check"): every element of ours, the freedesktop-sdk
+# elements its public cache does not serve and the images are built once
+# more, and each is compared with what main's last green run ships: every
+# file, link and folder, and inside the images' layers every date, mode and
+# owner. In five groups, a job each, so that no job is near a hosted
+# runner's six hours.
+#
+# An element is built only when its present key has no verdict yet, so a day
+# that changed nothing costs a few minutes. A difference turns its group's
+# job red with the element and the file named; it holds up nothing.
 name: repro
 
 on:
-  push:
-    branches: [main]
-    paths: [.github/workflows/repro.yml, os/tools/repro-compare, os/tools/repro-manifest.py]
+  # Once a day, when the fewest runs are under way (os/docs/ci.md). Never on
+  # a push.
+  schedule:
+  - cron: '17 18 * * *'
+  # By hand before a release, or from a branch that changes the check itself.
   workflow_dispatch:
     inputs:
       arch:
@@ -21,138 +24,212 @@ on:
         type: choice
         options: [x86_64, aarch64]
         default: x86_64
-      kernel:
-        description: Kernel (rouge, ours, built unsigned; or fdsdk)
-        type: choice
-        options: [rouge, fdsdk]
-        default: rouge
-      run-id:
-        description: Compare only, from the two builds of an earlier repro run (its ID); empty = build twice
-        type: string
-        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
     shell: bash
 
+# One at a time: a run starts from the verdicts of the one before it.
+concurrency:
+  group: repro-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   ARCH: ${{ inputs.arch || 'x86_64' }}
-  KERNEL: ${{ inputs.kernel || 'rouge' }}
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
-  build:
-    name: build ${{ matrix.copy }} (${{ inputs.arch || 'x86_64' }})
-    if: ${{ !inputs.run-id }}
+  start:
+    name: what to compare with
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+      sha: ${{ steps.find.outputs.sha }}
+      verdicts: ${{ steps.find.outputs.verdicts }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Self-test of os/tools/build-again
+      run: python3 -I os/tools/build-again self-test
+    - name: Every element is in a group
+      run: os/tools/own-elements check
+    # Main's last green run, whose commit is built again and whose images are
+    # compared; and the last run of this check that left its verdicts, on
+    # main or on this branch (never a fork's: anyone may name a branch main).
+    - name: Main's last green run, and the verdicts so far
+      id: find
+      run: |
+        gh api "repos/$GITHUB_REPOSITORY/actions/workflows/base.yml/runs?branch=main&event=push&status=success&per_page=1" \
+          --jq '.workflow_runs[0] | "run=\(.id)\nsha=\(.head_sha)"' | tee -a "$GITHUB_OUTPUT"
+        gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=build-again-verdicts&per_page=100" \
+          --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)
+                 | select(.workflow_run.head_branch == ("main", env.GITHUB_REF_NAME))] | "verdicts=\(max_by(.created_at).workflow_run.id // "")"' | tee -a "$GITHUB_OUTPUT"
+
+  again:
+    name: ${{ matrix.group }} (${{ inputs.arch || 'x86_64' }})
+    needs: start
     strategy:
       fail-fast: false
       matrix:
-        copy: [a, b]
-    runs-on: ${{ (inputs.arch || 'x86_64') == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    # A build from scratch takes 2 h 50 to 3 h 50 depending on the runner's
-    # CPU; on the slower ones, with Nvidia's elements, 240 was too short.
-    timeout-minutes: 330
+        # Minutes of building when nothing has a verdict, on a fast and on
+        # the slowest processor seen (os/docs/ci.md): kernel 50 and 95, node
+        # 81 and 130, rust 30 and 55, fdsdk 89 and 150, image 22 and 40. A
+        # job adds about 10 to them. The limits are twice the slowest.
+        include:
+        - {group: kernel, minutes: 200}
+        - {group: node, minutes: 280}
+        - {group: rust, minutes: 140}
+        - {group: fdsdk, minutes: 320}
+        - {group: image, minutes: 140}
+    runs-on: ${{ inputs.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ matrix.minutes }}
+    env:
+      # The commit of main's run, built with the tools of this commit.
+      TREE: ${{ github.workspace }}/main-tree
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - name: Prepare runner (no cache of our own elements)
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ needs.start.outputs.sha }}
+        path: main-tree
+    - name: Prepare runner
       run: |
-        # Our elements, the kernel's and Nvidia's included where they are
-        # built, and the images: the list base.yml caches, from one place
-        # (os/tools/own-elements).
-        echo "ELEMENTS=$(os/tools/own-elements $ARCH $KERNEL own repro | tr '\n' ' ')" | tee -a "$GITHUB_ENV"
-        os/tools/ci-prepare
-        mkdir -p out/elements
-        { echo "copy=${{ matrix.copy }} runner=$(hostname) kernel=$(uname -r) cpu=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"; } | tee out/host.txt
-    - name: Build
+        grep -m1 'model name' /proc/cpuinfo || true
+        # base.yml's names for main's cache entries, at main's commit.
+        ( cd main-tree
+          echo "OWN_KEY=own-$ARCH-rouge-own-$(git ls-files -s os | sha256sum | cut -c1-20)"
+          os/tools/ci-keys "$ARCH" ) >> "$GITHUB_ENV"
+        CLEANUP=background os/tools/ci-prepare
+        sudo os/tools/disk-sampler start /tmp/disk
+        mkdir -p out
+    - name: Fetch the verdicts so far
+      if: needs.start.outputs.verdicts != ''
+      run: os/tools/ci-get-artifact build-again-verdicts verdicts --run ${{ needs.start.outputs.verdicts }}
+    # Before anything is listed: what this entry holds is the group fdsdk.
+    - name: Restore freedesktop-sdk's missing artifacts from GitHub's cache
+      id: fdsdk-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-cache
+        # Never matched exactly, as in base.yml: the newest by prefix.
+        key: ${{ env.FDSDK_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_KEY }}-run-
+          fdsdk-${{ env.ARCH }}-
+    - name: What has no verdict under its present key
+      id: list
       run: |
-        t0=$(date +%s)
-        sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL build $ELEMENTS
-        echo "build_seconds=$(( $(date +%s) - t0 ))" | tee -a out/host.txt
-    - name: Cache keys and file manifests
+        sudo -E os/tools/build-again pending out ${{ matrix.group }} "$ARCH" --verdicts verdicts/verdicts.json \
+          ${{ matrix.group == 'fdsdk' && '--entry fdsdk-cache' || '' }}
+    # Main's artifacts, from the entries base.yml saves.
+    - name: Restore our kernel from GitHub's cache
+      if: steps.list.outputs.pending != '0'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kernel
+        key: ${{ env.KERNEL_KEY }}
+        restore-keys: own-${{ env.ARCH }}-kernel-
+    - name: Restore Node from GitHub's cache
+      if: steps.list.outputs.pending != '0'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-node
+        key: ${{ env.NODE_KEY }}
+        restore-keys: own-${{ env.ARCH }}-node-
+    - name: Restore the framework's native module from GitHub's cache
+      if: steps.list.outputs.pending != '0'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kit
+        key: ${{ env.KIT_KEY }}
+        restore-keys: own-${{ env.ARCH }}-kit-
+    - name: Restore the framework's build tools from GitHub's cache
+      if: steps.list.outputs.pending != '0'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache-kitbuild
+        key: ${{ env.KIT_TOOLS_KEY }}
+        restore-keys: own-${{ env.ARCH }}-kitbuild-
+    - name: Restore our other elements from GitHub's cache
+      if: steps.list.outputs.pending != '0'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: own-cache
+        key: ${{ env.OWN_KEY }}
+        restore-keys: own-${{ env.ARCH }}-rouge-
+    - name: Restore freedesktop-sdk's artifacts from GitHub's cache
+      if: steps.list.outputs.pending != '0'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: fdsdk-all-cache
+        key: ${{ env.FDSDK_ALL_KEY }}-run-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ env.FDSDK_ALL_KEY }}-run-
+          fdsdk-all-${{ env.ARCH }}-
+    - name: Import the cache
+      if: steps.list.outputs.pending != '0'
       run: |
-        sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL show --deps all --format '%{full-key} %{name}' $(printf '%s\n' $ELEMENTS | grep '^oci/') | grep -E '^[0-9a-f]{64} ' | sort -k2 > out/keys.txt
-        # Each artifact as built: without --no-integrate, checkout runs the
-        # element's own integration commands (nvidia/kernel-modules.bst's
-        # depmod), with no shell staged.
-        for e in $ELEMENTS; do
-          n=$(echo "$e" | sed 's,/,-,g; s,\.bst$,,')
-          sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL artifact checkout --deps none --no-integrate --directory /src/.co-$n "$e"
-          case "$e" in
-            oci/*) sudo python3 os/tools/repro-manifest.py --oci os/.co-$n > out/elements/$n.manifest ;;
-            *) sudo python3 os/tools/repro-manifest.py os/.co-$n > out/elements/$n.manifest ;;
-          esac
-          sudo tar -C os/.co-$n --numeric-owner -cf - . | zstd -T0 -6 -q -o out/elements/$n.tar.zst
-          sudo rm -rf os/.co-$n
-          echo "$n $(sha256sum < out/elements/$n.manifest | cut -c1-16)" | tee -a out/summary.txt
+        for d in own-cache-kernel own-cache-node own-cache-kit own-cache-kitbuild own-cache fdsdk-cache fdsdk-all-cache; do
+          sudo -E os/tools/own-cache import $d
+          rm -rf $d
         done
-        sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL build rouge/seal-tools.bst
-        sudo -E os/tools/bst --option arch $ARCH --option kernel $KERNEL artifact checkout --deps run --directory /src/.seal-tools rouge/seal-tools.bst
-        sudo tar -C os/.seal-tools --numeric-owner -cf - . | zstd -T0 -10 -q -o out/seal-tools.tar.zst
-        sudo rm -rf os/.seal-tools
+    - name: Built again, and compared with main's
+      if: steps.list.outputs.pending != '0'
+      run: sudo -E os/tools/build-again check out "$ARCH" --run ${{ needs.start.outputs.run }}
+    # That the check can still turn red: an element that differs on every
+    # build, of this commit and not main's.
+    - name: Every planted difference is found
+      if: ${{ !cancelled() && matrix.group == 'image' }}
+      run: sudo -E os/tools/build-again prove out/plant "$ARCH"
+    - name: Take the reports
+      if: always()
+      run: |
+        sudo os/tools/disk-sampler stop /tmp/disk || true
         sudo chown -R "$(id -u)" out
+        rm -rf out/main out/main-images out/plant/main
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: always()
       with:
-        name: repro-${{ matrix.copy }}
+        name: build-again-${{ matrix.group }}
         path: out/
-        retention-days: 5
-        compression-level: 0
+        retention-days: 14
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: ${{ !cancelled() && steps.list.outputs.pending != '0' }}
+      with:
+        name: verdicts-${{ matrix.group }}
+        path: out/verdicts.json
+        retention-days: 14
+        if-no-files-found: ignore
 
-  compare:
-    needs: build
-    # With run-id, the builds are skipped and the artifacts come from that run.
-    if: ${{ !cancelled() && (needs.build.result == 'success' || (inputs.run-id && needs.build.result == 'skipped')) }}
-    permissions:
-      contents: read
-      actions: read
+  # The verdicts so far and this run's, in one file for the next run. An
+  # element that differs gets none, so it is built again and red every day
+  # until it is mended. A file that is lost costs a build of everything,
+  # never a wrong answer.
+  verdicts:
+    name: the verdicts
+    needs: [start, again]
+    if: ${{ !cancelled() && needs.start.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 10
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    - name: Free disk space
-      run: MIN_FREE_GB=40 os/tools/ci-prepare
+    - name: Fetch the verdicts so far
+      if: needs.start.outputs.verdicts != ''
+      run: os/tools/ci-get-artifact build-again-verdicts verdicts/before --run ${{ needs.start.outputs.verdicts }}
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with: {name: repro-a, path: a, run-id: '${{ inputs.run-id || github.run_id }}', github-token: '${{ github.token }}'}
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with: {name: repro-b, path: b, run-id: '${{ inputs.run-id || github.run_id }}', github-token: '${{ github.token }}'}
-    - name: Install diffoscope
+      with: {pattern: verdicts-*, path: verdicts}
+    - name: Put them together
       run: |
-        os/tools/ci-apt-install --no-install-recommends diffoscope-minimal binutils cpio zstd xz-utils skopeo \
-          python3-libarchive-c python3-magic file squashfs-tools erofs-utils dracut-core 2>&1 | tail -2 || true
-    - name: Compare
-      run: os/tools/repro-compare a b report | tee report.txt
-    - name: Seal both test images with the same throwaway keys and compare
-      # Runs even when the unsigned comparison found a difference.
-      if: always()
-      run: |
-        os/tools/test-keys "$RUNNER_TEMP/keys" | tee report/seal-key-fingerprints.txt
-        for c in a b; do
-          sudo mkdir -p /var/tmp/seal-tools-$c
-          zstd -d -c $c/seal-tools.tar.zst | sudo tar -C /var/tmp/seal-tools-$c -xf -
-          zstd -d -c $c/elements/oci-test-image.tar.zst > /var/tmp/image-$c.tar.layout
-          mkdir -p /var/tmp/layout-$c && tar -C /var/tmp/layout-$c -xf /var/tmp/image-$c.tar.layout && rm /var/tmp/image-$c.tar.layout
-          sudo skopeo copy -q oci:/var/tmp/layout-$c containers-storage:localhost/repro-$c:unsigned
-          rm -rf /var/tmp/layout-$c
-          sudo SEAL_OUT=report/seal-$c os/tools/seal-image /var/tmp/seal-tools-$c localhost/repro-$c:unsigned localhost/repro-$c:sealed "$RUNNER_TEMP/keys" 2>&1 | tail -12
-          sudo rm -rf /var/tmp/seal-tools-$c
-          sudo rm -f report/seal-$c/*.efi
-        done
-        sudo chown -R "$(id -u)" report
-        { echo; echo "## Sealing both builds with one set of test keys"; echo; echo '```'; paste -d'\n' report/seal-a/seal-summary.txt report/seal-b/seal-summary.txt; echo '```'
-          if diff -q report/seal-a/seal-summary.txt report/seal-b/seal-summary.txt >/dev/null; then echo "Identical: same composefs digest, kernel, initramfs, boot loader and UKI."; else echo "DIFFERENT"; fi; } | tee -a report/summary.md
-        diff -q report/seal-a/seal-summary.txt report/seal-b/seal-summary.txt
-    - name: Delete the keys
-      if: always()
-      run: sudo rm -rf "$RUNNER_TEMP/keys" && echo "keys deleted"
-    - name: Report
-      if: always()
-      run: cat report/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        shopt -s nullglob
+        files=(verdicts/*/verdicts.json)
+        [ ${#files[@]} = 0 ] || python3 -I os/tools/build-again merge verdicts.json "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-      if: always()
       with:
-        name: repro-report
-        path: |
-          report/
-          report.txt
-        retention-days: 14
+        name: build-again-verdicts
+        path: verdicts.json
+        retention-days: 90
+        if-no-files-found: ignore
