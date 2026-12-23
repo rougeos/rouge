@@ -8130,27 +8130,31 @@ def scale_after(renderer, target, work):
         finally:
             finish(comp, log, probes, sh)
 
-    # Taken out of a mode at 2, and opened at 2: the same.
-    for how in ("maximized at the change, taken out after it", "opened after it"):
+    # Taken out of a mode at 2, and opened at 2: the same. One that opened
+    # maximized has no size of its own to go back to: two thirds of the room,
+    # its smallest height, centered.
+    for how, flags, want in (("maximized at the change, taken out after it", "", (0, 2 * BAR, 640, 400)),
+                             ("always maximized until after it", " maximized", (107, 2 * BAR, 426, 400)),
+                             ("opened after it", "", (0, 2 * BAR, 640, 400))):
         opened = how.startswith("opened")
         comp, ctl, cenv, log, sh = with_bar("2" if opened else "1")
         probes = []
         try:
-            pr, w = open_probe(ctl, cenv, probes, f"toplevel 640 400 3355aa server within {MIN}")
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel 640 400 3355aa server within {MIN}{flags}")
             pr("frame 500")
             r0 = rect(byid(ctl, w["id"]) if w else None)
             if not opened:
-                pr("maximize")
-                pr("frame 500")
+                if not flags:
+                    pr("maximize")
+                    pr("frame 500")
                 scale_to(ctl, [pr], 2)
                 pr("unmaximize")
                 pr("frame 500")
             r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
             r2, said = chosen_again(ctl, cenv, probes, pr, w)
-            want = (0, 2 * BAR, 640, 400)
             check(r1 == want and r2 == want,
                   f"{name}: a window too tall for its smallest height, {how}: {r1}, and {r2} once its client has chosen its size again ({said}); {want} is right, in {area} (T956 {how.split()[0]})")
-            if not opened:
+            if not opened and not flags:
                 scale_to(ctl, [pr], 1)
                 r3 = rect(byid(ctl, w["id"]) if w else None)
                 check(r0 and r3 == r0, f"{name}: the same window back at 1: {r3}, was {r0} (T956 maximized, back)")
