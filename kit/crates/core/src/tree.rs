@@ -322,8 +322,10 @@ impl Tree {
                 if parent != ROOT && !self.nodes.contains_key(&parent) {
                     return Err(format!("insert: unknown parent {parent}"));
                 }
-                if parent != ROOT && self.nodes[&child].kind == Kind::ShellSurface {
-                    return Err(format!("insert: shell surface {child} inside node {parent}: a shell surface is only at the top of the tree"));
+                let kind = self.nodes[&child].kind;
+                if parent != ROOT && kind.is_root() {
+                    let what = if kind == Kind::Window { "window" } else { "shell surface" };
+                    return Err(format!("insert: {what} {child} inside node {parent}: a {what} is only at the top of the tree"));
                 }
                 if self.is_attached(child) {
                     self.detach(child)
@@ -446,7 +448,18 @@ impl Tree {
         std::mem::take(&mut self.effects)
     }
 
-    /// Problems found since the last call (props that could not be decoded).
+    /// The roots, in order: the nodes at the top that are drawn on their own, each in its surface
+    /// or its window ([`Kind::is_root`]). None in an app whose window has no node.
+    pub fn roots(&self) -> impl Iterator<Item = (NodeId, &Node)> {
+        self.root.iter().filter_map(move |id| Some((*id, self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
+    }
+
+    /// What is drawn for `root`, in order: its own node, and with it what is at the top in no
+    /// root. For [`ROOT`], the one window of an app that has no node for it: all of the top.
+    pub fn drawn_in(&self, root: NodeId) -> impl Iterator<Item = NodeId> {
+        self.root.iter().copied().filter(move |id| root == ROOT || *id == root || self.nodes.get(id).is_some_and(|n| !n.kind.is_root()))
+    }
+
     /// The shell surfaces at the top of the tree, in order, with their place on the display
     /// (`docs/shell-surfaces.md`). One without a `shell` prop, or whose props have a problem
     /// (`ShellSurface::problem`), is left out (it was warned of).
@@ -462,6 +475,7 @@ impl Tree {
             .collect()
     }
 
+    /// Problems found since the last call (props that could not be decoded).
     pub fn take_warnings(&mut self) -> Vec<String> {
         std::mem::take(&mut self.warnings)
     }

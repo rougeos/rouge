@@ -70,7 +70,7 @@ impl Scratch {
             self.rows.remove(&k);
             for p in 0..places {
                 if let Some(id) = self.ids.remove(&(k.clone(), p)) {
-                    self.host.tree.nodes.remove(&id);
+                    self.host.tree_mut().nodes.remove(&id);
                     if let Some(a) = actions.as_mut() {
                         a.remove(&id);
                     }
@@ -107,7 +107,7 @@ pub(crate) fn counts() -> serde_json::Value {
         let s = s.borrow();
         serde_json::json!({
             "scratches": s.len(),
-            "scratch_nodes": s.values().map(|sc| sc.host.tree.nodes.len()).sum::<usize>(),
+            "scratch_nodes": s.values().map(|sc| sc.host.tree().nodes.len()).sum::<usize>(),
             "scratch_rows": s.values().map(|sc| sc.rows.len()).sum::<usize>(),
             "scratch_ids": s.values().map(|sc| sc.ids.len()).sum::<usize>(),
             "actions": actions,
@@ -138,16 +138,17 @@ pub fn row_key(id: NodeId, k: &str) -> String {
 
 /// The scroll view and virtual rows of template list `id`.
 pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env) -> El {
-    let Some(data) = h.tree.lists.get(&id) else { return el() };
+    let tree = h.tree();
+    let Some(data) = tree.lists.get(&id) else { return el() };
     let count = data.records.len();
-    let est = h.tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
+    let est = tree.nodes.get(&id).and_then(|n| n.props.estimate).unwrap_or(kit_core::theme::VLIST_DEFAULT_ESTIMATE);
     let inh = inh.clone();
     let list_key = key.to_string();
     // Rows are built as they scroll into view, outside this build: they keep its groups.
     let groups = crate::group_focus::context();
     // A list that follows its end lands added rows at their full height at once (D70): the
     // growth spring would ease them in, and the end would be followed over several frames.
-    let follow = h.tree.nodes.get(&id).is_some_and(|n| n.props.follow_end);
+    let follow = tree.nodes.get(&id).is_some_and(|n| n.props.follow_end);
     let growth = if follow { rune::GrowthSpec { spring: rune::Spring::NONE, ..Default::default() } } else { rune::GrowthSpec::default() };
     let rows = col()
         .w_full()
@@ -159,14 +160,16 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
             count,
             est,
             move |h: &Host, i| -> Cow<'_, str> {
-                match h.tree.row(id, i) {
+                let tree = h.tree();
+                match tree.row(id, i) {
                     Some(c) => Cow::Owned(format!("r{c}")),
-                    None => Cow::Owned(format!("t{id}-{}", h.tree.lists.get(&id).map(|d| d.key(i)).unwrap_or_default())),
+                    None => Cow::Owned(format!("t{id}-{}", tree.lists.get(&id).map(|d| d.key(i)).unwrap_or_default())),
                 }
             },
             move |h: &Host, i| {
                 crate::rows::built(id, i, false);
-                match h.tree.row(id, i) {
+                let given = h.tree().row(id, i);
+                match given {
                     // A row the interface renders itself (the escape hatch) takes the slot.
                     Some(c) => {
                         crate::rows::row_root();
@@ -197,7 +200,8 @@ pub fn list(h: &Host, id: NodeId, ver: u64, key: &str, inh: &Inherited, env: Env
 
 /// Builds row `i` of template list `list` from its record.
 fn row(h: &Host, list: NodeId, i: usize, inh: &Inherited, env: Env) -> Option<El> {
-    let data = h.tree.lists.get(&list)?;
+    let tree = h.tree();
+    let data = tree.lists.get(&list)?;
     let t = data.template.as_ref()?;
     let rec = data.records.get(i)?;
     let key = data.key(i);
@@ -252,13 +256,14 @@ fn instantiate(sc: &mut Scratch, data: &ListData, list: NodeId, key: &str, t: &T
             children.push(cid);
         }
     }
+    let mut tree = sc.host.tree_mut();
     for c in &children {
-        if let Some(n) = sc.host.tree.nodes.get_mut(c) {
+        if let Some(n) = tree.nodes.get_mut(c) {
             n.parent = id;
         }
     }
     let node_key = props.id.clone().unwrap_or_else(|| format!("n{id}"));
     let node = Node { kind: t.kind, raw: Map::new(), props, parent: kit_core::ROOT, children, ver, inputs_below: 0, key: node_key };
-    sc.host.tree.nodes.insert(id, node);
+    tree.nodes.insert(id, node);
     Some(id)
 }

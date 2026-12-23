@@ -91,8 +91,8 @@ pub(crate) static HANDLE: OnceLock<Handle> = OnceLock::new();
 /// of a resize that was given less than it asked (inspect.rs).
 pub(crate) static MIN_SIZE: OnceLock<(f32, f32)> = OnceLock::new();
 
-/// Where work for the state that holds the tree goes: the app's, or, once a shell surface has
-/// been mounted, the overlay's the tree moved into (shell.rs).
+/// Where work for the tree goes: through the app's state, or, once a shell surface has been
+/// mounted, that of the overlay that draws it (shell.rs).
 pub(crate) struct Handle {
     pub app: AppHandle<Host>,
 }
@@ -102,7 +102,7 @@ impl Handle {
         if let Some(o) = shell::overlay() {
             return o.update_if(f);
         }
-        // Queued before the tree moved, run after: handed on to where the tree now is.
+        // Queued before the first surface, run after: handed on to the state that draws it.
         self.app.update_if(move |h, tx| match shell::overlay() {
             Some(o) => {
                 o.update_if(f);
@@ -125,7 +125,7 @@ impl Handle {
             self.app.set_color_scheme(scheme);
         }
         self.update_if(move |s, tx| {
-            s.dark_override = dark;
+            s.program.dark_override.set(dark);
             // The window's own frame (the title bar on macOS) follows too.
             tx.set_color_scheme(scheme);
             // Lands at once, colours included, even if an animated batch is drawn
@@ -687,10 +687,11 @@ impl Backend for RuneBackend {
                     if open {
                         // Its first content: what is applied already, else the next batch's.
                         launches::window_opened();
-                        launches::first_content(tx, !host.tree.nodes.is_empty());
+                        let has_content = !host.tree().nodes.is_empty();
+                        launches::first_content(tx, has_content);
                         launches::show(&app);
                         // Held until it has content: what was applied before, if anything.
-                        first_content::applied(!host.tree.nodes.is_empty(), None, None, false);
+                        first_content::applied(has_content, None, None, false);
                     } else {
                         app.close()
                     }

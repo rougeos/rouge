@@ -1,22 +1,81 @@
-//! The Rune app state: the core's tree plus what only Rune keeps (the text editors, the
-//! appearance and activation, the review overrides), and how a batch is applied to it.
+//! The Rune app state, and how a batch is applied to it. The program has one tree (the core's), in
+//! [`Program`]; each surface or window that draws a root of it has a state of its own ([`Host`]),
+//! with what belongs to that root: the text editors, the activation, its last environment.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::Instant;
 
-use kit_core::NodeId;
-use kit_core::protocol::{Batch, Event, Kind};
+use kit_core::protocol::{Batch, Event, Kind, Op};
 use kit_core::style::Env;
+use kit_core::{NodeId, ROOT};
 use kit_core::tree::{Effect, Tree};
 use rune::{Spring, TextEdit, Tx};
 
 use crate::live::shared;
 use crate::{STATS, emit, now_ms};
 
+/// What the program has once, however many surfaces or windows draw it: the tree, and what a test
+/// or a review tool sets for all of it. Every state that reads it is on the drawing thread, so it
+/// needs no lock; it is borrowed for as long as it is read, never while the app is told something.
+#[derive(Default)]
+pub struct Program {
+    tree: RefCell<Tree>,
+    /// States and styles a review tool forces on elements (kit_core::overrides).
+    overrides: RefCell<kit_core::overrides::Overrides>,
+    /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
+    pub dark_override: Cell<Option<bool>>,
+    /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
+    pub reduced_motion_override: Cell<Option<bool>>,
+}
+
+/// What applying a batch's operations came to.
+struct Applied {
+    /// What is drawn may have changed.
+    changed: bool,
+    /// The last node of the tree went with it.
+    emptied: bool,
+    /// What the backend does for it, in order.
+    effects: Vec<Effect>,
+}
+
+impl Program {
+    pub fn tree(&self) -> Ref<'_, Tree> {
+        self.tree.borrow()
+    }
+
+    /// Applies a batch's operations to the tree, once, whichever roots they touch.
+    fn apply(&self, ops: Vec<Op>) -> Applied {
+        let mut tree = self.tree.borrow_mut();
+        let had_nodes = !tree.nodes.is_empty();
+        let mut changed = false;
+        let mut problems = Vec::new();
+        for op in ops {
+            match tree.apply(op) {
+                Ok(c) => changed |= c,
+                Err(message) => problems.push(message),
+            }
+        }
+        let emptied = had_nodes && tree.nodes.is_empty();
+        let (warnings, effects) = (tree.take_warnings(), tree.take_effects());
+        drop(tree);
+        for message in problems {
+            emit(Event::Error { message });
+        }
+        for message in warnings {
+            eprintln!("kit: {message}");
+        }
+        Applied { changed, emptied, effects }
+    }
+}
+
 #[derive(Default)]
 pub struct Host {
-    pub tree: Tree,
+    pub program: Rc<Program>,
+    /// The root of the tree this state draws: a shell surface's node, a window's, or [`ROOT`] for
+    /// the one window of an app that has no node for it (kit_core's `Tree::drawn_in`).
+    pub root: NodeId,
     /// Rune's editor for each text input: the text, caret, selection and composition.
     pub editors: HashMap<NodeId, TextEdit>,
     /// The inputs whose initial selection (`initial_selection`, T639) is not spent: set on the
@@ -28,10 +87,6 @@ pub struct Host {
     /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
     pub(crate) waiting_inserts: Vec<(NodeId, String)>,
     pub(crate) built: Cell<u64>,
-    /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
-    pub dark_override: Option<bool>,
-    /// Test stand-in for the system's reduced-motion setting (inspect `reduced_motion`).
-    pub reduced_motion_override: Option<bool>,
     /// The window is not the active one, for `inactive:` (activation.rs).
     pub window_inactive: bool,
     /// The display server's own word on whether the window is the active one, once it has given
@@ -40,13 +95,47 @@ pub struct Host {
     /// The window was active or had the keyboard since it was last left: only then does leaving
     /// it close the open overlays (`overlay::window_left`), never in a window that starts behind.
     pub window_in_use: bool,
-    /// States and styles a review tool forces on elements (kit_core::overrides).
-    pub overrides: kit_core::overrides::Overrides,
     /// The environment of the last view run, for the review requests.
     pub env: Cell<Option<Env>>,
 }
 
 impl Host {
+    /// The program's tree, to read. Not kept across a call that may change it, or tell the app.
+    pub fn tree(&self) -> Ref<'_, Tree> {
+        self.program.tree()
+    }
+
+    pub fn tree_mut(&self) -> RefMut<'_, Tree> {
+        self.program.tree.borrow_mut()
+    }
+
+    pub fn overrides(&self) -> Ref<'_, kit_core::overrides::Overrides> {
+        self.program.overrides.borrow()
+    }
+
+    pub fn overrides_mut(&self) -> RefMut<'_, kit_core::overrides::Overrides> {
+        self.program.overrides.borrow_mut()
+    }
+
+    /// What this state keeps of its root, moved to a state that draws `root`. This one is left
+    /// with nothing of its own; both read the program's one tree.
+    pub fn hand_over(&mut self, root: NodeId) -> Host {
+        let left = Host { program: self.program.clone(), ..Host::default() };
+        Host { root, ..std::mem::replace(self, left) }
+    }
+
+    /// The root to draw while a program shows one: its first shell surface, or its first window's
+    /// node.
+    fn first_root(&self) -> NodeId {
+        let tree = self.tree();
+        let root = if crate::shell::active() {
+            tree.shell_surfaces().first().map(|(id, _)| *id)
+        } else {
+            tree.roots().find(|(_, n)| n.kind == Kind::Window).map(|(id, _)| id)
+        };
+        root.unwrap_or(ROOT)
+    }
+
     /// Puts the texts the app inserts at their inputs' carets, in order: each as a paste, one undo
     /// step over the selection, told to the app as typing is (its caret after it, when the view
     /// has run: caret.rs). True when one was put.
@@ -58,10 +147,10 @@ impl Host {
         let mut is_changed = false;
         for (id, text) in std::mem::take(&mut self.waiting_inserts) {
             // It may have become disabled or secure while the text waited.
-            if !self.tree.takes_insert(id) {
+            if !self.tree().takes_insert(id) {
                 continue;
             }
-            let is_one_line = self.tree.nodes.get(&id).is_some_and(|n| !n.props.multiline);
+            let is_one_line = self.tree().nodes.get(&id).is_some_and(|n| !n.props.multiline);
             let Some(e) = self.editors.get_mut(&id) else { continue };
             if e.is_composing() {
                 self.waiting_inserts.push((id, text));
@@ -74,7 +163,8 @@ impl Host {
             }
             is_changed = true;
             let v = e.text.clone();
-            if let Some(seq) = self.tree.input_edited(id, &v) {
+            let seq = self.tree_mut().input_edited(id, &v);
+            if let Some(seq) = seq {
                 emit(Event::Input { id, v, seq })
             }
         }
@@ -88,7 +178,7 @@ impl Host {
         if !self.initial_selections.contains(&id) {
             return;
         }
-        let Some(sel) = self.tree.nodes.get(&id).and_then(|n| n.props.initial_selection) else { return };
+        let Some(sel) = self.tree().nodes.get(&id).and_then(|n| n.props.initial_selection) else { return };
         if let Some(e) = self.editors.get_mut(&id) {
             let (start, end) = sel.byte_range(&e.text);
             e.set_selection(start, end);
@@ -131,60 +221,26 @@ impl Host {
     pub fn apply_batch(&mut self, b: Batch, tx: &mut Tx) -> bool {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
-        let mut changed = false;
-        let had_nodes = !self.tree.nodes.is_empty();
-        for op in b.ops {
-            match self.tree.apply(op) {
-                Ok(c) => changed |= c,
-                Err(message) => emit(Event::Error { message }),
-            }
-        }
-        if had_nodes && self.tree.nodes.is_empty() && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
+        let Applied { changed, emptied, effects } = self.program.apply(b.ops);
+        if emptied && !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
             crate::closing::tree_emptied();
         }
-        for message in self.tree.take_warnings() {
-            eprintln!("kit: {message}");
-        }
-        // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
-        // does, when nothing in the window has the focus and the app moves none in this batch
-        // (the first such field the batch creates), unless it is inside an element that ignores
-        // focus at start (a preview, `ignoresAutoFocus`). The renderer's own `autofocus` acts
-        // only when a modal opens; a window's first field would otherwise wait for a click (T353).
-        // A focusable element that asks (a list, the panel a window starts in) follows the same
-        // rule (T094).
-        let mut asks_focus: Option<NodeId> = None;
-        let mut moves_focus = false;
-        for fx in self.tree.take_effects() {
-            match &fx {
-                Effect::InputCreated(id) | Effect::AutoFocusCreated(id)
-                    if asks_focus.is_none() && self.tree.nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) =>
-                {
-                    asks_focus = Some(*id)
-                }
-                Effect::Focus(_) | Effect::Blur => moves_focus = true,
-                Effect::FocusFirst(id, _) => moves_focus |= self.first_focusable(*id).is_some(),
-                _ => {}
-            }
-            self.effect(fx, tx);
-        }
-        if !moves_focus && tx.focused().is_none() && let Some(n) = asks_focus.and_then(|id| self.tree.nodes.get(&id)) {
-            // Once the field is shown: a window that is not drawing yet, or a field that comes
-            // in with its motion, takes it when it does.
-            tx.focus_when_shown(n.key.clone(), false);
-        }
+        self.root = self.first_root();
+        self.carry_out(effects, tx);
         // Rune animates a commit only when input in the window caused it, or when asked; a
         // batch from the interface is neither, so it says. What then moves is each element's
         // own choice (motion.rs). Unmarked batches stay instant, as Rune treats them.
         if b.animate {
             tx.animated();
         }
+        let has_content = !self.tree().nodes.is_empty();
         // A cold start's first content, and the frame that shows it (KIT_TRACE_LAUNCH).
-        crate::launches::first_content(tx, !self.tree.nodes.is_empty());
+        crate::launches::first_content(tx, has_content);
         if let Some(c) = b.controls {
             crate::window::set_controls(c);
         }
         // The window's first present waits for content (first_content.rs, T590).
-        crate::first_content::applied(!self.tree.nodes.is_empty(), b.loading, b.content_size, b.tells_late_size);
+        crate::first_content::applied(has_content, b.loading, b.content_size, b.tells_late_size);
         if b.notify {
             let seq = b.seq;
             // A shell app's tree has no window to present it until a surface shows it: then the
@@ -203,15 +259,53 @@ impl Host {
         changed
     }
 
+    /// Does what a batch asked of the backend, in the root that holds the elements: the focus, the
+    /// scrolling and the editors are each root's own.
+    fn carry_out(&mut self, effects: Vec<Effect>, tx: &mut Tx) {
+        // A field that asks for the focus (`autoFocus`) takes it as it appears, as a web page's
+        // does, when nothing in the window has the focus and the app moves none in this batch
+        // (the first such field the batch creates), unless it is inside an element that ignores
+        // focus at start (a preview, `ignoresAutoFocus`). The renderer's own `autofocus` acts
+        // only when a modal opens; a window's first field would otherwise wait for a click (T353).
+        // A focusable element that asks (a list, the panel a window starts in) follows the same
+        // rule (T094).
+        let mut asks_focus: Option<NodeId> = None;
+        let mut moves_focus = false;
+        for fx in effects {
+            match &fx {
+                Effect::InputCreated(id) | Effect::AutoFocusCreated(id)
+                    if asks_focus.is_none() && self.tree().nodes.get(id).is_some_and(|n| n.props.autofocus) && !self.ignores_autofocus(*id) =>
+                {
+                    asks_focus = Some(*id)
+                }
+                Effect::Focus(_) | Effect::Blur => moves_focus = true,
+                Effect::FocusFirst(id, _) => moves_focus |= self.first_focusable(*id).is_some(),
+                _ => {}
+            }
+            self.effect(fx, tx);
+        }
+        if !moves_focus && tx.focused().is_none() && let Some(key) = asks_focus.and_then(|id| self.key(id)) {
+            // Once the field is shown: a window that is not drawing yet, or a field that comes
+            // in with its motion, takes it when it does.
+            tx.focus_when_shown(key, false);
+        }
+    }
+
+    /// A node's key, while it is in the tree.
+    fn key(&self, id: NodeId) -> Option<String> {
+        self.tree().nodes.get(&id).map(|n| n.key.clone())
+    }
+
     /// Whether a node is inside an element that ignores focus at start (`ignores_autofocus`), or
     /// is one.
     fn ignores_autofocus(&self, id: NodeId) -> bool {
+        let tree = self.tree();
         let mut at = id;
-        while let Some(n) = self.tree.nodes.get(&at) {
+        while let Some(n) = tree.nodes.get(&at) {
             if n.props.ignores_autofocus {
                 return true;
             }
-            if at == kit_core::ROOT || n.parent == at {
+            if at == ROOT || n.parent == at {
                 return false;
             }
             at = n.parent;
@@ -222,7 +316,7 @@ impl Host {
     /// The key of what scrolls in a node: a multi-line input's text scrolls in the box it is drawn
     /// in (multiline.rs).
     fn scroller(&self, key: String, id: NodeId) -> String {
-        match self.tree.nodes.get(&id) {
+        match self.tree().nodes.get(&id) {
             Some(n) if n.kind == Kind::Input && n.props.multiline => crate::multiline::box_key(&key),
             _ => key,
         }
@@ -231,22 +325,21 @@ impl Host {
     /// The first element in a node that can take the focus, in the styles of the last view run.
     fn first_focusable(&self, id: NodeId) -> Option<NodeId> {
         let env = self.env.get();
-        self.tree.first_focusable(id, &|id| {
-            env.is_some_and(|env| self.overrides.effective_style(&self.tree, id, &env).0.hidden == Some(true))
-        })
+        let (tree, overrides) = (self.tree(), self.overrides());
+        tree.first_focusable(id, &|id| env.is_some_and(|env| overrides.effective_style(&tree, id, &env).0.hidden == Some(true)))
     }
 
     /// How far below its start a scrolling element's own fade can reach (`scroll-fade-*`), in the
     /// styles of the last view run; before the first one, in a neutral environment. 0 for no fade.
     fn start_fade(&self, id: NodeId) -> f32 {
         let env = self.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
-        let style = self.overrides.effective_style(&self.tree, id, &env).0;
+        let style = self.overrides().effective_style(&self.tree(), id, &env).0;
         kit_core::scroll_fade::ScrollFade::of(&style).map_or(0.0, |f| f.start.clearance())
     }
 
     /// Whether a scroll area scrolls sideways only.
     fn is_sideways(&self, id: NodeId) -> bool {
-        self.tree.nodes.get(&id).is_some_and(|n| n.kind == Kind::Scroll && n.props.horizontal && !n.props.vertical)
+        self.tree().nodes.get(&id).is_some_and(|n| n.kind == Kind::Scroll && n.props.horizontal && !n.props.vertical)
     }
 
     fn effect(&mut self, fx: Effect, tx: &mut Tx) {
@@ -302,32 +395,34 @@ impl Host {
             // comes in with its motion takes the focus once it shows.
             Effect::FocusFirst(id, ask) => {
                 let found = self.first_focusable(id).is_some();
-                if found && let Some(n) = self.tree.nodes.get(&id) {
+                if found && let Some(key) = self.key(id) {
                     let ring = tx.focus_visible();
-                    tx.focus_when_shown(n.key.clone(), ring);
-                    tx.scroll_into_view(n.key.clone());
+                    tx.focus_when_shown(key.clone(), ring);
+                    tx.scroll_into_view(key);
                 }
                 emit(Event::FocusedFirst { ask, found });
             }
             Effect::FocusPlace(id, ask) => tx.read_elements(move |h: &mut Host, elements, _tx| {
-                let is_inside = |key: &str| h.tree.find_key(key).is_some_and(|f| h.tree.is_inside(f, id));
+                let is_inside = |key: &str| h.tree().find_key(key).is_some_and(|f| h.tree().is_inside(f, id));
                 let e = elements.iter().find(|e| e.focused && e.key.as_deref().is_some_and(is_inside));
                 emit(Event::FocusPlace { ask, rect: e.map(|e| e.rect), visible: e.map(|e| e.visible) });
             }),
             Effect::InputCreated(id) => {
-                if let Some(i) = self.tree.inputs.get(&id) {
+                if let Some(i) = self.program.tree().inputs.get(&id) {
                     let mut edit = TextEdit::new(&i.value);
                     edit.set_single_line(!i.multiline);
                     edit.set_secure(i.secure);
                     self.editors.insert(id, edit);
-                    if self.tree.nodes.get(&id).is_some_and(|n| n.props.initial_selection.is_some()) {
+                }
+                if self.editors.contains_key(&id) {
+                    if self.tree().nodes.get(&id).is_some_and(|n| n.props.initial_selection.is_some()) {
                         self.initial_selections.insert(id);
                     }
                     self.select_initially(id);
                 }
             }
             Effect::InputReplaced(id) => {
-                if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
+                if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.replace_text(&i.value);
                     // The edit count is unchanged, and the caret may be at the same byte.
                     self.carets.get_mut().remove(&id);
@@ -335,7 +430,7 @@ impl Host {
                 self.select_initially(id);
             }
             Effect::InputConfigured(id) => {
-                if let (Some(i), Some(e)) = (self.tree.inputs.get(&id), self.editors.get_mut(&id)) {
+                if let (Some(i), Some(e)) = (self.program.tree().inputs.get(&id), self.editors.get_mut(&id)) {
                     e.set_secure(i.secure);
                     e.set_single_line(!i.multiline);
                 }
@@ -353,7 +448,7 @@ impl Host {
                 }
             }
             // Before the view builds what is bound to the value it drives.
-            Effect::Draggable(id) => crate::draggable::declared(id, self.tree.nodes.get(&id)),
+            Effect::Draggable(id) => crate::draggable::declared(id, self.tree().nodes.get(&id)),
             Effect::Deleted(gone) => self.forget_deleted(&gone),
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}
@@ -361,5 +456,45 @@ impl Host {
             // (a table's column widths during a resize, bound by every row).
             Effect::Value(name, v) => shared().set_value(&name, v, true),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ops(json: &str) -> Vec<Op> {
+        kit_core::protocol::decode_batch(&format!(r#"{{"ops": {json}}}"#)).unwrap().ops
+    }
+
+    #[test]
+    fn a_state_made_for_a_root_reads_the_same_tree_and_takes_its_editors() {
+        let mut app = Host::default();
+        app.program.apply(ops(r#"[["c",1,"window",{}],["c",2,"input",{}],["a",1,2,0],["a",0,1,0]]"#));
+        app.editors.insert(2, TextEdit::new("typed"));
+        let root = app.first_root();
+        assert_eq!(root, 1);
+        let window = app.hand_over(root);
+        assert_eq!(window.root, 1);
+        assert_eq!(window.editors[&2].text, "typed");
+        assert!(app.editors.is_empty() && app.root == ROOT);
+        // What is applied once is seen by both, whichever of them it was applied through.
+        app.program.apply(ops(r#"[["c",3,"text",{"text":"new"}],["a",1,3,0]]"#));
+        assert_eq!(window.tree().nodes[&1].children, vec![2, 3]);
+        window.program.apply(ops(r#"[["d",0,1]]"#));
+        assert!(app.tree().nodes.is_empty());
+        assert_eq!(app.first_root(), ROOT);
+    }
+
+    #[test]
+    fn what_a_batch_came_to() {
+        let host = Host::default();
+        let a = host.program.apply(ops(r#"[["c",1,"input",{}],["a",0,1,0]]"#));
+        assert!(a.changed && !a.emptied);
+        assert_eq!(a.effects, vec![Effect::InputCreated(1)]);
+        let a = host.program.apply(ops(r#"[["d",0,1]]"#));
+        assert!(a.changed && a.emptied);
+        // Nothing was there to go.
+        assert!(!host.program.apply(Vec::new()).emptied);
     }
 }
