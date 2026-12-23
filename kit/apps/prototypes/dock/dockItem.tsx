@@ -5,7 +5,7 @@
 // an icon carries no text: nothing else says what it is. Nothing grows, moves or lights.
 import { useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
-import { sourceOf, type Text } from "@rouge-kit/intl";
+import type { Text } from "@rouge-kit/intl";
 import { MENU_SIZE, Pressable, type MenuEntry } from "@rouge-kit/components";
 import { MenuList } from "../../../packages/components/src/menuList.tsx";
 
@@ -110,7 +110,7 @@ export const DockItem: FC<DockItemProps> = props => {
           role="menu"
           overlay={{ anchor, side: "top", align: "center", gap: 4, modal: !isMenuInitiallyOpen, restore: false }}
           size={MENU_SIZE}
-          testID={`${testID}-menu-${sourceOf(label)}`}
+          testID={`${testID}-menu`}
           onPick={(value) => { openMenu(false); onMenu(value); }}
           onClose={() => openMenu(false)}
         />

@@ -6,13 +6,13 @@ suite: the checks are written once the look is settled (docs/design-rounds.md).
 Linux, in the headless session, after building test/app/dock.tsx:
 
     python3 apps/prototypes/test/dock.py PICTURES_FOLDER"""
-import os, sys, time
+import os, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, centre, pointer, screenshot  # noqa: E402
+from kitapp import App, centre, pointer, screenshot, window_rect  # noqa: E402
 from behaviour import check, click, failures, key, node, wait_for, walk  # noqa: E402
 
 OUT = sys.argv[1]
@@ -54,13 +54,23 @@ def away(a):
     pointer("move", int(x), int(y))
 
 
+def on_the_way(a, do, name, count=6):
+    """Pictures of the display one after the other from `do()` on, as fast as they can be taken."""
+    o = window_rect(a.p.pid)
+    do()
+    t0 = time.time()
+    for i in range(count):
+        at = round((time.time() - t0) * 1000)
+        subprocess.run(["grim", "-l", "0", "-g", f"{o['x']},{o['y']} {o['width']}x{o['height']}", os.path.join(OUT, f"{name}-{i}-{at}ms.png")], timeout=10)
+
+
 def is_front(a, window):
     """The window in front has no cover over it."""
     return f"{window}-cover" not in ids(a)
 
 
 def main():
-    a = App(bundle=os.path.join(HERE, "app", "dist", "dock.mjs"), size="1488x1012", env={"KIT_WATCH_DRAWN": "1"})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "dock.mjs"), size="1488x1012", env={"KIT_WATCH_DRAWN": "desktop-messages-1,dock,dock-files,dock-window-*"})
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -75,6 +85,11 @@ def main():
         print("a press on the picture brings it back")
         recorded(a, lambda: click(a, PICTURE), [MESSAGES, "dock"])
         shot(a, "03-back")
+
+        on_the_way(a, lambda: a.action(f"{MESSAGES}-minimize"), "way-to-dock")
+        time.sleep(0.6)
+        on_the_way(a, lambda: a.action(PICTURE), "way-back")
+        time.sleep(0.6)
 
         print("the name shows with the pointer on an icon, at once")
         x, y = centre(a, "dock-mail")
@@ -114,12 +129,11 @@ def main():
 
         print("hides: the dock goes under the edge")
         hides = next(i for i in ids(a) if i.startswith("dock-choose-presence") and i.endswith("hides"))
-        away(a)
+        x, y = centre(a, "dock")
         recorded(a, lambda: click(a, hides), ["dock"])
         shot(a, "10-hidden")
-        edge = node(a, "dock-edge")
-        print("  edge", edge.get("bounds"))
-        x, y = centre(a, "dock-edge")
+        # The screen's last row of points: the view's padding, the switches, 900 points of screen.
+        y = window_rect(a.p.pid)["y"] + 979
         print("the pointer at the edge calls it")
         recorded(a, lambda: pointer("move", int(x), int(y)), ["dock"])
         shot(a, "11-called")
