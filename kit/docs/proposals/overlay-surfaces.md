@@ -478,20 +478,36 @@ read from its caption:
 | The same, and answers with the row when asked for the app's focus | "Alpha", "Bravo", "Charlie"; "Trigger, button" once closed |
 | Both, and tells that a menu opened and closed | "menu (3 items)", "Alpha", "Bravo", "Closing menu", "Trigger, button" |
 
-So the menu need not be announced from the window. Step 3 is the third row: the adapter made from the
-panel's view, the app's focus answered with the popup's while one is open, and the menu's two
-notifications. As the panel opens VoiceOver also says "system dialog", which is to be made quiet.
+So the menu need not be announced from the window. Step 3 is the third row.
 
-How the renderer can do it, read in its code at ebdc7cf0 and not tried:
+Two more trials the same day, with the same panel, said how:
 
-- The popup's own view answers the four questions AppKit asks a view (whether it is an element, its
-  children, its focus, what is at a point), as a window's view does through a handler.
-- AppKit takes the app's focus from the key window's view, and that is the window's handler. While a
-  popup has the reader's focus, the window's handler answers with the popup's element. Nothing is to
-  be changed on the application itself.
-- Which popup has the reader's focus is the rule Linux has already.
+- **The window's own view can answer for the app.** AppKit takes the app's focus from the view of its
+  key window. When that view answers with the panel's row, VoiceOver says each row. Nothing is to be
+  set on the application.
+- **The panel has to say nothing of itself.** It stays an element, with an unknown role:
 
-Not known from this: the same with the renderer's own panel and rows, and with a submenu.
+| What the panel says it is | What VoiceOver adds |
+| --- | --- |
+| Nothing changed | "system dialog", as it opens |
+| Its subrole unknown | "has new, window", and "Alpha, window" on the first row |
+| A group | "Alpha, Edge, menu, 3 items group" on the first row |
+| A menu | "Alpha, menu, 1 item" on the first row |
+| Not an element at all | the rows are not said at all (tried twice) |
+| Its role unknown, no subrole | nothing |
+
+The renderer's patch for it is `popup-accessibility-macos.patch`, on top of
+`popup-submenu-focus.patch`:
+
+- The adapter is made for the popup's view too, and that view answers for its children, its focus and
+  what is at a point, as a window's does.
+- While clients follow a popup, the view of the window it opened from answers with the popup's focus.
+  Which popup that is stays the rule Linux has, the submenu's row included.
+- A popup that shows one menu tells that it opened, as it first gets the focus, and that it closed.
+  The outermost popup then gives the focus back to its window.
+
+Not known yet: what VoiceOver says of the renderer's own panel and rows, and of a submenu. No build
+for macOS has run with the patch.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
 element they opened from, in the window's points: the popup's place against its root window, less the
