@@ -97,6 +97,26 @@ Each entry says what changed, and one of:
   - It grows in steps and can stand still for a second or more. Take a speed over a second or more,
     never between two calls.
   - On macOS and in a container's own layers it is as before: keep showing `finalizing` as a wait.
+- **New. A question before a quit cuts work short: `setUnfinishedWork({ summary, onQuitRequest })`
+  and `quit()`** (T858; [app-structure.md](app-structure.md), "Work under way").
+  - While it is set, Quit calls `onQuitRequest` and the app goes on. So does the close of the window of
+    an app that ends with it.
+  - In an app that runs without a window, the last window's close leaves it on screen until the app has
+    answered, so another `<Window>` can take its place with nothing blank between.
+  - `summary` can be read by any program on the computer: no names in it. On Linux the framework also
+    keeps it in the login service's list, which the desktop is to read before the session ends.
+- **Act, if a menu of yours has them. `role("quit")` and `role("close")` now work** (T858;
+  [commands.md](commands.md), "Roles"). They were drawn disabled unless the app handled them. An app
+  with its own handler sees no change. One that should have no Quit takes the role out of its menus.
+
+- **New. A window that may not be closed or minimized: `<Window isClosable={false}
+  isMinimizable={false}>`** (T858; [app-structure.md](app-structure.md), "A window that stays"). For the
+  one window that shows work under way.
+  - The person's close does nothing and `onClose` is not called, until the app says true again. A quit
+    and the session's end go past it.
+  - An app that has stopped answering has no say: its window can be closed.
+  - On a Mac the buttons are grey. Our compositor still draws them live; that comes later.
+  - A drawn `WindowFrame` takes the same two props and shows the two controls disabled.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
