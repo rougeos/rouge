@@ -204,7 +204,9 @@ class Instead:
 
 def probes():
     listener = socket.create_server(("127.0.0.1", 0))
-    secret = f"{USER.pw_dir}/picture-probe"
+    # The home folder itself is root's; its `user` folder is the user's.
+    folder = f"{USER.pw_dir}/user"
+    secret = f"{folder if os.path.isdir(folder) else USER.pw_dir}/picture-probe"
     subprocess.run([*AS_USER, "bash", "-c", f"echo secret > {secret}"], check=True)
     probe = PROBE
     for name, value in (("FILE", secret), ("HOME", USER.pw_dir), ("RUNTIME", RUNTIME), ("PORT", listener.getsockname()[1])):

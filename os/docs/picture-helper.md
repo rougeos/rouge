@@ -2,7 +2,7 @@
 
 Task T675. How a program on Rouge gets the pixels of a picture, or of one page of a PDF, that it has no reason to trust: Quick Look, Files' thumbnails, Preview, the artwork of what is playing.
 
-**Status: the interface is accepted by its users. The program is being written.** A figure is given with where it was measured; what has not been tried says so.
+**Status: the program is in the TEST and dev images.** Its source is [`os/picture-helper/`](../picture-helper/), its element `rouge/picture-helper.bst`, its image test G11 ([below](#the-checks)). The figures under "What it costs" were taken before it, with test programs in its place; what has not been tried says so.
 
 Apps do not start it by themselves: the framework has one call for it (T681). This page is for whoever writes that call, and for a program outside the framework, like the artwork's (T677).
 
@@ -24,13 +24,13 @@ picture-helper (--fit WxH | --fill WxH | --facts) [--page N] [--kinds LIST] [--m
 
 | Argument | Meaning |
 | --- | --- |
-| standard input | The open file: a regular file open for reading only, or a memory file sealed against writing, growing and shrinking. Never a path. The helper does not depend on the file's position. You may close your own handle as soon as the helper has started. |
-| `--fit WxH` | The whole picture inside W by H pixels, its shape kept. A picture made of pixels is never enlarged. A PDF page and an SVG have no pixels of their own, so they are drawn as large as the box allows. |
-| `--fill WxH` | Exactly W by H pixels: the picture covers the box and is cropped at its center. A smaller picture is enlarged. |
+| standard input | The open file: a regular file open for reading only, or a memory file sealed against writing, growing and shrinking. Never a path. The helper opens it again for itself, so your position in it does not matter and does not move; it must be a file your user may open. You may close your own handle as soon as the helper has started. |
+| `--fit WxH` | The whole picture inside W by H pixels, its shape kept. A picture made of pixels is never enlarged. A PDF page and an SVG have no pixels of their own, so they are drawn as large as the box allows. Over 128 MiB of pixels, the answer is made smaller to stay within them. |
+| `--fill WxH` | Exactly W by H pixels: the picture covers the box and is cropped at its center. A smaller picture is enlarged. A box of more than 128 MiB of pixels is a `badRequest`. |
 | `--page N` | The page of a PDF, counted from 1 (the default), whatever number is printed on it. A picture has one page. |
 | `--facts` | The facts alone, with no pixels. It takes the place of a size: exactly one of the three is given. |
 | `--kinds LIST` | Take these kinds only, for instance `jpeg,png,webp,avif,gif`. Another kind is `unsupported`, judged from the file's first bytes before any decoder is started: a cover that is a PDF never starts Poppler. Without it, every kind below is taken. |
-| `--max-source SIDE` | Refuse a picture whose own width or height is over SIDE, before it is decoded. It can only lower the helper's own limit. |
+| `--max-source SIDE` | Refuse a picture whose own width or height is over SIDE, before it is decoded. It can only lower the helper's own limit. It says nothing about a PDF, whose pages are measured in points. |
 | `--max-seconds S` | A shorter time limit than the helper's own. |
 | `--background` | The helper lowers its own priority (nice 10) before it starts the decoder. For thumbnails, so that they do not slow the picture being looked at. |
 | `--in-flatpak` | Only for a helper started in a sub-sandbox of Flatpak's. See "Our own apps in a Flatpak". |
@@ -70,9 +70,9 @@ An error is the same one line, with nothing after it, and the exit status is 1:
 | Word | When |
 | --- | --- |
 | `unsupported` | Not a kind in the list below |
-| `damaged` | A kind we read, but the file is broken or cut short |
+| `damaged` | A kind we read, but the file is broken or cut short. A JPEG with a small fault inside is still shown, as other viewers do |
 | `noSuchPage` | The file has fewer pages; `pages` says how many |
-| `tooLarge` | Over a limit on size or memory |
+| `tooLarge` | Over a limit on the picture's size, the file's or memory |
 | `outOfTime` | Over the time limit |
 | `cannotConfine` | The sandbox could not be made, so nothing was decoded |
 | `locked` | A PDF that needs a password. This version has no way to give one. |
@@ -109,12 +109,13 @@ await file.close(); // the helper has its own copy
 
 | Name | State |
 | --- | --- |
-| `jpeg`, `png`, `avif`, `svg` | Seen to decode on our image, on aarch64 and x86_64 |
-| `webp`, `gif`, `jxl` (JPEG XL), `tiff`, `bmp` | Seen on our image on x86_64. On aarch64 only on another Linux system, with the same version of the library |
-| `pdf` | Seen to draw on our image, on both |
+| `jpeg`, `png`, `avif`, `svg`, `pdf` | Checked by G11 on each run, on x86_64; seen on aarch64 |
+| `webp`, `gif`, `jxl` (JPEG XL), `tiff`, `bmp` | Seen on aarch64 with the program, and on x86_64 with the library alone |
 | HEIC (iPhone photos) | **Not supported.** The image has no HEVC decoder. Whether it should have one is with the owner |
 
-This is the whole list. The library knows more kinds (TGA, DDS, EXR, JPEG 2000 and others); they are `unsupported`, because each is more code open to a hostile file and nobody has asked for them.
+This is the whole list. The library knows more kinds (TGA, DDS, EXR, JPEG 2000 and others); they are `unsupported`, because each is more code open to a hostile file and nobody has asked for them. So are a compressed SVG (`.svgz`) and a camera's raw files.
+
+A picture in high dynamic range (an AVIF in PQ or HLG) is pressed into sRGB: its brightest parts come out white.
 
 An animated GIF, WebP or PNG gives its first frame.
 
@@ -123,6 +124,7 @@ An animated GIF, WebP or PNG gives its first frame.
 | Limit | Value | Why |
 | --- | --- | --- |
 | Asked sides | 1 to 8,192, and 128 MiB of pixels in all | `DecodedImage`'s own limits |
+| The file | 512 MiB | A decoder has it in its memory |
 | Original sides | 32,768, and 200 million pixels | The largest phone cameras give 200 million. Not measured at that size |
 | Memory | 1 GiB for each process in the sandbox (address space) | Highest seen on x86_64: 384 MB, a 48-megapixel JPEG at full size through the library; 243 MB, a 24-megapixel AVIF; 123 MB, a PDF page that draws a 48-megapixel JPEG |
 | Time | 10 seconds, from the start to the last byte taken | The slowest seen on x86_64 was 0.41 s, a progressive JPEG of 24 megapixels through the library. The rest is room for slow machines |
@@ -134,7 +136,7 @@ An animated GIF, WebP or PNG gives its first frame.
 
 ## What it costs
 
-Measured on the x86_64 test machine (24 processors, idle), from the start of the sandbox to the last byte, with test programs in the helper's place.
+Measured on the x86_64 test machine (24 processors, idle), from the start of the sandbox to the last byte, with test programs in the helper's place. The program itself does the same work and is still to be measured there.
 
 ### The bar: 100 ms to the first picture, at the panel's own size
 
@@ -186,24 +188,30 @@ Measured on the same machine from a Node process of 255 MB, 20 times each.
 
 A fresh one for each file, made with `bwrap`:
 
-- **Files:** `/usr`, the fonts' configuration and the library cache, all read-only, and an empty `/tmp`. The picture comes as standard input and has no name there. Nothing of the account is visible.
+- **Files:** `/usr` and the library cache, read-only. For all but a JPEG also the fonts' configuration and an empty `/tmp` of 1 MiB. The picture comes as standard input and has no name there. Nothing of the account is visible.
 - **Nothing else:** no network, no session or system bus, no other process in sight, no environment of yours.
 - **A system-call filter**, the memory and time limits above, and no way to gain rights.
 - **It ends with the helper**, and the helper ends with its caller.
 
 So a program that has the network, like the artwork's, can hand over a hostile file: the decoder has no network.
 
-The file is standard input because a sealed memory file cannot be mounted into a sandbox: `bwrap` refuses it. As standard input both kinds work, a PDF page included (tried on aarch64).
+The file is standard input because a sealed memory file cannot be mounted into a sandbox: `bwrap` refuses it. As standard input both kinds work.
+
+**What a decoder taken over by a hostile file could still do:** give wrong pixels of the size asked for, write text into `detail`, and use a processor and memory until its limits end it. When the machine runs out of memory, the decoders are the first to be ended.
 
 What runs inside:
 
 | For | Runs | Filter |
 | --- | --- | --- |
-| An ordinary JPEG | Our program with libjpeg-turbo | No new process, no socket; threads of its own process only. Tried on aarch64 |
-| Other pictures | Our program with the image's picture library (glycin), whose own sandbox is turned off since this one is around it | Allows the library to start its decoder. **To be written:** tried so far only with a filter that allows everything |
-| A PDF page | Poppler's `pdfinfo`, then `pdftoppm`, each in its own sandbox | No new process, no socket. Seen to work on both architectures |
+| A JPEG | Our program `jpeg`, with libjpeg-turbo | No thread, no process, no socket |
+| Other pictures | The picture library's own decoder, which our `loader` starts after putting the filter on | Threads of its own process, and messages on the one socket it is given. No process, no new socket |
+| | Our program `library`, the library's calling side. It decodes nothing | Processes, and sockets between them |
+| A PDF page | Poppler's `pdfinfo`, then `pdftoppm` | No thread, no process, no socket |
+| | Our program `page`, which starts them. It reads only what they print | Processes, and sockets between them |
 
-Orientation, color profiles, sizing and cropping are done inside. Outside, the helper only counts the bytes and, for a PDF, adds the alpha. Poppler is started and never linked.
+The filter is a list of what is allowed; every other call fails. Each decoder puts it on, with the limits, before it reads a byte of the file, and says so to the helper: a decoder that ended before that is `cannotConfine`. The library's own sandbox is turned off, since this one is around it.
+
+Orientation, color profiles, sizing and cropping are done inside. Outside, the helper reads the first 4 KiB to know the kind, checks the decoder's record of 33 bytes and passes the pixels on. It links the C library only. Poppler is started and never linked.
 
 Two faults seen on the test machine that the helper guards against:
 
@@ -224,15 +232,25 @@ Preview and Photos will be Flatpaks (D402). There `/usr` is the runtime's, so th
 **So each file gets a sub-sandbox of Flatpak's.** The framework's extension carries the helper, built from the same source. The framework's one call asks Flatpak's portal (`org.freedesktop.portal.Flatpak`, `Spawn`) to start it, so an app is written the same in both places.
 
 - **What the call asks for:** a sandbox (flag 4), **no network (flag 8), which must be asked for explicitly: without it the sub-sandbox has the app's own network,** and its end when the app leaves the bus (flag 16).
-- **`--in-flatpak` tells the helper where it is.** It then starts no `bwrap`. Instead it puts its own Landlock rules, its system-call filter and its limits on the decoder. It refuses with `cannotConfine` when it is not in such a sub-sandbox, when there is a network, or when the kernel has no Landlock.
+- **`--in-flatpak` tells the helper where it is.** It then starts no `bwrap`. Instead it puts its own Landlock rules, its system-call filter and its limits on the decoder. It refuses with `cannotConfine` in the app's own sandbox, in a plain start by the portal, in a sub-sandbox that has a network, and when the kernel has no Landlock.
 - **It is never a fallback.** Without the option, a helper that cannot use `bwrap` refuses.
 - **To cancel,** close your end of the output, or use the portal's `SpawnSignal`. The process you would end is not your child there.
 - **The cost** (x86_64 test machine, a stand-in in a tiny runtime): 24 ms for the smallest picture, 100 ms for the 24-megapixel JPEG at 975 × 650. The full platform may start slower: not measured.
-- **What the sub-sandbox reached there:** no network but the loopback, no session bus, no file of the account.
+- **Tried with the program** (aarch64 VM of our image, a tiny runtime, 2026-12-23): every kind but PDF decodes. A probe in the picture library's decoder's place reached none of the app's data, a file to write, a network port, a bus, another process. Started by the portal without the helper, it could write files; in the app itself it reached all of them. No image test holds this yet.
 
 One sub-sandbox kept for many files would start each in under 1 ms. It was not chosen: with one for each file nothing lives on after a file, a bad file can never reach the next, and there is no second protocol. It is a later question, if an app of ours shows many thumbnails from inside a Flatpak.
 
-**PDF there is a second step, after the image's helper.** The stock platform has the picture library and libjpeg-turbo, and not Poppler. Our extension then carries, besides the helper, Poppler's commands (started, never linked, on the same terms as in the image) and the libraries they need that the platform lacks. Until then a PDF is `unsupported` with `--in-flatpak`.
+**PDF there is a second step, after the image's helper.** The stock platform has the picture library and libjpeg-turbo, and not Poppler. Our extension then carries, besides the helper (2.9 MB with its decoders), Poppler's `pdfinfo` and `pdftoppm`, started and never linked, on the same terms as in the image, and `libpoppler`: 5.2 MB on aarch64. Every other library they need is in the platform (read from its definition at our pin, not tried). Until then a PDF is `unsupported` with `--in-flatpak`.
+
+## The checks
+
+- **G11**, an image test in G7's machine (`os/tests/integrity.py`, `os/tests/picture-guest.py`), as the signed-in user:
+  - each answer's line, size, number of bytes and colors, and each error;
+  - a probe in every decoder's place reaches nothing of the user's, no bus, no network; run plainly, the same probe reaches all of it;
+  - a unit that forbids sandboxes gets an error and no pixels;
+  - a decoder that never ends is stopped, and nothing of a request is left once its time, its reader or its caller has gone.
+- **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line.
+- **By hand**, on aarch64: 1,500 files of every kind, damaged at random, each gave a picture or one line of error. On aarch64 G11 runs by hand in the Mac's VM ([mac-vm.md](mac-vm.md)).
 
 ## Not in this version
 

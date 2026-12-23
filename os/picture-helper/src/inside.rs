@@ -17,10 +17,17 @@ pub const RECORD: i32 = 4;
 
 /// No picture made of pixels has more of them.
 const MAX_SOURCE_PIXELS: u64 = 200_000_000;
-/// What fonts and shared libraries need beside `/usr`, in the image and in a Flatpak.
-pub const FONTS: [&str; 5] =
-    ["/etc/fonts", "/var/cache/fontconfig", "/run/host/fonts", "/run/host/fonts-cache", "/run/host/font-dirs.xml"];
-const LIBRARIES: [&str; 4] = ["/usr", "/etc/ld.so.cache", "/etc/ld.so.conf", "/dev/null"];
+/// What Landlock's rules let a decoder read in a Flatpak, beside its own folder: the runtime, and
+/// the system's fonts, which Flatpak puts under `/run/host`.
+const READABLE: [&str; 7] = [
+    "/usr",
+    "/etc/ld.so.cache",
+    "/etc/ld.so.conf",
+    "/etc/fonts",
+    "/run/host/fonts",
+    "/run/host/fonts-cache",
+    "/run/host/font-dirs.xml",
+];
 
 pub struct Job {
     pub ask: Ask,
@@ -77,7 +84,7 @@ impl Job {
             }
             confine::limit()?;
             if job.landlock {
-                let readable = [&LIBRARIES[..], &FONTS[..], &[&job.folder]].concat();
+                let readable = [&READABLE[..], &[&job.folder]].concat();
                 confine::landlock(&readable, allow == Allow::Processes)?;
             }
             confine::filter(allow)

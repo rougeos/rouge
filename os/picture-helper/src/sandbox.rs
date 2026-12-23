@@ -7,7 +7,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::Instant;
 
 use crate::answer::{Record, Status};
-use crate::inside::{FONTS, PIXELS, RECORD};
+use crate::inside::{PIXELS, RECORD};
 
 const BWRAP: &str = "/usr/bin/bwrap";
 
@@ -50,10 +50,8 @@ impl Sandbox {
             }
         }
         if decoder != "jpeg" {
-            for fonts in FONTS {
-                c.args(["--ro-bind-try", fonts, fonts]);
-            }
-            c.args(["--size", "1048576", "--tmpfs", "/tmp"]);
+            // The fonts' configuration, and a small room for the library's.
+            c.args(["--ro-bind-try", "/etc/fonts", "/etc/fonts", "--size", "1048576", "--tmpfs", "/tmp"]);
         }
         c.args(["--dev", "/dev", "--", &program]);
         c

@@ -172,11 +172,14 @@ struct Beneath {
 
 /// Run, read a file, read a folder.
 const READ: u64 = 1 | 1 << 2 | 1 << 3;
+const NOWHERE: &str = "/dev/null";
+/// Read a file and write to it.
+const READ_WRITE: u64 = 1 << 1 | 1 << 2;
 /// Rights on files by the kernel's version of Landlock: 1, 2, 3 and 4, 5 and later.
 const FILES: [u64; 5] = [(1 << 13) - 1, (1 << 14) - 1, (1 << 15) - 1, (1 << 15) - 1, (1 << 16) - 1];
 
-/// From here on: these paths can be read, `/tmp` can be used if `temporary`, and no other file, no
-/// TCP port and, where the kernel knows how, no process or socket outside.
+/// From here on: these paths can be read, `/dev/null` written to, `/tmp` used if `temporary`, and
+/// no other file, no TCP port and, where the kernel knows how, no process or socket outside.
 pub fn landlock(readable: &[&str], temporary: bool) -> Result<()> {
     let none = std::ptr::null::<Ruleset>();
     let version = check(unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, none, 0, 1) })? as usize;
@@ -186,9 +189,13 @@ pub fn landlock(readable: &[&str], temporary: bool) -> Result<()> {
     let size = if version >= 6 { 24 } else if version >= 4 { 16 } else { 8 };
     unsafe {
         let set = check(libc::syscall(libc::SYS_landlock_create_ruleset, &rules, size, 0))? as i32;
-        let temporary = if temporary { &["/tmp"][..] } else { &[] };
-        for (path, allowed) in readable.iter().map(|p| (p, READ)).chain(temporary.iter().map(|p| (p, files & !1))) {
-            let name = std::ffi::CString::new(*path)?;
+        let mut paths: Vec<(&str, u64)> = readable.iter().map(|path| (*path, READ)).collect();
+        paths.push((NOWHERE, READ_WRITE));
+        if temporary {
+            paths.push(("/tmp", files & !1));
+        }
+        for (path, allowed) in paths {
+            let name = std::ffi::CString::new(path)?;
             let parent = libc::open(name.as_ptr(), libc::O_PATH | libc::O_CLOEXEC);
             if parent < 0 {
                 continue; // Not there, so there is nothing to allow.
