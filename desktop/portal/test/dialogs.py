@@ -819,8 +819,8 @@ def stalls(desk):
     desk.wait(0.3)
     pid, daemon = desk.bus.pid(), desk.bus.daemon.pid
     os.kill(pid, signal.SIGSTOP)
-    for _ in range(170):  # their answers are more than the bus can be sent at a time
-        desk.front.call(NAME, PATH, "org.freedesktop.DBus.Introspectable", "Introspect", None, None, 0, 60000, None, None)
+    for _ in range(170):  # their answers are more than the bus can be sent at a time; without a callback there are none
+        desk.front.call(NAME, PATH, "org.freedesktop.DBus.Introspectable", "Introspect", None, None, 0, 60000, None, lambda *_: None)
     desk.wait(1)
     os.kill(daemon, signal.SIGSTOP)
     os.kill(pid, signal.SIGCONT)
