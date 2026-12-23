@@ -43,8 +43,8 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 - **No call shows a window.** With no default, `openFile` answers `needsChoice` with the apps, and
   opened nothing: show them, and call `openFileWith`.
 - **Show that it waits.** The answer comes when the app has taken the file, usually well within a
-  second, but it can take about 35 seconds: 10 for a disk that does not answer, 10 for the app to
-  start and 12 for its answer. Do not send the same open twice meanwhile.
+  second, but it can take about 45 seconds: 10 for a disk that does not answer, 10 for the app to
+  start and 22 for its answer. Do not send the same open twice meanwhile.
 - **Several files** are opened one after the other for now, each answer awaited. An app of ours takes at most
   10 calls a second from one caller and refuses more (`refused`, `byApp`).
 - **`options.signal`** gives the request up, and the promise settles at once: `canceled` if nothing
@@ -70,7 +70,7 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which few apps can be given yet, or it is too long. |
 | `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. The next two have no `app`, and `appsForFile` gives them too. `temporaryFolder`: the file is in `/tmp` or `/var/tmp`, or reached through one: no app is given it from there (below). `sandboxed`: this app runs in a sandbox, where files are not opened this way yet. |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
-| `startFailed` | `app` | The app could not be started, or needs a terminal. |
+| `startFailed` | `app` | The app could not be started, ended while it was starting, or needs a terminal. |
 
 - **`fileKind`** is a MIME type, for code and never to show.
 - **An app's `name`** is safe to show, and is the only text of a result that is.

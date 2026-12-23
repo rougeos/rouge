@@ -139,6 +139,16 @@ Each entry says what changed, and one of:
   - An app that marks an element of its own: give it one plain background and no motion of its own.
     With a gradient, an opacity or a `transition`, it paints itself, with no tint.
   - Content is not tinted: it is the app's own.
+- **Note. A launch of an app that cannot start is answered** (T714;
+  [app-structure.md](app-structure.md), "Launches"). When an installed app ended before it had its
+  name on the session's bus, whoever launched it waited two minutes for nothing. Now the call is
+  answered at once with `com.rougeos.Launch.DidNotStart` and the app's id, and a start from a
+  terminal says it and ends with status 1.
+  - It is the same when the app's code fails as it loads. A launch that had the app started is
+    answered once the code has loaded, 10 s at most; before, it was answered before the code ran.
+  - `openFile` and `openFileWith` answer `startFailed` for it (T625, below). An app that launches
+    others by itself handles the error. How it is shown to the person is still to be designed.
+  - The app's unit has one line more (`ExecStopPost=`), written by `kit-react service-files`.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
@@ -234,6 +244,7 @@ Each entry says what changed, and one of:
   - `appsForFile` says whose choice the default is (`defaultFrom`: `person`, `system`, `onlyApp`), or
     the `reason` there is none. With `choicesUnreadable`, do not offer to save a choice.
   - An answer can take about 35 seconds when a disk or an app does not answer: show that the app
+  - An answer can take about 45 seconds when a disk or an app does not answer: show that the app
     waits. A `signal` gives the request up.
   - An app is offered only for the kinds its entry declares by name: `image/*` counts for none. An
     editor that declares `text/plain` is offered for scripts and JSON too, by the system's own list.
