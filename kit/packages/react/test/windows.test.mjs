@@ -211,6 +211,10 @@ test("keys, the mouse's buttons, the scale and a resize reach the window they ar
   send({ t: "displayscale", scale: 2, root: rootOf("b") });
   await turns();
   assert.deepEqual(texts(), ["a at 1", "b at 2", "c at 1"]);
+  // Nothing of a window that is gone reaches the others.
+  send({ t: "key", key: "x", root: 9999 });
+  send({ t: "navigate", to: "back", root: 9999 });
+  assert.deepEqual(heard, []);
   // A key of none is everyone's.
   send({ t: "key", key: "y" });
   assert.deepEqual(heard, ["a y", "b y", "c y", "app y"]);

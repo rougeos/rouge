@@ -802,7 +802,9 @@ pub enum Request {
     /// What the app is doing that a quit would cut short, in one line, or nothing any more
     /// (`setUnfinishedWork`): `{"op":"unfinished","summary":"Copying 214 photos"}`. Answers whether
     /// it may start: false once the app is quitting, and then nothing is kept.
-    Unfinished { summary: Option<String> },
+    /// `window`: the `id` of the window the work is in, when it is one's: only that one's close
+    /// then waits for the app, and the last one's.
+    Unfinished { summary: Option<String>, window: Option<String> },
     /// Ends the app: `{"op":"quit"}`. With `asks`, as its Quit command does: an app with work under
     /// way is asked first ([`Event::QuitRequest`]).
     Quit { asks: bool },
@@ -848,7 +850,10 @@ impl Request {
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
             },
-            "unfinished" => Request::Unfinished { summary: v.get("summary").and_then(Value::as_str).map(str::to_string) },
+            "unfinished" => {
+                let text = |field: &str| v.get(field).and_then(Value::as_str).map(str::to_string);
+                Request::Unfinished { summary: text("summary"), window: text("window") }
+            }
             "quit" => Request::Quit { asks: v.get("asks").and_then(Value::as_bool).unwrap_or(false) },
             "closeWindow" => Request::CloseWindow { root: v.get("root").and_then(Value::as_u64).map(|r| r as NodeId) },
             "launch" => {

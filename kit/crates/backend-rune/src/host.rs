@@ -125,16 +125,6 @@ impl Drop for Presenting {
     }
 }
 
-/// What applying a batch's operations came to.
-struct Applied {
-    /// The last node of the tree went with it.
-    emptied: bool,
-    /// What the backend does for it, in order, each where it belongs.
-    effects: Vec<(Place, Effect)>,
-    /// The roots whose content changed.
-    touched: Vec<NodeId>,
-}
-
 /// What a batch that was applied to the tree leaves to the states that draw it.
 pub(crate) struct Left {
     /// In order, those of a root.
@@ -163,18 +153,15 @@ impl Program {
     }
 
     /// Applies a batch's operations to the tree, once, whichever roots they touch.
-    fn apply(&self, ops: Vec<Op>) -> Applied {
+    fn apply(&self, ops: Vec<Op>) {
         let mut tree = self.tree.borrow_mut();
-        let had_nodes = !tree.nodes.is_empty();
         let mut problems = Vec::new();
         for op in ops {
             if let Err(message) = tree.apply(op) {
                 problems.push(message);
             }
         }
-        let emptied = had_nodes && tree.nodes.is_empty();
         let warnings = tree.take_warnings();
-        let (effects, touched) = (tree.take_effects_by_root(), tree.take_touched());
         drop(tree);
         for message in problems {
             emit(Event::Error { message });
@@ -182,7 +169,14 @@ impl Program {
         for message in warnings {
             eprintln!("kit: {message}");
         }
-        Applied { emptied, effects, touched }
+    }
+
+    /// What the backend does for the operations applied, in order: what is the program's, and what is
+    /// of a root.
+    pub(crate) fn take_effects(&self) -> (Vec<Effect>, Vec<(Place, Effect)>) {
+        let effects = self.tree.borrow_mut().take_effects_by_root();
+        let (of_roots, programs): (Vec<_>, Vec<_>) = effects.into_iter().partition(|(place, _)| *place != Place::Program);
+        (programs.into_iter().map(|(_, effect)| effect).collect(), of_roots)
     }
 
     /// Notes what a batch says of the app's one window beside the tree.
@@ -471,21 +465,26 @@ impl Host {
         let t0 = Instant::now();
         let n = b.ops.len() as u64;
         self.program.hear(&b);
-        let Applied { emptied, effects, touched } = self.program.apply(b.ops);
-        if emptied && !crate::windows::is_any_open() {
+        let had_nodes = !self.tree().nodes.is_empty();
+        self.program.apply(b.ops);
+        // Which window draws what from here on, before what is asked of each: those that close at once
+        // are deleted from the tree by it.
+        let moves = (!crate::shell::active()).then(|| crate::windows::place_all(&self.program));
+        if had_nodes && self.tree().nodes.is_empty() && !crate::windows::is_any_open() {
             crate::closing::tree_emptied();
         }
-        let (left, programs): (Vec<_>, Vec<_>) = effects.into_iter().partition(|(place, _)| *place != Place::Program);
-        for (_, effect) in programs {
+        let (programs, effects) = self.program.take_effects();
+        for effect in programs {
             self.effect(effect, tx);
         }
-        let left = Left { effects: left, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting(b.seq))) };
-        let is_drawn_again = if crate::shell::active() {
+        let touched = self.program.tree.borrow_mut().take_touched();
+        let left = Left { effects, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting(b.seq))) };
+        let is_drawn_again = if let Some(moves) = moves {
+            crate::windows::after_batch(self, left, moves);
+            self.take_share(tx)
+        } else {
             crate::shell::after_batch(&self.program, left);
             false
-        } else {
-            crate::windows::after_batch(self, left);
-            self.take_share(tx)
         };
         let us = t0.elapsed().as_secs_f64() * 1e6;
         let mut s = STATS.lock().unwrap();
@@ -611,7 +610,7 @@ impl Host {
         }
     }
 
-    fn effect(&mut self, fx: Effect, tx: &mut Tx) {
+    pub(crate) fn effect(&mut self, fx: Effect, tx: &mut Tx) {
         match fx {
             // Focus the app moves (a list a click selected in, a field a dialog opens on) shows
             // its ring only when the keyboard was the last input, as focus a key moved does: a

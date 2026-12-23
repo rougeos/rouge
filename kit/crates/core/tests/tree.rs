@@ -395,6 +395,29 @@ fn what_is_at_the_top_in_no_root_is_drawn_with_the_first() {
 }
 
 #[test]
+fn a_window_that_is_taken_out_is_whole_until_it_is_let_go() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"window",{}],["c",2,"input",{}],["a",1,2,0],["a",0,1,0],["c",3,"window",{}],["c",4,"text",{}],["a",3,4,0],["a",0,3,0]]"#);
+    t.take_effects_by_root();
+    t.take_touched();
+    apply(&mut t, r#"[["d",0,1]]"#);
+    // Out of the tree, but drawn as it was, and nothing in it is forgotten.
+    assert_eq!((t.root.clone(), t.windows().map(|(id, _)| id).collect::<Vec<_>>(), t.left().to_vec()), (vec![3], vec![3], vec![1]));
+    assert_eq!((t.drawn_in(1).collect::<Vec<_>>(), t.root_of(2), t.has_content(1)), (vec![1], Some(1), true));
+    assert_eq!((t.take_touched(), t.take_effects_by_root()), (vec![1], vec![]));
+    // It cannot be put back.
+    assert!(t.apply(Op::Insert { parent: 0, child: 1, before: 0 }).is_err());
+    t.let_go(1);
+    assert_eq!((t.nodes.contains_key(&1), t.nodes.contains_key(&2), t.left().len(), t.drawn_in(1).count()), (false, false, 0, 0));
+    assert_eq!(t.take_effects_by_root(), vec![(Place::Root(1), Effect::InputRemoved(2)), (Place::Program, Effect::Deleted(vec![1, 2]))]);
+    // Any other node is deleted as it is removed.
+    apply(&mut t, r#"[["d",3,4]]"#);
+    assert_eq!((t.nodes.contains_key(&4), t.left().len()), (false, 0));
+    t.let_go(3);
+    assert!(t.nodes.contains_key(&3));
+}
+
+#[test]
 fn a_window_says_what_it_is_called() {
     let mut t = Tree::default();
     apply(&mut t, r#"[["c",1,"window",{"window":{"id":"browser","title":"Documents"}}],["a",0,1,0],["c",2,"window",{}],["a",0,2,0]]"#);

@@ -35,6 +35,17 @@ What a window tells of itself (`windowshown`, `windowfocus`):
 - `.signals.late`: one without content tells nothing while another draws, and its frame is told after it
   was given some. `.signals.taken-over`: another `<Window>` of the same `id` hears both for itself.
 
+A window that makes way for another, in one commit, with a third beside them (`a` for `b`, beside `c`):
+
+- `.handover.waits`: `a` stays on the screen while `b` has nothing to show, whatever `c` draws, and goes
+  once `b` is there. `.handover.bound`: it goes after half a second when `b` never is.
+- `.handover.replaced`: `b` makes way for another before it was shown: `a` stays for that one, and so for
+  another `<Window>` of `b`'s `id`. `.handover.taken-away`: `b` goes with nothing in its place: so does `a`.
+- `.handover.held`: the person's close of `a`, with work under way, answered with `b`: one of the two is on
+  the screen at every look. `.handover.closed`: the person closes `a` while it stays: it goes at once.
+- `.handover.keys`: a key pressed in `a` while it stays is nobody's.
+- `.work.of-another`: with work said to be `b`'s, the close of `c` is not held, and `b`'s is.
+
 A window that is another's (a file dialog, in an app that is asked for one):
 
 - `.dialog.no-window`: in an app started with none, it is the first; one opened after it stays as it
@@ -532,6 +543,108 @@ def signals(work, side):
         s.stop()
 
 
+def handover(work, side):
+    """One window goes and another comes in the same commit, while a third is open."""
+    at = f"several.{side.name}.handover"
+    s = Several(work, side, "handover", ids="a,c")
+    names = lambda: "".join(sorted(t.removeprefix("Window ") for t in s.windows()))
+    stay = lambda ids, blank: s.cmd("set", ids=list(ids), blank=list(blank))
+
+    def seen_for(seconds):
+        """The names on the screen, each time they changed, for so long."""
+        out, end = [], time.monotonic() + seconds
+        while time.monotonic() < end:
+            now = names()
+            if not out or out[-1] != now:
+                out.append(now)
+        return out
+
+    def back():
+        s.set("a", "c")
+        s.rest("a", "c")
+
+    try:
+        s.opened("a", "c")
+        s.rest("a", "c")
+        stay("bc", "b")
+        s.cmd("tick", id="c")
+        waiting = seen_for(0.25)
+        s.cmd("fill", id="b")
+        filled = time.monotonic()
+        went = s.opened("b", "c")
+        took = time.monotonic() - filled
+        judge(f"{at}.waits", waiting == ["ac"] and went and took < 0.25 and not s.closed(), {"while_empty": waiting, "gone_after_s": round(took, 3), "told": s.closed()}, s)
+
+        back()
+        asked = time.monotonic()
+        stay("bc", "b")
+        gone = wait_for(lambda: names() == "c", 3, 0.01)
+        took = time.monotonic() - asked
+        judge(f"{at}.bound", gone and 0.45 < took < 1, {"gone_after_s": round(took, 3)}, s)
+
+        back()
+        stay("bc", "b")
+        time.sleep(0.1)
+        stay("dc", "d")
+        first = seen_for(0.05)
+        s.cmd("swap", id="d", blank=["d"])
+        again = seen_for(0.05)
+        s.cmd("fill", id="d")
+        went = s.opened("d", "c")
+        judge(f"{at}.replaced", first == again == ["ac"] and went, {"before": [first, again], "after": names()}, s)
+
+        back()
+        stay("bc", "b")
+        time.sleep(0.1)
+        asked = time.monotonic()
+        s.cmd("set", ids=["c"])
+        gone = wait_for(lambda: names() == "c", 3, 0.01)
+        took = time.monotonic() - asked
+        judge(f"{at}.taken-away", gone and took < 0.3, {"gone_after_s": round(took, 3)}, s)
+
+        back()
+        s.focus("a")
+        stay("bc", "b")
+        keys = len(s.events("key"))
+        s.side.key("z")
+        time.sleep(0.1)
+        told = len(s.closed())
+        here = names()
+        s.side.close(s.window("a"))
+        asked = time.monotonic()
+        gone = wait_for(lambda: names() == "c", 3, 0.01)
+        took = time.monotonic() - asked
+        judge(f"{at}.keys", here == "ac" and len(s.events("key")) == keys, {"windows": here, "heard": s.events("key")[keys:]}, s)
+        judge(f"{at}.closed", gone and took < 0.25 and len(s.closed()) == told and s.alive(), {"gone_after_s": round(took, 3), "told": s.closed()[told:]}, s)
+
+        s.cmd("fill", id="b")
+        back()
+        s.cmd("work")
+        s.cmd("heir", id="b")
+        told = len(s.closed())
+        s.side.close(s.window("a"))
+        looks = seen_for(0.7)
+        s.cmd("done")
+        judge(f"{at}.held", looks and looks[0] == "ac" and looks[-1] == "bc" and all("a" in l or "b" in l for l in looks) and s.closed()[told:] == ["a"], {"looks": looks}, s)
+
+        held = lambda: sum('"close-held"' in l for l in open(s.a.err_path, errors="replace"))
+        s.cmd("work", id="b")
+        before = held()
+        s.side.close(s.window("c"))
+        s.opened("b")
+        of_c = held() - before
+        s.set("b", "c")
+        s.side.close(s.window("b"))
+        s.opened("c")
+        of_b = held() - before - of_c
+        s.cmd("done")
+        judge(f"several.{side.name}.work.of-another", (of_c, of_b) == (0, 1), {"held": {"c": of_c, "b": of_b}}, s)
+    except (InspectError, TypeError, KeyError) as e:
+        judge(f"{at}.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
+    finally:
+        s.stop()
+
+
 def dialog(work, side):
     at = f"several.{side.name}.dialog"
     s = Several(work, side, "dialog", ids="", args=("--windowless",))
@@ -617,6 +730,7 @@ def run(work, side):
     series(work, side)
     sign_out(work, side)
     signals(work, side)
+    handover(work, side)
     dialog(work, side)
     plain(work, side)
 

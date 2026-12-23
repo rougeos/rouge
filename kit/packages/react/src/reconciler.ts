@@ -1075,6 +1075,9 @@ function handle(m: any, traced = false) {
   // A field's edit carries its text's length, so a measurement can tell which key it was (T293).
   if (tracing && traced) log(JSON.stringify({ event: "trace-in", t: m.t, id: m.id, at: wall(), ...(m.t === "input" ? { n: String(m.v ?? "").length } : {}) }));
   if (m.t === "key" || m.t === "navigate") {
+    // Of a window that the app has taken away, and that is still on the screen for the next one's first
+    // frame: no one's.
+    if (m.root !== undefined && !surfaceOf(m.root)) return;
     const prev = currentPriority;
     currentPriority = DiscreteEventPriority;
     const at = wall();

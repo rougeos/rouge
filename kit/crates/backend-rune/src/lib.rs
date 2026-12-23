@@ -772,7 +772,7 @@ impl Backend for RuneBackend {
                 cut_text::ask(req, id, at);
                 json!(true)
             }
-            Request::Unfinished { summary } => json!(unfinished::set(summary)),
+            Request::Unfinished { summary, window } => json!(unfinished::set(summary, window)),
             Request::Quit { asks } => {
                 let h = HANDLE.get().ok_or("not running")?;
                 if asks { h.app.request_quit() } else { h.quit() }

@@ -751,6 +751,12 @@ export const App: FC = () => {
   `<Window>` it is in. `useDisplayScale` is that window's.
 - **Closing one leaves the others**, the first one too: nothing of the app hangs from the window it started
   with. `onClose` is called for the one the person closed.
+- **One that makes way for another.** When one commit takes a window away and brings another with an `id` of
+  its own, the first stays on the screen, as it was, until the other has its first frame: half a second at
+  most, whatever else is open. So the last browser can close into the transfers and nothing is missing in
+  between. A press or a key in it meanwhile reaches nobody.
+- **Work that is one window's.** With `windowId` in `setUnfinishedWork`, the close of that window waits for
+  the app's answer, and so does the last one's; the others close at once. Without it every one waits.
 - **The app's end.** An app that ends with its last window ends when the person closes the last one:
   `onClosing` with `closed`, and no `onClose` for that one. One that runs without a window goes on.
 - **What is in no `<Window>`** is drawn in the first one of the tree. In development a line says so once

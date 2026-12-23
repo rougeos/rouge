@@ -242,8 +242,10 @@ fn decodes_requests() {
     );
     assert_eq!(Request::decode(r#"{"op":"window","open":true}"#).unwrap(), Request::Window { open: true });
     assert_eq!(Request::decode(r#"{"op":"window","open":false}"#).unwrap(), Request::Window { open: false });
-    assert_eq!(Request::decode(r#"{"op":"unfinished","summary":"Copying"}"#).unwrap(), Request::Unfinished { summary: Some("Copying".into()) });
-    assert_eq!(Request::decode(r#"{"op":"unfinished","summary":null}"#).unwrap(), Request::Unfinished { summary: None });
+    assert_eq!(Request::decode(r#"{"op":"unfinished","summary":"Copying"}"#).unwrap(), Request::Unfinished { summary: Some("Copying".into()), window: None });
+    let in_one = Request::Unfinished { summary: Some("Copying".into()), window: Some("transfer".into()) };
+    assert_eq!(Request::decode(r#"{"op":"unfinished","summary":"Copying","window":"transfer"}"#).unwrap(), in_one);
+    assert_eq!(Request::decode(r#"{"op":"unfinished","summary":null}"#).unwrap(), Request::Unfinished { summary: None, window: None });
     assert_eq!(Request::decode(r#"{"op":"quit"}"#).unwrap(), Request::Quit { asks: false });
     assert_eq!(Request::decode(r#"{"op":"quit","asks":true}"#).unwrap(), Request::Quit { asks: true });
     assert_eq!(Request::decode(r#"{"op":"closeWindow"}"#).unwrap(), Request::CloseWindow { root: None });
