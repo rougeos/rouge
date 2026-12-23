@@ -1,8 +1,7 @@
 # Now playing: the picture of what is playing
 
-Status: a design for T677, accepted in outline by the framework's and the base system's
-coordinators on 2026-12-23. Nothing is built. It is written to be read by reviewers who have only
-this text.
+Status: a design for T677. Two outside readers have read its first form, and this one holds what the
+framework's coordinator took from them on 2026-12-23. Nothing is built.
 
 **To check** marks what comes from public documentation or from memory and has not been tried on
 our image.
@@ -28,14 +27,14 @@ following one must not give its author anything they lack:
 2. **Reaching the network** from an app that has no network, by putting data inside an address.
 3. **Making requests from this machine** to itself, to a router or to a device at home, for a web
    page that could not.
-4. **Attacking the decoder** with a malformed picture.
-5. **Attacking the web client** with a malformed answer, to hold what it can reach.
-6. **Holding the machine:** an endless answer, a huge picture, a pipe that never gives, a new
+4. **Attacking the decoder** with a malformed picture, or **the web client** with a malformed answer.
+5. **Holding the machine:** an endless answer, a huge picture, a pipe that never gives, a new
    address every moment.
-7. **Leaving a trace** of what a person listened to.
+6. **Leaving a trace** of what a person listened to.
 
-What is accepted: a player with the network can already make any request itself, and the server
-that holds a picture sees one more request for it.
+What is accepted: a player with the network can already make any request itself. The server that
+holds a picture sees one more request for it, and the name is looked up once more, by the system's
+resolver and not by one the player may have of its own.
 
 ## The parts
 
@@ -49,19 +48,24 @@ that holds a picture sees one more request for it.
 ### One run for one picture
 
 `artwork` is started by a socket of the account's service manager, one instance a request
-(`Accept=yes`), and ends with its answer. So the service manager itself holds the bounds, for the
-fetch and the decoder's process together, whatever either does:
+(`Accept=yes`), and ends with its answer. So the service manager holds the bounds, for the fetch and
+the decoder's process together, whatever either does:
 
-- **Time:** 5 seconds in all (`RuntimeMaxSec`), then everything in the unit is ended, a decoder
-  that hangs included. The program holds the same limit itself, a little shorter, so that the
-  usual end is an answer.
+- **Time:** 5 seconds, held by the program, so that the usual end is an answer; and by the unit a
+  second later (`RuntimeMaxSec`), which ends everything in it, a decoder that hangs included.
 - **Memory:** one limit for the unit, the decoder within it. To be measured with an AVIF of 4,096
   pixels a side: one of 24 megapixels took 243 MB at its peak.
-- **Number:** the socket takes a few connections at a time (`MaxConnections`), besides the start
-  limit below.
-- **Tasks**, and no new privileges.
+- **Number:** two connections at most (`MaxConnections`), and a request that has not come whole
+  within a second is dropped. The player helper has one run at a time and waits for its end.
+- **A burst never breaks the socket.** By default, too many starts put a socket into a failure that
+  lasts until it is restarted: no artwork ever again. The polling limit is set below that one,
+  since it only pauses the socket (`PollLimitBurst`, `TriggerLimitBurst`).
+- **Nothing left behind:** a run that failed is collected (`CollectMode=inactive-or-failed`), no
+  core dump, nothing on the log but a count. Never an address, a path or a title.
+- No new privileges, few tasks.
 
-A request that is no longer wanted is canceled by closing the connection.
+A request no longer wanted is canceled by closing the connection. The program watches for that the
+whole time and ends the web client and the decoder at once.
 
 **The unit confines little, so the program confines itself.** Two kinds of restriction cannot be
 used on the unit:
@@ -75,42 +79,62 @@ used on the unit:
 
 ### Three processes in one run
 
-| Process | Holds | Confined by |
+| Process | Does | Confined by |
 | --- | --- | --- |
-| The parent | Reads who the player is and its address, opens a player's file, looks a web address's name up, decides. It parses addresses and no content | The unit's limits. Not Landlock: a process under it cannot mount, so the decoder's sandbox would fail |
-| The web client, a child, for `https:` only | One connection and the memory file it fills | Landlock and a system-call filter of its own, both set before it reads a byte from the network (below) |
-| The decoder, a child (T675) | The sealed memory file | Its own sandbox: no network, no bus, no file |
+| The parent | Reads who the player is and its address; opens a player's file; looks a name up, judges its addresses and connects; counts the bytes into the sealed memory file. It parses addresses and no content | The unit's limits. Not Landlock: a process under it cannot mount, so the decoder's sandbox would fail |
+| The web client, for `https:` only | TLS and HTTP over the one connection it was given; writes the body to a pipe | A list of the system calls it may make, and Landlock (below) |
+| The decoder (T675) | Turns the sealed memory file into pixels | Its own sandbox: no network, no bus, no file |
 
-**The web client** gets from the parent the address, the numeric addresses its name has, and the
-open memory file: no other descriptor, not the bus and not the socket. Then it closes itself in:
+**The web client** is a program of its own, started fresh (`execve`) with an empty environment, `/`
+as its folder, and four descriptors: the connected socket, the pipe it writes to, one it reads its
+request from, and its error output, which goes nowhere. Before it reads its request or a byte from
+the connection, it reads the system's certificates into memory, then closes itself in:
 
-- **Landlock**: it may read the certificates and its libraries, and write nothing; connect by TCP to
-  port 443 and nowhere else, with no UDP; and reach no socket of the account, by its path or
-  abstract, nor signal a process outside. The session's bus is a socket by its path: through it a
-  hijacked client could have the service manager start any program, outside every limit here.
-  Landlock refuses such a connection from its ninth version and rules UDP from its tenth; the
-  image's kernel has the twelfth. With a version below the tenth at run time there is no picture,
-  not a weaker client.
-- **A system-call filter**, for what Landlock leaves open: no new program, no change of a file's
-  mode, owner or times; and no socket but an internet one, a second time. The filter is the child's
-  own, set after the parent has started it, so the decoder never inherits it.
+- **A system-call filter that lists what is allowed;** anything else ends it. Allowed: reading,
+  writing and waiting on what it has open, memory that cannot be executed, clocks, random numbers,
+  thread synchronization, its own end. So not: a socket or a connection, `io_uring` (which can open
+  sockets past a filter), a new program, process or thread, opening a file, tracing or signaling
+  another process, keys, namespaces, changing a file's mode, owner or times.
+- **Landlock**, a second time: no file, no connection, no socket of the account by path or
+  abstract, no signal outside. The image's kernel has its twelfth version; below the tenth there is
+  no picture, not a weaker client.
 
-This is why the parent looks the name up: the system's resolver is reached through such a socket.
+So a hijacked web client has the server that hijacked it, a pipe, and the seconds left. It cannot
+reach the home network, the bus or a file.
 
-What a hijacked client could still do is make TCP connections to port 443 of any machine, the
-home's included, for 5 seconds. Neither tool can refuse one by its address.
+libcurl takes a socket that is already connected: its open-socket callback returns it, and its
+socket-option callback answers that it is connected. It is also given the address with the name
+(`CURLOPT_RESOLVE`), so that it looks nothing up. HTTP/1.1 only; no proxy, `Alt-Svc`, HSTS store,
+`.netrc` or compressed answer. To check: that the TLS library opens nothing once it has the
+certificates (the list ends it otherwise, so a test says so), and the exact list on both
+architectures.
 
-### Who may ask, and for what
+## Who may ask, and for what
 
 The request is a player's unique name on the bus and nothing else. The program asks the bus for
 that player's `mpris:artUrl` itself, and for the process behind the name (`ProcessFD` in the
-connection's credentials), read as our app launches already read a caller: its user, its control
-group, and whether its root holds `/.flatpak-info`, which says the app and its rights. The
-descriptor is asked last whether the process still lives, so a reused number cannot pass.
+connection's credentials), on one connection. So the socket cannot be used to fetch an address of
+the asker's choosing.
 
-So the socket cannot be used to fetch an address of the asker's choosing. A process that wants
-that must be a player, and is then held to the player's own rights. Sandboxed apps are not given
-the socket.
+**A sandboxed app does not speak on the bus itself: a proxy process does** (seen on our image). So
+the process behind the name is not the app's, and finding no sign of a sandbox in it proves
+nothing. What names the app is the proxy's control group, `app-flatpak-<app id>-<n>.scope`, which an
+app cannot leave.
+
+| The player | May name |
+| --- | --- |
+| Positively a sandboxed app: its group is such a scope, and its running instance is found | `data:`; a file in its own folders; `https:` if that instance has the network |
+| Anything else | `data:` |
+
+"Anything else" holds a player with no sandbox (one of ours included), one started in a terminal, a
+group or an instance that cannot be read or matched, and any error on the way. An error never
+gives more. The process is asked last whether it lives, by waiting on its descriptor for no time:
+one that has exited and is not yet collected still accepts a signal, so a signal is not the
+question.
+
+This grants nothing by an app's name (D183). A program outside a sandbox could put itself in a
+group of that form, and would gain what it has already: the person's files and network. It is
+given less here only because nothing says what it is. Our own apps send `data:`.
 
 ## Which addresses
 
@@ -119,43 +143,52 @@ At most 4 KB of text, but for `data:`. Whatever is not listed is "no picture": o
 
 ### `file:`
 
-| Player | Folders |
-| --- | --- |
-| Sandboxed (Flatpak) | Its own `/tmp` (outside: `$XDG_RUNTIME_DIR/.flatpak/<app id>/tmp`), its data folder (`~/apps/<app id>/data`), and `$XDG_RUNTIME_DIR/app/<app id>` |
-| One of our apps, with no sandbox | The app's own folder; the app is read from its unit |
-| Any other process | None |
+The folders of a sandboxed app: its own `/tmp`, its data folder (`~/apps/<app id>/data`), and
+`$XDG_RUNTIME_DIR/app/<app id>`. The path the player names, as it sees it, is turned into one of
+these; the app id is a single name in it, never `.` or `..`.
 
-The folder is opened first, then the file beneath it with `openat2`, `RESOLVE_BENEATH` and
-`RESOLVE_NO_SYMLINKS`, without blocking. It must be a regular file owned by the account. To check:
-that a sandboxed app cannot replace any part of the path above its folder.
+1. **To the folder.** Every step from a root the app cannot write (`$HOME`, `$XDG_RUNTIME_DIR`) is
+   taken with no link followed (`RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`), and each must be a
+   directory of the account. An app that can write its own `~/apps/<app id>` could otherwise put a
+   link in the place of `data` that means nothing inside its sandbox and names a person's folder
+   outside.
+2. **Beneath it**, with `RESOLVE_BENEATH`, no link, and no other mount (`RESOLVE_NO_XDEV`), to a
+   descriptor that opens nothing (`O_PATH`).
+3. **What it is** is read from that descriptor: a regular file of the account. Only then is that
+   same object opened to be read, without blocking. A pipe or a device is never opened.
+4. It is copied by reading it, never mapped, so one cut short in the middle is only a shorter copy.
 
 ### `https:`
 
-Only for a player that has the network itself (`shared=network` in its `/.flatpak-info`; a process
-with no sandbox has it).
+Only for a sandboxed app whose instance has the network. This is settled before any name is looked
+up, since a lookup alone can carry data out.
 
-- Port 443, the system's certificates, no proxy (the address checked would be the proxy's), no
-  cookies, no referrer, no name of the desktop in the request, no compressed answer.
-- The client is libcurl, a direct dependency, held to the `https` protocol and to following no
-  redirect by itself.
-- **There is one lookup, the parent's**, and libcurl is given its answer, so that a second lookup
-  cannot differ. The parent judges each address, and the client judges again the one its socket is
-  about to connect to: libcurl's open-socket callback is given it and can refuse, and its security
-  notes advise it for this. Refused:
-  - loopback, private, link-local, shared (`100.64.0.0/10`), unique local, multicast, reserved
-    and unspecified addresses;
-  - an IPv6 address that carries an IPv4 one (mapped, NAT64, 6to4) whose IPv4 part is refused;
-  - an address of this machine, and one on a network it is directly on: with IPv6 a device at home
-    has a public address.
-- At most 3 redirects. The client ends with the new address, and the parent holds it to every rule
-  here and starts another client.
-- The limit on size is held in the callback that receives the bytes: libcurl's own option does not
-  cover an answer that announces no length.
+- **The address** is parsed once. Refused: any port but 443, a user name, a numeric host in any
+  form but the plain one, a zone, a name of one label, and names under `.local`, `.localhost`,
+  `.home.arpa` and `.internal`.
+- **One lookup**, by the parent, through the system's resolver, with no search domain. The parent
+  parses no DNS answer itself; if our image resolves names inside the process that asks, the lookup
+  moves to a small confined process of its own.
+- **An address is judged by what is allowed**, in binary form:
+  - IPv4: unicast, less every block of the IANA special-purpose registry (`0.0.0.0/8`, private,
+    loopback, link-local, `100.64.0.0/10`, benchmarking, documentation and the rest);
+  - IPv6: `2000::/3`, less `2001::/23`, `2001:db8::/32`, `2002::/16` and `3fff::/20`. So no form that
+    carries an IPv4 address passes.
+- **The kernel's route to it must be the default one, through a gateway.** That refuses this
+  machine's own addresses, a device at home with a public IPv6 address, and a network a VPN adds by
+  a route of its own.
+- The parent connects to an address it judged, and hands the connection over.
 
-**Known limit: a media server at home shows gradients.** A player with the network could ask such a
-server itself. But a web page could name a local address through a browser that passes addresses
-on, and we would make the request the page cannot. So local addresses need a reason to trust the
-player, not a switch, and wait for a later version. The same holds for `http:`.
+**Known limits.**
+
+- **A media server at home shows gradients.** A player with the network could ask such a server
+  itself. But a web page could name a local address through a browser that passes addresses on, and
+  we would make the request the page cannot. So local addresses need a reason to trust the player,
+  not a switch, and wait for a later version. The same holds for `http:`.
+- With a VPN that takes all traffic, a private service with a public address behind it cannot be
+  told from the web.
+- On a network with IPv6 only, a server with IPv4 only is reached by a translated address, which is
+  refused: gradient.
 
 ### `data:`
 
@@ -163,13 +196,14 @@ Base64 only, 1 MB at most once decoded, judged from the text's length before any
 
 ## The bytes
 
-A file and an answer are both copied into a sealed memory file, 10 MB at most, counted as they
-come: a length announced is used only to refuse early. The decoder gets that and never the
-player's file, so nothing changes under it.
+A file, an answer and a `data:` picture all end in a memory file that the parent fills, 10 MB at
+most, counted as they come: a length announced is used only to refuse early. It is sealed, and the
+decoder gets that and nothing else.
 
 The picture's sides may be 4,096 at most, read from its header by the decoding helper before it
 decodes. The answer is always 128 by 128 pixels, RGBA, filled and cropped at the center by the
-decoding helper: 64 KB. That is enough for the panel's 40 points at three pixels a point.
+decoding helper, and its length is checked: 64 KB. That is enough for the panel's 40 points at three
+pixels a point.
 
 ## When a picture is asked for
 
@@ -179,11 +213,15 @@ The player helper asks when the bar watches the picture (a new source, `player.a
 - **A new track, or a new address for the same track.** The same track at the same address is not
   asked again.
 - **One at a time.** A newer request cancels the one running; one waits at most, the latest.
-- **A start limit for each player:** three starts at once, then one a second; and ten for one
-  track. So quick presses of next all work, and a player that changes its address each second soon
-  stops costing anything.
+- **For each player:** three starts at once, then one a second; and ten for one track.
+- **For all players together:** 30 starts in any minute, canceled ones and second tries counted. A
+  player that changes its track every second, or takes a new name on the bus, spends this one.
+  Nothing has to be reset: the next start is allowed when the oldest is a minute old, and it is the
+  latest request that is then served.
 - **What is right stays.** While the track is the same, its picture stays until another has come,
   and an address that gives nothing takes nothing away.
+- **An answer is for the player and the track it was asked for.** If either has changed, or the bus
+  was lost, it is dropped.
 - **A file not there yet:** asked once more after a second, since a player can announce a track
   before it has written the picture. To judge with real players.
 
@@ -203,32 +241,49 @@ Both are the owner's to judge on the canvas, with a control for the time.
 
 ## Checks
 
-A stand-in player and a local server, on both architectures:
+A stand-in player and a local server, on both architectures. Each line is one that must give no
+picture, or no more than is said:
 
-- each kind of address; a player of each kind (sandboxed with and without the network, ours,
-  another process);
-- in a file's place: a link, a pipe, a folder, a file that grows while it is read, another
-  account's file, a path that climbs out;
-- a server that answers slowly, for ever, with more than it announced, with a redirect to each
-  refused range, and a name that changes its address between two lookups;
-- a picture whose header lies, one of 4,097 pixels, one that holds the decoder past its time; what
-  the unit's limits leave running, which must be nothing;
-- the decoder's sandbox refused, or Landlock absent: no picture, and never a decode or a fetch;
-- a probe in the web client's place: it can read no file of the account, write none, start no
-  program, and reach neither bus, nor any other socket of the account, nor a port but 443; and with
-  Landlock said to be older than its tenth version, no picture;
-- a new track in the middle of a fetch; an address that changes every 100 ms for a minute, its
-  starts counted;
-- no process of it at rest.
+- **The player:** a sandboxed app with the network and without; one that names an address and exits
+  at once, uncollected; a sub-sandbox; one of ours; a program in a terminal; a process that cannot
+  be read. Without the network, not even a lookup: the resolver is watched.
+- **The folder:** `~/apps/<app id>/data` replaced by a link to a folder of the person's, on its own,
+  and each step above and below it the same way.
+- **The file:** a link, a pipe, a device, a folder, another mount, a path that climbs out, a file
+  that grows or is cut short while it is read.
+- **The address:** the rule is a function tested alone, over every registry block and its edges; a
+  name that changes its address between two lookups; a route that is not the default one.
+- **The server:** slow, endless, more than it announced.
+- **A probe in the web client's place:** no file, socket, program, process or signal; and with
+  Landlock said to be older than its tenth version, no picture.
+- **The picture:** a header that lies, 4,097 pixels, one that holds the decoder past its time; the
+  decoder's sandbox refused. Nothing of the unit left after its end.
+- **The limits:** an address that changes every 100 ms for a minute, its starts counted; a thousand
+  connections at once, and artwork working a minute later; the log read for any address.
+- No process of it at rest.
 
-The address rules are a function tested alone over every range and its edges. The local server is
-reached in tests by replacing that function in a test build, never by a setting the shipped program
-reads.
+The local server is reached in tests by replacing the address rule in a test build, never by a
+setting the shipped program reads.
+
+## Not taken from the readers
+
+- **`data:` and gradients alone in the first version.** The owner asked for the real artwork.
+- **A web client of our own instead of libcurl.** More to get wrong than it removes.
+- **No `file:` from a browser,** against a page that names a picture in the browser's own folders.
+  Browsers are thought to write the page's picture to a file of their own and name that: to check
+  with a real one. Until then the folder rule alone holds.
 
 ## Open
 
-- What real players name, sandboxed and not: the OS coordinator reads it on the test machine with
-  two or three real players, before the folders above are settled. Not covered here: a picture
-  handed over through the document portal.
+All but the last are read on the test machine by the OS coordinator, with two or three real players:
+
+- What real players name, and whether any answer needs a redirect. The first version follows none
+  unless they do; if it does, each is a new request held to every rule here, the lookup's included.
+- Where a running instance's rights are found on the host, whether they show the network after the
+  image's permission ceiling, how the instance is matched to the scope, and whether the app can
+  write there.
+- Whether an app's `/tmp` is found outside by its id or by its instance.
+- How our image resolves names: by the system's resolver, or inside the process that asks.
+- Not covered: a picture handed over through the document portal.
 - `player.artwork` starts work the bar alone wants, while other apps watch `player.current`. The
   helper has to be told which of its sources are watched: a new line in its protocol.
