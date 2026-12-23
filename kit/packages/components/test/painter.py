@@ -21,7 +21,8 @@ has ink; a corner mask is painted; its shadows, asked exactly as the compositor 
 window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
 here), are all accepted, active and inactive, light and dark, at our frame's radius and a kit
 app's, with the line of the window's edge on the curve of its corner (T622), and with no "could not paint" (T329: the active one reached 104 points in light then, and a
-limit of 48 had refused it on the image; 59 points in both appearances since T155); a shadow asked larger is painted dark under the box; our
+limit of 48 had refused it on the image; 59 points in both appearances since T155); the active
+ones have the design's strength beside and under the window (T832); a shadow asked larger is painted dark under the box; our
 cursors (T312): over nothing the pointer is the set's arrow, its tip (the hot spot) at the
 pointer, black inside with its white edge (the compositor's built-in arrow is the other way
 round), and a cursor shown by name is painted. Its resident
@@ -404,6 +405,32 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         line = 4 if scale == 1 else 4.5
         on_curve = wait_for(lambda: sum(diagonal(line)) < 0.93 * sum(diagonal(6)) and near(diagonal(6), diagonal(10), 2), 10)
         check(f"{t}.shadow-corner", bool(on_curve), {"line": diagonal(line), "inside": diagonal(6), "by points": [(p, diagonal(p)) for p in steps]})
+
+        # The active window's shadow has the design's strength (T832). A small box casts a weaker
+        # one, so the compositor asks the piece with enough of the window in it. Against the
+        # design's numbers (shadow-window: 18 points down, blurred 41, so a deviation of 20.5; 42%
+        # black, 73% in the dark) at the middle of the window's sides, past the line. The ground is
+        # dark, so a level is nearly 2%: over the top edge, where the shadow is faintest, this
+        # tells a missing one only.
+        phi = lambda v: 0.5 * (1 + math.erf(v / math.sqrt(2)))
+        ox, oy, reach, out = 240 * scale, -30 * scale, 59 * scale, 2 * scale
+        d = (out + 0.5) / scale
+        for dark, black in ((False, 0.42), (True, 0.73)):
+            ask(ctl, {"cmd": "test_piece_clear"})
+            req = {"cmd": "test_shadow", "radius": 18, "active": True, "dark": dark, "x": 240, "y": -30}
+            answer = wait_for(lambda: (lambda a: a if a.get("painted") else None)(ask(ctl, req)), 10) or ask(ctl, req)
+            side = answer.get("side", 0)
+            mid = side // 2
+            where = {"beside": ((ox + reach - 1 - out, oy + mid), phi(-d / 20.5)),
+                     "under": ((ox + mid, oy + side - reach + out), phi((18 - d) / 20.5)),
+                     "over": ((ox + mid, oy + reach - 1 - out), phi((-18 - d) / 20.5))}
+
+            def strengths():
+                rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+                return {k: (pixel(rows, *at_px), tuple(round(g * (1 - black * part)) for g in ground)) for k, (at_px, part) in where.items()}
+            right = lambda seen: all(near(got, want, 2) for got, want in seen.values())
+            seen = wait_for(lambda: (lambda s: s if right(s) else None)(strengths()), 5) or strengths()
+            check(f"{t}.shadow-strength.{'dark' if dark else 'light'}", right(seen), {"seen, the design's": seen, "side": side, "ground": ground})
 
         # Asked large enough for the token's reach (2 × (59 + 23) + 1 points, within the piece's
         # bound at both scales), the shadow is painted: dark under the window's box.

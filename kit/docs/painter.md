@@ -87,19 +87,22 @@ them):
 - **Geometry**: the compositor asks for a 28-point bar, 14-point buttons 8 in and 20 apart, and a
   corner radius of 10; the design's are a 38-point bar, 12-point lights in 20-point squares with
   the first one's center 19 in from the corner, and a radius of 18.
-- **Shadow reach**: the compositor asks each window's shadow with room for a reach of 59 points,
-  the design's largest, in a piece of at most 512 pixels a side (the protocol's bound). The
-  token's reach, from `painter.shadowReach`: 59 points active and 24 inactive, in light and in
-  dark (T155; light's was 104 and 22 before), so every one is accepted. The square has room for
-  the corners' whole curve too, 23 points with radius 18 (a continuous corner runs 1.25 times its
-  radius, and the line outside the window a little more; with less room the corner is squashed,
-  T622): at scale 2 it is 2 × (59 + 23) × 2 + 1 = 329 pixels. Every radius up to 32 points, the
-  most a window may declare, fits at that scale; at scale 3, up to 20. The painter gives the reach
-  out to a whole pixel, and the compositor places the picture by the pixel from the window's edge,
-  so that the line beside it is sharp at a fractional scale too. When there is no piece (none yet,
-  no painter, a piece refused, over the bound) the compositor makes a plain shadow in code, 16
-  points out, so a window is never left without one (T329). Until then its limit was 48 points and the active light shadow
-  was refused.
+- **Shadow reach**: the compositor asks each window's shadow with room for a reach of 59 points, the
+  design's largest, in a piece of at most 512 pixels a side (the protocol's bound). The token's
+  reach, from `painter.shadowReach`: 59 points active and 24 inactive, in light and in dark (T155;
+  light's was 104 and 22 before), so every one is accepted. The square has room for the corners'
+  whole curve too, 23 points with radius 18 (a continuous corner runs 1.25 times its radius, and the
+  line outside the window a little more; with less room the corner is squashed, T622): at scale 2 it
+  is 2 × (59 + 23) × 2 + 1 = 329 pixels. Every radius up to 32 points, the most a window may
+  declare, fits at that scale; at scale 3, up to 20. The active window's shadow is blurred 41
+  points, so widely that a box this small casts it at 57% to 75% of the design's strength: its
+  square holds 60 points of the window inside each corner instead (T832), 2 × (59 + 60) × 2 + 1 =
+  477 pixels at scale 2, or what fits in the bound above scale 2.1. The painter gives the reach out
+  to a whole pixel, and the compositor places the picture by the pixel from the window's edge, so
+  that the line beside it is sharp at a fractional scale too. When there is no piece (none yet, no
+  painter, a piece refused, over the bound) the compositor makes a plain shadow in code, 16 points
+  out, so a window is never left without one (T329). Until then its limit was 48 points and the
+  active light shadow was refused.
 - **Hover**: the window frame shows the three glyphs while the pointer is over the group; the
   compositor asks for hover per button. The painter paints each as asked.
 - **Appearance**: the compositor asks for light only. Dark is judged in the canvas.

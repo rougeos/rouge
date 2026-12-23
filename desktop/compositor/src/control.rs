@@ -1183,7 +1183,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             // shrink way the whole number composed at (T292).
             let scale = state.draw_scale();
             let appearance = if dark == Some(true) { crate::painter::Appearance::Dark } else { crate::painter::Appearance::Light };
-            match crate::frames::shadow_key(radius, active, scale, appearance) {
+            // A large window's.
+            match crate::frames::shadow_key(radius, active, scale, appearance, u32::MAX) {
                 Some(key) => {
                     let side = key.width();
                     let pt = (side as f64 / scale).ceil() as i32;

@@ -53,7 +53,7 @@ use smithay::{
 };
 
 use crate::{
-    painter::{Appearance, CORNER_MASK, Key, RADIUS_MAX, SHADOW, SPINNER, SPINNER_CELL_MAX, SPINNER_COLUMNS, SPINNER_PHASES},
+    painter::{Appearance, CORNER_MASK, Key, RADIUS_MAX, SHADOW, SHADOW_SIDE_MAX, SPINNER, SPINNER_CELL_MAX, SPINNER_COLUMNS, SPINNER_PHASES},
     state::{Comp, WinData},
 };
 
@@ -97,13 +97,29 @@ fn corner_run(r: u32) -> u32 {
     (1.25 * f64::from(r + 1) - 1.0).ceil() as u32
 }
 
-/// The shadow piece for a window of radius `r` (points), as a frame asks
-/// it: a square with room for the largest reach around the corners' curves.
-/// None when it is over the piece's bound (a large radius at a large scale).
-pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance) -> Option<Key> {
+/// How much of the window the active shadow's picture holds inside each
+/// corner, in points. The design blurs it so widely (41 points) that a
+/// small box casts a weaker one than a window does: with only the corners'
+/// curve in it (23 points) it had 57% of the design's strength beside the
+/// window. With this much it is within 2 of 255 (T832). The other windows'
+/// shadow, blurred 17 points, needs no more than the curve.
+const SHADOW_INSIDE: u32 = 60;
+
+/// The shadow piece for a window of radius `r` (points) whose shorter side
+/// is `short`, as a frame asks it: a square with room for the largest reach
+/// around the corners' curves, and for `SHADOW_INSIDE` or what fits of it
+/// in the piece's bound (all of it up to scale 2.1). A window too small for
+/// two such corners is asked the curve's: they would be cut where they
+/// meet, and the shadow, stronger below than above, would show a step
+/// there. None when even the curve is over the bound (a large radius at a
+/// large scale).
+pub fn shadow_key(r: u32, active: bool, scale: f64, appearance: Appearance, short: u32) -> Option<Key> {
     let px = |v: u32| (v as f64 * scale).round() as u32;
     let s120 = (scale * 120.0).round() as u32;
-    let side = 2 * px(SHADOW_REACH_MAX + corner_run(r)) + 1;
+    // Odd: the picture's one middle pixel is what is stretched.
+    let side = |inside: u32| 2 * px(SHADOW_REACH_MAX + inside) + 1;
+    let curve = side(corner_run(r));
+    let side = if active && short >= 2 * SHADOW_INSIDE { side(SHADOW_INSIDE).min((SHADOW_SIDE_MAX - 1) | 1).max(curve) } else { curve };
     Key::new(SHADOW, (r << 1) | u32::from(!active), side, side, s120, appearance, "")
 }
 
@@ -546,7 +562,7 @@ impl Comp {
             return;
         }
         let appearance = crate::shape::appearance(w);
-        let key = shadow_key(r, active, scale, appearance);
+        let key = shadow_key(r, active, scale, appearance, around.size.w.min(around.size.h).max(0) as u32);
         if let Some(key) = &key {
             self.painter.want(key);
         }
@@ -978,8 +994,8 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{SHADOW_REACH_MAX, Shadow, corner_run, made_look, made_shadow, nine_slices, place, shadow_key};
-    use crate::painter::{Appearance, RADIUS_MAX};
+    use super::{SHADOW_INSIDE, SHADOW_REACH_MAX, Shadow, corner_run, made_look, made_shadow, nine_slices, place, shadow_key};
+    use crate::painter::{Appearance, RADIUS_MAX, SHADOW_SIDE_MAX};
     use smithay::utils::Rectangle;
 
     /// A of the second outside reading of T352: a part placed at the
@@ -1037,10 +1053,36 @@ mod tests {
                 }
             }
             for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
-                let Some(key) = shadow_key(r, true, scale, Appearance::Light) else { continue };
-                // Half the window's side in the piece, in points.
-                let half = f64::from(key.width()) / 2.0 / scale - f64::from(SHADOW_REACH_MAX);
-                assert!(half >= 1.25 * f64::from(r) && half + 1.0 >= 1.25 * f64::from(r + 1), "radius {r} at {scale}: {half}");
+                for (active, short) in [(true, 600), (true, 119), (false, 600)] {
+                    let Some(key) = shadow_key(r, active, scale, Appearance::Light, short) else { continue };
+                    // Half the window's side in the piece, in points.
+                    let half = f64::from(key.width()) / 2.0 / scale - f64::from(SHADOW_REACH_MAX);
+                    assert!(half >= 1.25 * f64::from(r) && half + 1.0 >= 1.25 * f64::from(r + 1), "radius {r} at {scale}: {half}");
+                }
+            }
+        }
+    }
+
+    /// The active window's shadow is cast by a box large enough for the
+    /// design's strength (T832), within the piece's bound; above that, by
+    /// the largest that fits, and never by none that fitted before.
+    #[test]
+    fn the_active_shadow_is_cast_by_a_large_box() {
+        let side = |r, active, scale, short| shadow_key(r, active, scale, Appearance::Light, short).map(|k| k.width());
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let whole = 2 * (f64::from(SHADOW_REACH_MAX + SHADOW_INSIDE) * scale).round() as u32 + 1;
+            for r in 1..=RADIUS_MAX {
+                assert_eq!(side(r, true, scale, 600), Some(whole), "radius {r} at {scale}");
+            }
+            assert_eq!(side(18, true, scale, 2 * SHADOW_INSIDE), Some(whole));
+            assert_eq!(side(18, true, scale, 2 * SHADOW_INSIDE - 1), side(18, false, scale, 600));
+        }
+        assert_eq!(side(18, true, 3.0, 600), Some(SHADOW_SIDE_MAX - 1));
+        for r in 1..=RADIUS_MAX {
+            for scale in [2.25, 2.5, 3.0, 4.0] {
+                let (active, other) = (side(r, true, scale, 600), side(r, false, scale, 600));
+                assert_eq!(active.is_some(), other.is_some(), "radius {r} at {scale}");
+                assert!(active >= other && active.is_none_or(|s| s % 2 == 1), "radius {r} at {scale}: {active:?} {other:?}");
             }
         }
     }

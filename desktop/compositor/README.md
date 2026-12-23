@@ -535,7 +535,10 @@ shares no build with the renderer.
   `SHADOW_REACH_MAX` (59 points, the active window's token: `0 18px 41px`; T329, T155), and for
   the corners' whole curve (`corner_run`: 1.25 times the radius, and the line's outside it; with
   less, the painter's corner is squashed and the line stands off the window there, T622), in the
-  protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). Without a shadow piece (none
+  protocol's 512 pixels a side (every radius the protocol takes, 32 points, at scale 2). The active
+  window's is blurred so widely that a small box casts it too weak: its picture holds 60 points of
+  the window inside each corner (`SHADOW_INSIDE`, T832; at scale 2, 477 pixels a side), or what
+  fits above scale 2.1, and the curve alone for a window under 120 points high or wide. Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
   16 points deep, with the design's line one point wide just outside the edge (T622), which is in
   the piece too: a window is never left without one. The corners (T377) depend on the renderer:

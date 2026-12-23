@@ -104,9 +104,10 @@ const HELLO_WINDOW: Duration = Duration::from_secs(10);
 /// Pieces shown at once. More are drawn by the fallback: the windows
 /// furthest behind first (frames.rs, `frames_prepare`).
 pub const WANTED_MAX: usize = 48;
-/// The largest shadow piece, in pixels a side (the protocol's bound): the
-/// design's reach at scale 2 fits every radius (329 pixels at 18, a kit
-/// app's, whose corners run 23 points), at scale 3 one up to 20 points; a
+/// The largest shadow piece, in pixels a side (the protocol's bound). At
+/// scale 2 the active window's takes 477, with enough of the window in it
+/// for the design's strength, and the others' 329 at radius 18, a kit
+/// app's. At scale 3 the design's reach fits one up to 20 points; a
 /// larger radius there, or a larger scale, has the shadow made in code
 /// (frames.rs, `shadow_key`).
 pub const SHADOW_SIDE_MAX: u32 = 512;
