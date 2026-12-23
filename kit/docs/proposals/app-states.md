@@ -1,7 +1,7 @@
 # An app that is opening, does not answer, or quit by a fault (T662)
 
-**Status: a design, 2026-12-23, for the kit coordinator to read. Nothing of it is built.** The owner, that
-day: "You're right that we need a mechanism to show an app that hangs in the dock."
+**Status: a design, accepted by the kit coordinator on 2026-12-23. Nothing of it is built.** Three questions
+at the end are the owner's. The owner, that day: "You're right that we need a mechanism to show an app that hangs in the dock."
 
 How claims are marked: **(R)** read in our code or the renderer's; **(S)** read in a public
 specification or manual; **(A)** assumed, not tried.
@@ -103,6 +103,8 @@ the same table later.
 - **From the compositor,** on the shell's feed, for a piece that asks for it: each app with its windows,
   whether it answers, and since when a launch is open. The id is the one of the unit the client runs in,
   as "Keeping the screen on" does it, and never the one the window claims.
+- **Both the list and the word that ends a process are for the shell's own pieces only.** No app is offered
+  them.
 - **From the user manager,** as a value of `@rouge-kit/system` beside `apps.running`: the units that
   start, and those that end by a fault.
 
@@ -116,8 +118,8 @@ the same table later.
 | 10 s | taking long to open | the framework's own waits for an app to load and for its unit are 10 s **(R)**. Our first start on the image took about 0.8 s, so this leaves a slow machine room |
 | 2 s | from Force Quit to the kill | below |
 
-T858's page counts 2 s for an app that does not take up the question before a quit. It becomes this
-state, at 3 s, so that there is one number.
+An app that does not take up the question before a quit (T858) is this state too, at the same 3 s. It is
+2 s in the code today and changes with step 1.
 
 ## Why a healthy app is not called hung
 
@@ -131,7 +133,8 @@ state, at 3 s, so that there is one number.
 - Sleep does not count: the timers stand still **(A)**.
 
 An app of ours that computes for 3 s in its own thread is marked, and that is right: the person has a
-window that takes no press.
+window that takes no press. A program that its developer has stopped in a debugger is marked like any
+other, and nothing is ended for it.
 
 ## An app that lies, or says nothing
 
@@ -180,7 +183,7 @@ The same four states, from the same sources:
 | --- | --- |
 | the icon's menu, the bar, the list | every unit of the app |
 | a window that does not answer | the unit that window's process is in |
-| a window whose process is in no app's unit, or in the unit of another app than the window says (a copy started in a terminal) | that process alone, never the terminal. The compositor does it, for it can tell the process by its connection: it reads that today to name the app **(R)**, and would keep it |
+| a window whose process is in no app's unit, or in the unit of another app than the window says (a copy started in a terminal) | that process alone, never the terminal. The compositor does it (below) |
 
 How a unit is ended:
 
@@ -190,7 +193,14 @@ How a unit is ended:
    default for others 90 s, which is long for someone who has just pressed Force Quit.
 3. Nothing starts it again: the manager does not restart what it was asked to stop **(S)**. Killing
    without asking first would bring a kept app back a second later.
-4. Files is the exception. It is part of the desktop, so it is started again at once, with no window.
+4. Files is the exception. It is part of the desktop, and every other app's Open and Save needs it, so it
+   is started again at once, with no window.
+
+- **A single process is ended through a handle on it** (a pidfd), taken when it connected, and never by its
+  number. By the time the person presses, the number can be another process's. The compositor reads such a
+  handle today to name the app **(R)**, and would keep it.
+- **The kill after 2 s is for a Force Quit only.** Signing out, an update and an ordinary Quit keep their own
+  times.
 
 It gives no program a new power: any program of the person's outside a sandbox can ask the manager this,
 and none inside one can. "Quit unexpectedly" does not follow, since the desktop knows that it asked.
@@ -214,7 +224,8 @@ Each step has its checks, and each check is seen to fail once.
 1. **The framework** (kit; one commit on the fork): the ping waits for the app's code, and the window says
    that it shows its own layer. Checked: stuck, loading, slow but turning, code ended, two windows.
 2. **The compositor:** the app a token names, the three more moments to ask, its own lateness, the list on
-   the feed, and the end of a single process on a piece's word.
+   the feed, and the end of a single process on a piece's word. Read by both outside readers before it
+   lands.
 3. **`@rouge-kit/system`:** how units start and end, and `forceQuit(id)`.
 4. **The desktop's program:** the hook that joins them, and the bar's two places. From here an app of ours
    that hangs before its window can be seen and ended, which is what the task asks for.
