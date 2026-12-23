@@ -319,7 +319,8 @@ export const MAX_FILES: number;
 2. **Past the bound.** Lean: nothing opens, and every file's answer is `refused` with `tooMany`. Opening the first
    256 would look like all of them. Files knows `MAX_FILES` and can say so before it asks.
 3. **Many starts of an app that takes one file each.** Sixteen starts are what every desktop does; 256 would fill
-   the screen. Lean: at most 16 starts for one app in one call, and `tooMany` for all of that app's files past it.
+   the screen. Lean: at most 16 starts for one app in one call. With more, none of that app's files opens, and
+   each is answered `tooMany`.
 
 **Checks when it is built:** sixteen files in one launch and in their order, on two processors; two kinds and two
 apps, one launch each; one missing, one unreadable and one with no app among others that open; `%F` in one start
