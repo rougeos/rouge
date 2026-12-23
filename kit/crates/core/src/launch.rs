@@ -909,25 +909,35 @@ pub fn unit_again_after(asked: u32) -> Duration {
     Duration::from_millis(200) * 2u32.saturating_pow(asked.saturating_sub(1)).min(1 << 10)
 }
 
-/// What the user manager says of the last run of an app's unit: moments on the machine's monotonic
-/// clock, in microseconds as it gives them, 0 for one that never was. All four are read by one
-/// question, so that they are of one moment, and of one run where they say so.
+/// What the user manager says of the last run of an app's unit. Its moments are on the machine's
+/// monotonic clock, in microseconds as it gives them, 0 for one that never was. All of it is read by one
+/// question, so that it is of one moment.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct UnitTimes {
+pub struct UnitRun {
+    /// It has ended, and no other has begun ([`is_run_over`]).
+    pub is_over: bool,
     /// The unit left `inactive` or `failed` (`InactiveExitTimestampMonotonic`): at each start, and as
     /// it begins to wait for the manager's own restart (but with `RestartMode=direct`, which no unit
     /// of ours has).
     pub left_inactive: u64,
+    /// The unit became `inactive` or `failed` (`InactiveEnterTimestampMonotonic`): the end of its last
+    /// run that is over, what it runs as it stops included.
+    pub became_inactive: u64,
     /// The unit became `active` (`ActiveEnterTimestampMonotonic`): for an app's, which is
     /// `Type=dbus`, the moment the manager saw its name owned.
     pub became_active: u64,
-    /// The main process of the last run began, and ended (`ExecMainStartTimestampMonotonic`,
-    /// `ExecMainExitTimestampMonotonic`). While it runs, its end is the run's before, or 0.
+    /// The main process of the last run began (`ExecMainStartTimestampMonotonic`); 0 when it could not
+    /// begin, which the manager forgets the one before for.
     pub main_began: u64,
-    pub main_ended: u64,
 }
 
-impl UnitTimes {
+/// Whether a unit's last run has ended and no other has begun, by its `ActiveState` and `SubState`:
+/// it is down, or waits for the manager's own restart.
+pub fn is_run_over(active: &str, sub: &str) -> bool {
+    matches!(active, "inactive" | "failed") || sub.starts_with("auto-restart")
+}
+
+impl UnitRun {
     /// Whether the manager saw the last run start, which for an app's unit is seeing it own its name
     /// (T714). It decides whose a call is that the bus holds as the unit stops:
     /// - a run seen to start ended the start that was asked for. A call that came later has asked for
@@ -943,14 +953,15 @@ impl UnitTimes {
         self.became_active != 0 && self.became_active >= self.left_inactive && self.became_active >= self.main_began
     }
 
-    /// Whether the last run has ended and was never seen to start, its end after `asked`: a run that
-    /// ended before the unit was asked for says nothing of the one that was.
+    /// Whether the last run has ended since `asked` and was never seen to start: a run that ended before
+    /// the unit was asked for says nothing of the one that was. A run whose program could not even begin
+    /// never was (`main_began` is 0): that it failed is said by the unit's state, and not by a time.
     ///
-    /// Told by the main process's times alone. The unit has left `failed` again while it waits to be
-    /// restarted, those times still the ended run's: by [`Self::did_start`], which is asked while the
-    /// unit stops, an app that crashed after it had started would be one that never did.
+    /// Not told by [`Self::did_start`], which is asked while the unit stops: a unit that waits to be
+    /// restarted has left `failed` again, and an app that crashed after it had started would be one that
+    /// never did.
     pub fn failed_to_start_since(&self, asked: u64) -> bool {
-        self.main_ended > asked && self.main_ended >= self.main_began && self.became_active < self.main_began
+        self.is_over && self.became_inactive > asked && (self.main_began == 0 || self.became_active < self.main_began)
     }
 }
 
@@ -1583,28 +1594,41 @@ mod tests {
     }
 
     #[test]
-    fn a_units_times_tell_a_run_that_started_from_one_that_never_did() {
-        let run = |left_inactive, became_active, main_began, main_ended| UnitTimes { left_inactive, became_active, main_began, main_ended };
-        // Its first run, ended before it had its name; and that run while it still starts.
-        assert!(!run(100, 0, 110, 200).did_start() && run(100, 0, 110, 200).failed_to_start_since(90));
-        assert!(!run(100, 0, 110, 0).failed_to_start_since(90));
+    fn a_units_run_that_started_is_told_from_one_that_never_did() {
+        // As it stops: what decides whose a held call is.
+        let stops = |left_inactive, became_active, main_began| UnitRun { is_over: false, left_inactive, became_inactive: 50, became_active, main_began };
+        // Its first run, or one after a run that had its name.
+        assert!(!stops(100, 0, 110).did_start() && !stops(300, 150, 310).did_start());
         // It had its name, and ended: closed, or crashed later.
-        assert!(run(100, 150, 110, 200).did_start() && !run(100, 150, 110, 200).failed_to_start_since(90));
-        // A run that had its name, then one that did not: the unit left `failed` in between, or
-        // only its main process began again.
-        assert!(!run(300, 150, 310, 400).did_start() && run(300, 150, 310, 400).failed_to_start_since(290));
-        assert!(!run(100, 150, 310, 400).did_start() && run(100, 150, 310, 400).failed_to_start_since(290));
-        // The second runs still: the end read is the first's.
-        assert!(!run(300, 0, 310, 200).failed_to_start_since(90));
-        // No process could be begun this time: the manager forgets the main process's times as it
-        // starts the unit.
-        assert!(!run(300, 150, 0, 0).did_start() && !run(300, 150, 0, 0).failed_to_start_since(90));
-        // It had its name and crashed, and the unit waits to be restarted: it did start.
-        assert!(!run(250, 150, 110, 200).failed_to_start_since(190));
+        assert!(stops(100, 150, 110).did_start());
+        // No process could be begun this time: the manager forgets the one before as it starts the unit.
+        assert!(!stops(300, 150, 0).did_start());
+        assert!(!UnitRun::default().did_start());
+        // Not over yet: a terminal is told nothing.
+        assert!(!stops(100, 0, 110).failed_to_start_since(40));
+
+        // Over, asked for at 90.
+        let over = |left_inactive, became_inactive, became_active, main_began| UnitRun { is_over: true, left_inactive, became_inactive, became_active, main_began }.failed_to_start_since(90);
+        assert!(over(100, 200, 0, 110) && over(100, 200, 50, 110));
+        // Its program could not begin.
+        assert!(over(100, 120, 0, 0) && over(100, 120, 50, 0));
+        // It had started, and closed; or crashed, and waits to be restarted.
+        assert!(!over(100, 200, 150, 110) && !over(250, 200, 150, 110));
+        // It never started, and waits to be restarted.
+        assert!(over(250, 200, 50, 110));
         // It ended before the unit was asked for.
-        assert!(!run(100, 0, 110, 200).failed_to_start_since(200));
-        // A unit that never ran.
-        assert!(!UnitTimes::default().did_start() && !UnitTimes::default().failed_to_start_since(0));
+        assert!(!over(70, 90, 0, 75) && !over(70, 80, 0, 0));
+        assert!(!UnitRun { is_over: true, ..UnitRun::default() }.failed_to_start_since(0));
+    }
+
+    #[test]
+    fn a_run_is_over_when_its_unit_is_down_or_waits_to_be_restarted() {
+        for (active, sub) in [("inactive", "dead"), ("failed", "failed"), ("activating", "auto-restart"), ("activating", "auto-restart-queued")] {
+            assert!(is_run_over(active, sub), "{active} {sub}");
+        }
+        for (active, sub) in [("activating", "start"), ("active", "running"), ("deactivating", "stop-post"), ("deactivating", "stop-sigterm"), ("", "")] {
+            assert!(!is_run_over(active, sub), "{active} {sub}");
+        }
     }
 
     #[test]

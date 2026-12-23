@@ -76,24 +76,28 @@ process of the session may make them. Checked:
   `com.rougeos.Launch.DidNotStart` and the app's id, and the name goes with it. It takes nothing
   after an end with status 0, after a run that had its name (a launch held then is for the next
   start, and reaches it), when the user manager does not say, outside the app's unit, or while the
-  app owns its name. A start from a terminal says at once that the app did not start, and
-  does not take the end of a run before it for its own. The container runs no user manager: a
+  app owns its name. A start from a terminal says at once that the app did not start, also when its
+  program could not begin (`terminal-cannot-begin`), and
+  does not take the end of a run before it for its own. One whose launch the app sent back, however
+  long that took, sends it to the next (`terminal-sent-again`). One with no launch of its own is a
+  success only when the manager says that the app has started (`terminal-windowless`). The container runs no user manager: a
   stand-in answers for it here, and that the manager runs the two in turn is the image's to show.
   A start that finds the name still held for a process that has ended, reaped or not, as the unit's
   next may for what answered for the last, waits until the bus has dropped it and is the app
-  (`name-of-an-ended-process`). The unit's own start fails when it cannot own its name (`no-name`),
-  where any other goes on without one.
+  (`name-of-an-ended-process`). The unit's own start fails when it cannot own its name, and a start
+  that cannot tell whether it is that (`no-name`), where any other goes on without one.
 - **loading** (T714): the launches a start by the bus gives the app while its code loads are
   answered once it has loaded; with `DidNotStart` if it fails, a start from a terminal ending with
-  its line and status 1; by the bus if the process dies; and as taken once the wait's bound has
+  its line and status 1, also when its error cannot be written (`throw-unwritable`), or when it has no
+  thread to serve its name (`unmade`); by the bus if the process dies; and as taken once the wait's bound has
   passed. A process told to end while its code loads answers `Ending` for the launches it had not
   handed the app, which never gets them, and a start from a terminal goes on as the next process,
   with its launch; those it had handed the app are answered as taken, and are its own. So are all of
   them when the person closes the app's window meanwhile (`closed.unheld`: a window shown before its
   content, which only the checks' KIT_TEST_SHOW_BEFORE_CONTENT makes here): sent again they would
   open it once more. An app handed its launches whose code fails later still answers `DidNotStart`
-  (`given-throw`). An answer another thread has in hand as the process ends is sent before the
-  connection is closed (`in-hand`, its order fixed by a hook).
+  (`given-throw`). Answers another thread has in hand as the process ends are sent before the
+  connection is closed (`in-hand`, the order fixed by a hook).
 - **copies** (T661): an installed app, each start of which is a sandbox of its own, tells its own
   copies by the folder Flatpak gives them: a second start is forwarded, a caller or an owner that is
   not listed is refused, a launch never reaches a program that took the name meanwhile, and a start
@@ -2952,7 +2956,29 @@ class Wire:
         until now has been read here."""
         return self.reply(self.send("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId")) is not None
 
+    def own(self, name):
+        """Takes `name`, not queueing for it: whether it was given."""
+        name = wire_text(name)
+        n = self.send("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su",
+                      name + b"\0" * (-len(name) % 4) + struct.pack("<I", 4))
+        return self.reply(n) == ("return", struct.pack("<I", 1))
+
+    def answer(self, dest, serial, sig, body, error=None):
+        self.serial += 1
+        f = b"\x05\x01u\0" + struct.pack("<I", serial) + b"\x06\x01s\0" + wire_text(dest)
+        if error:
+            f += b"\0" * (-len(f) % 8) + b"\x04\x01s\0" + wire_text(error)
+        if sig:
+            f += b"\0" * (-len(f) % 8) + b"\x08\x01g\0" + bytes([len(sig)]) + sig.encode() + b"\0"
+        m = bytes([0x6c, 3 if error else 2, 1, 1]) + struct.pack("<III", len(body), self.serial, len(f)) + f
+        self.s.sendall(m + b"\0" * (-len(m) % 8) + body)
+
     def close(self):
+        try:
+            # A thread that reads it is woken, or the connection would stay for as long as it reads.
+            self.s.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         self.s.close()
 
 
@@ -3020,21 +3046,20 @@ def marshal(b, sig, v):
 class Manager:
     """A stand-in for the user manager on the session bus, which the container runs none of: it
     answers StartUnit (after `on_start`, given how many there have been), GetUnit (an error while
-    `times` is None) and GetAll with no interface named: the four times of a unit, `times`, in
-    microseconds of the machine's clock, among properties of the other types a unit has."""
+    `run` is None) and GetAll with no interface named: a unit's last run, `run` (its two states, and
+    four times in microseconds of the machine's clock: PROPERTIES), among properties of the other
+    types a unit has."""
     OTHERS = [("Id", ("s", "app.service")), ("Names", ("as", ["app.service"])), ("Job", ("(uo)", (0, "/"))), ("InvocationID", ("ay", [1, 2, 3])),
               ("CanStart", ("b", 1)), ("Conditions", ("a(sbbsu)", [])), ("Environment", ("as", [])),
               ("ExecStart", ("a(sasbttttuu)", [("/bin/false", ["/bin/false", "x"], 0, 1, 2, 3, 4, 5, 6)]))]
-    TIMES = ("InactiveExitTimestampMonotonic", "ActiveEnterTimestampMonotonic", "ExecMainStartTimestampMonotonic", "ExecMainExitTimestampMonotonic")
+    PROPERTIES = ("ActiveState", "SubState", "InactiveExitTimestampMonotonic", "InactiveEnterTimestampMonotonic", "ActiveEnterTimestampMonotonic",
+                  "ExecMainStartTimestampMonotonic")
 
     def __init__(self):
         import threading
-        self.times, self.on_start, self.starts, self.asked = None, lambda n: None, 0, 0
+        self.run, self.on_start, self.starts, self.asked = None, lambda n: None, 0, 0
         self.w = Wire()
-        name = wire_text("org.freedesktop.systemd1")
-        n = self.w.send("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", "su",
-                        name + b"\0" * (-len(name) % 4) + struct.pack("<I", 4))
-        self.owns = self.w.reply(n) == ("return", struct.pack("<I", 1))
+        self.owns = self.w.own("org.freedesktop.systemd1")
         threading.Thread(target=self.serve, daemon=True).start()
 
     def serve(self):
@@ -3049,27 +3074,44 @@ class Manager:
             if member == "StartUnit":
                 self.starts += 1
                 self.on_start(self.starts)
-                self.answer(fields[7], serial, "o", wire_text("/org/freedesktop/systemd1/job/1"))
-            elif member == "GetUnit" and self.times:
+                self.w.answer(fields[7], serial, "o", wire_text("/org/freedesktop/systemd1/job/1"))
+            elif member == "GetUnit" and self.run:
                 self.asked += 1
-                self.answer(fields[7], serial, "o", wire_text("/org/freedesktop/systemd1/unit/app"))
-            elif member == "GetAll" and strings(body) == [""] and self.times:
-                times = [(name, ("t", at)) for name, at in zip(self.TIMES, self.times)]
-                self.answer(fields[7], serial, "a{sv}", bytes(marshal(bytearray(), "a{sv}", self.OTHERS[:4] + times + self.OTHERS[4:])))
+                self.w.answer(fields[7], serial, "o", wire_text("/org/freedesktop/systemd1/unit/app"))
+            elif member == "GetAll" and strings(body) == [""] and self.run:
+                run = [(name, ("s" if isinstance(v, str) else "t", v)) for name, v in zip(self.PROPERTIES, self.run)]
+                self.w.answer(fields[7], serial, "a{sv}", bytes(marshal(bytearray(), "a{sv}", self.OTHERS[:4] + run + self.OTHERS[4:])))
             else:
-                self.answer(fields[7], serial, "s", wire_text("no such unit"), error="org.freedesktop.systemd1.NoSuchUnit")
-
-    def answer(self, dest, serial, sig, body, error=None):
-        self.w.serial += 1
-        f = b"\x05\x01u\0" + struct.pack("<I", serial) + b"\x06\x01s\0" + wire_text(dest)
-        if error:
-            f += b"\0" * (-len(f) % 8) + b"\x04\x01s\0" + wire_text(error)
-        f += b"\0" * (-len(f) % 8) + b"\x08\x01g\0" + bytes([len(sig)]) + sig.encode() + b"\0"
-        m = bytes([0x6c, 3 if error else 2, 1, 1]) + struct.pack("<III", len(body), self.w.serial, len(f)) + f
-        self.w.s.sendall(m + b"\0" * (-len(m) % 8) + body)
+                self.w.answer(fields[7], serial, "s", wire_text("no such unit"), error="org.freedesktop.systemd1.NoSuchUnit")
 
     def close(self):
         self.w.close()
+
+
+class StandIn:
+    """What owns the app's name in the app's place, and answers each call `after` seconds later: as taken,
+    or with the error `error`, its connection then closed, and the name gone with it."""
+
+    def __init__(self, error=None, after=0):
+        import threading
+        self.error, self.after, self.calls, self.w = error, after, 0, Wire()
+        self.owns = self.w.own(ID)
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                kind, serial, fields, _ = self.w.next(3600)
+                if kind != 1:
+                    continue
+                self.calls += 1
+                time.sleep(self.after)
+                self.w.answer(fields[7], serial, "s" if self.error else "", wire_text("a stand-in") if self.error else b"", error=self.error)
+            except (OSError, ConnectionError):
+                return
+            if self.error:
+                self.w.close()
+                return
 
 
 def not_started(work):
@@ -3095,9 +3137,9 @@ def not_started(work):
     now = lambda: time.monotonic_ns() // 1000
 
     def failed_run():
-        """The times of a run that ended before it had its name, the one before it having had it."""
+        """A run that ended before it had its name, the one before it having had it, as its unit stops."""
         t = now()
-        return [t - 300_000, t - 5_000_000, t - 290_000, t]
+        return ["deactivating", "stop-post", t - 300_000, t - 400_000, t - 5_000_000, t - 290_000]
 
     def helper(status="1", in_unit=True):
         """What the unit runs as it stops, given the program's status as the manager gives it."""
@@ -3107,14 +3149,14 @@ def not_started(work):
                                    EXIT_CODE="exited", EXIT_STATUS=status, **({"KIT_TEST_OWN_UNIT": "1"} if in_unit else {})))
         return p.returncode, p.stderr.strip()[-300:], round((time.monotonic() - t) * 1000)
 
-    def terminal():
+    def terminal(*args, kit=PLAIN, extra=None):
         folder = os.path.join(d, "terminal")
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, "package.json"), "w") as f:
-            json.dump({"name": "launches-not-started", "private": True, "kit": PLAIN}, f)
+            json.dump({"name": "launches-not-started", "private": True, "kit": kit}, f)
         t = time.monotonic()
-        p = subprocess.run([NODE, CLI, "start", "--bundle", BUNDLE], cwd=folder, capture_output=True, text=True, timeout=30,
-                           env=env(LAUNCHES_OUT=os.path.join(folder, "launches.jsonl"), KIT_TEST_IMAGE_UNITS=units))
+        p = subprocess.run([NODE, CLI, "start", "--bundle", BUNDLE, *args], cwd=folder, capture_output=True, text=True, timeout=30,
+                           env=env(LAUNCHES_OUT=os.path.join(folder, "launches.jsonl"), KIT_TEST_IMAGE_UNITS=units, **(extra or {})))
         return p.returncode, p.stderr.strip()[-300:], round((time.monotonic() - t) * 1000)
 
     manager, held, app = Manager(), [], None
@@ -3125,10 +3167,10 @@ def not_started(work):
             held.append((w, w.send(ID, PATH, "org.freedesktop.Application", member)))
             w.settled()
         waiting = [w.got.get(n) for w, n in held]
-        manager.times = failed_run()
+        manager.run = failed_run()
         code, said, ms = helper()
         answers = [w.reply(n, 2) for w, n in held]
-        check("launches.not-started.answered", manager.owns and waiting == [None, None] and code == 0 and '"answered":2' in said
+        check("launches.not-started.answered", manager.owns and waiting == [None, None] and code == 0
               and answers == [("com.rougeos.Launch.DidNotStart", ID)] * 2 and owner_pid() is None,
               {"stand_in": manager.owns, "before": waiting, "status": code, "said": said, "helper_ms": ms, "answers": answers, "owner_pid": owner_pid()})
 
@@ -3137,11 +3179,11 @@ def not_started(work):
         n = w.send(ID, PATH, "org.freedesktop.Application", "Activate", "a{sv}", b"\0" * 8)
         w.settled()
         t = now()
-        had_name = [t - 300_000, t - 200_000, t - 290_000, t]
+        had_name = ["deactivating", "stop-post", t - 300_000, t - 400_000, t - 200_000, t - 290_000]
         left = {}
-        for label, times, status, in_unit in (("ended-well", failed_run(), "0", True), ("had-its-name", had_name, "1", True),
+        for label, run, status, in_unit in (("ended-well", failed_run(), "0", True), ("had-its-name", had_name, "1", True),
                                               ("manager-silent", None, "1", True), ("not-the-unit", failed_run(), "1", False)):
-            manager.times, asked = times, manager.asked
+            manager.run, asked = run, manager.asked
             code, said, ms = helper(status, in_unit)
             w.settled()
             left[label] = {"status": code, "said": said, "ms": ms, "asked": manager.asked - asked, "answer": w.got.get(n), "owner_pid": owner_pid()}
@@ -3154,11 +3196,11 @@ def not_started(work):
               {"left": left, "answer": answer, "launches": app.launches(), "stderr": None if answer else app.stderr()})
 
         # The app owns its name: nothing of it is taken.
-        manager.times = failed_run()
+        manager.run = failed_run()
         code, said, _ = helper()
         after = gdbus("Activate", "{}")
         app.wait_launches(2)
-        check("launches.not-started.name-owned", code == 0 and "answered" not in said and owner_pid() == app.p.pid and after[0] == 0 and len(app.launches()) == 2,
+        check("launches.not-started.name-owned", code == 0 and owner_pid() == app.p.pid and after[0] == 0 and len(app.launches()) == 2,
               {"status": code, "said": said, "owner_pid": owner_pid(), "pid": app.p.pid, "activate_after": after, "launches": app.launches()})
         app.stop()
         wait_for(lambda: owner_pid() is None, 10, 0.05)
@@ -3167,7 +3209,7 @@ def not_started(work):
         # still ending when it was asked first, a run that had its name: it asks again.
         def runs(n):
             t = now()
-            manager.times = [t - 20, t - 5_000_000, t - 10, now()]
+            manager.run = ["failed", "failed", t - 20, now(), t - 5_000_000, t - 10]
 
         manager.starts, manager.on_start = 0, runs
         code, said, ms = terminal()
@@ -3177,7 +3219,7 @@ def not_started(work):
         def ends_first(n):
             t = now()
             if n == 1:
-                manager.times = [t - 300_000, t - 200_000, t - 290_000, now()]
+                manager.run = ["inactive", "dead", t - 300_000, now(), t - 200_000, t - 290_000]
             else:
                 runs(n)
 
@@ -3185,6 +3227,45 @@ def not_started(work):
         code, said, ms = terminal()
         check("launches.not-started.terminal-after-an-end", code == 1 and f"{ID} did not start" in said and manager.starts == 2 and ms < 5000,
               {"status": code, "said": said, "start_ms": ms, "unit_starts": manager.starts})
+
+        # One whose program could not even begin.
+        def cannot_begin(n):
+            t = now()
+            manager.run = ["failed", "failed", t - 20, now(), t - 5_000_000, 0]
+
+        manager.starts, manager.on_start = 0, cannot_begin
+        code, said, ms = terminal()
+        check("launches.not-started.terminal-cannot-begin", code == 1 and f"{ID} did not start" in said and manager.starts == 1 and ms < 5000,
+              {"status": code, "said": said, "start_ms": ms, "unit_starts": manager.starts})
+
+        # The app that comes is told to end while the launch sent to it waits, for longer than a name
+        # is waited for: the launch goes to the next.
+        came = []
+
+        def ends_with_it(n):
+            came.append(StandIn("com.rougeos.Launch.Ending", after=1.2) if n == 1 else StandIn())
+
+        manager.run, manager.starts, manager.on_start = None, 0, ends_with_it
+        unchecked = {"KIT_TEST_OWNER_UNCHECKED": "1"}
+        code, said, ms = terminal(extra={**unchecked, "KIT_TEST_UNIT_WITHIN_MS": "1000"})
+        check("launches.not-started.terminal-sent-again", code == 0 and manager.starts == 2 and [(s.owns, s.calls) for s in came] == [(True, 1)] * 2,
+              {"status": code, "said": said, "start_ms": ms, "unit_starts": manager.starts, "came": [(s.owns, s.calls) for s in came]})
+        for s in came:
+            s.w.close()
+        wait_for(lambda: owner_pid() is None, 10, 0.02)
+
+        # A start with no launch of its own, the name held in the app's unit: the manager says whether by
+        # the app. Not known, it is no success; held by what answers for a start that failed, neither.
+        s = StandIn()
+        manager.starts, manager.on_start = 0, lambda n: (s.w.close(), runs(n))
+        found, t = {}, now()
+        for label, run in (("not-known", None), ("runs", ["active", "running", t - 300_000, t - 400_000, t - 200_000, t - 290_000]), ("failed", failed_run())):
+            manager.run = run
+            found[label] = terminal("--windowless", kit=KEPT, extra=unchecked)
+        check("launches.not-started.terminal-windowless", s.owns and s.calls == 0 and [f[0] for f in found.values()] == [1, 0, 1] and manager.starts == 1
+              and "did not say whether" in found["not-known"][1] and f"{ID} did not start" in found["failed"][1], {**found, "unit_starts": manager.starts, "calls": s.calls})
+        s.w.close()
+        wait_for(lambda: owner_pid() is None, 10, 0.02)
 
         # The name still held for a process that has ended: the start waits, and is the app.
         met = {}
@@ -3203,19 +3284,23 @@ def not_started(work):
         check("launches.not-started.name-of-an-ended-process",
               all(m["read"] == ["Ended"] and m["owned"] and m["launches"] == [{"kind": "activate"}] for m in met.values()), met)
 
-        # No session bus: the unit's own start fails, where another goes on.
+        # No session bus: the unit's own start fails, and so does one that cannot tell whether it is
+        # that, where another goes on.
         no_bus = {"DBUS_SESSION_BUS_ADDRESS": f"unix:path={d}/no-bus", "KIT_TEST_IMAGE_UNITS": units}
-        app = Started(work, "not-started-no-name-unit", PLAIN, args=("--from-bus",), extra={**no_bus, "KIT_TEST_OWN_UNIT": "1"})
-        ended = wait_for(lambda: not app.alive(), 30, 0.02)
-        unit = {"ended": bool(ended), "status": app.p.poll(), "launches": app.launches(), "stderr": app.stderr()[-400:]}
-        app.stop()
+        failed = {}
+        for how in ("1", "unknown"):
+            app = Started(work, f"not-started-no-name-unit-{how}", PLAIN, args=("--from-bus",), extra={**no_bus, "KIT_TEST_OWN_UNIT": how})
+            ended = wait_for(lambda: not app.alive(), 30, 0.02)
+            failed[how] = {"ended": bool(ended), "status": app.p.poll(), "launches": app.launches(), "stderr": app.stderr()[-400:]}
+            app.stop()
         app = Started(work, "not-started-no-name", PLAIN, extra=no_bus)
         app.wait_launches(1, 30)
         other = {"alive": app.alive(), "launches": app.launches(), "stderr": app.stderr()[-400:]}
         app.stop()
-        check("launches.not-started.no-name", unit["ended"] and unit["status"] == 1 and "cannot start without it" in unit["stderr"] and unit["launches"] == []
+        check("launches.not-started.no-name", all(u["ended"] and u["status"] == 1 and u["launches"] == [] for u in failed.values())
+              and "cannot start without it" in failed["1"]["stderr"] and "could not be read" in failed["unknown"]["stderr"]
               and other["alive"] and other["launches"] == [{"kind": "activate"}] and "owns no name there" in other["stderr"],
-              {"unit": unit, "other": other})
+              {"unit": failed, "other": other})
     finally:
         os.remove(service)
         manager.close()
@@ -3235,7 +3320,7 @@ def loading(work):
     a file of the check, which says how it ends."""
     services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
     os.makedirs(services, exist_ok=True)
-    NAMES = {how: ID + "Load" + how.capitalize() for how in ("go", "throw", "kill", "bound", "ended", "given", "given_throw", "in_hand", "closed")}
+    NAMES = {how: ID + "Load" + how.capitalize() for how in ("go", "throw", "throw_unwritable", "kill", "bound", "ended", "given", "given_throw", "in_hand", "unmade", "closed")}
     for how, name in NAMES.items():
         d = os.path.join(work, f"loading-{how}")
         os.makedirs(d)
@@ -3250,8 +3335,9 @@ def loading(work):
             if how in ("given", "given_throw"):
                 f.write("export LAUNCHES_LOAD_AFTER_RENDER=1\n")
             if how == "in_hand":
-                os.makedirs(os.path.join(d, "kit-slow"))
-                f.write("export KIT_TEST_GIVEN_HELD=1 KIT_TEST_SLOW_STAT_MS=200\n")
+                f.write("export KIT_TEST_ANSWERS_HELD=1\n")
+            if how == "unmade":
+                f.write("export KIT_TEST_SERVING_ENDS=unmade\n")
             if how == "closed":
                 f.write("export KIT_TEST_SHOW_BEFORE_CONTENT=1\n")
             f.write(f"export LAUNCHES_OUT='{d}/launches.jsonl' LAUNCHES_LOAD_WHEN='{d}/when' RUNE_CPU_FIRST=only KIT_TRACE_LAUNCH=1 KIT_TRACE_WINDOW=1\n"
@@ -3274,14 +3360,12 @@ def loading(work):
             send = lambda: w.send(name, "/" + name.replace(".", "/"), "org.freedesktop.Application", "Activate", "a{sv}", b"\0" * 8)
             held = lambda n: how in ("given", "given_throw") or wait_for(lambda: len(lines(f"{d}/app.err", '"item":"launch:activate"')) >= n, 30, 0.01)
             calls = [send()]
-            began = bool(wait_for(lambda: lines(f"{d}/launches.jsonl", '"evaluated"'), 30, 0.01))
-            if how == "in_hand":
-                # An open judged off the serving thread: its launch given, its answer still in that
-                # thread's hand when the process is told to end.
-                body = marshal(marshal(bytearray(), "as", [f"file://{d}/kit-slow"]), "a{sv}", [])
-                calls.append(w.send(name, "/" + name.replace(".", "/"), "org.freedesktop.Application", "Open", "asa{sv}", bytes(body)))
-                began = began and bool(wait_for(lambda: lines(f"{d}/app.err", '"what":"given-held"'), 10, 0.01))
+            if how == "unmade":
+                # Both held by the bus as the start begins; it has no thread to serve them, and ends.
+                calls.append(send())
+                began = True
             else:
+                began = bool(wait_for(lambda: lines(f"{d}/launches.jsonl", '"evaluated"'), 30, 0.01))
                 calls.append(send())
                 began = began and bool(held(2))
             if how in ("given", "given_throw"):
@@ -3291,16 +3375,18 @@ def loading(work):
                                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
                 began = began and bool(held(3))
             w.settled()
-            before = [w.got.get(n) for n in calls]
+            before = [w.got.get(n) for n in calls] if how != "unmade" else [None, None]
             t = time.monotonic()
-            if how == "closed":
+            if how == "unmade":
+                pass
+            elif how == "closed":
                 # Once its window is there: a kill that names no window does nothing.
                 began = began and bool(wait_for(lambda: subprocess.run(["swaymsg", f"[pid={owner_pid(name)}] kill"], capture_output=True, timeout=5).returncode == 0, 10, 0.05))
             elif how in ("ended", "given", "in_hand"):
                 os.kill(owner_pid(name), signal.SIGTERM)
             elif how != "bound":
                 with open(f"{d}/when.new", "w") as f:
-                    f.write("throw" if how == "given_throw" else how)
+                    f.write({"given_throw": "throw", "throw_unwritable": "throw-unwritable"}.get(how, how))
                 os.rename(f"{d}/when.new", f"{d}/when")
             answers = [w.reply(n, 15) for n in calls]
             ms = round((time.monotonic() - t) * 1000)
@@ -3326,7 +3412,8 @@ def loading(work):
             code = [json.loads(l) for l in lines(f"{d}/app.err", '"what":"code"')]
             want = {"go": "return", "bound": "return", "throw": "com.rougeos.Launch.DidNotStart", "kill": "org.freedesktop.DBus.Error.NoReply",
                     "ended": "com.rougeos.Launch.Ending", "given": "return", "closed": "return",
-                    "given_throw": "com.rougeos.Launch.DidNotStart", "in_hand": "com.rougeos.Launch.Ending"}[how]
+                    "given_throw": "com.rougeos.Launch.DidNotStart", "throw_unwritable": "com.rougeos.Launch.DidNotStart",
+                    "unmade": "com.rougeos.Launch.DidNotStart", "in_hand": "com.rougeos.Launch.Ending"}[how]
             ok = began and before == [None, None] and all(a and a[0] == want for a in answers)
             if how in ("go", "bound"):
                 ok = ok and launches == 2 and [(c["how"], c["answered"]) for c in code] == [({"go": "loaded", "bound": "bound"}[how], 2)]
@@ -3341,7 +3428,9 @@ def loading(work):
             elif how == "given_throw":
                 ok = ok and [a[1] for a in answers] == [name] * 2 and status == ["1"] and launches == 2 and [(c["how"], c["answered"]) for c in code] == [("failed", 2)]
             elif how == "in_hand":
-                ok = ok and launches == 0 and [(c["how"], c["answered"]) for c in code] == [("taken-back", 1)]
+                ok = ok and launches == 0 and [(c["how"], c["answered"]) for c in code] == [("taken-back", 2)]
+            elif how in ("throw_unwritable", "unmade"):
+                ok = ok and [a[1] for a in answers] == [name] * 2 and status == ["1"] and launches == 0 and [c["how"] for c in code] == ([] if how != "unmade" else ["unserved"])
             check(f"launches.loading.{how.replace('_', '-')}" + (".unheld" if how == "closed" else ""), ok, {"began": began, "next": next_launches, "before": before, "answers": [a and [a[0], str(a[1])[-120:]] for a in answers], "answer_ms": ms,
                                                   "launches": launches, "status": status, "code": code, "terminal": said,
                                                   "stderr": None if ok else "".join(lines(f"{d}/app.err", ""))[-600:]})

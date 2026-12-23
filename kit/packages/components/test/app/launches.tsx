@@ -11,12 +11,13 @@
 // whether a `gc` is in sight, in the app's realm or in a context it makes.
 //
 // With LAUNCHES_LOAD_WHEN, a file's path, its loading waits for that file and then does what it says
-// (T714): `go` on, `throw`, or `kill` the process. With LAUNCHES_LOAD_AFTER_RENDER too, it waits
-// after its render, the app having connected and been given its launches.
+// (T714): `go` on, `throw`, `throw-unwritable` (to an error output that cannot be written to), or
+// `kill` the process. With LAUNCHES_LOAD_AFTER_RENDER too, it waits after its render, the app having
+// connected and been given its launches.
 //
 // `{"event":"evaluated"}` is written as the bundle is evaluated, so that a check can tell that
 // none of the app's code ran (T558).
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import { useEffect, useState, type FC } from "react";
@@ -41,7 +42,11 @@ const LOADS_AFTER_RENDER = process.env.LAUNCHES_LOAD_AFTER_RENDER === "1";
 const loadsWhen = async (path: string) => {
   while (!existsSync(path)) await new Promise((done) => setTimeout(done, 5));
   const how = readFileSync(path, "utf8");
-  if (how === "throw") throw new Error("a load the checks fail");
+  if (how === "throw-unwritable") {
+    closeSync(2);
+    openSync("/dev/null", "r"); // the lowest number that is free: 2
+  }
+  if (how.startsWith("throw")) throw new Error("a load the checks fail");
   if (how === "kill") process.kill(process.pid, "SIGKILL");
 };
 

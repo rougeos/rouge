@@ -314,12 +314,18 @@ code runs, so a caller was told that all was well when the code then failed, and
   - A part of the app may have run before its code failed, and been handed the launch.
     `DidNotStart` says that the start failed, not that nothing was done; nobody sends again by itself.
 - It still loads 10 s after the first launch that waits (`LOADED_WITHIN`): answered as taken, which
-  it was. An app that hangs is the desktop's to show. The time bounds the wait and does not choose
-  the answer: a start that fails just past it, its launches not answered yet, is told as failed.
+  it was. An app that hangs is the desktop's to show.
 - The process is told to end meanwhile (a stop signal: the end of the session, an update): a launch
   the app was not handed yet is taken back and answered `Ending`, so the caller sends it again to the
   next process and it is acted on once. One the app was handed is answered as taken. So is every one
   when the person closes or quits the app: sent again, it would open what they just closed.
+- The process has no thread to serve its name with: it does not start, and those that wait are told
+  `DidNotStart`.
+- The first of these to happen decides, for every launch that waits, and nothing after it changes
+  that (`Gate::settle`, `bus.rs`).
+- An answer is sent within 50 ms of the last thing the process does on the bus, or lost. The bus then
+  tells the caller `NoReply`, as when the process dies: that is "not known", never "it did not reach
+  the app".
 - What waits is bounded by the rate every launch passes, 50 a second from all callers: some 550
   answers of under 100 bytes.
 

@@ -3,7 +3,8 @@
 // KIT_TEST_FOREIGN_COMM, KIT_TEST_MIME_DIR, KIT_TEST_SLOW_STAT_MS, KIT_TEST_TAKEN_AFTER,
 // KIT_TEST_SERVING_ENDS, KIT_TEST_LATE_CALL, KIT_TEST_OWN_USERNS, KIT_TEST_IMAGE_UNITS,
 // KIT_TEST_OWN_UNIT, KIT_TEST_LOADED_WITHIN_MS, KIT_TEST_ROOT, KIT_TEST_HOLD_BEFORE_SEND_MS,
-// KIT_TEST_GIVEN_HELD, and the native call testSurface)
+// KIT_TEST_ANSWERS_HELD, KIT_TEST_OWNER_UNCHECKED, KIT_TEST_UNIT_WITHIN_MS, and the native call
+// testSurface)
 // are built into the checks' native module only, never into the image's (T558).
 import { test } from "node:test";
 import assert from "node:assert/strict";

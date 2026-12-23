@@ -29,6 +29,6 @@ export function didNotStart(id) {
     if (!host?.exitNow) process.exit(1);
     host.exitNow(1);
   }
-  // The name goes with the process: nothing is written before, for a write may wait.
+  // The name goes with the process: nothing is written from here on, for a write may wait.
   host.exitNow(0);
 }

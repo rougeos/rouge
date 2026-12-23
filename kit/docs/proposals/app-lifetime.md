@@ -664,6 +664,9 @@ StartLimitIntervalSec=0
   and ends, the name with it. Tried by the base system on the lab machine, with a stand-in that
   only took the name and left: the caller had its answer 44 ms after a start that failed at once,
   43 ms with the program missing, 406 ms after a crash at 0.3 s.
+  - It is a try, and no promise. It asks its questions within 2 s, the manager ends it after the
+    unit's 5 s (`TimeoutStopSec=`), and a call that reaches it after its last question is told
+    `NoReply` by the bus as it ends: not known.
   - It answers only for a run that the manager did not see start, by the times it keeps of the unit.
     After a close or a later crash, a launch that waits is for the start queued behind that stop.
     After an exit with status 0 that the manager calls a success it ends before Node is started: that
@@ -672,16 +675,21 @@ StartLimitIntervalSec=0
     process ended before it reads that a name changed hands (read in systemd 261's source, not
     measured). An app that dies within moments of owning its name was not seen to start. What waits
     then has asked for the start that failed, like the rest, and is told so.
+  - **Open:** whether those times can be read wrongly for such an app is not known until it is
+    measured on the image. If they can, the answer in the doubtful case becomes "not known".
   - The manager starts the unit again only once it has ended, so it cannot hold the name against the
     app's next start. That is why it is not a unit of its own (`OnFailure=`), which could. The bus
     may drop the name a moment after the process has ended: a start that finds the name held for a
     process that has ended waits for it, 1 s at most.
   - The app's own unit does not start without its name. It would show its window and be ended by the
     manager, whose start waits for that name, once its time to start was over. It fails at once, and
-    those who wait are told.
+    those who wait are told. A start that cannot tell whether it is that unit's fails too.
   - A start asked for while it runs is given the failure of the one before (the same trial): right
     for a double click, and why it waits for nothing.
-  - A start from a terminal reads the same times, and says at once that the app did not start.
+  - A start from a terminal reads the same times and the unit's state, and says at once that the app
+    did not start, also when its program could not even begin. It waits 10 s for the name to be
+    owned, not counting the time a launch it sent waited for its answer. With no launch of its own
+    (`--windowless`), it is a success only when the manager says that the app has started.
 - A start whose app fails while its code loads is told too (T714). The app has its name by then, and
   its launch was answered before any of its code had run: the caller was told that all was well,
   and nothing opened. A start by the bus now answers the launches it takes once the app's code has

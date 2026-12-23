@@ -65,9 +65,12 @@ const { writeSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
 const host = () => require(process.env.KIT_ADDON);
 import(pathToFileURL(workerData.bundle).href).then(() => host().appLoaded?.(true), (e) => {
-  writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
   host().appLoaded?.(false);
-  host().exitNow(1);
+  try {
+    writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
+  } finally {
+    host().exitNow(1);
+  }
 });
 `;
 
