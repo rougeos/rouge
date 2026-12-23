@@ -34,7 +34,7 @@ interface Transfer {
 }
 
 const WINDOW_MS = 2_000;
-const SAMPLE_MS = 100;
+export const SAMPLE_MS = 100;
 const MIN_RATE_MS = 1_000;
 
 function record(samples: Sample[], at: number, completedBytes: number) {
@@ -92,6 +92,10 @@ function progress({ observation, samples }: Transfer, now: number): TransferProg
     ? completedBytes / totalBytes : undefined;
   const bytesPerSecond = phase === "copying" && totalBytes !== 0 ? recentRate(samples, now) : undefined;
   return { ...observation, fraction, bytesPerSecond };
+}
+
+export function isMeasuringRate(row: TransferProgress) {
+  return row.phase === "copying" && row.totalBytes !== 0 && row.bytesPerSecond === undefined;
 }
 
 export function combinedRate(transfers: readonly TransferProgress[]) {

@@ -16,7 +16,7 @@ specs:
 
 Every app, ours or not, may ask that the screen does not dim, lock or sleep. The request counts only while the app's window can be seen. The menu bar shows which app does it, with a way to stop it.
 
-**Status:** decided on 2026-12-23 by the owner, on task T764.
+**Status:** decided on 2026-12-23 by the owner, on task T764. The compositor's part is built: it counts a request only while the window is seen, tells the desktop which app makes it, and lets the person stop that app. The menu bar's sign is in a design round.
 
 ## Context
 

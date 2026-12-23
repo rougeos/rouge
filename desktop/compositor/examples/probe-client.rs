@@ -13,7 +13,8 @@
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
 //!   decoration server                            the same, set_mode(server_side)
-//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N
+//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N |
+//!     disable N                                  (its raw bits: 1 close, 2 minimize)
 //!                                                rouge_window_shape_v1 (the object made on first use;
 //!                                                nothing is committed); answers "ok", or "dead ..." when
 //!                                                the compositor closed the connection
@@ -22,6 +23,8 @@
 //!   fullscreen on|off                            set_fullscreen / unset_fullscreen; answers "configures N"
 //!   states                                       the last configure: "states max M full F size W H"
 //!   buffer W H                                   commit a buffer of this size, whatever was configured
+//!   repaint argb|xrgb AARRGGBB                   commit a buffer of the window's own size in that format, every
+//!                                                pixel this word as it is (argb: premultiplied by the caller)
 //!   cursor RGB                                   a 16x16 cursor of that color, set at each pointer enter
 //!   toplevel ... fullscreen                      set_fullscreen before the first commit
 //!   toplevel ... server                          ask for a server frame before the first commit
@@ -930,6 +933,18 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["repaint", format @ ("argb" | "xrgb"), word] => {
+                let word = u32::from_str_radix(word, 16).unwrap();
+                let format = if *format == "argb" { wl_shm::Format::Argb8888 } else { wl_shm::Format::Xrgb8888 };
+                let wn = win.as_ref().unwrap();
+                let px = word.to_le_bytes().repeat((wn.w * wn.h) as usize);
+                let buf = cx.buffer_as(wn.w, wn.h, &px, format);
+                wn.surface.attach(Some(&buf), 0, 0);
+                wn.surface.damage_buffer(0, 0, wn.w, wn.h);
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["cursor-shape", name] => {
                 // A standard shape by its CSS name (cursor-shape-v1), set now
                 // and at each enter.
@@ -1508,7 +1523,7 @@ fn main() {
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
-                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=2, ()).expect("shape manager");
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=3, ()).expect("shape manager");
                 if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
@@ -1560,6 +1575,7 @@ fn main() {
                         };
                         let _ = sh.send_request(request);
                     }
+                    ["disable", n] => sh.unwrap().set_disabled_controls(n.parse().unwrap()),
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
@@ -2977,6 +2993,11 @@ impl Ctx {
     /// An ARGB8888 buffer of these pixels (premultiplied, as wl_shm holds
     /// them).
     fn buffer_of(&self, w: i32, h: i32, px: &[u8]) -> WlBuffer {
+        self.buffer_as(w, h, px, wl_shm::Format::Argb8888)
+    }
+
+    /// A buffer of these pixels in a format of four bytes a pixel.
+    fn buffer_as(&self, w: i32, h: i32, px: &[u8], format: wl_shm::Format) -> WlBuffer {
         // SAFETY: memfd_create with a static name.
         let fd = unsafe { libc::memfd_create(c"rouge-probe".as_ptr(), libc::MFD_CLOEXEC) };
         assert!(fd >= 0, "memfd_create");
@@ -2984,7 +3005,7 @@ impl Ctx {
         let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
         std::io::Write::write_all(&mut &file, px).expect("fill");
         let pool = self.shm.create_pool(file.as_fd(), px.len() as i32, &self.qh, ());
-        pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &self.qh, ())
+        pool.create_buffer(0, w, h, w * 4, format, &self.qh, ())
     }
 
     /// As `buffer_of`, its pool's file then cut to nothing: the pool is

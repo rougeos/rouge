@@ -391,6 +391,11 @@ pub trait Backend: Sync {
     /// [`crate::launch::DID_NOT_START`].
     fn app_loaded(&self, _is_loaded: bool) {}
 
+    /// The app's whole tree was taken down by an error that nothing caught. A backend with no window
+    /// of the app on screen ends the process with status 1, saying `error`, and does not return; one
+    /// with a window does nothing. `has_drawn`: a frame of the app's has been on screen.
+    fn app_failed(&self, _error: &str, _has_drawn: bool) {}
+
     /// Run by an app's own unit as it stops (`kit-react did-not-start`, T714), in a process that is
     /// not the app and shows nothing: if the unit's last run was not seen to start, every call the
     /// session's bus holds for the app is answered [`crate::launch::DID_NOT_START`]. The name may

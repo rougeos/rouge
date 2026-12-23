@@ -36,7 +36,7 @@ the word whole.
  15 files changed, 245 insertions(+), 33 deletions(-)
 
 diff --git a/crates/rune-runtime-a11y/src/a11y/node.rs b/crates/rune-runtime-a11y/src/a11y/node.rs
-index 19caa533f2..d4b39eee53 100644
+index 781dd3e297..79d4577063 100644
 --- a/crates/rune-runtime-a11y/src/a11y/node.rs
 +++ b/crates/rune-runtime-a11y/src/a11y/node.rs
 @@ -36,7 +36,7 @@ use crate::{AutoComplete, Current, HasPopup, Orientation};
@@ -88,10 +88,10 @@ index c8dcb47d90..ec13deb0b6 100644
          }
          if let Some(t) = n.text_spec().filter(|_| n.input.is_none()) {
 diff --git a/crates/rune-runtime-a11y/src/a11y/text.rs b/crates/rune-runtime-a11y/src/a11y/text.rs
-index 61d804a51b..034b2a3f6a 100644
+index 4c3a056f67..f737da30c6 100644
 --- a/crates/rune-runtime-a11y/src/a11y/text.rs
 +++ b/crates/rune-runtime-a11y/src/a11y/text.rs
-@@ -48,10 +48,16 @@ use lang::for_each_run;
+@@ -49,10 +49,16 @@ use lang::for_each_run;
      spec.labelled_images().next().is_some()
  }
  
@@ -110,7 +110,7 @@ index 61d804a51b..034b2a3f6a 100644
  #[doc(hidden)] pub fn spoken_text(spec: &TextSpec) -> Cow<'_, str> {
      spoken_text_with(spec, None)
  }
-@@ -63,7 +69,8 @@ use lang::for_each_run;
+@@ -64,7 +70,8 @@ use lang::for_each_run;
          && spec.cold.a11y_replacements.is_empty()
          && spec.cold.source_a11y_replacements.is_empty()
      {
@@ -120,7 +120,7 @@ index 61d804a51b..034b2a3f6a 100644
      }
      spoken_slice_with(spec, input, 0, spec.display_str(input).len() as u32)
  }
-@@ -78,7 +85,8 @@ use lang::for_each_run;
+@@ -79,7 +86,8 @@ use lang::for_each_run;
      let content = spec.display_str(input);
      let end = end.min(content.len() as u32);
      let start = start.min(end);

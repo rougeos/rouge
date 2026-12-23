@@ -47,6 +47,7 @@ pub mod system_menu;
 pub mod template;
 pub mod theme;
 pub mod tree;
+pub mod unread;
 
 /// A node's id, chosen by the client that creates it and never reused. `0` is the root.
 pub type NodeId = u32;

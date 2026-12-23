@@ -1,11 +1,11 @@
 ---
 id: T900
 title: Text: the caret's line stays in view when the field gets shorter
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T18:31Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Found in T791's trial; Notes asked about this case.
 
 ## Done when
 
-- [ ] A field that gets shorter while its caret's line is in view keeps that line in view, with no key pressed
-- [ ] A field scrolled away from its caret does not move when its size changes
+- [x] A field that gets shorter while its caret's line is in view keeps that line in view, with no key pressed
+- [x] A field scrolled away from its caret does not move when its size changes
 - [x] The check fails without the change, on both painters
 
 ## Log
@@ -50,3 +50,14 @@ Found in T791's trial; Notes asked about this case.
   - It is not the pin yet. The coordinator names a commit of main; I merge it into `kit/t900-caret-in-view`, and one full run checks all seven together.
 - 2026-12-23T16:53Z Main (829a6291c) is merged into `kit/t900-caret-in-view` and pushed; the head is 61f3d094d. Against main it holds only this task's files.
   - It goes into the coordinator's joint tree B, with the renderer's next version. That tree's full run checks it.
+- 2026-12-23T18:18Z checked: A field that gets shorter while its caret's line is in view keeps that line in view, with no key pressed
+- 2026-12-23T18:18Z checked: A field scrolled away from its caret does not move when its size changes
+- 2026-12-23T18:18Z Confirmed with the renderer version that carries the patch (f17fb003), in the joint tree's full run 51398035679 on d6579deaa: shorter-field passes 20 of 20 on Linux arm64, on both painters.
+  - The caret's line stays in view at the end, in the middle, with a notice above and with a smaller window.
+  - A field scrolled away from its caret does not move.
+  - The renderer compiles on macOS in that run; the check itself is Linux's. x86_64 was still building when this was written.
+- 2026-12-23T18:31Z done
+
+## Result
+
+On main (b89a8bb2f and the renderer's pin): the caret's line stays in view when its field gets shorter. 20 of 20 checks on both painters. Read in run 51398035679 on arm64 and macOS.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:20Z
+updated: 2026-12-23T20:02Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -153,3 +153,17 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T14:58Z Posted iteration 3 with ordinary Downloads in Attach and Save. The earlier example opened Documents with a custom sidebar shortcut. This is a sample correction. The portal and file selection behavior remain separate.
 - 2026-12-23T14:58Z blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 - 2026-12-23T17:20Z Kit T935 is preparing the portal design. Apps will review the handoff and owns the chooser. T845 already covers early cancellation and two independent callers. T936 will check multiple documents and folder choices without changing this preview.
+- 2026-12-23T17:49Z Accepted the revised T935 handoff for the desktop service trial. First expose Open for one or several files, Save for one name and filters. Choosing folders stays off for the owner’s decision. Saving several files also waits.
+  - T948 and Kit T949 track the per-dialog first frame, input and handoff. Show the entire destination for a Save suggested by a caller. T929 remains open. No change to the current preview.
+- 2026-12-23T18:04Z T952 tried a Save with conflicting suggestions. When Work/Original.txt exists, begin with that file. When it is absent, try the explicit Draft.txt in the suggested Other folder. A non-text filename leaves an empty field in its own folder.
+  - Show the complete destination as it changes. In the trial a late hint never replaced typing or navigation, and a filtered-out existing name still needed Replace. Check readability on deep paths and distinguish literal escape marks from byte names in the design round.
+- 2026-12-23T18:20Z T960 found that a new Save name has no selected row. Check its folder and its exact name together once the suggestion is resolved or typing pauses. If Save comes first, read it before asking about Replace. Reuse that observation until the draft changes.
+  - Compare with the full listing even when the file is hidden by a filter. Keep T929 open. The trial handed no access to another app.
+- 2026-12-23T18:36Z The T966 rehearsal found that Kit also signaled cancellation on a successful return. A recipient could release a good choice before delivery. Kit confirmed the defect and is adding a regression check in T935.
+  - Files released abandoned choices per attempt. In twelve controlled runs a new file appeared after the first destination check. No stale choice was sent and no file was overwritten. Native grants and real windows remain separate.
+- 2026-12-23T18:40Z Kit measured 14.9 seconds for 1,000 items on a simulated slow volume. During confirmation, keep the dialog visible with a progress indication and Cancel available. Do not give an estimate when the number of remaining items is unknown.
+  - T948 checks the portal knows the user can still cancel. The design review remains open.
+- 2026-12-23T18:45Z Kit confirmed the waiting interval. Report true from first presentation to close, including matching, reloading and checking the selection. Report false while a closed dialog is handing off. Omit a caller that has gone away. T948 exercised both versions against controlled time.
+- 2026-12-23T19:45Z T997 found that a selected folder disables Attach and Save can submit the draft instead of navigating. With focus in the table, let the default action enter the folder. In the filename field preserve submit. Navigation never grants the folder. See T943 and T1001.
+- 2026-12-23T20:02Z T1005 exercised 20 runs of 15 dialogs on each of three Kit revisions. The original aborted each of 100 successful deliveries before settlement. Both newer revisions delivered all 100 without cancellation and left no choices held.
+  - On f7eadf24c Files still releases abandoned attempts. Kit ignores releases after a caller leaves. The native host and presentation were simulated.

@@ -1,11 +1,11 @@
 ---
 id: T823
 title: Design previews: the canvas is current, a reload never blanks it, the record is true
-status: in-progress
+status: done
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:55Z
+updated: 2026-12-23T18:08Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ Three faults seen in December's rounds:
 
 ## Done when
 
-- [ ] A round that is behind main's canvas is said when it is posted, or the launcher uses main's canvas with the round's entries
-- [ ] A hot reload that throws shows the error in the window and draws again at the next save
-- [ ] The record follows the window's process
+- [x] A round that is behind main's canvas is said when it is posted, or the launcher uses main's canvas with the round's entries
+- [x] A hot reload that throws shows the error in the window and draws again at the next save
+- [x] The record follows the window's process
 
 ## Log
 
@@ -47,3 +47,16 @@ Three faults seen in December's rounds:
 - 2026-12-23T16:45Z Read whole by the coordinator at 956e0e06e: accepted for the next joint tree.
 - 2026-12-23T16:45Z The coordinator has read 956e0e06e and accepts it for the next joint tree. The two sentences for the task board's spec are sent. Waiting for the commit of main to merge into the branch.
 - 2026-12-23T16:55Z main at 829a6291c is merged into kit/t823-previews and pushed: b02764fe7. Two conflicts, both sides kept. The plain tests pass on the merged tree on the Mac; the reload check has not run on it, the joint tree's run does.
+- 2026-12-23T18:02Z On main with tree A (171946f81), and a fault of it found there: the tool now refuses every open canvas round.
+  - T858 changed the canvas together with the framework. Such a change comes only with a merge of main, and the command that the refusal prints would break a branch.
+  - The coordinator and the agents of T061, T430 and T372 are told. The repair: only canvas commits that stand alone are asked for.
+- 2026-12-23T18:04Z The repair is pushed for the coordinator to land: kit/t823-previews at b14d2f6e3. A round is held only for a canvas commit that it can take as a patch; one that needs a merge of main is told.
+  - Of 40 open canvas rounds, 2 are held (T061 and T430, for the zoom's repair) and 38 may post. 57 of 57 tests of the tool, with the case that was missed.
+- 2026-12-23T18:08Z checked: A round that is behind main's canvas is said when it is posted, or the launcher uses main's canvas with the round's entries
+- 2026-12-23T18:08Z checked: A hot reload that throws shows the error in the window and draws again at the next save
+- 2026-12-23T18:08Z checked: The record follows the window's process
+- 2026-12-23T18:08Z done
+
+## Result
+
+On main in e803e3850. A preview is made from the canvas main has, or says that it is older. An error in a reload shows in the window and the next save draws again. The record follows the window's process.

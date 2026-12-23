@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:17Z
+updated: 2026-12-23T17:36Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -116,3 +116,8 @@ Lean: 1
   - Three rulings are in it now (a8b820bed): the picker's keys come over the private protocol; a window or a notification closes the picker only over the caret's place or the whole window; every press of the key leaves a line in the log, also when nothing opens.
   - For the design round with the owner: what the key says when it can't open.
   - Next: a trial, thrown away after, of a surface that draws its field as focused without having the keyboard.
+- 2026-12-23T17:29Z Tried: a field in a surface of ours that never gets the keyboard, given its keys by a call (run 51392971598). It works with no change to the renderer.
+  - It is drawn as one with the keyboard, to the pixel, and its caret blinks once the framework tells the renderer that the surface never takes the keyboard. Letters, accents, arrows, selection, Return and Tab do what they should, and the app under it kept the keyboard and typed on.
+  - Found: keys sent before the panel is there are lost. A second short run looks for the moment from which none is.
+- 2026-12-23T17:36Z The first keys (run 51394771819): sent as the panel is asked to open, some are always lost; sent from its first picture on, none, 24 times of 24. So the compositor keeps them until the panel says it is shown.
+  - It is in the page (251f75c59). Nothing more is to be tried before the owner has answered here and on T332, but for what the page lists as tried with the part that rests on it.

@@ -218,6 +218,8 @@ role and state, then its description (`aria-description`). T544.
   - The name of a button, a link, a check box, a radio button or a plain menu item is all of its
     texts, however long.
   - So an element that may hold more than a few words is given a name.
+- **A window's name is the app's,** as its `package.json` declares it (`kit.name`). An app that a test
+  starts in another app's folder has that one's name (T376).
 
 ## Files and parts
 
