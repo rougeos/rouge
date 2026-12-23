@@ -49,6 +49,7 @@ The app can take a specific key to restore a window. The current launcher suppli
 
 ## Open
 
+- **Requests from other apps (Q505, T594).** When another app asks Files to show a folder outside Home, the current launch can report success even though Files leaves the view unchanged. Should the requesting app explain the refusal, should Files give a notice, or should the request stay silent?
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.
 - **Q206:** the folder cache: heuristics, budget, what is cached, where it lives and what keeps it with no window open (within D86; D85 does not apply to our own system apps), and how "instant" is measured.
