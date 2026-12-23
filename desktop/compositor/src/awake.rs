@@ -288,7 +288,7 @@ impl IdleInhibitHandler for Comp {
         }
         let Some(who) = self.who_asks(&surface) else { return };
         if let Who::App(id) = &who {
-            let asking = self.awake.keepers.values().filter(|k| *k == who).count();
+            let asking = self.awake.keepers.values().filter(|k| **k == who).count();
             if asking >= MAX_PER_APP {
                 if first_time_told(&surface) {
                     tracing::warn!("app {id}: {MAX_PER_APP} of its surfaces ask to keep the screen on: one more is not counted");
