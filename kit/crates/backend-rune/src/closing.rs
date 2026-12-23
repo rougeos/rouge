@@ -64,7 +64,8 @@ pub(crate) static WINDOW_OPEN: AtomicBool = AtomicBool::new(false);
 
 /// The renderer's hook for a close the person asked for. For an app that runs without a window,
 /// the window closes and the process goes on: the app is told (`windowclosed`), and no `closing`
-/// comes (docs/app-structure.md, "An app that runs without a window"). For any other: noted, and
+/// comes (docs/app-structure.md, "An app that runs without a window"); if its thread has ended, the
+/// process ends with the window ([`crate::busy::end_without_app`]). For any other: noted, and
 /// made a quit. Such an app has one window, so its close ends the process either way; as a quit
 /// the window is hidden for the wait rather than gone, and with it the way to run the app's
 /// JavaScript on the interface thread (node-host's here.rs posts each run of Node's loop through
@@ -79,6 +80,9 @@ pub(crate) fn close_requested(_: &mut Host, tx: &mut Tx) -> CloseResponse {
     if RUNS_WITHOUT_WINDOW.load(Ordering::Relaxed) {
         WINDOW_OPEN.store(false, Ordering::Relaxed);
         crate::trace_window("closed-by-person", &format!(r#""connected":{}"#, crate::connected()));
+        if crate::busy::gone() {
+            crate::busy::end_without_app();
+        }
         // Held until the app's thread connects, when it has not yet (launches.rs).
         crate::launches::send_or_hold(Event::WindowClosed);
         return CloseResponse::Close;

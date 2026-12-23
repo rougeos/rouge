@@ -1,0 +1,41 @@
+---
+id: T874
+title: Lists: show a given row at the top
+status: in-progress
+owner: t251-fonts
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T15:33Z
+---
+
+## Goal
+
+A list can be moved so that one row, such as a section's header, is the first in view.
+
+Today `native.show` centers a row or brings it into view. An app that wants it at the top works out the offset from the rows' heights, which is right only when every row has the list's one height.
+
+Smallest example: `native.show(list, { top: "food" })`.
+
+Blocks nothing. The emoji picker (T616) works its offsets out, and had to make its headers as high as its rows for it. Every list with sections would repeat that.
+
+T549 (a saved scroll position) is another need: it gives back an offset, not a row.
+
+Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
+
+## Done when
+
+- [ ] native.show puts a template list's row, by its key, at the list's top, right with rows of several heights and with a padding above them
+- [ ] The row stands clear of the list's scroll fade
+- [ ] A behaviour check covers it, and kit/docs/lists.md and kit/docs/changes.md say so
+
+## Log
+
+- 2026-12-23T15:29Z started
+- 2026-12-23T15:30Z assigned: t251-fonts
+- 2026-12-23T15:33Z The words an app would write are with the Kit coordinator; nothing is built before the answer.
+  - `native.show(list, { top: key })`, one more place beside `{ row }` and `{ visible }`, so it also works in `initialScroll`.
+  - No change to the renderer is needed: it can already put a row's top at a given distance from the list's edge.
+  - Open: standing clear of the whole fade puts the emoji picker's header up to 32 pt lower than in the picker the owner approved, which leaves 8 pt.
+- 2026-12-23T15:33Z The Kit coordinator settled the words: `{ top: key, inset?: number }`.
+  - Without `inset` the row stands clear of the whole fade; with it, its top stands that many points below the edge.
+  - The emoji picker then passes 8, so the look the owner approved does not change. Building on `kit/t874-list-top`, from `kit/pin-land`.

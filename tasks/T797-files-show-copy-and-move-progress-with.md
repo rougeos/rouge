@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:43Z
+updated: 2026-12-23T15:03Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -71,3 +71,4 @@ Compare a compact summary, a window with all transfers and a separate window for
   - Use the same queue across the handoff. An explicit Quit offers to finish before quitting or stop safely.
 - 2026-12-23T14:25Z With six example operations at 980 × 600, conflict actions go below the window. T856 must keep all choices reachable while the list scrolls.
 - 2026-12-23T14:43Z Reviewed e4f621713 and the compact and long-name drawings in both appearances. At 680 × 360, Trip itinerary 2.pdf and both conflict actions are visible. Details shows the full alternative for a long name. Posted iteration 2 in the existing preview.
+- 2026-12-23T15:03Z One shared queue and the speed calculation landed in 201994363. The window design still awaits feedback. The producer and continuity when closing the last browser have separate checks.

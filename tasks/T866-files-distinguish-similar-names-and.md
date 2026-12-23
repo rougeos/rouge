@@ -5,8 +5,11 @@ status: in-progress
 owner: Files recovery design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:52Z
+updated: 2026-12-23T15:32Z
+blocked: Awaiting review of the recovery design and shared Kit work on filename endings, contrast and keeping table headers and focus during recovery (T861, T862, T871).
+waiting: the owner
 parent: T854
+preview: canvas kit/t866-files-recovery: Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 ---
 
 ## Goal
@@ -14,6 +17,12 @@ parent: T854
 In the working browser at 680 × 360, three long filenames read alike, even on selection. The dark failure and empty states measure 2.54 to 1. A failed folder gives no recovery action.
 
 Start with a fresh offscreen design. Keep the approved spacing and selection behavior. Use the shared controls from T861 and T862 as available.
+
+## Thread
+
+- 2026-12-23T14:55Z agent, iteration 1: Folder Access shows a failed read in Documents. Try Retry to simulate access returning, or Go Up to leave the folder.
+  - Compare Empty Folder with No Matches. Clear Search brings back the listing. These examples use generated files.
+  - Is it clear why each view is empty and what to do next? The table headings and long filenames are still being worked on separately.
 
 ## Done when
 
@@ -37,3 +46,13 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-23T14:51Z blocked: Apps is reviewing the generated recovery layouts before the local design commit. Kit T861, T862 and T871 remain open for visible name endings, shared text contrast and header retention.
 - 2026-12-23T14:51Z unblocked
 - 2026-12-23T14:52Z Reviewed the compact access, failed read, opening, empty and no-match states. Check what happens if a new read fails the same way or never starts. Keep the full filenames in the accessible tree while waiting for T861.
+- 2026-12-23T14:53Z The branch includes the current canvas loader. It fetched main’s existing prebuilt module from e4941a8d6, run 51344130268. Native module and package stamps match. I staged those exact inputs under build with no installation or local build.
+  - Review found a possible stuck opening message if a manual retry keeps the same failure. I am bounding it by the read promise and checking Home separately.
+- 2026-12-23T14:54Z After review, Retry now clears progress when its own request settles, even if preload declines it or the error stays the same. A different folder, newer retry or newer snapshot cannot be hidden by the old request. Checked these paths by code review.
+  - The matching host drew all eight entries in both appearances and sizes. Two extra scratch drawings at Home confirm Retry alone on failure and no Go Up in an empty Home. Focused Files typecheck and whitespace checks passed.
+  - Signed local 9ebcbf7b0 on kit/t866-files-recovery. Five Files files only. The canvas and loader already match main, and the native host is staged for this worktree. No push. T861, T862 and T871 remain open.
+- 2026-12-23T14:54Z blocked: Ready for Apps design review and the Kit additions in T861, T862 and T871. Installed navigation, real retry and focus checks wait for design approval.
+- 2026-12-23T14:55Z preview: canvas kit/t866-files-recovery: Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
+- 2026-12-23T14:55Z Registered three compact recovery states from 9ebcbf7b0 after checking the matching host and the retry guard. A second identical failure must clear the temporary progress indicator. The installed path and keyboard checks remain open after design review.
+- 2026-12-23T14:55Z blocked: Awaiting review of the recovery design and shared Kit work on filename endings, contrast and keeping table headers and focus during recovery (T861, T862, T871).
+- 2026-12-23T15:32Z Kit T871 at 187bca53c provides emptyContent. The table keeps its header while a Retry or Clear Search button is visible. Tab then Space activates the focused action. The merged version still needs its shared check.
