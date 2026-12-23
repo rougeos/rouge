@@ -5,7 +5,7 @@ status: in-progress
 owner: system-values agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T01:04Z
+updated: 2026-12-23T01:55Z
 blocked: Waiting for the coordinator's word on the helper's crate list (58 crates, sent one by one with licences) before any is added.
 ---
 
@@ -171,3 +171,7 @@ What the study did not measure is measured here: a real app with a window, x86_6
   - 40 rounds of power.py at 2 CPUs on the build machine (20 on this head, 20 on main's package and check, alternating) all passed with 0 wakeups.
   - The run's two wakeups were DelayedTaskScheduler and node-V8Worker, 5.2 s after the app's ready line, with its main thread still.
   - Cure, with the argument in the commit (2bff2271, [skip ci]): a resting app is judged on its own threads, and the engine's two are printed beside the count, held to at most 4. Check job 20261223-010443-e222.
+- 2026-12-23T01:13Z Run 51216044846 started on 2bff2271 (x86_64 after arm64). The coordinator has been told the evidence and the cure.
+- 2026-12-23T01:55Z The coordinator, 2026-12-23: the sound follow-up landed on main as ed7230fc (one signed commit, 14 files).
+  - Read by the coordinator: hosted run 51216044846 on 2bff2271, both architectures. arm64: 0 FAIL in every part (unit-pictures 897 PASS). x86_64: 0 FAIL in every part but behaviour-2, where one check outside this branch stopped at its start (the held drag's test input pipe, broken as the check wrote to it; the branch changes only the helper, its package and their tests). Landed on that reading; the pipe fault is its own task.
+  - The diff read: the tool's run bounded at 2 s with the loop owning and reaping its process; the model keeping the default metadata and three names, a gain and a mute a node, at most 256 nodes; the licences check reading by the tables' header; the wakeup check judging an app's own threads, the engine's two told and held to 4.
