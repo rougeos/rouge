@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:45Z
+updated: 2026-12-23T05:58Z
 ---
 
 ## Goal
@@ -30,3 +30,9 @@ A visual change: designed with the owner first.
   - three app windows with their own header (Files and Messages as isAppWindow) on the wallpaper, light and dark lines; Today, A (outline in the light shadow), B (the frame's hairline), C (a tight shadow all round), with sliders for A and C
   - nothing outside the entry changed; type check and the structure, style and spelling checks pass
   - the branch's native module is building for the off-screen pictures
+- 2026-12-23T05:58Z Stage 1 entry pushed: kit/t622-window-edge at fa1856ca2 ([skip ci], signed)
+  - entry "Window edge: an app window over another (compare)", Prototypes/Windows; the four options two by two, light and dark following the canvas's appearance (the snapshot's 1940 by 1100 holds no more)
+  - starting values: A an outline of 1 pt at 10% (reads at scale 1 and 2 without looking drawn; 14% and up reads as a border); C 3 pt at 20% (12% barely shows)
+  - off-screen pictures at scale 1 and 2 read at the top edge, light: today the front header (229) meets the darkened ground behind (211 to 213) with nothing between; A a line at 189 to 190 outside; B a line at 168 to 169 inside (a full pixel at scale 1 too); C a soft ramp to 193 to 196
+  - dark: today, A and C identical (the black outline at 2); B adds a light rim at 68 inside
+  - reported to the kit coordinator; waiting for the preview to be set before posting the iteration

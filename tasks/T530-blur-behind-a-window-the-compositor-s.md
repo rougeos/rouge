@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:16Z
+updated: 2026-12-23T05:57Z
 ---
 
 ## Goal
@@ -382,3 +382,4 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The check now waits for the compositor's frames, and a new line fails if the tint does not come on its own. A fixed pause in the jump case was replaced the same way. No bound was loosened.
   - Read by the coordinator; hosted run started on 2f721e59.
 - 2026-12-23T05:16Z The coordinator accepted the evidence and the check's change and started the hosted run on 2f721e593 (ci all). The header line on why an app's report can precede the screen by a frame is a local commit, d7938b039, unpushed while the run goes.
+- 2026-12-23T05:57Z Job 20261223-051524-ef9d on 2f721e593 (the jump's wait by frames): the material part 10 times pinned at 2 CPUs and 10 at 4, 20 runs, 0 with a failure; the old single-read baseline would have read the opaque fill in 5 of them at scale 1.
