@@ -447,7 +447,15 @@ accessibility adapter made without one, as every shell surface of ours does. A p
 **The highlighted row.** A menu's rows take no focus: the column that holds them has the keys. Until
 this work a menu told no reader which row was highlighted, in an ordinary window either. The column
 now names that row as its active one (`aria-activedescendant`), and the reader is told that it has the
-focus. A submenu that the pointer opened gets its keys through the menu before it, and names none.
+focus.
+
+**A submenu's highlighted row is not told yet.** Its keys come through the first menu, whose list keeps
+the focus, however the submenu was opened. So with the arrows in a submenu, a reader goes on hearing
+the first menu's row. The submenu's rows can be found and pressed.
+
+- In a window it is one tree: the first list can name the submenu's row.
+- In a popup the submenu is a tree of its own on the bus. The renderer has to be told which popup's
+  focus the reader hears.
 
 **macOS.** The adapter there is made from a window of the windowing library, and a popup's panel is
 the renderer's own, with a view of its own. So the adapter needs a second way to be made, from a

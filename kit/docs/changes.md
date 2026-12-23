@@ -31,6 +31,7 @@ Each entry says what changed, and one of:
 
 - **New. A screen reader follows the arrows in a menu** (T535). A `Menu`, a `MenuBar`, a `ContextMenu`
   and a `Select` tell it which row is highlighted, in every window. Nothing to change in an app.
+  - Not in a submenu yet: there it goes on hearing the row the submenu opened from.
   - A list of your own whose rows take no focus does the same with `aria-activedescendant`, on the
     element that has the focus: the `testID` of the active row.
 

@@ -11,7 +11,7 @@ opens in a surface of its own.
 - `shell-menus.outside`: a press on the window closes it and is not the window's; the window has the
   keyboard;
 - `shell-menus.title`: a press on the open menu's title closes it; `shell-menus.bar`: so does one on
-  the bar where nothing is;
+  the bar where nothing is; `shell-menus.desktop`: and one on the desktop;
 - `shell-menus.slide`: with a menu open, the pointer on the next title opens that one's menu in its
   place, with no press, and the keyboard is in it (Down, Return);
 - `shell-menus.side`: Right goes to the next title's menu, its first row highlighted (Return);
@@ -28,8 +28,9 @@ opens in a surface of its own.
 - `shell-menus.reader`: what an assistive client has of a bar's menu through the accessibility bus
   (T535): `items`, its three items while it is open; `focus`, on the item Down moves to; `press`, an
   item pressed from the bus is picked and the menu closes; `gone`, then nothing of the menu is
-  left, and a press on an item of it is refused; `idle`, before a client came, the renderer had done
-  nothing for one for any popup, counted from its log;
+  left, and a press on an item of it is refused; `bar-gone`, the bar taken away with the menu open:
+  nothing of the menu is left, and brought back, its menu is read again; `idle`, before a client
+  came, the renderer had done nothing for one for any popup, counted from its log;
 - `shell-menus.alive`: through all of it the app was started once, and nothing logged a protocol
   error.
 
@@ -51,7 +52,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from atspi import Client  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
-from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, fields, glide, walk  # noqa: E402
+from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, assistive, fields, glide, press_row, rows_focused, rows_read, walk  # noqa: E402
 from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 BAR_APP = os.path.join(HERE, "app", "dist", "shell_menus.mjs")
@@ -60,41 +61,49 @@ OUT = os.path.join(KIT, "tests", "results", "shell-menus")
 NAME = "kit-shell-menus"
 BAR_HEIGHT, BAR = 28, (0xC0, 0x20, 0x40)
 KEY_A = 30
-FOCUSED = 12  # AT-SPI's state of that name
 ROUNDS = 3
 
 
-def reader(pid, opened, closed, picked, key):
+def reader(pid, opened, closed, picked, key, show):
     """The bar's menu on the accessibility bus: its items while it is open, the focus as Down moves
-    it, an item pressed from the bus, and nothing of it once it is closed."""
-    switch = lambda on: subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", on], check=True, capture_output=True, timeout=10)
+    it, an item pressed from the bus, and nothing of it once it is closed or its bar is gone."""
     NAMES = ["One", "Two", "Three"]
-    switch("on")
+    assistive(True)
     try:
         opened()
         client = Client(pid)
-        items = lambda: [n for n in client.walk() if n["name"] in NAMES and "Action" in n["ifaces"]]
-        got = wait_for(lambda: (lambda i: i if len(i) == 3 else None)(items()), 5) or items()
-        check("shell-menus.reader.items", [n["name"] for n in got] == NAMES and len({n["role"] for n in got}) == 1,
-              {"items": [(n["role"], n["name"]) for n in got], "tree": [] if len(got) == 3 else client.tree()[:40]})
-        focused = lambda: [n["name"] for n in items() if FOCUSED in n["states"]]
+        rows = rows_read(client, NAMES)
+        check("shell-menus.reader.items", [n["name"] for n in rows] == NAMES and len({n["role"] for n in rows}) == 1,
+              {"items": [(n["role"], n["name"]) for n in rows], "tree": [] if len(rows) == 3 else client.tree()[:40]})
         moves = []
         for name in NAMES[:2]:
             key(DOWN)
-            moves.append((name, wait_for(lambda: focused() == [name], 3) is True, focused()))
-        check("shell-menus.reader.focus", all(ok for _, ok, _ in moves), {"moves": moves})
-        two = next((n for n in items() if n["name"] == "Two"), None)
-        said = picked(lambda: two and client.call(two["path"], "org.a11y.atspi.Action.DoAction", "0"))
+            moves.append((name, bool(wait_for(lambda: rows_focused(client, rows) == [name], 3)), rows_focused(client, rows)))
+        check("shell-menus.reader.focus", bool(rows) and all(ok for _, ok, _ in moves), {"moves": moves})
+        two = next((n for n in rows if n["name"] == "Two"), None)
+        said = picked(lambda: two and press_row(client, two))
         check("shell-menus.reader.press", said == ["file-two"] and closed(), {"picked": said})
-        left = [] if wait_for(lambda: not items(), 3) else items()
-        # A call the bus refuses reads as "" (atspi.py): the item is gone, and nobody runs the press.
+        now = lambda: [n["name"] for n in rows_read(client, NAMES, 0)]
+        left = [] if wait_for(lambda: not now(), 3) else now()
+        # A call the bus refuses reads as "": the item is gone, and nobody runs the press.
         answers = []
-        late = picked(lambda: answers.append(two and client.call(two["path"], "org.a11y.atspi.Action.DoAction", "0")))
+        late = picked(lambda: answers.append(two and press_row(client, two)))
         check("shell-menus.reader.gone", bool(two) and not left and not late and answers == [""], {"left": left, "answered": answers, "picked": late})
+
+        opened()
+        rows = rows_read(client, NAMES)
+        away, shut = show(False), closed()
+        answer = lambda: [n["name"] for n in rows if client.prop(n["path"], "Accessible", "Name")]
+        silent = bool(wait_for(lambda: not answer(), 3))
+        back = show(True) and opened()
+        again = rows_read(Client(pid), NAMES)
+        key(ESC)
+        check("shell-menus.reader.bar-gone", len(rows) == 3 and away and shut and silent and back and [n["name"] for n in again] == NAMES and closed(),
+              {"read": len(rows), "bar gone": away, "closed": shut, "still answer": answer(), "read again": [n["name"] for n in again]})
     except (LookupError, RuntimeError) as e:
-        check("shell-menus.reader.items", False, {"error": str(e)})
+        check("shell-menus.reader.run", False, {"error": str(e)})
     finally:
-        switch("off")
+        assistive(False)
 
 
 def main():
@@ -192,6 +201,12 @@ def main():
             got = wait_for(lambda: said("shell-menus: picked=")[n:], 3, 0.02) or []
             return [ln.split("picked=", 1)[1] for ln in got]
 
+        def show(is_shown):
+            """The bar taken away or brought back; whether the screen says so."""
+            with open(state, "w") as f:
+                f.write(json.dumps({"isShown": is_shown}))
+            return bool(wait_for(lambda: bool(shown()) == is_shown, 10 if is_shown else 5))
+
         def keyboard():
             """Whether the window has the keyboard, waited for a moment."""
             return bool(wait_for(lambda: (win() or {}).get("focused"), 2, 0.02))
@@ -241,7 +256,9 @@ def main():
         time.sleep(0.3)
         check("shell-menus.outside", p and shut and back and pressed() == n == "pressed 0", {"place": p, "closed": shut, "keyboard": back, "button": pressed()})
 
-        for name, at in (("title", title("bar-file")), ("bar", (1000, 14))):
+        w = win()
+        desktop = (w["x"] - 40, w["y"] + w["height"] / 2)  # beside the window, far below the menu
+        for name, at in (("title", title("bar-file")), ("bar", (1000, 14)), ("desktop", desktop)):
             p = opened()
             click(at)
             shut, back = closed(), keyboard()
@@ -311,13 +328,8 @@ def main():
         rounds = []
         for _ in range(ROUNDS):
             r = {"place": opened()}
-            with open(state, "w") as f:
-                f.write(json.dumps({"isShown": False}))
-            gone = lambda: not near(pixel(picture(), 1000, 14), BAR)
-            r.update(gone=bool(wait_for(gone, 5)), closed=closed(), keyboard=keyboard())
-            with open(state, "w") as f:
-                f.write(json.dumps({"isShown": True}))
-            r.update(again=bool(wait_for(shown, 10)))
+            r.update(gone=show(False), closed=closed(), keyboard=keyboard())
+            r.update(again=show(True))
             r.update(then=opened(), picked=picked(down_return))
             rounds.append(r)
         check("shell-menus.hidden", all(r["place"] and r["gone"] and r["closed"] and r["keyboard"] and r["again"] and r["then"] and r["picked"] == ["file-one"] for r in rounds),
@@ -336,7 +348,7 @@ def main():
         # all of the above, with no client there; something once one is.
         worked = lambda: len(said("rune: a11y "))
         alone, menus_before = worked(), len(said(" opened "))
-        reader(int(re.search(r"\(pid (\d+)", said("` started (pid ")[-1]).group(1)), opened, closed, picked, key)
+        reader(int(re.search(r"\(pid (\d+)", said("` started (pid ")[-1]).group(1)), opened, closed, picked, key, show)
 
         check("shell-menus.reader.idle", alone == 0 and menus_before > 10 and worked() > 0,
               {"menus opened with no client": menus_before, "work for them": alone, "with a client": worked()})
