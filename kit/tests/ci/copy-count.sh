@@ -18,7 +18,7 @@ trap 'finish || true' EXIT
 measure() { # measure NAME VOLUME DEVICE KIND MIB SECONDS [docker's options]
   local args=("${@:1:6}"); shift 6
   docker run --rm --network none -u "$(id -u):$(id -g)" "$@" -v "$repo:/src:ro" -v "$dir:/v" "$image" \
-    python3 /src/kit/tests/ci/copy-count.py "${args[0]}" "/v/${args[1]}" "${args[@]:2}" || echo "COUNT ${args[0]}: failed"
+    timeout 60 python3 /src/kit/tests/ci/copy-count.py "${args[0]}" "/v/${args[1]}" "${args[@]:2}" || echo "COUNT ${args[0]}: failed"
 }
 
 for v in "btrfs compress=zstd:1" "ext4 defaults"; do
@@ -27,33 +27,33 @@ for v in "btrfs compress=zstd:1" "ext4 defaults"; do
   device=$(sudo losetup --direct-io=on -f --show "$dir/$fs.img"); loops+=("$device")
   sudo mount -o "$options" "$device" "$dir/$fs"; sudo chown "$(id -u):$(id -g)" "$dir/$fs"
   echo "COUNT $fs: $(losetup -n -O NAME,DIO "$device"), $(findmnt -n -o OPTIONS "$dir/$fs")"
-  measure "$fs" "$fs" "${device#/dev/}" random 192 6
-  [ "$fs" != btrfs ] || measure "$fs.text" "$fs" "${device#/dev/}" text 192 8
 done
 
+# The container's own limit, on a file system whose late writing it covers.
+device=${loops[1]}
+measure "ext4 at 5 MB/s" ext4 "${device#/dev/}" random 24 1 --device-write-bps "$device:5mb"
+measure "ext4 at 20 MB/s" ext4 "${device#/dev/}" random 48 1 --device-write-bps "$device:20mb"
+
 # Disks in memory that the kernel holds to a speed. `stick` has the queue of a USB stick: one write at a
-# time, in the order of the disk; `queue` takes 64 and ends the newest first.
+# time, in the order of the disk; `queue` takes 64 and ends the newest first. Such a disk gets a number
+# of bytes to write every 20 ms, 105 KB at 5 MB/s, and never does a write that is larger: so 32 KB each.
 sudo modprobe null_blk nr_devices=0 2>/dev/null || {
   sudo apt-get install -y -q --no-install-recommends "linux-modules-extra-$(uname -r)" >/dev/null 2>&1 || true
   sudo modprobe null_blk nr_devices=0 || true
 }
-for v in "stick 5 1 24" "stick 20 1 48" "queue 20 64 48"; do
+for v in "stick 20 1 48" "stick 5 1 24" "queue 20 64 48" "queue 5 64 24"; do
   read -r kind speed depth mib <<<"$v"; name=$kind$speed; made=/sys/kernel/config/nullb/$name
   sudo mkdir "$made" 2>/dev/null || { echo "COUNT exfat, $kind at $speed MB/s: not measured, no such device"; continue; }
   slow+=("$name")
-  for pair in size=256 blocksize=512 memory_backed=1 "hw_queue_depth=$depth" "mbps=$speed" power=1; do echo "${pair#*=}" | sudo tee "$made/${pair%%=*}" >/dev/null; done
+  for pair in size=256 blocksize=512 memory_backed=1 max_sectors=64 "hw_queue_depth=$depth" "mbps=$speed" power=1; do echo "${pair#*=}" | sudo tee "$made/${pair%%=*}" >/dev/null; done
   for _ in $(seq 1 20); do [ ! -b "/dev/$name" ] || break; sleep 0.1; done
   [ "$kind" != stick ] || echo mq-deadline | sudo tee "/sys/block/$name/queue/scheduler" >/dev/null
   mkdir "$dir/$name"
-  if sudo mkfs.exfat "/dev/$name" >/dev/null && sudo mount -o "uid=$(id -u)" "/dev/$name" "$dir/$name"; then
+  if sudo timeout 20 mkfs.exfat "/dev/$name" >/dev/null && sudo mount -o "uid=$(id -u)" "/dev/$name" "$dir/$name"; then
     echo "COUNT exfat, $kind at $speed MB/s: $(cd "/sys/block/$name/queue" && grep -H . nr_requests max_sectors_kb scheduler | tr '\n' ' ')"
     measure "exfat, $kind at $speed MB/s" "$name" "$name" random "$mib" 1
   else
     echo "COUNT exfat, $kind at $speed MB/s: not measured, no file system"
   fi
 done
-# The container's own limit, on a file system whose late writing it covers.
-device=${loops[1]}
-measure "ext4 at 5 MB/s" ext4 "${device#/dev/}" random 24 1 --device-write-bps "$device:5mb"
-measure "ext4 at 20 MB/s" ext4 "${device#/dev/}" random 48 1 --device-write-bps "$device:20mb"
 echo "copy-count.sh: $((SECONDS - t0)) s"
