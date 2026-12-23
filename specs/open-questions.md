@@ -133,6 +133,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q527 | Should the Store ship a native catalog reader for each processor? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T1003) | The native reader was faster in T1000. OS confirmed the current build lacks the Rust target and the LLVM backend for WebAssembly. Kit T992 identifies the packaging work for a native helper. |
 | Q528 | Should Files check that an item is the same before highlighting it on Back and Forward? | owner | [Restoring a selection](16-files-app.md#restoring-a-selection) (T1052) | D517 covers reopening a window. In T1049 a replacement could inherit the highlight during navigation and keep it after restart. |
 | Q529 | What should happen to documents saved in an app’s private home outside the system dialog? | owner | [Files and native dialogs](16-files-app.md#quick-look-and-native-file-dialogs) (T1082) | gedit lost files on clean exit in the T935 hosted trial. OS checks the image in T1071. Keep the person’s Home permissions unchanged. |
+| Q530 | Who can edit their own app data after an administrator enables writing, and for how long? | owner | [Apps in Files](16-files-app.md#apps-location-under-review) (T1115) | D525 sets the read-only default and warning. Apps and OS recommend limiting the exception to the administrator’s own account. |
 
 ## Resolved without a decision
 
@@ -465,3 +466,4 @@ Questions that were answered by a finding, not by a choice.
 | D522 | [Preview uses one screen point per image pixel at 100%](../decisions/D522-preview-image-scale.md). Settles the image scale in Q512 (T643, T685). | 2026-12-23 | Apps coordinator following the owner’s preference |
 | D523 | [Ship Task Manager with the desktop and read this account’s app usage directly](../decisions/D523-task-manager-delivery.md). Resolves Q518 (T787). | 2026-12-23 | Owner |
 | D524 | [Keep unfinished transfers visible in Files](../decisions/D524-files-transfer-lifetime.md). Resolves Q519 (T799). | 2026-12-23 | Owner |
+| D525 | [Confirm before showing app data in Files](../decisions/D525-show-app-data.md). Read-only by default, with an advanced option for administrators (T778, Q530). | 2026-12-23 | Owner |
