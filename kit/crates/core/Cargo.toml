@@ -15,3 +15,5 @@ test-hooks = []
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+# A text input's initial selection snaps to whole graphemes (props.rs, T639).
+unicode-segmentation = "1.13"
