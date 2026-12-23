@@ -2,5 +2,8 @@
   "name": "@rouge-apps/settings",
   "private": true,
   "version": "0.0.0",
-  "license": "MIT"
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
 }

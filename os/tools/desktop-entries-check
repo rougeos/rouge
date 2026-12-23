@@ -22,6 +22,10 @@ under the image's python3), for every image, product images included:
   NoDisplay=true nor Hidden=true) names, in Exec and in TryExec, a program
   that is in the image: a launcher shows such an entry as an app, and one
   without its program starts nothing (task T694);
+- a key of ours (X-Rouge-...) in an entry of the image is one we have, with
+  a value it takes. A misspelt one would do nothing and nobody would see it:
+  the app that says it only shows files (X-Rouge-OpensReadOnly=true, D239,
+  task T844) would be given files to change;
 - for a person (an unprivileged user, 65534): a probe entry declaring a
   kind, in a fresh data folder of theirs, is not found by GIO before its
   folder has a cache (so the check means something), and is found once the
@@ -33,8 +37,8 @@ Prints key=value lines for the lint report. Exit 0 when the image passes,
 self-test: the refused kinds' verdict on made-up entries (each kind refused,
 by its name and by an alias, a harmless kind and an entry with no MimeType
 accepted), and the missing programs' verdict (missing, not executable, by
-path and by name, quoted, behind env, hidden), with no image; it runs
-anywhere.
+path and by name, quoted, behind env, hidden), and the verdict on our own
+keys, with no image; it runs anywhere.
 """
 import os
 import shlex
@@ -145,6 +149,33 @@ def fields(path):
     return found
 
 
+# Our own keys, each with the values it takes.
+OWN_KEYS = {"X-Rouge-OpensReadOnly": ("true", "false")}
+
+
+def own_keys(top):
+    """One line for each key of ours under top that is not in OWN_KEYS, has
+    another value, or stands outside the entry's own group."""
+    bad = []
+    for path, _, _ in entries(top):
+        group = None
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                line = line.strip()
+                if line.startswith("["):
+                    group = line
+                if "=" not in line or not line.lower().startswith("x-rouge"):
+                    continue
+                key, value = (x.strip() for x in line.split("=", 1))
+                if key not in OWN_KEYS:
+                    bad.append(f"{path}: {key} is no key of ours ({', '.join(OWN_KEYS)})")
+                elif value not in OWN_KEYS[key]:
+                    bad.append(f"{path}: {key}={value}: it takes {' or '.join(OWN_KEYS[key])}")
+                elif group != "[Desktop Entry]":
+                    bad.append(f"{path}: {key} stands under {group}, where nothing reads it")
+    return bad
+
+
 def program(command):
     """The program an Exec line starts: its first word, or, behind env, the
     first that is neither an option nor a variable. None when there is none."""
@@ -247,6 +278,28 @@ def self_test():
             failed += not ok
             print(f"desktop-entries-check self-test: {'ok ' if ok else 'BAD'} {what}: "
                   + ("accepted" if not bad else "refused (" + "; ".join(bad) + ")"))
+        # Our own keys: (what, the lines, refused?). Each stands in the
+        # entry's own group but the last one, which begins another.
+        keys = [
+            ("no key of ours", "X-GNOME-UsesNotifications=yes", False),
+            ("a viewer", "X-Rouge-OpensReadOnly=true", False),
+            ("a viewer, with spaces", "X-Rouge-OpensReadOnly = true", False),
+            ("not a viewer", "X-Rouge-OpensReadOnly=false", False),
+            ("a misspelt key", "X-Rouge-OpenReadOnly=true", True),
+            ("a key in other case", "x-rouge-opensreadonly=true", True),
+            ("a value nothing reads", "X-Rouge-OpensReadOnly=1", True),
+            ("a key under an action", "[Desktop Action Other]\nX-Rouge-OpensReadOnly=true", True),
+        ]
+        for n, (what, lines, is_refused) in enumerate(keys):
+            top = os.path.join(t, f"keys-{n}")
+            os.makedirs(top)
+            with open(os.path.join(top, "com.rougeos.test.Entry.desktop"), "w") as f:
+                f.write(f"[Desktop Entry]\nType=Application\nName=Entry\nExec=there\n{lines}\n")
+            bad = own_keys(top)
+            ok = len(bad) == int(is_refused)
+            failed += not ok
+            print(f"desktop-entries-check self-test: {'ok ' if ok else 'BAD'} {what}: "
+                  + ("accepted" if not bad else "refused (" + "; ".join(bad) + ")"))
         # The aliases file as the image has it.
         path = os.path.join(t, "aliases")
         with open(path, "w") as f:
@@ -325,6 +378,11 @@ def main():
     # No visible entry is an app that starts nothing.
     no = no_program(APPS)
     print(f"entries_without_program={len(no)}")
+    bad += no
+
+    # Every key of ours is one we have.
+    no = own_keys(APPS)
+    print(f"wrong_own_keys={len(no)}")
     bad += no
 
     # Every kind an entry of the image declares is found for it by GIO.
