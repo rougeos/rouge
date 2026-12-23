@@ -1,7 +1,7 @@
 ---
 id: T934
 title: Files — Measure thumbnail reuse with the real picture helper
-status: in-progress
+status: done
 owner: Files thumbnail agent
 area: apps
 created: 2026-12-23
@@ -43,3 +43,10 @@ Use only isolated fixtures. Keep real thumbnail writes off in Files. T756 establ
 - 2026-12-23T17:24Z checked: Compare the choices for size and retention with T758 and bring consequential choices back to the owner before changing persistence.
 - 2026-12-23T17:25Z Reviewed the arm64 replay, T768 pixel handoff and the allocated database size. The matched warm requests did no decoding. Quick Look started with both slots occupied in all 16 trials.
   - A missing source was skipped but its old cache entry remained. Check eviction separately from display. T938 takes the cost and sharing options forward before the owner decision.
+- 2026-12-23T17:25Z done
+
+## Result
+
+Results are on main at 37b22aa3d. With the real JPEG helper and T768 on Linux arm64, 60 cached images took 46 to 74 ms in a fresh process. Quick Look started alongside both thumbnail workers in all 16 trials.
+
+The file and picture bindings were simulated. T938 covers the budget trade-off and T756 the installed location.
