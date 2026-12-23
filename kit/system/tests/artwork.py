@@ -16,11 +16,18 @@ the middle and in the folder's own place, a pipe, a folder, a socket, one too la
 and, for each, that no decoder was started; every doubt about who the player is; the addresses not
 followed; what the decoder is given; its answers that are not whole; the requests that are not one;
 the caller closing; a player that never answers; and that nothing is printed.
+
+Then `kit-system player` with that program behind its socket, a run a connection as the service
+manager starts them: nothing asked while the artwork is not watched; the song's picture after the
+song's own line, with its number; a file its player writes late; a newer song canceling the run of
+the last; a song with none; the limits on starts under a player that changes its address or its song
+all the time; answers that are not whole; no socket at all; and the helper at rest.
 """
-import base64, json, os, select, shutil, signal, socket, subprocess, sys, tempfile, time
+import base64, json, os, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 target = sys.argv[1]
 ARTWORK = os.path.join(target, "kit-system-fake-artwork")
+HELPER = os.path.join(target, "kit-system")
 SHIPPED = os.path.join(target, "kit-artwork")
 FAKE = os.path.join(target, "kit-system-fake-player")
 SIDE = 128
@@ -91,9 +98,104 @@ class Fake:
         return self.proc.stdout.readline().decode().strip()
 
     def names(self, address):
-        self.proc.stdin.write((json.dumps({"title": "A", "artUrl": address}) + "\n").encode())
+        self.tell({"title": "A", "artUrl": address})
+
+    def tell(self, change):
+        self.proc.stdin.write((json.dumps(change) + "\n").encode())
         self.proc.stdin.flush()
         assert self.line() == "fake-player: set"
+
+
+class Service:
+    """The service manager's part: a run of the program for each connection to the socket, or what
+    `answer` says in its place."""
+
+    def __init__(self):
+        self.listening = socket.socket(socket.AF_UNIX)
+        self.listening.bind(os.path.join(runtime, "kit-artwork.sock"))
+        self.listening.listen(8)
+        self.starts, self.most, self.runs, self.answer = [], 0, [], None
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        while True:
+            try:
+                connection, _ = self.listening.accept()
+            except OSError:
+                return
+            self.starts.append(time.monotonic())
+            if self.answer is not None:
+                connection.recv(300)
+                connection.sendall(self.answer)
+                connection.close()
+                continue
+            self.runs = [r for r in self.runs if r.poll() is None]
+            self.runs.append(subprocess.Popen([ARTWORK], stdin=connection, env=env))
+            self.most = max(self.most, len(self.runs))
+            connection.close()
+
+    def close(self):
+        self.listening.shutdown(socket.SHUT_RDWR)
+        self.listening.close()
+        os.unlink(os.path.join(runtime, "kit-artwork.sock"))
+
+
+class Helper:
+    """`kit-system player`, as the app's package runs it."""
+
+    def __init__(self):
+        self.proc = subprocess.Popen([HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        self.buf, self.current, self.artwork, self.lines = b"", None, None, []
+        self.until(lambda: self.current is not None)
+
+    def watch(self, *sources):
+        self.proc.stdin.write((json.dumps({"watch": sources}) + "\n").encode())
+        self.proc.stdin.flush()
+
+    def until(self, is_so, limit=5.0):
+        """Reads its lines until `is_so`, or the limit; says whether it was so."""
+        end = time.monotonic() + limit
+        while not is_so():
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([self.proc.stdout], [], [], left)[0]:
+                return False
+            chunk = os.read(self.proc.stdout.fileno(), 1 << 16)
+            if not chunk:
+                return False
+            *whole, self.buf = (self.buf + chunk).split(b"\n")
+            for line in map(json.loads, whole):
+                self.lines.append((line.get("source"), line.get("value")))
+                if line.get("source") == "player.current":
+                    self.current = line.get("value")
+                elif line.get("source") == "player.artwork":
+                    self.artwork = line.get("value")
+        return True
+
+    def picture(self):
+        """The fill letter of the song's picture; None for none; False for another song's."""
+        if self.artwork is None or self.artwork["track"] != self.current["track"] or self.artwork["player"] != self.current["player"]:
+            return False
+        if self.artwork["pixels"] is None:
+            return None
+        pixels = base64.b64decode(self.artwork["pixels"], validate=True)
+        return chr(pixels[0]) if len(pixels) == SIDE * SIDE * 4 and len(set(pixels)) == 1 else pixels[:20]
+
+    def shows(self, title, picture, limit=5.0):
+        since = time.monotonic()
+        is_so = self.until(lambda: self.current["title"] == title and self.picture() == picture, limit)
+        self.took = time.monotonic() - since
+        return is_so
+
+    def threads(self):
+        out = 0
+        for tid in os.listdir(f"/proc/{self.proc.pid}/task"):
+            with open(f"/proc/{self.proc.pid}/task/{tid}/status") as f:
+                out += sum(int(l.split()[1]) for l in f if "ctxt_switches" in l)
+        return out
+
+    def end(self):
+        self.proc.stdin.close()
+        return self.proc.wait(5)
 
 
 class Run:
@@ -360,13 +462,99 @@ try:
     os.kill(player.pid, signal.SIGCONT)
     report(got == b"" and status == 1 and 4.8 <= run.took <= 5.6, "player-hangs", f"{got[:40]}, status {status}, {run.took:.2f} s")
 
+    # The helper, asking.
+    service = Service()
+    player.tell({"title": "One", "status": "Playing", "artUrl": inside(b"ok 1")})
+    helper = Helper()
+    helper.until(lambda: False, 1.0)
+    report(helper.current["title"] == "One" and helper.artwork is None and not service.starts, "asked.not-unwatched",
+           f"{len(service.starts)} runs, no line of it")
+    helper.watch("player.current", "player.artwork")
+    is_ = helper.shows("One", "1")
+    report(is_ and len(service.starts) == 1, "asked.watched", f"{helper.took * 1000:.0f} ms after the watch, {len(service.starts)} run")
+    helper.lines.clear()
+    player.tell({"title": "Two", "artUrl": inside(b"ok 2")})
+    is_ = helper.shows("Two", "2")
+    order = [(s.split(".")[1], bool(v.get("pixels"))) for s, v in helper.lines]
+    report(is_ and order == [("current", False), ("artwork", False), ("artwork", True)], "asked.new-song", f"{helper.took * 1000:.0f} ms; lines {order}")
+    n = len(service.starts)
+    player.tell({"status": "Paused"})
+    player.tell({"status": "Playing", "length": 5_000_000})
+    helper.until(lambda: False, 0.5)
+    report(helper.picture() == "2" and len(service.starts) == n, "asked.same-song", f"{len(service.starts) - n} more runs for a pause and a length")
+    player.tell({"title": "Three", "artUrl": None})
+    report(helper.shows("Three", None), "asked.no-address")
+
+    make_known()
+    late = os.path.join(own_tmp, "late.png")
+    n = len(service.starts)
+    player.tell({"title": "Late", "artUrl": "file:///tmp/late.png"})
+    first = helper.shows("Late", None)
+    helper.until(lambda: False, 0.5)
+    write(late, b"ok L")
+    is_ = helper.shows("Late", "L")
+    report(first and is_ and len(service.starts) - n == 2, "asked.file-written-late", f"{len(service.starts) - n} runs")
+
+    time.sleep(3)
+    player.tell({"title": "Slow", "artUrl": inside(b"hang x")})
+    helper.shows("Slow", None)
+    helper.until(lambda: False, 0.5)
+    player.tell({"title": "Quick", "artUrl": inside(b"ok Q")})
+    is_ = helper.shows("Quick", "Q")
+    report(is_ and helper.took < 1 and service.most == 1, "asked.newer-cancels",
+           f"{helper.took * 1000:.0f} ms with the last one's decoder hanging; {service.most} run at once at most")
+
+    # A player that changes its address, then its song, ten times a second.
+    time.sleep(3)
+    for name, change, seconds, is_one_song in [
+        ("address", lambda i: {"artUrl": inside(b"ok %d" % i)}, 14, True),
+        ("song", lambda i: {"title": f"S{i}", "artUrl": inside(b"ok %d" % (i % 10))}, 8, False),
+    ]:
+        n, since = len(service.starts), time.monotonic()
+        for i in range(seconds * 10):
+            player.tell(change(i))
+            helper.until(lambda: False, 0.1)
+        got, over = len(service.starts) - n, time.monotonic() - since
+        most = 10 if is_one_song else 4 + int(over)
+        report(3 <= got <= most and service.most == 1, f"asked.limit-{name}", f"{got} runs in {over:.1f} s of changes, at most {most}")
+    last = f"S{8 * 10 - 1}"
+    report(helper.shows(last, "9", 3), "asked.then-the-latest", f"{helper.took * 1000:.0f} ms after the last change")
+
+    # Answers that are not whole; to a new helper, whose minute is its own.
+    helper.end()
+    helper = Helper()
+    helper.watch("player.artwork")
+    for i, (name, answer) in enumerate({"short": b"picture\n" + b"x" * 65535, "long": b"picture\n" + b"x" * 65537, "nothing": b"", "other": b"x" * 65544}.items()):
+        n, service.answer = len(service.starts), answer
+        player.tell({"title": f"B{i}", "artUrl": inside(b"ok B")})
+        is_ = helper.shows(f"B{i}", None)
+        helper.until(lambda: len(service.starts) > n, 2)
+        helper.until(lambda: False, 0.2)
+        report(is_ and helper.picture() is None and len(service.starts) == n + 1, f"asked.answer-{name}", str(helper.picture()))
+        time.sleep(1)
+    service.answer = None
+
+    n, switches = len(service.starts), helper.threads()
+    helper.until(lambda: False, 10)
+    report(helper.threads() == switches and len(service.starts) == n, "asked.at-rest", f"{helper.threads() - switches} wakeups of any thread in 10 s, a player playing")
+    helper.watch("player.current")
+    player.tell({"title": "Unwatched", "artUrl": inside(b"ok U")})
+    helper.until(lambda: False, 0.5)
+    report(helper.current["title"] == "Unwatched" and len(service.starts) == n, "asked.no-longer-watched", f"{len(service.starts) - n} runs")
+    service.close()
+    helper.watch("player.artwork")
+    player.tell({"title": "No socket", "artUrl": inside(b"ok N")})
+    report(helper.shows("No socket", None), "asked.no-socket")
+    report(helper.end() == 0, "asked.ends-with-its-app")
+
     report(not any(printed), "says-nothing", f"{len(printed)} runs; printed {[p for p in printed if p][:3]}")
 finally:
     for name in ("member", "stranger"):
         if name in globals():
             globals()[name].kill()
-    if "player" in globals():
-        player.proc.kill()
+    for name in ("player", "helper"):
+        if name in globals():
+            globals()[name].proc.kill()
     for start in starts():
         try:
             with open(f"/proc/{start['pid']}/cmdline", "rb") as f:

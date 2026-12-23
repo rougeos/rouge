@@ -22,22 +22,30 @@
 //! first playing one, then the first paused one, then the first, in the order of their names; so
 //! two apps' helpers can show different players until one starts playing.
 //!
+//! A second source, `player.artwork`, is the picture of the song shown (artwork.rs), asked for only
+//! while the app says that it watches it: `{"watch":["player.artwork"]}` on the input, and
+//! `{"watch":[]}` once it does not. Both sources give the song's `track`, a number the helper
+//! counts, so that a picture is never shown with another song.
+//!
 //! A write `{"action":"play"|"pause"|"next"|"previous","player":N}` goes to the player shown, and
 //! only if N is still its number: a write pressed on another player is answered superseded and
 //! touches nobody. Nothing is polled: the helper sleeps on its channel until the bus, the app or a
 //! call's end says something, or until the next line may be written.
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::hash::{BuildHasher, RandomState};
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use futures_lite::StreamExt;
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::oneshot;
 use tokio::time::Instant;
 use zbus::message::Type as MessageType;
 use zbus::zvariant::{OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
 
+use crate::artwork::{self, Address, Asker, Song, Step};
 use crate::lines;
 
 const SOURCE: &str = "player.current";
@@ -86,6 +94,8 @@ enum Event {
     Seeked(String, i64, Instant),
     /// A write's call ended.
     Called(u64, Json),
+    /// The run for a picture ended: its pixels in base64, or none.
+    Artwork(Option<String>),
     BusEnded,
 }
 
@@ -113,6 +123,9 @@ pub async fn run() {
             // Nothing to write to: each write is unavailable, until the input ends.
             while let Some(event) = rx.recv().await {
                 match event {
+                    Event::Input(line) if artwork::is_watched(&line).is_some() => {
+                        lines::send(&json!({ "source": artwork::SOURCE, "state": "noService" }));
+                    }
                     Event::Input(line) => {
                         let id = serde_json::from_slice::<Json>(&line).ok().and_then(|o| o["id"].as_u64());
                         lines::send(&answer(id, json!({ "result": "unavailable" })));
@@ -153,6 +166,12 @@ pub async fn run() {
     }
     let mut out = Throttle::default();
     let mut writes = Writes::default();
+    // The artwork: whether the app watches it, its rules, the way to end the run there is, and the
+    // last line's song and picture.
+    let mut is_artwork_watched = false;
+    let mut asker = Asker::default();
+    let mut cancel: Option<oneshot::Sender<()>> = None;
+    let mut last_artwork = None;
 
     loop {
         if is_starting && reading.is_empty() {
@@ -173,7 +192,28 @@ pub async fn run() {
             }
             writes.start_next(&conn, &tx, &model);
         }
-        let event = match out.due.into_iter().chain(held).min() {
+        let now = Instant::now();
+        asker.want(model.song().filter(|_| is_artwork_watched && !is_starting), now);
+        let ask_at = loop {
+            match asker.next(now) {
+                Step::Start(owner) => {
+                    let (end, ended) = oneshot::channel();
+                    cancel = Some(end);
+                    let tx = tx.clone();
+                    tokio::spawn(async move {
+                        let _ = tx.send(Event::Artwork(artwork::run(owner, ended).await));
+                    });
+                }
+                Step::Cancel => drop(cancel.take()),
+                Step::Wait(until) => break until,
+            }
+        };
+        // Its line comes after the song's own, never before.
+        if is_artwork_watched && !is_starting && held.is_none() && out.due.is_none() && last_artwork != Some(asker.shown()) {
+            last_artwork = Some(asker.shown());
+            lines::send(&asker.line());
+        }
+        let event = match out.due.into_iter().chain(held).chain(ask_at).min() {
             Some(at) => match tokio::time::timeout_at(at, rx.recv()).await {
                 Ok(Some(e)) => e,
                 Ok(None) => return,
@@ -258,7 +298,14 @@ pub async fn run() {
                 }
             }
             Event::Called(id, result) => writes.called(id, result),
-            Event::Input(line) => writes.take(&line, &model),
+            Event::Artwork(pixels) => asker.ended(pixels, Instant::now()),
+            Event::Input(line) => match artwork::is_watched(&line) {
+                Some(is_watched) => {
+                    is_artwork_watched = is_watched;
+                    last_artwork = None;
+                }
+                None => writes.take(&line, &model),
+            },
         }
     }
 }
@@ -701,6 +748,11 @@ struct Player {
     started: Option<u64>,
     /// Its track's `mpris:trackid`, to tell a new track from a change of the same one.
     track: Option<String>,
+    /// The number the app is given for its song, and what the song is, as one number: another when
+    /// its id, title or artist changes. A length that comes later is the same song's.
+    song: u64,
+    song_identity: u64,
+    artwork: Option<Address>,
     /// Microseconds, as believed.
     length: Option<i64>,
     /// As believed: 1 for any other.
@@ -735,7 +787,16 @@ pub struct Model {
     /// Players past the cap, not kept: their unique names, with how many names each holds.
     not_kept: HashMap<String, usize>,
     next_id: u64,
-    next_start: u64,
+    counts: Counts,
+}
+
+/// What is counted over all players: larger is later.
+#[derive(Default)]
+struct Counts {
+    start: u64,
+    song: u64,
+    /// Makes one number of a text, another one in each helper.
+    hasher: RandomState,
 }
 
 impl Model {
@@ -786,7 +847,7 @@ impl Model {
         let Some(p) = self.players.get_mut(owner) else { return };
         p.is_read = true;
         p.name = text(root, "Identity", MAX_NAME);
-        Self::set_player(p, player, &mut self.next_start, is_news, Some(at), at);
+        Self::set_player(p, player, &mut self.counts, is_news, Some(at), at);
     }
 
     /// `now`: when the change came.
@@ -802,7 +863,7 @@ impl Model {
                 }
             }
             PLAYER_INTERFACE => {
-                if Self::set_player(p, values, &mut self.next_start, true, None, now) {
+                if Self::set_player(p, values, &mut self.counts, true, None, now) {
                     return Applied::Moved;
                 }
             }
@@ -852,7 +913,7 @@ impl Model {
     /// What a player's own interface says, all of it (`read_at`: when it was answered) or the part
     /// that changed (at `now`). True when its position is to be read: a new track, or a change of
     /// its state or rate.
-    fn set_player(p: &mut Player, values: &HashMap<String, OwnedValue>, next_start: &mut u64, may_start: bool, read_at: Option<Instant>, now: Instant) -> bool {
+    fn set_player(p: &mut Player, values: &HashMap<String, OwnedValue>, counts: &mut Counts, may_start: bool, read_at: Option<Instant>, now: Instant) -> bool {
         let (status_before, rate_before) = (p.status, p.moving_rate());
         let track_before = (p.track.clone(), p.title.clone(), p.length);
         if let Some(v) = values.get("PlaybackStatus") {
@@ -863,8 +924,8 @@ impl Model {
                 _ => Status::Unknown,
             };
             if status == Status::Playing && p.status != Status::Playing && may_start {
-                *next_start += 1;
-                p.started = Some(*next_start);
+                counts.start += 1;
+                p.started = Some(counts.start);
             }
             p.status = status;
         }
@@ -881,6 +942,15 @@ impl Model {
             p.track = metadata.as_ref().and_then(|m| m.get("mpris:trackid")).and_then(|v| match &**v {
                 Value::ObjectPath(o) => Some(o.as_str().chars().take(MAX_TEXT).collect()),
                 Value::Str(s) => Some(s.as_str().chars().take(MAX_TEXT).collect()),
+                _ => None,
+            });
+            let identity = counts.hasher.hash_one((&p.track, &p.title, &p.artist));
+            if identity != p.song_identity || p.song == 0 {
+                counts.song += 1;
+                (p.song, p.song_identity) = (counts.song, identity);
+            }
+            p.artwork = metadata.as_ref().and_then(|m| m.get("mpris:artUrl")).and_then(|v| match &**v {
+                Value::Str(s) => Address::of(s.as_str(), &counts.hasher),
                 _ => None,
             });
             p.length = metadata.as_ref().and_then(|m| m.get("mpris:length")).and_then(|v| number(v)).and_then(believed_length);
@@ -951,6 +1021,13 @@ impl Model {
         self.shown().map(|(_, p)| p.id)
     }
 
+    /// The song shown, with its picture's address; none while what is shown is not known.
+    fn song(&self) -> Option<(Song, Option<Address>)> {
+        let (owner, p) = self.shown()?;
+        (!self.is_incomplete() || p.status == Status::Playing)
+            .then(|| (Song { owner: owner.to_string(), player: p.id, track: p.song, identity: p.song_identity }, p.artwork))
+    }
+
     /// Players there that the source has not read: past the cap, or not answering.
     fn is_incomplete(&self) -> bool {
         !self.not_kept.is_empty() || self.players.values().any(|p| !p.is_read)
@@ -966,7 +1043,7 @@ impl Model {
         let mut position = None;
         let value = match shown {
             None => json!({
-                "isPresent": false, "player": null, "name": null, "title": null, "artist": null, "state": null,
+                "isPresent": false, "player": null, "track": null, "name": null, "title": null, "artist": null, "state": null,
                 "canPlay": false, "canPause": false, "canGoNext": false, "canGoPrevious": false,
                 "length": null, "position": null,
             }),
@@ -979,6 +1056,7 @@ impl Model {
                 json!({
                     "isPresent": true,
                     "player": p.id,
+                    "track": p.song,
                     "name": p.name,
                     "title": p.title,
                     "artist": p.artist,
@@ -1173,7 +1251,7 @@ mod tests {
         add(&mut m, "a", "Paused", false);
         assert_eq!(
             line(&m)["value"],
-            json!({ "isPresent": true, "player": 1, "name": "a", "title": "a song", "artist": "One, Two", "state": "paused",
+            json!({ "isPresent": true, "player": 1, "track": 1, "name": "a", "title": "a song", "artist": "One, Two", "state": "paused",
                     "canPlay": true, "canPause": true, "canGoNext": false, "canGoPrevious": true, "length": null, "position": null })
         );
     }

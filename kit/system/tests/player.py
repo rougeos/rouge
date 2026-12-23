@@ -172,7 +172,7 @@ def timed(out, quiet=0.3):
     return got
 
 
-NONE = {"isPresent": False, "player": None, "name": None, "title": None, "artist": None, "state": None,
+NONE = {"isPresent": False, "player": None, "track": None, "name": None, "title": None, "artist": None, "state": None,
         "canPlay": False, "canPause": False, "canGoNext": False, "canGoPrevious": False, "length": None, "position": None}
 
 try:
@@ -201,7 +201,7 @@ try:
     # One player, read whole when it comes.
     alpha = Fake("alpha", status="Paused", title="Song", artist=["One", "Two"], identity="Alpha")
     v, _ = until_value(out, lambda v: v["isPresent"] and v["title"] == "Song" and v["name"] == "Alpha")
-    report(v == {"isPresent": True, "player": v and v["player"], "name": "Alpha", "title": "Song", "artist": "One, Two",
+    report(v == {"isPresent": True, "player": v and v["player"], "track": v and v["track"], "name": "Alpha", "title": "Song", "artist": "One, Two",
                  "state": "paused", "canPlay": True, "canPause": True, "canGoNext": True, "canGoPrevious": True,
                  "length": None, "position": {"seconds": 0.0, "rate": 0.0}},
            "one-player", json.dumps(v))
