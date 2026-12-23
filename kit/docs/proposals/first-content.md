@@ -108,7 +108,8 @@ windowless start). The coordinator's reasons:
 
 ## Gate a: the design
 
-This section is for the coordinator to read before any code. File references into the renderer are
+This section was read by the kit coordinator and accepted as the design on 2026-12-23. Their five
+additions are written in, each marked "(the coordinator's addition)". File references into the renderer are
 at the pin, `c1ac1d45`, under `crates/rune-host/src/` unless named otherwise. They were read by
 following the code, not by running it.
 
@@ -133,9 +134,15 @@ what it has: nothing, as today's first frame.
 - **Read:** the renderer already uses 1 s for a window whose first frame does not come
   (`READY_FALLBACK`, `window/surface/win.rs:18`), and 2 s for a launcher panel's hidden first frame
   (`PREPARE_FOR`, `window/state/first_frame.rs:20`).
-- **Not measured:** a cold start of Files on the image. T465's figures should be read against the
-  bound before it lands. A cold start whose first commit is later than 1 s would show its window
-  empty, as it does today.
+- **Not measured:** a cold start of Files on the image.
+
+**What the bound costs (the coordinator's addition).** An app whose JavaScript hangs, or whose
+cold start is slower than 1 s to its first commit, shows nothing for a second. Today it shows an
+empty window at once.
+
+Before this lands, Files' cold first-commit figure on the image is read against the bound: T465's,
+or one the OS coordinator gives. If a normal cold start can pass 300 ms, the bound is revisited
+rather than shipped as a visible wait.
 
 ### What is held, on each platform
 
@@ -158,7 +165,13 @@ While the window is held, each frame it would draw is skipped at the frame's gat
 
 The first frame is drawn when the hold is released. A frame drawn in advance and kept would hold a
 swapchain image and save only its own draw time, a few milliseconds by b's CPU numbers. It is not
-worth that.
+worth that on the CPU painter.
+
+**On the GPU painter a first draw can carry setup** (the coordinator's addition). Pipeline setup is
+an example: the first pill's cost in T577 was of that kind. So the time from the release to the
+frame presented is measured on both painters, as a line of its own. If the GPU painter's is over
+one 60 Hz frame (16 ms), I come back with a proposal before building anything: draw the held frames
+to nothing, so that their setup is paid during the hold.
 
 What the window system does with a surface that is configured but has no buffer:
 
@@ -169,7 +182,9 @@ What the window system does with a surface that is configured but has no buffer:
   first commit with a buffer (`map_if_ready`, `state.rs:1870`). Nothing is drawn for it before
   then. It sends no ping and has no timeout for an unmapped window.
 - **Sway (the checks' compositor):** the checks run under it, so they are the evidence there.
-- **No other compositor was read or tried.**
+- **No other compositor was read or tried.** The protocol allows a bufferless toplevel, and that is
+  enough for the design (the coordinator's addition). The patch's notes say, among its limits, that
+  a held window was tried under our compositor and the checks' compositor only.
 
 **macOS.** Today the window is ordered front while it is made, by the window delegate
 (`crates/rune-window/src/macos/window_delegate.rs:597-602`), before its first frame. That frame goes
@@ -184,6 +199,32 @@ reveal already does (`FirstFrame`, `Prepare` then `Show`, `window/host/stepping.
 A window ordered out is not on screen and takes no focus. The Dock shows the app as running during
 the hold. **Not measured on macOS:** no check runs there but `mac_flick`, and the macOS VM is not
 mine to use.
+
+### What is not held (the coordinator's addition)
+
+Each of these is excluded, stated here and checked:
+
+- **A menu's or a tooltip's popup surface.** This is the overlay-surfaces path, on main since
+  5e019449 and off by default (build feature `overlay-surfaces`, switch read once in `popups.rs`).
+  - Its surfaces are made by the renderer's popup host (`rune::popup::PopupHost`, `PopupSpec`), not
+    as windows with window options. The hold is a window option, set by our backend on the app's
+    window only, so a popup never has it.
+  - Check: `first-content.popup-not-held`. The checks' module is built with the feature, and a menu
+    is opened in a window that was released long before. Its first frame must be out within the
+    frame after the press (the popups' own trace, `overlay-first-frame path=surface`), as on main.
+- **A shell piece's surfaces.** A shell app has no window (`app.windowless()` when `w.shell`,
+  `lib.rs`), and its layer surfaces are made by the renderer's layer-shell path. The backend asks
+  for no hold there. Check: the shell parts as they are (`shell`, `shell-feed`), whose first-frame
+  times must not move.
+- **Every off-screen path.** The hold lives in a native window's host: its first-frame state and
+  its two frame gates. These paths draw outside it and never see it:
+  - the pictures' renderer and `snapshot-mac`, which use the headless stepper
+    (`app/headless_stepper`, its own first frame, `is_first_frame`);
+  - the canvas's inspect pictures, drawn off-screen by the backend's `picture` path.
+
+  None may wait 1 s or 150 ms a picture. Check: the pictures' and the canvas's suites keep their
+  times; and `first-content.offscreen-not-held`, one off-screen picture taken from a started
+  fixture whose window is still held, in well under 1 s.
 
 ### The renderer patch
 
@@ -202,10 +243,14 @@ The patch adds:
   matched where the others are (the encoded frame's codes, `stall.rs`, the performance monitor).
 - **macOS:** the window made ordered out when held, and ordered front at the release.
 
-Its size, estimated from those places: 150 to 250 lines in about ten files, with the renderer's own
-unit cases of the state machine. Those cases are written but never run here: the renderer's suite
-is never compiled. It goes in as a file under `kit/patches/rune/proposed/`, with a message that
-names nothing of ours. The kit coordinator pushes the fork.
+Its size, estimated from those places: 150 to 250 lines in about ten files. No unit case of the
+renderer's is written: its suite is never run here, and a case nobody may run proves nothing (the
+coordinator's addition). The state machine's proof is our `first-content` checks, and the patch's
+notes say so.
+
+It goes in as a file under `kit/patches/rune/proposed/`, on top of the fork's `c1ac1d45` (the
+deferred reply), with a message that names nothing of ours. The kit coordinator reads it, scans
+its message and pushes the fork. It lands after T584's step 3, whose pin it builds on.
 
 Its regression check on our side is `first-content.*` (below). It is named beside the patch's notes
 in `kit/patches/rune/README.md`, as the other patches' are.
@@ -253,5 +298,8 @@ sway).
   branch. `unasked` now asserts that the first presented frame is the loading state, never nothing.
 - **The launches during the hold:** `first-content.launch-during-hold`. A second launch during a 2 s
   load is delivered, and a `quit` during it ends the process within its bound.
-- **The measurement:** the same fixture and method as b's, both painters, against today's numbers.
-  It is not measured on a real GPU or on macOS.
+- **What is not held:** `first-content.popup-not-held` and `first-content.offscreen-not-held`
+  (above).
+- **The measurement:** the same fixture and method as b's, both painters, against today's numbers,
+  with the release to the frame presented as a line of its own. It is not measured on a real GPU
+  or on macOS.
