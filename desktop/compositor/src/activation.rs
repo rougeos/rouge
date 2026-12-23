@@ -26,7 +26,10 @@ use std::{
 
 use smithay::{
     desktop::Window,
-    input::Seat,
+    input::{
+        Seat,
+        keyboard::{ModifiersState, keysyms},
+    },
     reexports::{
         calloop::{LoopHandle, ping::make_ping},
         wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
@@ -70,7 +73,8 @@ const TYPING: Duration = Duration::from_secs(1);
 /// What a press is, as far as typing goes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Stroke {
-    /// It asks for something: Return, a key with Ctrl, Alt or Super, a button.
+    /// It asks for something: Return, Escape (to go away), a key with Ctrl, Alt
+    /// or Super, a button.
     Command,
     Tab,
     /// Right after a Tab it asks for something too: it presses the control
@@ -78,6 +82,20 @@ pub enum Stroke {
     Space,
     /// Any other key.
     Plain,
+}
+
+impl Stroke {
+    /// A press of the key that gives `sym`, with the modifiers that are `held`.
+    pub fn of(sym: u32, held: &ModifiersState) -> Self {
+        match sym {
+            _ if held.ctrl || held.alt || held.logo => Stroke::Command,
+            keysyms::KEY_Return | keysyms::KEY_KP_Enter | keysyms::KEY_Escape => Stroke::Command,
+            // (With Shift, it goes back.)
+            keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab => Stroke::Tab,
+            keysyms::KEY_space => Stroke::Space,
+            _ => Stroke::Plain,
+        }
+    }
 }
 
 /// Why a token opens nothing. For the log and the tests, never told a client.
@@ -817,6 +835,18 @@ mod tests {
         assert!(!p.is_typing(at(1201)), "a while after the last");
         p.pressed(at(400), STEP, Stroke::Command);
         assert!(!p.is_typing(at(400)), "Return, a shortcut or a button ends it");
+    }
+
+    #[test]
+    fn return_escape_and_a_shortcut_are_no_typing() {
+        let held = ModifiersState::default();
+        for sym in [keysyms::KEY_Return, keysyms::KEY_KP_Enter, keysyms::KEY_Escape] {
+            assert_eq!(Stroke::of(sym, &held), Stroke::Command, "{sym:#x}");
+        }
+        assert_eq!(Stroke::of(keysyms::KEY_a, &ModifiersState { ctrl: true, ..held }), Stroke::Command);
+        // Shift writes a capital.
+        assert_eq!(Stroke::of(keysyms::KEY_A, &ModifiersState { shift: true, ..held }), Stroke::Plain);
+        assert_eq!(Stroke::of(keysyms::KEY_BackSpace, &held), Stroke::Plain);
     }
 
     #[test]

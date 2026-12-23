@@ -14589,7 +14589,7 @@ def dialogs(renderer, target, work):
     os.mkdir(rt, 0o700)
     probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
     KEY_A, KEY_B, RETURN, CTRL, LOGO, RIGHT = 30, 48, 28, 29, 125, 0x111
-    TAB, SPACE, SHIFT = 15, 57, 42
+    TAB, SPACE, SHIFT, ESC = 15, 57, 42, 1
     TOP = 28  # the strip's
     given = []  # every handle of the step
 
@@ -15417,6 +15417,16 @@ def dialogs(renderer, target, work):
         expect(menu == ("ok done 1", ia), f"a held window that still has the keys opens no menu with one of them: {menu}")
         expect(s == (ia, [ib, ia, "ask"], True, "ask") and n == 1 and t == "ask",
                f"the person types in the window: the dialog opens above it without the keyboard, and asks for attention: {s}; the keys go on to the window ({n}) until the next press: {t}")
+
+        k.click(k.corner(ia))
+        got = {}
+        for what, codes in (("Escape twice", (ESC, ESC)), ("two letters and Escape", (KEY_A, KEY_B, ESC))):
+            for c in codes:
+                k.key(c)
+            f(opens)
+            got[what] = k.keyboard()
+            f("d close ask")
+        expect(list(got.values()) == ["ask", "ask"], f"asked for right after Escape: the dialog has the keyboard: {got}")
 
         # A button gone to with Tab and pressed with Space, as fast as one can.
         got = {}

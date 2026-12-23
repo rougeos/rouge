@@ -1487,14 +1487,7 @@ impl Comp {
                 return if data.release_is_kept(code) { FilterResult::Intercept(0) } else { FilterResult::Forward };
             }
             let sym = keysym.modified_sym().raw();
-            stroke = match sym {
-                _ if held.ctrl || held.alt || held.logo => Stroke::Command,
-                keysyms::KEY_Return | keysyms::KEY_KP_Enter => Stroke::Command,
-                // (With Shift, it goes back.)
-                keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab => Stroke::Tab,
-                keysyms::KEY_space => Stroke::Space,
-                _ => Stroke::Plain,
-            };
+            stroke = Stroke::of(sym, held);
             // Who gets a system key is decided by the key's first-level
             // symbol: no modifier changes it (Shift+Play is XF86AudioPause on
             // the standard layouts, and still the bar's).
