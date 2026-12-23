@@ -261,6 +261,9 @@ Declared once, in the `kit` section of the app's `package.json`:
   `.Devel`, so that a development copy is never taken for the installed app.
 - **`name`**: the app's name as people read it, and the window's title unless `KIT_TITLE` says
   otherwise.
+- **`summary`**, **`icon`**: one line that says what the app does, and the path of its icon in the
+  app's folder, one SVG drawing. A package needs both (`kit-react package`,
+  [making-an-app.md](making-an-app.md#packaging-it)); nothing else reads them yet.
 - **`hasWindow`**: `false` for a piece of the desktop; the default is `true`.
 - **`minSize`**: for an app with a window, the smallest its window may be made, `[width, height]`
   in points, two whole numbers from 1 to 10000 (`"minSize": [840, 420]`). `kit-react start` and

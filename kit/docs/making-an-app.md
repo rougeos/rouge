@@ -27,6 +27,7 @@ changes only its names (`packages/cli/node/create.mjs`). For `--name "Hello Note
 | File | What it is |
 | --- | --- |
 | `package.json` | The app's declaration, its `kit` section: `id` and `name` from the command, `hasWindow`, `minSize`, the window's first size (`size`) and its hidden title bar (`titleBar`). The scripts `build`, `start` and `dev`. |
+| `icon.svg` | The app's icon: a plain placeholder, to be replaced by its own drawing. |
 | `src/main.tsx` | Starts the app: a database, then `render(<HelloNotes isAppWindow testID="helloNotes" />)`. |
 | `src/helloNotes.tsx` | The window, `HelloNotes`, in the three sections of [component-style.md](component-style.md): a field and Add, the notes, Remove. Its words are written localized, in place (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)). |
 | `src/useNotes.ts` | Its controller ([app-structure.md](app-structure.md)): the live query, adding and removing. The only file that names the database. |
@@ -111,6 +112,50 @@ keeps it under the main checkout's `build/kit-mac/`):
   (`/usr/lib/rouge/kit/source-commit`): the bundle and the native module speak one protocol,
   which has no version yet. Not tried with an app made by `create`.
 
+## Packaging it
+
+An installed app is a Flatpak on the framework's shared extension (D402, D406). `kit-react package`
+writes the folder that Flatpak is made from. Run it in the app's folder, on Linux or macOS:
+
+```sh
+npx kit-react package --framework framework.json --arch x86_64 --out ../../build/package/notes
+```
+
+- **It builds the bundle itself**, writes the folder and checks it. The folder must not exist yet.
+- **`--framework`** names the file the base system writes beside the framework's extension: the
+  extension's name, branch and paths. An app never names them.
+- **`--arch`** is always given: `x86_64` or `aarch64`. Only the file `metadata` depends on it.
+- **Nothing is installed, signed or sent**, and no key is read. The base system makes the package
+  from the folder (T245).
+- The same input gives the same bytes.
+
+Everything comes from the app's `package.json`. Beside what the app has already (`id`, `name`,
+`opens`), its `kit` section needs two fields:
+
+| Field | What it is |
+| --- | --- |
+| `summary` | One line that says what the app does: `"Browse folders in Home"`. |
+| `icon` | The app's icon, one SVG drawing in its folder: `"icon.svg"`. |
+
+What the folder holds is in the proposal's
+[section 4](proposals/app-skeleton.md#what-the-packaging-step-hands-over-agreed-and-built-2026-12-23-t656).
+
+**What is refused**, each with one line that says why:
+
+- no id, name, summary, icon or license, or an icon that is not there or not an SVG;
+- a field of `kit` that is not one, such as a misspelled word;
+- any permission. An app gets its window and the graphics card, and no word for more exists yet
+  (D184). An app that needs the network or anything else says so in a task of area `kit`;
+- a piece of the desktop (`hasWindow` false): it ships in the image;
+- a file of `locales/` that is not JSON or not named after its language. Whether a translation is
+  complete is not checked: nothing extracts an app's messages yet.
+
+**Not there yet for an installed app:**
+
+- A click on its icon while it is open is expected to do nothing (T661).
+- It always starts with its window, even one that declares `runsWithoutWindow`.
+- It carries no version that a store can show: that comes with publishing.
+
 ## Checked in the workflow
 
 A push that changes `apps/`, the root's `package.json` or its lock starts kit's workflow
@@ -140,6 +185,8 @@ exist: checks are Python over `kit/tests/lib`, as the template's.
 - D203: our apps in this repository, in `apps/`; installed apps share one framework Flatpak
   that we deliver and sign; the desktop's pieces, Settings and Files ship in the OS image, in TSX
   with Node in the image for now, Rust later.
+- D402, D406: the framework is one extension over the stock Freedesktop Platform, and our apps are
+  served in Flatpak's native format from our own source.
 - D204: an app may give a reason for each permission it asks for, and the first-launch dialog
   shows it.
 
@@ -147,23 +194,20 @@ exist: checks are Python over `kit/tests/lib`, as the template's.
 
 - **The app store's delivery** (Q212): with the installer, updating on its own, and how a
   person is kept from being stuck without it. Waits on the base system (T288).
-- **The framework Flatpak** (T245, the base system's): its form (a whole runtime of ours, or an
-  extension over the stock platform), name, remote and signing.
+- **The framework's extension** (T245, the base system's): its final name, and who holds the keys.
+  Its form and source are decided (D402, D406).
 
 **Missing**, nothing of it built:
 
-- Packaging: an app as a Flatpak on the framework Flatpak (`kit-app package` in the proposal),
-  with its desktop file, metainfo and icons; and the image's elements for the apps that ship in
-  it. Until then apps run unsandboxed from the image's framework on the dev image (D203).
-- The rest of the declaration: an icon, a version, the windows and the permissions with their
-  reasons (D204). Today it holds `id`, `name`, `hasWindow`, `hasSurfaces`, `minSize`, `size` and `titleBar`.
+- Installing a packaged app: the base system's part (T245). Until then apps run unsandboxed from
+  the image's framework on the dev image (D203).
+- The rest of the declaration: the permissions with their reasons (D204).
 - An app's data folder: the template keeps its notes in memory and starts empty each time.
 - A generic opener for an app's window on macOS, and a way to put an app on a running dev image
   without building the image (`--vm`, `--sandboxed` in the proposal).
 - The framework's interface version (the proposal's section 5).
-- The one command for apps, `kit-app` (`dev`, `build`, `check`, `test`, `canvas`, `package`),
-  and `@rouge-kit/testing`. Today: `kit-react` (`create`, `build`, `start`, `dev`) and the
-  scripts above.
+- The proposal's `check`, `test` and `canvas` commands, and `@rouge-kit/testing`. Today:
+  `kit-react` (`create`, `build`, `start`, `dev`, `package`) and the scripts above.
 
 The proposal with its measurements and options is
 [proposals/app-skeleton.md](proposals/app-skeleton.md).

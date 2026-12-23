@@ -8,6 +8,8 @@
   "kit": {
     "id": "com.rougeos.Files",
     "name": "Files",
+    "summary": "Browse folders in Home",
+    "icon": "icon.svg",
     "hasWindow": true,
     "runsWithoutWindow": true,
     "opens": ["inode/directory"],
