@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T03:35Z
+updated: 2026-12-23T03:47Z
 ---
 
 ## Goal
@@ -44,3 +44,9 @@ A player with no length (a stream) or that does not answer for its position give
   - the README says what the app's advancing cannot know (buffering);
   - the bar's timer runs only while the row is drawn (t194-overlays' part).
   - The build starts on kit/t610-player-position, from main.
+- 2026-12-23T03:47Z First cut pushed to kit/t610-player-position (ef11424a, [skip ci]):
+  - helper: length and position {seconds, rate} on the value; Position read with the player, at a change of track, state or rate; Seeked taken with no read; one read at a time a player; a new track's line waits a gap at most for its position.
+  - stand-in: seeks (one or a thousand), streams, lies, holds or refuses a Position read.
+  - package: length, position {seconds, rate, at}, at stamped once as the line comes; mediaPositionAt.
+  - checks: 12 new cases in player.py, 5 unit tests in the helper, 2 package tests. The package's tests pass locally under Node.
+  - One remote job started: build, unit tests, five rounds of player.py, the typecheck.
