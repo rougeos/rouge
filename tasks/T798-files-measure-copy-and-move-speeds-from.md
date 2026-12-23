@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:49Z
-blocked: Shared run 51351437019 at 7660310d6 supersedes the earlier runs. arm64 passed. The x86_64 build has passed and its six test jobs are running. Check the results by 15:16 UTC.
+updated: 2026-12-23T14:57Z
+blocked: Run 51351437019 at 7660310d6 finished. Both Files suites passed 229 with one skip. Kit openFile returned noAnswer instead of canceled on x86_64 in job 158672834379. Waiting for a corrected joint check from Kit.
 parent: T797
 ---
 
@@ -59,3 +59,4 @@ Use one transfer ID across all presentations. Measure completed bytes over monot
 - 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
 - 2026-12-23T14:33Z Read the arm64 Files unit log at 7660310d6. There were 229 passes, one skip and no failures. The x86_64 build follows the arm64 phase and is queued. Keep the original deadline.
 - 2026-12-23T14:49Z blocked: Shared run 51351437019 at 7660310d6 supersedes the earlier runs. arm64 passed. The x86_64 build has passed and its six test jobs are running. Check the results by 15:16 UTC.
+- 2026-12-23T14:57Z blocked: Run 51351437019 at 7660310d6 finished. Both Files suites passed 229 with one skip. Kit openFile returned noAnswer instead of canceled on x86_64 in job 158672834379. Waiting for a corrected joint check from Kit.
