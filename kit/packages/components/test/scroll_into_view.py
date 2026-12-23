@@ -100,10 +100,12 @@ def run(a):
     moved = [f for f in frames if not near(left(f, "pane-0")[0])]
     check("scroll-into-view.end", bool(moved) and all(near(left(f, "pane-6")[1]) for f in moved),
           {"frames": len(frames), "last_column": [left(f, "pane-6") for f in frames[-3:]]})
+    # Judged only from the end: a strip that never left its start would pass for one brought there.
+    was_at_end = near(left(frames[-1], "pane-6")[1])
     frames = press(a, "start")
     moved = [f for f in frames if not near(left(f, "pane-6")[1])]
-    check("scroll-into-view.start", bool(moved) and all(near(left(f, "pane-0")[0]) for f in moved),
-          {"frames": len(frames), "first_column": [left(f, "pane-0") for f in frames[-3:]]})
+    check("scroll-into-view.start", was_at_end and bool(moved) and all(near(left(f, "pane-0")[0]) for f in moved),
+          {"frames": len(frames), "was_at_end": was_at_end, "first_column": [left(f, "pane-0") for f in frames[-3:]]})
 
     # From the start: 0 and 1 in full view, 2 cut off at the right (300 to 450 of 400).
     press(a, "start")
