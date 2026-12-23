@@ -55,10 +55,10 @@ function reading(dir) {
   const all = fs.readdirSync(dir).filter((f) => f.endsWith(".stat")).map((f) => {
     const pid = f.slice(0, -5), status = read(`${dir}/${pid}.status`), stat = read(`${dir}/${pid}.stat`);
     const args = read(`${dir}/${pid}.cmdline`).split("\0"), smaps = read(`${dir}/${pid}.smaps`);
-    const [, parent, ...more] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-    return { pid, parent, name: nameOf(args, status), isApp: args.includes("--app"), threads: Number(/^Threads:\s+(\d+)/m.exec(status)?.[1] ?? 0),
+    const [state, parent, ...more] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    return { pid, state, parent, name: nameOf(args, status), isApp: args.includes("--app"), threads: Number(/^Threads:\s+(\d+)/m.exec(status)?.[1] ?? 0),
       start: Number(more[17]), isRead: smaps !== "", card: Number.isFinite(card[pid]) ? card[pid] : undefined, ...memory(smaps) };
-  }).filter((p) => p.threads > 0);
+  }).filter((p) => p.threads > 0 && p.state !== "Z"); // Z: it has ended, and holds no memory
   const byPid = new Map(all.map((p) => [p.pid, p]));
   const isDesktop = (p) => { for (let q = p; q; q = byPid.get(q.parent)) if (q.pid === compositor) return true; return false; };
   const desktop = all.filter(isDesktop), apps = all.filter((p) => p.isApp && !desktop.includes(p));
@@ -79,7 +79,7 @@ const machine = {
   hasGraphicsCard: fs.existsSync("/dev/dri") || fs.existsSync("/dev/nvidiactl"),
   desktopSeconds: Math.round(Number(read(`${folder}/uptime`).split(" ")[0]) - started),
 };
-const short = ({ parent, start, isApp, ...p }) => p;
+const short = ({ state, parent, start, isApp, ...p }) => p;
 fs.writeFileSync(`${out}.json`, JSON.stringify({ label, machine, unit: "kB, and MB for card", desktopTotals: totals, desktop: desktop.map(short), apps: apps.map(short),
   rest: { processes: rest.length, unread: rest.filter((p) => !p.isRead).length, shared: sum(rest, "shared"), own: sum(rest, "own"), swapped: sum(rest, "swapped") } }, null, 1) + "\n");
 
