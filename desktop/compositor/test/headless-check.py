@@ -15511,6 +15511,16 @@ def opening(renderer, target, work):
         goes_back("and no window comes", ib, LIFE + 0.5)
         d.close()
         probes.remove(d)
+        # So does a second one of the app that had the keyboard.
+        click(on_bar)
+        token(desk)
+        n = len(windows())
+        b("extra 1 60 40 aa22aa")
+        r = state(), len(windows()) - n
+        b("extra-gone")
+        check(r == (([], []), 1) and state() == ([], []), f"{renderer}: and one of the app that had the keyboard: {r}, {state()} (T455)")
+        key(ESC)
+        goes_back("Escape again", ib)
 
         # An app's own token.
         key(KEY_A)
