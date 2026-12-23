@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:47Z
-blocked: Corrected scope from Kit. J5 51395703930 checks arm64 and macOS. Confirmed the same patch in K2 51398035679 at d6579deaa for x86_64. Checking both by 18:52 UTC.
+updated: 2026-12-23T18:20Z
+blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
 parent: T814
 ---
 
@@ -43,3 +43,9 @@ Use a measured interval. Keep unknown speed distinct from a real stall. Leave di
 - 2026-12-23T17:44Z Read the actual unit log. Short samples, missing time and non-increasing counters passed. Files passed 282 with one absent-helper case skipped.
 - 2026-12-23T17:45Z blocked: J5 51395703930 on e9e1406d4 moves the first-size check to the shard with a compositor. No Apps files changed. Waiting for both Linux targets by 18:40 UTC.
 - 2026-12-23T17:47Z blocked: Corrected scope from Kit. J5 51395703930 checks arm64 and macOS. Confirmed the same patch in K2 51398035679 at d6579deaa for x86_64. Checking both by 18:52 UTC.
+- 2026-12-23T18:04Z Verified 3cacf21a9 on main has the reviewed speed fix. Kit T847 at f8ba2233b now measures bytes that reached the disk on supported Linux volumes. The first full second matters because Kit saw 1.6 seconds between some updates on a slow disk.
+  - The macOS and container paths still count writes. Keep the final wait separate. T914 will supply actual slow volume timing for replay.
+- 2026-12-23T18:04Z blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. The first poll delivered zero and the new count together without creating an impossible speed.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
+- 2026-12-23T18:20Z Kit supplied six actual callback sequences in message 7684 from run 51399789469. T962 is checking the speed meter with the previous and proposed write sizes. The slow disks were rate-limited test devices.

@@ -91,6 +91,7 @@ def caret_x(a, fid, keys, scale, tag):
     a.inspect.call("snapshot", path=p, id=fid)
     _, _, rows = C.read_png(p)
     m = H.measure(rows, scale)
+    # The caret's middle, which is the insertion point (caret_height.py, `place_check`).
     return (m and m["caret x px"]), rows
 
 
@@ -110,9 +111,6 @@ def case(a, fid, tag, scale, ref):
     xs, rest = caret_x(a, fid, start, scale, f"{tag}.start")
     xe, _ = caret_x(a, fid, end, scale, f"{tag}.end")
     home, _ = caret_x(a, fid, ["ctrl+Home", "Home"], scale, f"{tag}.home")
-    # Where the caret stands: it is drawn from there, a caret's width (2 pt) to the right, and
-    # read at its centre.
-    xs, xe, home = [None if v is None else v - 1.0 * scale for v in (xs, xe, home)]
     key(*select)
     time.sleep(0.25)
     p = os.path.join(SHOTS, f"{tag}.png")

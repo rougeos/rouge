@@ -1,10 +1,10 @@
 //! Shell surfaces (`kit_core::shell`, `docs/shell-surfaces.md`): an app with no window draws
 //! its tree in a surface attached to the display, a layer surface on Wayland.
 //!
-//! The app starts without a window, its tree in the app's own state. When the first
-//! `shell_surface` appears at the top of the tree, that state moves into an overlay of the
-//! renderer made for it, which draws the same view; batches queued on the app after the move are
-//! handed on to the overlay ([`crate::Handle::update_if`]). Mounted means shown: removing the
+//! The app starts without a window. When the first `shell_surface` appears at the top of the
+//! program's tree, an overlay of the renderer is made for it, whose own state draws that root of
+//! the tree (host.rs); batches queued on the app after that are handed on to the overlay
+//! ([`crate::Handle::update_if`]). Mounted means shown: removing the
 //! element hides the surface, mounting one again shows it. One surface per process for now: a
 //! second one is warned of and not shown.
 //!
@@ -98,12 +98,11 @@ pub fn active() -> bool {
 }
 
 /// Batches whose presentation the app asked for (`Batch::notify`) while its tree had no surface
-/// to show it: a shell app's tree lives in the app's own state, which no window presents, until
-/// its first surface is shown. They are answered when that surface's first frame is presented.
+/// to show it: a shell app has no window that presents one, until its first surface is shown. They are answered when that surface's first frame is presented.
 static PRESENTED_PENDING: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
 /// For a batch the app wants told of when presented: whether it waits here for the first
-/// surface's first frame (a shell app whose tree has not moved into a surface yet). Otherwise the
+/// surface's first frame (a shell app that has shown no surface yet). Otherwise the
 /// caller asks the transaction it applies in, as for a window or for a surface already made.
 pub(crate) fn defer_presented(seq: u64) -> bool {
     if !active() || OVERLAY.get().is_some() {
@@ -113,7 +112,7 @@ pub(crate) fn defer_presented(seq: u64) -> bool {
     true
 }
 
-/// The overlay the tree lives in, once it has moved there.
+/// The overlay that draws the surface, once there is one.
 pub(crate) fn overlay() -> Option<&'static OverlayHandle<Host>> {
     OVERLAY.get()
 }
@@ -330,7 +329,7 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
                 o.request_keys();
                 // The field marked to take focus first takes it now that the surface has the
                 // keyboard: at the first build it had none to take.
-                let first = h.tree.nodes.values().filter(|n| n.props.autofocus).min_by_key(|n| n.key.clone()).map(|n| n.key.clone());
+                let first = h.tree().nodes.values().filter(|n| n.props.autofocus).min_by_key(|n| n.key.clone()).map(|n| n.key.clone());
                 if let Some(key) = first {
                     tx.focus(key, false);
                 }
@@ -355,29 +354,31 @@ fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
 }
 
 /// After a batch has been applied to the tree: shows, changes or hides the surface the tree
-/// declares. Runs on the drawing thread, on the state that holds the tree (the app's before the
-/// first surface, the overlay's after).
+/// declares. Runs on the drawing thread, on the state the batch was applied through (the app's
+/// before the first surface, the overlay's after).
 pub(crate) fn after_batch(host: &mut Host) {
     if !active() {
         return;
     }
-    let surfaces = host.tree.shell_surfaces();
+    let surfaces: Vec<(kit_core::NodeId, ShellSurface)> = host.tree().shell_surfaces().into_iter().map(|(id, s)| (id, s.clone())).collect();
     if surfaces.len() > 1 {
         let names: Vec<&str> = surfaces.iter().map(|(_, s)| s.name.as_str()).collect();
         eprintln!("kit: {} shell surfaces ({}): one per process for now; only {} is shown", names.len(), names.join(", "), names[0]);
     }
     *DECLARED.lock().unwrap() = surfaces.iter().map(|(id, s)| (*id, s.name.clone(), s.level)).collect();
-    let first = surfaces.first().map(|(id, s)| (*id, (*s).clone()));
+    let first = surfaces.into_iter().next();
     let mut applied = APPLIED.lock().unwrap();
     let Some(o) = OVERLAY.get() else {
-        // The first surface: the tree moves into an overlay made for it.
+        // The first surface: an overlay made for it, which takes what this state keeps of it.
         if let Some((node, surface)) = first {
-            let taken = SendHost(std::mem::take(host));
+            let taken = SendHost(host.hand_over(node));
             let first = surface.clone();
             let handle = crate::HANDLE.get().expect("running").app.overlay(move || {
-                let SendHost(host) = taken;
-                (spec(&first), host)
+                (spec(&first), taken.take())
             });
+            // Its menus open out of it (popups.rs).
+            #[cfg(feature = "overlay-surfaces")]
+            crate::popups::bind_shell(&handle);
             let phase = show(&handle);
             if surface.keyboard == Keyboard::WhileShown {
                 handle.request_keys();
@@ -389,6 +390,8 @@ pub(crate) fn after_batch(host: &mut Host) {
     };
     match (first, applied.as_mut()) {
         (None, Some(a)) if a.requested() => {
+            #[cfg(feature = "overlay-surfaces")]
+            crate::popups::shell_hiding();
             o.hide();
             a.phase = step(a.phase, PhaseEvent::Hidden);
         }
@@ -454,16 +457,16 @@ fn taller_line(name: &str, needs: f32, thickness: f32) -> Option<String> {
 /// decides, as thick as declared across its edge (content beyond is clipped), and as large as
 /// the surface's element on the others.
 pub(crate) fn root(h: &Host) -> rune::El {
-    let first = h.tree.shell_surfaces().first().map(|(_, s)| (*s).clone());
+    let surface = h.tree().nodes.get(&h.root).and_then(|n| n.props.shell.clone());
     let mut root = rune::col().key("kit-root");
-    let d = first.as_ref().map_or(kit_core::shell::DisplaySized { width: true, height: true }, ShellSurface::display_sized);
+    let d = surface.as_ref().map_or(kit_core::shell::DisplaySized { width: true, height: true }, ShellSurface::display_sized);
     if d.width {
         root = root.w_full();
     }
     if d.height {
         root = root.h_full();
     }
-    if let Some(s) = &first
+    if let Some(s) = &surface
         && let (Some(edge), Some(t)) = (s.edge, s.across())
     {
         root = (if edge.is_horizontal() { root.h(t) } else { root.w(t) }).clip_rounded(0.0);
@@ -580,12 +583,20 @@ pub(crate) fn inspect_tree(
     Ok(kit_core::inspect::InspectNode { role: "shell".into(), children, ..Default::default() })
 }
 
-/// The tree, moved from the app's state into the overlay's: made and consumed on the drawing
-/// thread (the overlay's `build` runs there, in the loop's next turn), so it never crosses to
-/// another thread.
+/// The overlay's state, on its way there from the app's: made and consumed on the drawing thread
+/// (the overlay's `build` runs there, in the loop's next turn), so it never crosses to another
+/// thread, and neither does the count of who reads the program's tree (`Rc`).
 struct SendHost(Host);
 // SAFETY: see above: the value is created and taken on the drawing thread only.
 unsafe impl Send for SendHost {}
+
+impl SendHost {
+    /// The state itself. A call, so that a closure takes the whole of this with it: naming the
+    /// field there would take the field alone, which may not cross.
+    fn take(self) -> Host {
+        self.0
+    }
+}
 
 #[cfg(test)]
 mod tests {

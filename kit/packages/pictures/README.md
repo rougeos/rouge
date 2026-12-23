@@ -69,6 +69,30 @@ It is called from a controller, so that a canvas entry and a test put pictures o
 It rejects only for a mistake in the caller's code, such as a page of 0 or a closed file. The reason
 of a `failed` is written to the log, without the file's name.
 
+## `readPixels(request)`
+
+The same request, the same checks and the same words, with the checked pixels in place of the picture:
+for a caller that shows a picture and keeps it too, such as a store of thumbnails, with one decoding.
+
+```ts
+const read = await readPixels({ file, size, fit: "contain", formats, isBackground: true, signal });
+if (read.kind === "pixels" && !signal.aborted) {
+  const made = decodedImage(read.pixels); // copies them: the picture to show
+  store.postMessage(read.pixels, [read.pixels.rgba.buffer]); // then the bytes can go
+}
+```
+
+- **The bytes are given once.** Nothing here keeps them, and `rgba` has a buffer of its own. Transfer
+  it after `decodedImage`, which needs it. There is nothing to release but the picture made of them.
+- **The answer can come just before `signal` fires.** Look at the signal before storing.
+- **Each answer is width × height × 4 bytes** until it is let go of. A caller near its limit of memory
+  asks for fewer at a time.
+- **`noRoom` is not among the answers,** since no picture is held. `decodedImage` says it, as
+  `tooLarge`; the pixels can still be kept.
+- What a store gives back goes through `decodedImage` too, which refuses a wrong size or length. It
+  cannot see that bytes were changed: that check is the store's.
+- A caller that only shows a picture uses `readPicture`.
+
 ## Tests
 
 `npm test` starts a program of the tests' own in the helper's place (`test/standIn.mjs`), on Linux

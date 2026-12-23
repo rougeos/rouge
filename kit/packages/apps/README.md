@@ -1,6 +1,6 @@
 # @rouge-kit/apps
 
-Opening a file in another app, and the apps that open it. It runs in the calling app, with that
+Opening files in other apps, the apps that open them, and starting an app. It runs in the calling app, with that
 app's permissions; there is no service behind it. How a default is found, and why, is in
 [docs/proposals/default-apps.md](../../docs/proposals/default-apps.md); how it is built is in
 [docs/proposals/open-file.md](../../docs/proposals/open-file.md).
@@ -35,7 +35,11 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | --- | --- |
 | `openFile(path, options?)` | Opens a file in the default app for its kind: a double click, Open. |
 | `openFileWith(path, appId, options?)` | Opens it in this app, once: a line of the Open With menu. It changes no default. |
+| `openFiles(paths, options?)` | Opens each file in the default app for its kind: Return on a selection. One answer for each path, in their order. |
+| `openFilesWith(paths, appId, options?)` | The same, all in this app, once. |
+| `startApp(appId, options?)` | Starts an app, or has the one that runs come forward: a press on its icon. The section "Starting an app" has the rest. |
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
+| `appsForFiles(paths)` | For the Open With menu of a selection: `files`, what `appsForFile` says of each, and `common`, the apps that every file has. Empty, they have none in common; `undefined`, a file has no list, being missing or not readable. |
 
 - **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is read byte for byte, for a Linux
   name that is not text: its kind and its apps are found, and most apps answer `nameNotCarried`. No
@@ -45,17 +49,61 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 - **Show that it waits.** The answer comes when the app has taken the file, usually well within a
   second, but it can take about 45 seconds: 10 for a disk that does not answer, 10 for the app to
   start and 22 for its answer. Do not send the same open twice meanwhile.
-- **Several files** are opened one after the other for now, each answer awaited. An app of ours takes at most
-  10 calls a second from one caller and refuses more (`refused`, `byApp`).
+- **Call it first thing in the press's handler.** The app that opens the file then comes in front with the
+  keyboard, for that press. Today this holds for a press in a piece of the shell (`<ShellSurface>`). From an
+  ordinary window the app opens all the same, maybe behind yours.
+- **Several files go in one call,** never in one `openFile` each: an app of ours takes at most 10 calls a
+  second from one caller and refuses more (`refused`, `byApp`). The section below has the rest.
 - **`options.signal`** gives the request up, and the promise settles at once: `canceled` if nothing
   was handed over, which then never is, else `noAnswer`. An app that was being started for the file may
   open all the same, without it.
 - **A promise rejects only for a mistake in the code**: a path that is not absolute, or a native
   module older than the package.
 
+## Several files
+
+- **An app gets its files together, in the order you passed them:** an app of ours as one launch,
+  `{ kind: "open", paths }`. How many windows it opens for them is its own choice.
+- **Each file is judged by itself.** One that is missing, has no app or needs a choice has that answer,
+  and the others open. To ask once for all the files of a kind, collect those that answered `needsChoice`
+  and call `openFilesWith`.
+- **An app takes or refuses its files together,** so its answer is that of each of them. One file outside
+  Home, sent to an app that opens only what is in Home, keeps that app's others from opening.
+- **One app comes forward,** the one of the first file that goes to any.
+- **At most `MAX_FILES` (256) in one call.** With more, nothing opens and every answer is `refused`, `tooMany`
+  (`appsForFiles`: `tooMany`). Say it before you ask.
+- **At most 16 programs are started by one call.** Some apps take one file at a time and are started once for
+  each. If such an app's files would need more starts than are left, it gets none of them, and each is
+  answered `tooMany`. When one start fails or is not answered, the app's next files are not tried
+  (`startFailed`). Apps of ours are not concerned: they get one launch, however many the files.
+- **It answers when every app has.** The apps are asked at the same time. An app that is started once for each
+  file can take longer than the 45 seconds; pass a `signal`. Giving up answers for each file: `delivered` if its
+  app had taken it, `noAnswer` if it was on its way, else `canceled`.
+
+## Starting an app
+
+`startApp(appId)` takes an id of `apps.names` ([@rouge-kit/system](../system/README.md)): the list is there. It is
+for the desktop's parts and the apps we ship.
+
+| `kind` | With | |
+| --- | --- | --- |
+| `activated` | `app` | It ran, and was asked to come forward. |
+| `started` | `app` | It did not run and has been started. |
+| `canceled` | | Given up through the `signal` before it was asked anything. |
+| `appMissing` | | It is not installed any more, or is disabled. |
+| `refused` | `reason`, `app` | `byApp`: the app refused. `sandboxed`, with no `app`: this app runs in a sandbox. |
+| `noAnswer` | `app` | It was asked, or was being started, and nothing came of it in time or before you gave it up. It may still open. |
+| `startFailed` | `app` | It could not be started, or needs a terminal. |
+
+- **An app that only its command line reaches is `started` every time,** also when a copy of it runs: any
+  installed as a Flatpak, for one. Only the compositor knows its windows. The dock brings one forward by
+  itself, and calls this when there is none.
+- **It comes in front for a press,** as with a file. With no press it opens behind, or asks for attention.
+- **An app that is not listed starts too** (`isUnlisted`): what to show is the caller's.
+
 ## What a request came to
 
-Only `delivered` handed the file over, and `noAnswer` may have. No second app is ever tried.
+For a file. Only `delivered` handed the file over, and `noAnswer` may have. No second app is ever tried.
 
 | `kind` | With | |
 | --- | --- | --- |
@@ -68,7 +116,7 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | `appMissing` | | `openFileWith`: that app is not installed any more, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | The app does not open this kind. |
 | `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which few apps can be given yet, or it is too long. |
-| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. The next two have no `app`, and `appsForFile` gives them too. `temporaryFolder`: the file is in `/tmp` or `/var/tmp`, or reached through one: no app is given it from there (below). `sandboxed`: this app runs in a sandbox, where files are not opened this way yet. |
+| `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. The next two have no `app`, and `appsForFile` gives them too. `temporaryFolder`: the file is in `/tmp` or `/var/tmp`, or reached through one: no app is given it from there (below). `sandboxed`: this app runs in a sandbox, where files are not opened this way yet. `tooMany` has no `app` either (above). |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
 | `startFailed` | `app` | The app could not be started, ended while it was starting, or needs a terminal. |
 
@@ -86,6 +134,14 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
   A link that leads through one of them counts too.
 - **A name that is not text goes only where bytes can**, whether the app takes a path or an address: today
   to an app that is started where there is no user manager. Everywhere else it is `nameNotCarried`.
+- **The app is given the path, not the file you looked at.** If another document takes that name while the app is
+  starting, the app opens the new one, and the answer is `delivered`. Nothing is looked at again before the path is
+  sent. An app of ours looks at what is there when it gets the path: a file that is gone is `fileUnreadable`, with no
+  `code`, and none of the files sent with it are taken.
+- **More than three files on a disk that does not answer** can keep those after them in the call from being
+  looked at: all are then `fileUnreadable`, `ETIMEDOUT`, after 10 seconds. The files before them still open.
+- **An app whose program is on a disk that does not answer** is listed all the same, and its files are
+  `startFailed`. Whether it is there is not known, and another app is not used in its place unasked.
 - **An entry that would have a shell run the file's name is left out** (`sh -c %f`, `sh -c 'view '%f`): a
   name can hold a command. `sh -c 'view "$1"' sh %f` is taken.
 
@@ -93,4 +149,4 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 
 `npm test` in this folder. The rules and hostile entries are checked in Rust
 (`crates/core/src/apps.rs`, `crates/core/tests/entries_hostile.rs`). `test/openFile.test.mjs` opens
-files in real processes, on Linux, with the native module built with the checks' hooks.
+files and starts apps in real processes, on Linux, with the native module built with the checks' hooks.

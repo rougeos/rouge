@@ -97,6 +97,10 @@
 //!                                                buffer, and hidden once it is configured
 //!   popup-over W H RRGGBB [grab SERIAL]          `popup` on the kept surface; with a popup still open, that
 //!                                                one hidden and the new one asked for in one batch
+//!   popup-of NAME X W H RRGGBB [grab SERIAL]     `popup` out of the layer surface NAME, a bar 28 points tall
+//!                                                at the top: under it, its left edge at X; with a popup
+//!                                                still open, that one destroyed and this one asked for in
+//!                                                one batch (from one title of a bar to the next)
 //!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
 //!   submenu W H RRGGBB grab SERIAL               a popup of the popup, with a grab: "ok done D"
 //!   popup-done                                   "done D configures C": popup_done and the popup's
@@ -148,7 +152,7 @@
 //!                                                all: "done D presented P discarded X after A B" (A, B: ms
 //!                                                from the last layer commit to the last of each, or -1)
 //!   layer-zone NAME N                            its exclusive zone set to N, committed
-//!   layer-destroy NAME                           destroy it
+//!   layer-destroy NAME [menu]                    destroy it (menu: the open popup first, in one batch)
 //!   keys                                         "keys K enter E releases R": key presses, keyboard enters and key releases seen
 //!   pings                                        "pings N closes C": pings and close requests seen
 //!   freeze / thaw                                stop reading the Wayland connection (a client that
@@ -253,6 +257,7 @@
 //!   regions opaque N SIDE STEP FRAMES            its picture again FRAMES times, each with such a region of N
 //!                                                separate rectangles of SIDE pixels, one every STEP: "ok ms T"
 //!   crowd N SIDE STEP                            N more children of SIDE in each of its windows, one every STEP
+//!   crowd N SIDE STEP OWN                        and each window opaque by a region of OWN columns
 //!   crowd-frame D O RRGGBB FRAMES                all of them drawn again FRAMES times, each with 1 or 64 damages (D)
 //!                                                and an opaque region of O rectangles (0: none): "ok ms T"
 //!   damages-kept COMMITS N SIDE STEP              COMMITS with N of them each and no buffer, then its picture
@@ -1185,8 +1190,9 @@ fn main() {
                     Err(e) => format!("dead {e}"),
                 }
             }
-            ["crowd", n, side, step] => {
-                // N synchronized children in each of its windows, in rows.
+            ["crowd", n, side, step, own @ ..] => {
+                // N synchronized children in each of its windows, in rows;
+                // OWN: each window's own opaque region in so many columns.
                 let (n, side, step): (i32, i32, i32) = (n.parse().unwrap(), side.parse().unwrap(), step.parse().unwrap());
                 let sc: wayland_client::protocol::wl_subcompositor::WlSubcompositor = cx.globals.bind(&cx.qh, 1..=1, ()).expect("subcompositor");
                 for wn in win.iter_mut().chain(&mut extras) {
@@ -1197,6 +1203,16 @@ fn main() {
                         let ss = sc.get_subsurface(&s, &wn.surface, &cx.qh, ());
                         ss.set_position(k % across * step, k / across % down * step);
                         wn.many.push((s, ss));
+                    }
+                    if let [n] = own {
+                        let (n, region) = (n.parse::<i32>().unwrap(), cx.compositor.create_region(&cx.qh, ()));
+                        for k in 0..n {
+                            region.add(wn.w * k / n, 0, wn.w * (k + 1) / n - wn.w * k / n, wn.h);
+                        }
+                        wn.surface.set_opaque_region(Some(&region));
+                        region.destroy();
+                        // (With a picture: a region alone is not looked at.)
+                        cx.draw(wn);
                     }
                     wn.surface.commit();
                     cx.roundtrip();
@@ -1561,10 +1577,14 @@ fn main() {
                 cx.roundtrip();
                 format!("configures {} modes {}", cx.state.configures - before, cx.state.kde_modes - mbefore)
             }
-            ["popup" | "popup-at" | "popup-up" | "popup-over", ..] => {
+            ["popup" | "popup-at" | "popup-up" | "popup-over" | "popup-of", ..] => {
+                // `popup-of NAME X W H RGB`: out of a layer surface, no window needed.
+                let bar = (a[0] == "popup-of").then(|| (layers[a[1]].1.clone(), a[2].parse::<i32>().unwrap()));
                 // `popup-at X Y W H RGB`: moved by (X, Y) from where `popup` puts it.
                 let (offset, rest) = if a[0] == "popup-at" {
                     ((a[1].parse::<i32>().unwrap(), a[2].parse::<i32>().unwrap()), &a[3..])
+                } else if bar.is_some() {
+                    ((0, 0), &a[3..])
                 } else {
                     ((0, 0), &a[1..])
                 };
@@ -1580,11 +1600,21 @@ fn main() {
                     cx.roundtrip();
                 }
                 let done_before = cx.state.popup_done;
-                let parent = &win.as_ref().unwrap().xdg;
+                let parent = bar.is_none().then(|| &win.as_ref().unwrap().xdg);
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(w, h);
-                if a[0] == "popup-up" {
-                    use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
+                use wayland_protocols::xdg::shell::client::xdg_positioner::{Anchor, ConstraintAdjustment, Gravity};
+                if let Some((_, x)) = &bar {
+                    pos.set_anchor_rect(*x, 0, 40, 28);
+                    pos.set_anchor(Anchor::BottomLeft);
+                    pos.set_gravity(Gravity::BottomRight);
+                    pos.set_constraint_adjustment(ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY);
+                    if let Some(p) = popup.take() {
+                        p.popup.destroy();
+                        p.xdg.destroy();
+                        p.surface.destroy();
+                    }
+                } else if a[0] == "popup-up" {
                     pos.set_anchor_rect(10, 0, 1, 1);
                     pos.set_anchor(Anchor::Top);
                     pos.set_gravity(Gravity::Top);
@@ -1603,7 +1633,10 @@ fn main() {
                     cx.compositor.create_surface(&cx.qh, ())
                 };
                 let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
-                let p = xdg.get_popup(Some(parent), &pos, &cx.qh, ());
+                let p = xdg.get_popup(parent, &pos, &cx.qh, ());
+                if let Some((layer, _)) = &bar {
+                    layer.get_popup(&p);
+                }
                 let fs = fractional.then(|| {
                     let m: WpFractionalScaleManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("fractional scale manager");
                     m.get_fractional_scale(&surface, &cx.qh, ())
@@ -2543,7 +2576,12 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["layer-destroy", name] => {
+            ["layer-destroy", name, menu @ ..] => {
+                if let (["menu"], Some(p)) = (menu, popup.take_if(|_| !menu.is_empty())) {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
                 if let Some((s, l)) = layers.remove(*name) {
                     l.destroy();
                     s.destroy();

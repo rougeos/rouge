@@ -10,6 +10,8 @@ import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
 
 const open = { kind: "open" };
+const several = { kind: "open", picks: "files", allowsSeveral: true };
+const folder = { kind: "open", picks: "folders", allowsSeveral: false };
 const save = { kind: "save", name: "Draft.txt" };
 
 async function fixture(t) {
@@ -222,4 +224,100 @@ test("Replace must be confirmed again after a different file takes the same name
   // Another revalidation of the same directory must allow this new choice.
   await request.confirm(request.get(), "replace");
   assert.deepEqual(await request.result, { kind: "confirmed", target: "note.txt" });
+});
+
+test("Open validates every selected row in one listing without dropping or reordering names", async t => {
+  const { cache, home } = await fixture(t);
+  await writeFile(join(home, "other"), "");
+  await mkdir(join(home, "Archive"));
+  const files = dialogRequest(cache, several, new AbortController().signal);
+  const directory = dialogRequest(cache, folder, new AbortController().signal);
+  const single = dialogRequest(cache, { ...several, allowsSeveral: false }, new AbortController().signal);
+  const [a, b] = await Promise.all([listed(files), listed(directory), listed(single)]);
+  assert.equal(a.snapshot, b.snapshot);
+  for (const [request, choices] of [
+    [files, [[], ["photo", "link"], ["photo", "Work"], ["photo", "photo"], ["photo", "missing"], ["photo", "Work/note"]]],
+    [directory, [[], ["link"], ["photo"], ["Work", "Archive"]]],
+    [single, [["photo", "other"]]],
+  ]) {
+    for (const selected of choices) {
+      request.update(request.get(), { selected });
+      const shown = request.get();
+      await request.confirm(shown);
+      assert.equal(request.get(), shown);
+    }
+  }
+  single.update(single.get(), { selected: ["other"] });
+  await single.confirm(single.get());
+  assert.deepEqual(await single.result, { kind: "confirmed", target: "other" });
+  const selected = ["photo", "other"];
+  files.update(files.get(), { selected });
+  selected.reverse();
+  directory.update(directory.get(), { selected: ["Work"] });
+  await Promise.all([files.confirm(files.get()), directory.confirm(directory.get())]);
+  assert.deepEqual(await files.result, { kind: "confirmed", targets: ["photo", "other"] });
+  assert.deepEqual(await directory.result, { kind: "confirmed", target: "Work" });
+});
+
+test("a byte folder and its byte child keep their exact keys beside literal escapes", {
+  skip: process.platform !== "linux",
+}, async t => {
+  const { cache, home } = await fixture(t);
+  const raw = Buffer.concat([Buffer.from(home + "/"), Buffer.of(255)]);
+  await mkdir(raw);
+  await mkdir(join(home, "\\xFF"));
+  await writeFile(Buffer.concat([raw, Buffer.of(47, 254)]), "");
+  await writeFile(Buffer.concat([raw, Buffer.from("/\\xFE")]), "");
+  const directory = dialogRequest(cache, folder, new AbortController().signal);
+  directory.update(await listed(directory), { selected: ["\0ff"] });
+  await directory.confirm(directory.get());
+  assert.deepEqual(await directory.result, { kind: "confirmed", target: "\0ff" });
+  const files = dialogRequest(cache, several, new AbortController().signal);
+  files.update(await listed(files), { path: "\0ff" });
+  files.update(await listed(files), { selected: ["\\xFE", "\0fe"] });
+  await files.confirm(files.get());
+  assert.deepEqual(await files.result, { kind: "confirmed", targets: ["\0ff/\\xFE", "\0ff/\0fe"] });
+});
+
+for (const change of ["selection", "listing"]) {
+  test("a changed " + change + " during confirmation leaves the entire choice open", async t => {
+    const { cache, home } = await fixture(t);
+    await writeFile(join(home, "other"), "");
+    await utimes(home, 1, 1);
+    const files = dialogRequest(cache, several, new AbortController().signal);
+    files.update(await listed(files), { selected: ["photo", "other"] });
+    const shown = files.get();
+    const gate = Promise.withResolvers();
+    const check = cache.prepareForOpen.bind(cache);
+    t.mock.method(cache, "prepareForOpen", async path => { await gate.promise; await check(path); });
+    const pending = files.confirm(shown);
+    if (change === "selection") files.update(shown, { selected: ["photo"] });
+    else await rename(join(home, "Work", "note"), join(home, "other"));
+    gate.resolve();
+    await pending;
+    assert.ok(files.get());
+    assert.notEqual(files.get(), shown);
+    files.update(files.get(), { selected: ["photo"] });
+    await files.confirm(files.get());
+    assert.deepEqual(await files.result, { kind: "confirmed", targets: ["photo"] });
+  });
+}
+
+test("Open accepts 1,000 files and leaves 1,001 selected without confirming a subset", async t => {
+  const { cache, home } = await fixture(t);
+  const names = Array.from({ length: 1_001 }, (_, i) => "item-" + (1_000 - i));
+  for (const name of names) await writeFile(join(home, name), "");
+  const files = dialogRequest(cache, several, new AbortController().signal);
+  files.update(await listed(files), { selected: names });
+  const prepare = t.mock.method(cache, "prepareForOpen");
+  const shown = files.get();
+  await files.confirm(shown);
+  assert.equal(files.get(), shown);
+  assert.deepEqual(shown.selected, names);
+  assert.equal(prepare.mock.callCount(), 0);
+  const selected = names.slice(1);
+  files.update(shown, { selected });
+  await files.confirm(files.get());
+  assert.deepEqual(await files.result, { kind: "confirmed", targets: selected });
+  assert.equal(prepare.mock.callCount(), 1);
 });

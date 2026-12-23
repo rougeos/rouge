@@ -53,13 +53,14 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
 
 /// Where the display server says nothing: a popup of the window held the keyboard and lost it to
 /// neither another popup nor the window (popups.rs), so the window was left. (A shell piece's
-/// popup may hold the keyboard when the piece itself never did.)
+/// popup may hold the keyboard when the piece itself never did. A piece has no inactive look to take
+/// then: a bar would keep it, as it is never told that it has the keyboard.)
 #[cfg(feature = "overlay-surfaces")]
 pub(crate) fn left_from_popup(h: &mut Host) {
     h.window_in_use = false;
-    h.window_inactive = true;
+    h.window_inactive = !crate::shell::active();
     crate::overlay::window_left(h);
-    crate::trace_window("look", r#""inactive":true"#);
+    crate::trace_window("look", &format!(r#""inactive":{}"#, h.window_inactive));
 }
 
 /// A window was opened again (an app that runs without one): nothing has been said of it yet, and

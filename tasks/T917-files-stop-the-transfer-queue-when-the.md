@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:47Z
-blocked: Corrected scope from Kit. J5 51395703930 checks arm64 and macOS. Confirmed the same patch in K2 51398035679 at d6579deaa for x86_64. Checking both by 18:52 UTC.
+updated: 2026-12-23T18:14Z
+blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
 parent: T856
 ---
 
@@ -41,3 +41,7 @@ Use generated requests. Leave the visual handoff and the Quit question with T856
 - 2026-12-23T17:44Z The Files session teardown case passed on arm64. The test ends admission when the session ends and keeps transfers alive across a window close.
 - 2026-12-23T17:45Z blocked: J5 51395703930 on e9e1406d4 moves the first-size check to the shard with a compositor. No Apps files changed. Waiting for both Linux targets by 18:40 UTC.
 - 2026-12-23T17:47Z blocked: Corrected scope from Kit. J5 51395703930 checks arm64 and macOS. Confirmed the same patch in K2 51398035679 at d6579deaa for x86_64. Checking both by 18:52 UTC.
+- 2026-12-23T18:04Z Verified 0c98a5a75 on main matches the reviewed session shutdown change. Kit T858’s application API is also present. T856 covers the window handoff.
+- 2026-12-23T18:04Z blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. Ending a session closed transfer admission before teardown. A browser close left it open.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.

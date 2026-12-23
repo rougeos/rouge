@@ -5,7 +5,7 @@ status: in-progress
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:03Z
+updated: 2026-12-23T18:02Z
 waiting: the owner
 parent: T496
 preview: canvas kit/t791-document-text: Components/Document/Document title and text (compare)
@@ -113,3 +113,24 @@ The Notes sample in T496 uses TextArea with a fixed maximum line count. At 860 Ã
 - 2026-12-23T16:53Z The second step goes into the coordinator's joint tree A, inside T873's head. T873's agent runs one more trial of their own insert before that tree's run starts.
 - 2026-12-23T17:03Z The second step's final head for the joint tree is T873's b45fdbc0b, with main 829a6291c merged. I checked that this step is in it whole.
   - Their trial passed on the head before that last merge (gh-51387046233). The merge itself, macOS and x86_64 are for the joint tree's full run.
+- 2026-12-23T17:22Z Tab in the text: the insert of T873 is not enough. Nothing in the framework moves the keyboard on as Tab does; the renderer's one call for it stops at the last stop, which in Notes is likely the text itself.
+  - Proposed to the coordinator: a small renderer patch, a setting on a multi-line field. Tab inserts a tab, and Control-Tab goes where Tab would have gone. It needs a renderer version after the next one.
+  - Nothing changes in what the owner is looking at.
+- 2026-12-23T17:36Z Tab in the text of a document is written, on a branch of its own (kit/t791-tab, 586b53967). The branch the owner's preview opens is not touched.
+  - Tab types a tab, as any character is typed. Control-Tab goes on to the next control, Shift-Tab and Shift-Control-Tab go back to the title.
+  - A screen reader hears the way out after the text's name: "Press Control-Tab to leave the text." Elements can now carry such a description (aria-description).
+  - The renderer moves the focus itself, by the order Tab has. That needs a small change in it, proposed as a patch, off by default: the branch waits for a renderer version that carries it.
+  - Our fields have no read-only form, so Tab in a read-only field is tried with a small program of the trial's own, not by a check that stays.
+  - A first trial builds the renderer with the patch and runs the new check, document-tab. No result yet.
+- 2026-12-23T17:46Z The first trial of Tab in a document's text (gh-51396141683, Linux arm64, 586b53967, renderer pin-2026-12-23d with the patch) is read.
+  - A program against the patched renderer: 19 of 19 cases. Among them: Tab in a read-only field moves the focus; alone in its window, Control-Tab stays and writes nothing, and after Escape Tab comes back; two carets; a rich list; a one-line and a secure field; a field that does not ask is as before.
+  - The check document-tab: 10 of 11. field-caret and the core tests pass.
+  - The one that failed judged nothing: its app was started without what the frame recorder needs, so no frame was recorded. It would also have passed without the change, since it pressed an arrow first, which shows the ring by itself. Both are corrected (the ring is now judged straight after a press).
+  - The branch is on the new renderer version now (kit/joint-k2, f17fb003). The patch applies to it.
+  - The second trial builds that, then breaks the change in two ways on purpose, where the check must fail.
+- 2026-12-23T17:58Z The second trial (gh-51398344909, Linux arm64, 9952d5fe1, renderer f17fb003 with the patch) is read.
+  - document-tab passes 11 of 11, and the program 19 of 19.
+  - With the field no longer asking for Tab, eight of the eleven fail, as they must.
+  - With my line that turns the focus ring on taken out, all still pass: the renderer's own Tab move already shows the ring. The line is gone from the patch (149faaf70), which is smaller for it.
+  - A third trial builds the final patch, then takes the ring out of that move, to see that the ring's check can fail.
+- 2026-12-23T18:02Z The second step's part in the framework is on main (171946f81): a field tells where its caret and its scrolling are, and takes both back when it is built. DocumentText does not pass them on yet: that joins once the owner has answered on the look.

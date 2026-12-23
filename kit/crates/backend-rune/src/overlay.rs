@@ -16,7 +16,7 @@ pub(crate) fn layer() -> El {
     el().key("kit-overlays").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).overlay_target(LAYER)
 }
 
-fn side(s: Side) -> rune::Side {
+pub(crate) fn side(s: Side) -> rune::Side {
     // Start and end are left and right while text runs left to right (D75; right to left is Q86).
     match s {
         Side::Top => rune::Side::Top,
@@ -26,7 +26,7 @@ fn side(s: Side) -> rune::Side {
     }
 }
 
-fn align(a: Align) -> rune::Align {
+pub(crate) fn align(a: Align) -> rune::Align {
     match a {
         Align::Start => rune::Align::Start,
         Align::Center => rune::Align::Center,
@@ -42,7 +42,7 @@ fn align(a: Align) -> rune::Align {
 /// pictures, an off-screen snapshot) never gets here.
 pub(crate) fn window_left(h: &crate::Host) {
     let mut ids: Vec<NodeId> = h
-        .tree
+        .tree()
         .nodes
         .iter()
         .filter(|(_, n)| n.props.overlay.as_ref().is_some_and(|o| o.modal && o.outside && !o.passive))
@@ -58,11 +58,12 @@ pub(crate) fn window_left(h: &crate::Host) {
 
 /// Whether a node is in the window's tree: its parents lead to the root.
 pub(crate) fn attached(h: &crate::Host, mut id: NodeId) -> bool {
-    for _ in 0..h.tree.nodes.len() + 1 {
-        if h.tree.root.contains(&id) {
+    let tree = h.tree();
+    for _ in 0..tree.nodes.len() + 1 {
+        if tree.root.contains(&id) {
             return true;
         }
-        match h.tree.nodes.get(&id) {
+        match tree.nodes.get(&id) {
             Some(n) => id = n.parent,
             None => return false,
         }

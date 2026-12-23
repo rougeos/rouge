@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:47Z
+updated: 2026-12-23T18:14Z
 blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
 parent: T659
 ---
@@ -45,3 +45,5 @@ Start with an isolated trial. A confirmed row is still a selection inside Files.
 - 2026-12-23T17:32Z Kit confirmed b05d6263c for the next shared build with T928, T930 and T932. The updated design keeps multiple files and multiple folders as distinct capabilities.
 - 2026-12-23T17:44Z checked: Agree the supported shapes and cancellation rules with Kit T935. Keep the simple one-file Open and Save cases working.
 - 2026-12-23T17:47Z blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. A changed selection during confirmation kept the chooser open. Cancellation withheld all names.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.

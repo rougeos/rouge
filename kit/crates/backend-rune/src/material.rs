@@ -62,7 +62,7 @@ use std::collections::HashMap;
 
 use kit_core::NodeId;
 use kit_core::style::{Env, Style};
-use kit_core::tree::Node;
+use kit_core::tree::{Node, Tree};
 use rune::{Cx, El, Live};
 
 use crate::view::Host;
@@ -126,8 +126,8 @@ pub(crate) fn element(e: El, n: &Node, id: NodeId, lands: bool) -> El {
 }
 
 /// The marked elements of the tree, those of the frame being built.
-fn marked(h: &Host) -> impl Iterator<Item = (&NodeId, &Node)> {
-    h.tree.nodes.iter().filter(|(_, n)| n.props.is_window_material)
+fn marked(tree: &Tree) -> impl Iterator<Item = (&NodeId, &Node)> {
+    tree.nodes.iter().filter(|(_, n)| n.props.is_window_material)
 }
 
 /// Whether the frame being built is translucent (`Env::translucent`): the compositor draws the
@@ -136,7 +136,7 @@ fn marked(h: &Host) -> impl Iterator<Item = (&NodeId, &Node)> {
 pub(crate) fn is_translucent(h: &Host) -> bool {
     #[cfg(target_os = "linux")]
     if crate::shape::active() {
-        if marked(h).next().is_some() {
+        if marked(&h.tree()).next().is_some() {
             wl::open_for_window();
         }
         return wl::drawn();
@@ -164,7 +164,7 @@ impl Mark {
         let to = cx.window_layout(&n.key).filter(has_area)?;
         let p = &n.props;
         let (env, flow) = crate::view::way_down(h, id, *env);
-        let (st, _) = h.overrides.effective_style(&h.tree, id, &env);
+        let (st, _) = h.overrides().effective_style(&h.tree(), id, &env);
         let plan = kit_core::motion::plan(p, &st, flow);
         let is_whole = plan.change.is_none() && plan.enter.is_none() && plan.exit.is_none() && p.matched.is_none() && p.bind.is_none();
         let fill = st.fill.as_ref().filter(|_| is_whole && is_plain(&st)).map(|f| f.resolve(env.dark)).filter(|c| c.a > 0);
@@ -211,7 +211,7 @@ pub(crate) fn ground(h: &Host, cx: &Cx<Host>, env: &Env) -> (Ground, bool) {
     if !env.translucent && !can_fill {
         return (Ground::Whole, false);
     }
-    let marks: Vec<Mark> = marked(h).filter_map(|(id, n)| Mark::of(h, cx, env, *id, n)).collect();
+    let marks: Vec<Mark> = marked(&h.tree()).filter_map(|(id, n)| Mark::of(h, cx, env, *id, n)).collect();
     if marks.is_empty() {
         tell(None, None);
         return (Ground::Whole, false);
@@ -286,7 +286,8 @@ pub(crate) fn after_build(h: &Host) {
     if !crate::shape::active() {
         return;
     }
-    PARTS.with(|m| m.borrow_mut().retain(|id, _| h.tree.nodes.get(id).is_some_and(|n| n.props.is_window_material)));
+    let tree = h.tree();
+    PARTS.with(|m| m.borrow_mut().retain(|id, _| tree.nodes.get(id).is_some_and(|n| n.props.is_window_material)));
     if let Some(env) = h.env.get()
         && SIZE.with(|c| c.replace((env.width, env.height))) != (env.width, env.height)
     {

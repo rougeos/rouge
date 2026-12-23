@@ -243,8 +243,8 @@ settle timer started (`docs/environment.md`).
 - `packages/react/test/decodedImage.test.mjs`: what an `image` prop, a record and a template carry of
   a decoded picture, refused and released ones.
 - `packages/components/test/decoded_pixels.py`, the part `decoded-pixels`: the fits, the array
-  written over, the release, what a page of 2000 by 3000 costs, and 200 pictures of 4 MiB dropped
-  with no release. `table_pictures.py`, the part `table-pictures`: pictures in a table's rows.
+  written over and given away, the release, what a page of 2000 by 3000 costs, and 200 pictures of
+  4 MiB dropped with no release. `table_pictures.py`, the part `table-pictures`: pictures in a table's rows.
 - `packages/components/test/images.py`, the behaviour part `images` (second shard), under sway:
   cover crops the sides, contain letterboxes, cover aligned left keeps the left end, a missing
   file draws the box alone and says why, each failure's kind (a missing file, a corrupt one,

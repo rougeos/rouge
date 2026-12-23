@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T16:49Z
+updated: 2026-12-23T17:42Z
 ---
 
 ## Goal
@@ -540,3 +540,11 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - on Linux the renderer's accessibility host makes a tree for a surface without a window already, for its overlays;
   - each popup has a runtime of its own, so the patch would give each popup one such tree and serve it where the popup is stepped;
   - macOS is not looked at yet.
+- 2026-12-23T17:33Z The design for screen readers is written: kit/docs/proposals/overlay-surfaces.md, section 18 (a6322453a on kit/t879-bar-menus). Nothing of it is built.
+  - Linux: each popup gets the accessibility adapter that shell surfaces already have. One renderer patch.
+  - The inspect tree holds a popup's items once, in the window's points.
+  - macOS needs two trials with VoiceOver on the macOS test VM first.
+  - Two questions are with the coordinator: the design, and whether the switch may become the default on Linux before macOS is done.
+- 2026-12-23T17:42Z The design for screen readers is accepted, steps 1 and 2 first. The switch may become the default on Linux before macOS reads menus; the blur and the laptop's frame time still hold it.
+  - Two additions from the coordinator: a press on its way to a popup that closes is answered as gone and not run; the cost with no reader is counted in work done, not in time.
+  - Step 1, the renderer's patch for Linux, is written and not compiled.

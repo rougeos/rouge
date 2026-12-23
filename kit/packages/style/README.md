@@ -140,8 +140,8 @@ component's other classes (a shadow colour with no shadow) is an error too. Amon
   apart. As many letters stay before the ellipsis as after it (one more before, when the count is
   odd); the cut falls between whole letters, never inside an emoji or an accented one, and the
   spaces beside the ellipsis go. With `line-clamp-2` (a name under a large icon) the last ten
-  letters stay, and the ellipsis is on the second line or ends the first. A text that fits is drawn
-  whole. The whole string stays the element's: the accessible name, copying and the inspect tree
+  letters stay, and the first line is whole where the box has room for that. A text that fits is
+  drawn whole. The whole string stays the element's: the accessible name, copying and the inspect tree
   have all of it. Later wins between the modes, as above. Inline: `truncate: "middle"`. Not on a text field. `CutTextTooltip`
   (packages/components) shows the whole of it when the pointer rests on it.
 - **Edge fade** (ours, `utilities.css`; T315): on any element but a scroller (which has the scroll

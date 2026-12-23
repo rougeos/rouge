@@ -6,7 +6,7 @@ import { createContext, createElement, type ReactNode, type RefObject } from "re
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
 import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { Glyph, ScrollPlace, TextCaret } from "./elements.ts";
+import type { FocusPlace, Glyph, ScrollPlace, TextCaret } from "./elements.ts";
 import { answerCutText, askCutText } from "./cutText.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
@@ -227,6 +227,7 @@ let commandsSent: string | undefined;
 let focusAsks: { target: HostNode | RefObject<HostNode | null>; answer: (found: boolean) => void }[] = [];
 let lastAsk = 0;
 const focusAnswers = new Map<number, (found: boolean) => void>();
+const focusPlaceAnswers = new Map<number, (place: FocusPlace | undefined) => void>();
 function commitDone() {
   const animate = committed && instantDepth === 0;
   pendingAnimate = pendingAnimate === undefined ? animate : pendingAnimate && animate;
@@ -622,7 +623,7 @@ const EV: [string, number][] = [
   ["onHoverChange", 16], ["onHoverIn", 16], ["onHoverOut", 16], ["onScroll", 32], ["onDoublePress", 64], ["onZoom", 256],
   ["onKeyDown", 512], ["onDismiss", 1024], ["onContextMenu", 2048], ["onAdjust", 4096], ["onTrack", 8192], ["onPointerMove", 16384],
   ["onLoad", 32768], ["onLoadFailed", 65536], ["onFocusWithin", 131072],
-  ["onSelectionChange", 262144],
+  ["onSelectionChange", 262144], ["onLongPress", 524288],
 ];
 
 /** `share`: send the style and an icon's glyph as shared ids (`tws`, `gls`, below); templates keep them inline. */
@@ -909,6 +910,11 @@ function handle(m: any, traced = false) {
     focusAnswers.delete(m.ask);
     return;
   }
+  if (m.t === "focusplace") {
+    focusPlaceAnswers.get(m.ask)?.(m.rect && { rect: m.rect, visible: m.visible });
+    focusPlaceAnswers.delete(m.ask);
+    return;
+  }
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
@@ -999,6 +1005,7 @@ function handle(m: any, traced = false) {
     switch (m.t) {
       case "press": p.onPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: m.count ?? 1 }); break;
       case "dpress": p.onDoublePress?.({ type: "dpress", target: node }); break;
+      case "longpress": p.onLongPress?.({ type: "press", target: node, shift: !!m.shift, cmd: !!m.cmd, alt: !!m.alt, count: 1 }); break;
       case "input":
         node.nativeValue = m.v;
         node.seq = m.seq;
@@ -1742,6 +1749,10 @@ export const native = {
    *  change is made), it all happens in the frame that draws the change. */
   focusFirst: (target: HostNode | RefObject<HostNode | null>): Promise<boolean> =>
     new Promise((answer) => { focusAsks.push({ target, answer }); scheduleFlush(); }),
+  /** Where what has the keyboard's focus inside an element is, in the frame now on screen: all of
+   *  it, and the part in view. `undefined` when nothing in the element has the focus. */
+  focusPlace: (n: HostNode): Promise<FocusPlace | undefined> =>
+    new Promise((answer) => { focusPlaceAnswers.set(++lastAsk, answer); ops.push(["fp", n.id, lastAsk]); scheduleFlush(); }),
   /** Publishes the app's commands to the core (docs/commands.md): `read` is called when the
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */

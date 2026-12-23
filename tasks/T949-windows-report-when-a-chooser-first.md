@@ -2,10 +2,10 @@
 id: T949
 title: Windows — Report when a chooser first appears and how it gains focus
 status: queued
-owner: kit coordinator
+owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:49Z
+updated: 2026-12-23T17:58Z
 parent: T664
 ---
 
@@ -19,3 +19,9 @@ Two dialogs may live beside a Files browser. The browser can paint first. A call
 
 - [ ] Confirm the public signal for first presentation of a specific window, focus with or without a pointer press and a key already held. Identify any missing operation with Apps.
 - [ ] Use two windows and a delayed dialog. No event from the other window can start its clock. Verify keyboard, pointer and accessible confirmation under T935. Tell Apps how to wire it.
+
+## Log
+
+- 2026-12-23T17:56Z assigned: t625-default-apps
+- 2026-12-23T17:58Z T948 checked two simultaneous requests with a controlled clock. Presentation at 2500 ms refused confirmation at 2999 and accepted it at 3000. Keyboard refocus started a fresh interval.
+  - A delayed default or assistive action must preserve the time the gesture began. The first press of a double, repeats and cancelled gestures matter. Escape and Cancel remain immediate. Shared the trial with Kit.

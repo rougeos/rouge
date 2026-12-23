@@ -152,19 +152,21 @@ pub(crate) fn element(e: El, h: &Host, n: &Node, id: NodeId) -> El {
     e.drawn_rect_into(&live)
 }
 
-/// Whether a press on the node is its own: it listens for one (a press, a double press, a
-/// track, an adjustment, typing), is a field, is dragged or drags another, or takes the focus.
+/// Whether a press on the node is its own: it listens for one (a press, a double press, a held
+/// press, a track, an adjustment, typing), is a field, is dragged or drags another, or takes the
+/// focus.
 fn takes_presses(n: &Node) -> bool {
     let p = &n.props;
-    let bits = listen::PRESS | listen::DOUBLE_PRESS | listen::TRACK | listen::ADJUST | listen::INPUT | listen::SUBMIT;
+    let bits = listen::PRESS | listen::DOUBLE_PRESS | listen::LONG_PRESS | listen::TRACK | listen::ADJUST | listen::INPUT | listen::SUBMIT;
     p.ev & bits != 0 || n.kind == Kind::Input || p.drag.is_some() || p.handle_of.is_some() || p.focusable == Some(true)
 }
 
 /// Whether a node is inside a `moves_window` node.
 fn inside_mover(h: &Host, n: &Node) -> bool {
+    let tree = h.tree();
     let mut at = n.parent;
     for _ in 0..256 {
-        let Some(up) = h.tree.nodes.get(&at) else { return false };
+        let Some(up) = tree.nodes.get(&at) else { return false };
         if up.props.moves_window {
             return true;
         }
@@ -206,9 +208,10 @@ pub(crate) fn after_build(h: &Host) {
     if !active() {
         return;
     }
-    PARTS.with(|m| m.borrow_mut().retain(|id, _| h.tree.nodes.contains_key(id)));
+    let tree = h.tree();
+    PARTS.with(|m| m.borrow_mut().retain(|id, _| tree.nodes.contains_key(id)));
     RADIUS.with(|c| {
-        if c.get().is_some_and(|(id, _)| h.tree.nodes.get(&id).is_none_or(|n| n.props.window_radius.is_none())) {
+        if c.get().is_some_and(|(id, _)| tree.nodes.get(&id).is_none_or(|n| n.props.window_radius.is_none())) {
             c.set(None)
         }
     });

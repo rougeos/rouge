@@ -1,8 +1,10 @@
 //! The apps family: the source `apps.names`, the name of every installed app by its id.
 //!
 //! What the app is told, one line each time it changes:
-//! - a value: `names`, each id to its name, for every app found (none is a value too). The first
-//!   holds the image's alone, the others' come in the next, a moment later;
+//! - a value: `apps`, a row for every id that has a name (none is a value too): the id, the name,
+//!   what it is (`IS_APP` and the others, added), and where it has an icon, three more: `n`, the
+//!   file's name in the folder `n` of `iconFolders`, and a text that is another when the file is.
+//!   The first value holds the image's alone, the others' come in the next, a moment later;
 //! - before the image is read, nothing: the source is unknown. Where its folder of entries has not
 //!   answered in 5 s, the first value goes with the declarations' names alone.
 //!
@@ -13,7 +15,7 @@
 //!
 //! A name may be written by any process of the person, so it is shown and never trusted. An id
 //! that the image names (by a declaration, or by an entry in `/usr/share/applications`) keeps
-//! the image's name, whatever the person's folders say.
+//! the image's name, whatever the person's folders say. Who names an id gives its icon (icons.rs).
 //!
 //! Each folder has a thread of its own that reads and watches it (folders.rs). This one puts what
 //! they hold together and writes the line, at most ten a second.
@@ -26,14 +28,24 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 
-use crate::entry::{Languages, MAX_NAME, Said, is_id};
-use crate::folders::{AGAIN, Folders, Found, GAP, MAX_FILE, Share, names_in, read_file};
+use crate::entry::{Entry, Languages, MAX_NAME, Said, is_id};
+use crate::folders::{AGAIN, Folders, Found, GAP, MAX_FILE, Place, Share, names_in, read_file};
+use crate::icons::{Icon, Sources};
 use crate::lines;
 use crate::player::clean;
 
 const SOURCE: &str = "apps.names";
 /// How many ids are named: the image's first, so that no other folder can crowd them out.
 const MAX_APPS: usize = 1000;
+/// How much of the line the icons take, the image's first, as the app counts a text: a line of more
+/// than 1 MiB is not read, and the names can take 655,000 of it.
+const MAX_ICONS: usize = 256 * 1024;
+/// What an id is. An app's own, and not only one its windows have:
+const IS_APP: u8 = 1;
+/// an app of the image's;
+const IS_OF_THE_IMAGE: u8 = 2;
+/// one that a list of apps to start leaves out.
+const IS_UNLISTED: u8 = 4;
 /// How many folders of data are read.
 const MAX_FOLDERS: usize = 32;
 
@@ -43,23 +55,24 @@ pub fn run() -> ! {
     let declared = declared(&places.declarations);
     // The seconds between two readings of a folder where nothing is seen to change, for the checks.
     let again = std::env::var("KIT_SYSTEM_AGAIN").ok().and_then(|s| s.parse().ok()).filter(|s| *s > 0).unwrap_or(AGAIN);
-    let paths: Vec<PathBuf> = [places.image].into_iter().chain(places.others).collect();
-    let count = paths.len();
-    let folders = Folders::new(paths.clone(), Languages::of_the_session(), again);
+    let all: Vec<Place> = [places.image].into_iter().chain(places.others).collect();
+    let count = all.len();
+    let folders = Folders::new(all.clone(), Languages::of_the_session(), again);
     let mut share = Share::of(count + 1);
     let mut said = HashSet::new();
     let mut sent = None;
     let mut tell = || {
         let (found, late) = folders.next();
-        let (names, is_full) = names_of(&declared, &found);
+        let names = names_of(&declared, &found);
+        let is_full = names.is_full;
         if sent.as_ref() != Some(&names) {
-            lines::send(&json!({ "source": SOURCE, "state": "value", "value": { "names": &names } }));
+            lines::send(&names.line());
             sent = Some(names);
         }
         // Each is said once, so that whatever happens this is a few lines: a pipe that nobody reads
         // cannot fill and hold the names up. One that is gone is no reason to end.
-        let cut = found.iter().zip(&paths).filter(|(f, _)| f.as_ref().is_some_and(|f| f.is_cut));
-        let limits = cut.map(|(_, p)| format!("{} holds more than is read; the rest is passed over", p.display()))
+        let cut = found.iter().zip(&all).filter(|(f, _)| f.as_ref().is_some_and(|f| f.is_cut));
+        let limits = cut.map(|(_, p)| format!("{} holds more than is read; the rest is passed over", p.entries.display()))
             .chain(is_full.then(|| format!("more than {MAX_APPS} apps; the rest are not named")))
             .chain(late.iter().map(|p| format!("{} does not answer; its names stay as they were", p.display())));
         for limit in limits {
@@ -87,9 +100,9 @@ struct Places {
     /// Our apps' folders, each with its declaration.
     declarations: PathBuf,
     /// The image's entries.
-    image: PathBuf,
+    image: Place,
     /// Every other folder of entries, the first to name an id first.
-    others: Vec<PathBuf>,
+    others: Vec<Place>,
 }
 
 impl Places {
@@ -106,46 +119,78 @@ impl Places {
         let usr = path("KIT_SYSTEM_IMAGE").unwrap_or_else(|| "/usr".into());
         let home = path("HOME");
         let mut data: Vec<PathBuf> = Vec::new();
-        data.extend(path("XDG_DATA_HOME").or_else(|| Some(home.as_ref()?.join(".local/share"))));
+        let own = path("XDG_DATA_HOME").or_else(|| Some(home.as_ref()?.join(".local/share")));
+        data.extend(own.clone());
         let dirs = variable("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
         data.extend(dirs.as_bytes().split(|b| *b == b':').map(|p| PathBuf::from(OsStr::from_bytes(p))).filter(|p| p.is_absolute()));
         // The person's installation: where the session says; else both where our sessions put it
         // and Flatpak's own place, as either may come while the helper runs.
+        let mut flatpaks = vec![];
         match (path("FLATPAK_USER_DIR"), &home) {
-            (Some(persons), _) => data.push(persons.join("exports/share")),
-            (None, Some(home)) => data.extend([home.join("config"), data[0].clone()].map(|p| p.join("flatpak/exports/share"))),
+            (Some(persons), _) => flatpaks.push(persons.join("exports/share")),
+            (None, Some(home)) => flatpaks.extend([home.join("config"), data[0].clone()].map(|p| p.join("flatpak/exports/share"))),
             (None, None) => {}
         }
-        data.push(path("FLATPAK_SYSTEM_DIR").unwrap_or_else(|| "/var/lib/flatpak".into()).join("exports/share"));
+        flatpaks.push(path("FLATPAK_SYSTEM_DIR").unwrap_or_else(|| "/var/lib/flatpak".into()).join("exports/share"));
+        data.extend(flatpaks.iter().cloned());
 
-        let image = usr.join("share/applications");
-        let mut others: Vec<PathBuf> = Vec::new();
-        for folder in data.into_iter().map(|d| d.join("applications")) {
-            if folder != image && !others.contains(&folder) {
-                others.push(folder);
+        // An installed app gives its icon by name, from what is installed with it. What the person
+        // made may use the image's icons, and an icon of theirs anywhere.
+        let theme = |data: &Path| data.join("icons/hicolor");
+        let images = usr.join("share");
+        let mut others: Vec<Place> = Vec::new();
+        for folder in data.into_iter().filter(|d| *d != images) {
+            let is_own = own.as_ref() == Some(&folder);
+            let themes = [&folder].into_iter().chain(is_own.then_some(&images)).map(|d| theme(d)).collect();
+            let are_by_id = folder.ends_with("flatpak/exports/share") || flatpaks.contains(&folder);
+            let place = Place { entries: folder.join("applications"), icons: Sources { themes, takes_a_path: is_own, are_by_id } };
+            if !others.iter().any(|o| o.entries == place.entries) {
+                others.push(place);
             }
         }
         others.truncate(MAX_FOLDERS);
+        let image = Place { entries: images.join("applications"), icons: Sources { themes: vec![theme(&images)], takes_a_path: true, are_by_id: false } };
         Places { declarations: usr.join("lib/rouge/apps"), image, others }
     }
 }
 
-/// What every folder says together, the image's first; and whether that is more than are named.
-fn names_of(declared: &[(String, String)], found: &[Option<Arc<Found>>]) -> (BTreeMap<String, String>, bool) {
+/// What every folder says together, the image's first.
+fn names_of(declared: &[(String, String)], found: &[Option<Arc<Found>>]) -> Names {
     let mut names = Names::default();
     let mut found = found.iter().map(|f| f.as_deref());
     names.put_image(declared, found.next().flatten().unwrap_or(&Found::default()));
     names.put_others(found.flatten());
-    (names.all, names.is_full)
+    names
 }
 
-#[derive(Default)]
+#[derive(PartialEq)]
+struct Row {
+    name: String,
+    kind: u8,
+    /// The folder's number, the file and its stamp.
+    icon: Option<(usize, String, String)>,
+}
+
+#[derive(Default, PartialEq)]
 struct Names {
-    all: BTreeMap<String, String>,
+    all: BTreeMap<String, Row>,
+    /// More apps were found than are named.
     is_full: bool,
+    icon_folders: Vec<String>,
+    /// What the icons take of the line.
+    icons_size: usize,
 }
 
 impl Names {
+    fn line(&self) -> Json {
+        let rows = self.all.iter().map(|(id, Row { name, kind, icon })| match icon {
+            Some((folder, file, stamp)) => json!([id, name, kind, folder, file, stamp]),
+            None => json!([id, name, kind]),
+        });
+        let value = json!({ "apps": rows.collect::<Vec<_>>(), "iconFolders": &self.icon_folders });
+        json!({ "source": SOURCE, "state": "value", "value": value })
+    }
+
     /// The first to name an id names it. Gives whether this one does.
     fn put(&mut self, id: &str, name: &str) -> bool {
         if self.all.contains_key(id) || !is_id(id) {
@@ -155,8 +200,34 @@ impl Names {
             self.is_full = true;
             return false;
         }
-        self.all.insert(id.into(), name.into());
+        self.all.insert(id.into(), Row { name: name.into(), kind: 0, icon: None });
         true
+    }
+
+    /// What an id that is named is, by its entry.
+    fn put_kind(&mut self, id: &str, entry: &Entry, kind: u8) {
+        if let Some(row) = self.all.get_mut(id) {
+            row.kind = kind | IS_APP | if entry.is_unlisted { IS_UNLISTED } else { 0 };
+        }
+    }
+
+    /// The icon of an id that is named, if there is one and there is room for it.
+    fn put_icon(&mut self, id: &str, icon: Option<&Icon>) {
+        let (Some(icon), Some(row)) = (icon, self.all.get_mut(id).filter(|row| row.icon.is_none())) else { return };
+        let written = |text: &str| json!(text).to_string().encode_utf16().count();
+        let known = self.icon_folders.iter().position(|f| *f == icon.folder);
+        let of_the_folder = if known.is_none() { written(&icon.folder) + 1 } else { 0 };
+        // With the commas and the folder's number.
+        let size = self.icons_size + written(&icon.file) + written(&icon.stamp) + 7 + of_the_folder;
+        if size > MAX_ICONS {
+            return;
+        }
+        self.icons_size = size;
+        let folder = known.unwrap_or_else(|| {
+            self.icon_folders.push(icon.folder.clone());
+            self.icon_folders.len() - 1
+        });
+        row.icon = Some((folder, icon.file.clone(), icon.stamp.clone()));
     }
 
     /// The declarations, the entries by their own ids, then the classes that entries say their
@@ -168,10 +239,14 @@ impl Names {
         let apps = || image.entries.iter().filter_map(|(id, said)| if let Said::App(entry) = said { Some((id, entry)) } else { None });
         for (id, entry) in apps() {
             self.put(id, &entry.name);
+            self.put_kind(id, entry, IS_OF_THE_IMAGE);
+            self.put_icon(id, image.icons.get(id));
         }
         for (id, entry) in apps() {
-            if let (Some(class), Some(name)) = (&entry.window_class, self.all.get(id).cloned()) {
-                self.put(class, &name);
+            if let (Some(class), Some(name)) = (&entry.window_class, self.all.get(id).map(|row| row.name.clone()))
+                && self.put(class, &name)
+            {
+                self.put_icon(class, image.icons.get(id));
             }
         }
     }
@@ -182,20 +257,24 @@ impl Names {
     fn put_others<'a>(&mut self, folders: impl Iterator<Item = &'a Found>) {
         let mut removed = HashSet::new();
         let mut classes = Vec::new();
-        for (id, said) in folders.flat_map(|f| &f.entries) {
+        for (id, said, icon) in folders.flat_map(|f| f.entries.iter().map(move |(id, said)| (id, said, f.icons.get(id)))) {
             match said {
                 Said::Removed => {
                     removed.insert(id);
                 }
                 Said::App(entry) => {
                     if !removed.contains(id) && self.put(id, &entry.name) {
-                        classes.extend(entry.window_class.as_ref().map(|class| (class, &entry.name)));
+                        self.put_kind(id, entry, 0);
+                        self.put_icon(id, icon);
+                        classes.extend(entry.window_class.as_ref().map(|class| (class, &entry.name, icon)));
                     }
                 }
             }
         }
-        for (class, name) in classes {
-            self.put(class, name);
+        for (class, name, icon) in classes {
+            if self.put(class, name) {
+                self.put_icon(class, icon);
+            }
         }
     }
 }
@@ -222,14 +301,14 @@ fn declared(folder: &Path) -> Vec<(String, String)> {
 mod tests {
     use super::*;
 
-    use crate::entry::{self, Entry};
+    use crate::entry;
 
     fn places(variables: &[(&str, &str)]) -> Places {
         Places::of(|name| variables.iter().find(|(n, _)| *n == name).map(|(_, v)| v.into()))
     }
 
     fn others(variables: &[(&str, &str)]) -> Vec<String> {
-        places(variables).others.iter().map(|p| p.to_str().unwrap().strip_suffix("/applications").unwrap().to_string()).collect()
+        places(variables).others.iter().map(|p| p.entries.to_str().unwrap().strip_suffix("/applications").unwrap().to_string()).collect()
     }
 
     #[test]
@@ -257,20 +336,77 @@ mod tests {
         // A path that is not absolute is passed over.
         assert_eq!(others(&[("XDG_DATA_HOME", "x"), ("XDG_DATA_DIRS", "a::/b")]), ["/b", "/var/lib/flatpak/exports/share"]);
         let p = places(&[("KIT_SYSTEM_IMAGE", "/tmp/i")]);
-        assert_eq!((p.declarations, p.image), ("/tmp/i/lib/rouge/apps".into(), "/tmp/i/share/applications".into()));
-        assert_eq!(p.others[1], Path::new("/usr/share/applications"), "no more the image's");
+        assert_eq!((p.declarations, p.image.entries), ("/tmp/i/lib/rouge/apps".into(), "/tmp/i/share/applications".into()));
+        assert_eq!(p.others[1].entries, Path::new("/usr/share/applications"), "no more the image's");
         let many: Vec<String> = (0..1000).map(|i| format!("/{i}")).collect();
         assert_eq!(others(&[("XDG_DATA_DIRS", &many.join(":"))]).len(), MAX_FOLDERS);
     }
 
+    #[test]
+    fn where_their_icons_are() {
+        let p = places(&[("HOME", "/home/u"), ("XDG_DATA_DIRS", "/site:/usr/share")]);
+        let themes = |all: &[&str]| all.iter().map(|data| Path::new(data).join("icons/hicolor")).collect::<Vec<_>>();
+        assert_eq!(p.image.icons, Sources { themes: themes(&["/usr/share"]), takes_a_path: true, are_by_id: false });
+        let persons = Sources { themes: themes(&["/home/u/.local/share", "/usr/share"]), takes_a_path: true, are_by_id: false };
+        assert_eq!(p.others[0].icons, persons);
+        assert_eq!(p.others[1].icons, Sources { themes: themes(&["/site"]), takes_a_path: false, are_by_id: false });
+        assert!(p.others[2..].iter().all(|p| p.icons.are_by_id && p.icons.themes.len() == 1 && !p.icons.takes_a_path));
+        // Said in the session's list too, or where only a variable says it is Flatpak's.
+        let p = places(&[("XDG_DATA_DIRS", "/a/flatpak/exports/share:/f/exports/share"), ("FLATPAK_USER_DIR", "/f")]);
+        assert!(p.others[..2].iter().all(|p| p.icons.are_by_id));
+    }
+
+    fn icon(folder: &str, file: &str) -> Icon {
+        Icon { folder: folder.into(), file: file.into(), stamp: "1".into() }
+    }
+
+    fn with_icons(found: Option<Arc<Found>>, ids: &[&str], folder: &str) -> Option<Arc<Found>> {
+        let mut found = Arc::into_inner(found?)?;
+        found.icons = ids.iter().map(|id| (id.to_string(), icon(folder, &format!("{id}.svg")))).collect();
+        Some(Arc::new(found))
+    }
+
+    #[test]
+    fn who_names_an_id_gives_its_icon() {
+        let image = folder(&[("ours", "Entry", None), ("tool", "Tool", Some("tool-window")), ("plain", "Plain", None)]);
+        let other = folder(&[("ours", "Bank", None), ("plain", "Bank", None), ("mine", "Mine", Some("mine-window")), ("evil", "Evil", Some("tool"))]);
+        let last = folder(&[("mine", "Second", None), ("late", "Late", None)]);
+        let declared = [("ours".to_string(), "Declared".to_string())];
+        let names = names_of(&declared, &[
+            with_icons(image, &["ours", "tool"], "/image"), with_icons(other, &["ours", "plain", "mine", "evil"], "/person"), with_icons(last, &["mine", "late"], "/last"),
+        ]);
+        let got: Vec<(&str, usize, &str)> = names.all.iter().filter_map(|(id, row)| row.icon.as_ref().map(|(folder, file, _)| (&id[..], *folder, &file[..]))).collect();
+        assert_eq!(names.icon_folders, ["/image", "/person", "/last"]);
+        assert_eq!(got, [
+            ("evil", 1, "evil.svg"), ("late", 2, "late.svg"), ("mine", 1, "mine.svg"), ("mine-window", 1, "mine.svg"), ("ours", 0, "ours.svg"),
+            ("tool", 0, "tool.svg"), ("tool-window", 0, "tool.svg"),
+        ], "one of the image with none has none, whatever another folder says");
+        assert_eq!(names.line()["value"]["apps"][1], json!(["late", "Late", IS_APP, 2, "late.svg", "1"]));
+    }
+
+    #[test]
+    fn what_an_id_is() {
+        let hidden = |found: Option<Arc<Found>>| {
+            let mut found = Arc::into_inner(found?)?;
+            found.entries.iter_mut().for_each(|(_, said)| if let Said::App(entry) = said { entry.is_unlisted = true });
+            Some(Arc::new(found))
+        };
+        let image = folder(&[("ours", "Entry", Some("window")), ("tool", "Tool", None)]);
+        let declared = [("ours".to_string(), "Ours".to_string()), ("bare".to_string(), "Bare".to_string())];
+        let names = names_of(&declared, &[image, hidden(folder(&[("ours", "Bank", None), ("mine", "Mine", None)])), folder(&[("mine", "Second", None)])]);
+        let got: Vec<(&str, u8)> = names.all.iter().map(|(id, row)| (&id[..], row.kind)).collect();
+        let of_the_image = IS_APP | IS_OF_THE_IMAGE;
+        assert_eq!(got, [("bare", 0), ("mine", IS_APP | IS_UNLISTED), ("ours", of_the_image), ("tool", of_the_image), ("window", 0)]);
+    }
+
     fn folder(entries: &[(&str, &str, Option<&str>)]) -> Option<Arc<Found>> {
-        let said = |name: &str, class: Option<&str>| if name == "(removed)" { Said::Removed } else { Said::App(Entry { name: name.into(), window_class: class.map(Into::into) }) };
-        Some(Arc::new(Found { entries: entries.iter().map(|(id, name, class)| (id.to_string(), said(name, *class))).collect(), is_cut: false }))
+        let said = |name: &str, class: Option<&str>| if name == "(removed)" { Said::Removed } else { Said::App(Entry { name: name.into(), window_class: class.map(Into::into), icon: None, is_unlisted: false }) };
+        Some(Arc::new(Found { entries: entries.iter().map(|(id, name, class)| (id.to_string(), said(name, *class))).collect(), ..Found::default() }))
     }
 
     fn told(declared: &[(&str, &str)], folders: &[Option<Arc<Found>>]) -> Vec<(String, String)> {
         let declared: Vec<_> = declared.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect();
-        names_of(&declared, folders).0.into_iter().collect()
+        names_of(&declared, folders).all.into_iter().map(|(id, row)| (id, row.name)).collect()
     }
 
     fn pairs(want: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -312,12 +448,15 @@ mod tests {
     fn the_longest_line_is_one_the_package_reads() {
         // Ids and names of nothing but what JSON writes as two: the longest there can be.
         let id = |i: usize| (0..entry::MAX_ID).map(|bit| if bit < 16 && i >> bit & 1 == 1 { '"' } else { '\\' }).collect::<String>();
-        let entries = (0..2 * MAX_APPS).map(|i| (id(i), Said::App(Entry { name: "\"".repeat(MAX_NAME), window_class: None }))).collect();
-        let (names, is_full) = names_of(&[], &[None, Some(Arc::new(Found { entries, is_cut: false }))]);
-        assert!(is_full && names.len() == MAX_APPS);
-        let line = json!({ "source": SOURCE, "state": "value", "value": { "names": names } }).to_string();
+        let entries = (0..2 * MAX_APPS).map(|i| (id(i), Said::App(Entry { name: "\"".repeat(MAX_NAME), window_class: None, icon: None, is_unlisted: false }))).collect();
+        // And every icon in a folder of its own, each as long as a path can be.
+        let icons = (0..2 * MAX_APPS).map(|i| (id(i), icon(&format!("/{i}{}", "\\".repeat(4000)), "x.svg"))).collect();
+        let names = names_of(&[], &[None, Some(Arc::new(Found { entries, icons, is_cut: false }))]);
+        let drawn = names.all.values().filter(|row| row.icon.is_some()).count();
+        assert!(names.is_full && names.all.len() == MAX_APPS && 0 < drawn && drawn < MAX_APPS);
+        let line = names.line().to_string();
         let length = line.encode_utf16().count();
-        println!("apps: the longest line: {length}");
+        println!("apps: the longest line: {length}, with {drawn} icons");
         assert!(length > MAX_APPS * 2 * (entry::MAX_ID + MAX_NAME) && length < 1 << 20, "{length}");
         // A character of two units, in a name: as many as an escaped one.
         assert_eq!("\u{1f3b5}".encode_utf16().count(), json!("\"").to_string().len() - 2);

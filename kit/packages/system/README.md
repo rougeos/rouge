@@ -141,7 +141,7 @@ The picture of the song that `player.current` shows (`MediaArtwork`):
 
 ### `apps.names`
 
-The names of the apps installed (`AppNames`), for showing which app a window is of:
+The apps installed (`AppNames`), their names and their icons, for showing which app a window is of:
 
 ```tsx
 const installed = useSystemValue(apps.names);
@@ -150,6 +150,13 @@ const name = installed.kind === "value" ? installed.value.names.get(window.appId
 
 - `names` is a map from an app's id, as its window gives it, to its name: our apps' as they declare
   it, any other's from its desktop entry, in the session's language. At most 64 characters.
+- `icons` is a map from the same ids to the icon's file (`AppIconFile`): its `folder`, its name in
+  it, `file`, and a `stamp` that is another when the file is. An app with no icon is not in it. Draw it
+  with `<AppIcon>` of `@rouge-kit/components`. The file comes from the app: nothing else may open it
+  but by `openRegularFile`, or decode it but by `readPicture`.
+- `apps` has each app once, by its own id: `isSystem` for one of the image, and `isUnlisted` for one
+  that a list of apps to start leaves out. The two maps above have the other ids of its windows too, so never make a list of
+  them.
 - An app installed, renamed or removed while yours runs is a new value, a moment later.
 - An id that is not there has no name to show. Show the whole id: a part of it could read as another
   app's name.

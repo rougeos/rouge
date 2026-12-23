@@ -391,9 +391,12 @@ seconds either way; x86_64 gives the same order):
 | `initial-selection` (a text field that opens with part of its text selected, typed into; T639, added after the measure) | 9 on the remote machine | 3 |
 | `given-selection` (the arrows in a list whose selection its app gives; T763, added after the measure) | 9 on the remote machine | 3 |
 | `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
+| `shorter-field` (a field that gets shorter keeps its caret's line in view, on both painters; T900, added after the measure) | 22 on a hosted runner | 3 |
+| `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
+| `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
 
 The parts that use our compositor (above, "Our compositor") stay in
 shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
@@ -438,6 +441,9 @@ split, from estimates, left shard 3 at 12m13s (`prototypes` took 259 s, not the 
 | 2 | `lists` 310, `canvas-pan` 27, `focus-at-start` 20, `switch` 19, `cross-fade` 18, `settled` 17, `painter` 14, `window-size` 12, `flick` 12, `shape` 10, `scroll-points` 6, `session-start` 3, `patches` 1 | 469 |
 | 3 | `prototypes` 259, `motion-set` 118, `shell-appearance` 15, then `tasks` 88 | 480 |
 | 4 | `caret` 156, `animated-number` 63, `desktop` 56, `fade` 53, `canvas-reload` 50, `assistive` 26, `table-columns` 22, `pseudo-entries` 21, `fallback-fonts` 15, `min-size` 10, `template` 9, `blur` 9 (last), and twelve parts of 1 to 7 s | 520 |
+
+`caret` is longer since T909 by its run between the whole scales: 39 s on a hosted arm64 runner
+(gh-51393706331), so shard 4 comes to about 560 s until the parts are evened again.
 
 Four parts came after that run, each in the shard with room for it: `shell-feed` (T431, 5 s) in
 shard 1, `closing` (T432, under our compositor, 3 s) and `image-fonts` (T371, 16 s on the remote
@@ -517,10 +523,12 @@ every other check's starts of one app are processes of their own; `launches` uns
 `scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
 takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
 
-`list-top` (T874: a list shown with one row first in view) is in shard 1.
+`list-top` (T874: a list shown with one row first in view), `long-press` (T872: a press held still,
+by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
+hosted runner) are in shard 1.
 
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
-the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
+the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
 the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
 
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
@@ -543,6 +551,10 @@ compositor and is in shard 2. The backend's `overlay-surfaces` feature is built 
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
+`shell-menus` (T879: menus out of a bar of the shell that never takes the keyboard, each way one can
+end, from title to title, and the bar taken away and at another scale with one open) took 24 and
+26 s on a hosted arm64 runner (gh-51389254699); it needs the compositor and is in shard 2.
+
 `active-look` (T593: a window opened in front and behind, and its menu's keyboard taken by another
 app's window, on sway and under our compositor) took 3 s in the workflow (run 51314909495); it needs
 the compositor and is in shard 2.
@@ -560,6 +572,10 @@ and an app's window, light and dark, at scale 1 and 2) leaves its four pictures 
 `dialog-height` and `checkbox-label` (T860, T870: dialogs in a window 360 points high, with real keys
 through every choice, and labels too long for their row) took 35 s and 2 s on a hosted arm64 runner
 (job gh-51377483246). They need no compositor and are in shard 4, the shortest.
+
+`radio-tab` (T915: where Tab enters a radio group and a segmented control, and arrow keys pressed
+faster than an app answers) took 13 s on a hosted arm64 runner (job gh-51385072108). It needs no
+compositor and is in shard 4.
 
 `lock-screen` (T310: the lock screen as the owner settled it: its one bar, the clock's roll frame by
 frame, the field's dots until the answer, and signing in and locking again in the canvas's live
@@ -659,6 +675,11 @@ A fifth, `os.mac.window-stays` (T858; `packages/components/test/window_controls_
 app of `packages/components/test/app/lifetime.tsx` with its window said to stay, reads which of the
 window's three buttons take a press, and presses close and minimize through the system. UNJUDGED
 where the session takes no posted input.
+Another, `os.mac.present` (T843; `packages/components/test/present_mac.py`), asks a window that
+stands still for one more frame (the inspect request `present`) again and again, with the painter
+the renderer chooses and with its software one, and holds a still window to drawing nothing. A
+request fails when no frame was drawn for it. The runner's display gives no frame a time on screen,
+so its answers say `discarded`, or `sent` after 3 s, and both count.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
