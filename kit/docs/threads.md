@@ -207,6 +207,10 @@ click. Now:
   the thread ends); when it is torn down while the window is open, the backend logs
   `kit: the app's JavaScript thread has stopped …` and `{"event":"app-gone",…}`, and draws the
   window busy for good;
+- with no window open there is nothing to draw busy and nobody to close it, so the process ends
+  with status 1, and what started it starts it again (T809): our compositor a piece of the
+  desktop, its unit an app kept without its window. The same holds when a kept app's thread ended
+  under its window, once the person closes it;
 - the canvas's control API logs `{"event":"control-closed",…}` when its record and socket go
   with the thread, or as the process ends (`onClosing`).
 
