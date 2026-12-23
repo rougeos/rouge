@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:51Z
+updated: 2026-12-23T12:48Z
 ---
 
 ## Goal
@@ -135,3 +135,33 @@ The shape (T640's answer):
 - 2026-12-23T11:51Z Found while testing: a request whose caller is killed in the few milliseconds in which its sandbox is being made can leave that sandbox behind for a while (up to 20 s of processor time, still confined). bwrap ties the sandbox's life to its own only just before the program in it starts.
   - Changed: the helper closes the decoder's report pipe before it ends the sandbox, so a decoder that starts too late finds nobody and ends.
   - With 150 requests killed at random moments: 12 left something after half a second before the change, 2 after it. I am looking at those two.
+- 2026-12-23T12:06Z The early kill, settled. The cause: bwrap makes its sandbox in two halves, and a kill between them left the inner half waiting for ever.
+  - Before: 9 of 1,400 requests killed or left in their first 12 ms left such a process behind, for good.
+  - Now the helper never ends a sandbox from outside: its own end does, through the kernel, once the sandbox stands; a decoder that starts after that finds nobody to report to and ends. 0 of 1,400 stay; under a heavy load 11 took a little over half a second to go.
+  - One point of the second list costs more than it gives: rseq cannot leave the list of calls. The C library ends a program whose later threads may not use it.
+- 2026-12-23T12:21Z What the number of threads costs (a busy Mac, 7 runs each in turn, the least time of each):
+  - 24-megapixel AVIF in tiles: 470 ms as it was, 589 ms when the processors cannot be asked for, 524 ms with 4, 456 ms with 8.
+  - The same as one picture: 493 ms, 1,225 ms, 510 ms, 460 ms. The AV1 decoder takes one thread when nobody answers.
+  - So the number is 4: the call filter refuses the question, so no machine's own number gets in, and a small library of ours, loaded into the programs in the sandbox, answers 4.
+- 2026-12-23T12:27Z The framework's own check script passes against the new helper in my container: 15 of 15. The step that hands the library an SVG from its root element on stays: without it an SVG that begins with a comment of 500 characters is refused. The new check of threads does not yet fail when the shared heap is taken out; I am finding out why.
+- 2026-12-23T12:28Z Committed on the branch, signed and not pushed: the thread fault, N1 to N5 and the points of both lists. In my container 70 of 71 checks pass; the last needs a user's service manager, which only a VM has. Next: the four questions, then the lab bundle.
+- 2026-12-23T12:35Z The lab bundle is put together for both architectures. Tried on the new build in my container:
+  - 2,040 PDF pages with fractional crop boxes, all four turns, --fit and --fill: none refused.
+  - 1,000 damaged files: no crash, no wrong size, none over the time.
+  - A file cut short while it is decoded: damaged, failed, or whole when it was read before the cut. Never a wait past the limit.
+  - An SVG, PNG, AVIF or TIFF read under another kind's name is refused by the library with our setting, so only our own list counts.
+  - Next: the bundle in the VM. The VM waits for a slot of the shared lock.
+- 2026-12-23T12:40Z The new lab bundle has run in the Mac's VM (aarch64, 4 processors, main's image with the new build laid over):
+  - G11's guest part: 75 of 75 checks.
+  - In the Flatpak: every kind but PDF decodes, a sandbox with a network, a plain start and the app itself are refused, and the probe reaches nothing.
+  - Still running there: the price of the thread count, early kills, the framework's own checks.
+- 2026-12-23T12:43Z Ready for the coordinator: two commits on the branch, signed and not pushed (516244a35), and a new lab bundle for x86_64.
+  - In the VM the whole bundle ran in 294 s: 75 of 75 checks, none of 800 early-ended requests left anything behind, the framework's own 15 checks pass.
+  - 4 threads against 8 or 24 made no difference there that stands out from the noise. The figure that counts is the test machine's.
+  - Not tried: the x86_64 programs of the bundle, and the element's new install line in a real build.
+  - Waiting on the coordinator's run on the test machine, then one push.
+- 2026-12-23T12:47Z Coordinator: run on the lab PC (x86_64, 24 processors): 75 of 75 checks, the framework's 15 checks with 0 failed, 0 of 800 cut-off requests left anything behind
+  - JPEG of 24 MP at 1040x650: 91 ms (bar 100)
+  - AVIF of 24 MP: 398 ms, against 254 ms with the earlier program where that one worked; accepted
+  - The change is read and approved; the full run is next
+- 2026-12-23T12:48Z The bundle passed whole on the x86_64 test machine (24 processors): 75 of 75 checks, the framework's 15, and nothing left behind by 800 early-ended requests. The coordinator approved the change. The page now has these figures, the slower AVIF among them (254 ms before, 398 ms now; one shared heap is a likely cause, not tried). Next: merge main, check, push once.

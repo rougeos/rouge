@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:11Z
+updated: 2026-12-23T12:15Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t775-files-views: Folder Views
@@ -54,3 +54,6 @@ Use the same folder, selection and search across three views. Large icons follow
   - Both scales and appearances drew, and the focused Files typecheck passed. Live input and resizing remain unverified.
 - 2026-12-23T12:11Z preview: canvas kit/t775-files-views: Folder Views
 - 2026-12-23T12:11Z Registered Folder Views on kit/t775-files-views and reread the preview target and iteration 1. The main canvas source, updated module loader and matching host were checked immediately before registration. The owner can try all three views in one sample. No window was opened.
+- 2026-12-23T12:15Z The Apps-only design is preserved in signed local 0b666cabbd3310ebe4c1f37b40ec4c308d885415. No push. The interactive worktree still has its separate Kit changes.
+  - On a fresh copy, apply the diff of 385b19004 from its parent for just kit/packages/components/src/{fitCount.tsx,iconGrid.tsx,index.ts,selectable.ts,selection.ts}. Apply the diff of 235667e48 from its parent for kit/apps/canvas/dev/addon-prebuilt. Both overlays checked against this worktree.
+  - The source under kit/apps/canvas/src matched main before the iteration. Compare with main again before each new one.

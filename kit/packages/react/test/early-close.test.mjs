@@ -10,7 +10,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { StrictMode, createElement as h, useEffect, useLayoutEffect, useState } from "react";
+import { StrictMode, Suspense, createElement as h, use, useEffect, useLayoutEffect, useState } from "react";
 
 mkdirSync(fileURLToPath(new URL("../node_modules", import.meta.url)), { recursive: true });
 const dir = mkdtempSync(fileURLToPath(new URL("../node_modules/.test-", import.meta.url)));
@@ -48,6 +48,15 @@ const turns = async (n = 20) => {
 const seen = [];
 let shown = false;
 
+// An effect that takes 10 ms: React's scheduler, which gives way after 5, then commits it in one
+// turn of the event loop and what follows it in a later one.
+const SlowEffect = () => {
+  useEffect(() => {
+    for (const from = performance.now(); performance.now() - from < 10; );
+  }, []);
+  return null;
+};
+
 // As the test app (components/test/app/lifetime.tsx): onLaunch registered in an effect; a launch
 // shows the window but the action `echo`.
 const App = () => {
@@ -84,6 +93,21 @@ const Removed = () => {
   return h(Window, { onClose: () => { seen.push("close"); setGone(true); } }, h("view", {}));
 };
 
+// An app that keeps its `<Window>` after the close, in a boundary that then waits for data: React
+// runs the effects of what the boundary holds again when the data comes.
+let waitFor;
+let timesShown = 0;
+const Kept = () => {
+  const [data, setData] = useState(undefined);
+  waitFor = setData;
+  return h(Suspense, { fallback: null }, h(Window, { onClose: () => seen.push("close") }, h("view", {})), h(Reader, { data }));
+};
+const Reader = ({ data }) => {
+  if (data) use(data);
+  useLayoutEffect(() => { timesShown++; }, []);
+  return null;
+};
+
 // As Files (apps/files/src/startFiles.tsx): onLaunch registered at the process's scope, just after
 // its first render() and before React's first commit; a launch while its window is active is
 // ignored; onClose renders null.
@@ -106,8 +130,8 @@ const style = process.env.EARLY_CLOSE_STYLE;
 if (!order) {
   // Each order in a process of its own (this file run again with EARLY_CLOSE_ORDER).
   const { spawnSync } = await import("node:child_process");
-  const run = (o, st) => {
-    const p = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, EARLY_CLOSE_ORDER: o, EARLY_CLOSE_STYLE: st }, encoding: "utf8" });
+  const run = (o, st, env = {}) => {
+    const p = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { env: { ...process.env, ...env, EARLY_CLOSE_ORDER: o, EARLY_CLOSE_STYLE: st }, encoding: "utf8" });
     return { status: p.status, out: p.stdout.trim().split("\n").pop(), err: p.stderr };
   };
   const cases = [
@@ -130,13 +154,17 @@ if (!order) {
       assert.equal(r.status, 0, r.err);
       assert.deepEqual(JSON.parse(r.out), { seen: ["activate", ...want], shown: isShown, asked: wantAsked });
     });
-    // Strict mode (development): every layout effect runs twice at mount, so the first claim is
-    // released before it told the close, and the second tells it: once, the window not asked for.
-    test(`held ${o}, under StrictMode`, () => {
-      const r = run(o, "strict");
-      assert.equal(r.status, 0, r.err);
-      assert.deepEqual(JSON.parse(r.out), { seen: want, shown: isShown, asked: wantAsked });
-    });
+    // Strict mode (development): the effects run twice at mount. The first claim tells the close,
+    // and the second, of the same `<Window>`, is a closed one: told once, the window not asked for.
+    // With a slow effect the second claim is still there when the batch is sent: before T731 it
+    // asked for a window then, and on a busy machine without one.
+    for (const [st, name] of [["strict", "under StrictMode"], ["strict-slow", "under StrictMode, with a slow effect"]]) {
+      test(`held ${o}, ${name}`, () => {
+        const r = run(o, st);
+        assert.equal(r.status, 0, r.err);
+        assert.deepEqual(JSON.parse(r.out), { seen: want, shown: isShown, asked: wantAsked });
+      });
+    }
   }
   // A visible start whose first commit has no `<Window>` (the app reads its data first): the start
   // window waits for the first `<Window>`, so nothing is asked of it before; a close made
@@ -159,6 +187,15 @@ if (!order) {
       const r = run(o, "hidden");
       assert.equal(r.status, 0, r.err);
       assert.deepEqual(JSON.parse(r.out).asked, wantAsked);
+    });
+  }
+  // The same second claim with no strict mode, in an app as people have it: a window the person
+  // closed stays closed when a boundary around it waits for data and shows its content again.
+  for (const kind of ["development", "production"]) {
+    test(`a closed <Window> the app keeps, in a boundary that waits again (${kind})`, () => {
+      const r = run("windowclosed", "boundary", { NODE_ENV: kind });
+      assert.equal(r.status, 0, r.err);
+      assert.deepEqual(JSON.parse(r.out), { seen: ["close"], shown: 2, asked: [] });
     });
   }
   // The `<Window>` that was to be told removed before it told: nobody is told (no `<Window>` is
@@ -189,6 +226,18 @@ if (!order) {
     process.stdout.write(JSON.stringify({ seen, shown, asked }) + "\n");
     process.exit(0);
   }
+  if (style === "boundary") {
+    render(h(Kept));
+    await turns();
+    send(JSON.stringify({ t: "windowclosed" }));
+    await turns();
+    waitFor(Promise.resolve());
+    // The boundary's content back on screen: its effects have run a second time.
+    for (const from = performance.now(); timesShown < 2 && performance.now() - from < 30_000; ) await turns(1);
+    await turns();
+    process.stdout.write(JSON.stringify({ seen, shown: timesShown, asked }) + "\n");
+    process.exit(0);
+  }
   if (style === "null-first") {
     render(null);
     await turns();
@@ -206,6 +255,7 @@ if (!order) {
     filesOpen();
     onLaunch(filesHandler);
   } else if (style === "strict") render(h(StrictMode, {}, h(App)));
+  else if (style === "strict-slow") render(h(StrictMode, {}, h(App), h(SlowEffect)));
   else if (style === "removed") render(h(Removed));
   else render(h(App));
   for (const e of order.split(",")) {

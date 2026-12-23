@@ -34,7 +34,7 @@ for (const { px: pt, stroke, use } of SIZES) {
   if (!Number.isInteger(px)) { console.log(`${pt} pt at ${scale}: ${px} px, not whole; left out`); continue; }
   for (const filled of [false, true]) {
     if (filled && stroke !== 1.75) continue; // a twin is the same at every stroke
-    const list = set.filter((i) => !filled || i.f);
+    const list = set.filter((i) => (filled ? i.f : i.o)); // a drawing that is only filled has no outline
     const line: Record<string, unknown> = { px, stroke: filled ? "filled" : stroke, use, icons: list.length };
     for (const mode of MODES) {
       const cr: number[] = [], offs: number[] = [];

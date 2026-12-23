@@ -293,10 +293,13 @@ export interface KeyDownEvent {
 export interface Glyph {
   /** The grid's size in units. Default 24. */
   v?: number;
-  /** The outline, stroked with round caps and joins. */
+  /** The outline, stroked with round caps and joins. Empty: the drawing is only filled, and `f`
+   *  is drawn whether `filled` is set or not. */
   o: string;
   /** The filled twin, fill only (non-zero winding), when there is one. */
   f?: string;
+  /** Parts filled under the drawing in the same color, faint: what is not lit. */
+  faint?: string;
 }
 
 export interface IconProps extends BaseProps {

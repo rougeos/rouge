@@ -1,4 +1,5 @@
-import { isTextName, type FolderCache, type FolderSnapshot } from "./folderCache.ts";
+import { isTextName } from "./byteNames.ts";
+import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import type { WindowState } from "./windowState.ts";
 
 type Dialog = { readonly kind: "open" } | { readonly kind: "save"; readonly name: string };

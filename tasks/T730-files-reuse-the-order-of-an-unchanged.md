@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:52Z
-blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+updated: 2026-12-23T12:38Z
+blocked: The initial 92 Files cases passed on both architectures in 51318282845. The test correction in e4e4e9a0d is still running in 51324320934. Kit T102 has to land first.
 parent: T729
 ---
 
@@ -50,3 +50,5 @@ Keep the current rendering and locale rules. Retain no snapshot after the cache 
 - 2026-12-23T11:34Z Signed e4e4e9a0d locally on kit/t730-eviction, parent 24736d866. Only folderRows.test.mjs changed. Three isolated checks passed on macOS. The unchanged replacement assertion still caught a deliberately reused index. No push or change to the active workflow.
 - 2026-12-23T11:34Z Reviewed the deterministic reproduction. A refresh can hide the Photos snapshot from a new reader with zero intervening folders. The corrected check requires actual eviction after 16 folders. Reusing an obsolete index on purpose still fails. The correction will be a separate test-only commit.
 - 2026-12-23T11:52Z Kit started joint workflow 51324320934 at 11:46 UTC. Verified that cf5e0f863 includes 0c180092d, T681 with its timeout, T102, T726 and the test correction in e4e4e9a0d. Both app trees match the submitted source. Check the individual results by 12:31 UTC.
+- 2026-12-23T12:15Z blocked: The initial 92 Files cases passed on both architectures in 51318282845. The test correction in e4e4e9a0d is still running in 51324320934. Kit T102 has to land first.
+- 2026-12-23T12:38Z Read 51324320934 on cf5e0f863. All 19 executed jobs succeeded, seven skipped. Both Linux targets passed 130 Files and 15 Preview cases with one configuration skip in each app. The corrected folder eviction check passed in both logs. Waiting on the Kit dependencies before integration.
