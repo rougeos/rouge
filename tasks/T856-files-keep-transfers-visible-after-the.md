@@ -5,7 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:42Z
+updated: 2026-12-23T14:43Z
+blocked: Waiting for Kit T858 to verify native window close and Quit. The design round continues in T797.
 parent: T797
 ---
 
@@ -17,7 +18,7 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 
 ## Done when
 
-- [ ] Show the last-browser close and reopen in the T797 design. Preserve pop-outs and prevent hiding unfinished transfers, including conflicts.
+- [x] Show the last-browser close and reopen in the T797 design. Preserve pop-outs and prevent hiding unfinished transfers, including conflicts.
 - [ ] Verify the real window lifecycle with Kit, including explicit Quit and a transfer that has committed. Keep one queue and never silently replay interrupted work.
 
 ## Log
@@ -28,3 +29,9 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
   - T858 still owns real close handling. The Kit frame on this branch draws active controls even when no callbacks are attached. Flagged to Kit.
 - 2026-12-23T14:42Z Kit up and down buttons now scroll the transfer list. Skip and Keep Both stay in place. Next switches between two conflicts, and Details shows both full names and sizes. The compact sample displays the complete proposed name Trip itinerary 2.pdf.
   - Seven stress states and two additional conflict drawings used the long names from T855. Both themes drew with two pop-outs, the collapsed strip, the last browser closed and explicit Quit. The sample models all three Quit choices and omits speed and remaining time while finishing.
+- 2026-12-23T14:42Z Signed design e4f621713 on kit/t797-files-transfers-design. Scoped Files typecheck passed. Copy and move, compact, last browser closed and quit drew offscreen in light and dark. The existing loader and Kit progress control remain local overlays.
+  - Close Browser restores collapsed work without dropping pop-outs. Reopen Browser restores the strip. The dedicated window has a lock and ignores close and minimize while needed. The frame still draws its colored lights until T858.
+  - The queue, choices and safe stop are simulated. Native lifecycle, committed work and installed checks remain separate. No real transfers, push or workflow.
+- 2026-12-23T14:42Z checked: Show the last-browser close and reopen in the T797 design. Preserve pop-outs and prevent hiding unfinished transfers, including conflicts.
+- 2026-12-23T14:43Z checked: Show the last-browser close and reopen in the T797 design. Preserve pop-outs and prevent hiding unfinished transfers, including conflicts.
+- 2026-12-23T14:43Z blocked: Waiting for Kit T858 to verify native window close and Quit. The design round continues in T797.

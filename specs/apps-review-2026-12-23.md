@@ -28,9 +28,9 @@ We compared the 16 Apps tasks with previews at the start of this review against 
 
 The second iterations of Store (T508), Task Manager (T506) and Onboarding (T497) are available through **Open Preview** in their tasks. These are local designs awaiting review. Only the review and the task records have landed for those iterations.
 
-The first revised transfer sample (T856) keeps Skip and Keep Both in view at 680 × 360. Long names can still hide the proposed new name. Check two simultaneous conflicts and detached windows before presenting it again. Kit T858 covers the real window controls.
+The second transfer preview (T797, T856) keeps Skip and Keep Both in view at 680 × 360 with six transfers. Next switches between the two conflicts. Details shows both complete filenames and sizes when the row is too short. Closing the sample browser keeps detached transfers visible and reopens collapsed work in a locked window. Kit T858 covers the real window controls.
 
-The Notes error sample always failed, including after Retry. T496 is revising it so that a second attempt can succeed. Kit T791 covers the editable title, the body’s height and restoring the caret.
+The Notes error sample always failed, including after Retry. The new sample in T496 refuses one update so the existing controller can retry the draft. The list now takes 30% of the narrow window and can be hidden. Long notes use the available height. Kit T791 covers the remaining space under short notes, title styling and restoring the caret.
 
 ## Keep these details when joining the Files designs
 
