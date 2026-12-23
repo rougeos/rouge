@@ -1983,6 +1983,20 @@ def kv(out):
     return dict(l.split("=", 1) for l in out.splitlines() if re.match(r"^[a-z_0-9]+=", l))
 
 
+def zones_at_top(log):
+    """The pieces of the shell that reserve space, from the compositor's
+    "a layer surface committed" lines in order: name to True when the usable
+    area's top moved down with the piece's zone, so that it lies along the top."""
+    at_top, y = {}, 0
+    for m in re.finditer(r"shell process `([^`]+)`: a layer surface committed \(.*?exclusive zone Some\((\w+)(?:\((\d+)\))?\)\); "
+                         r"usable area -?\d+,(-?\d+) ", log):
+        name, kind, size, top = m[1], m[2], int(m[3] or 0), int(m[4])
+        if kind == "Exclusive" and size > 0:
+            at_top[name] = at_top.get(name, False) or top > y
+        y = top
+    return at_top
+
+
 # The bounds of M1, from the measurements in spec 32 section 2.2.2.
 M1_PROBE_WORST_MS = 500      # the session's stand-in: worst delay of one 50 ms wake
 M1_SHELL_WORST_S = 10        # the root shell on the serial console: worst answer
@@ -2104,7 +2118,7 @@ def t_session():
             "XDG_SESSION_ID naming that session, holding the screen's DRM device and at least one input device "
             "(given by logind); graphical-session.target is active and the user manager's environment holds "
             "WAYLAND_DISPLAY; seatd is not running. The menu bar's piece (/usr/share/rouge/shell.d/"
-            "menu-bar.shell, root's, 644) is started by ours as the user, and the screen shows the wallpaper, a "
+            "shell.shell, root's, 644: the desktop's one program, T809) is started by ours as the user, and the screen shows the wallpaper, a "
             "gradient that ours draws itself: no background program runs and the image has none (T810) "
             "(#3d4a5c at the top left, read 48 rows down because the menu bar (T430) covers the screen's top edge; "
             "#8a6a52 at the bottom right, within 14 a channel, read 80 rows up because "
@@ -2148,7 +2162,7 @@ def t_session():
     ours = "/usr/libexec/rouge-compositor"
     size = (280, 176)
     colours = {"client": "e01b24", "flatpak": "2ec27e", "restarted": "1c71d8"}
-    bar_app = "/usr/lib/rouge/apps/menu-bar"
+    bar_app = "/usr/lib/rouge/apps/shell"  # the desktop's one program, the menu bar its first part (T809)
     bar_cmd = f"kit-react.mjs start --app {bar_app} "
     qsock = os.path.join(tempfile.mkdtemp(prefix="g3-"), "qmp.sock")
     d = overlay("G3")
@@ -2322,13 +2336,13 @@ def t_session():
         end, piece = time.time() + 90, {}
         while time.time() < end:
             _, _, piece = facts(
-                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/menu-bar.shell 2>/dev/null); "
+                f"echo piece=$(stat -c %U:%a /usr/share/rouge/shell.d/shell.shell 2>/dev/null); "
                 f"echo background=$(ls -d /usr/share/rouge/shell.d/background.shell /usr/lib/rouge/apps/background 2>/dev/null | wc -l); "
                 f"echo background_runs=$(pgrep -u {uid} -f 'kit-react.mjs start --app /usr/lib/rouge/apps/background ' | wc -l); "
                 f"pid=$(pgrep -u {uid} -f '{bar_cmd}' | head -1); echo bar_pid=$pid; "
                 f"[ -n \"$pid\" ] && echo bar_ppid_is_ours=$([ \"$(awk '/^PPid:/ {{print $2}}' /proc/$pid/status)\" = "
                 f"\"$(pgrep -u {uid} -f '^{ours}' | head -1)\" ] && echo yes || echo no); "
-                f"echo bar_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -i -e 'menu-bar' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
+                f"echo bar_log=\"$(journalctl -b _UID={uid} --no-pager -o cat 2>/dev/null | grep -F -e 'shell process `shell`' | tail -3 | cut -c1-200 | tr '\\n' '|')\"")
             if piece.get("bar_pid") and piece.get("bar_ppid_is_ours"):
                 break
             time.sleep(2)
@@ -3378,9 +3392,11 @@ def t_play():
             "rouge-dev-apps.service has ended with result success; once ours' journal says the usable area is less than the "
             "whole output at both its top and its bottom (the menu bar's zone and the strip's are in, within 60 s) and the two windows have stayed still for 2 s, both their bottoms are at or above the "
             "strip's top line (read from G7-play.png), the strip's piece declaring that it reserves space (T351). The menu bar "
-            "(kit-react start --app /usr/lib/rouge/apps/menu-bar, T430) runs as the user, ours' child; in G7-play.png the "
+            "(a part of the desktop's one program, kit-react start --app /usr/lib/rouge/apps/shell, T430, T809) runs as the user, ours' child; in G7-play.png the "
             "column at a quarter of the screen's width is black from the top for 20 to 40 rows (the bar's bottom), and both windows' tops are at "
-            "or under that bottom. The development strip (kit-react start --app "
+            "or under that bottom. Exactly one piece of shell.d reserves space along the top (ours' line for each piece's zone, "
+            "read with the usable area it leaves), and every piece whose file says `reserves = yes` got its zone. "
+            "The development strip (kit-react start --app "
             "/usr/lib/rouge/apps/dev-strip) and the painter (--app /usr/lib/rouge/apps/painter) run as the user, each "
             "ours' child, and ours' journal says it switched to the painter's set. Our cursor theme is there "
             "(/usr/share/icons/rouge, with its default cursor), /usr/share/icons/default/index.theme says Inherits=rouge, and "
@@ -3980,7 +3996,7 @@ def t_play():
         # The menu bar (T430): a piece of the shell from launcher.bst, ours'
         # child, black along the top (28 points, so 20 to 40 rows), and the
         # first windows' tops at or under its bottom: it reserves its band.
-        bar = piece("menu-bar")
+        bar = piece("shell")
 
         def top_of(w):
             r = w.get("frame") if isinstance(w.get("frame"), dict) else w
@@ -3989,6 +4005,16 @@ def t_play():
         checks["the menu bar, a piece of the shell along the top, and the first windows under it"] = (
             bool(bar.get("pid")) and bar.get("parent_is_ours") == "yes" and 20 <= bar_bottom <= 40
             and len(tops) == 2 and all(t is not None and t >= bar_bottom - 1 for t in tops.values()))
+        # Exactly one piece reserves space along the top, so that two bars
+        # never ship (T809). A piece's file says that it reserves space and
+        # not at which edge; ours' line for its zone gives the usable area.
+        _, o = v.run("grep -l '^reserves = yes$' /usr/share/rouge/shell.d/*.shell | sed 's,.*/,,; s,[.]shell$,,'", timeout=30)
+        _, zones = v.run(f"journalctl -b _UID={uid} --no-pager -o cat | grep -a 'usable area' | cut -c1-300 | head -40", timeout=60)
+        reserving, zoned = set(o.split()), zones_at_top(zones)
+        checks["exactly one piece of the shell reserves space along the top"] = (
+            [n for n, top in zoned.items() if top] == ["shell"] and set(zoned) == reserving)
+        ev.append(f"--- the pieces whose file says that they reserve space: {sorted(reserving)}; "
+                  f"whose zone came, and whether it is along the top: {zoned}\n{zones}")
         ev.append(f"--- the menu bar: {bar}; its bottom at row {bar_bottom} (the first row at x {bar_x} that is not "
                   f"black); the first windows' tops {tops}, bottoms {bottoms}")
         _, piece = v.run("cat /usr/share/rouge/shell.d/dev-strip.shell 2>&1 | cut -c1-300", timeout=30)

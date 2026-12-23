@@ -83,7 +83,7 @@ cache_elements() {
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   # Our own compositor (task T240), TEST/dev image only for now.
   echo rouge/compositor.bst
-  # The framework's launcher and the menu bar (T257, T430), TEST/dev
+  # The framework's launcher and the desktop's program (T257, T809), TEST/dev
   # image only; small, so in this entry.
   echo kit/launcher.bst
   # The play set (task T299): TEST/dev image only, small too.

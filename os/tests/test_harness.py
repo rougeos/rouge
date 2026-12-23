@@ -153,6 +153,30 @@ class MacVmSlots(unittest.TestCase):
         self.assertEqual(second.wait(timeout=10), 0)
 
 
+class ZonesAtTop(unittest.TestCase):
+    """Which pieces of the shell reserve space along the top (G7, T809)."""
+
+    LINE = "INFO rouge_compositor::shell: session: shell process `{}`: a layer surface committed (first true, buffer false, exclusive zone Some({})); usable area {}"
+
+    def zones(self, *lines):
+        return integ.zones_at_top("\n".join(self.LINE.format(*l) for l in lines))
+
+    def test_one_bar_and_the_strip_in_either_order(self):
+        # As in run 51338353759, where the bar came first, and the Mac's VM, where the strip did.
+        self.assertEqual(self.zones(("background", "DontCare", "0,0 1280x800"), ("shell", "Exclusive(28)", "0,28 1280x772"),
+                                    ("dev-strip", "Exclusive(33)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
+        self.assertEqual(self.zones(("dev-strip", "Exclusive(33)", "0,0 1280x767"),
+                                    ("shell", "Exclusive(28)", "0,28 1280x739")), {"dev-strip": False, "shell": True})
+
+    def test_two_bars_are_seen(self):
+        self.assertEqual(self.zones(("shell", "Exclusive(28)", "0,28 1280x772"), ("menu-bar", "Exclusive(28)", "0,56 1280x744")),
+                         {"shell": True, "menu-bar": True})
+
+    def test_a_piece_started_again_after_the_area_was_whole(self):
+        self.assertEqual(self.zones(("shell", "Exclusive(28)", "0,28 1280x772"), ("dev-strip", "Exclusive(33)", "0,0 1280x767"),
+                                    ("shell", "Exclusive(28)", "0,28 1280x739")), {"shell": True, "dev-strip": False})
+
+
 class NoTpmWaits(unittest.TestCase):
     """D3's limit on the waits (integrity.py, no_tpm_waits_ok)."""
 
