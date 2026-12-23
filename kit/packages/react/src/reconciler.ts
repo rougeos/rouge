@@ -338,23 +338,27 @@ function endCloseHold(told: boolean) {
 /**
  * A `<Window>` is mounted: its claim, or undefined when another is (one window, for now). After
  * an early close (above), this one is that window, and is told it was closed, after its mount,
- * as at any close. The close stays the thread's until a claim has really told it: one removed in
- * the same commit (strict mode's second mount) leaves it to the next.
+ * as at any close. The close stays the thread's until a claim has really told it: one removed
+ * before it did leaves it to the next.
+ *
+ * `wasClosed`: this `<Window>` was told of its close, and React runs its effects again (strict
+ * mode's second mount). It stays closed: its new claim asks for no window and tells nothing (T731).
  */
-export function claimWindow(closed: () => void, isShown = true, isLoading = false): WindowClaim | undefined {
+export function claimWindow(closed: () => void, isShown = true, isLoading = false, wasClosed = false): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
     return undefined;
   }
-  const isClosed = thread.closedUnclaimed;
+  const isToTell = thread.closedUnclaimed && !wasClosed;
+  const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
   const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosed, closed };
   thread.windows.add(claim);
-  // A claim that opens nothing (told of an early close, or not shown) holds no collection due.
+  // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
   traceWindow("claim", { windowShown: thread.windowShown, closedBefore: isClosed, isShown });
-  if (isClosed) {
+  if (isToTell) {
     holdLaunches();
     thread.closeHold = "told";
     thread.teller = claim;
