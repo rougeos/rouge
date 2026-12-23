@@ -1158,7 +1158,7 @@ jobs:
         echo "BST=os/tools/bst --option arch aarch64 --option kernel ${KERNEL} --option accounts ${ACCOUNTS_SERVICE}" >> "$GITHUB_ENV"
         os/tools/ci-keys aarch64 "${VARIANT}" >> "$GITHUB_ENV"
         CLEANUP=background os/tools/ci-prepare
-        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     # The generic kernel (the generic TEST image's owners map is the
@@ -1473,7 +1473,7 @@ jobs:
         # As in the image job: rouge-nvidia on x86_64 with our kernel.
         if [ "${{ matrix.arch }}" = x86_64 ] && [ "${KERNEL}" = rouge ]; then echo "NVIDIA_IMAGE=1" >> "$GITHUB_ENV"; fi
         CLEANUP=background MIN_FREE_GB=40 os/tools/ci-prepare
-        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
         sudo os/tools/disk-sampler start /tmp/disk
         mkdir -p out
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1983,7 +1983,7 @@ jobs:
         NEEDS: ${{ toJSON(needs) }}
       run: |
         set -o pipefail
-        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
         # With the version, the tag rouge-lab:VERSION too (task T325).
         os/tools/lab-tag move "${{ github.sha }}" "$DIGEST" "$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -2065,7 +2065,7 @@ jobs:
         fetch-depth: 0
     - name: Prepare runner
       run: |
-        command -v skopeo >/dev/null || { os/tools/ci-apt-update && sudo apt-get install -y -q skopeo; }
+        command -v skopeo >/dev/null || os/tools/ci-apt-install skopeo
         mkdir -p out release image
         S=out/summary.md
         { echo "## The dev image, commit $SHA"; echo; if [ "$PUBLISH" = true ]; then echo "Main: ghcr.io/rougeos/rouge-dev and the Release rouge-dev."; else echo "A rehearsal ($GITHUB_REF): a registry on this runner; nothing is published, the Release and the pruning are plans."; fi; echo; } > $S

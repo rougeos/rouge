@@ -60,7 +60,8 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `bst` | Runs BuildStream in freedesktop-sdk's pinned `bst2` container, with `buildstream.conf` (`BST_CACHE`, `BST_RUNTIME`, `BST_IMAGE`). |
 | `bst-fetch-retry` | Runs a BuildStream command again when it failed while fetching sources, three attempts in all by default ([docs/ci.md](docs/ci.md), task T138). |
 | `buildstream.conf` | The user configuration for BuildStream runs through `bst`. |
-| `ci-apt-update` | `apt-get update` on a hosted Ubuntu runner from Ubuntu's own package sources only: the other sources set aside, three tries (task T259). |
+| `ci-apt-install` | Installs Ubuntu packages in a job on a hosted runner, and leaves a slow package server after a minute for the next one of the runner's list, keeping what it has (task T824). |
+| `ci-apt-update` | `apt-get update` there, from Ubuntu's own package sources only: the other sources set aside, three tries of two minutes at most (tasks T259, T824). `ci-apt-install` calls it. |
 | `ci-keys` | Prints, for `$GITHUB_ENV`, the names of the GitHub cache entries keyed on parts of our tree: our kernel, freedesktop-sdk's two families, Node, the framework's module and build tools, and a hardware variant's kernel ([docs/ci.md](docs/ci.md)). |
 | `ci-plan` | Which jobs a run of `base.yml` has: on a push to a work branch, those its head commit's message names in square brackets (`[integrity]`, `[updates]`, …), all of them when it names none. `plan` runs in the workflow's first job, `show` prints the plan a message would give, and `self-test` checks its decisions ([docs/ci.md](docs/ci.md), task T327). |
 | `ci-prepare` | Prepares a hosted runner: frees disk, chooses where BuildStream's cache lives (`BST_CACHE`), and prints the starting point for measurements. |
