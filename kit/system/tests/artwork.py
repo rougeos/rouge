@@ -40,7 +40,8 @@ def report(ok, name, detail=""):
     failed += not ok
 
 
-state = tempfile.mkdtemp(prefix="t677-artwork-")
+# Not under /tmp: a path there is the app's own /tmp, and Home and the runtime folder never are.
+state = tempfile.mkdtemp(prefix="t677-artwork-", dir="/var/tmp")
 home, runtime = os.path.join(state, "home"), os.path.join(state, "runtime")
 os.makedirs(home)
 os.makedirs(runtime, 0o700)
@@ -349,6 +350,8 @@ try:
     os.symlink(os.path.join(home, "Pictures", "private.png"), os.path.join(own_tmp, "link.png"))
     os.symlink("cover.png", os.path.join(own_tmp, "near-link.png"))
     os.symlink(os.path.join(home, "Pictures"), os.path.join(own_tmp, "folder-link"))
+    for folder in (own_data, own_runtime):
+        os.symlink(os.path.join(home, "Pictures", "private.png"), os.path.join(folder, "link.png"))
     os.mkfifo(os.path.join(own_tmp, "pipe.png"))
     listening = socket.socket(socket.AF_UNIX)
     listening.bind(os.path.join(own_tmp, "s"))
@@ -360,8 +363,11 @@ try:
         "above": f"file:///tmp/../../{OTHER_APP}/tmp/cover.png",
         "above-escaped": f"file:///tmp/%2e%2e/%2e%2e/{OTHER_APP}/tmp/cover.png",
         "above-and-back": "file:///tmp/../tmp/cover.png",
+        "above-runtime": f"file://{runtime}/app/{APP}/../../.flatpak/{INSTANCE}/info",
         "above-data": f"file://{home}/apps/{APP}/data/../../{OTHER_APP}/data/cover.png",
         "link": "file:///tmp/link.png",
+        "link-in-data": f"file://{home}/apps/{APP}/data/link.png",
+        "link-in-runtime": f"file://{runtime}/app/{APP}/link.png",
         "link-within": "file:///tmp/near-link.png",
         "link-on-the-way": "file:///tmp/folder-link/private.png",
         "pipe": "file:///tmp/pipe.png",
@@ -399,6 +405,9 @@ try:
         report(is_ == (None, 0), f"refused.folder-is-a-link.{name}", str(is_))
         os.unlink(folder)
         os.rename(folder + ".away", folder)
+    # The three folders give again: what was refused was refused for the link.
+    got = [ask(player, a) for a in ("file:///tmp/cover.png", f"file://{home}/apps/{APP}/data/data/a%20b/1.png", f"file://{runtime}/app/{APP}/c.png")]
+    report(got == [("A", 1), ("D", 1), ("R", 1)], "folders-again", str(got))
 
     # Every doubt about who it is: no file, and the picture in its message still.
     stranger = subprocess.Popen(["sleep", "600"])
