@@ -214,15 +214,20 @@ export function dialogRequest(
     pending?.abort();
     matches = [];
     if (!state) return;
+    // A selected link can disappear or become a regular file under the
+    // same key. Never turn it or the remaining subset into a choice.
+    const previous = state.snapshot;
+    const selected = previous && state.selected.some(key => folderIndex(previous).get(key)?.kind === "symlink"
+      && folderIndex(snapshot).get(key)?.kind !== "symlink") ? Object.freeze([]) : state.selected;
     const files = filters.length && !snapshot.error ? snapshot.entries.filter(entry => entry.kind === "file") : [];
     if (!files.length) {
       applyOnMatch = false;
-      publish({ ...state, snapshot, visible: snapshot, isMatching: false });
+      publish({ ...state, selected, snapshot, visible: snapshot, isMatching: false });
       return;
     }
     pending = new AbortController();
     const { signal } = pending;
-    publish({ ...state, snapshot, visible: filtered(snapshot, state.filter), isMatching: true });
+    publish({ ...state, selected, snapshot, visible: filtered(snapshot, state.filter), isMatching: true });
     const batches: FilterMatches[] = [];
     try {
       for (let start = 0; start < files.length; start += MAX_NAMES) {
@@ -390,6 +395,7 @@ export function dialogRequest(
       let names = shown.selected;
       let existingFile = false;
       if (isSaving) {
+        if (shown.selected.some(key => folderIndex(snapshot).get(key)?.kind === "symlink")) return;
         const { name } = shown;
         if (!name || !isTextName(name)) return;
         const existing = folderIndex(snapshot).get(name);
