@@ -27,8 +27,8 @@
 //!
 //! What is counted has reached the disk: the system is told to write each step out, and the step before
 //! it is waited for (`sync_file_range`). Else a stick would have a whole film counted in seconds and
-//! then be waited for, for minutes. The wait costs no more than the one at the end that it takes the
-//! place of, and never leaves more than two steps in memory (T847). Where there is no such call (macOS)
+//! then be waited for, for minutes. It costs nothing on a slow disk, and from 15% less time to 3% more
+//! on a fast one (T847). Where there is no such call (macOS)
 //! the count is of what was written; so it is, a step behind, on a container's layered file system,
 //! which takes the call and does nothing.
 //!
@@ -45,10 +45,12 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
 use super::{OpenError, RenameError, Which, entry_name, identify_open, open_regular_file, rename_without_replacing, stat_at};
 
-/// What is read, written, waited for and counted at a time; a cancel waits for one at most.
+/// What is read, written, waited for and counted at a time, with a look for a cancel each time. Only
+/// where the disk is slow to take a step does a cancel wait longer, for that step.
 const CHUNK: usize = 1 << 20;
 
-/// What the system is told to write out at a time.
+/// What the system is told to write out at a time. Less makes the count smoother on a slow disk, and
+/// costs more where btrfs compresses: 6% with half of it, 10% with a quarter (T847).
 const STEP: u64 = 16 * CHUNK as u64;
 
 /// Which of the two files a system error is about.
@@ -1005,6 +1007,42 @@ mod tests {
             assert!(archive.names().is_empty());
             // Its room is given back.
             fs::write(archive.path(b"after"), vec![1; CHUNK]).unwrap();
+        }
+    }
+
+    /// A folder on a disk that nothing else writes to (tests/ci/fs-volumes.sh), so that the kernel's
+    /// own count of what the disk has written judges the copy's.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn no_more_is_counted_than_the_disk_has_written() {
+        let Some(disk) = std::env::var_os("KIT_FS_DISK") else {
+            println!("skipped: no disk of its own (KIT_FS_DISK)");
+            return;
+        };
+        let device = fs::metadata(&disk).unwrap().dev();
+        let statistics = format!("/sys/dev/block/{}:{}/stat", libc::major(device), libc::minor(device));
+        // The seventh number: sectors of 512 bytes whose writing has ended.
+        let written = || fs::read_to_string(&statistics).unwrap().split_whitespace().nth(6).unwrap().parse::<u64>().unwrap() * 512;
+        let work = Scratch::new("disk-work");
+        let content = content().repeat(STEP as usize / CHUNK);
+        fs::write(work.path(b"a"), &content).unwrap();
+        for way in WRITING {
+            let archive = Scratch::within(Path::new(&disk), "disk");
+            // What is still to be written from before is not this copy's.
+            // SAFETY: it takes nothing.
+            unsafe { libc::sync() };
+            let (before, control) = (written(), CopyControl::new());
+            let mut counts = Vec::new();
+            go_with(&work, b"a", &archive, b"b", way, &control, |phase| {
+                let count = control.progress().1;
+                let on_disk = written() - before;
+                assert!(count <= on_disk, "{phase:?}: {count} bytes counted, {on_disk} written by the disk");
+                counts.push(count);
+            })
+            .unwrap();
+            counts.dedup();
+            println!("on a disk of its own, {way:?}: counted {counts:?}");
+            assert_eq!(counts, [0, STEP, content.len() as u64]);
         }
     }
 
