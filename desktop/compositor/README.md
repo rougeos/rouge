@@ -144,7 +144,9 @@ shares no build with the renderer.
     choice changes, the output is drawn whole with no damage history (a buffer age of 0; on a
     screen, its buffers made again), and so is the shrink way's picture, so that no part kept from
     an earlier frame has the other filter's pixels. A buffer drawn for the exact scale (its buffer
-    scale, or a viewport) is shown one for one.
+    scale, or a viewport) is shown one for one. On pixman the outermost pixels of a smoothed one are
+    drawn apart, each from the buffer's nearest: Smithay's painter reads clear outside a buffer, and
+    they came out too dark (`RoundDraw::draw_to_ends`, T904).
   - Everything of our own follows: the frame's pieces are asked of the painter at the scale (so its
     1 pt line is the nearest whole number of device pixels, D205), the shadows, the hit regions
     and resize bands (in points), the built-in pointer (drawn at the next whole number), the
