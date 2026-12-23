@@ -39,7 +39,7 @@ if (first === "portal") {
   if (note) appendFileSync(note, "start\n");
   if (OPTIONS.some((option, i) => words[i] !== option)) stop(`not the options that make it safe: ${words.join(" ")}`);
   const portal = spawn(process.execPath, [self, "portal", how, ...words.slice(OPTIONS.length)], { detached: true, stdio: [0, 1, 2, "ipc"] });
-  process.on("SIGTERM", () => portal.send("end"));
+  process.on("SIGINT", () => portal.send("end"));
   portal.once("message", (status) => {
     if (note) appendFileSync(note, "end\n");
     process.exit(status);
