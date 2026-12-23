@@ -1,12 +1,11 @@
 ---
 id: T995
 title: Store — Search current listings by app, publisher, category and purpose
-status: in-progress
+status: done
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:22Z
-blocked: Waiting for coordinated Linux checks and integration review.
+updated: 2026-12-23T23:18Z
 parent: T508
 ---
 
@@ -20,7 +19,7 @@ Follow the current design’s search and ordering rules where defined. Handle mi
 
 - [x] Cover partial text, localized names, missing fields, publisher, category and purpose. Keep ID and source distinct and preserve exact branch lookup. Check replaced, disabled, stale and conflicting listings.
 - [x] Measure first preparation and query time against thousands of listings. Keep work out of the render path and explain any new behavior before review.
-- [ ] Review and integrate the nonvisual tests. Check both Linux targets and verify the change landed on main.
+- [x] Review and integrate the nonvisual tests. Check both Linux targets and verify the change landed on main.
 
 ## Log
 
@@ -44,3 +43,10 @@ Follow the current design’s search and ordering rules where defined. Handle mi
 - 2026-12-23T19:36Z Rechecked the signed patch b363a59c4 against the two reviewed files. The matching keys normalize equivalent Unicode spellings and preserve the spelling shown to the person. Sent to Kit after T987. Check both Linux suites before closing.
 - 2026-12-23T19:37Z Kit accepted b363a59c4 for the fifth joint run. Its parent change T987 has the identical patch in the fourth run as 447d55984.
 - 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in 6e02361c3 matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.
+- 2026-12-23T23:18Z On main in 9ccbc7ac0. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 40 Store tests passed on each Linux target in jobs 158994356154 and 159013598321.
+- 2026-12-23T23:18Z checked: Review and integrate the nonvisual tests. Check both Linux targets and verify the change landed on main.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Store searches current listings by localized name, ID, publisher, category and description. Replaced sources drop out even if their paths and timestamps match. T508 covers the page.
