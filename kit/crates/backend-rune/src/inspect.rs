@@ -5,6 +5,7 @@
 //! translates: our requests become Rune's methods, and Rune's accessibility dump becomes our
 //! [`InspectNode`]s with our role names. Nothing outside this file knows Rune's socket exists.
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
@@ -141,7 +142,7 @@ fn with_popups(mut tree: InspectNode) -> Result<InspectNode, String> {
     if !crate::popups::enabled() {
         return Ok(tree);
     }
-    for held in on_tree(crate::popups::held)? {
+    for held in on_tree(|_| crate::popups::held())? {
         let v: Value = serde_json::from_str(&held.tree).map_err(|e| format!("a popup's tree: {e}"))?;
         let mut nodes = convert(&v).children;
         nodes.iter_mut().for_each(|n| shift(n, held.origin));
@@ -178,13 +179,37 @@ fn find_mut<'a>(n: &'a mut InspectNode, id: &str) -> Option<&'a mut InspectNode>
     n.children.iter_mut().find_map(|c| find_mut(c, id))
 }
 
+/// `tree` with the names of its password fields. The renderer's dump leaves such a field's name out
+/// with its text, while a screen reader is given the name (T984); so is this: the one the app gave.
+/// What was typed is nowhere in the tree.
+fn with_password_names(mut tree: InspectNode) -> Result<InspectNode, String> {
+    let mut unnamed = Vec::new();
+    each_unnamed_field(&mut tree, &mut |n| unnamed.extend(n.id.clone()));
+    if unnamed.is_empty() {
+        return Ok(tree);
+    }
+    let names: HashMap<String, String> = on_tree(move |host| {
+        let t = host.tree();
+        let name = |id: &str| t.nodes.get(&t.find_key(id)?).filter(|n| n.props.secure)?.props.label.clone();
+        unnamed.into_iter().filter_map(|id| name(&id).map(|label| (id, label))).collect()
+    })?;
+    each_unnamed_field(&mut tree, &mut |n| n.label = n.id.as_ref().and_then(|id| names.get(id).cloned()));
+    Ok(tree)
+}
+
+fn each_unnamed_field<F: FnMut(&mut InspectNode)>(n: &mut InspectNode, f: &mut F) {
+    if n.role == "textbox" && n.label.is_none() {
+        f(n);
+    }
+    n.children.iter_mut().for_each(|c| each_unnamed_field(c, f));
+}
+
 /// What `f` answers on the thread that holds the tree.
-#[cfg(feature = "overlay-surfaces")]
-fn on_tree<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+fn on_tree<T: Send + 'static>(f: impl FnOnce(&crate::view::Host) -> T + Send + 'static) -> Result<T, String> {
     let h = crate::HANDLE.get().ok_or("not running")?;
     let (send, recv) = std::sync::mpsc::channel();
-    h.update_if(move |_s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-        let _ = send.send(f());
+    h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+        let _ = send.send(f(s));
         false
     });
     recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s".into())
@@ -280,11 +305,11 @@ impl Inspector for RuneInspector {
                 Err(_) if !shown => Ok(vec![]),
                 Err(e) => Err(format!("shell surface {overlay}: {e}")),
             })?;
-            return with_popups(tree);
+            return with_password_names(with_popups(tree)?);
         }
         let r = self.call("tree", json!({}), Duration::from_secs(20))?;
         let acc = r.get("tree").and_then(|t| t.get("accessibility")).ok_or("no accessibility tree")?;
-        with_popups(convert(acc))
+        with_password_names(with_popups(convert(acc))?)
     }
 
     fn act(&self, id: &str, action: Action, surface: Option<&str>) -> Result<(), String> {
@@ -314,7 +339,7 @@ impl Inspector for RuneInspector {
         #[cfg(feature = "overlay-surfaces")]
         if crate::popups::enabled() {
             let (key, at) = (id.to_string(), overlay.and_then(crate::shell::slot_of));
-            match on_tree(move || crate::popups::act(at, &key, action))? {
+            match on_tree(move |_| crate::popups::act(at, &key, action))? {
                 Some(true) => return Ok(()),
                 Some(false) => return Err(format!("{id:?}, in a popup, declined {action:?}")),
                 None => {}

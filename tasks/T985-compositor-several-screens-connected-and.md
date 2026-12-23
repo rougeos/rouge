@@ -5,7 +5,8 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:49Z
+updated: 2026-12-23T22:44Z
+blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
 ---
 
 ## Goal
@@ -36,3 +37,22 @@ The owner, 2026-12-18 (D171): "For multi-monitor support, it should be as much a
   - All on one thread: the call holds us 1.2 to 1.3 ms. Lit by a thread first: 17.9 to 18 ms, one refresh of the new screen, since the library's last call waits for it. So that call must be made not to wait, in step 3.
   - It says nothing of a real monitor, which a virtual card does not have. That waits for the test machine; the same program can be used (branch kit/t985-virtual-card, not for landing). The page has the numbers.
   - A first run (gh-51421924015) drew nothing, by a fault of the program, and counts for nothing.
+- 2026-12-23T20:24Z The design has a new section, what it leaves room for so that several desktops (T629) can follow; from T629's reading of the source. Head 47df6f420, document only, one commit on top of the one in the fifth tree; the coordinator is asked to accept it.
+  - One thing in the page was wrong and is corrected: a window's place to return to is counted from its screen's corner, not in the plane, since a screen can come back elsewhere.
+- 2026-12-23T20:33Z Step 1 is begun ahead of its hour, at the coordinator's word: first the files that none of the four open compositor branches touches. Branch kit/t985-per-screen, from the fifth tree; three commits, 9cd04cd93, none meant to change anything that can be seen.
+  - What keeps the screen on is looked for on every screen there is.
+  - A pass's screen is read once, where the pass is prepared, and handed to the frames and the grips' tints.
+  - A popup that goes remembers the screen that showed it.
+  - This is a small part. The four branches share 17 of the source files; the state of a screen, and the functions nearly every caller uses, are in those. So the rest waits until the four are in. Nothing is checked yet: the hosted run is started.
+- 2026-12-23T20:41Z The coordinator agreed to one line in main.rs, so the design's two questions have their names now (screens.rs): every window there is, and the windows in sight on a screen. Five places ask the second. With one screen both answer the same.
+  - The design page has four more pieces of state that belong to one screen, found on the way. One of them would show: a frame of one screen marks a window's new corners as shown on the other too, where the old ones would stay.
+  - Head 54bf603a9 of kit/t985-per-screen; its hosted run is gh-51433397660, not ended yet.
+- 2026-12-23T20:47Z The first three commits (9cd04cd93), gh-51431949062, arm64: 279 unit tests, clippy, and 12 steps in both renderers, 1140 PASS and 0 FAIL.
+  - The run itself is marked failed, by my job script and not by the compositor: it counted the lines that say a step begins as well as those that say it ended (49, where it expected 24). All 24 steps ended with 0 failed.
+  - The run of the head 54bf603a9 (gh-51433397660) has the same wrong count and will be marked failed for it too; it is judged by its lines.
+- 2026-12-23T20:56Z The part of step 1 that could be done now is done: kit/t985-per-screen, 54bf603a9, five commits; it stays off the tree until the step is whole.
+  - Its run gh-51433397660, arm64: 279 unit tests, clippy, 12 steps in both renderers, 1140 PASS and 0 FAIL, all 24 steps ended with 0 failed. It is marked failed for the wrong count of my job script told above, which is repaired.
+  - Not run: the whole headless check, x86_64, bench_frames. They come with the whole step.
+  - The rest waits for the coordinator's word, when the four open compositor branches are in.
+- 2026-12-23T22:17Z blocked: The rest of step 1 waits for four branches to be in the tree (T664, T972 with T455, T1007, T1008), then for the coordinator's word. What could be done before is ready: 54bf603a9 on kit/t985-per-screen.
+- 2026-12-23T22:44Z The page is on main in 75ed6b00e.

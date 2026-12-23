@@ -8,6 +8,8 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use kit_core::apps::kinds::{self, Group, KindApps, Unavailable};
+use kit_core::apps::save::{self, Saved};
 use kit_core::apps::{self, App, Candidates, DefaultFrom, Disks, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
 use kit_core::backend::Backend;
 use napi::Env;
@@ -128,6 +130,33 @@ impl From<std::result::Result<Candidates, Outcome>> for AppsAnswer {
     }
 }
 
+/// The apps for one kind of file or for all, or why nothing can be said (`unavailable`).
+#[napi(object)]
+pub struct KindsAnswer {
+    pub unavailable: Option<String>,
+    pub kinds: Vec<KindAnswer>,
+}
+
+/// A kind: what it is of, what to show of it, and `found`, what is said of a file of it.
+#[napi(object)]
+pub struct KindAnswer {
+    pub group: String,
+    pub name: Option<String>,
+    pub extensions: Vec<String>,
+    pub found: AppsAnswer,
+}
+
+impl From<KindApps> for KindAnswer {
+    fn from(KindApps { group, name, extensions, found }: KindApps) -> KindAnswer {
+        let group = match group {
+            Group::Web => "web",
+            Group::Mail => "mail",
+            Group::File => "file",
+        };
+        KindAnswer { group: group.into(), name, extensions, found: Ok(found).into() }
+    }
+}
+
 /// One request to open files, or to start an app, made before it and kept by the caller to give it up. It
 /// serves once: used again, it would give the first one's answers.
 #[napi]
@@ -154,17 +183,20 @@ fn disks() -> &'static Disks {
     DISKS.get_or_init(Disks::default)
 }
 
-/// `ask` on a thread of its own, its answers the promise's. The session's variables are read here,
+/// `ask` on a thread of its own, its answer the promise's. The session's variables are read here,
 /// on the JavaScript thread, the one that may change them.
-fn on_a_thread<'a>(env: &'a Env, paths: Vec<Uint8Array>, ask: impl FnOnce(&[PathBuf], &Places) -> Vec<AppsAnswer> + Send + 'static) -> Result<Object<'a>> {
-    let (deferred, promise) = env.create_deferred::<Vec<AppsAnswer>, _>()?;
-    let paths: Vec<PathBuf> = paths.iter().map(|p| OsString::from_vec(p.to_vec()).into()).collect();
+fn on_a_thread<T: ToNapiValue + Send + 'static>(env: &Env, ask: impl FnOnce(&Places) -> T + Send + 'static) -> Result<Object<'_>> {
+    let (deferred, promise) = env.create_deferred::<T, _>()?;
     let places = Places::from_env();
     std::thread::Builder::new().name("kit-open".into()).spawn(move || {
-        let answers = ask(&paths, &places);
-        deferred.resolve(move |_env| Ok(answers));
+        let answer = ask(&places);
+        deferred.resolve(move |_env| Ok(answer));
     })?;
     Ok(promise)
+}
+
+fn as_paths(paths: &[Uint8Array]) -> Vec<PathBuf> {
+    paths.iter().map(|p| OsString::from_vec(p.to_vec()).into()).collect()
 }
 
 /// Has the app that `request` opens come forward for the press that this one is answering. Asked for
@@ -184,7 +216,8 @@ pub fn open_files<'a>(env: &'a Env, paths: Vec<Uint8Array>, with: Option<String>
     }
     for_press(&request.0);
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, paths, move |paths, places| apps::open(paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect())
+    let paths = as_paths(&paths);
+    on_a_thread(env, move |places| apps::open(&paths, with.as_deref(), places, disks(), deliver, &request).into_iter().map(AppsAnswer::from).collect::<Vec<_>>())
 }
 
 /// JavaScript thread: opens Settings with `link`, one to a page of it. One answer. `request` was made
@@ -199,7 +232,7 @@ pub fn open_settings<'a>(env: &'a Env, link: String, request: &OpenRequest) -> R
     }
     for_press(&request.0);
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, Vec::new(), move |_, places| vec![apps::open_settings(&link, places, disks(), deliver, &request).into()])
+    on_a_thread(env, move |places| vec![AppsAnswer::from(apps::open_settings(&link, places, disks(), deliver, &request))])
 }
 
 /// JavaScript thread: starts the app `id`, or has the one that runs come forward. One answer.
@@ -211,11 +244,54 @@ pub fn start_app<'a>(env: &'a Env, id: String, request: &OpenRequest) -> Result<
     }
     for_press(&request.0);
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
-    on_a_thread(env, Vec::new(), move |_, places| vec![apps::start(&id, places, disks(), deliver, &request).into()])
+    on_a_thread(env, move |places| vec![AppsAnswer::from(apps::start(&id, places, disks(), deliver, &request))])
 }
 
 /// JavaScript thread: for each file of `paths` (absolute), the apps for it and the default among them.
 #[napi(ts_return_type = "Promise<AppsAnswer[]>")]
 pub fn apps_for_files(env: &Env, paths: Vec<Uint8Array>) -> Result<Object<'_>> {
-    on_a_thread(env, paths, |paths, places| apps::candidates(paths, places, disks()).into_iter().map(AppsAnswer::from).collect())
+    let paths = as_paths(&paths);
+    on_a_thread(env, move |places| apps::candidates(&paths, places, disks()).into_iter().map(AppsAnswer::from).collect::<Vec<_>>())
+}
+
+/// JavaScript thread: the apps for `kind`, by any of its names and not trusted: in a list that is empty when
+/// the system has no such kind. Null: every kind that an app opens or the person chose one for.
+#[napi(ts_return_type = "Promise<KindsAnswer>")]
+pub fn apps_for_kinds(env: &Env, kind: Option<String>) -> Result<Object<'_>> {
+    on_a_thread(env, move |places| {
+        let found = match kind {
+            Some(kind) => kinds::for_kind(&kind, places, disks()).map(|found| found.into_iter().collect()),
+            None => kinds::openable(places, disks()),
+        };
+        match found {
+            Ok(found) => KindsAnswer { unavailable: None, kinds: found.into_iter().map(KindAnswer::from).collect() },
+            Err(why) => KindsAnswer { unavailable: Some(if why == Unavailable::Sandboxed { "sandboxed" } else { "timedOut" }.into()), kinds: Vec::new() },
+        }
+    })
+}
+
+/// What became of a choice, by name. `didOthersChange`: of `saved` and `failed`, whether the choices for other kinds
+/// changed meanwhile.
+#[napi(object)]
+pub struct SaveAnswer {
+    pub kind: String,
+    pub did_others_change: Option<bool>,
+}
+
+/// JavaScript thread: saves the installed app `id` as the one that opens `kind`, by any of its names and not
+/// trusted.
+#[napi(ts_return_type = "Promise<SaveAnswer>")]
+pub fn save_default_app(env: &Env, kind: String, id: String) -> Result<Object<'_>> {
+    on_a_thread(env, move |places| {
+        let (kind, did_others_change) = match save::save(&kind, &id, places, disks()) {
+            Saved::Saved { did_others_change } => ("saved", Some(did_others_change)),
+            Saved::UnknownKind => ("unknownKind", None),
+            Saved::AppUnavailable => ("appUnavailable", None),
+            Saved::ChoicesUnreadable => ("choicesUnreadable", None),
+            Saved::Unavailable(Unavailable::Sandboxed) => ("sandboxed", None),
+            Saved::Unavailable(Unavailable::TimedOut) => ("timedOut", None),
+            Saved::Failed { did_others_change } => ("failed", Some(did_others_change)),
+        };
+        SaveAnswer { kind: kind.into(), did_others_change }
+    })
 }

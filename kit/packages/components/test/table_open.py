@@ -9,7 +9,12 @@ a folder and a link to a folder are entered, a file is chosen, a link to a file 
 - an assistive client on Linux, over AT-SPI: a row's press selects it and opens nothing, as does
   asking the table to select the row, which the platform sends as the same press; asked to take a
   row out, the table refuses and changes nothing; the row's action named Open opens it. Rows say
-  whether they can be selected and are, and a disabled row says so and offers nothing.
+  whether they can be selected and are, and a disabled row says so and offers nothing;
+- a table that opens some of its rows (`isOpenable`, T1001): the others are selected as before, by
+  the pointer and by a client, a double press opens nothing there, and they are not offered Open. A
+  row whose answer changes under its key gains and loses the action;
+- while a name is edited, a client's Open changes nothing: not the draft, the field's focus or the
+  selection. After it, the same action opens once.
 
 Linux, in the shard's session:
 
@@ -23,7 +28,9 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from assistive import assistive  # noqa: E402
 from atspi import Client  # noqa: E402
-from behaviour import check, click, failures, key, out, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import click, key, typed, wait_for  # noqa: E402
+from reading import out  # noqa: E402
 from kitapp import App  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "tableOpen.mjs")
@@ -120,17 +127,82 @@ def client(a):
     check("table-open.client-opens-by-name", s == {**before, "selected": "projects", "entered": f"{before['entered']},projects"}, {"actions": names(projects), **s})
 
 
+def openable(a):
+    c = Client(a.p.pid)
+    time.sleep(1.0)
+
+    def row(word):
+        return next((n for n in c.walk() if n["name"].startswith(word) and n["role"] == "90"), None)
+
+    def names(word):
+        n = row(word)
+        return re.findall(r"\('([^']*)', '[^']*', '[^']*'\)", c.call(n["path"], f"{ACTION}.GetActions")) if n else None
+
+    def invoke(word, name):
+        offered = names(word) or []
+        return name in offered and c.call(row(word)["path"], f"{ACTION}.DoAction", str(offered.index(name)))
+
+    def after(press):
+        a.inspect.act(press)
+        a.inspect.idle(5)
+        time.sleep(0.3)
+
+    # The table opens folders alone. A file is still selected, by a press and by a client's.
+    click(a, "v-notes")
+    before = becomes(a, selected="notes")
+    after("do-places")
+    said = {w: names(w) for w in ("Music", "Projects", "report", "notes", "old")}
+    check("table-open.some-rows-open", said == {"Music": ["click", "Open"], "Projects": ["click", "Open"], "report": ["click"], "notes": [], "old": []}, said)
+    invoke("report", "click")
+    s = becomes(a, selected="report")
+    check("table-open.a-client-selects-a-row-that-does-not-open", s == {**before, "selected": "report"}, s)
+    time.sleep(0.8)  # past the double press's interval
+    click(a, "v-notes"), click(a, "v-notes")
+    time.sleep(0.4)
+    s = state(a)
+    check("table-open.a-double-press-there-only-selects", s == before, s)
+    time.sleep(0.8)
+    click(a, "v-projects"), click(a, "v-projects")
+    s = becomes(a, selected="projects", entered=f"{before['entered']},projects")
+    check("table-open.a-double-press-opens-the-others", s == {**before, "selected": "projects", "entered": f"{before['entered']},projects"}, s)
+
+    # The same row, under the same key, stops opening and opens again.
+    after("do-not-music")
+    without = names("Music")
+    after("do-places")
+    check("table-open.a-row-gains-and-loses-open", [without, names("Music"), names("Projects")] == [["click"], ["click", "Open"], ["Open"]],
+          {"without": without, "again": names("Music"), "projects, selected": names("Projects")})
+
+    # A name is edited: Open on another row is refused, and the edit goes on.
+    after("do-rename")
+    typed("x")
+    draft = wait_for(lambda: out(a, "draft"))
+    before = state(a)
+    asked = invoke("Music", "Open")
+    time.sleep(0.5)
+    s, kept = state(a), out(a, "draft")
+    typed("y")
+    grown = wait_for(lambda: out(a, "draft") != kept and out(a, "draft"))
+    check("table-open.an-edit-is-kept", bool(asked) and "x" in (draft or "") and s == before and kept == draft and grown == kept + "y",
+          {"asked": asked, "before": before, "after": s, "draft": [draft, kept, grown]})
+    key("Escape")
+    wait_for(lambda: not out(a, "draft"))
+    invoke("Music", "Open")
+    s = becomes(a, selected="music", entered=f"{before['entered']},music")
+    check("table-open.opens-once-after-the-edit", s == {**before, "selected": "music", "entered": f"{before['entered']},music"}, s)
+
+
 def main():
     if not os.path.exists(BUNDLE):
         check("table-open.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (its part builds it)")
         return len(failures)
     assistive(True)
-    a = App(bundle=BUNDLE, size="460x340", n=0, painter="cpu", cwd=KIT)
+    a = App(bundle=BUNDLE, size="460x420", n=0, painter="cpu", cwd=KIT)
     try:
         a.wait_first_frame(30)
         a.wait_sockets()
         a.inspect.idle(5)
-        for part in (pointer_and_keys, client):
+        for part in (pointer_and_keys, client, openable):
             try:
                 part(a)
             except Exception as e:  # noqa: BLE001

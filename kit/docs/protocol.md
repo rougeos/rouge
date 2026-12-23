@@ -243,8 +243,11 @@ warning, once for each such id.
 
 A batch that does not decode (bad JSON, an unknown op, a bad kind) is refused whole: `apply`
 throws. An op that names an unknown node is skipped when the batch is applied, the others
-still apply, and an `error` event says which. A prop of the wrong shape is not an error: the
-node gets the defaults and the native side prints a warning (`kit: bad props …`).
+still apply, and an `error` event says which. A value that cannot be read, in
+the props, in a style or in a row's template, costs only itself: the node keeps the others, and the
+native side names it once for each kind of node
+(`kit: view: the prop tw.curve cannot be read and is left out: …`). A part of a row whose `shown`
+cannot be read is not shown.
 
 ## Props
 
@@ -260,13 +263,14 @@ Props are defined by what they mean, not by any renderer's types.
 | `checked`, `disabled`, `focusable` | States. `disabled` also selects the `disabled` style. |
 | `sort` | `ascending` or `descending`: how a column header sorts its table, reported to assistive technology (absent: not sorted by this column). |
 | `multiselectable` | Several options or rows inside may be selected at once (a list box, a grid); reported to assistive technology. |
-| `actions` | What assistive technology can do with the node beside pressing it, by name, in order: `["Open"]`. Each sends `action`. Not reached by the pointer or a key; none while the node is disabled. |
+| `actions` | What assistive technology can do with the node beside pressing it, by name, in order: `["Open"]`. Each sends `action`. Not reached by the pointer or a key; none while the node is disabled. `null` in the place of a name: not offered now, and the others keep their places. |
 | `press_selects` | A press selects the node and does nothing else (a list's row). Assistive technology hears whether it is `selected`, and is offered the press only while it is not: the platforms ask to take a node out of the selection by pressing it, and such a request is then refused. |
 | `expanded`, `selected`, `highlighted`, `invalid` | Component states: each selects its style variant (`open`, `selected`, `highlighted`, `invalid`) and is reported to assistive technology (expanded, selected, invalid). `expanded` is three-valued, as ARIA's is: absent for an element that does not expand (a leaf), `false` for a collapsed one (reported as collapsed), `true` for an expanded one; only `true` selects `open`. |
 | `inactive` | Draw the node and its subtree as in a window that is not the active one (`inactive` styles apply): a preview of an inactive window. A real window needs nothing. |
 | `appearance` | `"dark"` or `"light"`: draw the node and its subtree in that appearance, whatever the window's (`dark` styles and the matching value of every colour follow it). Overlays opened from inside the subtree (popovers, menus) take it too; the innermost node that names one wins. Absent: the window's. For content on a surface that is black in both appearances, such as the desktop's column on black (T225), or a light island in a dark window. |
 | `popup` | The kind of popup the node opens: `menu`, `listbox`, `dialog`, `tree` or `grid`; reported with `expanded`. |
 | `active_descendant` | The key of the element inside that is the active one while this node has the focus (a menu's highlighted row); assistive technology is told that one has the focus. |
+| `reader_focus` | Assistive technology is told that this node has the focus, wherever the keyboard's is (a submenu's highlighted row, whose keys come through the menu it opened from). One node of a window at a time. |
 | `mixed` | With `checked`: neither on nor off (a checkbox for some of a group); reported as mixed to assistive technology. |
 | `default_action` | The window's default action: Return presses it whatever has focus (classic macOS: Space presses the focused control, Return the default one), unless the focused element takes Return itself: a field with a submit handler, multi-line text, a link, a menu item or a list option. A focused button does not take Return. |
 | `cancel_action` | The window's cancel action: Escape presses it, unless an open popup or the focused field uses Escape first. A dialog's or sheet's Cancel button carries it. |
@@ -519,7 +523,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app. While the app has work under way (T858) it comes with `hold: "asked"` and the window is still there: the app answers with `{"op":"window"}`, `true` when it has other content for it. Without an answer in 500 ms the window goes, and `hold: "over"` says so |
 | `quitrequest` | The person asked the app to quit while it has work under way (`{"op":"unfinished"}`): the app goes on, and ends when it asks (`{"op":"quit"}`). Again for each Quit |
 | `system-menu-closed` | `id`, `value`: the menu shown by the system that was asked for as `id` is gone, with the chosen item's value, or `null` when nothing was chosen; once for each ("A menu shown by the system") |
-| `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and normalised; `link` with `uri`, one link of a scheme the app declares, as it came (T646); or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler |
+| `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and as given: each a string, or `{"bytes":"2f61ff"}`, its bytes in hexadecimal, when it is not UTF-8 (T663), which the React client makes a `Buffer`; `link` with `uri`, one link of a scheme the app declares, as it came (T646); or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler |
 | `activationtoken` | `req`, and `token` unless the desktop gives none: the answer to the request of the same number (`{"op":"activationToken"}`). A secret for a few seconds: never written to a log |
 | `cuttext` | `req`, and `text` (the whole of it) and `rect` (`[x, y, w, h]` in window points) unless no text is drawn cut there: the answer to the request of the same number (`{"op":"cutText"}`) |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
@@ -563,7 +567,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 | `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes it, after the batches sent before the request are applied, so that the window's first frame draws them; the React client sends it as its `<Window>` is rendered or removed. Returns `true`; an error for any other app. |
-| `{"op":"unfinished","summary":S\|null}` | What the app is doing that a quit would cut short, in one line, or `null` when there is nothing any more (T858; `setUnfinishedWork`). |
+| `{"op":"unfinished","summary":S\|null}` | What the app is doing that a quit would cut short, in one line, or `null` when there is nothing any more (T858; `setUnfinishedWork`). Answers whether the app may start it: `false` once a quit was accepted, and then nothing is kept (T1055). `true` for `null` |
 | `{"op":"quit"}` | Ends the app, with `closing` `quit`. With `"asks":true`, as its Quit command: with work under way it is asked first (`quitrequest`). |
 | `{"op":"closeWindow"}` | The app's Close Window command: as the person's close of its window. |
 | `{"op":"system-menus"}` | Whether the system shows this app's menus, the same for the life of the process (below, "A menu shown by the system"). |

@@ -5,8 +5,8 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:02Z
-blocked: Remaining real integration awaits the public T999 reader.
+updated: 2026-12-23T21:33Z
+blocked: The T999 reader and T1012 connection are together on the combined branch. Waiting for Linux arm64 and x86_64 checks and landing on main.
 parent: T645
 ---
 
@@ -38,3 +38,5 @@ Use one read for the list. Match a localized type name, its extensions and the f
 - 2026-12-23T19:56Z blocked: Remaining real integration awaits the public T999 reader.
 - 2026-12-23T19:57Z Verified the signature and diff of 24038c2bc. Asked Kit to include it after T998. T1006 handles a known type missing from the list after an invitation.
 - 2026-12-23T20:02Z Kit confirmed 24038c2bc after b5791ba6a in the fifth batch. Waiting for T999 to connect the installed reader.
+- 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in 1b13fc810 matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.
+- 2026-12-23T21:33Z blocked: The T999 reader and T1012 connection are together on the combined branch. Waiting for Linux arm64 and x86_64 checks and landing on main.

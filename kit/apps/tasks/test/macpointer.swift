@@ -33,6 +33,8 @@
 //   macpointer cmdkey CODE          the key with Command held, as a flag of the key's own events,
 //                                   as for Command-W, then Command let go. Prints the modifiers a
 //                                   press made then would carry, before and after that (hex)
+//   macpointer heldkey MODS CODE    the key with Control or Shift held (MODS: control, shift or
+//                                   control+shift), as flags of the key's own events, then let go
 import AppKit
 
 let a = Array(CommandLine.arguments.dropFirst())
@@ -208,7 +210,26 @@ case "cmdkey":
     post(release)
     usleep(30_000)
     print(before, held())
+case "heldkey":
+    let code = CGKeyCode(a[2])!
+    var flags: CGEventFlags = []
+    var mods: [CGKeyCode] = []
+    if a[1].contains("control") { flags.insert(.maskControl); mods.append(59) }
+    if a[1].contains("shift") { flags.insert(.maskShift); mods.append(56) }
+    for down in [true, false] {
+        let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down)
+        e?.flags = flags
+        post(e)
+        usleep(30_000)
+    }
+    // Else the session takes them for held from here on, as with cmdkey.
+    for mod in mods {
+        let release = CGEvent(keyboardEventSource: src, virtualKey: mod, keyDown: false)
+        release?.flags = []
+        post(release)
+    }
+    usleep(30_000)
 default:
-    print("usage: macpointer win PID | watch PID MS | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | activate PID | quit PID | key CODE | cmdkey CODE")
+    print("usage: macpointer win PID | watch PID MS | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | activate PID | quit PID | key CODE | cmdkey CODE | heldkey MODS CODE")
     exit(2)
 }

@@ -5,7 +5,7 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T22:44Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -35,10 +35,10 @@ Lean: 1
 
 ## Done when
 
-- [ ] A design page in desktop/portal/docs, read by Apps, by the coordinator, then by both outside readers
-- [ ] The backend's half, with a stand-in for Files: open one, open several, open a folder, save, save several; canceled, closed, and a Files that stalls or ends
+- [x] A design page in desktop/portal/docs, read by Apps, by the coordinator, then by both outside readers
+- [x] The backend's half, with a stand-in for Files: open one, open several, open a folder, save, save several; canceled, closed, and a Files that stalls or ends
 - [ ] With the real Files: a GTK app, a Qt app, Firefox and a sandboxed app open and save a file, on the image
-- [ ] Both outside readers on the code before it merges
+- [x] Both outside readers on the code before it merges
 
 ## Log
 
@@ -125,3 +125,71 @@ Lean: 1
   - Under way: all deliberate breaks on this head. Then one trial with the framework's repaired half.
 - 2026-12-23T20:09Z The framework's half compiled and its checks passed on Linux arm64 at f7eadf24c (hosted job gh-51424170083): core 332 of 332, files 60 of 60, the apps package 139 with 1 skipped, three times over, launches 194 passed and 4 not judged there.
   - The branch is at 23078596c now, one unused import less. On it run the faults put back one at a time (gh-51427114962, gh-51427137266, gh-51427157522) and the same checks on x86_64 (gh-51427175912).
+- 2026-12-23T20:20Z The branch holds the joint tree now (c81658a1d), so it no longer trails main. Two places were settled by hand: the list of changes, and the volumes' check, which keeps both sides.
+  - The new native functions are in the interface's list (shared.json).
+  - Of the faults, 27 of the 29 in the second job were caught. One had not compiled, a fault of the fault. One was missed: nothing noticed when a mount on the way was asked whether it is a link. The code was right, the check has the case now.
+  - Checks of the merged head and these two faults run next; the other faults and x86_64 of 23078596c still run.
+- 2026-12-23T20:26Z The framework's half at 23078596c, before the merge, is checked on both architectures.
+  - x86_64 (gh-51427175912): core 332 of 332, files 60 of 60, the apps package 139 with 1 skipped, three times over, launches 194 passed.
+  - Faults: the package's 17 and the bus's 7 are all caught (gh-51427157522). Of the core's 58, 56 are settled; the last two run as gh-51430550633.
+  - The merged head 0afdf5624 cannot be checked in full: the joint tree at c2c449a1d does not build by itself. The coordinator has the two places.
+- 2026-12-23T20:30Z The coordinator has read both halves' repairs line by line against the 28 points of the two outside readings and accepts them. What is left before the landing: both on one tree with the new renderer pin, and the joint trial on arm64 and x86_64.
+- 2026-12-23T20:31Z The framework's half is ready for the trial of both halves: 1171d6f14 on kit/t625-default-apps, merged with the joint tree at 57991db97.
+  - Before the merge every check passed on both architectures, and all 82 faults put back one at a time were noticed.
+  - The merged tree's own checks run as gh-51431133716.
+- 2026-12-23T20:38Z - The service's half after both outside readers: the coordinator has read the changes and accepts them.
+  - The full desktop workflow is green on abf151a0c (run 51430142667, all seven jobs; the portal's job: 88 and 231 checks). The same checks pass on x86_64, without the step for slow and dead disks, which needs a mount the container there does not allow (gh-51428496146).
+  - 58 deliberate breaks, each seen to fail a check.
+  - The branch now holds both halves: 0fd00d366, merged with the framework's 1171d6f14 on the joint tree. The trial of both together runs on arm64 (gh-51432776375) and x86_64 (gh-51432792145).
+- 2026-12-23T20:47Z - Both halves together pass on arm64 (gh-51432776375) and x86_64 (gh-51432792145), on two kinds of file system each, at 0fd00d366 on kit/t935-file-dialogs. The head is with the coordinator for the next joint tree.
+  - Not checked yet: the step for slow and dead disks on x86_64, the real Files, and the image. The last two are this task's third step.
+- 2026-12-23T20:50Z The merged head of the framework's half is read: 1171d6f14 passes the core's 20 test programs (gh-51434296721), and the module, the package, files and launches (gh-51431133716), on arm64.
+- 2026-12-23T20:52Z - Both halves are in the joint tree, by the coordinator.
+  - Next: whether the portal's front end takes the dialogs when Files is there, as far as a Linux machine shows it: the two files we install, with the dialogs named in them; the real document portal; an app in a sandbox; a GTK app that asks by itself. So that only the image is left for the third step.
+- 2026-12-23T21:07Z - The front end takes the dialogs when Files is there: tried by hand in a Linux machine with the image's version (1.22.1) and 1.22.2, the real document portal, both halves, an app in a sandbox and a GTK 4 app. The results are on the page, section 10 (9c70611e6).
+  - The front end goes by its two files alone. So the dialogs are named there in the same image change as a Files that serves them, never before: otherwise apps get no dialog at all.
+  - Left for the image: Flatpak's proxy and the permission ceiling, the service and Files within their units, and Qt, GTK 3 and Firefox. This waits for T659 and T341.
+- 2026-12-23T21:09Z - Asked by the coordinator: what a person sees at Open and Save in an installed app on today's image, with no file dialogs offered. A hosted trial with a real Flatpak runs: one GTK 4, one GTK 3 and one Qt 6 app of the store, with the portal files of today, and the same apps with the dialogs named as the control (kit/t935-flatpak-trial, never to land).
+- 2026-12-23T21:42Z What an installed app does today at Open and Save, tried with real Flatpak apps (hosted runs gh-51441243344 and gh-51442857978, arm64): Flatpak 1.18.6, front end 1.22.1, access to the home folder taken away.
+  - With today's two files, FileChooser not named:
+  - GTK 4 (Text Editor): nothing appears at Open or at Save. The portal answers that the interface does not exist; the app's log says nothing of it.
+  - Qt 6 (KWrite): its own dialog, on the sandbox's empty home folder. Its log has one line, that the FileChooser version could not be read. A file saved there is gone once the app has ended.
+  - GTK 3 (gedit): its own dialog, the same empty home, nothing in its log, and the saved file is gone in the same way.
+  - GTK 3 through GtkFileChooserNative (a few lines of our own in gedit's sandbox, not a published app): nothing appears, and the program aborts on an assertion in GTK, by its source when it lets go of the dialog.
+  - With FileChooser named and a stand-in for Files that chooses: Text Editor, KWrite and the GTK 3 lines open one.txt and are given Saved.txt in Documents; the two apps' words are in it.
+  - gedit never asks the portal, also when the dialogs are named: its files are still lost then. Serving the dialogs does not repair such an app.
+  - Not covered: our image (its patched Flatpak and its ceiling), our compositor, x86_64, and the real Files. The apps were ended with flatpak kill, not from their own menu.
+- 2026-12-23T21:42Z Correction to the entry above: "the two apps' words are in it" says more than was seen.
+  - Both apps saved under the same name, Saved.txt, and the file was read once, at the end: it holds the words typed.
+  - For KWrite, the last to save, that is the proof. For Text Editor the proof is its own title, which became "Saved.txt (~/Documents)".
+- 2026-12-23T21:44Z The trial with installed apps is in section 10 of the page: 0b7c78b0c on kit/t935-file-dialogs, Markdown only, with what it did not cover. It applies to kit/joint-e0 without conflict.
+- 2026-12-23T21:44Z started: A choice that overtakes the reading of the app's entry is given read only: repair in the service
+- 2026-12-23T21:48Z The red line in the tree's portal job (run 51443101524): a choice that Files answers within milliseconds can overtake the reading of the app's entry, and the file is then given to read only.
+  - Looked for another cause and found none: later requests in the same step, for files of the same person, came back writable.
+  - Repaired in the service, 05afcacc3 on kit/t935-entry (from kit/joint-e0): the choice waits for the entry, one second at most after its look. A save, or a file the person cannot write, waits for nothing.
+  - New checks in the step disks: a reading held back for 0.3 s gives the file to write; a disk that never answers gives it after a second, to read only.
+  - Not run yet: the hosted check and nine deliberate breaks are started.
+- 2026-12-23T22:05Z The repair of a choice that overtakes the reading of the app's entry, checked (kit/t935-entry, head 8a24c513c):
+  - The step disks was run in a Linux machine of ours, on arm64, since a hosted container has no FUSE: 32 lines pass with the repaired service, built by hosted run gh-51445963833.
+  - Without the wait three of them fail, and the first gives what the red run gave: DONE, the right address, writable False. Nine deliberate breaks in all, each seen.
+  - One break was not seen at first, by a mistake in my check: a request beside it read an entry too. Repaired in 8a24c513c, the check alone.
+  - The rest in the hosted run: 40 unit tests, clippy, 88 and 204 checks; disks is the one step that could not run there.
+  - Not reproduced by itself: the step gives, 240 times with the wait and 240 times without it, eight at a time on four processors, failed in neither (gh-51447670014). So the cause of the red line is by reading, by elimination and by holding the reading back, not by catching it again.
+- 2026-12-23T22:14Z gedit after a clean exit and after a forced stop (asked by the apps coordinator): the first run, gh-51449369666, says nothing about it.
+  - The Save dialog never closed: the typed name arrived, the Return key did nothing. So no file was saved.
+  - My control file was found in one of six cases: gedit runs in several sandboxes, and the search went into the first one only.
+  - Both are repaired in the trial, and it runs again.
+- 2026-12-23T22:21Z gedit's own Save dialog, a clean exit, a forced stop and a new start (asked by the apps coordinator; hosted run gh-51450850037, arm64): the file is lost either way.
+  - gedit 51.1, stock Flatpak 1.18.6, front end 1.22.1, no access to the home folder. A new file name and new bytes each time; three clean exits and three forced stops, one of each without the file dialogs named and two of each with them.
+  - While it is open: the title shows the file's name, and the exact bytes are in the sandbox's home. Nothing is in the person's home folder.
+  - Clean exit, by its own close button: it ended by itself with code 0, with no question and no warning.
+  - After a clean exit and after a forced stop (flatpak kill, code 137): the bytes are nowhere in the home folder, the app's own folder in it included. In a new start of the app they are not there either.
+  - gedit made no FileChooser request in any of the six. Only the name is left, in its list of recent files; its Open dialog shows an empty list all the same.
+  - Controls: a file written into the app's own folder was found after each end, so the search works. A few lines of GTK 3 in the same sandbox that ask the portal were heard asking, and with the dialogs served their file is in Documents.
+  - So Files cannot help gedit: the Save never reaches it.
+  - Not covered: our image (T1071), its patched Flatpak and ceiling, x86_64, a logout or shutdown with the app open, and other ways to quit it.
+  - The page says it too: a5aba1086 on kit/t935-entry, Markdown only.
+- 2026-12-23T22:44Z checked: A design page in desktop/portal/docs, read by Apps, by the coordinator, then by both outside readers
+- 2026-12-23T22:44Z checked: The backend's half, with a stand-in for Files: open one, open several, open a folder, save, save several; canceled, closed, and a Files that stalls or ends
+- 2026-12-23T22:44Z checked: Both outside readers on the code before it merges
+- 2026-12-23T22:44Z The service, the framework's half and the page are on main. Files does not serve the dialogs yet (T659), and the image does not offer them (T341). Read by both outside readers, page and code.

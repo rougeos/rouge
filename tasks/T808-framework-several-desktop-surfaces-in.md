@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:14Z
+updated: 2026-12-23T21:07Z
 ---
 
 ## Goal
@@ -18,10 +18,10 @@ What must hold: a script error in one surface leaves the others standing, a surf
 
 ## Done when
 
-- [ ] Two and five surfaces in one process, opened and closed at run time, each with its own layer, size and input, checked under our compositor
-- [ ] An error thrown in one surface's tree takes down that surface only, and it comes back
+- [x] Two and five surfaces in one process, opened and closed at run time, each with its own layer, size and input, checked under our compositor
+- [x] An error thrown in one surface's tree takes down that surface only, and it comes back
 - [ ] The memory of one, two, three and five surfaces in one process measured beside one process each, on the software path and, by the base system's coordinator, on the test PC's GPU
-- [ ] kit/docs/shell-surfaces.md says it, and changes.md has its entry
+- [x] kit/docs/shell-surfaces.md says it, and changes.md has its entry
 
 ## Log
 
@@ -134,3 +134,22 @@ What must hold: a script error in one surface leaves the others standing, a surf
 - 2026-12-23T20:14Z The launcher's own check (T972, gh-51424549417, one run, arm64, drawn by the processor) answers when its first drawing falls: at the start of the session, no more than 5 ms from the bar's own first appearance.
   - So the 661 ms the bar waited as the launcher first opened is no longer met at a key press in that design: from the key to the screen is 26 ms at the median, 31 at the most, of 20.
   - Still to be read in one program, on the test PC's card (step 5): the launcher's first drawing now falls where the bar appears.
+- 2026-12-23T20:40Z checked: Two and five surfaces in one process, opened and closed at run time, each with its own layer, size and input, checked under our compositor
+- 2026-12-23T20:40Z checked: An error thrown in one surface's tree takes down that surface only, and it comes back
+- 2026-12-23T20:40Z checked: kit/docs/shell-surfaces.md says it, and changes.md has its entry
+- 2026-12-23T20:40Z The joint tree's run read on both architectures (51420238207 at 87ea5bb0b): 0 FAIL in every part of this task, and the desktop's run 51420244117 is green.
+  - Items 1, 2 and 4 ticked by it. Under our compositor on arm64: several.ours (two, five, two again; a change in one draws nothing in the others), shell-menus (27 lines: a menu, a press and the keyboard of a bar and a dock), program (a part that throws is left out while the bar stays; the bar comes back). x86_64 has no compositor in the workflow, so there the same runs on sway: 18 and 5 lines, 0 FAIL.
+  - Memory, x86_64 on the software path: two surfaces 185 MB, five 195, two again 185; after 40 and 80 more had come and gone 189 and 190.
+  - Item 3 stays open for its second half, the test PC's card, with the bar's waits.
+  - One reading is worse than before: a key in the stand-in launcher held the bar once for 424 ms on arm64 and 332 on x86_64. The five earlier readings said 87 to 128, all on trees from before the renderer moved (907790f88). Nearly all of it is the launcher's painting by the processor. It is read again alone next.
+- 2026-12-23T20:40Z Correction to the last entry: the five earlier readings of a key in the launcher (87 to 128 ms) were not all from before the renderer moved. The fifth, 121 ms in gh-51412303931 at 602255a1e, already had the renderer of today.
+  - So the renderer's move does not explain the 424 and 332 ms. What differs is that these two were read in a full run, after 20 other parts, and the five each in a job of their own. The cause is not known.
+- 2026-12-23T20:41Z Second correction, counted this time: the full run had 17 parts before this one, and the five earlier jobs had 6 to 17, so 'in a job of their own' was wrong and the order explains nothing either.
+  - What is left as a difference is the code between 602255a1e and 87ea5bb0b, or how the full run's machines are set up. The same check runs next at today's main in a hosted job: a reading near 120 ms there points at the machine, one over 300 at the code.
+- 2026-12-23T20:49Z The key in the stand-in launcher, read again (gh-51433678435, arm64, one machine, three readings in a row, at bd55fcd4f): the bar held once 442.4 ms, then 49.8, then 49.1. Of the 442.4 ms, 431.5 are the launcher's own encoding of a frame.
+  - As it opens: 669.0 ms, then 100.4 and 101.0. The lock screen: 225.5, then 91.8 and 86.8. In programs of their own the bar's longest was 20.3, 25.0 and 28.3 ms in the first reading.
+  - So the long time is the first reading's on a machine, and the code did not make it slower. What I take to be the cause, not proven yet: the drawing programs are compiled the first time and kept on the disk after that. A job that reads it with that folder empty and then kept is under way.
+- 2026-12-23T21:06Z The slow first opening is proven to be the drawing programs, compiled once and then kept on the disk (gh-51434920010, arm64, software drawing; the cache folder emptied and kept, twice each).
+  - Launcher's first frame: 674 and 674 ms to draw with it empty, 99 and 100 kept. The bar's longest wait at the first key: 438 and 425 ms, against 57 and 51. As the lock screen comes up: 227 and 170 ms, against 90 and 92.
+  - From the code, not seen on the image: they are under XDG_CACHE_HOME, so a person meets it in a new account's first session and after an update that brings another driver or renderer, not after every update. Not read on a graphics card.
+- 2026-12-23T21:07Z The slow first opening is a task of its own, T1046, after step 5 here. The two folders' places are in the page's section 6, the renderer's marked as read in the code only.

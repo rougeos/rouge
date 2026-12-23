@@ -6,7 +6,8 @@ keyboard input in a headless session, read back through our inspect interface:
 - the clock's roll over the gold, frame by frame (lock_roll);
 - signing in and locking again in the canvas's live entry (lock_move): the desktop comes and goes,
   the password field has the keyboard while the flakes still glide, it keeps its dots until the
-  answer is there, and it is empty after a lock.
+  answer is there, and it is empty after a lock;
+- what a screen reader is told of the password field as it is typed in, over AT-SPI (lock_told).
 
 Candidate A's keyboard flow is with the other prototypes (test/behaviour.py, lock_checks). There
 is no GPU here, so the gold is its plain form: what the scene draws, and how the moves look, is
@@ -16,7 +17,7 @@ not checked.
                                                     # packages/components/test/parts/470-lock-screen.sh)
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, re, sys, tempfile, time
+import os, re, subprocess, sys, tempfile, time
 
 from PIL import Image
 
@@ -25,7 +26,9 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
 from kitapp import App  # noqa: E402
-from behaviour import check, key, typed, click, node, walk, focused, bounds, failures, wait_for  # noqa: E402
+from checks import check, failures  # noqa: E402
+from driving import key, typed, click, wait_for  # noqa: E402
+from reading import node, walk, focused, bounds  # noqa: E402
 
 # How long the flakes glide after locking, in seconds (the entry's settled value): the field has
 # the keyboard well before that.
@@ -42,7 +45,7 @@ def lock_bar_checks(a):
     the date as one group; Left and Right in the field go through everyone, a press on a picture
     makes that person the one in the middle, and Escape goes back to the first person."""
     def named():
-        return node(a, "lock-secret-group").get("label")
+        return node(a, "lock-field").get("label")
 
     def wait_label(want, tries=16):
         for _ in range(tries):
@@ -119,6 +122,36 @@ def lock_bar():
         lock_bar_checks(a)
     finally:
         a.stop()
+
+
+def lock_told():
+    """A person who hears the lock screen hears each key they type (T996): the field that has the
+    keyboard is the password field of the person in the middle, it tells one dot for each letter, and
+    the letters are in nothing the app says."""
+    from atspi import Client
+    assistive = lambda state: subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", state], check=state == "on", capture_output=True, timeout=10)
+    assistive("on")
+    try:
+        a = App(bundle=os.path.join(HERE, "app", "dist", "lockBar.mjs"), size="1440x900")
+        try:
+            a.wait_first_frame()
+            a.wait_sockets()
+            a.inspect.idle(5)
+            client = Client(a.p.pid)
+            field = wait_for(lambda: client.find("Password for Ada Brennan", 40))
+            with client.events() as said:
+                click(a, "lock-field")
+                typed("letmein")
+            told = client.details(field) if field else None
+            came = [m[1] for m in (re.search(r"TextChanged \('insert', \d+, \d+, <'([^']*)'>", l) for l in said.lines) if m]
+            tree = "\n".join(client.tree(details=True))
+            letters = [l for l in [*said.lines, *tree.split("\n")] if re.search("letmein|<'[a-z]'>", l)]
+            check("lock-told.dots", told is not None and ' text="' + "\\u2022" * 7 + '"' in told and "".join(came) == "\u2022" * 7, {"field": told, "came": came})
+            check("lock-told.no-letters", "\\u2022" in tree and not letters, letters[:3])
+        finally:
+            a.stop()
+    finally:
+        assistive("off")
 
 
 def lock_roll_checks(a):
@@ -296,6 +329,7 @@ def lock_move():
 
 def main():
     lock_bar()
+    lock_told()
     lock_roll()
     lock_move()
     print(f"{len(failures)} failures", flush=True)

@@ -1,11 +1,11 @@
 ---
 id: T991
 title: macOS: an app hears Control-Tab
-status: in-progress
+status: done
 owner: t317-spell
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:01Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ Read on 2026-12-23 in the renderer (T791): it says so only with a feature that a
 
 - [x] On the macOS job, an app hears Control-Tab and Shift-Control-Tab as shortcuts and in a focused text, with no private interface of the system
 - [x] The keys that move among windows and views elsewhere are as before; full keyboard access included
-- [ ] The patch is in the fork's pin, and T791's text says the same way out on both systems
+- [x] The patch is in the fork's pin, and T791's text says the same way out on both systems
 
 ## Log
 
@@ -50,3 +50,13 @@ Read on 2026-12-23 in the renderer (T791): it says so only with a feature that a
   - Tried on the Mac: Tab, Shift-Tab, Escape then Tab, a menu item on Control-Tab, and all of it again with Keyboard navigation on.
   - Not tried: Full Keyboard Access. It is a person's own setting of the system, which we do not change on a runner.
   - The patch goes into the pin after tree D's. The coordinator then names the base, and I make the branch that lands. Nothing to do until then.
+- 2026-12-23T20:19Z The branch that lands is made: `kit/t991-on-e` at 641ee172c, one commit on the base the coordinator named.
+  - It has the check, its app and helper, the workflow's step, and the entry for app authors.
+  - It goes in with the renderer's next pin or after it. On the pin of today the check fails on the Mac, as it should.
+  - The words in the document's text, "Press Control-Tab to leave the text.", come with T791.
+- 2026-12-23T22:44Z checked: The patch is in the fork's pin, and T791's text says the same way out on both systems
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in e646c847a, with the patch in the renderer's pin: Control-Tab leaves a text on both systems; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

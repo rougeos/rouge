@@ -1,11 +1,11 @@
 ---
 id: T796
 title: Compositor: a window that turns see-through keeps its opaque look, for programs that draw in shared memory
-status: in-progress
+status: done
 owner: t310-lock
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:09Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ The fix is in the library our compositor is built on, so it is a change we would
 ## Done when
 
 - [x] The case is a check that fails today and passes
-- [ ] The change is carried the way the project carries changes to someone else's source, with its row on the list
+- [x] The change is carried the way the project carries changes to someone else's source, with its row on the list
 
 ## Log
 
@@ -45,3 +45,14 @@ The fix is in the library our compositor is built on, so it is a change we would
 - 2026-12-23T20:09Z Proved on one hosted run, arm64 (gh-51426122354), head 7d283106f: all 20 lines of the check pass on both renderers. With the old pin put back, exactly the three cases on OpenGL ES fail: opaque then see-through, plain and rounded, and see-through then opaque at a rounded corner. The library's line about an ended popup (T683) comes back too, and is a FAIL there now.
   - The vendor digest for the base system's half, worked out with the cargo-vendor source's own code: 7a0672a38920d0bdf09e4637c342b5314943649cce77c2379dbc7385ee69c5c4. The same script gives the digest the base has today for the commit it pins today.
   - Still running: the whole headless check on that head (run 51426147043).
+- 2026-12-23T20:17Z The whole headless check passes on head 7d283106f (run 51426147043, arm64): 142 of 142 steps on both renderers, no FAIL, 278 unit tests. Handed to the coordinator for the fifth tree.
+  - Not run: x86_64, and a real graphics card.
+  - Left for the coordinator: the second item, which asks for a carried change and a row; nothing is carried.
+- 2026-12-23T20:19Z checked: The change is carried the way the project carries changes to someone else's source, with its row on the list
+- 2026-12-23T20:19Z The second item is ticked with this note: nothing is carried. The library's own repair came with its newer commit, so there is no patch and no row to keep.
+- 2026-12-23T21:59Z The fifth tree's desktop run 51443101524 (arm64): this task's 20 lines pass, none unjudged. Nothing is left for me here; it waits for the tree to land.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 84fe4030d, with the compositor library's pin seven commits on. The base's half is on a branch and goes with the OS side's next move of the pin; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).

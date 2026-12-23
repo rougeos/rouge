@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { tellReaders, type LiveDb } from "@rouge-kit/live-query";
-import type { ClosingReason } from "@rouge-kit/react";
+import type { ClosingReason, WindowSize } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
 import type { FolderCache } from "./folderCache.ts";
 import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
@@ -32,6 +32,10 @@ const READ = "SELECT path, selected, direction FROM open_windows WHERE window_ke
 // A navigation subscriber can cancel a pending desktop open. A layout
 // change must not publish a new visit, even for the same window.
 const READ_SIDEBAR = "SELECT sidebar_width, sidebar_hidden FROM open_windows WHERE window_key = ?";
+
+function isSide(value: number | null): value is number {
+  return value !== null && Number.isFinite(value) && value > 0;
+}
 
 function storedPath(path: string) {
   return path.includes("\0") ? "/" + JSON.stringify(path) : path;
@@ -92,7 +96,14 @@ export class FilesWindows {
           ALTER TABLE open_windows ADD COLUMN sidebar_hidden INTEGER NOT NULL DEFAULT 0 CHECK (sidebar_hidden IN (0, 1));
           PRAGMA user_version = 3;
         `);
-      } else if (version !== 3) {
+      }
+      if (version === 0 || version === 1 || version === 2 || version === 3) {
+        db.raw.exec(`
+          ALTER TABLE open_windows ADD COLUMN window_width REAL;
+          ALTER TABLE open_windows ADD COLUMN window_height REAL;
+          PRAGMA user_version = 4;
+        `);
+      } else if (version !== 4) {
         throw new Error("Unsupported Files database version");
       }
     });
@@ -102,7 +113,7 @@ export class FilesWindows {
   // have upgraded this database since this connection opened it.
   private write(sql: string, values: (string | number | null)[]) {
     return this.db.transaction(() => {
-      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 3) {
+      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 4) {
         throw new Error("Unsupported Files database version");
       }
       return this.db.run(sql, values, TABLES);
@@ -328,6 +339,21 @@ export class FilesWindows {
         }
       },
     };
+  }
+
+  // The very first render needs the preferred size, before the folder is ready.
+  // A resize must not notify navigation or change the sidebar's saved width.
+  size(key: string): WindowSize | undefined {
+    const row = this.db.get<{ width: number | null; height: number | null }>(
+      "SELECT window_width AS width, window_height AS height FROM open_windows WHERE window_key = ?", [key],
+    );
+    if (!row || !isSide(row.width) || !isSide(row.height)) return undefined;
+    return { width: row.width, height: row.height };
+  }
+
+  resize(key: string, { width, height }: WindowSize): void {
+    if (!isSide(width) || !isSide(height)) return;
+    this.write("UPDATE open_windows SET window_width = ?, window_height = ? WHERE window_key = ?", [width, height, key]);
   }
 
   keys(): string[] {
