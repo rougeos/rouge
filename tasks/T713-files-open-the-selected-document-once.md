@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:44Z
+updated: 2026-12-23T11:50Z
+blocked: The signed local integration is ready for review. Both hosted architectures and Kit’s native launch mapping remain pending.
 parent: T644
 ---
 
@@ -49,3 +50,10 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T11:44Z unblocked: Kit T625 has a new candidate at 47c5fcae3. The Files actions agent is checking the T722 name rule for Open Once with the existing path API. The prior signed branch stays unchanged.
 - 2026-12-23T11:44Z assigned: Files actions agent
 - 2026-12-23T11:44Z Resuming the shared filename checks on a separate local integration of d29cae876 and 8c4ef6ee4. Kit T625 goes in an isolated copy for controlled calls only. Reviewing the public failure mapping in T714.
+- 2026-12-23T11:46Z Signed d8d9c5083 locally on kit/t713-files-names. Compared to 8c4ef6ee4, the four files are the controller, test, Files package and workspace lock. Compared to the clean integration of d29cae876 only the controller and test differ.
+  - The real Kit apps package at 47c5fcae3 is byte-identical to the one in df2106785. Used it in scratch alongside T726, with generated paths and a controlled host. The 12 Open Once checks passed. All 23 malformed parent or leaf cases threw before a call. The nested raw FF and FE bytes arrived independently of literal escape-looking names.
+  - The previous implementation already refused malformed byte keys in nameBytes. The first comparison expected its exception wording to match the new shared rule. The test checks rejection by type and no handoff instead.
+  - Files types and whitespace passed. Mac Files passed 79 with 21 platform skips. Merge-tree clean with df2106785 and 0c180092d separately. No real app launch, default write or native build.
+- 2026-12-23T11:46Z The public startFailed response reached the current selection once with no retry and cleared on the next row. The T625 and T714 candidates still require a choice of mapping for AfterCall::DidNotStart in the Kit bus caller. Reported in #5347. No claim of a native bus result.
+- 2026-12-23T11:47Z blocked: The signed local integration is ready for review. Both hosted architectures and Kit’s native launch mapping remain pending.
+- 2026-12-23T11:50Z Reviewed d8d9c5083, including the controlled openFile result, malformed parent and leaf cases, and exact keys. All 12 focused checks passed. The broader local run passed 79 with 21 platform skips. Verified clean merges separately with df2106785 and 0c180092d. The native DidNotStart mapping remains with Kit.
