@@ -1,7 +1,7 @@
 # The launcher, first step: the installed apps (T972)
 
-**Status: a proposal, 2026-12-23, for the kit coordinator. Nothing is built.** The form is the
-owner's choice ([D99](../../../decisions/D099-one-launcher-apps-and-search-in-one-panel.md)),
+**Status: read and ruled on by the kit coordinator, 2026-12-23. Nothing is built.** The way it is
+shown (C, below) holds if the trial shows it clearly better. The form is the owner's choice ([D99](../../../decisions/D099-one-launcher-apps-and-search-in-one-panel.md)),
 its details are in [app-grid.md](../../design/app-grid.md), section 9, and the rules for results in
 [launcher.md](../../design/launcher.md). This page is about how it is built.
 
@@ -56,12 +56,27 @@ the compositor has a rule for one surface that is not like the others.
 | The desktop's program | What the key does |
 | --- | --- |
 | is busy, or hangs | Opens the panel as it was last drawn. The key and a press outside close it. Letters wait, and what was typed before it closed starts nothing. |
-| is between two runs | It is remembered. The panel opens when it is ready, within 5 s and if nothing else was pressed. The program is back in about half a second (456 ms, M, T809). |
+| is starting, at sign-in or after it ended | It is remembered. The panel opens when it is ready, if nothing else was pressed since. After a crash the bar is back in about half a second (456 ms, M, T809). |
 | runs, but left the launcher out after five errors | The line on the feed makes `<Part>` try again. |
-| still has no panel 2 s after the key | The compositor ends the program, which starts again. Once a minute at most. |
+| still has no panel, 2 s after the key and after its first picture of anything | The compositor ends the program, which starts again. **Once, and not again until a panel has been shown since.** After that the key writes a line in the log. |
 
 The last row is the one that keeps the key from doing nothing for good. It costs a bar that is gone for
-half a second. A program that hangs for good is T809's step 4, which this makes more useful.
+half a second. A launcher that is broken for good must not take the bar away at every press, which is why
+it happens once (ruled). A program that hangs for good is T809's step 4, which this makes more useful.
+
+**The key does nothing** while the screen is locked, or while a system prompt has the keyboard (ruled).
+The program is never ended then either.
+
+### While it is kept back
+
+- **It is still drawn.** It gets its frame callbacks when it has something new, and never more often than
+  it commits. Otherwise its picture would be stale.
+- **What changes meanwhile is drawn before the next opening:** the display's scale and size, light and
+  dark, the text's size, the list of apps. If the key comes first, the old picture may be there for one
+  frame. A wrong size never stays longer.
+- **After a sign-in** the first painting takes its time, 641 ms without a graphics card (M, T808). The key
+  is remembered until the panel is ready. When that is, counted from the program's start, is among the
+  figures.
 
 ## The surface
 
@@ -92,8 +107,11 @@ half a second. A program that hangs for good is T809's step 4, which this makes 
 - **D175:** the keys act on the list that is on the screen. Once the person has moved the selection, an app
   that is installed waits, and one that is removed stays until the text changes or the panel closes.
 - **Return or a click** calls `startApp`, and the panel closes without waiting for the app.
-- **An app that cannot start** has to say so after the panel is gone. I propose that the panel comes back
-  with one line under the field, only if nothing was pressed since. With notifications (T203), it is one.
+- **An app that cannot start** has to say so after the panel is gone (ruled):
+  - The panel comes back with one line under the field, while T455's hold stands: 5 s at most, and nothing
+    pressed since. Nobody has the keyboard then, so it is taken from nobody.
+  - A failure that comes later opens nothing. Its line is under the field at the next opening, once.
+  - With notifications (T203), it is one of them.
 
 ## Kept warm
 
@@ -123,13 +141,24 @@ half a second. A program that hangs for good is T809's step 4, which this makes 
 3. **The part,** `kit/apps/shell-launcher`: the prototype's field, grid and results, its logic in controller
    hooks, with canvas entries over fakes. **This is where T808's step 2 is needed,** as the program then has
    two surfaces. Steps 1 and 2 do not wait for it.
-4. **T455's first landing.**
+4. **T455's first landing,** and with it the line for an app that could not start, which needs its hold.
 
-Before step 1, a trial on a hosted runner gives A and C side by side, from the key to the picture. If C is
+Steps 1 and 2 are on branches of their own. Before step 1, a trial on a hosted runner gives A and C side by side, from the key to the picture. If C is
 not clearly better, A is simpler, and I say so.
 
-## To be ruled on
+## The checks
 
-1. C, a surface that the compositor keeps back.
-2. Ending the program when the key has shown nothing for 2 s.
-3. The panel coming back for an app that could not start.
+Under our compositor, each seen to fail first:
+
+- **Opening and closing:** the key, Escape, the key again, a press outside, which reaches no window. The
+  window that had the keyboard has it again. The key held down opens it once.
+- **The first letters,** typed right after the key, are in the field and in no window.
+- **Each row of the table above,** the last with a part that leaves the launcher out for good: the program
+  is ended once, and at the next presses only a line is written.
+- **Kept back:** no frame while nothing changes. A change of scale, size, look, text size or apps is in the
+  first picture of the next opening. With the key before the change is drawn, one old frame at the most.
+- **Locked, or a system prompt has the keyboard:** the key opens nothing and ends nothing.
+- **Starting an app:** it is in front with the keyboard. One that cannot start brings the line back within
+  the hold, and not after it.
+- **D175:** an app installed or removed under a selection that was moved.
+- **The times** of the section above, printed by every run.
