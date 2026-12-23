@@ -76,6 +76,9 @@ start)
   # --shm-size: the compositor and the apps share buffers through /dev/shm; Docker's 64 MB is
   # too small for a 1920x1080 output at scale 2. SYS_NICE: Fedora's sway binary carries that
   # file capability, and exec fails when the container's bounding set lacks it.
+  # A TRIAL, never to land (T522): the image's kernel gives huge pages to every program ("always",
+  # the kernel's own default), and a hosted runner only to those that ask.
+  echo always | sudo tee /sys/kernel/mm/transparent_hugepage/enabled >/dev/null
   docker run -d --name "$name" --shm-size=2g --cap-add SYS_NICE \
     -v "$repo:/src" -v "$cargo_home:/cargo" -w /src/kit "$image" sleep infinity >/dev/null
   docker exec -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" "$name" bash /src/kit/tests/ci/setup-fedora.sh "${setup[@]}"
