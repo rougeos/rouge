@@ -325,7 +325,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // A panel beside the work: only an element with a press of its own stops one (`hit` alone does
     // not), and a press on what takes no focus would otherwise clear it.
-    if p.palette {
+    if p.floating_panel {
         e = e.hit().focusable(false).preserve_focus_on_press(true).on_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
     }
     if let Some(c) = p.window_controls {

@@ -29,10 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
-- **New. `isPalette` on a view: a panel beside the work** (T102). A press on it does not reach what is
+- **New. `isFloatingPanel` on a view: a panel beside the work** (T102). A press on it does not reach what is
   under it, and leaves the keyboard focus where it is. Without it, a press on a control that takes
   no focus (`isFocusable={false}`) still takes the focus from the list or field that had it.
   `QuickLook` has it already.
+  - A field in it still takes the focus. It does not place the view, draw it above others, handle
+    Escape or close it, and it is not modal.
 
 - **Note. The arrows start from the row the app selected** (T102). In a list or a table with
   `selected`, Up and Down went to the last and the first row until a row had been pressed, and went

@@ -193,10 +193,12 @@ export interface BaseProps {
    *  element's box takes presses and hovering; elsewhere they go through to what is under the
    *  surface (a bar taller than it draws). Elsewhere it does nothing. */
   takesPointer?: boolean;
-  /** A panel beside the work (a palette, Quick Look): a press on it does not reach what is under
-   *  it, and leaves the keyboard focus where it is, also a press on a control in it that takes no
-   *  focus (`focusable={false}`). A field in it still takes the focus. */
-  isPalette?: boolean;
+  /** This view is a panel beside the work, such as Quick Look: a press anywhere on it stops there
+   *  and never reaches what lies under it, and the keyboard focus stays where it was, also when a
+   *  control in it that takes no focus (`focusable={false}`) is pressed. A field in it still takes
+   *  the focus when pressed. It does not place the view, draw it above others, handle Escape or
+   *  close it, and it is not modal: the rest of the window stays usable. */
+  isFloatingPanel?: boolean;
   /** An element inside this one, at any depth, that asks for the focus at start (`autoFocus`: a
    *  field, a list) does not take it as it appears: for a preview of an app's screen (the
    *  canvas's stage).
