@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A box that clips its content keeps its own shadow** (T1047), as in CSS. A `<view>` with both
+  `overflow-hidden` and a `shadow-*` class drew no shadow at all. Nothing to change in an app, but look
+  at a box of yours that has both: its shadow is there now.
+  - Quick Look has the shadow it always asked for.
+  - The content has the places it had. To use it: build the native module again.
+
 - **Act, in an app that opens files. `launch.paths` holds strings and Buffers: a file whose name is not
   text can be opened** (T663; [app-structure.md](app-structure.md), "Launches").
   - A path that is text is the string it always was. Linux allows names that are not UTF-8: such a path

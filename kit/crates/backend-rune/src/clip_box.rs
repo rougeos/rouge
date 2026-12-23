@@ -42,8 +42,8 @@ pub(crate) fn split(st: &mut Style) -> Option<Style> {
         // All of the element's inside, and no more of it than there is.
         grow: Some(1.0),
         shrink: Some(1.0),
-        min_w: Some(Length::Px(0.0)),
-        min_h: Some(Length::Px(0.0)),
+        min_w: Some(Length::Points(0.0)),
+        min_h: Some(Length::Points(0.0)),
         ..Style::default()
     })
 }
