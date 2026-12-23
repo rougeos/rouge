@@ -148,14 +148,17 @@ test("Keep Both takes a new turn with a fresh attempt, even when the proposed na
   advance(500);
   first.progress(100, 100);
   await first.finish({ kind: "exists", sizes: { incoming: 100, existing: 60 } });
-  const conflict = row(id);
-  assert.equal(conflict.phase, "conflict");
-  assert.deepEqual(conflict.result.sizes, { incoming: 100, existing: 60 });
-  assert.equal(conflict.completedBytes, 0);
+  const shown = row(id);
+  assert.equal(shown.phase, "conflict");
+  assert.deepEqual(shown.result.sizes, { incoming: 100, existing: 60 });
+  assert.equal(shown.completedBytes, 0);
   assert.equal(calls.length, 3);
-  queue.keepBoth(conflict, "note 2");
-  queue.keepBoth(conflict, "note 3");
-  queue.cancel(conflict);
+  queue.propose(shown.conflict, "note 2");
+  const choice = row(id).conflict;
+  queue.keepBoth(choice);
+  queue.keepBoth(choice);
+  queue.propose(choice, "note 3");
+  queue.cancel(shown);
   assert.equal(row(id).isQueued, true);
   assert.equal(calls.length, 3);
   await calls[1].finish(copied(1));
@@ -164,7 +167,7 @@ test("Keep Both takes a new turn with a fresh attempt, even when the proposed na
   assert.notEqual(next.signal, first.signal);
   next.progress(0, 100);
   first.progress(100, 100, "finalizing");
-  queue.cancel(conflict);
+  queue.cancel(shown);
   assert.equal(next.signal.aborted, false);
   assert.equal(row(id).completedBytes, 0);
   assert.equal(row(id).bytesPerSecond, undefined);
@@ -174,10 +177,69 @@ test("Keep Both takes a new turn with a fresh attempt, even when the proposed na
   assert.equal(queue.snapshot().transfers.length, 3);
   await next.finish({ kind: "exists" });
   assert.equal(row(id).result.sizes, undefined);
-  queue.keepBoth(conflict, "stale choice");
+  queue.keepBoth(choice);
   assert.equal(calls.length, 4);
   queue.cancel(row(id));
   assert.equal(row(id).phase, "canceled");
+});
+
+test("a withdrawn or superseded proposal cannot return through a delayed update or confirmation", async () => {
+  const { queue, calls, start, row } = controlled();
+  const id = start("note");
+  await calls[0].finish({ kind: "exists" });
+  const shown = () => row(id).conflict;
+  const initial = shown();
+  queue.propose(initial, undefined);
+  queue.propose(initial, "late");
+  assert.equal(shown().proposal, undefined);
+
+  queue.propose(shown(), "A");
+  const first = shown();
+  queue.propose(first, "B");
+  const second = shown();
+  queue.propose(second, "A");
+  const current = shown();
+  assert.deepEqual(first, current);
+  assert.notEqual(first, current);
+  assert.equal(Reflect.set(current.proposal, "key", "edited"), false);
+  assert.equal(Reflect.set(current, "proposal", second.proposal), false);
+  for (const stale of [first, second, { ...current }]) {
+    queue.propose(stale, "late");
+    queue.propose(stale, undefined);
+    queue.keepBoth(stale);
+  }
+  queue.propose(current, "A");
+  assert.equal(shown(), current);
+  queue.propose(current, undefined);
+  queue.keepBoth(current);
+  queue.propose(current, "late");
+  assert.equal(shown().proposal, undefined);
+  assert.equal(calls.length, 1);
+  queue.propose(shown(), "A");
+  const confirmed = shown();
+  queue.keepBoth(confirmed);
+  queue.keepBoth(confirmed);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].request, { ...calls[0].request, attempt: 2, targetName: "A" });
+  assert.equal(shown(), undefined);
+});
+
+test("cancel still applies after a proposal changes and retires it before dismissal", async () => {
+  const { queue, calls, start, row } = controlled();
+  const id = start("note", "move");
+  await calls[0].finish({ kind: "exists" });
+  const initial = row(id);
+  queue.propose(initial.conflict, "different");
+  const choice = row(id).conflict;
+  queue.cancel(initial);
+  assert.equal(row(id).result.kind, "canceled");
+  assert.equal(row(id).conflict, undefined);
+  queue.propose(choice, "late");
+  queue.keepBoth(choice);
+  queue.dismiss(row(id));
+  queue.keepBoth(choice);
+  assert.equal(row(id), undefined);
+  assert.equal(calls.length, 1);
 });
 
 test("a changed source needs an explicit retry and stale progress and actions cannot reach it", async () => {
@@ -286,7 +348,8 @@ test("Keep Both preserves the source key and the chosen destination through a re
   const { queue, start, calls, row } = controlled();
   const id = start("notes");
   await calls[0].finish({ kind: "exists" });
-  queue.keepBoth(row(id), "notes 2");
+  queue.propose(row(id).conflict, "notes 2");
+  queue.keepBoth(row(id).conflict);
   await calls[1].finish({ kind: "sourceChanged" });
   queue.retry(row(id));
   assert.deepEqual(calls[2].request, { ...calls[0].request, targetName: "notes 2", attempt: 3 });
@@ -315,9 +378,11 @@ test("identity bytes stay private and independent of the caller, worker and prev
   first.request.name = "changed";
   first.binding.item.fill(8);
   await first.finish({ kind: "exists" });
-  const conflict = row(id);
-  conflict.source = "another folder";
-  queue.keepBoth(conflict, "\0fe");
+  const shown = row(id);
+  shown.source = "another folder";
+  queue.propose(shown.conflict, "\0fe");
+  const choice = row(id).conflict;
+  queue.keepBoth(choice);
   const next = calls[3];
   assert.deepEqual(next.binding, binding());
   assert.equal(next.request.name, "\\xFF");
@@ -326,7 +391,7 @@ test("identity bytes stay private and independent of the caller, worker and prev
   next.binding.destinationParent.fill(7);
   await next.finish({ kind: "failed", code: "EIO" });
   queue.retry(row(id));
-  queue.keepBoth(conflict, "stale");
+  queue.keepBoth(choice);
   assert.deepEqual(calls[4].binding, binding());
   assert.equal(calls[4].request.attempt, 3);
   assert.equal(calls[4].request.targetName, "\0fe");
@@ -351,13 +416,15 @@ test("a producer comparing the selected item and pinned parents refuses a replac
     queue.enqueue({ operation: "copy", source: "", destination: "To", name: "note" }, current);
     const shown = () => queue.snapshot().transfers[0];
     await Promise.resolve();
-    const conflict = shown();
+    const { conflict } = shown();
     current[changed].fill(42);
-    queue.keepBoth(conflict, "note 2");
+    queue.propose(conflict, "note 2");
+    const choice = shown().conflict;
+    queue.keepBoth(choice);
     await Promise.resolve();
     assert.deepEqual(shown().result, changed === "item" ? { kind: "otherItem" } : { kind: "failed", code: "ESTALE" });
     queue.retry(shown());
-    queue.keepBoth(conflict, "stale");
+    queue.keepBoth(choice);
     await Promise.resolve();
     assert.equal(shown().phase, "failed");
     assert.equal(shown().completedBytes, 0);
@@ -395,8 +462,16 @@ test("invalid keys stop before dispatch, including either parent and the Keep Bo
   assert.equal(calls.length, 0);
   const id = start("note");
   await calls[0].finish({ kind: "exists" });
-  queue.keepBoth(row(id), "bad/path");
-  assert.deepEqual(row(id).result, { kind: "invalidName", name: "to" });
+  for (const key of ["bad/path", "note", "\0ff2f", "bad\ud800"]) {
+    queue.propose(row(id).conflict, "allowed");
+    const previous = row(id).conflict;
+    queue.propose(previous, key);
+    assert.equal(row(id).conflict.proposal, undefined);
+    queue.keepBoth(previous);
+    queue.keepBoth(row(id).conflict);
+  }
+  assert.equal(row(id).attempt, 1);
+  assert.equal(row(id).result.kind, "exists");
   assert.equal(calls.length, 1);
 });
 
@@ -460,7 +535,8 @@ test("Finish Then Quit drains queued work, waits for a conflict and the final co
   await calls[2].finish(copied(5));
   assert.equal(work.at(-1).summary, "Copying 1 item");
   assert.equal(quits(), 0);
-  queue.keepBoth(row(conflict), "a 2");
+  queue.propose(row(conflict).conflict, "a 2");
+  queue.keepBoth(row(conflict).conflict);
   calls[3].progress(20, 20, "finalizing");
   assert.equal(quits(), 0);
   await calls[3].finish(copied(20));
@@ -479,13 +555,14 @@ test("Stop blocks dispatch before abort, retires waiting jobs and conflicts, and
   const copying = start("c");
   const waiting = start("d");
   await calls[0].finish({ kind: "exists" });
-  const choice = row(conflict);
+  queue.propose(row(conflict).conflict, "a 2");
+  const choice = row(conflict).conflict;
   const request = work.at(-1).onQuitRequest;
   let admission = "not called";
   calls[1].signal.addEventListener("abort", () => {
     admission = start("late");
     request();
-    queue.keepBoth(choice, "a 2");
+    queue.keepBoth(choice);
     calls[1].finish({ kind: "moved", destinationStatus: "unverified" });
   });
   request();
@@ -678,7 +755,8 @@ test("a second reader sees nested conflict, cancel, Quit and dismissal actions i
     if (conflict || item.result?.kind !== "exists") return;
     conflict = item;
     sameResult = row(b).result;
-    queue.keepBoth(item, "other");
+    queue.propose(item.conflict, "other");
+    queue.keepBoth(row(b).conflict);
     queue.cancel(item);
     queue.cancel(running);
     work.at(-1).onQuitRequest();
@@ -695,12 +773,13 @@ test("a second reader sees nested conflict, cancel, Quit and dismissal actions i
   assert.equal(calls.length, 4);
   assert.equal(calls[3].signal.aborted, false);
   assert.equal(running.isCanceling, false);
-  assert.equal(seen[0].transfers[0], completed);
-  assert.equal(seen[0].transfers[2].isCanceling, false);
-  assert.ok(seen[1].transfers[2].isCanceling);
-  assert.equal(seen[2].quit, question());
-  assert.equal(seen[2].transfers.length, 3);
-  assert.equal(seen.length, 5);
+  assert.equal(seen[0].transfers[1].conflict.proposal.key, "other");
+  assert.equal(seen[1].transfers[0], completed);
+  assert.equal(seen[1].transfers[2].isCanceling, false);
+  assert.ok(seen[2].transfers[2].isCanceling);
+  assert.equal(seen[3].quit, question());
+  assert.equal(seen[3].transfers.length, 3);
+  assert.equal(seen.length, 6);
   for (const snapshot of seen.slice(-2)) {
     assert.deepEqual(snapshot.transfers.map(job => job.id), [b, c]);
     assert.equal(snapshot.transfers[0].attempt, 2);

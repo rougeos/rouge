@@ -1,6 +1,6 @@
 // One Files queue for all views of the same operations (T814).
 import { plural, t } from "@rouge-kit/intl";
-import { isNameKey } from "./byteNames.ts";
+import { byteNames, isNameKey, nameBytes } from "./byteNames.ts";
 import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
 export interface TransferRequest {
@@ -57,10 +57,33 @@ export type TransferProducer = (request: TransferAttempt, options: {
   }) => void;
 }) => Promise<TransferResult>;
 
+// This object identifies one choice, even when the proposed key cycles
+// back to an earlier name. Only the key can be submitted to the producer.
+interface TransferConflict {
+  readonly id: string;
+  readonly targetLabel: string;
+  readonly proposal?: { readonly key: string; readonly label: string };
+}
+
+function conflictFor({ id, targetName }: TransferAttempt, key?: string): TransferConflict {
+  // Distinguish a byte escape from a literal lookalike just as a folder
+  // listing does. Neither display string can be used to recover the key.
+  const names = key === undefined ? [targetName] : [targetName, key];
+  const [target, offered] = byteNames(names.map(name => ({
+    name: name.startsWith("\0") ? nameBytes(name) : Buffer.from(name),
+  })));
+  return Object.freeze({
+    id,
+    targetLabel: target.label,
+    proposal: key === undefined ? undefined : Object.freeze({ key, label: offered.label }),
+  });
+}
+
 export interface QueuedTransfer extends TransferProgress, TransferAttempt {
   readonly isQueued: boolean;
   readonly isCanceling: boolean;
   readonly result: TransferResult | undefined;
+  readonly conflict: TransferConflict | undefined;
 }
 
 // The two process calls from Kit's work-under-way proposal (T858).
@@ -83,6 +106,7 @@ interface Job {
   readonly binding: TransferBinding | undefined;
   controller?: AbortController;
   result?: TransferResult;
+  conflict?: TransferConflict;
   row?: QueuedTransfer;
 }
 
@@ -146,6 +170,7 @@ export class TransferQueue {
         isQueued: !controller && !result,
         isCanceling: controller?.signal.aborted ?? false,
         result,
+        conflict: job.conflict,
       };
       // Only running jobs need a fresh clock reading. A conflict still has
       // an editable target, so give each view its own copy of that row.
@@ -281,13 +306,22 @@ export class TransferQueue {
     this.finish(job, { kind: "canceled" });
   }
 
-  keepBoth(shown: QueuedTransfer, targetName: string) {
-    if (this.isStopping) return;
-    const job = this.current(shown);
-    if (job?.result?.kind === "exists" && targetName !== job.request.targetName) {
-      this.stage({ ...job.request, attempt: shown.attempt + 1, targetName }, job.binding);
-      this.schedule();
-    }
+  // Capture the conflict before looking for a name. A delayed suggestion
+  // cannot replace a newer one, even after the proposal was withdrawn.
+  propose(shown: TransferConflict, key: string | undefined) {
+    const job = this.jobs.get(shown.id);
+    if (this.isStopping || !job || job.conflict !== shown) return;
+    if (key !== undefined && shown.proposal?.key === key) return;
+    const offered = isNameKey(key) && key !== job.request.targetName ? key : undefined;
+    job.conflict = conflictFor(job.request, offered);
+    this.notify();
+  }
+
+  keepBoth(shown: TransferConflict) {
+    const job = this.jobs.get(shown.id);
+    if (this.isStopping || !job || job.conflict !== shown || !shown.proposal) return;
+    this.stage({ ...job.request, attempt: job.request.attempt + 1, targetName: shown.proposal.key }, job.binding);
+    this.schedule();
   }
 
   retry(shown: QueuedTransfer) {
@@ -397,6 +431,7 @@ export class TransferQueue {
       ? { ...result, sizes: Object.freeze({ ...result.sizes }) }
       : { ...result });
     const { id } = job.request;
+    job.conflict = result.kind === "exists" ? conflictFor(job.request) : undefined;
     // A partial, unpublished copy contributes no bytes to the summary.
     const written = result.kind === "copied" && !result.isShared ? result.completedBytes : undefined;
     this.meter.remove(id);

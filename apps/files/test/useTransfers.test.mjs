@@ -198,11 +198,43 @@ test("conflict edits stay in one view and the attempt remains valid for the queu
   assert.equal(Reflect.set(separate, "targetName", "different"), true);
   assert.equal(summary.targetName, "report");
   assert.equal(f.queue.snapshot().transfers[0].targetName, "report");
-  await act(() => f.queue.keepBoth(separate, "different"));
+  await act(() => f.queue.propose(separate.conflict, "different"));
+  const choice = views.summary.transfers[0].conflict;
+  assert.equal(choice, views.separate.transfers[0].conflict);
+  assert.deepEqual(choice.proposal, { key: "different", label: "different" });
+  await act(() => f.queue.keepBoth(choice));
   assert.equal(views.summary.transfers[0].attempt, 2);
   assert.equal(views.summary.transfers[0].targetName, "different");
   assert.equal(Reflect.set(views.summary.transfers[0], "completedBytes", 99), false);
   assert.equal(views.separate.transfers[0].completedBytes, 0);
+});
+
+test("a shared proposal survives regrouping and closing every view without a timer", async t => {
+  const f = fixture(t);
+  const id = f.start("report", "move");
+  const { queue, calls, views } = f;
+  await f.show({ group: undefined });
+  await act(async () => calls[0].finish({ kind: "exists" }));
+  await act(() => queue.propose(views.group.transfers[0].conflict, "A"));
+  const previous = views.group.transfers[0].conflict;
+  await f.show({ group: { except: new Set([id]) }, separate: { only: id } });
+  assert.equal(views.group.transfers.length, 0);
+  assert.equal(views.separate.transfers[0].conflict, previous);
+  await act(() => queue.propose(previous, "B"));
+  const current = views.separate.transfers[0].conflict;
+  await f.show({});
+  queue.keepBoth(previous);
+  await f.show({ group: undefined, summary: undefined });
+  assert.equal(views.group.transfers[0].conflict, current);
+  assert.equal(views.summary.transfers[0].conflict, current);
+  await act(() => {
+    queue.keepBoth(views.summary.transfers[0].conflict);
+    queue.keepBoth(views.group.transfers[0].conflict);
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(views.group.transfers[0].targetName, "B");
+  assert.equal(views.group.transfers[0].conflict, undefined);
+  assert.equal(f.timers.size, 0);
 });
 
 test("failed readers and a dismissal inside a clock tick leave the latest status for other readers", async t => {
