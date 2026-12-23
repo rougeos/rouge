@@ -21,7 +21,7 @@ Then, each in an app of its own so that none can take another's lines with it:
   context menu with its submenu, on every path, for a person to compare; our own app's windows
   only (macpicture.swift);
 - last, desktop: a press on the desktop beside the window. It can reach the desktop, and macOS
-  then moves every window aside, which nothing here can always undo.
+  then moves every window aside.
 
 macOS only, with a display and a session that takes posted input (the macOS test VM, or the
 workflow's macOS runner). Other sessions may share the screen: before a press on the window or
@@ -50,7 +50,7 @@ NODE = os.environ.get("KIT_NODE", "node")
 POINTER_SRC = os.path.join(KIT, "apps", "tasks", "test", "macpointer.swift")
 PICTURE_SRC = os.path.join(HERE, "macpicture.swift")
 WINDOW = "360x240"
-ESC, ENTER, DOWN, RIGHT, C, W = 53, 36, 125, 124, 8, 13
+ESC, ENTER, DOWN, C, W = 53, 36, 125, 8, 13
 PATHS = ("window", "surface", "system")
 
 
@@ -65,7 +65,7 @@ class NoInput(Unjudged):
 class MacApp:
     """The app in a window of its own; the inspect interface on a socket beside it."""
 
-    def __init__(self, work, pointer, path, group="steps"):
+    def __init__(self, work, pointer, path, group="steps", args=()):
         self.pointer = pointer
         self.path = path
         self.surfaces = path == "surface"
@@ -74,7 +74,7 @@ class MacApp:
         self.err_path = os.path.join(work, f"app-{path}-{group}.err")
         env = dict(os.environ, KIT_INSPECT=self.sock, RUNE_CPU_FIRST="off", KIT_OVERLAY_TRACE="1",
                    KIT_OVERLAY_SURFACES="1" if self.surfaces else "0", KIT_SYSTEM_MENUS="1" if path == "system" else "0")
-        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", WINDOW, "--title-bar", "hidden"],
+        self.p = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE, "--size", WINDOW, "--title-bar", "hidden", *args],
                                   cwd=KIT, env=env, stdout=subprocess.DEVNULL, stderr=open(self.err_path, "w"))
         end = time.time() + 30
         while time.time() < end and not ('"first-frame"' in open(self.err_path).read() and os.path.exists(os.path.join(KIT, self.sock))):
@@ -190,20 +190,6 @@ def frame_of(a):
     return w
 
 
-def back(a, home, desk):
-    """Brings the window back where it was after the desktop was revealed: a second press on the
-    wallpaper, then the app made active. How it went is told, not judged: nothing here undoes the
-    reveal every time (hosted run 51262188453: neither did)."""
-    for how in ("wallpaper", "activate"):
-        if how == "wallpaper":
-            a.run("click", *desk)
-        else:
-            a.run("activate", a.p.pid)
-        if wait_for(lambda: a.frame() == home, 3, 0.1):
-            return f"back ({how})"
-    return f"still aside: {json.dumps(a.frame())}"
-
-
 def press_window(a, w, x, y):
     """A press on the window at screen point x, y; refused when another window is there."""
     if a.top(x, y) != str(a.p.pid):
@@ -250,7 +236,9 @@ def close_menu(a):
 
 
 def open_system(a, at, how="click"):
-    """Presses at screen point `at` (a click, or `rclick`): the menu's rect, once it is up."""
+    """Presses at screen point `at` (a click, or `rclick`): the menu's rect, once it is up. The
+    last of the windows, front to back: a context menu opens with its first item under the
+    pointer, and the system can have opened that item's submenu already."""
     if a.top(*at) != str(a.p.pid):
         raise Unjudged(not_ours(a, *at))
     a.run(how, *at)
@@ -258,7 +246,7 @@ def open_system(a, at, how="click"):
         return None
     time.sleep(0.25)
     up = menus(a)
-    return up[0] if up else None
+    return up[-1] if up else None
 
 
 def row(rect, i, n):
@@ -558,35 +546,58 @@ def system(work, pointer):
         a.stop()
 
 
-def pictures(work, pointer, path, shooter, out):
-    a = MacApp(work, pointer, path, "pictures")
-    taken = []
+def picture_of(a, shooter, file):
+    """Our own windows as they are on screen, into `file`: the picture's size."""
     try:
-        w = frame_of(a)
-        steps = (("menu", on_screen(a, w, "edge"), "click", MENU, ()),
-                 ("select", on_screen(a, w, "edge-select"), "click", "edge-select-list", ()),
-                 ("context", (w["x"] + w["width"] - 30, w["y"] + w["height"] - 60), "rclick", CONTEXT, (DOWN, RIGHT)))
-        for look in ("light", "dark"):
+        r = subprocess.run([shooter, str(a.p.pid), file], capture_output=True, text=True, timeout=30)
+        why = "" if r.returncode == 0 else r.stderr.strip()[-600:] or f"exit {r.returncode}"
+    except subprocess.TimeoutExpired:
+        why = "the capture did not answer in 30 s"
+    if why:
+        raise Unjudged(f"the session refused a picture of our own windows: {why}")
+    return r.stdout.strip()
+
+
+def open_submenu(a, w, before):
+    """The pointer onto the open context menu's first item: whether its submenu is up."""
+    new = [i for i in opened_ids(a) if i not in before]
+    m = menus(a)[-1] if a.path == "system" else menu_rect(a, w, CONTEXT, new[0] if new else None)
+    if not m:
+        return False
+    # Two moves: a menu of ours lights its rows once the pointer has moved over it.
+    a.run("move", m[0] + 50, m[1] + 16)
+    a.run("move", m[0] + 60, m[1] + 16)
+    up = {"system": lambda: len(menus(a)) > 1, "surface": lambda: len(set(opened_ids(a)) - before) > 1,
+          "window": lambda: find(a.tree(), f"{CONTEXT}-transform-menu") is not None}[a.path]
+    return wait_for(up, 3, 0.05)
+
+
+def pictures(work, pointer, path, shooter, out):
+    """The menu, the select, and the context menu with its submenu, light and dark. Dark is asked
+    of the app and, by an argument AppKit reads for this process alone, of the system's own menus,
+    which follow the system's look and not the app's; no setting is changed."""
+    taken = []
+    for look in ("light", "dark"):
+        a = MacApp(work, pointer, path, f"pictures-{look}", ("-AppleInterfaceStyle", "Dark") if look == "dark" else ())
+        try:
+            w = frame_of(a)
             a.call("appearance", dark=look == "dark")
             a.settle()
-            for name, at, how, node, keys in steps:
+            for name, at, how, node in (("menu", on_screen(a, w, "edge"), "click", MENU),
+                                        ("select", on_screen(a, w, "edge-select"), "click", "edge-select-list"),
+                                        ("context", (w["x"] + w["width"] - 30, w["y"] + w["height"] - 60), "rclick", CONTEXT)):
                 if a.top(*at) != str(a.p.pid):
                     raise Unjudged(not_ours(a, *at))
+                before = set(opened_ids(a))
                 a.run(how, *at)
                 if not wait_for(lambda: is_open(a, node), 5, 0.05):
                     raise Unjudged(f"no {name} to take a picture of")
-                for k in keys:
-                    a.run("key", k)
+                a.settle()
+                if name == "context" and not open_submenu(a, w, before):
+                    raise Unjudged(f"no submenu to take a picture of; taken: {', '.join(taken)}")
                 time.sleep(0.6)
                 file = os.path.join(out, f"{name}-{look}-{path}.png")
-                try:
-                    r = subprocess.run([shooter, str(a.p.pid), file], capture_output=True, text=True, timeout=30)
-                    why = "" if r.returncode == 0 else r.stderr.strip()[-600:] or f"exit {r.returncode}"
-                except subprocess.TimeoutExpired:
-                    why = "the capture did not answer in 30 s"
-                if why:
-                    raise Unjudged(f"the session refused a picture of our own windows: {why}")
-                taken.append(f"{os.path.basename(file)} {r.stdout.strip()}")
+                taken.append(f"{os.path.basename(file)} {picture_of(a, shooter, file)}")
                 for _ in range(3):
                     if is_open(a, node):
                         a.run("key", ESC)
@@ -594,9 +605,9 @@ def pictures(work, pointer, path, shooter, out):
                 if is_open(a, node):
                     raise Unjudged(f"the {name} did not close by a posted Escape, and the next picture would be of it; taken: {', '.join(taken)}")
                 a.settle()
-        print(f"MEASURE os.{path}.pictures: {', '.join(taken)}", flush=True)
-    finally:
-        a.stop()
+        finally:
+            a.stop()
+    print(f"MEASURE os.{path}.pictures: {', '.join(taken)}", flush=True)
 
 
 def desktop(work, pointer, path):
@@ -624,7 +635,7 @@ def desktop(work, pointer, path):
         aside = moved != w
         seen = {"open": is_open(a), "at": desk, "front": a.run("front").stdout.strip(), "window moved aside": aside, "frame": moved}
         if aside:
-            seen = {"note": "(the press also reached the desktop: T621)", **seen, "then": back(a, w, desk)}
+            seen = {"note": "(the press also reached the desktop: T621)", **seen}
         # The system's menu has the press to itself; a panel's reaches the desktop too, until T621.
         check(f"os.{path}.desktop", not seen["open"] and not (aside and path == "system"), seen)
     finally:

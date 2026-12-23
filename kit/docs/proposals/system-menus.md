@@ -52,11 +52,13 @@ a shortcut shown beside the title, placed at a point or over an item as a pop-up
   switch is on. Today it is dismissed, on every platform. The renderer has one setting for every
   menu of a window, so ours cannot be the system's while the field's is not.
 
-Two limits come with the renderer's interface:
+Three limits come with the renderer's interface:
 
 - The menu shows the entries as they were when it opened. Ours follows a change.
 - An app cannot close it. If the app removes the menu's component meanwhile, the menu stays up
   until the person closes it, and what they choose then is dropped.
+- The menu has the system's look, light or dark, not the app's. They differ only in an app, or a
+  part of one, that names its own.
 
 What comes with it on macOS: the system's material, keyboard navigation, type-ahead, Escape and
 VoiceOver. On this path, that answers the blur (T530) and the screen reader question (P2) for
@@ -88,9 +90,8 @@ AppKit tracks a menu in a loop of its own on the main thread, until the menu clo
   observers (in the common modes, which include the tracking mode) keep delivering redraws,
   display ticks and wakes. By its source, the window keeps drawing behind the menu: an animation,
   a live title, a counter.
-- That is the renderer's claim, not yet a measurement. The check measures it: the window's frames
-  and a counter that a timer moves, while the menu is open, against the same seconds with it
-  closed.
+- Measured with a counter that a timer moves every 50 ms: 19.1 counts and frames a second with
+  the menu closed, 19.5 with it open. A fast animation was not measured.
 - A hang in a pick handler shows the same way as today: the menu has already closed.
 
 ## The check
@@ -116,11 +117,29 @@ our own app's process only, the window and the menu's window, which AppKit creat
 process. If the runner refuses the capture, the line says UNJUDGED with the reason, and the
 fallback is the macOS test VM's screen, of our own app only.
 
+## What was measured
+
+Hosted run 51289986829, 2026-12-23, macOS 15.8 on the workflow's runner, input posted through the
+system.
+
+- Work as asked: opening past the window's edge, Escape, the arrows and Enter, a typed letter, a
+  press, a press held and released on an item, and the select over its trigger with the chosen
+  item checked.
+- The press outside is consumed, on our window and on the desktop. In both of our own paths the
+  one on the desktop reaches it, and macOS moves the windows aside (T621).
+- Command-W closes the window with the menu open. In a popup of our own it does not (T621).
+- Command-C with Copy in the open menu chooses Copy and closes the menu.
+- The menu is as wide as its text (71 points for five short items, ours 160), and covers about 5
+  points of its trigger's bottom edge, where ours leaves 2.
+- Not measured: a pick from a submenu (it opens; the check took the wrong window for it), dark
+  menus on a dark system, VoiceOver, and a text field's own menu.
+
 ## What a real version would want from the renderer
 
 None of these is in the trial.
 
 - A call that closes an open menu, for an app that takes its menu away: not sized.
+- The app's own look, light or dark, given to the menu: not sized.
 - An item's image from our icon, drawn as a template image: about 100 to 150 lines.
 - Section headers for a group's label (macOS 14 and later; a disabled item before): about 40 to
   60 lines.
