@@ -198,7 +198,9 @@ What T565 has to hold for this to work (P):
 **The gap.** The apps side leans to a new window for each document, and asks the owner (T685). An app
 has one window for now: a second `<Window>` is not drawn, and a line says so (R). Several windows
 are step 5 of [app-lifetime.md](app-lifetime.md) (its section 3), which is designed there and not
-built. If the owner chooses that, Preview waits for it; this prop does not change.
+built. If the owner chooses that, Preview waits for it; this prop does not change. Until then
+Preview does not replace an open document without saying so, as a way around the missing windows
+(the apps side, 2026-12-23).
 
 A new window never takes the size of the one before it in the same process (C). The renderer may
 keep the last size when it makes a window again, so a check covers it.
@@ -219,7 +221,12 @@ shown. After that the window keeps its size.**
 So **the size should come before the pixels**, and this is where the time is. The base's picture
 helper can give a picture's size without decoding it (T675, by its accepted interface). Decoding a
 24-megapixel photo took it 92 to 261 ms, by format. The one call the framework makes to it (T681)
-should therefore give the original size first, as its own step. That is a request to T681.
+should therefore be able to give the original size first, as its own step. That is a request to
+T681. The apps side wants it for a new Preview window where it is needed; Quick Look keeps its one
+decoding call.
+
+**How often a size comes too late is to be measured**, as the apps side asks: each such opening
+misses the exact size the owner wants. Section 7 has the measurement.
 
 `<Image onLoad>` cannot be used for this: a window that is held is not laid out, so its pictures
 are not decoded and `onLoad` does not come (R).
@@ -242,6 +249,7 @@ another size. All fail on main, where the prop does not exist.
 | a kept size with it | the kept size is used (with T565) |
 | a second document, from the launcher into a running app with no window, and into an open one | the first is sized by its document; the second keeps its size |
 | a window after another in the same process | sized by its own prop, or `kit.size` |
+| how often the size is late (measured, not judged) | real files of each format and of several sizes, opened cold and warm: the share whose size comes after the 150 ms, with the size read first and with it read from the whole decoding |
 | the cost | from the release to the first frame, against the same window without the prop |
 
 macOS: the first three, in the test virtual machine, and that the window is centered. The real
@@ -288,11 +296,13 @@ For the kit coordinator:
 5. The two requests to other tasks: T565 reports only sizes the person set; T681 gives the size
    before the pixels.
 
-For the apps side:
+**Agreed with the apps side** (2026-12-23):
 
-6. That Preview will render its content in a `<Window>`, which it does not today, and pass the
-   size from its document's controller.
-7. That the four rows of section 6 suit Preview, above all a slow document at `kit.size`.
+- Preview renders its document in a `<Window>` and gives `initialContentSize` in points, in
+  proportion for pictures. The framework adds what surrounds it.
+- A window the person resized comes back at that size.
+- With no size at 150 ms, the window opens at `kit.size` with its loading state, and the picture is
+  then fitted with no visible resize.
 
 The owner's, already asked by the apps side in T685: a point or a screen pixel, a window for each
 document or one that is reused, and a PDF's first size. For a PDF kept at 920 × 620, Preview leaves
