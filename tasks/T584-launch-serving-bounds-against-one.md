@@ -5,7 +5,7 @@ status: in-progress
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:16Z
+updated: 2026-12-23T04:19Z
 ---
 
 ## Goal
@@ -163,3 +163,4 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - No start of an app that is not kept opens a window without a call; a call once the quiet time is over is answered Ending; no reply is sent or dropped under a lock.
   - Busy before decoding, an open's bounds before its judging; each read holds a place in the count from its beginning, so it never passes four; a judging that panics is answered Failed.
   - One remote job runs both: the new checks on 1c979754b, then all of the launches part on 1506b6c6d at 2 and 4 processors.
+- 2026-12-23T04:19Z Waiting: the review job (20261223-041608-a460) is queued behind other kit jobs on the remote build machine.

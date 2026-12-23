@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T04:07Z
+updated: 2026-12-23T04:20Z
 ---
 
 ## Goal
@@ -43,3 +43,11 @@ Then the owner chooses: use one, or draw our own.
   - Fluent (Microsoft's artwork, community font build): 3,145; no country flags, no families, no mixed skin tones
   - method: shaped every sequence with HarfBuzz, counted it when it gives one glyph that has color data
   - sample subsets made for the page (about 130 emoji), and the renderer's color table support read from its sources
+- 2026-12-23T04:20Z Comparison page made, for the coordinator to publish as a private page (4.2 MB, one self-contained file, kept untracked in the worktree's build folder)
+  - columns: Apple (the viewer's own system font, no artwork copied), Noto Color Emoji, Noto 3D, Twemoji, OpenMoji, Fluent Color, Flat, High Contrast and 3D, Blobmoji; 130 sample emoji at 64 px and at 16, 20 and 28 px, light and dark
+  - checked in headless Chromium 159: no network request, every glyph cell drawn by its own set's font, a set's missing emoji shown as a mark (never another font's glyph)
+  - found: OpenMoji's own font draws 973 of its 3,944 sequences wrongly in Chromium (parts side by side, empty keycaps); Noto, Fluent, Blobmoji and Tossface draw as HarfBuzz predicts
+  - renderer at the pinned commit (from its sources): draws COLR v0 and v1, CBDT and sbix; not SVG-in-OpenType
+  - licences: Noto OFL 1.1; Twemoji CC BY 4.0; OpenMoji CC BY-SA 4.0; Fluent MIT; Blobmoji OFL and Apache 2.0; Tossface its own (no modified versions)
+  - not shown: Tossface (its licence forbids modified versions, a subset is one)
+  - full downloads removed; nothing tracked was changed; done on my side, the choice is the owner's

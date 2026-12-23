@@ -5,7 +5,8 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T04:17Z
+updated: 2026-12-23T04:22Z
+blocked: waiting for the owner's answer
 waiting: the owner
 parent: T034
 preview: page Icons as a 1x display shows them
@@ -26,22 +27,38 @@ Nothing becomes the default before the coordinator has looked and the owner has 
 
 ## Choice
 
-A page now shows the icons the way a 1x display draws them, on your 2x screen: press Open Preview on this task. Each simulated pixel is a crisp block of 2 by 2 of yours, at about the physical size of a 1x display (keep the browser's zoom at 100%).
+Icons on a 1x display: the page now has seven rows, with the three from your remarks. Press Open Preview. Which way do we draw small icons at scale 1?
 
-The strip at its top has four rows, top to bottom: today's drawing, whole-pixel stroke width only, fitted stems everywhere, fitted where there are stems. Size (16, 14, 12 px), light and dark are switches.
+Look at the second strip first: each icon sits in a box of its button's height with a faint cross on the center. A centered line covers the cross evenly; a line off center leaves one column showing.
 
-Same question as before: do we fit our icons to whole pixels at scale 1, and how? macOS itself draws its symbols soft at 1x and fits nothing (measured).
+The rows:
 
-1. Fitted where an icon has straight stems, curves as today (recommended): the strip's fourth row
-2. Today's drawing: soft at 1x, as macOS draws its own symbols: the first row
-3. Whole-pixel stroke width only: the second row
-4. Fitted stems everywhere, round shapes included: the third row
+(1) Today: soft, as macOS draws its own symbols.
+
+(2) Whole-pixel stroke width only: measured no crisper than today.
+
+(3) Fitted everywhere: sharp, the plus half a pixel off center (what Windows' icon font and KDE do).
+
+(4) Fitted where an icon has straight stems, curves as today: the same half pixel.
+
+(5) Centered lines kept, soft: everything fitted as in (4), but a line on the icon's center stays where it is and stays soft. Plus, minus, menu and arrow shafts look as today; folders, calendars, panels are sharp.
+
+(6) Centered lines kept, 2 px: the same, with the centered line drawn 2 px wide and sharp.
+
+(7) Fitted, 2 px lines everywhere: your idea. Sharp, centered, one weight; about twice as heavy as the same icon on a 2x display, and trash, server, document, grid and card close up.
+
+What I see in the pictures: (6) is uneven. The plus and minus are bold beside a thin x and check, and an arrow has a 2 px shaft under a 1 px head. (7) is even but heavy. (5) is even and centered, at the price that the plus and minus stay as soft as they are today.
+
+The agent who built them would take (6) at 16 and 14 px and (5) at 12 px.
+
+One thing the page still does not show: light icons on a dark surface. Its Dark setting darkens the page only. That is being added; say if you want to wait for it.
+
+1. Centered lines kept, soft (5) (the coordinator's lean)
+2. Centered lines kept, 2 px (6) at 16 and 14 px, soft (5) at 12 px (the agent's view)
+3. Fitted, 2 px lines everywhere (7)
+4. Something else: I say which row at which size, or what is still wrong
 
 Lean: 1
-
-## Answer
-
-- 2026-12-23T04:07Z wrote: I submitted feedback already.
 
 ## Thread
 
@@ -132,3 +149,17 @@ Lean: 1
   - Entries are now two a size: 'Icons at 1x: N px' (the renderer's strips, plain and each icon in a control-sized box with a faint 2 px center cross) and 'Icons at 1x, enlarged: N px' (the model's magnified pictures); one snapshot is at most 1100 points tall.
   - The 2 px row switched to symmetric placement at the coordinator's word; fitted and mixed unchanged.
   - Drawn, the plus: fitted and mixed light one column right of center at 16, 14 and 12 px (center of mass 0.24, 0.24, 0.50 px off); centered soft and both 2 px rows are centered (0.00 to 0.04 px).
+- 2026-12-23T04:20Z Done for the coordinator: branch kit/t041-center at b6b03d1a4 (two signed commits, [skip ci]); note section 'Centered lines' in kit/docs/icons-at-1x.md; page with 12 pictures in the worktree's build/t041/page (not published).
+  - Model, outline, icons symmetric left-right today that stay so, 16 / 14 / 12 px: fitted 108/599, 341/601, 89/591; mixed 166, 369, 166; centered soft 588, 588, 584; centered 2 px 587, 585, 582; fitted 2 px 589, 589, 582. Worst center shift: mixed 0.85 / 0.50 / 0.58 px, the three new rows 0.01 to 0.16 px.
+  - Drawn plus: fitted and mixed one column at 100% right of center at every size; centered soft as today (two columns 58 / 51 / 44%); centered 2 px and fitted 2 px two columns at 100%.
+  - Fitted with 2 px lines crowds 299 / 500 / 632 icons (stems less than one clear pixel apart), against 10 / 10 / 8 today.
+  - Checks: tsc, the measurement scripts, the snapshot (6 entries, 0 failed), the drawn-pixel check (mean difference 0.011 to 0.018; its old tolerances fail as documented).
+- 2026-12-23T04:22Z The page has seven rows, 2026-12-23 (branch kit/t041-center at b6b03d1a; the owner's page updated by the coordinator after reading its text and looking at its twelve pictures).
+  - New rows: centered lines kept soft (the rest fitted); centered lines kept at 2 px (the rest fitted at 1 px); fitted with 2 px lines everywhere. A second strip shows each icon in a box of its button's height with a faint cross on the center.
+  - The plus, read from the drawn pixels: fitted rows light one column only (half a pixel off); the two centered rows and the 2 px row are within 0.04 px of the center.
+  - Symmetric icons that stay symmetric at 16 px, of 599: fitted 108, fitted where there are stems 166, centered soft 588, centered 2 px 587, fitted 2 px 589.
+  - Lines closer than one clear pixel, icons at 16 / 14 / 12 px: today 10 / 10 / 8; centered rows 1 / 10 / 12; fitted 2 px 299 / 500 / 632 (trash, server, document, grid and card close up).
+  - The agent's view: centered 2 px at 16 and 14 px, centered soft at 12 px.
+  - The coordinator's view from the pictures: centered soft. In the centered 2 px row the plus and minus are bold beside a thin x and check, and an arrow has a 2 px shaft under a 1 px head; the weight is uneven within the set and within one icon.
+  - A fault of the page, old and new: the Dark setting darkens the page but the icons stay black on white, so light icons on a dark surface are not shown. The agent adds them next.
+- 2026-12-23T04:22Z asked: Icons on a 1x display: the page now has seven rows, with the three from your remarks. Press Open Preview. Which way do we draw small icons at scale 1? Look at the second strip first: each icon sits in a box of its button's height with a faint cross on the center. A centered line covers the cross evenly; a line off center leaves one column showing. The rows: (1) Today: soft, as macOS draws its own symbols. (2) Whole-pixel stroke width only: measured no crisper than today. (3) Fitted everywhere: sharp, the plus half a pixel off center (what Windows' icon font and KDE do). (4) Fitted where an icon has straight stems, curves as today: the same half pixel. (5) Centered lines kept, soft: everything fitted as in (4), but a line on the icon's center stays where it is and stays soft. Plus, minus, menu and arrow shafts look as today; folders, calendars, panels are sharp. (6) Centered lines kept, 2 px: the same, with the centered line drawn 2 px wide and sharp. (7) Fitted, 2 px lines everywhere: your idea. Sharp, centered, one weight; about twice as heavy as the same icon on a 2x display, and trash, server, document, grid and card close up. What I see in the pictures: (6) is uneven. The plus and minus are bold beside a thin x and check, and an arrow has a 2 px shaft under a 1 px head. (7) is even but heavy. (5) is even and centered, at the price that the plus and minus stay as soft as they are today. The agent who built them would take (6) at 16 and 14 px and (5) at 12 px. One thing the page still does not show: light icons on a dark surface. Its Dark setting darkens the page only. That is being added; say if you want to wait for it. (1: Centered lines kept, soft (5) (the coordinator's lean); 2: Centered lines kept, 2 px (6) at 16 and 14 px, soft (5) at 12 px (the agent's view); 3: Fitted, 2 px lines everywhere (7); 4: Something else: I say which row at which size, or what is still wrong)
