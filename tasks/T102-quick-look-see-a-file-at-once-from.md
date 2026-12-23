@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T07:26Z
+updated: 2026-12-23T09:16Z
 ---
 
 ## Goal
@@ -106,3 +106,62 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-23T07:26Z The coordinator settled the bar and the next step
   - 100 ms holds for the first picture at the panel's own size at the display's scale, a 24-megapixel JPEG included. Full size may follow later and has no bar. If T675's figure misses it, the coordinator hears before anything is built around it.
   - The panel takes decoded pixels (T642) as a step of its own, after T642's step b lands.
+- 2026-12-23T07:36Z Read the interface of the base's picture helper (T675): it fits the panel as it is, no change for callers
+  - Asked for two timings: the start as an app's own thread pays it, and arrow keys held (25 starts a second, each ended by the next).
+  - The call that Quick Look, Files' rows and Preview would share is not part of this task; suggested as a kit task of its own.
+- 2026-12-23T07:37Z The coordinator's answers on the picture helper: a progressive JPEG and a large AVIF may come after 100 ms, with the thumbnail or the icon until then
+  - The shared picture call is T681, this agent's, after T642's step b.
+  - Corrected a misreading: the panel's picture area is 520 by 325 points, so 1040 by 650 pixels is its size at scale 2. The final size is the design round's (T650).
+- 2026-12-23T07:44Z Run at 534e88374 read: all quick-look and images checks pass on Linux, one fault is open.
+  - Pointer, focus, held Space and each row's pixels pass, from a table and from a list.
+  - The canvas entry Waiting for the Picture is still blank: no thumbnail, and the window never goes idle.
+  - T672's two fixes do not cover it, so the earlier explanation was wrong. The cause is not known yet.
+  - A traced run of that entry, alone and after the others, is queued on the build machine.
+- 2026-12-23T07:46Z Answered the Files agent on fit, the extra buttons, the close button and motion for the round (T650).
+  - The look changes in the component itself; the interface stays as it is until the round is settled.
+  - If the round drops the step and open buttons, onStep and onOpen have no caller: the kit coordinator decides then.
+- 2026-12-23T08:00Z The blank thumbnail is on macOS too, seen by the Files agent with a matching module at 534e88374.
+  - Drawn alone, the entry shows its thumbnail in 49 ms; after the entry that shows the same picture it stays blank and never goes idle.
+  - So it is no painter's fault. It is the moment the last element showing a picture leaves and a new one asks for the same picture.
+  - The count of the bytes in JavaScript was read and is correct. The traced run is to show what the native side is told.
+  - To add with the fix: a check that dismisses the panel, shows the same item again and reads the pixels.
+- 2026-12-23T08:03Z Checks written for the blank thumbnail: the same item dismissed and shown again at once, while its picture loads and after it is on screen.
+  - Also a step between two items that have the same thumbnail. Each reads the color drawn.
+  - They are committed locally and not pushed, since no push is wanted until the full runs are read.
+  - They run as a patch on the pushed head: 20261223-080350-8bad, waiting for a slot.
+- 2026-12-23T08:04Z The kit coordinator lifted the hold on pushes. The checks for a picture shown again are pushed at 8fdf6f192.
+  - They have not run yet. The full run stays held until the blank thumbnail is explained.
+- 2026-12-23T08:09Z An item now opens an OpenFile, a descriptor and close, as the kit coordinator ruled: 81fa46d25.
+  - Node's FileHandle still fits, so no caller changes. The panel reads through the descriptor and closes the file once.
+  - 119 component and command tests pass, the panel's on real files. Not run in a window yet.
+- 2026-12-23T08:14Z The blank thumbnail is explained and fixed: 85c87962c. The fault was in the JavaScript side of the framework, and is on main too.
+  - React reports a removed element twice when it rendered more than once, and each time its picture's bytes were given up.
+  - So a second element with the same bytes lost them, and stayed empty at its next decode.
+  - A new test of the reconciler fails before the fix and passes after; 159 tests pass.
+  - Not seen on screen yet: a Linux run waits for a slot, 20261223-081425-f912. The waiting run without the fix was stopped.
+- 2026-12-23T08:16Z The fix is confirmed on screen on macOS by the Files agent, with only the changed file taken from 85c87962c.
+  - The waiting entry shows its thumbnail in 121 ms, where it was blank and never idle. A second dialog on the same picture shows it too.
+  - The light pictures of both were looked at. The Linux run still waits for a slot.
+  - The head for the full run is given to the kit coordinator, with the question of when to merge main.
+- 2026-12-23T08:18Z Main is merged, with T672 in it, and pushed: 1f4d39503. It is the head for the full run, macOS included.
+  - The type check and 159 tests pass on the merge. Its native code has not been compiled yet.
+  - The fix for the shared picture goes to main ahead of the rest, by the kit coordinator. Nothing more is pushed until the run is read.
+- 2026-12-23T08:19Z The kit coordinator started the full run on 1f4d39503, macOS included. The targeted Linux run was stopped, since it would show the same.
+  - The fix for the shared picture runs ahead of the rest in a joint run and lands as its own commit.
+  - Waiting for the coordinator to read the run. Nothing is pushed until then.
+- 2026-12-23T08:44Z The full run on 1f4d39503 ended red on arm64. macOS and three of the behaviour jobs are green.
+  - To explain: two of the new reopen checks, a canceled press that still activated, the tree of tables, a label off center in the canvas entry, and four entries' first frame.
+  - Reading the logs now.
+- 2026-12-23T08:46Z The red run is explained, but for one part. None of it is the panel or the framework.
+  - The two reopen checks pressed End, which scrolls a list and selects nothing: the check was wrong and now steps with Down.
+  - A stored tree lacked a readout added for the Space check. A label in the canvas entry stood beside the panel. Three entries did not say that their picture loads after the first frame.
+  - The canceled press that activated looks like a runner that stood still for 0.7 s; 71 earlier runs pass. It is repeated nine times to see.
+  - Pushed: fe73340d3. The four parts wait for a slot: 20261223-084622-178f.
+- 2026-12-23T09:12Z Files T650 can be waiting for a folder refresh when the person steps to a different picture. Open High noon.jpg and rename another file alongside it during that open. Dismiss Quick Look before the refresh reaches Files.
+  - Could the panel pass its existing AbortSignal into item.open so Files can stop waiting? A file that still arrives belongs to the panel to close as today. Files is testing a bounded retry with the current interface.
+- 2026-12-23T09:16Z The four red parts: two green, two fixed, a second remote job is running
+  - quick-look, assistive and first-frame pass on x86_64 at fe73340d3.
+  - blur: a fault of the test session, not a runner stall as logged before. The input tool's own keyboard kept the focus after the quick-look part. The session's blur now removes it too.
+  - snapshots: a sample file name tipped the centering check by 0.9 pt. The sample is renamed, the check is unchanged.
+  - An item's open is now given a signal that fires when it is no longer shown, with two tests.
+  - main is merged. Type check clean, 161 Node tests pass. The two fixes are not yet shown by a run: job 20261223-091611-cb91 at 880076193.

@@ -1,11 +1,11 @@
 ---
 id: T641
 title: Files needs an atomic rename operation that never replaces another item
-status: in-progress
+status: done
 owner: t641-rename (kit agent)
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:26Z
+updated: 2026-12-23T08:30Z
 parent: T638
 ---
 
@@ -21,7 +21,7 @@ OS confirmed renameat2 with RENAME_NOREPLACE in a real account. Preserve Linux f
 
 - [x] Give Apps a narrow operation and an error contract for collisions, missing sources and unsupported filesystems. No new service.
 - [x] Check both file and folder renames, concurrent creation, byte names and conflicts on Linux without touching real user data.
-- [ ] Land and tell Apps the interface and commit for T635.
+- [x] Land and tell Apps the interface and commit for T635.
 
 ## Log
 
@@ -68,3 +68,25 @@ OS confirmed renameat2 with RENAME_NOREPLACE in a real account. Preserve Linux f
   - macOS: the same name given twice. The Mac's call succeeds there and changes nothing, where Linux answers that the name exists; the operation now answers exists on both. A second hard link of one file answers exists on both already (one allowed call on this Mac, on files made for it and removed).
   - The compiler's message: the suspect is a variant called From in the operation's own enum. It is renamed, the expected text is untouched, and the job runs the check with and without such a variant to prove it.
 - 2026-12-23T07:26Z The Files work (T635) asked for a Linux native module of this branch: none is kept from the jobs. It will be told when the Linux job of 4c0823d3c has passed; that job is waiting in the remote machine's line (place 7 of 11).
+- 2026-12-23T07:41Z Both failures of run 51269757563 are explained and fixed; the head for the next hosted run is 4c0823d3c. Remote job 20261223-071843-1151 passed (arm64).
+  - The compiler's message: a variant called From in the operation's enum caused it. With it the check fails 3 of 3, without it it passes 3 of 3, and one unused enum with such a variant brings the failure back. The expected text is untouched.
+  - The same job: the workflow's four crates 230 passed, 0 failed, 10 ignored; the package's tests 12 of 12.
+  - Still open: the Mac's answer for the same name twice is fixed but has not run on a Mac; the hosted run shows it.
+- 2026-12-23T07:42Z The head is now db282428f, not 4c0823d3c: main had moved and conflicted in two files, merged with both sides kept. The operation's code is unchanged. Remote job 20261223-074206-71e8 checks the new head: the four crates, the package, and the whole workspace's npm test.
+- 2026-12-23T07:42Z Both failures of the first hosted run are explained and fixed (db282428f, on the newest main). Its full run is going: both processors and macOS.
+- 2026-12-23T07:42Z The kit coordinator started the full hosted run on db282428f (both processors and macOS). The queued remote job 20261223-074206-71e8 is stopped at their word: it would show less, later. Nothing is pushed until the run is read.
+- 2026-12-23T08:21Z The hosted run 51278620882 at db282428f, read at 08:21Z: every arm64 job and the macOS job have passed; five x86_64 jobs still run.
+  - macOS: the rename's tests give 11 passed, 0 failed, 1 skipped (names that are not UTF-8). The same name twice now answers exists there, a second hard link too, and a change of case only gives renamed.
+  - arm64: the four crates' tests 239 passed, 0 failed, the compiler's message among them; the workspace's npm test 524 of 524, none skipped, the rename's race included.
+- 2026-12-23T08:26Z main has moved again and two files conflict with db282428f: changes.md (both entries stay) and platform.ts (main's removal of an autocorrect setting stands, the rename's lines stay). The merge was tried and type-checked in the worktree, then undone; the kit coordinator has the resolution. Nothing is pushed while the hosted run is read.
+- 2026-12-23T08:29Z On main at 9503a59c; run 51278620882 green on every job, macos.rename 11 pass and 1 skipped.
+- 2026-12-23T08:30Z checked: Land and tell Apps the interface and commit for T635.
+- 2026-12-23T08:30Z done
+
+## Result
+
+An app can rename an item inside an open folder with the promise that nothing is ever replaced (@rouge-kit/fs, renameWithoutReplacing). When the name is taken, the answer says so. When the file system cannot promise it, the answer says that too, and nothing is renamed.
+
+It holds on Linux and on a Mac, under 1,000 rounds of two programs racing for one name (run 51278620882). On main at 9503a59c.
+
+Not tried: a real SMB or NFS share.

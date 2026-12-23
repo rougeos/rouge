@@ -1,11 +1,11 @@
 ---
 id: T661
 title: Launch: a second start of an installed app reaches the one that is open
-status: queued
-owner: coordinator
+status: in-progress
+owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:54Z
+updated: 2026-12-23T09:32Z
 ---
 
 ## Goal
@@ -23,3 +23,85 @@ It blocks the first real installed app (T245, T656). A program of the image with
 ## Done when
 
 - [ ] A short design, read by the coordinator; the second start of an installed app that is open brings it forward, in the image; a launch from another app's sandbox is still refused; both outside readers have read the change before it merges
+
+## Log
+
+- 2026-12-23T07:29Z From the base system's trial of an installed app (T245, T656), 2026-12-23: the app installs, starts and draws; its second start is refused.
+  - Two limits, read in the code by T656's agent and not run:
+  - An ordinary program of the same account, outside any sandbox, can take an app's name on the bus: dropping the check on the owner would mean trusting those.
+  - The open app also refuses a sandboxed caller (check_caller, beside check_owner, in kit/crates/core/src/launch.rs): relaxing the owner's check alone would not make a second start work.
+- 2026-12-23T07:52Z assigned: t656-app-package
+- 2026-12-23T07:52Z Assigned. A design note first, then the coordinator's word, then code; both outside readers read the code before it merges.
+- 2026-12-23T07:52Z started
+- 2026-12-23T07:54Z Started on the design note, no code. Read so far: the launch rules, the bus module, the base system's notes on the proxy, T677's and T511's notes.
+  - known already, seen on the image: a sandboxed app reaches the bus through Flatpak's proxy; what the bus says of the app is the proxy's process, in the app's own control group
+  - not known: what a program INSIDE a sandbox can learn of a caller; a stock Flatpak is set up in a scratch folder of a local Linux machine to measure it
+  - asked of the launch code's owner: what T630 and T590 change in the same functions
+- 2026-12-23T08:00Z The design note is written: kit/docs/proposals/second-start.md on kit/t661-second-start. No code.
+  - measured with a stock Flatpak of the image's version, in a scratch folder of a local Linux machine (removed since); not on the image
+  - inside a sandbox the bus describes every caller alike: another copy, another app, an unsandboxed program
+  - the proxy keeps strangers out by default, but not an app granted the name, nor one whose id is the beginning of ours
+  - all copies of one app share a folder no other app sees; a copy lists its bus name there, and only listed names are taken. Tried with a stand-in: every hostile case was refused
+  - a document given to the second copy opens in the running one too: the portal gives it to the app, not to one start
+  - an image program with a private /tmp can still read a caller's control group, not its root: a smaller change that can land first
+  - three questions are for the base system's coordinator, in the note
+- 2026-12-23T08:02Z The base system's coordinator has read the note whole and agrees with the rule. Its three answers are in the note:
+  - an app is never granted another app's folder, not even by a grant file
+  - the image will refuse to start a Flatpak that gets no scope of its own (a patch still to be made)
+  - our own ids are to have exactly three parts, so that no other id can begin one
+- 2026-12-23T08:04Z The coordinator read the design note (kit/docs/proposals/second-start.md) and accepted it.
+  - The private /tmp change lands first and alone, then the rule for sandboxed copies; both outside readers read each.
+  - Added: a launch is sent to the owner's unique name, never to the app's name, so it cannot reach whoever takes the name in between.
+- 2026-12-23T08:06Z The first change is written, on kit/t661-private-tmp: an app with a private /tmp takes launches.
+  - the coordinator's idea was tried and works: such an app can still read a caller's name, and Flatpak's bus proxy is refused by it, so a sandboxed app that has no scope is not let in
+  - it applies only where the app's own user map shows such a namespace, never because a read failed
+  - a remote job builds it, runs the launch checks, and breaks the rule twice to see the new checks fail
+  - the real case needs the image: the check container lets no process make a user namespace
+- 2026-12-23T08:08Z The rule for a private /tmp never applies inside a Flatpak's sandbox, whose user map looks the same (asked by the coordinator; a unit test).
+  - read on the image by the base system: the user map is the one line the rule asks for
+  - the temporary-folder task does not wait for this; it lets the image make /tmp itself private afterwards
+  - the prompt for the two outside readers is written; the remote job waits for a slot
+- 2026-12-23T08:24Z The private /tmp change is compiled and tested on Linux (aarch64), at 0b1bf66f2.
+  - Unit tests: 31 pass. The launch checks (private /tmp, handing over, serving): 26 or so pass, none fails.
+  - Broken on purpose, twice: without the proxy's name rule the proxy is taken, and without the new branch the caller is not told by its name. The named checks fail each time.
+  - Not judged there: a real user namespace, which that machine does not let a process make. A stand-in gives the rule the same map. The real case is the image's to show.
+  - Next: both outside readers, started by the coordinator.
+- 2026-12-23T08:24Z Correction to the entry above: 25 launch checks pass, 0 fail, 4 not judged.
+- 2026-12-23T08:24Z Main merged into the branch (one conflict, in the changes file); the head is 2ad602ae1. Sent to the coordinator with the readers' prompt.
+- 2026-12-23T08:35Z The private /tmp change is read by both outside readers.
+  - No way in for a sandboxed app was found, beyond the case accepted in the design.
+  - The checks have a gap: the second start ran outside the private /tmp. Fixed in one round, with a read at the start instead of at the first call.
+  - The image's own test of a sandbox without a scope is asked of the OS coordinator.
+- 2026-12-23T08:35Z Both outside readers answered on the private /tmp change; the coordinator ruled: one round of six small changes, mostly in the checks.
+  - No way in for a sandboxed app was found beyond the case already accepted.
+- 2026-12-23T08:37Z The review round on the private /tmp change is written, at 63774b215; one remote job is in line for it.
+  - A second start in the checks runs where the first runs, and must tell the owner by its name; a new check has it refuse an owner named as the bus proxy.
+  - The app reads its own namespace once, as it claims its name.
+  - The three reasons a machine makes no user namespace are three lines; tried here against stand-ins for the program.
+  - The note lists each further caller that is taken now, and what holds if the proxy is ever renamed.
+- 2026-12-23T08:54Z The review round passes on Linux (aarch64), at 63774b215: 31 unit tests, and all the launch checks: 115 pass, 0 fail, 4 not judged.
+  - Broken on purpose in two ways, the named checks fail each time, the new one for the owner included.
+  - Not shown yet: a real user namespace, which is the image's to show.
+  - Sent to the coordinator to read and land.
+- 2026-12-23T08:55Z Read whole by the coordinator, 2026-12-23: the code, its checks and the note. Accepted at 63774b21.
+  - It changes only an app that runs with a private /tmp; every other app judges its callers as before.
+  - The name of Flatpak's proxy is what tells a sandboxed app with no group of its own. An image test with a real one has to hold that name.
+  - A full run on the joint tree (kit/joint-train-1223c) has started. It lands after that.
+- 2026-12-23T08:55Z The private /tmp change is accepted at 63774b215 and is in today's joint run; its branch is frozen.
+  - Next: the rule for copies of a sandboxed app, a page of design first.
+- 2026-12-23T08:57Z The page of design for the code is in the note, and with the coordinator and the launch code's owner.
+  - In a sandbox nothing is asked of the bus about a caller: a look in the app's own folder answers.
+  - The workflow's container lets no process make a sandbox, so its checks use a stand-in folder; the image's checks hold the rest.
+  - Waiting for the coordinator's word before code.
+- 2026-12-23T08:57Z The code's design for an installed app's second start is read whole and accepted, 2026-12-23 (kit/docs/proposals/second-start.md, "The code").
+  - Three additions: the start must not get slower, with the figure; one line in the log when the app's folder cannot be used; the folder must be the person's own and closed to others.
+  - The checks on the image (11 to 15 in the page) are needed before this task is done.
+- 2026-12-23T08:58Z The page is accepted; the code of the rule for sandboxed copies is begun, on its own branch.
+  - Added by the coordinator: the start must not get slower (a figure is wanted), a folder that cannot be used is said in one line, and the folder is opened once and must be the person's own and closed to others.
+- 2026-12-23T09:04Z The code of the rule for sandboxed copies is written, at ea3bba04e; not compiled yet, a remote job is in line.
+  - The launch code's owner read the page first and found two faults in it, both corrected: one rate for all copies would have refused ordinary clicks, and a second start that becomes the app must keep its file.
+  - The job runs all launch checks, then breaks the rule in eleven ways and looks for the named checks to fail. It also gives the time a start's claim takes with the rule and without it.
+- 2026-12-23T09:05Z Correction: the job breaks the rule in eight ways, not eleven.
+- 2026-12-23T09:30Z Preview is named as the first app to ship as a package, and its later opens depend on this task.
+  - Two things it needs are not checked yet: that an exported entry asks for the portal's paths, and whether such a path can be written through. Said to the coordinators, for the image's test.
+- 2026-12-23T09:32Z The base system tried a file opened with an exported entry on the lab machine (T701): the portal's path is given, the open copy reads it, and it can be written through too. The note says so.

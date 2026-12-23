@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T07:21Z
+updated: 2026-12-23T09:33Z
 ---
 
 ## Goal
@@ -63,3 +63,14 @@ Lean: 1
   - “Viewing first, choose editing features later”
   - The first release covers images and PDFs, including zoom, fit and page navigation. The sample and the shared decoder can proceed. Opening real files by default on both architectures is still outstanding.
 - 2026-12-23T07:21Z OS T675 proposes one confined helper for pictures and PDF pages. Requested original dimensions, page size and count with the first image to support a correctly sized window and navigation without a second decode.
+- 2026-12-23T07:54Z T675’s Flatpak trial leaves a decision for the owner. OS proposes keeping one restricted environment per running app and starting one decoder per file inside it. The alternative is a fresh environment per file or a host service.
+  - The stock runtime lacks the PDF commands. Asked OS and Kit to coordinate one owner question about that path. Preview’s viewing scope stays images and PDFs. This does not delay the Files design or the image path.
+- 2026-12-23T07:57Z OS has since measured one new Flatpak sandbox for each file at 100 ms for the trial image. That fits the existing package model and avoids keeping files in the same sandbox. The OS coordinator is taking this route under the existing permissions. The earlier proposal for a persistent environment is dropped.
+  - The common call is Kit T681. OS plans to carry the PDF command in the existing framework extension after the image helper, with size and speed still to check. If that requires new privileges, service or delivery choices, bring them to the owner before changing the design.
+- 2026-12-23T09:30Z Proposed Preview as the first real app to check against OS delivery stage 2 (T245, 45370f859). Its test id is com.rougeos.Preview. Files and Settings stay in the image.
+  - Asked OS whether the existing permissions cover reading the selected document on both cold and running launches and the confined decoder for images and PDFs. The viewer needs no network, access to all of Home or permission to edit the original.
+  - The OS trial installed and updated a test app. It used test keys and did not publish Preview.
+- 2026-12-23T09:31Z T701 tracks OS checks for the desktop entry and the actual document permissions. A stock Flatpak trial in Kit T661 found a second document remained readable by the running app after the second instance exited. The exported entry and the effective write grant on our image remain unverified. T625 is the existing owner question on Open dialogs.
+- 2026-12-23T09:33Z OS tried an exported entry on the lab machine with a test app (T701). The running copy could read a second document, and adjacent files were hidden. Normal forwarding also allowed writes to the selected file. A grant made explicitly for reading prevented changes.
+  - T625 now covers both the Open dialog and opening from Files. Preview only needs to read, but the current route can grant more. Leave that policy to the owner.
+  - For the image trial, OS will remove the test image’s broad Home override for Preview. The PDF command is still missing from the extension. T702 checks only the inputs to packaging.

@@ -22,6 +22,8 @@ export class HostNode {
   /** Last text and edit number the native field reported. */
   nativeValue: string | undefined;
   seq = 0;
+  /** React has said that it is gone (`detachDeletedInstance`). */
+  isGone = false;
   constructor(public id: number, public type: string, public props: Props) {}
 }
 class HostText {
@@ -214,7 +216,8 @@ function flush(force = false) {
       ops.push(["cm", JSON.parse(text)]);
     }
   }
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput) {
+  const loading = isLoadingNow();
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent) {
     // Nothing to send: whether these commits were to land at once or move is moot, and must not
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
@@ -234,6 +237,7 @@ function flush(force = false) {
   if (answering !== undefined) msg.answers = answering;
   if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
   if (answeredInput) msg.input = { committing: 0, ...answeredInput, sent: clock() };
+  if (loading !== loadingSent) msg.loading = loadingSent = loading;
   answeredInput = undefined;
   answering = undefined;
   trace = undefined;
@@ -290,10 +294,15 @@ function flush(force = false) {
 export interface WindowClaim {
   isOpen: boolean;
   isShown: boolean;
+  isLoading: boolean;
   isClosed: boolean;
   readonly closed: () => void;
 }
 const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
+/** What the backend was last told of the open window's loading state (`loading` on a batch): its
+ *  first present waits a little more for content while it loads (docs/proposals/first-content.md). */
+let loadingSent = false;
+const isLoadingNow = () => [...thread.windows].some((c) => c.isOpen && c.isLoading);
 let saidSecond = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
  *  is released. */
@@ -331,7 +340,7 @@ function endCloseHold(told: boolean) {
  * as at any close. The close stays the thread's until a claim has really told it: one removed in
  * the same commit (strict mode's second mount) leaves it to the next.
  */
-export function claimWindow(closed: () => void, isShown = true): WindowClaim | undefined {
+export function claimWindow(closed: () => void, isShown = true, isLoading = false): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
@@ -339,7 +348,7 @@ export function claimWindow(closed: () => void, isShown = true): WindowClaim | u
   }
   const isClosed = thread.closedUnclaimed;
   thread.hasClaimed = true;
-  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isClosed, closed };
+  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosed, closed };
   thread.windows.add(claim);
   // A claim that opens nothing (told of an early close, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
@@ -364,6 +373,12 @@ export function claimWindow(closed: () => void, isShown = true): WindowClaim | u
 export function showWindow(claim: WindowClaim, isShown: boolean) {
   claim.isShown = isShown;
   claim.isOpen = isShown && !claim.isClosed;
+  scheduleFlush();
+}
+
+/** A `<Window>`'s `isLoading` changed: sent with the next batch. */
+export function loadWindow(claim: WindowClaim, isLoading: boolean) {
+  claim.isLoading = isLoading;
   scheduleFlush();
 }
 
@@ -1021,9 +1036,12 @@ const hostConfig: any = {
   // React calls this, after the commit, for every host node of a removed subtree, its root and
   // each descendant (react-reconciler 0.34: detachFiberAfterEffects, for each host component of
   // the deleted tree); removeChild sees only the root. So each is forgotten here, or a removed
-  // window's descendants would stay reachable with their props (T541).
+  // window's descendants would stay reachable with their props (T541). It calls twice for a node
+  // that rendered more than once, for each of the two fibers that share it: what the node held is
+  // given up once, or a picture's bytes would go while another element shows them (T102).
   detachDeletedInstance(node: Instance) {
-    if (!(node instanceof HostNode)) return;
+    if (!(node instanceof HostNode) || node.isGone) return;
+    node.isGone = true;
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
   },

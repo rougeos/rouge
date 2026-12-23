@@ -32,6 +32,8 @@ use napi_derive::napi;
 #[cfg(feature = "web")]
 mod web;
 mod here;
+#[cfg(unix)]
+mod fs;
 
 /// The backend this module is built with: the one place that chooses it.
 fn backend() -> &'static impl Backend {
@@ -55,6 +57,8 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
         runs_without_window: std::env::var("KIT_RUNS_WITHOUT_WINDOW").is_ok_and(|v| v == "1"),
         starts_windowless: std::env::var("KIT_WINDOWLESS").is_ok_and(|v| v == "1"),
+        // Our checks' only (docs/environment.md); the launcher keeps it from the app's code.
+        test_shows_before_content: std::env::var("KIT_TEST_SHOW_BEFORE_CONTENT").is_ok_and(|v| v == "1"),
     }
 }
 
@@ -334,26 +338,11 @@ pub fn close_on_exec(fd: i32) -> bool {
     }
 }
 
-/// Dev setting (T343): which form of the autocorrect rule corrects in this process while the
-/// owner chooses one: `measured` (the default), `common-typos` or `common-slips`
-/// (crates/autocorrect). Set from the canvas; not an interface to write an app against, and
-/// removed (or made a system setting) once the owner has chosen.
-#[napi]
-pub fn dev_autocorrect_variant(name: String) -> Result<()> {
-    let variant = match name.as_str() {
-        "measured" => kit_autocorrect::Variant::Measured,
-        "common-typos" => kit_autocorrect::Variant::CommonTypos,
-        "common-slips" => kit_autocorrect::Variant::CommonSlips,
-        _ => return Err(Error::from_reason(format!("no autocorrect variant {name:?}"))),
-    };
-    kit_autocorrect::set_variant(variant);
-    Ok(())
-}
-
 /// Dev setting (T343): on a platform whose spell checker cannot be asked which words it accepts
 /// (macOS), the English autocorrect word list stands in for the dictionary while `on`, so that
-/// the owner can try the rule by typing in the canvas; it is loaded here. Never on our OS.
-/// Removed with `dev_autocorrect_variant`.
+/// the rule can be tried by typing in the canvas; it is loaded here. Never on our OS. Set from the
+/// canvas; not an interface to write an app against, and removed once macOS has a correction of its
+/// own (D216).
 #[napi]
 pub fn dev_autocorrect_stand_in(on: bool) {
     kit_autocorrect::set_dev_stand_in(on);

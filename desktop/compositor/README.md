@@ -689,7 +689,9 @@ shares no build with the renderer.
     covered by a window above it does not count; a maximized or fullscreen window gives no lines
     but covers. An output's edge where another output joins it is not a line.
   - No pull: a window is only stopped when a step would land on or cross a line, never moved
-    toward one. A drag that starts on a line does not hold there.
+    toward one. A drag that starts on a line does not hold there, and a window that a fast drag
+    left exactly on a line goes on freely; a pointer that arrives slowly, stops on the line and
+    goes on is held.
   - It lets go when the travel past the line goes over `hold`, when the pointer is faster than
     `pass_speed` (over its last 50 ms, the press counting as its first sample, two samples never closer than
     20 ms; a sample older than 100 ms is not used, so a jump at once after the press reads as fast,
@@ -1858,10 +1860,11 @@ step is added or weighed again, cannot change a step's timings.
 
 ### Other toolkits: a check run by hand
 
-`test/toolkits/` runs real GTK 4, Qt 6 (Widgets and Quick), Firefox and Chromium windows under the
-headless backend and reads each one's own scroll position. It tells how far each toolkit's content
-moves for a finger's movement, and whether it adds a glide of its own to the compositor's.
-The findings and how to run it are in `docs/toolkits.md` (T479).
+`test/toolkits/` runs real GTK 4, GTK 3, Qt 6 (Widgets and Quick), Firefox and Chromium windows, and
+Electron's where its release is unpacked (`--electron`), under the headless backend and reads each
+one's own scroll position. It tells how far each toolkit's content moves for a finger's movement,
+and whether it adds a glide of its own to the compositor's. The findings and how to run it are in
+`docs/toolkits.md` (T479).
 
 - **What it takes**: Fedora's prebuilt packages, unpacked without root by `fetch.sh`: 456 MB
   downloaded in about 50 s, 1.4 GB unpacked. A window starts in 1.6 to 3 s. One toolkit with

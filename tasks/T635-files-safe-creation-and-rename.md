@@ -5,7 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:48Z
+updated: 2026-12-23T09:33Z
+blocked: Waiting for Kit’s joint workflow on 3f9f9dc01 and the Files results for arm64 and x86_64. The Kit rename dependency is on main. No separate run was started.
 parent: T117
 ---
 
@@ -20,8 +21,8 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
 ## Done when
 
 - [x] Create a folder under the current directory. Reject invalid names, missing parents and link traversal. Preserve existing entries on conflicts.
-- [ ] Rename a single item without replacement, including when another writer claims the target. Show a safe failure if this cannot be guaranteed.
-- [ ] Verify on Linux that successful changes reach the folder cache promptly and errors preserve the previous view. Report required Kit or OS support.
+- [x] Rename a single item without replacement, including when another writer claims the target. Show a safe failure if this cannot be guaranteed.
+- [x] Verify on Linux that successful changes reach the folder cache promptly and errors preserve the previous view. Report required Kit or OS support.
 
 ## Log
 
@@ -74,3 +75,38 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
   - The pushed branch matched the signed head. Remote job 20261223-074305-4b8f started at 07:43:05 UTC to exercise the three real operations with disposable Linux fixtures. No hosted workflow was requested.
 - 2026-12-23T07:43Z The first status read at 07:43 UTC put this run seventh of seven in the queue. The remote job uses the container’s temporary storage to preserve non-UTF-8 names, with cleanup on exit.
 - 2026-12-23T07:48Z The Linux run is still queued five minutes after submission. It moved from seventh to sixth at 07:48 UTC. Continuing the Files controller and panel staging meanwhile.
+- 2026-12-23T07:55Z At 07:55:07 UTC the Linux operation checks had waited twelve minutes, still sixth in a queue of ten. The run has not started. Asked the Apps coordinator once at the bounded check and left the existing job in place.
+- 2026-12-23T07:56Z The Apps coordinator confirmed one more check at 08:10 UTC. Keeping the same remote job. The queue is the current bottleneck.
+- 2026-12-23T08:10Z The 08:10:01 UTC check found the same Linux job first of nine, still waiting after 26 minutes 55 seconds. No result yet. Sent the Apps coordinator the queue status and left the job in place.
+- 2026-12-23T08:10Z One check of the current job at 08:23 UTC. It has moved from sixth in the queue to first. While it waits the agent is staging the shared panel for T659.
+- 2026-12-23T08:10Z The coordinator requested the next status read at 08:23 UTC. One read is scheduled on the existing job while work continues on the chooser.
+- 2026-12-23T08:21Z Kit reported all arm64 and macOS jobs passed in T641 run 51278620882. Six x86_64 jobs were still running at 08:21 UTC. This is the framework operation. The Files checks against it are separate.
+- 2026-12-23T08:23Z Linux aarch64 job 20261223-074305-4b8f passed at 736028b32e. It queued for 28 minutes 31 seconds and ran from 08:11:37 to 08:12:15 UTC. The three native checks passed in 98 ms with none skipped.
+  - A byte-named file and its containing folder were renamed and the cache updated without a watcher. The literal lookalike kept its contents.
+  - A folder and file created after listing both caused EEXIST, keeping the prior view and data intact. An exclusive create racing the rename had exactly one winner. The check verified the resulting source, target and cache.
+  - Sent the results to the Apps coordinator at the scheduled read. The visible failure message belongs to T634. No hosted workflow was requested.
+- 2026-12-23T08:23Z checked: Rename a single item without replacement, including when another writer claims the target. Show a safe failure if this cannot be guaranteed.
+- 2026-12-23T08:23Z checked: Verify on Linux that successful changes reach the folder cache promptly and errors preserve the previous view. Report required Kit or OS support.
+- 2026-12-23T08:24Z Reviewed the three native results, with zero skipped, and the four changed files at 736028b32e. The Linux job took 38 seconds after 28 minutes 31 seconds in the shared queue. The tests themselves took 98 ms.
+  - The dependency T641 still needs to land. Asked Kit to share a hosted run if possible. The three cases must run on both Linux targets. The browser remains read-only until the T634 design is approved.
+- 2026-12-23T08:24Z blocked: The local operations passed on Linux arm64. Waiting on Kit T641 to land before verifying the combined Files branch on both Linux architectures. T634 design review can continue.
+- 2026-12-23T08:24Z Kit confirmed a joint run. After T641 reaches main, merge main into kit/t635-files-operations and send the signed head to Kit without starting another workflow. Apps will land the reviewed Files change separately after the joint run passes.
+- 2026-12-23T08:25Z The four Files changes apply cleanly to 3478ec814. The pre-landing merge conflicts are inside Kit, the same two as for T641 itself. Holding the signed head until Kit confirms the landing.
+  - Both Linux unit-pictures jobs run Files through the workspace npm test. The container receives CI, so all three native cases run and a missing module fails. Check npm-test.log on both architectures in the joint run.
+- 2026-12-23T08:26Z Checked the proposed resolution of T641 against the Files caller. Keep the rename operation and both change notes. Leave the retired autocorrect setting out. The combined Files change should inherit Kit’s two files unchanged once T641 lands.
+- 2026-12-23T08:30Z Kit confirmed T641 landed as 9503a59c6, reachable from origin/main at 09edf4a72. Its single-parent commit leaves two Kit-only conflicts in the merge simulation, in changes.md and platform.ts.
+  - Stopped for Apps review before modifying the branch. The proposed resolution takes both files exactly from main.
+- 2026-12-23T08:30Z unblocked: Verified Kit’s rename operation is on main at 9503a59c6. Its single-parent commit means the branch must take the two resolved Kit files from main. The Files agent is checking the four Files paths and preparing the signed head for the joint run.
+- 2026-12-23T08:31Z With Apps approval, retained both conflicted files exactly from 09edf4a72. The complete Kit tree matches that main commit. The four Files changes have the same patch ID before and after merging, 0a04993b18ab28db5ca412cf1447df17684a8c5b.
+  - Focused Files typechecking and whitespace passed. Signed and pushed 3f9f9dc010a1222b28fad98a1e12ce9ffce05e9f with [skip ci] to kit/t635-files-operations only. Verified the remote head and sent it to Kit and Apps in message 4508 for the joint workflow.
+- 2026-12-23T08:31Z blocked: Waiting for Kit’s joint workflow to verify the signed Files head 3f9f9dc01 on both Linux architectures. Apps will review the two native test logs before landing.
+- 2026-12-23T08:31Z Independently verified the signed head 3f9f9dc01 and its remote tracking reference. All of Kit is identical to 09edf4a72 and the four changed paths match the reviewed Files patch. Ready for Kit’s joint workflow. Check all three native results in the npm test log for each architecture before landing.
+- 2026-12-23T08:31Z blocked: Waiting for Kit’s joint workflow on 3f9f9dc01 and the Files results for arm64 and x86_64. The Kit rename dependency is on main. No separate run was started.
+- 2026-12-23T08:32Z The joint branch kit/joint-t635-t689 at dd821c869 contains the reviewed Files and lockfile from 3f9f9dc01 unchanged. Kit started the full workflow with T689 and expects a result around 09:22 UTC. Apps will review both Linux npm logs and land T635 separately on green.
+  - Kit owns the workflow watch. If no result arrives by 09:32 UTC, check once with Kit.
+- 2026-12-23T09:09Z The four reviewed paths still apply cleanly to main at 0f3326392. Kit’s new packaging fields in the Files declaration and the sidebar adjustment are independent of this change.
+- 2026-12-23T09:32Z At the 09:32 UTC deadline the task still had no joint result. Sent the Apps coordinator one reminder to check with Kit. No extra poll or run.
+- 2026-12-23T09:32Z At 09:32 UTC, one hour after the joint run started, there was no result yet in the Apps inbox. Requested the result and the two Linux test logs from Kit. Checking the run once for review.
+- 2026-12-23T09:32Z Read run 51287451091 on dd821c8694. All scheduled arm64 jobs passed, including the four behaviour groups, conformance, unit tests and pictures. The macOS job passed. The x86_64 build passed and its six test jobs were still running.
+  - Kit retains the watch. Both native test logs and the complete job list are still required for landing.
+- 2026-12-23T09:33Z Kit confirmed that the six x86_64 jobs were still running at 09:33 UTC and will send both Linux test logs when they finish. There is no failure to retry.
