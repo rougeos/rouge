@@ -37,7 +37,7 @@ class Folder {
 
 // A typed name is one literal path component. Never interpret an internal
 // byte key here, or let UTF-8 conversion replace an unmatched surrogate.
-function isTextName(name: string): boolean {
+export function isTextName(name: string): boolean {
   return name.length > 0 && name !== "." && name !== ".."
     && !name.includes("/") && !name.includes("\0") && !/[\ud800-\udfff]/u.test(name);
 }
@@ -364,6 +364,7 @@ export class FolderCache {
     folder.dirty = false;
     let snapshot: FolderSnapshot;
     let identity: string | undefined;
+    let stamp: string | undefined;
     let handle: FileHandle | undefined;
     try {
       const directory = await this.directory(path);
@@ -378,7 +379,7 @@ export class FolderCache {
         return;
       }
       identity = `${dev}:${ino}`;
-      const stamp = `${identity}:${mtimeNs}:${ctimeNs}`;
+      stamp = `${identity}:${mtimeNs}:${ctimeNs}`;
       if (checkStamp && !folder.isStale && stamp === folder.stamp) {
         folder.pending?.resolve();
         folder.pending = undefined;
@@ -387,7 +388,6 @@ export class FolderCache {
         }
         return;
       }
-      folder.stamp = stamp;
       folder.isStale = true;
       // Reattach by path after a rename. Watch before enumerating so a change
       // during the read forces another pass before listeners see the result.
@@ -424,7 +424,9 @@ export class FolderCache {
       // an index when an insertion, deletion or move shifts the later rows.
       const previous = folder.snapshot;
       let byName: Map<string, FolderEntry> | undefined;
-      let isUnchanged = previous?.entries.length === items.length && !previous.error;
+      // A different file can take the same name between a Save prompt
+      // and Replace. Keep the rows but retire the old listing in that case.
+      let isUnchanged = stamp === folder.stamp && previous?.entries.length === items.length && !previous.error;
       const entries = items.map((item, index): FolderEntry => {
         const name = names ? names[index].name : decoded[index].name;
         const label = names && names[index].label !== name ? names[index].label : undefined;
@@ -458,6 +460,7 @@ export class FolderCache {
     folder.isStale = false;
     folder.hasWaitingReader = false;
     folder.snapshot = snapshot;
+    folder.stamp = snapshot.error ? undefined : stamp;
     folder.identity = snapshot.error ? undefined : identity;
     folder.pending?.resolve();
     folder.pending = undefined;
