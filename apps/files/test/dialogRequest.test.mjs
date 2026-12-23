@@ -375,7 +375,7 @@ test("a mismatched hint starts at zero and an explicit All Files choice returns 
   request.setFilter(first, undefined);
   assert.equal(request.get().visible, first.snapshot);
   request.update(request.get(), { selected: ["photo"] });
-  await request.confirm(request.get());
+  assert.equal(await request.confirm(request.get()), undefined);
   assert.deepEqual(await request.result, { kind: "confirmed", target: "photo" });
 });
 
@@ -392,7 +392,7 @@ test("a hidden Save conflict requires Replace after navigation and a filter chan
   assert.equal(shown.name, "note");
   assert.equal(shown.path, "Work");
   assert.deepEqual(shown.visible.entries, []);
-  await request.confirm(shown);
+  assert.equal(await request.confirm(shown), undefined);
   assert.equal(request.get(), shown);
   await request.confirm(shown, "replace");
   assert.deepEqual(await request.result, { kind: "confirmed", target: "Work/note", filter: 0 });
@@ -782,4 +782,243 @@ test("malformed paths and options are refused before a chooser visits any folder
     assert.deepEqual(await request.result, { kind: "unsupported" });
   }
   assert.equal(visit.mock.callCount(), 0);
+});
+
+const parentProof = { kind: "identified", identity: Uint8Array.of(1) };
+const missing = { kind: "missing" };
+const draftProof = { directory: parentProof, entries: [missing] };
+
+test("Save observes a suggestion when ready, then coalesces typing and flushes before Replace", async t => {
+  withoutWatch(t);
+  const { cache, home } = await fixture(t);
+  const first = Promise.withResolvers();
+  const listedFile = { directory: parentProof, entries: [{ kind: "unavailable", reason: "otherMount" }] };
+  const identify = t.mock.fn(async (handle, [name]) => {
+    first.resolve(name);
+    return name === "note" ? listedFile : draftProof;
+  });
+  const check = t.mock.fn(async () => true);
+  const request = dialogRequest(cache, { ...save, file: join(home, "Work", "new"), filters },
+    new AbortController().signal, async () => ({ kind: "matched", matches: { fits: () => false } }), { identify, check });
+  await listed(request);
+  assert.equal(await first.promise, "Draft.txt");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const reads = t.mock.method(cache, "observeSaveName");
+  for (const name of ["n", "no", "not", "note"]) {
+    request.update(request.get(), { name });
+    t.mock.timers.tick(80);
+  }
+  assert.equal(reads.mock.callCount(), 0);
+  const shown = request.get();
+  assert.deepEqual(shown.visible.entries, []);
+  assert.equal(await request.confirm(shown, "replace"), undefined);
+  assert.equal(check.mock.callCount(), 0);
+  assert.equal(await request.confirm(shown), "askReplace");
+  assert.equal(reads.mock.callCount(), 1);
+  assert.equal(identify.mock.callCount(), 2);
+  assert.equal(identify.mock.calls[1].arguments[0].fd, -1);
+  assert.equal(check.mock.callCount(), 0);
+  request.setFilter(shown, 1);
+  assert.equal(await request.confirm(shown, "replace"), undefined);
+  assert.equal(check.mock.callCount(), 0);
+  const current = request.get();
+  assert.equal(await request.confirm(current, "replace"), undefined);
+  assert.equal(check.mock.callCount(), 0);
+  assert.equal(await request.confirm(current), "askReplace");
+  assert.equal(await request.confirm(current, "replace"), undefined);
+  t.mock.timers.tick(1000);
+  assert.equal(reads.mock.callCount(), 1);
+  assert.equal(check.mock.callCount(), 1);
+  assert.deepEqual(check.mock.calls[0].arguments[0], { path: "Work", names: ["note"], identities: listedFile });
+  assert.equal(check.mock.calls[0].arguments[1].aborted, false);
+  assert.deepEqual(await request.result, { kind: "confirmed", target: "Work/note", filter: 1 });
+});
+
+test("only the settled valid Save draft receives a read, and Open cannot observe an absent name", async t => {
+  withoutWatch(t);
+  const { cache } = await fixture(t);
+  const identify = t.mock.fn(async () => draftProof);
+  const check = t.mock.fn(async () => true);
+  const request = dialogRequest(cache, { kind: "save" }, new AbortController().signal, undefined, { identify, check });
+  const initial = await listed(request);
+  const caller = new AbortController();
+  assert.equal(await cache.observeChoice({ ...initial, selected: ["new"] }, initial.snapshot, caller.signal, identify), undefined);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const reads = t.mock.method(cache, "observeSaveName");
+  for (const name of ["", "..", "part/file", "\0ff", "é".repeat(128), "Work", "link"]) {
+    request.update(request.get(), { name });
+    t.mock.timers.tick(1000);
+    assert.equal(await request.confirm(request.get()), undefined);
+  }
+  assert.equal(identify.mock.callCount(), 0);
+  assert.equal(check.mock.callCount(), 0);
+  assert.equal(reads.mock.callCount(), 0);
+  let name = "";
+  for (const letter of "project-report-final.txt") {
+    name += letter;
+    request.update(request.get(), { name });
+    t.mock.timers.tick(80);
+  }
+  assert.equal(reads.mock.callCount(), 0);
+  t.mock.timers.tick(300);
+  assert.equal(reads.mock.callCount(), 1);
+  assert.equal(await request.confirm(request.get()), undefined);
+  assert.equal(identify.mock.callCount(), 1);
+  assert.equal(identify.mock.calls[0].arguments[0].fd, -1);
+  assert.deepEqual(check.mock.calls[0].arguments[0], { path: "", names: [name], identities: draftProof });
+  assert.deepEqual(await request.result, { kind: "confirmed", target: name });
+});
+
+test("Save never infers absence or replacement from a failed or contradictory observation", async t => {
+  withoutWatch(t);
+  const { cache } = await fixture(t);
+  const failed = { kind: "failed", code: "EACCES" };
+  const unknown = { kind: "unavailable", reason: "fileSystem" };
+  const check = t.mock.fn(async () => true);
+  for (const [name, directory, entry] of [
+    ["fresh", parentProof, parentProof], ["fresh", parentProof, failed], ["fresh", failed, missing],
+    ["fresh", unknown, unknown], ["fresh", parentProof, { kind: "invalidName" }],
+    ["photo", parentProof, missing], ["photo", parentProof, { kind: "invalidName" }], ["photo", failed, parentProof],
+    ["photo", parentProof, undefined],
+  ]) {
+    const identify = t.mock.fn(async () => {
+      if (!entry) throw new Error("read failed");
+      return { directory, entries: [entry] };
+    });
+    const request = dialogRequest(cache, { kind: "save", name }, new AbortController().signal, undefined, { identify, check });
+    const shown = await listed(request);
+    assert.equal(await request.confirm(shown), undefined);
+    assert.equal(await request.confirm(shown, "replace"), undefined);
+    assert.equal(request.get(), shown);
+    assert.equal(check.mock.callCount(), 0);
+    assert.equal(identify.mock.callCount(), 1);
+    request.cancel();
+  }
+});
+
+test("a refresh never substitutes new evidence for a changed Save destination", async t => {
+  withoutWatch(t);
+  const { cache, home } = await fixture(t);
+  for (const change of ["appeared", "replaced", "parent"]) {
+    const folder = join(home, change);
+    await mkdir(folder);
+    const target = join(folder, "draft");
+    if (change !== "appeared") await writeFile(target, "old");
+    await utimes(folder, 1, 1);
+    const identify = t.mock.fn(async () => ({
+      directory: parentProof, entries: [change === "appeared" ? missing : parentProof],
+    }));
+    const check = t.mock.fn(async () => false);
+    const request = dialogRequest(cache, { kind: "save", folder, name: "draft" },
+      new AbortController().signal, undefined, { identify, check });
+    const old = await listed(request);
+    assert.equal(await request.confirm(old), change === "appeared" ? undefined : "askReplace");
+    const calls = change === "appeared" ? 1 : 0;
+    assert.equal(check.mock.callCount(), calls);
+    if (change === "parent") {
+      await rename(folder, folder + "-old");
+      await mkdir(folder);
+    }
+    if (change === "replaced") await rename(target, target + "-old");
+    await writeFile(target, "new");
+    await cache.prepareForOpen(change);
+    const fresh = request.get();
+    assert.notEqual(fresh.snapshot, old.snapshot);
+    assert.equal(await request.confirm(old), undefined);
+    assert.equal(await request.confirm(old, "replace"), undefined);
+    assert.equal(await request.confirm(fresh), undefined);
+    assert.equal(await request.confirm(fresh, "replace"), undefined);
+    assert.equal(identify.mock.callCount(), 1);
+    assert.equal(check.mock.callCount(), calls);
+    assert.equal(request.get(), fresh);
+    request.cancel();
+  }
+});
+
+test("Replace hands the original failed or unavailable evidence to the check without a new read", async t => {
+  withoutWatch(t);
+  const { cache } = await fixture(t);
+  const unavailable = { kind: "unavailable", reason: "fileSystem" };
+  const failed = { kind: "failed", code: "EACCES" };
+  for (const [directory, item] of [[parentProof, failed], [failed, failed], [unavailable, unavailable]]) {
+    const identities = { directory, entries: [item] };
+    const identify = t.mock.fn(async () => identities);
+    const check = t.mock.fn(async () => false);
+    const request = dialogRequest(cache, { kind: "save", name: "photo" }, new AbortController().signal, undefined,
+      { identify, check });
+    const shown = await listed(request);
+    assert.equal(await request.confirm(shown), "askReplace");
+    assert.equal(check.mock.callCount(), 0);
+    assert.equal(await request.confirm(shown, "replace"), undefined);
+    assert.equal(check.mock.calls[0].arguments[0].identities, identities);
+    assert.equal(identify.mock.callCount(), 1);
+    assert.equal(request.get(), shown);
+    request.cancel();
+  }
+});
+
+test("a pending Save observation cannot survive a new draft, a visit or cancellation", async t => {
+  withoutWatch(t);
+  const { cache } = await fixture(t);
+  for (const action of ["edit", "visit", "cancel"]) {
+    const began = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    const identify = t.mock.fn(async handle => {
+      began.resolve(handle);
+      await gate.promise;
+      return { directory: parentProof, entries: [parentProof] };
+    });
+    const check = t.mock.fn(async () => true);
+    const request = dialogRequest(cache, { kind: "save", name: "photo" }, new AbortController().signal,
+      undefined, { identify, check });
+    const first = await listed(request);
+    const held = await began.promise;
+    const pending = request.confirm(first);
+    assert.equal(await request.confirm(first, "replace"), undefined);
+    assert.equal(check.mock.callCount(), 0);
+    if (action === "edit") {
+      request.update(first, { name: "other" });
+      request.update(request.get(), { name: first.name });
+    } else if (action === "visit") {
+      request.update(first, { path: "Work" });
+    } else {
+      request.cancel();
+      assert.deepEqual(await request.result, { kind: "cancelled" });
+    }
+    gate.resolve();
+    assert.equal(await pending, undefined);
+    assert.equal(held.fd, -1);
+    assert.equal(check.mock.callCount(), 0);
+    request.cancel();
+  }
+});
+
+test("an approval arriving after a file takes the checked name cannot close Save", async t => {
+  withoutWatch(t);
+  const { cache, home } = await fixture(t);
+  await utimes(home, 1, 1);
+  const checking = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  const identify = t.mock.fn(async () => draftProof);
+  const request = dialogRequest(cache, save, new AbortController().signal, undefined, {
+    identify,
+    check: async (choice, signal) => {
+      checking.resolve({ choice, signal });
+      await gate.promise;
+      return true;
+    },
+  });
+  const shown = await listed(request);
+  const attempt = request.confirm(shown);
+  const { choice, signal } = await checking.promise;
+  assert.equal(identify.mock.calls[0].arguments[0].fd, -1);
+  assert.equal(choice.identities.entries[0].kind, "missing");
+  await writeFile(join(home, save.name), "taken");
+  gate.resolve();
+  await attempt;
+  assert.ok(signal.aborted);
+  assert.ok(request.get());
+  assert.notEqual(request.get().snapshot, shown.snapshot);
+  assert.equal(identify.mock.callCount(), 1);
+  request.cancel();
 });
