@@ -8,6 +8,11 @@
 # pull_request trigger and must never get one: its result runs on a person's own machine. It may
 # read the repository and its artifacts, and nothing more. A state whose module is kept already
 # ends in seconds.
+#
+# The renderer build it unpacks is one that an earlier run of this repository's main kept
+# (kit/tests/ci/renderer.sh, find: on main, main's alone). So what runs on the Mac is as trusted
+# as whoever may push to this repository. That is today's trust; it must be looked at again the
+# day someone from outside may push.
 name: kit-mac-module
 
 on:

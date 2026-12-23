@@ -7,7 +7,7 @@ of GitHub and nothing is compiled.
 
     python3 kit/tests/ci/unittest-lines.py ci.mac-module kit/tests/ci/mac_module_test.py
 """
-import hashlib, json, os, re, shutil, subprocess, tempfile, unittest, zipfile
+import hashlib, json, os, platform, re, shutil, subprocess, tempfile, unittest, zipfile
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEV = os.path.join(KIT, "apps/canvas/dev")
@@ -353,6 +353,8 @@ echo "x: $c/core/src/lib.rs $c/node-host/src/lib.rs $top/kit/design/theme.css" >
 }
 
 
+@unittest.skipIf(platform.system() == "Darwin", "on a Mac dev/mac-env.sh puts the installed rustup's folder before "
+                 "the stand-ins, so the real cargo would run; it is judged on Linux")
 class BuildMac(Case):
     """The whole of dev/build-mac, with stand-ins for macOS's own commands, npm and cargo."""
     def setUp(self):
