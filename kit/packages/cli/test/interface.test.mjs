@@ -146,7 +146,7 @@ test("a number's first publication keeps a bundle, which is only ever added", as
   const first = readFileSync(join(kept, "app.mjs"));
   const older = JSON.parse(readFileSync(join(kept, "older.json"), "utf8"));
   assert.equal(older.commit, "0123abc");
-  assert.match(readFileSync(join(kept, "LICENSES.txt"), "utf8"), /^react \d.*\n\nMIT License/m);
+  assert.match(readFileSync(join(kept, "LICENSES.txt"), "utf8"), /^react\/LICENSE\n\nMIT License/m);
   commit();
   assert.deepEqual(wrong(), []);
 

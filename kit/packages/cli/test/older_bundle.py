@@ -10,7 +10,8 @@ with its state) and `quit` (from the menu, status 0). A bundle of an earlier num
 
 The same steps run on the bundle as today's code builds it (`today`), so that they are known to work
 before the first number is published. And they run on bundles spoiled on purpose, in each of which
-one name the module says or takes is another: the step it is about must fail (`spoiled`).
+one name the module says or takes is another: the step it is about must fail (`spoiled`). One that
+says an earlier number must be refused (`earlier`).
 
     kit/packages/components/test/behaviour.sh --only older-bundle
 
@@ -171,10 +172,20 @@ def spoiled():
         check(f"older-bundle.spoiled.{step}", name == step and not ok, {"ended at": name, "ok": ok, "seen": seen})
 
 
+def earlier():
+    folder = os.path.join(WORK, "earlier")
+    shutil.copytree(TODAY, folder, dirs_exist_ok=True)
+    with open(os.path.join(TODAY, "app.mjs"), encoding="utf-8") as f, open(os.path.join(folder, "app.mjs"), "w", encoding="utf-8") as out:
+        f.readline()
+        out.write("// kit-interface 0.9\n" + f.read())
+    refused("earlier", folder)
+
+
 def main():
     number = json.load(open(os.path.join(INTERFACE, "version.json")))["version"].split(".")[0]
     served("today", TODAY)
     spoiled()
+    earlier()
     for folder in sorted(glob.glob(os.path.join(INTERFACE, "published", "*"))):
         n = os.path.basename(folder)
         if re.fullmatch(r"\d+", n):

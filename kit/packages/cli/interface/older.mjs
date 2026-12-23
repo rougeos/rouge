@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "../node/build.mjs";
+import { licensesOf } from "../node/package.mjs";
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), "app");
 const TOP = resolve(APP, "../../../../..");
@@ -16,19 +17,10 @@ export const MOST_BYTES = 400 * 1024;
 const sum = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-/** The license of each outside package with code in the bundle, whole. */
-function licenses(metafile) {
-  const inputs = Object.values(metafile.outputs)[0].inputs;
-  const folders = Object.keys(inputs).filter((f) => inputs[f].bytesInOutput).map((f) => /^.*node_modules\/(?:@[^/]+\/)?[^/]+/.exec(resolve(f))?.[0]).filter(Boolean);
-  const packages = [...new Set(folders)].sort().map((folder) => {
-    const { name, version } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8"));
-    const file = readdirSync(folder).find((f) => /^(licen[sc]e|copying)(\.|$)/i.test(f));
-    if (!file) throw new Error(`${name} ${version} has no license file to keep beside the bundle`);
-    return `${name} ${version}\n\n${readFileSync(join(folder, file), "utf8").trim()}\n`;
-  });
-  const icons = readFileSync(join(TOP, "kit/packages/icons/LICENSE-lucide"), "utf8").trim();
-  const own = readFileSync(join(TOP, "LICENSE"), "utf8").trim();
-  return [`The framework and this app\n\n${own}\n`, `The framework's icons\n\n${icons}\n`, ...packages].join(`\n${"-".repeat(80)}\n\n`);
+/** The licenses of all that the bundle holds, one after another. */
+function licenses({ outputs }) {
+  const inputs = Object.entries(Object.values(outputs)[0].inputs).filter(([, { bytesInOutput }]) => bytesInOutput).map(([f]) => resolve(f));
+  return Object.entries(licensesOf(inputs)).map(([name, bytes]) => `${name}\n\n${bytes.toString("utf8").trim()}\n`).join(`\n${"-".repeat(80)}\n\n`);
 }
 
 /** Builds the app and writes what is kept of it into `dir`. `commit`: what it is built from. */
