@@ -929,7 +929,8 @@ fn of_the_person(event: &InputEvent<LibinputInputBackend>) -> bool {
     use InputEvent as E;
     match event {
         E::DeviceAdded { .. } | E::DeviceRemoved { .. } | E::Special(_) => false,
-        E::SwitchToggle { event } => crate::idle::switch_counts(event.switch(), event.state()),
+        // (The input library's own type has a `switch` too.)
+        E::SwitchToggle { event } => crate::idle::switch_counts(SwitchToggleEvent::switch(event), SwitchToggleEvent::state(event)),
         E::Keyboard { .. }
         | E::PointerMotion { .. }
         | E::PointerMotionAbsolute { .. }
