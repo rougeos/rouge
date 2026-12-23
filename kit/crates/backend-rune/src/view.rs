@@ -548,7 +548,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // Where Tab enters. Not `focus_selected` on the chosen member: in a group whose choice
         // follows the focus, the renderer moves the focus back to the member so marked, and an
         // arrow key pressed before the app has answered the one before it would be lost (T915).
-        if let Some(key) = chosen_member(&h.tree, id) {
+        if let Some(key) = chosen_member(&h.tree(), id) {
             e = e.focus_group_active(key)
         }
         if p.focus_follows {
