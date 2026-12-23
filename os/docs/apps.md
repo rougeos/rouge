@@ -54,7 +54,15 @@ The same unit serves a launch through the bus and a restart after a crash. Nothi
 
 ## Its temporary folder
 
-An app's element does nothing for this. The base's drop-in for every `app-*.service` of a user's manager (`os/files/presets/50-rouge-app-tmp.conf`, T657) gives it a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, names it in `TMPDIR` and removes it when the app stops. It is in memory: large work goes in the app's cache folder. A unit does not set `PrivateTmp=`: the framework then cannot read who calls the app, and refuses every launch.
+An app's element does nothing for this. The base's drop-in for every `app-*.service` of a user's manager (`os/files/presets/50-rouge-app-tmp.conf`, T657) gives it a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, names it in `TMPDIR` and removes it when the app stops. It is in memory: large work goes in the app's cache folder. Its path means the same to every program of the person, so an app can hand a file in it to another app.
+
+The same drop-in sets `PrivateTmp=yes`: a path under `/tmp` or `/var/tmp` written in an app's code is the app's own too, and gone when it stops. No other program finds a file by such a path, so it is never handed over; `TMPDIR` is what an app uses.
+
+What this changes for what the app starts: a user's manager gives an app a private `/tmp` through a user namespace that maps the person alone.
+
+- A Flatpak app starts from it as before, and our own services still know the app for the person's program.
+- `sudo` and `pkexec` do not work, and Podman has one id and not the person's range. A command that needs these, or the system's `/tmp`, is started through the person's service manager (`systemd-run --user`), which is outside.
+- So an app of the image that is a terminal or an editor for containers needs its commands started that way, or a drop-in of its own that turns this off.
 
 ## The list of system apps
 
@@ -74,7 +82,7 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
   - before any launch, as the user: `gio mime inode/directory` names `com.rougeos.Files.desktop` as the default and among the registered applications; `gio open /usr`, outside Files' Home (`$HOME/user`), exits 0 and opens no window for 10 s, the same process still running (Files declines it and shows nothing);
   - an `Activate` on `org.freedesktop.Application` (busctl, as the user) opens one window in that same process; a second `Activate`, and the strip's opener (a start from outside the unit), reach the same process and leave the one window;
   - the app's data folder under `~/apps/<id>/` is the person's, mode 700;
-  - every running app has its own temporary folder, named in `TMPDIR`, the person's, mode 700, and it is gone when the app stops;
+  - every running app has its own temporary folder, named in `TMPDIR`, the person's, mode 700, and it is gone when the app stops; and a `/tmp` that no other program shares;
   - after `rouge-session stop`, the app is no longer running and its unit is neither active nor failed;
   - in the next session, with Files started again with no window: `gio open` of a folder made for the check under `$HOME/user` opens one window in the same process, and Files' database (`windows.sqlite`, table `open_windows`, read-only as the user) gains one row whose path is that folder. The window's title is recorded, not judged.
   - at the end of that session (after G10), a cold start: with `KIT_TRACE_LAUNCH=1` set in the user's manager for that start only, Files' unit is stopped and the session's `Activate` makes the bus start it; one window opens in a new process that owns the name. G8 prints that start's two trace lines from the unit's journal, `first-commit` (the first batch with content applied to the open window) and `first-frame` (the frame that put it on screen), each with its `ms` from the launcher's start (`KIT_LAUNCHED_AT`), or "not seen" for a line that did not come within 30 s. The figures are recorded, not judged: under software rendering in a VM they say little (T633, kit T590). Reading them:
@@ -87,6 +95,7 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
   On aarch64 no integrity job runs in CI (no KVM on the hosted runners). G7 to G10 are run by hand on the Mac's VM (`os/tools/mac-vm test G7`, [mac-vm.md](mac-vm.md)): all four passed on 2026-12-23 with the aarch64 TEST image of main's run 51227671453 (the desktop at 0b640296).
 
 - **A sandboxed caller**, integrity G10 (task T591, kit T584; recorded by `t_play` in G8's second session): the tests' Flatpak app, given a talk to `com.rougeos.Files` for that run only (a grant file in the machine's `/var/lib/rouge/flatpak/grants/` and `flatpak run --talk-name`; the image's ceiling has no such line), calls `Activate` with `gdbus` from inside its sandbox. With Files running, the answer is the error `com.rougeos.Launch.Sandboxed`, no window opens and the process is the same. With Files stopped, the bus starts its unit for that call, the start refuses it the same way, and no window opens. The session's own `Activate` after them is taken, with one window. What the bus's start does after its refusal is recorded only.
+- **A private `/tmp`**, integrity G11 (T657; same session): Files' own `/tmp`, and a file system mounted after its start; from a unit with an app's name, a Flatpak app started, a file of its `TMPDIR` handed to it, and the example service's word on who calls; and a call to Files through a filtered bus by a program in no sandbox's scope, refused.
 
 Not checked yet (app-lifetime.md, section 8, "The base system", items 3 and 4): a Flatpak app's own `Activate` the same way, and a sandboxed caller on each other way Flatpak starts a process (`flatpak-spawn`, the portal's sub-sandboxes). They need a Flatpak test app that is D-Bus activatable.
 

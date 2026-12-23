@@ -2865,18 +2865,27 @@ done
 # user: two apps more, one whose name holds an escaped "-" and one that the
 # first starts through the user's manager; then, for each app-*.service, a
 # line `unit|NAME|PrivateTmp|its main process's TMPDIR|that folder's mode,
-# owner and type`; then the two stopped, and what is left of their folders.
+# owner and type|the device and number of its /tmp`; the literal path the
+# first one wrote, as the system and as the second see it; then the two
+# stopped, and what is left of their folders.
 G8_TMP = r"""T=$XDG_RUNTIME_DIR/app-tmp
 systemd-run --user --quiet --collect --slice=app.slice --unit='app-org.example.t\x2dmp@1.service' \
-  sh -c 'systemd-run --user --quiet --collect --slice=app.slice --unit=app-org.example.kid@1.service sleep 120; exec sleep 120'
+  sh -c 'systemd-run --user --quiet --collect --slice=app.slice --unit=app-org.example.kid@1.service sleep 120; echo literal > /tmp/g8-literal; exec sleep 120'
 sleep 2
 systemctl --user list-units --plain --no-legend --state=active 'app-*.service' | awk '{print $1}' | while read -r n; do
   p=$(systemctl --user show -P MainPID "$n")
   d=$(tr '\0' '\n' < "/proc/$p/environ" | sed -n 's/^TMPDIR=//p')
-  printf 'unit|%s|%s|%s|%s\n' "$n" "$(systemctl --user show -P PrivateTmp "$n")" "$d" "$(stat -c '%a %U %F' "$d" 2>&1)"
+  printf 'unit|%s|%s|%s|%s|%s\n' "$n" "$(systemctl --user show -P PrivateTmp "$n")" "$d" "$(stat -c '%a %U %F' "$d" 2>&1)" \
+    "$(stat -Lc '%d:%i' "/proc/$p/root/tmp" 2>&1)"
 done
+echo "system_tmp=$(stat -Lc '%d:%i' /tmp)"
+echo "literal_in_system=$(ls /tmp/g8-literal 2>/dev/null)"
+echo "literal_in_app=$(cat "/proc/$(systemctl --user show -P MainPID 'app-org.example.t\x2dmp@1.service')/root/tmp/g8-literal" 2>&1)"
+echo "literal_in_kid=$(cat "/proc/$(systemctl --user show -P MainPID app-org.example.kid@1.service)/root/tmp/g8-literal" 2>/dev/null)"
+echo "private_before=$(ls /tmp | grep -c '^systemd-private-.*-app-org[.]example[.]')"
 systemctl --user stop 'app-org.example.t\x2dmp@1.service' app-org.example.kid@1.service
 echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
+echo "private_left=$(ls /tmp | grep -c '^systemd-private-.*-app-org[.]example[.]')"
 """
 
 # G8's opens (apps T557, T576): Files' saved windows, read from its own
@@ -2939,6 +2948,57 @@ echo "gdbus=$?"
 """
 
 
+def g11_private_tmp(v, uid, pid, unit, mgr, rcrun, no_window, checks, ev):
+    """G11's steps, with Files running as `pid` and no window of it."""
+    t0 = time.time()
+    r = f"/proc/{pid}/root"
+    _, o = v.run(f"echo private=$({mgr} systemctl --user show -P PrivateTmp {unit}); echo map=$(cat /proc/{pid}/uid_map); "
+                 f"echo mine > {r}/tmp/g11-files; echo in_system=$(ls /tmp/g11-files 2>/dev/null); "
+                 f"echo in_folder=$(cat /tmp/systemd-private-*-{unit}-*/tmp/g11-files 2>&1); "
+                 f"mkdir -p /run/g7/late; echo before=$(ls {r}/run/g7/late | wc -l); mount -t tmpfs late /run/g7/late; "
+                 f"echo here > /run/g7/late/x; echo mounted=$(cat {r}/run/g7/late/x 2>&1); umount /run/g7/late; "
+                 f"echo after=$(ls {r}/run/g7/late | wc -l); echo mounts=$(grep -c ' /run/g7/late ' /proc/{pid}/mountinfo)", timeout=60)
+    f = dict(re.findall(r"^(\w+)=(.*)$", o, re.M))
+    ev.append(f"--- Files (process {pid})\n{o}")
+    checks["Files has a /tmp of its own"] = (
+        f.get("private") == "yes" and f.get("map") == f"{uid} {uid} 1" and f.get("in_system") == ""
+        and f.get("in_folder") == "mine")
+    checks["what is mounted after its start is seen by it, and its removal"] = (
+        f.get("before") == "0" and f.get("mounted") == "here" and f.get("after") == "0" and f.get("mounts") == "0")
+
+    said = {}
+    for name, script, where in (("opener", G11_OPENER, "--slice=app.slice --unit=app-org.example.opener@1.service"),
+                                ("bus", G11_BUS, "--unit=g11-bus.service")):
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
+            t.write(script)
+        push_file(v, t.name, f"/run/g7/g11-{name}.sh")
+        os.unlink(t.name)
+        rc, o = rcrun(f"chmod 644 /run/g7/g11-{name}.sh; {mgr} systemd-run --user --wait --pipe --quiet --collect {where} "
+                      f"bash /run/g7/g11-{name}.sh", timeout=240, lines=40)
+        ev.append(f"--- {name} (rc {rc})\n{o}")
+        said[name] = o
+    f = dict(re.findall(r"^(\w+)=(.*)$", said["opener"].partition("--- recorded")[0], re.M))
+    checks["the opener is as an app of the image is"] = (
+        f.get("map") == f"{uid} {uid} 1" and f.get("group", "").endswith("/app-org.example.opener@1.service"))
+    checks["a Flatpak app started from it runs in a scope of its own"] = (
+        re.search(r"/app-flatpak-com\.rougeos\.test\.Wayland-\d+\.scope$", f.get("inside", "")) is not None)
+    checks["a file in its TMPDIR, handed to that app, is read there"] = (
+        re.fullmatch(rf"/run/user/{uid}/doc/[^/]+/note\.txt", f.get("tmpdir_path", "")) is not None
+        and f.get("tmpdir_read") == "the-note")
+    checks["our own services know it for the person's program"] = f.get("service") == f"{uid} user"
+    f = dict(re.findall(r"^(\w+)=(.*)$", said["bus"], re.M))
+    status, name, message, _ = g10_answer(said["bus"])
+    quiet, _ = no_window("the caller through a filtered bus", pid)
+    checks["a caller through a filtered bus, in no sandbox's scope, is refused, and no window opens"] = (
+        "app-flatpak-" not in f.get("group", "app-flatpak-") and status == 1 and (name, message) == G10_SANDBOXED and quiet)
+    checks["a real sandbox's proxy has the name by which it is known"] = (
+        f.get("name") == "xdg-dbus-proxy" and f.get("real_name") == "xdg-dbus-proxy")
+    # Podman's commands share one process that holds their namespaces, made by
+    # the first of them in a session: the opener's was that first one.
+    checks["Podman still has the person's range outside, after an app tried it"] = f.get("podman_ranges") == "2"
+    ev.append(f"--- in {round(time.time() - t0, 1)} s")
+
+
 def g10_answer(out):
     """What gdbus said of the sandboxed call (G10): (its status, the D-Bus
     error's name, its message, the policy lines). gdbus prints a call's
@@ -2949,6 +3009,67 @@ def g10_answer(out):
     policy = re.findall(r"^policy: (.*)$", out, re.M)
     name, message = errors[0] if len(errors) == 1 else (None, None)
     return (int(status[0]) if len(status) == 1 else None), name, message, policy
+
+
+# G11 (task T657): what a private /tmp, and the user namespace that comes with
+# it, changes for what an app of the image starts. Run as the user in a unit
+# with an app's name, so with the image's drop-in: a Flatpak app started from
+# it, a temporary file handed to that app through the document portal, and
+# the example service's word on who calls. Recorded: the same with a file
+# under its own /tmp, sudo, pkexec and Podman.
+G11_OPENER = r"""app=com.rougeos.test.Wayland
+echo "map=$(echo $(cat /proc/self/uid_map))"
+echo "group=$(cut -d: -f3 /proc/self/cgroup)"
+flatpak run --command=bash $app -c 'echo "inside=$(</proc/self/cgroup)"' 2>&1
+echo the-note > "$TMPDIR/note.txt"
+echo the-lost-note > /tmp/g11-note.txt
+hand() {
+  flatpak run --file-forwarding --command=bash $app -c 'echo "'$1'_path=$1"; read -r l < "$1"; echo "'$1'_read=$l"' sh @@ "$2" @@ 2>&1
+}
+hand tmpdir "$TMPDIR/note.txt"
+python3 - <<'P'
+import json, socket
+s = socket.socket(socket.AF_UNIX); s.settimeout(15); s.connect("/run/rouge-example/socket")
+s.sendall(b'{"method":"org.rouge.Example.Count","parameters":{}}\0')
+b = b""
+while not b.endswith(b"\0"):
+    d = s.recv(4096)
+    if not d: break
+    b += d
+r = json.loads(b[:-1] or b"{}").get("parameters", {})
+print(f"service={r.get('uid')} {r.get('class')}")
+P
+echo "--- recorded"
+hand literal /tmp/g11-note.txt
+sudo -n true 2>&1 | head -2; timeout 10 pkexec true < /dev/null 2>&1 | head -2
+timeout 60 podman unshare cat /proc/self/uid_map 2>&1 | head -4
+"""
+
+# A program in no sandbox's scope that calls Files through the proxy Flatpak
+# filters a sandbox's bus with (asked by the desktop, T661): an app with a
+# private /tmp knows such a caller by the proxy's name alone. And that name,
+# read from the proxy a real sandbox gets, so that a rename is seen here.
+G11_BUS = r"""app=com.rougeos.test.Wayland
+d=$(mktemp -d -p "$XDG_RUNTIME_DIR")
+xdg-dbus-proxy "${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}" "$d/bus" --filter --talk=com.rougeos.Files &
+p=$!
+for i in $(seq 50); do [ -S "$d/bus" ] && break; sleep 0.1; done
+echo "group=$(cut -d: -f3 /proc/$p/cgroup)"
+echo "name=$(cat /proc/$p/comm)"
+DBUS_SESSION_BUS_ADDRESS="unix:path=$d/bus" gdbus call --session --timeout 20 --dest com.rougeos.Files \
+  --object-path /com/rougeos/Files --method org.freedesktop.Application.Activate '@a{sv} {}' 2>&1
+echo "gdbus=$?"
+kill $p; rm -rf "$d"
+echo "podman_ranges=$(podman unshare cat /proc/self/uid_map 2>&1 | grep -cE '^ *[0-9]+ +[0-9]+ +[0-9]+$')"
+sleep 12 | flatpak run --command=bash $app -c 'read -r x' &
+for i in $(seq 40); do
+  for q in $(cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/app.slice/app-flatpak-$app-*.scope/cgroup.procs 2>/dev/null); do
+    case "$(cat /proc/$q/comm 2>/dev/null)" in *dbus-proxy*) echo "real_name=$(cat /proc/$q/comm)"; break 2 ;; esac
+  done
+  sleep 0.2
+done
+wait
+"""
 
 
 G10_SANDBOXED = ("com.rougeos.Launch.Sandboxed",
@@ -3394,7 +3515,9 @@ def t_play():
              "launches: the main process of every active app-*.service of the user (Files', the demo's, a "
              "transient one whose name holds an escaped '-', and one that this one starts with systemd-run) has TMPDIR "
              "$XDG_RUNTIME_DIR/app-tmp/<its own unit's name without .service>, a directory of the user's, mode 700, and "
-             "PrivateTmp=no; the two transient ones stopped, their folders are gone; and in the next session Files' is "
+             "PrivateTmp=yes, and a /tmp that is neither the system's nor another app's; a file the first transient one "
+             "wrote as /tmp/g8-literal is there for it, and not in the system's /tmp nor in the second's; the two "
+             "transient ones stopped, their folders of both kinds are gone; and in the next session Files' is "
              "there before its unit is stopped and gone after. "
              "At the end of that second session (after G10), a cold start: with "
              "KIT_TRACE_LAUNCH=1 set in the user's manager (systemctl --user set-environment, unset after), Files' unit "
@@ -3448,6 +3571,20 @@ def t_play():
               "and 75 s after the refusal (the framework ends a bus start whose calls were all refused after 60 s "
               "with none taken), Files' journal lines of the refusals, and every reading")
     checks10, ev10 = {}, []
+    # G11, recorded from the same machine, in G8's second session (T657).
+    title11 = "An app of the image has a /tmp of its own, and what it starts still works"
+    crit11 = ("In the second session, Files running with no window. Files: PrivateTmp=yes, its uid_map the person's id alone; a "
+              "file put in its /tmp is not in the system's, and is gone with its folder once its unit is stopped; a "
+              "file system mounted after its start is seen by it, and its removal too. From a unit with an app's name "
+              "(app-org.example.opener@1.service, so with the image's drop-in): `flatpak run` starts the tests' app in a "
+              "scope of its own; a file in the unit's TMPDIR handed to it (--file-forwarding) arrives as a path of "
+              "the document portal and is read; the example service answers it as the user's own (class user). A "
+              "program in a unit that is no sandbox's scope, calling Activate on com.rougeos.Files through "
+              "xdg-dbus-proxy with a filter, is refused with com.rougeos.Launch.Sandboxed, and no window opens within "
+              "10 s, the same process running; the proxy of a real sandbox has that name, xdg-dbus-proxy, by which "
+              "Files knows it. After the opener has called Podman, Podman in an ordinary unit still has the person's own "
+              "id and range (podman unshare: two lines in uid_map). Recorded: handing over a file of the unit's private /tmp, sudo, pkexec, Podman")
+    checks11, ev11 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3565,6 +3702,7 @@ def t_play():
             record("G8", title8, crit8, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -4330,14 +4468,22 @@ def t_play():
         push_file(v, t.name, "/run/g7/app-tmp.sh")
         os.unlink(t.name)
         _, o_t = v.run(f"chmod 644 /run/g7/app-tmp.sh; {mgr} bash /run/g7/app-tmp.sh 2>&1", timeout=90)
-        tmp_units = {x[1]: x[2:] for x in (line.split("|") for line in o_t.splitlines()) if x[0] == "unit" and len(x) == 5}
+        tmp_units = {x[1]: x[2:] for x in (line.split("|") for line in o_t.splitlines()) if x[0] == "unit" and len(x) == 6}
+        tmp_said = dict(re.findall(r"^(\w+)=(.*)$", o_t, re.M))
+        own_tmps = [x[-1] for x in tmp_units.values()]
         checks8["every app has a temporary folder of its own, named in TMPDIR, gone when it stops"] = (
             # Not Tasks: G7 has closed it by now.
             {files_unit, "app-org.example.t\\x2dmp@1.service", "app-org.example.kid@1.service"} <= set(tmp_units)
             and any(n.startswith("app-com.rougeos.Demo@") for n in tmp_units)
-            and all(x == ["no", f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
+            and all(x[:-1] == ["yes", f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
                     for n, x in tmp_units.items())
-            and re.search(r"^left=0$", o_t, re.M) is not None)
+            and tmp_said.get("left") == "0")
+        checks8["a path under /tmp written in an app's code is that app's alone, and gone when it stops"] = (
+            len(own_tmps) >= 4 and all(re.fullmatch(r"\d+:\d+", x) for x in own_tmps)
+            and len(set(own_tmps) | {tmp_said.get("system_tmp")}) == len(own_tmps) + 1
+            and tmp_said.get("literal_in_app") == "literal" and tmp_said.get("literal_in_system") == ""
+            and tmp_said.get("literal_in_kid") == ""
+            and tmp_said.get("private_before") == "2" and tmp_said.get("private_left") == "0")
         ev8.append(f"--- temporary folders, in {round(time.time() - t_tmp, 1)} s\n{o_t}")
 
         # G8, its opens (apps T557, T576): Files declares inode/directory, and
@@ -4613,6 +4759,8 @@ def t_play():
             before10 and ok_a and quiet_a and f10b.get("NRestarts") == f10a.get("NRestarts")
             and str(f10a.get("NRestarts", "")).isdigit())
 
+        g11_private_tmp(v, uid, pid_2, files_unit, mgr, rcrun, g10_no_window, checks11, ev11)
+
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
         with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as t:
@@ -4679,6 +4827,8 @@ def t_play():
             time.sleep(1)
         rc_t2, _ = rcrun(f"test ! -e {files_tmp}", timeout=60)
         checks8["Files' temporary folder is gone once its unit is stopped"] = rc_t1 == 0 and rc_t2 == 0
+        _, o_pt = v.run(f"ls /tmp | grep -c -- '-{files_unit}-'", timeout=60)
+        checks11["Files' own /tmp is gone once its unit is stopped"] = o_pt.strip() == "0"
         stopped10 = (rc_s == 0 and not f10c.get("owner_pid") and not f10c.get("procs", "").strip()
                      and f10c.get("ActiveState") == "inactive" and f10c.get("windows_ok") is True and f10c["windows"] == [])
         ev10.append(f"--- Files stopped (rc {rc_s})\n{o_s}\n--- then: {f10c}")
@@ -4817,11 +4967,14 @@ def t_play():
         ev9.append("--- the harness failed: the traceback is in G7's evidence")
         checks10["harness"] = False
         ev10.append("--- the harness failed: the traceback is in G7's evidence")
+        checks11["harness"] = False
+        ev11.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
+    record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -6226,7 +6379,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) and G10 (a sandboxed caller, T591)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591) and G11 (a private /tmp, T657)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)
