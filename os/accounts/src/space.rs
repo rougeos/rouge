@@ -1313,8 +1313,10 @@ pub struct Open {
 /// file system grows, a chunk of it is removed or it is unmounted (measured:
 /// 6 of 6, still so 10 s later). So the folder grows by one piece at the end
 /// of the space manager's next pass (`after_refusals`), and is then left alone
-/// for `ASK_AGAIN`: at most six pieces an hour, which the next shrink that
-/// works gives back.
+/// for `ASK_AGAIN`. So the passes' own asking costs six pieces an hour at
+/// most; a sign-in or a room request that is refused costs one each time. The
+/// next shrink that works gives them back, and none is taken from the last of
+/// the partition (`after_refusal`).
 #[derive(Debug, Default)]
 pub struct Refusal {
     /// btrfs may have its mark. Set by every refusal, and for a folder watched
@@ -1424,10 +1426,14 @@ fn state() -> MutexGuard<'static, State> {
 }
 
 pub fn register(user: &str, image: File, dir: File) {
+    register_as(user, image, dir, false)
+}
+
+fn register_as(user: &str, image: File, dir: File, mark: bool) {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let o = Open { image: Arc::new(image), dir, leaving: std::sync::atomic::AtomicBool::new(false), failed: std::sync::atomic::AtomicBool::new(false),
-                   refusal: Mutex::default() };
+                   refusal: Mutex::new(Refusal { mark, ..Refusal::default() }) };
     state().open.insert(user.to_string(), (id, Arc::new(o)));
 }
 
@@ -1435,10 +1441,7 @@ pub fn register(user: &str, image: File, dir: File) {
 /// the service: a shrink of it may have been refused before, so it grows by a
 /// piece at the next pass (each time: what is known of it began now).
 fn watch_again(user: &str, image: File, dir: File) {
-    register(user, image, dir);
-    if let Some((_, o)) = state().open.get(user) {
-        o.refusal().mark = true;
-    }
+    register_as(user, image, dir, true)
 }
 
 /// No longer watched: from here on the space manager neither resizes the
@@ -1776,14 +1779,17 @@ pub fn rebalance() -> Vec<String> {
 /// resize still under way): tried again at the next pass, which moves no data.
 /// Returns the lines for the journal: one for each folder, until it has grown.
 ///
-/// The space lock is held, which a sign-in waits for at most `FOLDER_WAIT`:
-/// one growth has 10 s (it takes some hundredths of one), and once 5 s are
-/// spent the other folders are left for the next pass. So 15 s at most, and
-/// `kill_wait` once if a program does not end after its kill.
+/// The space lock is held: one growth has 10 s (it takes some hundredths of
+/// one), and once 5 s are spent the other folders are left for the next pass,
+/// which begins one folder further on. So 15 s at most, and `kill_wait` once if
+/// a program does not end after its kill: 35 s, longer than a sign-in waits for
+/// the lock (`FOLDER_WAIT`): it then answers Busy, to be tried again, as it can
+/// after a slow shrink.
 fn after_refusals() -> Vec<String> {
+    static PASS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let t0 = Instant::now();
     let mut said = Vec::new();
-    for (u, id) in listed(None) {
+    for (u, id) in one_further(PASS.fetch_add(1, std::sync::atomic::Ordering::Relaxed), listed(None)) {
         if t0.elapsed() > Duration::from_secs(5) {
             break;
         }
@@ -1792,11 +1798,28 @@ fn after_refusals() -> Vec<String> {
     said
 }
 
+/// The list as the pass numbered `pass` goes through it: each pass begins one
+/// further on, so that a slow one at the start never keeps the others waiting
+/// for good.
+fn one_further<T>(pass: usize, mut list: Vec<T>) -> Vec<T> {
+    let n = pass % list.len().max(1);
+    list.rotate_left(n);
+    list
+}
+
 fn after_refusal(u: &str, o: &Open) -> Option<String> {
     if !o.refusal().mark || o.is_leaving() || o.has_failed() {
         return None;
     }
-    let r = grow_within(u, o, PIECE, Duration::from_secs(10));
+    // Not out of the last of the partition, or a folder that refuses at every
+    // sign-in would empty it: half the reserve is kept for setting aside what a
+    // folder holds already (`before_mount`).
+    let r = partition().and_then(|(psize, pfree)| {
+        if pfree < reserve(psize) / 2 + PIECE {
+            return Err("the partition is nearly full".into());
+        }
+        grow_within(u, o, PIECE, Duration::from_secs(10))
+    });
     if let Err(e) = &r {
         o.note(u, e);
     }
@@ -2571,6 +2594,13 @@ mod tests {
 
     fn holds_test() -> MutexGuard<'static, ()> {
         HOLDS_TEST.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[test]
+    fn each_pass_begins_one_folder_further_on() {
+        let l = |pass| one_further(pass, vec!["a", "b", "c"]);
+        assert_eq!([l(0), l(1), l(2), l(3)], [["a", "b", "c"], ["b", "c", "a"], ["c", "a", "b"], ["a", "b", "c"]]);
+        assert!(one_further(7, Vec::<u8>::new()).is_empty());
     }
 
     #[test]
@@ -4590,6 +4620,16 @@ mod root {
         tries
     }
 
+    /// Fills the partition but for `free` bytes, or takes that fill back.
+    fn leave_free(free: u64) {
+        let i = folder::IMAGES;
+        assert!(sh(&format!("rm -rf {i}/.fill; sync; btrfs filesystem sync {i}; sleep 1")));
+        let n = partition().unwrap().1.checked_sub(free).unwrap();
+        assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {n} {i}/.fill/f && sync")));
+        let now = partition().unwrap().1;
+        assert!(now.abs_diff(free) < 16 * M, "{} MiB free, not {}", now >> 20, free >> 20);
+    }
+
     fn lines(f: &std::path::Path) -> usize {
         std::fs::read_to_string(f).unwrap().lines().count()
     }
@@ -4654,9 +4694,8 @@ mod root {
         let _torn = Torn(base.clone());
         let vk = create("md", 1 << 30);
         let o = emptied_in_part("mc");
-        // The partition short of its reserve, with room for many pieces.
-        let (_, pfree) = partition().unwrap();
-        assert!(sh(&format!("mkdir -p {i}/.fill && fallocate -l {} {i}/.fill/f && sync", pfree - (200 << 20), i = folder::IMAGES)));
+        // The partition short of its reserve (1 GiB), with more than half of it.
+        leave_free(700 * M);
         let (size, blocks) = (dev_info(&o.dir).unwrap().0, allocated_bytes(&o.image));
         let tries = refuses_to_shrink(&base, "mc", size);
         let (mut asked, mut said) = (0, 0);
@@ -4682,6 +4721,7 @@ mod root {
         eprintln!("md's sign-in: {r:?}, {} tries", lines(&tries) - n);
         assert!(lines(&tries) > n, "the sign-in did not ask");
         assert!(o.refusal().mark, "repaired in the middle of a sign-in");
+        leave_free(700 * M);
         rebalance();
         assert!(!o.refusal().mark);
         rule_holds("mc");
@@ -4736,6 +4776,17 @@ mod root {
         }
         assert_eq!(said(), 0);
         assert!(!o.refusal().mark && dev_info(&o.dir).unwrap().0 == size + PIECE);
+        // The reserve is 768 MiB. Not out of its last half, however often:
+        // the mark stays, and with room again the folder grows.
+        leave_free(300 * M);
+        o.refused();
+        let (blocks, before) = (allocated_bytes(&o.image), partition().unwrap().1);
+        assert_eq!((said(), said(), said()), (1, 0, 0));
+        assert!(o.refusal().mark && dev_info(&o.dir).unwrap().0 == size + PIECE && allocated_bytes(&o.image) == blocks);
+        assert!(partition().unwrap().1 >= before);
+        leave_free(500 * M);
+        assert_eq!(said(), 0);
+        assert!(!o.refusal().mark && dev_info(&o.dir).unwrap().0 == size + 2 * PIECE);
         rule_holds("mf");
         drop(o);
         plain(&sign_out("mf"));
