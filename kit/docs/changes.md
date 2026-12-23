@@ -34,8 +34,11 @@ Each entry says what changed, and one of:
   One answer, or progress and then an end. No app writes socket code.
   - A result says first whether the service may have acted: `done`, `failed` (its own error), `notSent`,
     or `unknown`. An empty list is only ever a `done`. Nothing is sent again by itself.
-  - `appsService` is the apps service (T807): `list`, `look` and `refresh`, typed, for the App Store,
-    Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+  - `appsService` is the apps service (T807): `list`, `look`, `access` and `refresh`, typed, for the App
+    Store, Settings and Files. No image has the service yet: the answer there is `notSent`, `noService`.
+  - What an app may do is in `look` (the build the source offers, before the person has answered
+    anything) and in `access` (the installed one, as it is now): what it gets, what it asked for and
+    is refused, and what it gets of that.
   - `startFakeService` in `@rouge-kit/system/testing` stands in for a service in an app's tests.
 
 - **Note. An app that closes a window and opens another no longer ends by itself, on our

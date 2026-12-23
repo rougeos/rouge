@@ -8,7 +8,10 @@
 // reason beside it: that is a `Given`, never an empty text or a zero. And it may say more than it
 // used to: a field not known here is passed over, and a reason not known here is `not-known`.
 //
-// What an app may do here (`permissions` in Look, and Access) comes when the service gives it (T782).
+// What an app may do comes in two answers of one shape: `look`'s is what the build that the source
+// offers would get here before the person has answered anything, `access`'s what the installed one
+// has now, with what the person gave it. Each names the build it speaks of (`source` and `commit`).
+// Every name in them comes from a stranger's package: draw it as plain text, cut to a length.
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 
 /** A value, or why there is none. `not-known`: the service cannot tell, or gives a reason that this
@@ -70,11 +73,62 @@ export interface AppExtra {
   readonly isPartial: boolean;
 }
 
+/** Something an app can be let do, in Flatpak's own words. What is not known here is passed on as
+ *  it is, so that a page can show it: never leave one out. */
+export interface AppPermission {
+  /** `unknown`: a kind that the service, or this file, does not have. */
+  readonly kind:
+    | "share" | "socket" | "device" | "feature" | "folder" | "session_name" | "system_name" | "accessibility_name" | "policy" | "usb" | "unknown";
+  /** `network`, `wayland`, `dri`, `~/user`, `org.example.Name`. */
+  readonly name: string;
+  /** A folder's: `read`, `write` (and read), `create` (and write). A name's: `see`, `talk`, `own`. For
+   *  `policy` and `unknown`, the value. */
+  readonly level: string | undefined;
+  /** It holds only while one of these is true (`has-wayland`, `!has-wayland`). Empty: always. */
+  readonly onlyIf: readonly string[];
+}
+
+export interface GivenPermission {
+  readonly what: AppPermission;
+  /** What gives it: `app`, the app's own wish; `image`, every app has it here; `account`, a setting
+   *  of this account. */
+  readonly from: "app" | "image" | "account" | "not-known";
+  /** The app asks for it, whatever gives it. */
+  readonly isAsked: boolean;
+}
+
+export interface RefusedPermission {
+  /** As the app asks for it. */
+  readonly what: AppPermission;
+  /** What it gets of it, each also in `gets`. Empty: nothing of it. */
+  readonly part: readonly AppPermission[];
+}
+
+/** An app that asks for nothing has nothing in `refused`, and nothing in `gets` that is asked. The
+ *  portals (file dialog, camera, notifications) are not in here: an empty `gets` does not say that
+ *  the app can never reach anything. */
+export interface AppPermissions {
+  readonly gets: readonly GivenPermission[];
+  readonly refused: readonly RefusedPermission[];
+}
+
+export interface InstalledAccess {
+  readonly id: string;
+  readonly place: "account" | "image";
+  /** The installed build: another than `look`'s when the source offers a newer one. */
+  readonly source: string;
+  readonly commit: string;
+  readonly access: Given<AppPermissions, "not-readable" | "too-many">;
+}
+
 export interface OfferedApp {
   readonly id: string;
   readonly source: string;
   readonly name: Given<string, "no-catalogue" | "not-listed">;
   readonly developer: Given<string, "no-catalogue" | "not-listed">;
+  /** To be shown only: the newest in the catalogue as last fetched, which can be older than
+   *  `commit`. A build is told from another by its source and commit. */
+  readonly version: Given<string, "no-catalogue" | "not-listed" | "not-given">;
   readonly commit: string;
   /** Bytes, for the app alone; the most it can be. */
   readonly download: number;
@@ -82,6 +136,9 @@ export interface OfferedApp {
   readonly brings: readonly AppExtra[];
   /** Whether it can be installed, or why not. */
   readonly can: "yes" | "AlreadyInstalled" | "OtherSource" | "Reserved" | "NoRuntime" | "not-known";
+  /** What this build would get here. `not-given`: the source does not say. `too-many`: more than the
+   *  service passes on, which is never a part of the list. */
+  readonly permissions: Given<AppPermissions, "not-given" | "not-readable" | "too-many">;
 }
 
 export type CatalogueRefresh =
@@ -99,12 +156,15 @@ const service: ServiceAddress = { interface: PREFIX, socket: { perPerson: "rouge
 export const appsService: {
   readonly list: ServiceMethod<Record<string, never>, InstalledApps>;
   readonly look: ServiceMethod<{ readonly id: string; readonly source: string }, OfferedApp>;
+  /** What an installed app has now. */
+  readonly access: ServiceMethod<{ readonly id: string }, InstalledAccess>;
   /** Goes on when nobody follows it; asked again meanwhile, it joins the one that runs. */
   readonly refresh: ServiceMethod<{ readonly source: string }, CatalogueRefresh>;
 } = {
   list: { service, method: "List", read: readInstalled },
   // It asks the network, and answers within 30 s.
   look: { service, method: "Look", read: readOffered, timeoutMs: 35_000 },
+  access: { service, method: "Access", read: readAccess },
   // It gives a step at least every 10 s.
   refresh: { service, method: "Refresh", read: readRefresh, timeoutMs: 30_000 },
 };
@@ -183,10 +243,14 @@ function readInstalled(answer: unknown): InstalledApps {
   };
 }
 
+function placeOf(v: unknown): "account" | "image" {
+  const place = oneOf(v, ["account", "image"]);
+  if (place === "not-known") throw new Error("not a place");
+  return place;
+}
+
 function readApp(item: unknown): InstalledApp {
   const o = fieldsOf(item);
-  const place = oneOf(o.place, ["account", "image"]);
-  if (place === "not-known") throw new Error("not a place");
   return {
     id: textOf(o.id),
     name: givenText(o, "name", ["not-given"]),
@@ -194,7 +258,7 @@ function readApp(item: unknown): InstalledApp {
     source: textOf(o.source),
     commit: textOf(o.commit),
     disk: countOf(o.disk),
-    place,
+    place: placeOf(o.place),
     isInImage: truthOf(o.in_image),
     isRunning: truthOf(o.running),
     hasUpdate: given(o, "update", truthOf, ["never-asked", "not-offered", "unknown-source", "source-off"]),
@@ -222,11 +286,53 @@ function readOffered(answer: unknown): OfferedApp {
     source: textOf(o.source),
     name: givenText(o, "name", ["no-catalogue", "not-listed"]),
     developer: givenText(o, "developer", ["no-catalogue", "not-listed"]),
+    version: givenText(o, "version", ["no-catalogue", "not-listed", "not-given"]),
     commit: textOf(o.commit),
     download: countOf(o.download),
     disk: countOf(o.disk),
     brings: listOf(o.brings, readExtra),
     can: oneOf(o.can, ["yes", "AlreadyInstalled", "OtherSource", "Reserved", "NoRuntime"]),
+    permissions: given(o, "permissions", readPermissions, ["not-given", "not-readable", "too-many"]),
+  };
+}
+
+function readAccess(answer: unknown): InstalledAccess {
+  const o = fieldsOf(answer);
+  return {
+    id: textOf(o.id),
+    place: placeOf(o.place),
+    source: textOf(o.source),
+    commit: textOf(o.commit),
+    access: given(o, "access", readPermissions, ["not-readable", "too-many"]),
+  };
+}
+
+function readPermissions(v: unknown): AppPermissions {
+  const o = fieldsOf(v);
+  return {
+    gets: listOf(o.gets, (item) => {
+      const g = fieldsOf(item);
+      return { what: readPermission(g.what), from: oneOf(g.from, ["app", "image", "account"]), isAsked: truthOf(g.asked) };
+    }),
+    refused: listOf(o.refused, (item) => {
+      const r = fieldsOf(item);
+      return { what: readPermission(r.what), part: listOf(r.part, readPermission) };
+    }),
+  };
+}
+
+const KINDS: readonly AppPermission["kind"][] = [
+  "share", "socket", "device", "feature", "folder", "session_name", "system_name", "accessibility_name", "policy", "usb", "unknown",
+];
+
+function readPermission(v: unknown): AppPermission {
+  const o = fieldsOf(v);
+  const kind = oneOf(textOf(o.kind), KINDS);
+  return {
+    kind: kind === "not-known" ? "unknown" : kind,
+    name: textOf(o.name),
+    level: o.level === undefined ? undefined : textOf(o.level),
+    onlyIf: o.only_if === undefined ? [] : listOf(o.only_if, textOf),
   };
 }
 

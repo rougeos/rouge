@@ -82,15 +82,81 @@ test("Look: the page's example, and a reason to refuse that is not known here", 
   const answer = {
     id: "org.gnome.Maps", source: "flathub", name: "Maps", developer: "The GNOME Project", commit: "9e02", download: 3145728, disk: 12582912,
     brings: [{ id: "org.gnome.Platform.Locale", branch: "49", download: 356515840, disk: 1181116006, partial: true }],
-    can: "yes", permissions_missing: "not-yet",
+    can: "yes", version: "49.3", permissions_missing: "not-given",
   };
   assert.deepEqual(read(answer), {
-    id: "org.gnome.Maps", source: "flathub", name: { kind: "value", value: "Maps" }, developer: { kind: "value", value: "The GNOME Project" }, commit: "9e02",
+    id: "org.gnome.Maps", source: "flathub", name: { kind: "value", value: "Maps" }, developer: { kind: "value", value: "The GNOME Project" },
+    version: { kind: "value", value: "49.3" }, commit: "9e02",
     download: 3145728, disk: 12582912,
     brings: [{ id: "org.gnome.Platform.Locale", branch: "49", download: 356515840, disk: 1181116006, isPartial: true }],
-    can: "yes",
+    can: "yes", permissions: { kind: "missing", reason: "not-given" },
   });
   assert.equal(read({ ...answer, can: "SomethingNew" }).can, "not-known");
+});
+
+// What an app gets, as the service answers for the three apps of os/tests/flatpak-would-get.
+const permission = (kind, name, level) => ({ kind, name, ...(level && { level }) });
+const NETWORK = permission("share", "network"), SOUND = permission("socket", "pulseaudio"), WAYLAND = permission("socket", "wayland");
+const DRI = permission("device", "dri"), ALL_DEVICES = permission("device", "all");
+const given = (...whats) => whats.map((what) => ({ what, from: "app", asked: true }));
+const EVERY_APP = { what: permission("folder", "~/user", "write"), from: "image", asked: false };
+const WOULD_GET = {
+  all: { gets: [...given(NETWORK, SOUND, WAYLAND, DRI), EVERY_APP], refused: [] },
+  part: { gets: [...given(NETWORK, WAYLAND, DRI), EVERY_APP], refused: [{ what: ALL_DEVICES, part: [DRI] }] },
+  none: {
+    gets: [EVERY_APP],
+    refused: [permission("socket", "session-bus"), permission("folder", "host", "write"), permission("session_name", "org.freedesktop.Flatpak", "talk")]
+      .map((what) => ({ what, part: [] })),
+  },
+};
+
+test("what an app gets: all, a part or none of what it asks, and what an installed one has now", async (t) => {
+  const answers = { "org.example.All": WOULD_GET.all, "org.example.Part": WOULD_GET.part, "org.example.None": WOULD_GET.none };
+  const fake = await answering(t, (call) => {
+    const { id } = call.parameters;
+    if (call.method === "Access") return call.answer({ id, place: "account", source: "test", commit: "old", access: { gets: [...given(NETWORK, WAYLAND, ALL_DEVICES), EVERY_APP], refused: [] } });
+    call.answer({ id, source: "test", name: "Test", developer_missing: "not-listed", version_missing: "not-given", commit: "new", download: 1, disk: 2, brings: [], can: "yes", permissions: answers[id] });
+  });
+  const look = async (id) => (await callService(fake.at(appsService.look), { id, source: "test" })).value;
+  const names = (list) => list.map(({ what }) => what.name);
+  const all = (await look("org.example.All")).permissions.value;
+  assert.deepEqual([names(all.gets), all.refused], [["network", "pulseaudio", "wayland", "dri", "~/user"], []]);
+  assert.deepEqual(all.gets.at(-1), { what: { kind: "folder", name: "~/user", level: "write", onlyIf: [] }, from: "image", isAsked: false });
+
+  const offered = await look("org.example.Part"), dri = { kind: "device", name: "dri", level: undefined, onlyIf: [] };
+  assert.deepEqual(offered.permissions.value.refused, [{ what: { ...dri, name: "all" }, part: [dri] }]);
+  // Installed, and granted all devices: another build, and nothing refused.
+  const installed = (await callService(fake.at(appsService.access), { id: "org.example.Part" })).value;
+  assert.deepEqual([offered.commit, installed.commit, installed.source, installed.place], ["new", "old", "test", "account"]);
+  assert.deepEqual([names(installed.access.value.gets), installed.access.value.refused], [["network", "wayland", "all", "~/user"], []]);
+
+  const none = (await look("org.example.None")).permissions.value;
+  assert.deepEqual(none.refused.map(({ what, part }) => [what.kind, what.name, what.level, part.length]),
+    [["socket", "session-bus", undefined, 0], ["folder", "host", "write", 0], ["session_name", "org.freedesktop.Flatpak", "talk", 0]]);
+  assert.ok(!none.gets.some((g) => g.isAsked));
+});
+
+test("what an app gets: asked for nothing, not known, and words of a later service", () => {
+  const read = (permissions) => appsService.access.read({ id: "a", place: "image", source: "s", commit: "c", ...permissions }).access;
+  // Asked for just what every app has, it is not an app that asked for nothing.
+  const isAnythingAsked = ({ value }) => value.refused.length > 0 || value.gets.some((g) => g.isAsked);
+  assert.equal(isAnythingAsked(read({ access: { gets: [EVERY_APP], refused: [] } })), false);
+  assert.equal(isAnythingAsked(read({ access: { gets: [{ ...EVERY_APP, asked: true }], refused: [] } })), true);
+  assert.deepEqual(read({ access: { gets: [], refused: [] } }), { kind: "value", value: { gets: [], refused: [] } });
+  for (const reason of ["not-readable", "too-many"]) assert.deepEqual(read({ access_missing: reason }), { kind: "missing", reason });
+  assert.deepEqual(read({ access_missing: "a later reason" }), { kind: "missing", reason: "not-known" });
+  // Nothing is left out: another kind keeps its name and level, another level and condition are as they came.
+  const later = { gets: [
+    { what: { kind: "camera", name: "front", level: "brief" }, from: "elsewhere", asked: true },
+    { what: { kind: "folder", name: "~/x", level: "append", only_if: ["!has-moon"] }, from: "app", asked: true },
+  ], refused: [] };
+  assert.deepEqual(read({ access: later }).value.gets, [
+    { what: { kind: "unknown", name: "front", level: "brief", onlyIf: [] }, from: "not-known", isAsked: true },
+    { what: { kind: "folder", name: "~/x", level: "append", onlyIf: ["!has-moon"] }, from: "app", isAsked: true },
+  ]);
+  for (const bad of [{}, { gets: [] }, { gets: [{ what: { kind: "share" }, from: "app", asked: true }], refused: [] }, { gets: [{ ...EVERY_APP, asked: undefined }], refused: [] }, { gets: [], refused: [{ what: DRI }] }]) {
+    assert.throws(() => read({ access: bad }), JSON.stringify(bad));
+  }
 });
 
 test("Refresh: the page's example, step by step, and an error in place of the end", async (t) => {
@@ -170,8 +236,6 @@ function readInterface(text) {
 
 test("the readers and the interface file name the same fields, words and errors", { skip: !existsSync(FILE) && "the service is not in the repository yet (T807)" }, () => {
   const { types, methods, errors } = readInterface(readFileSync(FILE, "utf8"));
-  // What the file has and no app reads yet: what an app may do (T782).
-  const notRead = new Set(["Look.permissions", "Look.permissions_missing"]);
   const read = new Set(), declared = new Set();
 
   /** An answer of `type`, that notes in `read` each field looked at. `pick` chooses the word of the
@@ -202,7 +266,7 @@ test("the readers and the interface file name the same fields, words and errors"
     : types[type.name] ? reasons(types[type.name], path) : [];
   const says = (value, word) => JSON.stringify(value).includes(`"${word}"`);
 
-  for (const method of [appsService.list, appsService.look, appsService.refresh]) {
+  for (const method of [appsService.list, appsService.look, appsService.access, appsService.refresh]) {
     const { answer } = methods[method.method];
     const ask = (pick) => method.read(make(answer, method.method, { isMissing: false, words: {}, ...pick }));
     ask({});
@@ -216,15 +280,15 @@ test("the readers and the interface file name the same fields, words and errors"
     }
     // Refresh's optional fields go by its step, not by a reason.
     if (method === appsService.refresh) continue;
-    const all = reasons(answer, method.method).filter(([path]) => !notRead.has(path));
+    const all = reasons(answer, method.method);
     assert.ok(all.length > 0);
     for (const [path, words] of all) {
       for (const word of words) assert.ok(says(ask({ isMissing: true, words: { [path]: word } }), word), `${path}: ${word}`);
     }
   }
-  assert.deepEqual([...declared].filter((f) => !read.has(f)).sort(), [...notRead].sort(), "fields of the file that are not read");
+  assert.deepEqual([...declared].filter((f) => !read.has(f)), [], "fields of the file that are not read");
   assert.deepEqual([...read].filter((f) => !declared.has(f)), [], "fields read that the file does not have");
-  for (const [name, parameters] of [["List", []], ["Look", ["id", "source"]], ["Refresh", ["source"]]]) {
+  for (const [name, parameters] of [["List", []], ["Look", ["id", "source"]], ["Access", ["id"]], ["Refresh", ["source"]]]) {
     assert.deepEqual(Object.keys(methods[name].parameters.fields), parameters, `${name}'s parameters`);
   }
   for (const error of errors) assert.equal(appsServiceError(`io.rouge.Apps.${error}`), error);

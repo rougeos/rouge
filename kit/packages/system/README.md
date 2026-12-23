@@ -283,7 +283,7 @@ A result says first whether the service may have acted:
 - **The limits are the method's own** (`timeoutMs`, `maxBytes`): 10 s for one answer, 30 s of silence
   between two when followed, 1 MiB an answer.
 
-`appsService` is the apps service (`list`, `look`, `refresh`), for every app that asks it;
+`appsService` is the apps service (`list`, `look`, `access`, `refresh`), for every app that asks it;
 `appsServiceError` turns a result's `error` into one of its own names. A field that the service could
 not give is a `Given`: its value, or the reason there is none.
 
