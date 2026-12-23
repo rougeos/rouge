@@ -1,3 +1,29 @@
+Subject: [PATCH] gradients: each stop segment of a linear gradient covers its own stretch only
+
+A linear gradient is drawn as one instance for each pair of stops, and each was a quad over the
+whole box. A gradient of four stops was shaded and blended three times over every pixel, twice for
+nothing: the fragment shader gives a pixel outside a segment's stretch no color.
+
+The vertex shader now narrows a segment's quad to the stretch between its two stops, a pixel wider
+at each stop that lies inside the box. For a slanted gradient the quad's two edges slant with it.
+The fragment shader is unchanged and still decides alone which segment a pixel at a stop belongs
+to, so no pixel changes. A quad that is not finite is drawn as before, as are radial and conic
+gradients and a gradient of two stops.
+
+No change in Rust and no new data for the GPU. The change is in the two copies of shader.wgsl,
+which stay the same. The uber shader's generated copies are not made again here: they were out of
+date already.
+
+Compared by picture on a software Vulkan adapter on Linux and on Metal: ramps of three, four and
+eight stops in four directions, stops at one place, boxes rounded, clipped, half turned, shrunk,
+translucent and thinner than a stretch. No pixel differs. The time it saves is not measured yet. No
+unit case is added.
+---
+ .../2026-12-23-gradient-segment-quads.md           |    1 +
+ crates/rune-paint/shaders/shader.wgsl              |   39 +++++++++++++++++++-
+ crates/rune-render-core/src/shaders/shader.wgsl    |   39 +++++++++++++++++++-
+ 3 files changed, 77 insertions(+), 2 deletions(-)
+
 diff --git a/changelog/unreleased/2026-12-23-gradient-segment-quads.md b/changelog/unreleased/2026-12-23-gradient-segment-quads.md
 new file mode 100644
 index 000000000..c5bcf75fa
