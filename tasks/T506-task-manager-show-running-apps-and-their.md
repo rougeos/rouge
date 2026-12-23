@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-t506
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:13Z
+updated: 2026-12-23T14:15Z
+waiting: the owner
 parent: T118
 preview: canvas kit/t506-app: Running apps
 ---
@@ -22,6 +23,8 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
 - 2026-12-23T14:13Z owner: Position of the texts at the bottom are weird.
 - 2026-12-23T14:13Z agent, state: seen
 - 2026-12-23T14:13Z agent, state: I’m checking the two labels at the bottom together and at narrower widths. I’ll keep the table and search unchanged.
+- 2026-12-23T14:15Z agent, iteration 2: I grouped the sample label and CPU explanation into one centered line below the table. It stays centered at the minimum window width. The table and search are unchanged.
+  - Does the spacing feel right now?
 
 ## Done when
 
@@ -81,3 +84,9 @@ Use T464 and Q503 to agree on which processes appear. Reuse desktop activity inf
   - The real Kit worker read only the generated folder. Two units totaled 1,000 MB excluding file cache, then one totaled 640 MB. A missing desktop entry hid the unmatched row in the trial. An empty registry, unknown registry and noService stayed distinct. Closing the last watch cleared the published state and remount started without a baseline.
   - A separate controlled source confirmed the controller preserves explicit numeric zeros and undefined fields independently. The worker itself converts a zero memory sum to unknown. T773 names and icons remain fixtures. T787, Q503 and actions remain open. No live samples, preview changes or app launch.
 - 2026-12-23T14:12Z T787 settles delivery. Ship with the desktop and read this account’s running app usage directly through Kit T788. No new service or action permissions. Keep broader visibility and controls in Q503.
+- 2026-12-23T14:14Z Owner, 2026-12-23 at 14:13 UTC. “Position of the texts at the bottom are weird.”
+  - Checking the footer together at normal and compact widths, with the current generated readings.
+- 2026-12-23T14:15Z The registered app sources were clean, the previous contributor is inactive, and the existing staged loader matches 235667e48. The canvas source matches main. At 640 × 460, the labels share a baseline but have a 342 px gap. Comparing a single centered status line at that size and the 480 × 280 minimum on an existing matched host.
+- 2026-12-23T14:15Z Reviewed the before and after drawings at 640 × 460 and 480 × 280, including the dark appearance. Verified the registered Running apps entry and local commit 317c56f10.
+- 2026-12-23T14:15Z The two notes are now one centered localized status line with room to wrap if a translation needs it. Compared the same generated table before and after at 640 × 460 and 480 × 280, in light and dark. The English line fits at both sizes.
+  - Signed local 317c56f10 on kit/t506-app after Apps review. Only taskManager.tsx changed. Scoped types and a fresh offscreen draw from the registered checkout passed. The existing loader stays untouched. No window or workflow.

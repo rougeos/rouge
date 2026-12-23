@@ -5,8 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:10Z
-waiting: the owner
+updated: 2026-12-23T14:15Z
 parent: T118
 preview: canvas kit/t508-app: App catalog
 ---
@@ -20,6 +19,11 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T12:14Z agent, iteration 1: Search three entries generated from local project metadata. This preview is read-only, with no live catalog or installation.
   - Compare Sample’s permission requests with the system launch settings for Files. The OS will report actual access later.
   - your turn: Does this layout make each request clear, or what would you change?
+- 2026-12-23T14:14Z owner: This is WAY too simple. It's a store, there will be thousands of apps. Maybe if goal is to ship a v1 as soon as possible. But I think we can do better even for v1.
+- 2026-12-23T14:14Z agent, state: seen
+- 2026-12-23T14:14Z agent, state: I’ll redesign this around finding an app in a catalog of thousands. I’m working on discovery, category browsing, search results and a full app page, with permissions in context. I’ll use generated entries so you can try browsing and searching at that scale.
+- 2026-12-23T14:14Z owner: Also, even the most principles of design are not followed here. Please find skills if you need to, or get reviews from other agents, but this is not acceptable.
+- 2026-12-23T14:14Z agent, state: I’ll have a second agent review the actual screens before I post another iteration. We’ll check hierarchy, spacing, alignment and contrast, including how they hold up in a narrower window.
 
 ## Done when
 
@@ -128,3 +132,10 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - The TEST baseline remains even when every request is refused, including a separate session bus policy. Keep requests, effective access and refusals distinct. These examples do not predict future prompts or the production baseline. No parser, service schema or preview change.
 - 2026-12-23T14:10Z The owner’s T516 answer is recorded in D410. Put Install only on the app’s page. The service checks the signed Store before installation. The first launch still asks about permissions.
   - Store removal keeps data. Settings owns the switch for automatic updates, on by default. A staged update takes effect at the next start. Other sources and downloaded packages are deferred.
+- 2026-12-23T14:14Z Owner, 2026-12-23, on the first design
+  - “This is WAY too simple. It's a store, there will be thousands of apps. Maybe if goal is to ship a v1 as soon as possible. But I think we can do better even for v1.”
+  - Make a full browsing and discovery experience part of the first design. T851 supplies the action on the app page.
+- 2026-12-23T14:14Z Owner, 2026-12-23, on the design quality
+  - “Also, even the most principles of design are not followed here. Please find skills if you need to, or get reviews from other agents, but this is not acceptable.”
+  - The next iteration will get a second visual review at real window sizes.
+- 2026-12-23T14:15Z Starting a new discovery layout for a catalog with thousands of apps. Preserving the first draft separately, with no service or installation changes.
