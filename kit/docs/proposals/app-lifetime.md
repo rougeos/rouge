@@ -618,6 +618,9 @@ ExecStopPost=-/usr/bin/kit-react did-not-start com.rougeos.Files
 TimeoutStopSec=5
 [Unit]
 StartLimitIntervalSec=0
+# Only for an app that runs without a window: follows the graphical session (T574).
+After=graphical-session.target
+PartOf=graphical-session.target
 ```
 
 - The bus asks the user manager to start the unit, so the app runs in `app.slice` in a unit named
