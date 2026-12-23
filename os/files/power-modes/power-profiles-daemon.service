@@ -1,0 +1,81 @@
+# The power modes of the battery menu (T899): power-profiles-daemon, in a unit
+# of ours in place of its own (os/docs/power-modes.md, os/docs/service.md).
+#
+# It runs only where the kernel offers something to drive, and the bus does not
+# start it: a program that asks on another computer is told at once that there
+# is no such name, which means no modes. Started by the bus and stopped by a
+# condition, the same question would wait 25 seconds; with no condition the
+# daemon answers "balanced" and leaves (both seen).
+[Unit]
+Description=Power modes
+# One of these: the processor's energy preference (AMD, Intel), its older form
+# on Intel, the firmware's platform profile.
+ConditionPathExistsGlob=|/sys/devices/system/cpu/cpufreq/policy*/energy_performance_preference
+ConditionPathExistsGlob=|/sys/devices/system/cpu/cpu*/power/energy_perf_bias
+ConditionPathExists=|/sys/firmware/acpi/platform_profile
+# There before anybody signs in, so that the menu's first question is answered.
+Before=systemd-user-sessions.service
+# udev starts it again for each platform profile that appears (our rule), and
+# several may at once; a daemon that keeps failing still stops trying.
+StartLimitIntervalSec=60
+StartLimitBurst=20
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.UPower.PowerProfiles
+# Nobody waits longer than this to sign in.
+TimeoutStartSec=5
+# Not the placeholder, which offers two modes that do nothing. Not the
+# actions, which change more than the processor: how a device charges, and
+# the colors of the screen on AMD's laptops.
+ExecStart=/usr/libexec/power-profiles-daemon --block-driver=placeholder \
+    --block-action=trickle_charge --block-action=amdgpu_panel_power --block-action=amdgpu_dpm
+# 1: nothing to drive after all.
+RestartPreventExitStatus=1
+Restart=on-failure
+RestartSec=1
+# The chosen mode, for as long as the computer runs: /var is in memory.
+StateDirectory=power-profiles-daemon
+StateDirectoryMode=0700
+UMask=0077
+# Root, because the kernel's files are root's; with no capability, because
+# being their owner is enough. (Its own unit keeps CAP_SYS_ADMIN, which
+# PrivateUsers= makes worth nothing outside.)
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+PrivateUsers=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+DevicePolicy=closed
+PrivateNetwork=yes
+IPAddressDeny=any
+# AF_NETLINK: udev's events, by which a laptop says that it lies on a lap.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+# Of the kernel's files it writes only these.
+ProtectKernelTunables=yes
+ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+LimitCORE=0
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=16

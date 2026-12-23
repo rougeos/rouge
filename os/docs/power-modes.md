@@ -1,0 +1,84 @@
+# The power modes
+
+Task T899. What the battery menu's modes are on Rouge, how a program reads and sets them, and which computers have none.
+
+**Status: in the TEST and dev images.** The program is power-profiles-daemon 0.30, built from source (`rouge/power-modes.bst`). The unit, the bus's extra rules and one udev rule are ours (`os/files/power-modes/`).
+
+## For who writes the menu
+
+The daemon is on the system bus as `org.freedesktop.UPower.PowerProfiles`, at `/org/freedesktop/UPower/PowerProfiles`, with an interface of the same name.
+
+| What you want | How |
+| --- | --- |
+| Which modes this computer has | the property `Profiles`: a list, each with its name under `Profile` |
+| The mode now | the property `ActiveProfile` |
+| Change it | set `ActiveProfile` |
+| Know when it changes | the signal `PropertiesChanged` |
+
+The names are `power-saver`, `balanced` and `performance`. Some computers have only the first two.
+
+**A computer with no modes has no such name on the bus.** The question then fails at once with `org.freedesktop.DBus.Error.ServiceUnknown`. It is not a fault: show no modes.
+
+So the rule for the menu is one: offer what `Profiles` lists, and nothing if the name is not there.
+
+- Watch the name (`NameOwnerChanged`) rather than ask once. It can go for a moment and come back: on some laptops the firmware's part of the modes arrives after the start, and the daemon starts again to take it in.
+- The daemon is running before anybody can sign in, so the first question at sign-in is answered.
+- `PerformanceDegraded` is not empty when the computer cannot give its full speed (too hot, or on a lap).
+
+Setting fails with `org.freedesktop.DBus.Error.AccessDenied` for anybody but the person in front.
+
+## Which computers have modes
+
+The daemon drives one or both of two things. The unit starts only if the kernel offers at least one.
+
+| What the kernel offers | Which computers | Tried |
+| --- | --- | --- |
+| The processor's energy preference: `energy_performance_preference` under `/sys/devices/system/cpu/cpufreq/` | Intel with `intel_pstate`, AMD with `amd_pstate`, laptops and desktops | with an Intel processor's files made for the test |
+| Its older form, `energy_perf_bias` under `/sys/devices/system/cpu/cpu*/power/` | older Intel | no |
+| The firmware's platform profile, `/sys/firmware/acpi/platform_profile` | many laptops, few desktops | no: no machine of ours has one |
+
+None of these exists in a virtual machine, or on Apple's processors with the kernel we use: no modes there.
+
+Left to itself the daemon offers `power-saver` and `balanced` on such a computer too, by a placeholder that does nothing. Our unit switches the placeholder off.
+
+## What a mode does
+
+It writes the energy preference of every processor, and the platform profile where there is one. On Intel the preference is `power`, `balance_performance` or `performance`; on battery `balanced` writes `balance_power` instead, and the mode's name stays the same. On Intel it also sets the frequency governor to `powersave` when it starts, which is the kernel's own choice there; the preference is what the mode changes.
+
+The daemon has three actions beside the modes: how some devices charge, and two of AMD's graphics settings, of which one changes the screen's colors. Our unit leaves all three out.
+
+**The mode is forgotten at a restart.** The daemon writes it to `/var/lib/power-profiles-daemon`, which is in memory on Rouge, so each start is in `balanced`. Whether it should be remembered is not decided (T197).
+
+## Who may do what
+
+- **Set the mode: the person in front.** polkit's rule, as the daemon brings it: an active session at the screen. Another account, and a session in the background, are refused.
+- **Read: every program of every account.** The mode and the list of modes.
+- **A sandboxed app: nothing.** It has no system bus.
+- **Hold a mode for as long as a program runs (`HoldProfile`): nobody.** The bus refuses it, with `ReleaseProfile` and `SetActionEnabled`. Nothing of ours uses them. If an app of ours needs a hold one day, ask the OS coordinator first (T899).
+- **The daemon's old name, `net.hadess.PowerProfiles`: nobody.** The daemon must own it, or it stops; the bus refuses every call to it.
+
+## Why the bus does not start it
+
+Most such daemons are started by the first question. Each way of doing that was tried on a machine with nothing to drive, and none tells the caller plainly:
+
+| How | What the caller reads |
+| --- | --- |
+| started by the bus, the unit stopped by a condition, or by a check that fails | an error, after 25 s |
+| started by the bus with no condition | most often an answer: `balanced`, and an empty list; then the daemon leaves |
+| not started by the bus (ours) | an error, in 2 ms |
+
+## The unit
+
+It runs as root, because the kernel's files are root's, with no capability and in a user namespace of its own. Of `/sys` it can write only `/sys/devices/system/cpu` and the platform profile. It has no network and no devices. About 10 MB of memory in use, 64 MB at most.
+
+It is ordered before `systemd-user-sessions.service`, and may take 5 seconds at most: a daemon that hangs does not keep anybody from signing in.
+
+## The checks
+
+**G14**, an image test in G7's machine (`os/tests/integrity.py`, `os/tests/power-modes-guest.py`). The daemon reads its files from another folder when `UMOCKDEV_DIR` names one, which is how its own tests work; the test gives it an Intel processor's files there. The rest is the image's own.
+
+What no test shows:
+
+- A real processor: by hand, on the lab machine.
+- AMD, and the firmware's platform profile, on real hardware.
+- The udev rule for a platform profile that arrives late: tried by hand with another device in its place.

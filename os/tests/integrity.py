@@ -3477,6 +3477,21 @@ def t_play():
               "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
               "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
     checks11, ev11 = {}, []
+    # G14, recorded from the same machine, at the end of G8's second session
+    # (task T899, os/docs/power-modes.md): os/tests/power-modes-guest.py holds
+    # the checks.
+    title14 = "The person in front changes the power mode, nobody else does, and a machine with no modes says so at once"
+    crit14 = ("os/tests/power-modes-guest.py, as root in the signed-in user's second session. The unit is wanted at every start and ordered "
+              "before systemd-user-sessions.service. With its conditions met by nothing it does not run, and a question to "
+              "org.freedesktop.UPower.PowerProfiles fails in under 2 s with ServiceUnknown. With an Intel processor's files made in memory "
+              "(UMOCKDEV_DIR, the daemon's own way for tests; a virtual machine has none), five starts are each followed by a first question that "
+              "reads power-saver, balanced and performance. A program of the user's manager sets performance and power-saver, and the "
+              "processor's file reads performance and power; another account is refused by polkit and the file stays, and root is not refused; the same "
+              "user's program is refused while their session is in the background (chvt 1), and not once it is back. In the tests' Flatpak app, "
+              "also started with --system-talk-name, the same call fails and the file stays; outside it works. HoldProfile, "
+              "SetActionEnabled and the daemon's old name are refused by the bus to root, and ReleaseProfile to another account. Recorded: the unit's state and "
+              "the modes of the machine as it started")
+    checks14, ev14 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3595,6 +3610,7 @@ def t_play():
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G14", title14, crit14, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -4854,6 +4870,18 @@ def t_play():
                    f"first-frame {trace_ms('first-frame')}, from the launcher's start"
                    f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
                    f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
+
+        # G14: the power modes, last, as it goes to the console and back.
+        t14 = time.time()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "power-modes-guest.py"), "/run/g7/power-modes-guest.py")
+        _, o = v.run(f"python3 -I /run/g7/power-modes-guest.py {u} 2>&1 | tail -1", timeout=600)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks14 = {str(k): x is True for k, x in r["checks"].items()}
+            ev14.append(json.dumps(r["seen"], indent=1)[:20000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            ev14.append(f"no result from the guest:\n{o[-3000:]}")
+        ev14.append(f"--- G14 took {round(time.time() - t14)} s")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
         checks["stop and sign-out"] = rc == 0 and rc2 == 0
@@ -4870,12 +4898,15 @@ def t_play():
         ev9.append("--- the harness failed: the traceback is in G7's evidence")
         checks10["harness"] = False
         ev10.append("--- the harness failed: the traceback is in G7's evidence")
+        checks14["harness"] = False
+        ev14.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
     record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
+    record("G14", title14, crit14, all(checks14.values()) and bool(checks14), f"checks: {checks14}\n" + "\n".join(ev14))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
