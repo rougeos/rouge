@@ -887,7 +887,7 @@ def ceiling(user):
 # --- F11: no scope, no start ------------------------------------------------------
 
 # Spawn from inside an app, N at once: $1 the flags, $2 how many. Each copy
-# holds the mark in its command line and waits a few seconds, so that its
+# holds the mark in its command line and waits (20 s, or until it is killed), so that its
 # control group can be read from outside.
 SCOPE_SPAWN = r"""
 set -u
@@ -896,9 +896,9 @@ root=$(ay /) sh=$(ay bash) c=$(ay -c)
 for ((n = 0; n < $2; n++)); do
   # Again when the call was not made: many at once find the queue of the
   # app's own bus proxy full.
-  { for try in 1 2 3 4 5; do
+  { for ((try = 0; try < 25; try++)); do
     out=$(busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
-      'ayaaya{uh}a{ss}ua{sv}' $root 3 $sh $c $(ay ": MARK-$n; read -rt 8 _ <> <(:); :") 0 0 "$1" 0 2>&1) && break
+      'ayaaya{uh}a{ss}ua{sv}' $root 3 $sh $c $(ay ": MARK-$n; read -rt 20 _ <> <(:); :") 0 0 "$1" 0 2>&1) && break
     case $out in *"Failed to connect"*) read -rt 0.2 _ <> <(:) ;; *) break ;; esac
   done; echo "$out"; } &
 done
@@ -979,7 +979,7 @@ def scope(user):
         res["portal"][name] = {"asked": count, "seen": len(seen), "groups": sorted(set(seen.values()))[:25],
                                "outside": [g for g in seen.values() if not re.search(rf"/app-flatpak-{re.escape(GREEDY)}-\d+\.scope$", g)],
                                "calls": [calls[0], calls[1][-600:]]}
-        time.sleep(0 if len(seen) < count else 0.5)
+        as_user(user, f"flatpak kill {GREEDY}")
     return res
 
 
