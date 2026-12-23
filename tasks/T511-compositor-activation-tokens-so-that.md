@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T17:12Z
+updated: 2026-12-23T19:33Z
 ---
 
 ## Goal
@@ -196,3 +196,20 @@ Lean: 1
   - A hosted runner compiled it (gh-51387918983, on 510859df4): clippy clean, 249 unit tests pass, and the 20 steps that had not run under the rule pass on both renderers.
   - Three cases of the activation step failed there, the same on both renderers, all three the check's own mistakes: a press beside the panel it meant, and a window mapped again expected under its old app id. Mended in bb49a9b57, running now with 30 ways to break the rule.
   - The strip shows the mark on both renderers (session-start.*.unasked in kit run 51379201003); its picture was not kept by the workflow, and is from the next run on.
+- 2026-12-23T17:54Z Landing 2, after an outside reading (one reader, functional; eight points, ruled on by the coordinator). Head 372c1e9d2.
+  - Repaired: a window is marked only when nothing is left that could still say the person asked for it, decided in one place. The 10 s after a closed window start with the last one that went, and that turn is used only as the keyboard is given.
+  - Said plainly: a press that was typing counts only while its app has the keyboard.
+  - On dbb3d03e5 (gh-51395155442, gh-51395169296): the activation step passes on both renderers, 151 PASS each; clippy clean, 249 unit tests. 37 of 38 ways to break the rule are caught; the last changes nothing that can be seen, as each turn of the loop ends with the same step.
+  - The strip's picture is seen on both renderers: 'Asking for attention' and the app's id, in plain text at its right end.
+  - Two of the framework's checks failed with this compositor and are mended, not yet run: one opened its app through a proxy, one pressed a window where it is now covered. All 24 parts that use the compositor are running.
+- 2026-12-23T18:26Z Landing 2 is green on 056579f77, with main 29b8895f1 in it, and handed to the coordinator.
+  - gh-51403060654: clippy, 274 unit tests, the activation step (152 PASS a renderer) and nine other steps on both renderers, 0 FAIL.
+  - gh-51403073374: the 25 framework parts that use the compositor, 628 PASS, 0 FAIL.
+  - Not run on this head: the compositor's other steps, which passed under the rule before the last repairs. The joint run has them.
+  - 38 of 39 ways to break the rule are caught; the last changes nothing that can be seen.
+- 2026-12-23T18:43Z Landing 2 in the coordinator's joint tree (3703f545c): the full desktop run 51407565533 is green, 4,331 PASS, 0 FAIL, 0 UNJUDGED.
+  - The activation step has its 152 lines on each renderer. All 70 steps ran on both renderers, so every older step passes under the rule with the last repairs in it.
+  - The kit run 51407557066 is still going.
+- 2026-12-23T19:33Z The coordinator's joint tree (3703f545c), kit run 51407557066: green on arm64, x86_64 and macOS.
+  - Read there on arm64: session-start with the unasked window and the strip's mark on both renderers, shape, active-look, material, focus-dismiss, launch-token and desktop-program, 0 FAIL. The four UNJUDGED are the known ones of launches, where the runner refuses namespaces.
+  - Both full runs of the tree are green now; it is not on main yet.

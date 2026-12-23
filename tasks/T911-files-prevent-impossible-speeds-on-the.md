@@ -1,12 +1,11 @@
 ---
 id: T911
 title: Files — Prevent impossible speeds on the first copy update
-status: in-progress
+status: done
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:16Z
-blocked: Kit corrected both renderer initializers and started 51391698860 on c52558028. Confirmed no Apps files changed. Check both Linux results by 18:21 UTC.
+updated: 2026-12-23T18:50Z
 parent: T814
 ---
 
@@ -19,7 +18,7 @@ Use a measured interval. Keep unknown speed distinct from a real stall. Leave di
 ## Done when
 
 - [x] Show the old behavior and verify a realistic first poll, slow preparation, a delayed poll, two simultaneous jobs and late updates after cancellation. Preserve individual and combined speed, progress and finalization.
-- [ ] Review the change with Kit, verify the two Linux targets and land the corrected meter or producer.
+- [x] Review the change with Kit, verify the two Linux targets and land the corrected meter or producer.
 
 ## Log
 
@@ -39,3 +38,23 @@ Use a measured interval. Keep unknown speed distinct from a real stall. Leave di
 - 2026-12-23T17:08Z blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
 - 2026-12-23T17:10Z blocked: Kit 51389935984 at 6aef276f4 stopped before Apps tests. The arm64 renderer build was missing material_filled. Notified Kit and requested new checks on both Linux targets.
 - 2026-12-23T17:16Z blocked: Kit corrected both renderer initializers and started 51391698860 on c52558028. Confirmed no Apps files changed. Check both Linux results by 18:21 UTC.
+- 2026-12-23T17:44Z blocked: Run 51391698860 on c52558028 passed Apps on arm64. Kit’s first-size check could not find the compositor. x86_64 was skipped. Kit has the failure and the request for the next run.
+- 2026-12-23T17:44Z Read the actual unit log. Short samples, missing time and non-increasing counters passed. Files passed 282 with one absent-helper case skipped.
+- 2026-12-23T17:45Z blocked: J5 51395703930 on e9e1406d4 moves the first-size check to the shard with a compositor. No Apps files changed. Waiting for both Linux targets by 18:40 UTC.
+- 2026-12-23T17:47Z blocked: Corrected scope from Kit. J5 51395703930 checks arm64 and macOS. Confirmed the same patch in K2 51398035679 at d6579deaa for x86_64. Checking both by 18:52 UTC.
+- 2026-12-23T18:04Z Verified 3cacf21a9 on main has the reviewed speed fix. Kit T847 at f8ba2233b now measures bytes that reached the disk on supported Linux volumes. The first full second matters because Kit saw 1.6 seconds between some updates on a slow disk.
+  - The macOS and container paths still count writes. Keep the final wait separate. T914 will supply actual slow volume timing for replay.
+- 2026-12-23T18:04Z blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. The first poll delivered zero and the new count together without creating an impossible speed.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
+- 2026-12-23T18:20Z Kit supplied six actual callback sequences in message 7684 from run 51399789469. T962 is checking the speed meter with the previous and proposed write sizes. The slow disks were rate-limited test devices.
+- 2026-12-23T18:32Z J5 run 51395703930 at e9e1406d4 did run both Linux targets. Read jobs 158804605974 and 158824952367. Each passed 282 Files and 12 Store checks. The Files missing-helper case skipped with its helper installed.
+  - The run failed. Four x86_64 system helper checks failed in the area of T937. Two macOS Kit picture cases timed out. Told Kit and kept K2 verification separate.
+- 2026-12-23T18:50Z checked: Review the change with Kit, verify the two Linux targets and land the corrected meter or producer.
+- 2026-12-23T18:50Z Read x86_64 job 158838993452 and arm64 job 158816070024 from 51398035679. Each passed 386 Apps checks with two missing-helper cases skipped. Five separate Kit system checks failed on x86_64 and are tracked in T937.
+  - The entire apps tree matches main. Kit landed the changes before we received both results. Asked Kit to preserve the order in future joint runs.
+- 2026-12-23T18:50Z done
+
+## Result
+
+Landed at 3cacf21a9. Both Linux runs confirmed that the first update alone cannot produce a speed. Slow-device sequences are covered in T962.

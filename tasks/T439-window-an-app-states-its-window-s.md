@@ -1,11 +1,11 @@
 ---
 id: T439
 title: Window: an app states its window's minimum size
-status: queued
-owner: unassigned
+status: in-progress
+owner: t674-canvas-zoom
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T05:46Z
+updated: 2026-12-23T18:57Z
 ---
 
 ## Goal
@@ -18,6 +18,24 @@ What is wanted: a minimum size (and, if it comes for free, a maximum) as a prop 
 
 ## Done when
 
-- [ ] A window prop states the minimum size; the window cannot be made smaller by the person or by the app on Linux and macOS, shown by a check on each.
-- [ ] The default minimum is written in the docs, and the canvas uses the prop instead of its launcher option.
+- [x] A window prop states the minimum size; the window cannot be made smaller by the person or by the app on Linux and macOS, shown by a check on each.
+- [x] The default minimum is written in the docs, and the canvas uses the prop instead of its launcher option.
 - [ ] Checked by the coordinator and on main; an entry in the notes for app authors.
+
+## Log
+
+- 2026-12-23T17:18Z assigned: t674-canvas-zoom
+- 2026-12-23T17:18Z started
+- 2026-12-23T17:20Z Design: `<Window minSize={{ width, height }}>` over `kit.minSize` over the default, changeable while the window is open; a window smaller than its new minimum grows to it.
+  - No renderer change. A maximum is left out: the compositor maximizes and tiles past one, so it is not free.
+- 2026-12-23T17:24Z Written on `kit/t439-window-min` (be188f774), from `kit/joint-j4`: the prop, its batch field, the backend, the canvas on it, the docs.
+  - Checks: a plain test (4 pass), and `min-prop`, a person's drag and a size asked, on Linux and in the macOS job. The first compile runs on a hosted runner: gh-51393747091.
+- 2026-12-23T17:39Z The first trial (gh-51393747091) found a fault of the change: on Wayland a new minimum alone, with nothing else to draw, left the window never at rest, because the renderer takes the last frame to be out of date and none was asked for.
+  - Fixed at 56abc30d9: the batch draws a frame. The check has a name for it, window.min-prop.rests.
+  - Everything else in that trial passed, and the first break failed where it should. The new head's trial is gh-51396777465.
+- 2026-12-23T17:51Z Ready for the joint tree: kit/t439-window-min at 0eb6b1e09. The trial on arm64 (gh-51396777465) passed, and the check fails without the mend.
+  - Not run yet: macOS and x86_64.
+- 2026-12-23T17:51Z checked: The default minimum is written in the docs, and the canvas uses the prop instead of its launcher option.
+- 2026-12-23T18:57Z Read in tree C's run (51407557066): window.min-prop passes on Linux arm64 (9 checks) and on macOS (8, without .next, which is Linux's own), 0 failures.
+  - x86_64 was skipped in that run.
+- 2026-12-23T18:57Z checked: A window prop states the minimum size; the window cannot be made smaller by the person or by the app on Linux and macOS, shown by a check on each.

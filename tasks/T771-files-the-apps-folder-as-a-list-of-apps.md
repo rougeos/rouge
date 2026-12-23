@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:07Z
+updated: 2026-12-23T18:33Z
 blocked: Waiting for owner feedback on iteration 4. The design uses generated apps. T836 handles the separate installation checks.
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
@@ -100,3 +100,5 @@ What the base brings, and points for the design (from the OS coordinator):
 - 2026-12-23T14:50Z Posted iteration 4 on the existing Apps entry, signed locally at b86304bbc. Reviewed both choices, the unknown size, and the retained amount at 680 × 360. The question follows one selected installation in the sample. Real inventory and removal still require T817, T836 and T770.
 - 2026-12-23T14:50Z blocked: Waiting for owner feedback on iteration 4. The design uses generated apps. T836 handles the separate installation checks.
 - 2026-12-23T15:07Z The removal choice controller landed in 028faeb6b. Both Linux targets passed with a controlled recipient. The preview uses examples and cannot remove an installed app.
+- 2026-12-23T18:31Z The T965 rehearsal showed that deducing retained data from a missing desktop entry would mislabel two active installations while the account list loads. Kit emits the image entries first. Use the canonical list for launch and explicit service evidence for retained data and removal. Sent the finding to Kit and OS.
+- 2026-12-23T18:33Z T773 and T869 reached main at ccb7327f2. T968 connects installed rows and explicit launch requests independently of the pending layout review. Neither the launch list nor T817 can establish that an app was removed.

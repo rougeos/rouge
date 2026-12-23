@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:12Z
+updated: 2026-12-23T19:03Z
 ---
 
 ## Goal
@@ -26,7 +26,7 @@ Not known: whether the frame itself is late on the screen, or only the report of
 
 - [x] Known from the frames themselves: whether the frame with the new row is late, or only its report
 - [x] The cause is named, with a run that shows it
-- [ ] Mended, or the reason not to is written; a check fails without the change
+- [x] Mended, or the reason not to is written; a check fails without the change
 
 ## Log
 
@@ -73,3 +73,48 @@ Not known: whether the frame itself is late on the screen, or only the report of
   - A new check, `input-at-once`: the same app as shipped and told to wait for the frame. A key and a click must reach the app at least 4 ms sooner as shipped, with a ring turning.
   - A hosted job runs it (gh-51391313178), with the other input parts, a control that must fail, and the clicks measured to the screen.
   - My earlier clicks never reached the list: the test pointer reads whole numbers only, and my positions had decimals.
+- 2026-12-23T17:30Z Clicks are measured (gh-51391313178, 60 each, twice, on a runner 1.5 times slower than the reference). From the click to the screen, medians:
+  - With a spinner: 55 and 57 ms before, 25 and 26 now, on the painter we ship. On the GPU painter 55 and 59 before, 23 now.
+  - With nothing moving: 3 ms both ways on the painter we ship. On the GPU painter 39 before, 23 now.
+  - The new check passed four times: keys reach the app 8 ms sooner, clicks 24.
+  - Ten other input and focus parts ran in the same job, none failed. One line was not judged: focus-at-start needs our compositor, which that job does not have.
+  - The control showed a fault in the check: with the change off it said UNJUDGED on that slow runner, not FAIL. It no longer asks the speed gauge, since it compares two runs on one machine.
+  - The coordinator agreed to the change (#7406) and asked for typing order to be covered.
+  - held-typing already has a key's repeats, an input method's text between held keys, and a key during a composition.
+  - input-at-once now also types fast in a text of 300 lines, holds a key, composes, and clicks between keys.
+  - The branch is merged with the joint tree j4. A second hosted job tries the new lines.
+- 2026-12-23T17:40Z Second hosted job, on the head merged with j4 (4568b8d95, gh-51394964656):
+  - Keys and clicks reach the app 8 and 24 ms sooner in all five turns. With the change off both lines now FAIL, twice.
+  - held-typing passes: a key's repeats, an input method's text between held keys, a composition, a stall.
+  - My four new typing lines FAIL in every mode, the change off included. Nothing at all was typed into the long field, so they say nothing about order yet. A short job looks for the reason (gh-51397091359).
+- 2026-12-23T17:45Z Why nothing was typed into the long field (gh-51397091359): my test clicked outside the window.
+  - The inspect interface gives a long area's bounds as the height of its whole text, 4814 points for 300 lines, not of the box one sees. Its centre is far below the window.
+  - A click on the first line works at 3, 20 and 300 lines, with and without an input method. The check now clicks there (3aa656d80), and runs again (gh-51398140616).
+- 2026-12-23T17:53Z Typing order holds with input given at once (gh-51398140616, five turns).
+  - 112 keys, one each 12 ms, in a text of 300 lines: letters, arrows, Return and Backspace, all in their place.
+  - A key held down, then another: a run of the first, then the second. Three keys, a click in another field, three keys: each three in its own field.
+  - With the change off, and with the input hold off, the order is right too, so these lines guard it and do not show the change.
+  - The composition was right twice and not judged after that. The test's input method was at fault: a second one in a session numbered its commits on from the first, and the compositor ignored them. Mended in the test tool, and run again.
+- 2026-12-23T18:03Z The test tool is mended: the composition is judged and right in every start (gh-51399800080).
+  - As shipped, five turns: all six lines of input-at-once pass. held-typing passes too.
+  - With the change off, two turns: the two timing lines fail, the four about order pass.
+  - The branch is merged with main (171946f81) and pushed, 84de94555. Its one full run is 51401646096.
+  - Not covered: macOS, which keeps the old way, and a menu in a surface of its own.
+- 2026-12-23T18:31Z checked: Mended, or the reason not to is written; a check fails without the change
+- 2026-12-23T18:31Z The one full run is green: 51401646096 on 84de94555, arm64 and macOS. 4,674 lines pass, none fails, 8 are not judged.
+  - None of the 8 is about input: four of launches need rights the runner does not give, two of the display's scale need another display, and the Mac flick with reduced motion could not be judged (two lines).
+  - input-at-once passes there in all six lines, in behaviour-3, 28 s.
+  - x86_64 did not run: nothing in the change depends on the processor.
+  - It waits for the landing.
+- 2026-12-23T18:33Z main moved during the full run: it now has the renderer at f17fb003, with new patches in the input path. 51401646096 ran on 432b3e09 and did not see them.
+  - The change is in the joint tree C (3703f545c), unaltered, on the new pin. That tree's full run, 51407557066, is the one that decides.
+  - A hosted job repeats the input parts and the new long-press part on the branch merged with main, e8c1fd7ec (gh-51407843309).
+- 2026-12-23T18:48Z On the renderer main has now (f17fb003), the input parts pass: 173 lines, none fails (gh-51407843309, e8c1fd7ec, arm64).
+  - Press and hold fires after 0.51 s, in four rounds with the change and one without it: the same.
+  - input-at-once passes in the parts' run, and no line of it failed in three more turns.
+  - Two lines are not judged, focus-dismiss and shell-menus: they need our compositor. The joint tree C's run has it (51407557066).
+- 2026-12-23T19:03Z The joint tree C (3703f545c) passes on arm64 and macOS (51407557066); its x86_64 part still runs. I read the logs of the two behaviour jobs that hold my parts, 1,877 lines passed and none failed.
+  - input-at-once: six of six. Keys reach the app 8 ms sooner, clicks 24.
+  - With our compositor: shell-menus 14 and focus 10, all pass. My own job could not judge those two parts.
+  - Four lines are not judged, all of launches, for rights the runner does not give.
+  - What is left is the landing.

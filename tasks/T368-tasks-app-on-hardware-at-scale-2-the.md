@@ -1,11 +1,11 @@
 ---
 id: T368
 title: Tasks app on hardware at scale 2: the list starts scrolled, its first row cut
-status: queued
-owner: unassigned
+status: in-progress
+owner: t674-canvas-zoom
 area: kit
 created: 2026-12-21
-updated: 2026-12-22T04:58Z
+updated: 2026-12-23T19:14Z
 ---
 
 ## Goal
@@ -26,3 +26,6 @@ Not known: whether it is the scale (2), or the slow start on that machine (the s
 
 - 2026-12-21T23:58Z The Mac coordinator checked: the dev apps' unit on that image does not set the inspect socket, so the tree cannot be read on the hardware. To be reproduced under the headless compositor at scale 2.
 - 2026-12-22T04:58Z assigned: unassigned
+- 2026-12-23T19:12Z assigned: t674-canvas-zoom
+- 2026-12-23T19:13Z started
+- 2026-12-23T19:14Z First answer under way: is it still there on kit/base-d3 (3818613bc)? A hosted job (gh-51416240199) at scale 1 and 2: the Messages thread at its end through nine changes of the window's size, and the Tasks app started under sway and our compositor, resized as it opens and changed in scale.

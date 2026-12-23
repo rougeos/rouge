@@ -1,0 +1,53 @@
+---
+id: T972
+title: Launcher: the first real one, with the installed apps
+status: in-progress
+owner: t616-emoji-picker
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T19:19Z
+---
+
+## Goal
+
+The launcher the owner chose in the canvas (D99) as a part of the desktop's one program, with the real installed apps.
+
+First step of T143, and the first of the desktop's pieces that opens apps. One panel: the apps as a grid with the large search field on top; typing finds an app by its name; Return or a click starts it.
+
+It has what it needs on main: the list of installed apps with names and icons (T869), starting one by its id (T850, T773), menus and panels in surfaces of their own (T879). Several surfaces in one program (T808, step 2) is about to land.
+
+Files, arithmetic, conversions and an app's menu items come after it, in T143 and T741.
+
+The key is Command-Space for now, as on a Mac (D63). The owner has not chosen it, and is asked with the launcher in hand.
+
+## Done when
+
+- [x] One page on how it is built: the part, the surface, the key and who hears it, where it stands with and without a dock, what is kept warm, and how the time from the key to the picture is measured. Read by the coordinator before code
+- [ ] The key opens the panel with the field ready to type; Escape, the key again and a press outside close it
+- [ ] The grid and the results show the real installed apps, and an app installed or removed while it is open appears or goes
+- [ ] Return and a click start the app with the press's token, so that its window comes forward, and an app that cannot start says so
+- [ ] A list on the screen never changes under a selection the person has moved (D175)
+- [ ] Measured on the CPU painter and on a GPU: from the key to the first picture, and from a letter to its results, with 40 and with 500 apps
+- [ ] Checks under our compositor, each seen to fail first
+
+## Log
+
+- 2026-12-23T18:43Z started: The page first (kit/docs/proposals/launcher.md), nothing built. Branch kit/t972-launcher from main.
+- 2026-12-23T18:48Z The page is written and with the coordinator: kit/docs/proposals/launcher.md on kit/t972-launcher. Nothing is built.
+  - It proposes a surface that is always drawn and that the compositor shows itself at the key.
+  - Next, while it is read: a trial that measures it against the shell mounting the panel at the key.
+- 2026-12-23T18:50Z A trial runs on a hosted runner (gh-51411483945): the prototype's launcher in one program with a bar, under our compositor.
+  - It measures both ways from the key to the refresh that shows the panel, what becomes of letters typed at once, and what happens while the shell is busy.
+- 2026-12-23T18:54Z The coordinator has read the page and ruled (#7765), and the page has it:
+  - The surface that the compositor keeps back: yes, if the trial shows it clearly better.
+  - Ending the program when no panel comes: once, and not again until a panel has been shown since.
+  - The panel comes back for an app that could not start only within T455's hold. A later failure waits for the next opening.
+- 2026-12-23T18:54Z checked: One page on how it is built: the part, the surface, the key and who hears it, where it stands with and without a dock, what is kept warm, and how the time from the key to the picture is measured. Read by the coordinator before code
+- 2026-12-23T19:03Z The first trial of the two ways gave no figure, by a fault of the trial's own driver: a piece of the shell is started with a cleared environment, so the variables the trial needs never reached the program. The compositor's part of it compiles and the program starts. Repaired, and running again (gh-51414032524).
+- 2026-12-23T19:19Z The trial's figures (gh-51414032524; a stand-in panel, headless, a hosted runner, 30 openings a round; from the key to the refresh that shows it). The panel that is always drawn is clearly better, so it is built:
+  - Opening, median: mounted at the key 63 to 64 ms (worst 69), always drawn 17 ms, the next refresh.
+  - The first opening: 158 to 726 ms against 17 ms.
+  - Two letters typed at once: lost 24 times of 24 against kept 24 of 24.
+  - The shell busy for 1.5 s: 1,463 ms against 17 ms.
+  - Always drawn, the panel is ready 369 to 434 ms after the program's start. A key before that is remembered.
+  - Not measured yet: a real screen, and the real panel with its icons.

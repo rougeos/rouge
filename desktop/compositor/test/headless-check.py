@@ -16692,7 +16692,6 @@ STEP_SECONDS = {
     "corners_review": (20, 21),
     # 19.6 s pixman, 24.8 s gles on a runner (three scenes, most of it frames timed).
     "crowds": (20, 25),
-    # 3.6 s on either renderer on the remote build machine.
     "outermost": (6, 6),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.

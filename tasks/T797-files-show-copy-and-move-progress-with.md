@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:06Z
+updated: 2026-12-23T19:03Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -73,3 +73,5 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T14:43Z Reviewed e4f621713 and the compact and long-name drawings in both appearances. At 680 × 360, Trip itinerary 2.pdf and both conflict actions are visible. Details shows the full alternative for a long name. Posted iteration 2 in the existing preview.
 - 2026-12-23T15:03Z One shared queue and the speed calculation landed in 201994363. The window design still awaits feedback. The producer and continuity when closing the last browser have separate checks.
 - 2026-12-23T16:06Z Kit T847 is testing a progress counter that follows bytes reaching the destination disk. Finalizing can still take time on some volumes. Keep that wait separate from active copy speeds and never show an ETA based on a finished byte count.
+- 2026-12-23T19:03Z Kit T847 reached main with progress tied to writes reaching disk. T962 replayed the T914 timings in Files. On the revised slow-disk traces a rate appeared after 1.1 to 1.2 seconds. A simulated pause showed zero. A same-disk rename shows no speed.
+  - The adaptive write interval is still in Kit review. These are queue measurements. The live dialogs and physical removable drive remain unverified.

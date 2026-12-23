@@ -5,7 +5,7 @@ status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:57Z
+updated: 2026-12-23T19:33Z
 ---
 
 ## Goal
@@ -53,3 +53,4 @@ It matters if it is ours: a person's quick second click somewhere else must neve
   - The mend is 5dc0c8a8d (kit/t627-second-click) and lands with T511's next head, as the coordinator asked. Checks only.
 - 2026-12-23T16:57Z checked: A lost try caught with the app's input trace: whether the second press reached the app, and where it was hit-tested
 - 2026-12-23T16:57Z checked: The side named. If ours: fixed, with the burst as a check that passes 3,000 of 3,000. If the tool's: the tool sends what a real device would, and the check's text says so
+- 2026-12-23T19:33Z In the coordinator's joint tree (3703f545c), kit run 51407557066: back-to-back passes with the new wait, 9 of 9 lines, no second click lost. Lands with that tree.

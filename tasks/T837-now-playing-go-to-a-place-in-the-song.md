@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:51Z
+updated: 2026-12-23T18:30Z
 ---
 
 ## Goal
@@ -47,3 +47,11 @@ It goes on top of T719, which changes the same files.
 - 2026-12-23T16:51Z All four breaks on purpose are caught by the check named for each, now that the stand-in player is as quiet as a real one (hosted job gh-51383318787 on 4d93d0538, arm64): a place in any song, a place not read back, a place past the end, every place asked for.
   - The unit tests and the player's 89 checks pass there, twice.
   - Left: T825's last change merged in, one full hosted run on that head, the coordinator's reading; then the bar's own progress bar (T555), after the owner's word on its design.
+- 2026-12-23T17:35Z T825's repairs and tonight's main are merged in and pushed (d5c682b1c). Its checks and its four breaks run on a hosted runner now.
+- 2026-12-23T17:51Z Going to a place in the song, on the repaired player reader (d5c682b1c): the unit tests and all 104 player checks pass, twice, on a hosted runner (arm64).
+  - Four repairs taken out in turn are each seen by a check: a place in another song, a place not read back, one past the end, and every place asked for instead of the last.
+  - Next: the reader's last test merged in, a full run, then the coordinator's reading.
+- 2026-12-23T17:52Z The reader's last test is merged in (b8e61b08e) and the full run of the branch has started.
+- 2026-12-23T18:22Z The full run is green on arm64 (b8e61b08e, run 51399491324), with the 104 player checks in it. x86_64 and macOS did not run.
+  - Given to the coordinator to read. It lands after T825.
+- 2026-12-23T18:30Z The coordinator has read it and it is in the joint tree whose full run comes next, with the player reader and the picture program.

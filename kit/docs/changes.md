@@ -336,6 +336,10 @@ Each entry says what changed, and one of:
   - One case still throws to the writer after the write was saved: writes that go round without end,
     as an effect that writes each time its component is drawn. React's error ("Maximum update depth
     exceeded") or the stack's overflow is what ends the round. Correct the effect; do not try again.
+  - New: `tellReaders(readers)`, the same guard for an app that keeps a set of readers of its own, of
+    a change that no query shows. Use it instead of a loop with a `try`, and never match React's
+    error text. Where a query does show the change, subscribe each reader with `LiveDb.subscribe`.
+
 - **New. Go to a place in the song: a `seek` write on `player.current`** (T837). `canSeek` says where
   it can be asked; `set({ action: "seek", player, track, seconds })` asks. It names the song, so a press
   as the song changes moves nothing in the next one.
@@ -348,9 +352,6 @@ Each entry says what changed, and one of:
   - It is `undefined` for a program that is no app, such as one started in a terminal. Show its track,
     and no app.
   - No app on `main` read `name`.
-  - New: `tellReaders(readers)`, the same guard for an app that keeps a set of readers of its own, of
-    a change that no query shows. Use it instead of a loop with a `try`, and never match React's
-    error text. Where a query does show the change, subscribe each reader with `LiveDb.subscribe`.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
@@ -597,7 +598,6 @@ Each entry says what changed, and one of:
   - Where the service does not say whether there is a battery, `power.battery` is `unknown`. Before,
     it read as "no battery".
 
-
 - **Note. A commit by another connection reaches the live queries while that connection stays open**
   (T806). On macOS an app that uses `watchExternal` saw it only when the other one closed the
   database. On both systems one that came about a quarter of a second after another could be missed.
@@ -624,7 +624,6 @@ Each entry says what changed, and one of:
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
   as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
   the framework. Nothing to change in an app.
-
 
 - **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
   (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler
