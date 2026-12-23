@@ -29,6 +29,11 @@ const Layout = tiwi(Column)`
   bg-surface-1
 `;
 
+const Buttons = tiwi(Row)`
+  flex-wrap
+  gap-1
+`;
+
 const Button = tiwi.view`
   w-16
   h-6
@@ -111,7 +116,7 @@ const App: FC = () => {
 
   return (
     <Layout>
-      <Row className="gap-1 flex-wrap">
+      <Buttons>
         <Button testID="add" role="button" aria-label="add" onPress={add} />
         <Button testID="add-focus" role="button" aria-label="add and focus" onPress={addAndFocus} />
         <Button testID="focus-add" role="button" aria-label="focus and add" onPress={focusAndAdd} />
@@ -127,7 +132,7 @@ const App: FC = () => {
         {[0, 5].map((n) => (
           <Button key={`c${n}`} testID={`cell-reveal-${n}`} role="button" aria-label={`cell ${n}`} onPress={() => native.reveal(cells.current.get(n)!)} />
         ))}
-      </Row>
+      </Buttons>
       <text testID="focused">{focused}</text>
       <text testID="answer">{answer}</text>
       <Strip testID="strip" ref={strip} horizontal>
