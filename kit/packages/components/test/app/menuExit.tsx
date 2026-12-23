@@ -58,7 +58,8 @@ const Line = tiwi.view`
   items-center
 `;
 
-// The menu's list opens over what is under its trigger.
+// The menu's list opens over what is under its trigger. The select is here and not in the first
+// line, where the window's top edge would hold its list in place whichever row is chosen.
 const Under = tiwi.view`
   flex
   flex-row
@@ -123,7 +124,6 @@ const App: FC = () => {
       <Line>
         <MenuBar testID="bar" menus={MENUS} onAction={setPicked} title={m => <Button variant="light">{String(m.title)}</Button>} />
         <Menu testID="ask" label="Ask" entries={ENTRIES} onAction={() => setIsAsking(true)} trigger={<Button>Ask</Button>} />
-        <Select testID="sel" label="Size" options={SIZES} value={size} onChange={setSize} width={110} />
         <Button testID="pop-trigger" onPress={() => setIsPopoverOpen(true)}>Details</Button>
         <Button testID="plain-old" onPress={() => setPlain("old")}>Old</Button>
         <Button testID="plain-new" onPress={() => setPlain("new")}>New</Button>
@@ -137,6 +137,7 @@ const App: FC = () => {
           <Target testID="ctx-target" />
         </ContextMenu>
         <TextInput testID="name" label="Name" value={name} onChange={setName} />
+        <Select testID="sel" label="Size" options={SIZES} value={size} onChange={setSize} width={110} />
       </Under>
       {isPopoverOpen ? (
         <Popover anchor="pop-trigger" label="Details" onClose={() => setIsPopoverOpen(false)} testID="pop">

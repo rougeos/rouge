@@ -212,8 +212,7 @@ def fades(w):
         closed, in_tree = close(w, [id], act)
         judge(f"menu-exit.fades.{name}", [id], opened, closed, in_tree)
         if name == "select":
-            # Small, the first row: the next list lies lower. By the last one it would lie higher,
-            # where the window's edge holds it in place.
+            # Small, the row above: the next list lies a row lower.
             w.settle()
             again, _ = w.record(open_, 0.3)
             w.key("-k", "Escape")
