@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T20:19Z
+updated: 2026-12-23T06:06Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T117
@@ -55,3 +55,5 @@ Lean: 1
   - Asked Kit to make a missing saved choice take precedence over automatic fallback, distinguish link schemes from local types and keep the placement of PDF choices open. OS observed the saved entry after removal. Actual fallback and reinstall are still untested.
 - 2026-12-22T20:19Z The third draft aa17e74d includes the missing-default case, separate scheme checks and all three Settings options. Kit accepted the design. Restoring a system default is tracked separately in T575.
   - Kit chose no additional first-use confirmation when a person opens a file from Files. Sandboxed requests still follow the portal. The placement of controls remains the owner’s choice. No default-app implementation yet.
+- 2026-12-23T06:06Z OS checked fallback on the image in T576. The saved choice survives removal, but GIO silently picks another app. Its registered list can include apps that never declared the type.
+  - Use the Kit chooser and the declared types for Files and Settings. Kit is also planning the missing portal backend for sandboxed apps.

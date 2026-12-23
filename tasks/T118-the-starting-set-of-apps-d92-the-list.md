@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-22T18:05Z
+updated: 2026-12-23T06:12Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -98,3 +98,9 @@ Lean: 1
 - 2026-12-22T16:13Z The rule for every app sidebar is on main in spec 17 at 729a4fb7. Confirmed the current implementation uses Kit directly and reported the audit to Kit.
 - 2026-12-22T16:14Z Kit T539 will make the fade the shared Sidebar default after a design check. T298 alone leaves it opt-in. Files will inherit the default when T539 lands.
 - 2026-12-22T18:05Z asked: Which app should follow Files? The first read-only Files window passed its clean Linux checks. Work on instant reopening and desktop folder requests will continue. I recommend Notes to exercise durable editing, schema upgrades and separate signed delivery. Preview would extend Files directly. Settings can start with live battery data once its layout is approved. You can give a different order in the reply. (1: Notes; 2: Preview; 3: Settings; 4: Onboarding)
+- 2026-12-23T06:09Z The owner, 2026-12-23 UTC
+  - “Then no reason to stop, move on to next steps, expand the feature set. If you don’t have enough work, ask for more, but don’t sit around.”
+  - Files continues with thumbnails, creating folders and renaming items. The choice of a second app can proceed separately.
+- 2026-12-23T06:12Z The owner, 2026-12-23 UTC
+  - “Make sure to ask me in tasks when you have big architecture choices. For example where to store thumbnails and view settings, and other such things.”
+  - T636 covers thumbnail storage, T637 folder views and T638 native rename support.
