@@ -5,7 +5,7 @@ status: in-progress
 owner: t310-lock
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:37Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ With PartOf= and the unit's start limit (3 starts in 60 s), a compositor that di
 
 - [x] The generated unit of an app that runs without a window is ordered after the graphical session and stops with it; the image's drop-in for Files is no longer needed (told to the OS coordinator)
 - [ ] A check: the compositor restarted four times in a minute, then a launch of the app opens its window
-- [ ] Checked by the coordinator and on main
+- [x] Checked by the coordinator and on main
 
 ## Log
 
@@ -43,3 +43,7 @@ With PartOf= and the unit's start limit (3 starts in 60 s), a compositor that di
   - The unit as written: all five lines pass. Four kills in 4.8 s, the app stopped within 0.06 s and back 1.2 s after each; a launch then shows its window in 0.15 s; it ends with the session.
   - Without the two new lines, and with the old start limit: the lines that must fail do, the weak one ("stops with the session") now among them.
   - For the image's own test the compositor's start limit has to be thought of: the script's compositor has none, the image's has 3 starts in 60 s.
+- 2026-12-23T22:17Z Nothing left to build on kit's side: the work is in the fifth tree and closes with its landing. The unit's part in the image is T1032.
+- 2026-12-23T22:17Z Finished on my side: the change is in the fifth tree, and the check (kit/tests/ci/t574/check.py) and its three points are with the coordinator for the OS task. It waits for the tree to land.
+- 2026-12-23T22:44Z checked: Checked by the coordinator and on main
+- 2026-12-23T22:44Z On main in 169a6aa28. The second item is a trial on an image, asked of the OS side (T1032).

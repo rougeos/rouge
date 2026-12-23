@@ -1,12 +1,11 @@
 ---
 id: T1050
 title: Files — Start Open and an explicit default choice from one press
-status: in-progress
+status: done
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:23Z
-blocked: Waiting for the joint Kit and Files workflow on both Linux architectures and coordinator landing.
+updated: 2026-12-23T23:18Z
 parent: T644
 ---
 
@@ -20,7 +19,7 @@ Use the public Kit T625 proposal. Start opening first and save the explicit pref
 
 - [x] Admit one current offered app for the current file and kind, including a sole handler and a missing old choice. Preserve the exact path. No stale callback, duplicate press, unreadable list or ordinary Open Once may write a preference.
 - [x] Keep both outcomes in either order, even if one fails or is uncertain. Preserve explicit cancellation of Open and avoid retrying either request. Retire late results when the selection changes. Use a fresh reading to learn the default on reopening.
-- [ ] Review tests through the public Kit calls with controlled replies, types and controller structure. Check the agreed Kit writer and Files together on both Linux targets before landing.
+- [x] Review tests through the public Kit calls with controlled replies, types and controller structure. Check the agreed Kit writer and Files together on both Linux targets before landing.
 
 ## Log
 
@@ -49,3 +48,13 @@ Use the public Kit T625 proposal. Start opening first and save the explicit pref
 - 2026-12-23T21:22Z Signed f87519ac4bd249305f0c6197b16d76402bb8ae38 on kit/t1050-files-default after 2b968e5b2. Verified the parent, SSH signature, tested source hashes, exact reviewed test patch and clean worktree. No push.
 - 2026-12-23T21:22Z blocked: Waiting for the joint Kit and Files workflow on both Linux architectures and coordinator landing.
 - 2026-12-23T21:23Z Reviewed the signed test follow-up at f87519ac4 against the 46 passing Open tests and 61 replays. Applying both changes to the joint tree at 18a04cf11 reproduced the two tested files. Sent both commits to Kit for verification with T1051.
+- 2026-12-23T21:33Z Kit confirmed both reviewed pairs for T1043 and T1050 after the writer in T1051. Waiting for the combined branch and the two Linux results.
+- 2026-12-23T21:46Z The two Files paths in 64db3c63f match the reviewed pair at f87519ac4 after the T1051 writer. The completed combined checks are still needed.
+- 2026-12-23T23:18Z On main in b855fb652. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Review tests through the public Kit calls with controlled replies, types and controller structure. Check the agreed Kit writer and Files together on both Linux targets before landing.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Files can request Open and an explicit default change from one press. The controller keeps each outcome separate and never writes a preference for Open Once. T644 covers the actual chooser.

@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:44Z
+updated: 2026-12-23T22:21Z
 ---
 
 ## Goal
@@ -26,9 +26,9 @@ After that, the script of T653 (a font's memory) can become a check there.
 
 ## Done when
 
-- [ ] A trial on the image with macOS 27 says, for each check of the macOS job, whether it works there: passes, fails or is unjudged, with the reason
+- [x] A trial on the image with macOS 27 says, for each check of the macOS job, whether it works there: passes, fails or is unjudged, with the reason
 - [ ] A second macOS job runs the checks on macOS 27 with the module the macOS 15 job built, on main and with `ci macos`, not on every branch run; it decides no run at first
-- [ ] Its log says which system it ran on, and a red line of it is seen in what `ci status` prints
+- [x] Its log says which system it ran on, and a red line of it is seen in what `ci status` prints
 - [ ] Its time and its share of the five macOS places are measured and written in kit/docs/ci.md
 
 ## Log
@@ -36,3 +36,17 @@ After that, the script of T653 (a font's memory) can become a check there.
 - 2026-12-23T20:44Z The plan for the trial: the real change is written first (kit/t1034-macos-27), and the trial is that workflow cut down to its two macOS jobs, as T991 did.
   - The macOS 15 job builds the module and the flick's window and hands both on. The xcode-27 job builds nothing of ours and runs the same steps, shared by reference in the file, so no check is written twice.
   - So the kept renderer build stays macOS 15's alone, and its name need not change.
+- 2026-12-23T21:09Z The trial ran (51434409332): macOS 27 works for our checks. macOS 15 gave 116 PASS; macOS 27.0.1, with the same module, 113 PASS, 1 FAIL, and one line more UNJUDGED.
+  - Posted input, menus and their pictures, the first frame, the drags of a window's corner, accessibility: all judged and green there. The system's own menus look different on 27, and the picture shows it.
+  - FAIL os.mac.quit-asks: the first request to quit was not sent; one a second later was, and the app ended as it should. Being measured on both systems.
+  - UNJUDGED scroll.mac-flick.glides-reduced-motion: the runner merged the posted movements in all three attempts. macOS 15's runner did so in one attempt of the other line.
+  - macos.fs did not run: its step is skipped once a step before it is red. That is so in the macOS 15 job too, and is repaired here.
+  - Time: 7m48s for the job on macOS 27, of which the checks 7m25s. It starts when the macOS 15 job has ended (13m14s).
+- 2026-12-23T21:16Z The red line is the check's: on macOS 27 the system sends an app no request to quit until it counts it as launched, 0.35 to 0.75 s after its first frame (12 of 12 starts; on macOS 15 at once in 11 of 12). Measured in run 51439349950. The check's helper waits for that now.
+  - Pushed: kit/t1034-macos-27, 9c0f11720, with kit/docs/ci.md. The real workflow runs on it now with the macOS jobs (ci macos), as the proof before landing.
+- 2026-12-23T21:16Z checked: A trial on the image with macOS 27 says, for each check of the macOS job, whether it works there: passes, fails or is unjudged, with the reason
+- 2026-12-23T21:49Z The real workflow ran whole with both macOS jobs (51440004766, 9c0f11720): both green, 116 PASS on each, quit-asks and macos.fs among them, on macOS 15.8.3 and 27.0.1. macOS 27 took 7m15s; the macOS 15 job 12m43s.
+  - The run itself is red by two lines of Linux on arm64, where this change alters nothing: launches.copies stood still for 137 s after the-rate-of-all until its timeout, and player.a-song-does-not-wait-for-its-app. Both told to the kit coordinator.
+  - Waits for the OS coordinator's reading of kit.yml, and for kit/joint-e0 on main: T991's new check is then shared with this job too.
+- 2026-12-23T21:49Z checked: Its log says which system it ran on, and a red line of it is seen in what `ci status` prints
+- 2026-12-23T22:21Z One reading for the OS coordinator, with T1080: kit.yml of kit/t1080-font-memory, 4c739d58a. Both land together after the fifth tree. The request is one message now, #7483 and #7921 with it.

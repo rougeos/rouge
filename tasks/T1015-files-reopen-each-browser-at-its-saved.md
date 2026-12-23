@@ -1,12 +1,11 @@
 ---
 id: T1015
 title: Files — Reopen each browser at its saved size
-status: in-progress
+status: done
 owner: t1015-files-size
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:22Z
-blocked: Waiting for Kit’s joint workflow on both Linux architectures and review of the landed source. Session restoration is separate in T423 and T426.
+updated: 2026-12-23T23:18Z
 parent: T118
 ---
 
@@ -17,7 +16,7 @@ Kit T565 on main now reports the end of a resize and accepts a saved size at the
 ## Done when
 
 - [x] Preserve existing windows through migration, two independent sizes through restart and the selection and sidebar state through resizing. Ignore invalid saved dimensions. Closing one window retires only its key. A stale callback must leave a replacement window alone.
-- [ ] Use the public Kit window contract. Check restore with an explicit key and show that a normal launch stays fresh. Run the relevant checks on both Linux targets before landing. Desktop relaunch itself stays with T423 and T426.
+- [x] Use the public Kit window contract. Check restore with an explicit key and show that a normal launch stays fresh. Run the relevant checks on both Linux targets before landing. Desktop relaunch itself stays with T423 and T426.
 
 ## Log
 
@@ -33,3 +32,12 @@ Kit T565 on main now reports the end of a resize and accepts a saved size at the
 - 2026-12-23T20:19Z Verified the signing key and full four-file patch against the reviewed changes. Sent 8d1c7fdfa to Kit for the next joint workflow. The real launcher still supplies no restore key. A visible start that receives Open instead of activation can show the initial size already sent, but the new folder keeps its own record.
 - 2026-12-23T20:19Z blocked: Waiting for Kit’s joint workflow on both Linux architectures and review of the landed source. Session restoration is separate in T423 and T426.
 - 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in 17af5fd48 matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.
+- 2026-12-23T22:42Z Kit T1076 moves the timer used by apps/files/test/reopen.py into kit/tests/lib/compositor.py. On the next edit after that lands, take wait_for from compositor. The calls here use seconds and an interval. The driving helper counts attempts. The current import remains supported.
+- 2026-12-23T23:18Z On main in d12118416. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 442 Files tests passed on each Linux target in jobs 158994356154 and 159013598321.
+  - The same 65 Home and lifetime checks passed on each architecture. One macOS-only helper test skipped on each Linux target.
+- 2026-12-23T23:18Z checked: Use the public Kit window contract. Check restore with an explicit key and show that a normal launch stays fresh. Run the relevant checks on both Linux targets before landing. Desktop relaunch itself stays with T423 and T426.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Each browser remembers its size under its own window key. A fresh launch stays independent. Supplying the restore key on a real desktop relaunch remains in T423 and T426.

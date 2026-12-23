@@ -14,7 +14,7 @@
 //! - **It ends** with its window, when its app withdraws it, or when its app
 //!   goes. Every program that uses it is told, and every window put above
 //!   through it is let go. Each window remembers what it was put there through
-//!   (`WinData::through`), so there is no list of them to keep right.
+//!   (`WinData::over`), so there is no list of them to keep right.
 //! - **Bounds:** `PER_APP` handles, and as many uses of others', for each
 //!   process or app (`clients::Key`). Past it a handle opens nothing, and a use
 //!   is told that the handle has ended: an app cannot know that it is near a
