@@ -207,7 +207,8 @@ If one of these fails, the whole request ends with an error. An answer is never 
 - **It ends after 5 seconds in which it got no further,** and after 30 in all. The folder is one step, and then each item. So 1,000 files on a slow network folder have their time, and a dead one is found out. When the request ends, the look stops before its next item.
 - **One look at a time for one mount,** and four in all. The mount's number is read from the kernel, without asking the disk. The next one waits its turn, as long as the one before it gets on; its own 30 seconds run meanwhile. When that one stands still for 5 seconds, what waits behind it ends too, and from then on every further look there ends at once with an error, until the disk answers.
 - **When all four stand still, every further look ends at once with an error,** also for a good disk, until one of the dead ones answers. A thread that waits for a disk cannot be taken back. This is accepted: it takes four dead disks at the same time, and the settings portal goes on.
-- **`writable`** is yes when the person can write every chosen file, unless the app says that it only shows files (D239). That word (`X-Rouge-OpensReadOnly`) is in the app's installed entry. The service reads it as the request begins, off the main thread and with the same limits. No entry: the app has not said it. An entry that cannot be read, or not by the time of the answer: reading only.
+- **`writable`** is yes when the person can write every chosen file, unless the app says that it only shows files (D239). That word (`X-Rouge-OpensReadOnly`) is in the app's installed entry. The service reads it as the request begins, on a thread of its own. No entry: the app has not said it. An entry that cannot be read: reading only. The same when four others are being read at that moment.
+- **A choice waits for the entry, one second at most** after its look, and is then given for reading only. Without that wait an app got its file to read only for no reason, when the answer overtook the reading (seen once, on a busy machine). Nothing waits where the entry decides nothing: a save, or a file the person cannot write.
 
 **Folders are off at first,** until the owner has said what an app may do with one (section 11). When they come, some are never given to an app, whatever the answer (decided, the kit coordinator): `/`, the home folder and every folder above it, compared as folders and not as text; the system's own folders; and every hidden folder in the home folder with all that is in it, where settings and keys are. The service refuses them, and Files shows them disabled.
 
@@ -243,7 +244,7 @@ The service keeps one record for each request, in one place, changed by one task
 | **No answer to `Alive` for 15 s** | | error, for all requests of this Files | the same | goes on |
 | **`Alive` answers without it for 15 s** | | error, for this one alone | the same | goes on |
 | **The look before it at the same disk stands still** | | | | error, at once |
-| **Too long** | 30 s from the request to the shown dialog, in all: error | the same; 10 s when it hands over a choice | never: the person may take an hour | 5 s with no step done, 30 s in all: error |
+| **Too long** | 30 s from the request to the shown dialog, in all: error | the same; 10 s when it hands over a choice | never: the person may take an hour | 5 s with no step done, 30 s in all: error. Then 1 s for the app's entry: reading only |
 
 **When a request ends, all of it goes:** the front end's call is answered, the waiting `Choose` is given up, descriptors are closed, and the request's path is free again. If Files had it and did not end it itself, Files gets `Close`.
 
@@ -349,7 +350,7 @@ The service keeps one record for each request, in one place, changed by one task
 - A USB stick (FAT), where the numbers may change with nothing changed: open and save both work.
 - A Files that is quitting as the request comes: the next one gets it, and only that one. A Files that ends as it starts.
 - A caller that is not the front end, for a request and for its `Close`. Every limit of section 4, one past it.
-- **Dead mounts:** one, with a good one beside it: the first look ends after 5 seconds, one that waited behind it at the same moment, a later one at once, the good one is served all along. A slow disk: the second look there waits its turn, and is given its file. Four at the same time, and a fifth, good one. One that holds the app's entry. Then they answer again, and are served.
+- **Dead mounts:** one, with a good one beside it: the first look ends after 5 seconds, one that waited behind it at the same moment, a later one at once, the good one is served all along. A slow disk: the second look there waits its turn, and is given its file. Four at the same time, and a fifth, good one. One that holds the app's entry: the choice waits a second, and is given to read only. With Files gone meanwhile it is given too, and closed meanwhile it ends at once. A slow one that holds it for 0.3 seconds: the file is given to write. Then they answer again, and are served.
 - 1,000 files in a folder that answers slowly: they arrive.
 - **A flood,** in the real unit: messages of 50 MB, and requests that are closed at once, as fast as they go. Another app's request goes through, and memory, threads and descriptors stay within the unit's limits.
 - A request that stays open past 25 seconds, and past two minutes.
