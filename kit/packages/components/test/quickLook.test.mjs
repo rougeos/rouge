@@ -507,7 +507,7 @@ test("twenty quick changes: never two helpers that both go on, and the last item
     // Those told to go on: asked for, and their signal has not fired.
     going.add(request);
     most = Math.max(most, [...going].filter(({ signal }) => !signal.aborted).length);
-    const result = await m.readWith(STAND_IN, request);
+    const result = await m.readWith({ command: [STAND_IN], isInFlatpak: false }, request);
     going.delete(request);
     return result;
   };

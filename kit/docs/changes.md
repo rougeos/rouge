@@ -36,6 +36,15 @@ Each entry says what changed, and one of:
 - **Act, if your `<Window>` is inside an element. A `<Window>` is at the top of the app's tree** (T820):
   components and contexts may be around it, a `<Column>` or any other element may not. It is refused
   there, with a line in the log. No app on `main` does it.
+
+- **Note. `readPicture` and `readPixels` are ready for an app in a Flatpak** (T1016;
+  [proposals/pictures.md](proposals/pictures.md), section 5). The calls are the same, and nothing is
+  declared for them.
+  - The answer there is still `unsupported` until the framework's Flatpak extension carries the picture
+    helper (T1017), and for a PDF also after that.
+  - A picture then takes 20 to 70 ms longer than on the image, for the start of its sandbox.
+  - Four helpers run at once there at most, and a read with `onFacts` is two. Any more reads wait for their turn.
+
 - **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
   (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
   Default Apps and "Always open with…".
