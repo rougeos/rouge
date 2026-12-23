@@ -140,6 +140,18 @@ Each entry says what changed, and one of:
   - It is `unknown` until read, and follows changes while watched
     ([packages/system/README.md](../packages/system/README.md), "`folders.standard`").
 
+- **New. A move to another folder that never replaces: `moveWithoutReplacing` in `@rouge-kit/fs`**
+  (T726; [packages/fs/README.md](../packages/fs/README.md)). The rename of the same package, between
+  two open folders; `renameWithoutReplacing` stays as it is.
+  - `moveWithoutReplacing({ directory, name }, { directory, name })` gives a `kind`: `moved`,
+    `exists`, `missing`, `otherVolume`, `intoItself` (a folder, into itself or below), `unsupported`,
+    `invalidName` (with `name`, `from` or `to`) or `failed` (with the system's `code`).
+  - It never copies and deletes: what to offer on `otherVolume` is the app's. Two folders of one disk
+    can answer it too, so do not tell the person "another disk".
+  - It gives no access: the app needs its own to both folders.
+  - The native module must be built again.
+  - A Rust app has the same operation as `kit_core::fs::move_without_replacing`.
+
 - **New. Opening an item only if it is a regular file: `openRegularFile` in `@rouge-kit/fs`** (T690;
   [packages/fs/README.md](../packages/fs/README.md)). For an app that opens what a folder lists, to
   show it: a thumbnail, a preview.

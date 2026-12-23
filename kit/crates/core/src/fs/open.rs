@@ -84,14 +84,8 @@ fn open_pinned(descriptors: &str, pin: &File) -> Result<File, OpenError> {
 
 #[cfg(not(target_os = "linux"))]
 fn open(directory: BorrowedFd<'_>, name: &CStr, meanwhile: impl FnOnce()) -> Result<File, OpenError> {
-    let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
-    // SAFETY: the name is NUL-terminated and lives through the call, which writes one `stat` to the
-    // pointer or fails.
-    if unsafe { libc::fstatat(directory.as_raw_fd(), name.as_ptr(), stat.as_mut_ptr(), libc::AT_SYMLINK_NOFOLLOW) } != 0 {
-        return Err(classify(io::Error::last_os_error()));
-    }
-    // SAFETY: the call succeeded, so it is filled.
-    if unsafe { stat.assume_init() }.st_mode & libc::S_IFMT != libc::S_IFREG {
+    let stat = super::stat_at(directory.as_raw_fd(), name).map_err(classify)?;
+    if stat.st_mode & libc::S_IFMT != libc::S_IFREG {
         return Err(OpenError::NotRegular);
     }
     meanwhile();
