@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:24Z
+updated: 2026-12-23T16:54Z
 ---
 
 ## Goal
@@ -289,3 +289,10 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Found while joining the two: with a folder that refused and a partition nearly full, the 5 s pass committed the partition at every pass (12 commits in 10 passes), for the half-reserve check and for a plan it then did not carry out. Now it commits only when it will act: 0 in 10. The check was seen to fail first
   - Unit 124 of 124; the three root tests this touches pass. The race commit compiles, its tests have not run yet
   - My unit run took 292 s of the short slot's 300 (the machine was loaded): it goes on heavy or to the hosted job from now on
+- 2026-12-23T16:44Z The hosted job (run 51377534470, commit 50563eb95): it failed, 32 of 33, and not on the held sign-out
+  - The held sign-out passes on both, 30 s allowed: main 12.4 and 11.9 s, mine 11.8 and 11.7 s, 12.0 s in the suite. About 11 s of it are in dm_suspend, the retirement of the mapping, which waits for the writes already on their way; the flush 0.5 s, the shrink not run. So the failures on the Mac were its disk
+  - The one failure is a test of this branch, a_sign_out_taken_back_leaves_the_folder_writable, at its own guard ("the pass had a plan of its own: the test proves nothing"): the 5 s pass saw 831 MiB less free space on the partition than it should. Not explained yet; being tried on a scratch file system: whether the free space btrfs reports dips while it removes an empty chunk (819 MiB on 8 GiB)
+  - The suite takes 25.8 min there, over the ten allowed. Two tests take 18.5 of them: two_folders_share_and_hand_back (682 s) and a_full_partition_cannot_reach_an_open_folder (426 s). The other 31 take 7.3 min
+- 2026-12-23T16:50Z The hosted suite's one failure: the likely cause is a moment in which btrfs reports one chunk too little free space while it removes an empty one. Seen on a scratch 8 GiB file system: 832 MiB missing, one chunk; the failed pass had planned on 831. Not seen on the runner itself. The lines are main's; the test stopped at its guard, so it judged nothing
+  - Asked the coordinator: a second push with the test made to repeat when the pass had a plan of its own, and which tests stay in the hosted job
+- 2026-12-23T16:54Z Ready and committed, not pushed (base run 51377534304 still goes): the taken-back sign-out's test in up to three attempts, each printed; tried with a forced shortage: attempt 1 turned down, attempt 2 clean. The hosted job in three parts side by side: a new test falls into the part others by itself, a name that is no test fails the job; both tried

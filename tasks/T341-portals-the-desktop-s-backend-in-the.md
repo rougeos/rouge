@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T16:25Z
+updated: 2026-12-23T16:49Z
 ---
 
 ## Goal
@@ -64,3 +64,7 @@ The service is the desktop's code. Ours: its element, the portals.conf that name
 - 2026-12-23T16:25Z The front end's element is written: upstream's unit without its Requisite= line, and the build fails if the line is not there exactly once. The desktop's name and the memory limit stand in one drop-in.
   - Measured in a test machine with that unit: asked before the session is up, and while the compositor is down, the front end answers in 105 to 164 ms, and the same process then offers the same nine portals as one started in the session.
   - F15 and G3 have the new parts; os/docs/service.md has a section on the front end. The local build is running.
+- 2026-12-23T16:38Z Committed locally, not pushed: the run on 4dc5f3f7e goes on.
+  - The element builds: the files are upstream's but for that one line of the unit. F15 passes in a freshly started test machine with the built files, all 20 parts.
+  - Asked before the session is up: 97 ms. Asked while the compositor is down: 57 ms. Each time the same process serves the session afterwards, with the same nine portals.
+- 2026-12-23T16:49Z Waiting: the shared GitHub API budget is spent since 16:42Z, so the state of run 51379116087 is not known. At 16:38Z both images were green and the tests were running. The one waiter goes on; the next commit is ready and not pushed.
