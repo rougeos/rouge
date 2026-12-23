@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:06Z
+updated: 2026-12-23T15:23Z
 ---
 
 ## Goal
@@ -127,3 +127,11 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - Tried against adc72d254 with the element's own build steps: the bundle builds (289 KiB) and the piece file has its four expected lines. Not tried on an image.
   - New check in G7: exactly one piece reserves space along the top, and every piece whose file says it reserves space got its zone. A piece's file does not say which edge, so the check reads the compositor's log. It reads the VM's real log right, and its tests hold a case with two bars.
   - DL1 to DL4 in the VM: the setup is done (46 s), the TEST app's install is running.
+- 2026-12-23T15:23Z Kit's next pin (a870cf48c, not landed yet) is prepared on desktop-pin4-next with T810's patch, not pushed. main is merged (2f19bbf2f).
+  - Tried before any run: the pin's compositor, framework and apps laid over the image of my VM, from Kit's own arm64 programs (run 51361676102) and our elements' JavaScript steps.
+  - G3, G5, G7, G9, G10 and G12 pass. The wallpaper is on the screen, no background program is installed or runs, and OOMPolicy reads continue.
+  - G8 had one outdated check, which would have made the full run red: Files now refuses gio open /usr and says why (T630). The check expects that now (T631).
+  - N1 ran an old script by a slip of mine, and G11 needs a newer image. N1 and G7 are running again.
+  - Files' first frame: 785 ms against 751 for main's, on a very loaded Mac. It is measured again.
+  - The compositor's and the helper's digests stand, vendored again. The renderer's new one is being computed.
+  - Not in this commit: kit-artwork (T677). It needs a socket, a unit and both outside reviews.

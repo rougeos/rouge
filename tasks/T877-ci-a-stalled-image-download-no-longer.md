@@ -5,7 +5,7 @@ status: in-progress
 owner: os-artifacts
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:04Z
+updated: 2026-12-23T15:16Z
 ---
 
 ## Goal
@@ -37,3 +37,12 @@ What is wanted: one small tool of ours in place of the ready-made download step.
   - So the 100 and 44 minutes fit a very slow connection better than a silent one: the new tool needs a floor on speed, not only a limit on silence.
   - Every artifact of ours is uploaded as a zip archive; none is kept as a single file. The step keeps no file modes (files 644, folders 755).
 - 2026-12-23T15:04Z The tool is written, its self-test passes (19 cases, 3 s). Pushed to base/ci-get-artifact with a workflow of that branch only, which builds nothing and times the ready-made step against 1, 4, 8 and 16 connections on the newest green image.
+- 2026-12-23T15:15Z Measured on the newest green image (run 51363753618, nothing built), seconds until the files are in place:
+  - x86_64, 3,512 MB: ready-made 112 and 140; the tool over 1 connection 147, 4: 38 and 26, 8: 19 and 19, 16: 18 and 18.
+  - aarch64, 3,658 MB: ready-made 53 and 82; over 1: 68, 4: 25 and 23, 8: 17 and 17, 16: 20 and 18.
+  - 8 connections it is. No part was started again.
+  - The floor stays at 2 MB/s for a connection: the slowest download that ended well made about 7 MB/s, the two that cost the run under 0.8.
+  - Next: every fetch of an image or disk in the base workflows, then one full run.
+- 2026-12-23T15:16Z All eight base workflows fetch their images and disks with the tool; the reports stay on the ready-made step, with ten minutes at most. The run's plan job runs the self-test.
+  - One permission added: the last job of layers-series may read Actions.
+  - Main merged, and the full run is pushed with the dev image's rehearsal, so that the job that took 44 minutes is in it.
