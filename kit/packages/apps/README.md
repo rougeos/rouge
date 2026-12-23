@@ -134,6 +134,10 @@ For a file. Only `delivered` handed the file over, and `noAnswer` may have. No s
   A link that leads through one of them counts too.
 - **A name that is not text goes only where bytes can**, whether the app takes a path or an address: today
   to an app that is started where there is no user manager. Everywhere else it is `nameNotCarried`.
+- **The app is given the path, not the file you looked at.** If another document takes that name while the app is
+  starting, the app opens the new one, and the answer is `delivered`. Nothing is looked at again before the path is
+  sent. An app of ours looks at what is there when it gets the path: a file that is gone is `fileUnreadable`, with no
+  `code`, and none of the files sent with it are taken.
 - **More than three files on a disk that does not answer** can keep those after them in the call from being
   looked at: all are then `fileUnreadable`, `ETIMEDOUT`, after 10 seconds. The files before them still open.
 - **An app whose program is on a disk that does not answer** is listed all the same, and its files are
