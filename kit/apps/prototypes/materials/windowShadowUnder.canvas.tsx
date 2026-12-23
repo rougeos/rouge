@@ -16,7 +16,7 @@ import { Poster } from "./poster.tsx";
 // Constants.
 //
 
-const W = 640, H = 420, PAD = 60;
+const W = 800, H = 480, PAD = 60;
 
 //
 // Props.
