@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. No blue ring around a menu or a web view after a key press** (T697). The renderer draws a
+  ring of its own, blue and 3 points wide, around an element that takes the focus and says nothing
+  about it. `Menu`, `ContextMenu`, `Select`, `MenuBar` and `WebView` had it; they draw none now.
+  - An element of your own that takes the focus (`focusable`, `onPress`, `tiwi(Pressable)`) still
+    gets it if its style says nothing. Give it `focus-visible:ring-2` and `ring-focus-ring`.
+
 - **New. An app can declare that it opens only what is in Home: `kit.opensWithin`** (T630;
   [app-structure.md](app-structure.md), "Launches"). For Files, which shows Home and nothing else.
   - In the app's `package.json`, beside `opens`: `"opensWithin": "home"`. Without it nothing changes.
