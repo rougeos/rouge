@@ -5,7 +5,8 @@ keyboard input in a headless session, read back through our inspect interface:
 - layout D: one person in the middle, everyone and the controls at the top right (lock_bar);
 - the clock's roll over the gold, frame by frame (lock_roll);
 - signing in and locking again in the canvas's live entry (lock_move): the desktop comes and goes,
-  and the password field has the keyboard while the flakes still glide.
+  the password field has the keyboard while the flakes still glide, it keeps its dots until the
+  answer is there, and it is empty after a lock.
 
 Candidate A's keyboard flow is with the other prototypes (test/behaviour.py, lock_checks). There
 is no GPU here, so the gold is its plain form: what the scene draws, and how the moves look, is
@@ -15,7 +16,9 @@ not checked.
                                                     # packages/components/test/parts/470-lock-screen.sh)
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import os, re, sys, time
+import os, re, sys, tempfile, time
+
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -171,11 +174,13 @@ def lock_roll():
 
 
 def lock_move_checks(a):
-    """Signing in and locking again, in the live entry over the gold (T310). Signing in: the
-    desktop comes and the lock screen is gone. Locking: the password field has the keyboard before
-    the flakes' glide ends (the owner: "It should be as soon as the UI animation is done, not the
-    full animation."), the desktop is gone, and what is typed at once signs in again. Then the same
-    over the person's own wallpaper, where the desktop leaves another way."""
+    """Signing in and locking again, in the live entry over the gold (T310). The field keeps its dots
+    until the answer is there, and a refusal empties it. Signing in: the desktop comes and the lock
+    screen's field is gone. Locking: the password field is empty and has the keyboard before the
+    flakes' glide ends (the owner: "It should be as soon as the UI animation is done, not the full
+    animation."), the desktop is gone, and what is typed at once signs in again; locked at once,
+    while the sign-in still moves, the field has the keyboard too. Then the same over the person's
+    own wallpaper, where the desktop leaves another way."""
     def until(pred, limit):
         # Seconds until `pred` holds, or None after `limit`.
         start = time.monotonic()
@@ -189,6 +194,23 @@ def lock_move_checks(a):
         # The desktop's dock: the desktop's own box has no role, so it is never in the tree.
         return bool(node(a, "lock-desktop-dock"))
 
+    def message():
+        return (node(a, "lock-message") or {}).get("label")
+
+    def drawn():
+        # What the field draws where its first letters are, clear of the caret in an empty field and
+        # after seven dots. The tree does not say what a secret field holds, so it is looked at.
+        x, y, _, _ = bounds(a, "lock-field")
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "field.png")
+            a.inspect.call("snapshot", path=f, rect=[x + 16, y + 6, 44, 16])
+            return Image.open(f).convert("RGB")
+
+    def apart(p, q):
+        # The share of the pixels that differ plainly, in percent.
+        far = [max(abs(m - n) for m, n in zip(i, j)) > 40 for i, j in zip(p.getdata(), q.getdata())]
+        return round(100 * sum(far) / len(far), 1) if p.size == q.size else 100.0
+
     def sign_in():
         typed("letmein")
         key("Return")
@@ -201,6 +223,22 @@ def lock_move_checks(a):
     until(lambda: node(a, "lock-field"), 8)
     click(a, "lock-field")
     check("lock-move.starts-locked", "lock-field" in focused(a) and not desktop(), focused(a))
+    empty = drawn()
+    # A password refused, so that nothing leaves. The answer takes 0.7 s: a picture that came after
+    # it is taken again (five refusals would close the field).
+    for _ in range(3):
+        typed("nothing")
+        dots = drawn()
+        key("Return")
+        until(lambda: message() == "Checking\u2026", 2)
+        checking, during = drawn(), message() == "Checking\u2026"
+        until(lambda: message() == "Incorrect password. Try again.", 4)
+        if during:
+            break
+    seen = {"seen while checking": during, "typed against empty, %": apart(dots, empty), "checking against typed, %": apart(checking, dots)}
+    check("lock-move.dots-until-the-answer", during and apart(dots, empty) > 5 and apart(checking, dots) < 2, seen)
+    refused = drawn()
+    check("lock-move.refusal-empties", message() == "Incorrect password. Try again." and apart(refused, empty) < 2, [message(), apart(refused, empty)])
     for name in ("gold", "own-wallpaper"):
         if name == "own-wallpaper":
             a.inspect.act("lock-background-choice", "press")
@@ -213,15 +251,26 @@ def lock_move_checks(a):
             click(a, "lock-field")
         took = sign_in()
         check(f"lock-move.{name}.signs-in", took is not None, {"seconds": took, "desktop": desktop(), "field": bool(node(a, "lock-field"))})
+        if took is None:
+            return
+        # The sign-in's move over (1 s), locked from the desktop at rest.
+        time.sleep(1.5)
         took = lock()
         check(f"lock-move.{name}.field-focused-while-the-flakes-glide", took is not None and took < FLAKES, {"seconds": took, "focused": focused(a)})
         gone = until(lambda: not desktop(), 4)
         check(f"lock-move.{name}.desktop-gone", gone is not None, gone)
+        # The interface in place (1.2 s), the flakes still gliding.
+        time.sleep(1.2)
         check(f"lock-move.{name}.focus-stays", "lock-field" in focused(a), focused(a))
-        # At once, the flakes still gliding: the keys go to the field and sign in again.
+        kept = apart(drawn(), empty)
+        check(f"lock-move.{name}.field-empty-after-the-lock", kept < 2, {"against empty, %": kept})
         took = sign_in()
         check(f"lock-move.{name}.signs-in-again", took is not None, {"seconds": took, "focused": focused(a)})
-        lock()
+        if took is None:
+            return
+        # Locked at once, the sign-in still moving.
+        took = lock()
+        check(f"lock-move.{name}.field-focused-when-locked-at-once", took is not None and took < FLAKES, {"seconds": took, "focused": focused(a)})
         until(lambda: not desktop(), 4)
 
 

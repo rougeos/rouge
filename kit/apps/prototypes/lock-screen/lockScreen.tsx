@@ -267,7 +267,9 @@ export const LockScreen: FC<LockScreenProps> = props => {
   const user = users[chosen]!;
 
   // The made-up check, and the count-down after too many refusals. Started by a submit only, so a
-  // case that opens "checking" or "locked" stays as it is.
+  // case that opens "checking" or "locked" stays as it is. The field keeps its dots until the answer
+  // is there (T310). Refused, it is emptied. Accepted, the password is dropped and as many dots
+  // stand in for it while the screen leaves.
   const [submitted, setSubmitted] = useState("");
   useEffect(() => {
     if (submitted === "") {
@@ -275,14 +277,20 @@ export const LockScreen: FC<LockScreenProps> = props => {
     }
     const t = setTimeout(() => {
       if (submitted === PASSWORD) {
-        if (onUnlock) onUnlock();
-        else setIsUnlocked(true);
+        if (onUnlock) {
+          onUnlock();
+          setText(t => "•".repeat(t.length));
+        } else {
+          setIsUnlocked(true);
+          setText("");
+        }
         setCheck("idle");
         setAttempts(0);
       } else {
         setCheck(attempts + 1 >= ATTEMPTS ? "locked" : "refused");
         setAttempts(a => a + 1);
         setWait(LOCKOUT_S);
+        setText("");
       }
       setSubmitted("");
     }, CHECK_MS);
@@ -328,9 +336,11 @@ export const LockScreen: FC<LockScreenProps> = props => {
     }
     setCheck("checking");
     setSubmitted(text);
-    setText("");
   };
   const cancel = () => {
+    if (check === "checking") {
+      return;
+    }
     if (text !== "") {
       setText("");
       return;

@@ -223,7 +223,7 @@ const NOTE = "For the owner to choose (T205): the screen shown when the machine 
 const FIELD_CASES: readonly FieldCase[] = [
   { label: "Empty", text: "", check: "idle" },
   { label: "Typing", text: "hunter", check: "idle" },
-  { label: "Checking", text: "", check: "checking" },
+  { label: "Checking", text: "hunter", check: "checking" },
   { label: "Refused", text: "", check: "refused" },
   { label: "Too many attempts", text: "", check: "locked" },
   { label: "Caps Lock on", text: "ab", check: "idle", isCapsLockOn: true },
@@ -456,10 +456,13 @@ const Live: FC = () => {
     return () => clearTimeout(t);
   }, [phase, holdAt, signInLength]);
   // Locking again (T310): the sign-in's move backward. The lock screen comes in from grown and
-  // blurred over the desktop, which shrinks back and blurs; then the desktop is removed.
+  // blurred over the desktop, which shrinks back and blurs; then the desktop is removed. The same
+  // while the sign-in still moves; held part way, it is locked at once. Each lock is a new lock
+  // screen (its key), so nothing of what was typed in the last one is kept.
+  const [lockCount, setLockCount] = useState(0);
   const lockAgain = () => {
-    if (phase !== "in") { setPhase("locked"); setHasArrived(false); return; }
-    setPhase("locking");
+    setLockCount(n => n + 1);
+    setPhase(phase === "leaving" && holdAt !== undefined ? "locked" : "locking");
     setHasArrived(false);
   };
   // Locking: once the screen's own move is done (the flakes glide on), the desktop behind it is
@@ -505,7 +508,7 @@ const Live: FC = () => {
   const desktopMotion = curve ? { motion: { d: length, e: [...curve] } } : {};
   const screen = (
     <LockScreen
-      key={`${design}-${people}`}
+      key={`${design}-${people}-${lockCount}`}
       design={design}
       users={users}
       w={W}
