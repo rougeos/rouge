@@ -194,8 +194,9 @@ Each entry says what changed, and one of:
 - **Note. `completedBytes` of `copyWithoutReplacing` counts what reached the disk, not what was
   written** (T847; [packages/fs/README.md](../packages/fs/README.md)). On a slow stick it grows at the
   stick's speed, and `finalizing` is short.
-  - It grows in steps and can stand still for a second or more. Take a speed over a second or more,
-    never between two calls.
+  - It grows in steps that follow the disk's speed (T914). Where the disk writes 5 MB a second or more,
+    it stands still for about half a second at most. Take a speed over a second or more, never between
+    two calls.
   - On macOS and in a container's own layers it is as before: keep showing `finalizing` as a wait.
 - **New. A question before a quit cuts work short: `setUnfinishedWork({ summary, onQuitRequest })`
   and `quit()`** (T858; [app-structure.md](app-structure.md), "Work under way").
