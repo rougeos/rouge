@@ -2093,7 +2093,7 @@ def t_session():
     crit = ("After `rouge-accounts signin`, `rouge-session start USER`, with no option, succeeds; the user's "
             "rouge-compositor.service runs ours (/usr/libexec/rouge-compositor, NotifyAccess=main, no "
             "EnvironmentFile) through one drop-in under the user's runtime folder, nothing of it under "
-            "/run/systemd/user, and no anvil runs; ours says in its journal that it chose pixman itself (the "
+            "/run/systemd/user, with OOMPolicy=continue, and no anvil runs; ours says in its journal that it chose pixman itself (the "
             "virtio card's EGL device is a software one) and the tool chose no rendering for it; logind shows the user's "
             "display session on seat0, virtual terminal 8 (the one on screen), type wayland, class user, active, "
             "opened by the PAM service rouge-signin, its leader in the session's scope; ours runs with the user's "
@@ -2260,12 +2260,14 @@ def t_session():
             f"echo notify=$({mgr} systemctl --user show -P NotifyAccess rouge-compositor.service 2>/dev/null); "
             f"echo envfiles=$({mgr} systemctl --user show -P EnvironmentFiles rouge-compositor.service 2>/dev/null | wc -w); "
             f"echo dropins=$({mgr} systemctl --user show -P DropInPaths rouge-compositor.service 2>/dev/null); "
+            f"echo oom=$({mgr} systemctl --user show -P OOMPolicy rouge-compositor.service 2>/dev/null); "
             f"echo system_user_units=$(ls -A /run/systemd/user 2>/dev/null | tr '\\n' ' '); "
             f"echo pixman=$(journalctl -b _UID={uid} -o cat --no-pager | grep -c 'EGL device is a software one: drawing with pixman')")
         checks["ours by default, through the leader's drop-in"] = (
             o.get("program") == ours and o.get("notify") == "main" and o.get("envfiles") == "0"
             and o.get("dropins", "").count(f"/run/user/{uid}/") == 1 and o.get("dropins", "").count(".conf") == 1
             and "rouge-compositor" not in o.get("system_user_units", ""))
+        checks["a part of the desktop killed for lack of memory does not end the unit (OOMPolicy)"] = o.get("oom") == "continue"
         checks["ours chose software rendering itself"] = (
             int(o.get("pixman") or 0) >= 1 and "software rendering" not in out and "hardware rendering" not in out)
         ev.append(f"--- the unit and the renderer\n{o}")
