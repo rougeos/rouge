@@ -663,7 +663,7 @@ impl Host {
                 self.drop_editor(id);
             }
             // Before the view builds what is bound to the value it drives.
-            Effect::Draggable(id) => crate::draggable::declared(id, self.tree().nodes.get(&id)),
+            Effect::Draggable(id) => crate::draggable::declared(id, self.tree().nodes.get(&id).map(|n| &**n)),
             Effect::Deleted(gone) => self.forget_deleted(&gone),
             // Taken above, with the batch's other askers.
             Effect::AutoFocusCreated(_) => {}

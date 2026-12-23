@@ -478,7 +478,9 @@ after two forced collections and the backend's release of free memory to the sys
 off (by the 20th close): what is in use grows within 2 MB from close 40 to 60, and the private
 memory at the 60th close is within 34 MB of the windowless start's. Ten runs sat 20.1 to 24.1 MB
 over the start; the reconciler keeping removed descendants (a leak at each close), 170 MB; the
-core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. `list-cycles`, a
+core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. That last figure is from
+before T581: the map's slots now hold a pointer and not the node, so a map kept empty is by its size
+about 0.1 MB, and this case no longer sees it. `list-cycles`, a
 list of 1,000 template rows opened and closed 30 times: what is in use at the 30th close within
 2 MB of the tenth.
 
