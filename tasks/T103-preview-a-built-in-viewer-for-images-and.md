@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T20:14Z
+updated: 2026-12-23T20:35Z
 blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
 ---
 
@@ -102,3 +102,6 @@ Lean: 1
 - 2026-12-23T16:58Z blocked: Package generation passed with Kit T920. The installed viewer still needs the T910 window, T844 read-only grants and a packaged PDF helper. T643 holds the design review.
 - 2026-12-23T20:10Z T910 has now passed the controlled one-window checks on both Linux targets. In T1014 the current public reader still reports unsupported in a Flatpak even for JPEG and PNG. Asked Kit to schedule the remaining Flatpak part of T681. A PDF also needs the Poppler tools.
 - 2026-12-23T20:14Z T1014 reproduced all 68 package files with a generated entry point. The trial opened the requested document through a controlled host, but produced no pixels. Asked Kit for the confined reader in T1016 and OS for the helper in the shared extension in T1017. T844 still needs installed grants.
+- 2026-12-23T20:35Z T1026 passed eight controlled Linux arm64 cases with the T1014 entry and Kit reader at 91b50aa73. All documents closed. The direct Linux helper decoded a JPEG outside Flatpak. In the packaged path only the host and helper launch were controlled, and closing dropped late answers.
+  - Still needed together are the actual installed grant from T844, real sandbox cancellation in T1016 and the extension from T1017. Keep PDF and additional documents separate.
+- 2026-12-23T20:35Z For clarity, the Flatpak simulation included its presence marker, the extension, the helper process and its replies. The direct JPEG check used a real helper. Neither check drew a window.

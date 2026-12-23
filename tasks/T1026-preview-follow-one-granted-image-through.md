@@ -1,12 +1,11 @@
 ---
 id: T1026
 title: Preview — Follow one granted image through the generated viewer and the Kit picture reader
-status: in-progress
+status: done
 owner: Preview package agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:34Z
-blocked: Awaiting Apps review of the controlled package evidence. Installed checks remain with T844, T1016 and T1017.
+updated: 2026-12-23T20:35Z
 parent: T103
 ---
 
@@ -34,3 +33,11 @@ Use generated data and an isolated test host. Separate what the app does from wh
 - 2026-12-23T20:34Z checked: Check the actual generated viewer with the new reader, including early dimensions, pixel delivery, refusal and closing during a pending read. Verify the document and decoded image are released. State exactly which parts were controlled.
 - 2026-12-23T20:34Z checked: Compare with T1014. Identify remaining gaps for T844, T1016 and T1017. Keep any additional-document policy, design and registration separate.
 - 2026-12-23T20:34Z blocked: Awaiting Apps review of the controlled package evidence. Installed checks remain with T844, T1016 and T1017.
+- 2026-12-23T20:35Z unblocked: Verified the 21 evidence hashes, unchanged entry and identical PNG and JPEG application bundles. Checked registration, close and release in all eight traces.
+- 2026-12-23T20:35Z done
+
+## Result
+
+The generated viewer accepted dimensions and pixels with the new Kit reader in a controlled Flatpak path. All eight documents closed. Each of three registered images was released once.
+
+A separate confined helper outside Flatpak decoded the generated JPEG. The test host received an image at 38.8 ms in one run. This does not measure drawing, installed grants or extension delivery.

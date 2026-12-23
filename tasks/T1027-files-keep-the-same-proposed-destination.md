@@ -5,7 +5,7 @@ status: in-progress
 owner: t1027-shared-proposal
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:33Z
+updated: 2026-12-23T20:34Z
 parent: T797
 ---
 
@@ -24,3 +24,5 @@ Use the shared queue and transfer readings. Leave the choice of how to suggest a
 
 - 2026-12-23T20:33Z started
 - 2026-12-23T20:33Z assigned: t1027-shared-proposal
+- 2026-12-23T20:34Z The current queue checks the attempt and result, but accepts a separate target argument at confirmation. A changed proposal needs its own identity.
+  - The queue will share one frozen choice across views and check that identity on both updates and confirmations. Keep cancellation tied to the attempt. No T797 or naming policy changes.
