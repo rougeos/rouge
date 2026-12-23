@@ -11602,11 +11602,11 @@ def activation(renderer, target, work):
         c("buffer 100 80")
         time.sleep(0.1)
         during, i = state(), newest()
-        marked = byid(i)["attention"]
+        m = byid(i)["attention"]
         b("popup-destroy")
         ok = wait_for(lambda: state() == ([i], [id_, ia, ib, i]), 2)
-        check(during == ([], [id_, ia, i, ib]) and not marked and ok,
-              f"{renderer}: a good token for a window shown while a menu is open: under its window ({during}), not marked ({marked}), then in front with the keyboard: {state()} (T511)")
+        check(during == ([], [id_, ia, i, ib]) and not m and ok,
+              f"{renderer}: a good token for a window shown while a menu is open: under its window ({during}), not marked ({m}), then in front with the keyboard: {state()} (T511)")
 
         # A good token is for the window it named, not for the next one on
         # the same surface.
