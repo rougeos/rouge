@@ -490,3 +490,21 @@ fn a_tree_left_with_no_node_gives_its_map_back() {
     assert!(t.nodes.is_empty());
     assert_eq!(t.nodes.capacity(), 0);
 }
+
+/// Every open app holds one of these for each element, and for each element of the rows its lists keep
+/// (T566: 3,640 bytes before the rare props and the styles were put apart, 14 MB in a file list).
+#[test]
+fn an_element_stays_small() {
+    let (node, props) = (size_of::<kit_core::tree::Node>(), size_of::<kit_core::props::Props>());
+    assert!(node <= 272, "an element is {node} bytes, its props {props}: a prop few elements have goes in props::Rare");
+}
+
+#[test]
+fn an_element_with_common_props_alone_keeps_no_rare_ones() {
+    let read = |v| kit_core::props::Props::decode(&props(v)).unwrap();
+    let common = read(json!({"tw": {"w": 40}, "id": "a", "label": "Save", "role": "button", "ev": 1, "disabled": true, "keys": null}));
+    assert!(common.rare.is_none() && common.keys.is_none() && common.actions.is_empty());
+    let rare = read(json!({"id": "a", "keys": ["Enter"]}));
+    assert_eq!(rare.keys.as_deref(), Some(&["Enter".to_string()][..]));
+    assert_eq!(rare.count, None);
+}

@@ -21,7 +21,7 @@
 
 use std::collections::HashSet;
 use std::ops::Range;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::Deserialize;
 
@@ -87,7 +87,7 @@ pub struct Icon {
     pub at: usize,
     pub node: NodeId,
     pub key: String,
-    pub glyph: Option<Glyph>,
+    pub glyph: Option<Arc<Glyph>>,
     pub stroke: Option<f32>,
     pub filled: bool,
     /// The text look of the run it sits in: its size is one em of it, its colour that run's.
