@@ -528,6 +528,10 @@ fn fade_em(s: &Style, inh: &Inherited) -> f32 {
     }
 }
 
+/// The letters a clamp with the middle cut keeps at the text's end: a revision and an extension
+/// ("rev 2.pdf"). Where they do not fit a line, the text is cut at its end.
+const CLAMP_TAIL: usize = 10;
+
 /// Text properties that do not inherit, and the inherited colour and alignment.
 pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     let c = inh.color.as_ref().map(|c| c.resolve(dark)).unwrap_or(theme::text(dark));
@@ -570,11 +574,12 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     }
     if let Some(n) = s.lines.filter(|n| *n > 0) {
         // A clamp with the fade: the last line it keeps fades out at its end when lines were
-        // cut, in place of the ellipsis. With the middle cut, the ellipsis stands in the middle of
-        // the lines kept, so that the text's end stays.
+        // cut, in place of the ellipsis. With the middle cut, the lines before the last stay whole
+        // and the last is cut, `CLAMP_TAIL` letters after its ellipsis: an even split would put the
+        // ellipsis on either line, by the width of a letter.
         e = match s.truncate {
             Some(Truncate::Fade) => e.wrap_anywhere().max_lines_fade_width(n, fade_em(s, inh)),
-            Some(Truncate::Middle) => e.wrap_anywhere().max_lines(n).elide_middle(),
+            Some(Truncate::Middle) => e.wrap_anywhere().max_lines(n).elide_middle_with(rune::text::MiddleTruncate::tail(CLAMP_TAIL)),
             _ => e.wrap_anywhere().max_lines(n),
         }
     }
