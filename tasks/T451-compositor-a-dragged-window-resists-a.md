@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:15Z
+updated: 2026-12-23T05:26Z
 ---
 
 ## Goal
@@ -119,3 +119,12 @@ Lean: 1
   - Fixed in d52e573c8; three rounds at 2 and at 4 CPUs and the whole headless check are running.
 - 2026-12-23T05:15Z The coordinator started the desktop workflow on d52e573c8 (run 51254381001) because the build machine's queue is five deep. My remote job stays queued.
   - No push to the branch until the coordinator has read that run.
+- 2026-12-23T05:25Z Desktop run 51254381001 on d52e573c failed: six existing lines on both painters (window buttons, a window moved by the person over a zone, a window on a changed output, a window whose app does not answer), none in the new step. The coordinator's reading, to be confirmed by the agent line by line: older checks' drags now meet the resistance; and one line (a window 200 points from where it should be) may be a real fault, a move made by the compositor itself meeting the resistance. Not landed.
+- 2026-12-23T05:26Z Hosted run 51254381001 (d52e573c8): six checks failed, in scale_review, session_ready and server_frames on both renderers.
+  - Cause: their one-motion drags (test_drag) read as slow and were held 32 points; nothing the compositor moves itself passes through the rule.
+  - Fix in 08090e968: the press is the speed's first sample, so a jump at once after the press passes; no check changed.
+  - The whole check runs next on the build machine.
+- 2026-12-23T05:26Z The six failures are one cause, confirmed by the agent from the code and the logs: none is a move the compositor makes itself (only the two pointer grabs call the rule). The older checks drag with a press and one motion at the same instant; with no earlier sample the speed read as slow, so the window used its 32-point hold and ended 32 short, and later presses missed.
+  - The 200 points in one line are that step's own subject, not a hold.
+  - Fix accepted by the coordinator over turning the hold off in each check: the press is the speed's first sample, so a throw at once after the press passes and a press, a pause, then a slow approach is held. Conditions given: the zero interval, a small first motion not reading as fast, lines through real input for both sides.
+  - The agent's earlier 2-CPU job had run only the new step; the whole check runs before the next hosted run.

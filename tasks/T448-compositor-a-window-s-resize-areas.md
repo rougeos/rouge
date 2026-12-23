@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:10Z
+updated: 2026-12-23T05:25Z
 ---
 
 ## Goal
@@ -164,3 +164,7 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 - 2026-12-23T05:10Z Preview entry (agent t448-preview): started on kit/t448-preview, from main.
   - The plan: a TypeScript port of grips.rs's grip and its values, tested against the Rust unit tests' own cases; one canvas entry, 'Window resize areas: try and tune', in kit/apps/prototypes.
   - The coordinator dropped the radius knob (the library's window frame has its radius fixed): the windows are drawn at our radius; radius 0 stays in the port's tests.
+- 2026-12-23T05:25Z Preview entry: first version on kit/t448-preview (402b2640, [skip ci]).
+  - The port of grips.rs (with corners.rs's curve and cursor.rs's cursors) passes grips.rs's own unit tests, replayed as node tests: 11 of 11; 5 deliberate faults in the port were each caught.
+  - The tint as drawn, read back from off-screen pictures pixel by pixel against the rule: at scale 2, 3.7 million pixels round three windows, defaults and a changed set, light and dark, none off by more than 1.4 levels of 255.
+  - Still to do: a real pointer drag from each area, on the remote build machine.
