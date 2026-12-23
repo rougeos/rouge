@@ -110,7 +110,8 @@ other toolkits tried keep doing accents by themselves.
 
 **For the others, only while the picker is open.** An app begins to say where its caret is, and often sends the text
 around it, once the compositor tells it that text input is on a window (`enter`). The compositor sends that when the key
-is pressed, and takes it back (`leave`) at the close. At any other time an app sends nothing.
+is pressed, and takes it back (`leave`) at the close. At any other time GTK 3, Qt and Firefox sent nothing about their
+text, and Chromium one place of its caret as it started. What an app sends then is dropped as it arrives.
 
 1. The key is pressed. The grab starts, and the app's window gets `enter`.
 2. The app answers with its field, or does not, within 100 ms. In the trials it took 0.3 to 4 ms.
