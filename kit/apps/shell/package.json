@@ -10,7 +10,8 @@
     "name": "Desktop",
     "hasWindow": false,
     "readsShellFeed": true,
-    "takesSystemKeys": true
+    "takesSystemKeys": true,
+    "launcherSurface": "launcher"
   },
   "scripts": {
     "build": "kit-react build --entry src/main.tsx --out dist/app.mjs --css src/app.css",
@@ -18,6 +19,8 @@
   },
   "dependencies": {
     "@rouge-kit/react": "*",
+    "@rouge-kit/shell-feed": "*",
+    "@rouge-kit/shell-launcher": "*",
     "@rouge-kit/shell-menubar": "*",
     "@rouge-kit/style": "*"
   },

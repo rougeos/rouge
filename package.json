@@ -26,6 +26,7 @@
     "kit/apps/shell",
     "kit/apps/shell-background",
     "kit/apps/shell-feed",
+    "kit/apps/shell-launcher",
     "kit/apps/shell-menubar",
     "kit/apps/shell-painter",
     "kit/apps/tasks",

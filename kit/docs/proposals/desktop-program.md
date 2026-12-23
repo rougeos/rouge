@@ -75,7 +75,7 @@ render(
 
 - A package of its own in `kit/apps/`, whose main export is a component with no props.
 - It mounts its surfaces itself, one or several, and unmounts one that has nothing to show. The
-  launcher is mounted always and shows its surface only while it is open.
+  launcher's panel is always mounted and drawn, and the compositor shows it (T972).
 - Its logic is in controller hooks, so its canvas entries run over fakes, as the bar's do today.
 - It does nothing as its modules load: no file read, no socket opened. An error there is in no
   part's tree, and ends the program at every start.

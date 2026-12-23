@@ -13,10 +13,14 @@ if (process.argv[2] === "program") {
   watchFocus((app) => say("focus", app ?? null));
   watchCapsLock((isOn) => say("capsLock", isOn ?? null));
   watchSystemKeys((key, isRepeat) => say("key", key, isRepeat));
-  const stop = watchLauncher((event) => {
+  const { now, stop } = watchLauncher((event) => {
     say("launcher", event);
-    if (event === "closed") stop();
+    if (event === "closed") {
+      stop();
+      say("last", watchLauncher(() => {}).now);
+    }
   });
+  say("at first", now ?? null);
 } else {
   /** What the program saw of `writes`, each written on its own. */
   const seen = async (writes) => {
@@ -47,12 +51,14 @@ if (process.argv[2] === "program") {
       { launcher: "opened" },
     ].map((l) => `${JSON.stringify(l)}\n`).join("");
     assert.deepEqual(await seen([lines.slice(0, 40), lines.slice(40, 131), "", lines.slice(131)]), [
+      ["at first", null],
       ["focus", { appId: "com.example.Notes", title: "Notes" }],
       ["capsLock", false],
       ["key", "volumeUp", false],
       ["launcher", "wanted"],
       ["launcher", "opened"],
       ["launcher", "closed"],
+      ["last", "closed"],
       // The feed's end: nothing is known any more.
       ["focus", null],
       ["capsLock", null],
@@ -60,6 +66,6 @@ if (process.argv[2] === "program") {
   });
 
   test("a feed of another version is not read", async () => {
-    assert.deepEqual(await seen(['{"feed":2}\n{"launcher":"opened"}\n']), []);
+    assert.deepEqual(await seen(['{"feed":2}\n{"launcher":"opened"}\n']), [["at first", null]]);
   });
 }

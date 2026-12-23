@@ -19,9 +19,10 @@
 //   comes, in order. A held level repeats (`"repeat":true`), from the compositor. Read here are
 //   Caps Lock, and the volume's three keys (step 2); the other keys change nothing until their
 //   levels come (kit/docs/proposals/bar-center-piece.md).
-// - For the piece that has the launcher (`launcherSurface`, `launcher = …`; T972), what became of
-//   its panel, each once done: `{"launcher":"opened"}`, `{"launcher":"closed"}`, and
-//   `{"launcher":"wanted"}` when its key found no panel ready. Events, in order with the keys.
+// - For the piece that has the launcher (`launcherSurface`, `launcher = …`; T972),
+//   `{"launcher":"closed"}` at the start: the compositor keeps its panel off the screen until its
+//   key. Then what became of it, each once done: `{"launcher":"opened"}`, `{"launcher":"closed"}`,
+//   and `{"launcher":"wanted"}` when the key found no panel ready.
 //
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
@@ -82,6 +83,7 @@ const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
 const launcherListeners = new Set<(event: LauncherEvent) => void>();
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
+let launcher: LauncherEvent | undefined;
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -164,6 +166,7 @@ function openFeed(): void {
     }
     if (typeof message.launcher === "string" && LAUNCHER_EVENTS.has(message.launcher)) {
       const event = message.launcher as LauncherEvent;
+      launcher = event;
       launcherListeners.forEach((listener) => listener(event));
     }
   };
@@ -211,10 +214,10 @@ export function watchSystemKeys(listener: (key: SystemKey, isRepeat: boolean) =>
   return () => keyListeners.delete(listener);
 }
 
-/** Each thing that becomes of the launcher's panel, as it happens (an event, not a state); returns
- *  the way to stop. */
-export function watchLauncher(listener: (event: LauncherEvent) => void): () => void {
+/** What last became of the launcher's panel (undefined: the compositor does not show one), and each
+ *  thing that does, in order; returns the way to stop. */
+export function watchLauncher(listener: (event: LauncherEvent) => void): { readonly now: LauncherEvent | undefined; readonly stop: () => void } {
   openFeed();
   launcherListeners.add(listener);
-  return () => launcherListeners.delete(listener);
+  return { now: launcher, stop: () => launcherListeners.delete(listener) };
 }

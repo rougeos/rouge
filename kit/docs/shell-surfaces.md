@@ -292,9 +292,13 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
 - It stands in the middle of the display. `edge` and `align="center"` only make it its content's
   size.
 - `watchLauncher` tells what became of it, each once done: `"opened"`, `"closed"`, and `"wanted"`
-  when the key was pressed and no panel was ready.
-- Under another compositor, on macOS and in the canvas nothing keeps it off the screen: it is an
-  ordinary surface there.
+  when the key was pressed and no panel was ready. `"closed"` comes once at the start too, and `now` is
+  the last one.
+- Under another compositor nothing says `"closed"`, and nothing keeps the panel off the screen. So
+  the app mounts it only once `now` is there, or a first event comes.
+- A launcher that fails is a `<Part>` that comes back when it is asked for:
+  `comesBackOn={comeBack => …}` is called as the program starts, and `comeBack` mounts the part at
+  once if it is away or left out (`apps/shell/src/onLauncherWanted.ts`).
 
 ## What a piece hands its children
 

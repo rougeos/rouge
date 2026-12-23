@@ -1,0 +1,96 @@
+// The apps that the launcher lists, in its order, and starting one: the launcher's controller of the
+// apps (kit/docs/app-structure.md).
+//
+// The panel does not wait for the app it starts. One that does not start is `failed`, for the panel
+// to say the next time it is on the screen, and no longer after that.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { startApp, type StartResult } from "@rouge-kit/apps";
+import { useLocale } from "@rouge-kit/intl";
+import { controller, log } from "@rouge-kit/react";
+import { watchLauncher } from "@rouge-kit/shell-feed";
+import { apps as installedApps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
+
+//
+// Types.
+//
+
+export interface LauncherApp {
+  readonly id: string;
+  /** In the session's language, where the app has a name in it. */
+  readonly name: string;
+  readonly icon: AppIconFile | undefined;
+}
+
+export interface LauncherAppsController {
+  /** The system's own first, then by name. Undefined until they are known. */
+  readonly apps: readonly LauncherApp[] | undefined;
+  /** The app that was started and did not open. */
+  readonly failed: LauncherApp | undefined;
+  readonly start: (app: LauncherApp) => void;
+}
+
+//
+// Constants.
+//
+
+/** The answers that say it did not open. Of one that gave no answer in time, nobody knows. */
+const FAILURES: ReadonlySet<StartResult["kind"]> = new Set(["appMissing", "refused", "startFailed"] as const);
+
+//
+// Controller.
+//
+
+export const useLauncherApps = controller(function useLauncherApps(): LauncherAppsController {
+  const installed = useSystemValue(installedApps.names);
+  const { language } = useLocale();
+  const [failed, setFailed] = useState<LauncherApp | undefined>(undefined);
+  const started = useRef(0);
+
+  const apps = useMemo(() => {
+    if (installed.kind !== "value") {
+      return undefined;
+    }
+    const { apps: all, names, icons } = installed.value;
+    const { compare } = new Intl.Collator(language, { numeric: true });
+    return [...all]
+      .filter(([, app]) => !app.isUnlisted)
+      .map(([id, app]) => ({ id, name: names.get(id) || id, icon: icons.get(id), isSystem: app.isSystem }))
+      .sort((a, b) => Number(b.isSystem) - Number(a.isSystem) || compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
+  }, [installed, language]);
+
+  // Said once: it is gone with the panel that showed it.
+  useEffect(() => {
+    if (!failed) {
+      return;
+    }
+    let isSeen = false;
+    return watchLauncher(event => {
+      if (event === "opened") {
+        isSeen = true;
+      } else if (event === "closed" && isSeen) {
+        setFailed(undefined);
+      }
+    }).stop;
+  }, [failed]);
+
+  const start = useCallback((app: LauncherApp) => {
+    started.current += 1;
+    const attempt = started.current;
+    setFailed(undefined);
+    startApp(app.id).then(
+      result => {
+        if (attempt === started.current && FAILURES.has(result.kind)) {
+          setFailed(app);
+        }
+      },
+      (e: unknown) => {
+        log(`[launcher] an app could not be asked to start: ${String(e)}`);
+        if (attempt === started.current) {
+          setFailed(app);
+        }
+      },
+    );
+  }, []);
+
+  return { apps, failed, start };
+});
