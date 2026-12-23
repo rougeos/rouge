@@ -1,0 +1,148 @@
+#!/bin/bash
+# app-publish: signs built apps into the published repository, and copies it
+# to where it is served from, in the order clients need
+# (os/docs/app-delivery.md; task T245, decisions D402 and D406).
+#
+#   app-publish sign BUILT STATE --key FPR --key FPR [--homedir DIR] [--new]
+#   app-publish upload STATE SERVED
+#   app-publish clean STATE SERVED
+#
+# BUILT    a repository as built: not signed (os/elements/delivery/repo.bst)
+# STATE    the published repository, whole, as the last publication left it.
+#          `sign` adds to it: clients update from what it already holds, and
+#          its list of contents replaces the one before. --new starts one
+# SERVED   the folder that is served. Only a local folder is written today:
+#          there is no address yet, and nothing here reaches a network
+# --key    the fingerprint of a signing key, in the GnuPG home DIR (or the
+#          default one). Two, so that one can be withdrawn; --one-key allows one
+#
+# sign: every ref BUILT holds is committed again on top of what STATE has of
+# it, with the time of now (Flatpak refuses an update older than what is
+# installed, and what is built carries a fixed time); a ref whose files did
+# not change stays. Then the newest commit of EVERY ref in STATE gets the
+# signatures it lacks, so that a new key covers what has not changed for
+# months. Then deltas, the list of contents, and pruning. At the end STATE is
+# read as a machine that trusts only the one key would, for each key.
+# Interrupted, it is run again: nothing of it reaches SERVED before `upload`.
+#
+# upload: everything the list names first, the list last, and `summary.idx`
+# last of all: the one file that turns clients to the new version. Nothing is
+# deleted, for the clients in the middle of the version before; `clean` does
+# that, later.
+#
+# One publication at a time: each command holds STATE.lock, and fails if
+# another has it.
+set -euo pipefail
+export LC_ALL=C
+die() { echo "app-publish: $*" >&2; exit 1; }
+usage() { sed -n '5,7s/^# *//p' "$0" >&2; exit 2; }
+
+cmd=${1:-}; [ $# -ge 3 ] || usage
+from=$2; to=$3; shift 3
+keys=(); homedir=; new=0; one=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --key) keys+=("${2:?--key FPR}"); shift 2 ;;
+    --homedir) homedir=${2:?--homedir DIR}; shift 2 ;;
+    --new) new=1; shift ;;
+    --one-key) one=1; shift ;;
+    *) usage ;;
+  esac
+done
+# Commits kept of each ref: the newest and the ones deltas start from.
+DEPTH=3
+
+[ "$cmd" = sign ] && state=$to || state=$from
+[ "$cmd" = sign ] && [ "$new" = 1 ] || [ -f "$state/config" ] || die "$state is not a repository: the state of the last publication is needed (--new starts one)"
+exec 9> "${state%/}.lock"
+flock -n 9 || die "another publication holds ${state%/}.lock"
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+
+refs() { ostree --repo="$1" refs | grep -E "$2" | sort || true; }
+gpghome() { gpg ${homedir:+--homedir="$homedir"} --batch "$@"; }
+
+# read_as KEYFILE: STATE as a machine that trusts KEYFILE and nothing else
+# reads it: the list of contents through Flatpak, and each commit's signature.
+read_as() {
+  local c; c=$(mktemp -d "$tmp/client.XXXX")
+  local url; url=file://$(realpath "$state")
+  FLATPAK_USER_DIR=$c/flatpak flatpak remote-add --user --gpg-import="$1" published "$url"
+  FLATPAK_USER_DIR=$c/flatpak flatpak remote-ls --user --all --arch='*' --columns=ref published > "$c/listed"
+  [ -s "$c/listed" ] || { echo "its list of contents is empty or not signed with this key" >&2; return 1; }
+  ostree --repo="$c/repo" init --mode=archive
+  ostree --repo="$c/repo" remote add --gpg-import="$1" --set=gpg-verify=true --set=gpg-verify-summary=true published "$url" >/dev/null
+  local r; for r in $(refs "$state" '^(app|runtime|appstream2?)/'); do
+    ostree --repo="$c/repo" pull --commit-metadata-only published "$r" >/dev/null || { echo "$r is not signed with this key" >&2; return 1; }
+  done
+}
+
+case "$cmd" in
+sign)
+  [ "${#keys[@]}" -ge 2 ] || { [ "${#keys[@]}" = 1 ] && [ "$one" = 1 ]; } || die "two different --key are needed (or one and --one-key)"
+  [ "$(printf '%s\n' "${keys[@]}" | sort -u | wc -l)" = "${#keys[@]}" ] || die "the same --key twice"
+  for k in "${keys[@]}"; do [[ $k =~ ^[0-9A-F]{40}$ ]] || die "$k is not a whole fingerprint"; done
+  built=$(refs "$from" '^(app|runtime)/'); [ -n "$built" ] || die "$from holds no app and no extension"
+  sign=(); for k in "${keys[@]}"; do sign+=("--gpg-sign=$k"); done
+  [ -z "$homedir" ] || sign+=("--gpg-homedir=$homedir")
+
+  if [ "$new" = 1 ]; then
+    [ ! -e "$state/config" ] || die "$state exists already: --new is for the first publication only"
+    ostree --repo="$state" init --mode=archive
+  elif [ -e "$state/summary" ]; then
+    # Nothing is built on a state that is damaged, or that we did not sign.
+    ostree --repo="$state" fsck --quiet || die "$state is damaged"
+    gpghome --export > "$tmp/known.gpg"
+    read_as "$tmp/known.gpg" || die "$state is not as a publication of ours left it"
+  fi
+
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  for r in $built; do
+    flatpak build-commit-from --no-update-summary --timestamp="$now" --subject="published $now" \
+      "${sign[@]}" --src-repo="$from" --src-ref="$r" "$state" "$r"
+  done
+  flatpak build-update-repo --no-update-summary --generate-static-deltas "${sign[@]}" "$state"
+  for r in $(refs "$state" '^(app|runtime|appstream2?)/'); do
+    for k in "${keys[@]}"; do
+      ostree --repo="$state" gpg-sign ${homedir:+--gpg-homedir="$homedir"} "$(ostree --repo="$state" rev-parse "$r")" "$k" >/dev/null
+    done
+  done
+  flatpak build-update-repo --no-update-appstream --prune --prune-depth="$DEPTH" "${sign[@]}" "$state"
+
+  for k in "${keys[@]}"; do
+    gpghome --export "$k" > "$tmp/$k.gpg"
+    read_as "$tmp/$k.gpg" || die "$state cannot be read with $k alone"
+  done
+  echo "signed with ${#keys[@]} key(s), not uploaded:"
+  for r in $(refs "$state" '^(app|runtime)/'); do echo "  $r $(ostree --repo="$state" rev-parse "$r")"; done
+  ;;
+upload|clean)
+  served=$to
+  mkdir -p "$served"
+  ostree --repo="$state" fsck --quiet || die "$state is damaged"
+  # What a client reads. The rest (refs/, tmp/, state/) is the publisher's.
+  (cd "$state" && find config objects deltas summaries -type f 2>/dev/null | sort) > "$tmp/files"
+  last=(summary.idx.sig summary.sig summary summary.idx)
+  for f in summary summary.sig summary.idx; do [ -f "$state/$f" ] || die "$state has no $f: sign first"; done
+  # Whole or not there: written beside, then renamed.
+  put() { install -Dm644 "$state/$1" "$served/$1.part" && mv -f "$served/$1.part" "$served/$1"; }
+  if [ "$cmd" = upload ]; then
+    n=0
+    while read -r f; do
+      cmp -s "$state/$f" "$served/$f" && continue
+      put "$f"; n=$((n + 1))
+    done < "$tmp/files"
+    for f in "${last[@]}"; do [ ! -f "$state/$f" ] || put "$f"; done
+    echo "uploaded $n files, then the list of contents"
+  else
+    cmp -s "$state/summary.idx" "$served/summary.idx" || die "$served does not serve this state: upload first"
+    n=0
+    while read -r f; do
+      grep -qxF -- "$f" "$tmp/files" && continue
+      case " ${last[*]} " in *" $f "*) continue ;; esac
+      rm -f -- "$served/$f"; n=$((n + 1))
+    done < <(cd "$served" && find . -type f | sed 's|^\./||')
+    echo "removed $n files the published state no longer holds"
+  fi
+  ;;
+*) usage ;;
+esac
