@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:12Z
+updated: 2026-12-23T07:52Z
 ---
 
 ## Goal
@@ -163,3 +163,7 @@ Lean: 1
   - The merge of main and the docs pushed [skip ci] at 4f4bfb499. The pin there still has the motion fault.
 - 2026-12-23T07:12Z Confirmed on one build (job 20261223-065447-3db4 on d501dfa1f): the parts fade and table-columns fail 9 checks with the hold, none with it off (KIT_TEST_SHOW_BEFORE_CONTENT).
   - The fix is being tried over caret, switch, fade, table-columns, main, tables, lists and first-content (job 20261223-071202-5081).
+- 2026-12-23T07:50Z The motion fix holds: 493 PASS, 0 FAIL over caret, switch, fade, table-columns, main, tables, lists and first-content (job 20261223-071202-5081).
+  - The follow-up patch is with the coordinator for the fork; the tracked patch file holds the whole.
+  - Left for the hosted run: prototypes, conformance, and the follow-up's first macOS build.
+- 2026-12-23T07:52Z The fork's follow-up is pushed by the coordinator (0a1cf38f, tag first-present-hold-2); its tree equals the one tested. Pinned, main merged (b2051e51b), pushed [skip ci] at 887f88a8f: the head for the full run.

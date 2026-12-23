@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:28Z
+updated: 2026-12-23T07:42Z
 parent: T524
 ---
 
@@ -67,3 +67,16 @@ Please provide a way to show an already decoded picture in the icon slot and req
 - 2026-12-23T07:28Z The canvas entries are drawn and looked at, at scale 1 and 2, light and dark: each picture is whole, sharp and centered at its own shape; no row and no text moved; the folder, the refused and the missing one keep their icons; a selection leaves the pictures' colors.
   - One fault seen there: the 'outlined' look showed no hairline, because a picture was drawn over its element's own border. True of every Image with a border. Fixed: the border goes over the picture, along its edge; a check reads it.
   - T672's fix and main are merged in. The checks and the Mac's module for the new pictures are started.
+- 2026-12-23T07:31Z For the coordinator to place, both found by reading and neither run:
+  - 1. A web view whose source changes in a box that keeps its size.
+  - What: the new source is never told its size, so its producer draws at none, or at the last it had. The same for a new element under the same test id in the same box.
+  - Where: kit/crates/backend-rune/src/surface.rs, element(): on_layout_any calls laid_out on the source of that build, and the renderer tells a box once per element name. A box kept by name, as image.rs now does (BOXES), would do.
+  - How it shows: two pages swapped in one place (tabs): the second stays blank until the window is resized.
+  - 2. An overlay opened from inside a popup, replacing another in one commit against the same anchor and side (T535, behind its switch).
+  - What: its zero-size watch has no name of its own, so it takes the old one's place and is told nothing: the popup never learns where its anchor is. Narrower than I first said: an overlay of the window itself reads its anchor's place from the last layout (popups.rs, 'anchored-at-view') and is safe.
+  - Where: kit/crates/backend-rune/src/overlay.rs, attach(), the watch given to popups::want. A name from the overlay's own node, as its stand-in has (kit-at-ID), would do.
+  - How it shows: the second submenu does not open; KIT traces 'overlay-step ... no-anchor'.
+- 2026-12-23T07:37Z Pushed a5f903197. The border over a picture is seen in the canvas entries now; the compared hairline is the see-through line token, so that a thin strip is not hidden under it.
+  - Waiting: the remote checks of the merged branch (20261223-072827-868c) are 8th in the line of 9.
+- 2026-12-23T07:42Z The coordinator's full run (51277828400: arm64, x86_64, macOS) is going on a5f903197. The queued remote job of the same checks (20261223-072827-868c) was stopped before it began, at the coordinator's word: it gave no result.
+  - The branch's head is 6d58b100a, the same work with main merged in; pushed after that run began, which it did not cancel.

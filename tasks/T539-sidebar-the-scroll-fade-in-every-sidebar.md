@@ -5,7 +5,7 @@ status: in-progress
 owner: scroll bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:27Z
+updated: 2026-12-23T07:35Z
 ---
 
 ## Goal
@@ -79,3 +79,5 @@ The canvas's own list and the Messages prototype do not use the Sidebar; a fade 
   - The proof waiting in line is of the commit before it; its id is 20261223-072153-ab7a (the entry above has it wrapped in a stray word).
 - 2026-12-23T07:27Z The apps coordinator agrees to the Files change on this branch and asks that the sidebar's alignment be checked. Files' own check (files-home) now reads it on the real app, in a commit of its own: the sidebar's list against the content card's top line.
   - Not run yet: it needs Linux, and the first run to have it is the workflow run.
+- 2026-12-23T07:35Z On the coordinator's word (07:35Z), T649's fix to one test file rides on this branch's workflow run. After the remote proof is read: merge main, then kit/t649-hold-home (0ec1be09), push, and hand over that head.
+  - Waiting on the remote proof, in line since 07:21Z.
