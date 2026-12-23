@@ -273,6 +273,11 @@ Placed on 2026-12-21, in this order after what is already in work:
 - After a change of scale a window lies whole in the usable part of the screen (T956): one was left with 64 points below it. In work.
 - The control that shows a cut name whole takes its content's size (T957): the dock's folder panel collapsed around it. In work.
 - The build job links the scrolling tool without the optimizer, if the conformance checks give the same numbers (T959): about 90 s of every verdict. Being measured.
+- The launcher as a real part of the desktop (T972), started 2026-12-23: the form is the owner's since D99, and what it needs is on main (the list of apps, starting one, menus in surfaces of their own). The installed apps first; files, arithmetic and an app's menu items after it (T143, T741). Typing begun before the app's window is there goes in with it (T455).
+- The framework's interface toward an installed app gets a number, checked at start (T427), started 2026-12-23: the base system made it a condition of the first published app.
+- How a sideways swipe back looks (T973): a design round beside the bricks; the rules are written (T548).
+- Two component states written together are never drawn (T971): after T679's rules are on main. Better brick, small.
+- Every window's root node carries its title (T376), and an app that throws at its start says so (T306): old and small, taken as an agent came free on 2026-12-23. So is the check of the language's own Chinese, Japanese and Korean forms (T466).
 - A word longer than its line breaks with a hyphen where its language says (T958): first a page on the dictionaries that exist and their licenses. Later; nothing waits for it.
 - Found by measuring, each to an idle agent: a font of 38 MB read for the first Korean line and not drawn (T857), a frame that macOS sometimes does not give (T843), and the parts of a window that did not change but are drawn again in every frame (half the processor's time in the lock screen's move, T310), which is a change in the renderer.
 - The session is told when nobody uses the machine (T764): the automatic brightness (T601) waits for it, and the automatic lock and sleep will. After the sandbox work (T609), whose table says who is offered what.
@@ -294,7 +299,7 @@ Placed on 2026-12-21, in this order after what is already in work:
 
 ## Waiting
 
-- **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The compositor's half of T444; design first, both outside readers. After T444 is on main.
+- **Type-ahead across a window opening (T455):** keys typed after the key that opens a window go to that window. The design is written and accepted by the coordinator (`desktop/compositor/docs/proposals/type-ahead.md`, 2026-12-23); it is built with the launcher (T972) and not before, and both outside readers read the queue.
 
 - **Virtual input devices made by an app (T453, D199):** the compositor never takes one as the seat's keyboard or pointer. Designed with the device approval dialog (Q175), not before: nothing in a sandbox can create one until then.
 

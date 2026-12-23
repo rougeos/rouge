@@ -345,7 +345,8 @@ Smithay's `xdg_activation`, at our pin **(R)**:
 
 Keys typed between a launch and its window go to the old window today, and here they also end the token. So
 someone who presses Return in the launcher and types at once keeps typing in the old window. T455 would hold
-those keys for the new window. A key that is held has gone nowhere, so it would not end the token.
+those keys for the new window. A key that is held has gone nowhere, so it would not end the token. The proposal, not
+built: [proposals/type-ahead.md](proposals/type-ahead.md).
 
 ## The checks
 
