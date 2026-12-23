@@ -51,7 +51,11 @@ def main():
         check("field-caret.nothing-told-at-the-start", start == {"name": "none", "told": "0", "secret": "none", "selection": f"{AT}-{AT}", "offset": "300"}, start)
         check("field-caret.body.opens-at-its-offset", abs(scrolled(a) - 300) <= 1, {"scrolled": scrolled(a)})
 
+        # A field opens with its caret at the end of its text: Home first, so that End moves it.
         click(a, "name")
+        key("Home")
+        got = says(a, "name", "0-0")
+        check("field-caret.home", got == "0-0", got)
         key("End")
         got = says(a, "name", "9-9")
         check("field-caret.end", got == "9-9", got)
