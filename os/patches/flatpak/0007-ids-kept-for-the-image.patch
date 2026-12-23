@@ -10,6 +10,8 @@ and from nowhere else:
   refuses another, with the runtime and the extensions of both looked for
   in that installation alone, and no other folder for /app or /usr;
 - a pull and a deploy into any other installation are refused;
+- no other app follows one of them as its new name: it is not installed in
+  its place, and a start moves no data from it;
 - the list is read as the ceiling is (0003). If it cannot be, or holds no
   name, every id counts as kept, and so only the image's apps start.
 
@@ -561,7 +563,7 @@ index 807fbc5..db8ccec 100644
      }
  
 diff --git a/common/flatpak-dir.c b/common/flatpak-dir.c
-index e2b9ff8..ab1b36f 100644
+index e2b9ff8..3d94f64 100644
 --- a/common/flatpak-dir.c
 +++ b/common/flatpak-dir.c
 @@ -100,6 +100,13 @@
@@ -578,18 +580,22 @@ index e2b9ff8..ab1b36f 100644
  #ifdef USE_SYSTEM_HELPER
  /* This uses a weird Auto prefix to avoid conflicts with later added polkit types.
   */
-@@ -119,6 +126,10 @@ static FlatpakOciRegistry *flatpak_dir_create_system_child_oci_registry (Flatpak
+@@ -119,6 +126,14 @@ static FlatpakOciRegistry *flatpak_dir_create_system_child_oci_registry (Flatpak
                                                                           const char   *token,
                                                                           GError      **error);
  
 +static gboolean flatpak_dir_check_may_hold (FlatpakDir *self,
 +                                            const char *ref_str,
 +                                            GError    **error);
++static gboolean flatpak_dir_check_may_follow (FlatpakDir         *self,
++                                              FlatpakDecomposed  *ref,
++                                              const char * const *previous_ids,
++                                              GError            **error);
 +
  static OstreeRepo * flatpak_dir_create_child_repo (FlatpakDir   *self,
                                                     GFile        *cache_dir,
                                                     GLnxLockFile *file_lock,
-@@ -7250,6 +7261,11 @@ flatpak_dir_pull (FlatpakDir                           *self,
+@@ -7250,6 +7265,11 @@ flatpak_dir_pull (FlatpakDir                           *self,
    g_autofree char *name = NULL;
    g_autofree char *current_checksum = NULL;
  
@@ -601,7 +607,7 @@ index e2b9ff8..ab1b36f 100644
    if (!flatpak_dir_ensure_repo (self, cancellable, error))
      return FALSE;
  
-@@ -7498,6 +7514,9 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
+@@ -7498,6 +7518,9 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
    gboolean ret = FALSE;
    g_autofree const char **ref_bindings = NULL;
  
@@ -611,7 +617,7 @@ index e2b9ff8..ab1b36f 100644
    if (!flatpak_dir_ensure_repo (self, cancellable, error))
      return FALSE;
  
-@@ -9115,6 +9134,7 @@ rewrite_export_dir (const char         *app,
+@@ -9115,6 +9138,7 @@ rewrite_export_dir (const char         *app,
                    glnx_set_error_from_errno (error);
                    goto out;
                  }
@@ -619,7 +625,7 @@ index e2b9ff8..ab1b36f 100644
              }
  
            if (g_str_has_suffix (dent->d_name, ".desktop") ||
-@@ -9180,10 +9200,16 @@ flatpak_rewrite_export_dir (const char         *app,
+@@ -9180,10 +9204,16 @@ flatpak_rewrite_export_dir (const char         *app,
                              GError            **error)
  {
    g_autoptr(FlatpakContext) context = flatpak_context_new ();
@@ -636,17 +642,18 @@ index e2b9ff8..ab1b36f 100644
    if (!rewrite_export_dir (app, branch, arch, metadata, previous_ids, context,
                             export_dfd, ".", "",
                             cancellable, error))
-@@ -10101,6 +10127,9 @@ flatpak_dir_deploy (FlatpakDir          *self,
+@@ -10101,6 +10131,10 @@ flatpak_dir_deploy (FlatpakDir          *self,
    const char *flatpak;
    g_auto(GLnxTmpDir) tmp_dir_handle = { 0, };
  
-+  if (!flatpak_dir_check_may_hold (self, flatpak_decomposed_get_ref (ref), error))
++  if (!flatpak_dir_check_may_hold (self, flatpak_decomposed_get_ref (ref), error) ||
++      !flatpak_dir_check_may_follow (self, ref, previous_ids, error))
 +    return FALSE;
 +
    if (!flatpak_dir_ensure_repo (self, cancellable, error))
      return FALSE;
  
-@@ -11782,6 +11811,9 @@ flatpak_dir_install_bundle (FlatpakDir         *self,
+@@ -11782,6 +11816,9 @@ flatpak_dir_install_bundle (FlatpakDir         *self,
    if (metadata == NULL)
      return FALSE;
  
@@ -656,7 +663,7 @@ index e2b9ff8..ab1b36f 100644
    deploy_data = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY, cancellable, NULL);
    if (deploy_data != NULL)
      {
-@@ -15539,6 +15571,72 @@ flatpak_dir_get_system_default (void)
+@@ -15539,6 +15576,102 @@ flatpak_dir_get_system_default (void)
    return flatpak_dir_new_full (path, FALSE, extra_data);
  }
  
@@ -726,6 +733,36 @@ index e2b9ff8..ab1b36f 100644
 +  return flatpak_dir_fail_reserved (ref, list_error, FALSE, error);
 +}
 +
++/* Whether REF may come in the place of PREVIOUS_IDS, the names it is said to
++ * have had: it gets their data and their place in the menus. */
++static gboolean
++flatpak_dir_check_may_follow (FlatpakDir         *self,
++                              FlatpakDecomposed  *ref,
++                              const char * const *previous_ids,
++                              GError            **error)
++{
++  g_autoptr(GFile) image = g_file_new_for_path (IMAGE_INSTALLATION_DIR);
++
++  if (previous_ids == NULL || g_file_equal (self->basedir, image))
++    return TRUE;
++
++  for (int i = 0; previous_ids[i] != NULL; i++)
++    {
++      g_autofree char *list_error = NULL;
++
++      if (flatpak_id_is_reserved (previous_ids[i], &list_error))
++        {
++          g_autofree char *id = flatpak_decomposed_dup_id (ref);
++
++          return flatpak_fail_error (error, FLATPAK_ERROR_PERMISSION_DENIED,
++                                     _("%s cannot be installed in the place of %s, whose name is one that is kept "
++                                       "for the system's own apps"), id, previous_ids[i]);
++        }
++    }
++
++  return TRUE;
++}
++
  /* This figures out if it is a user or system dir automatically */
  FlatpakDir *
  flatpak_dir_get_by_path (GFile *path)
@@ -742,7 +779,7 @@ index 94a7bc8..1a83a84 100644
                                             FlatpakDecomposed  *ref,
                                             gboolean            use_ld_so_cache,
 diff --git a/common/flatpak-run.c b/common/flatpak-run.c
-index 2ea52f9..c218910 100644
+index 2ea52f9..a61aea5 100644
 --- a/common/flatpak-run.c
 +++ b/common/flatpak-run.c
 @@ -129,6 +129,7 @@ flatpak_run_extend_ld_path (FlatpakBwrap *bwrap,
@@ -832,7 +869,19 @@ index 2ea52f9..c218910 100644
  
    if (!glnx_opendirat (AT_FDCWD,
                         flatpak_file_get_path_cached (flatpak_deploy_get_dir (runtime_deploy)),
-@@ -3951,13 +3996,13 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+@@ -3705,6 +3750,11 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
+           g_autoptr(GFile) previous_app_id_dir = NULL;
+           g_autoptr(GFileInfo) previous_app_id_dir_info = NULL;
+           g_autoptr(GError) local_error = NULL;
++          g_autofree char *list_error = NULL;
++
++          /* The data of an id of the image's stays with it (Rouge) */
++          if (image_dirs == NULL && flatpak_id_is_reserved (previous_ids[i], &list_error))
++            continue;
+ 
+           previous_app_id_dir = flatpak_get_data_dir (previous_ids[i]);
+           previous_app_id_dir_info = g_file_query_info (previous_app_id_dir,
+@@ -3951,13 +4001,13 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
      }
  
    if (metakey != NULL &&

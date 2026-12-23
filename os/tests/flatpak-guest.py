@@ -995,6 +995,7 @@ def would_get(user):
 
 KEPT = "com.rougeos.test.Kept"
 KEPT_PLATFORM = "com.rougeos.test.KeptPlatform"
+KEPT_OLD, RENAMED = "com.rougeos.test.KeptOld", "org.rouge.Test.Renamed"
 KEPT_CONF = "/etc/flatpak/installations.d/fg-kept.conf"
 # Which copy each part came from: a line that the test wrote beside the
 # files of the app, of its platform, and of an extension of each.
@@ -1052,11 +1053,19 @@ def kept(user):
         time.sleep(2)
         return {"out": out[-600:], "started": os.path.exists(started)}
 
+    def data():
+        """The data of the id kept, and what the app that would follow it has."""
+        old, new = f"{home}/apps/{KEPT_OLD}", f"{home}/apps/{RENAMED}"
+        return {"kept": not os.path.islink(old) and os.path.exists(f"{old}/data/note"), "followed": os.path.exists(f"{new}/data/note")}
+
     # The image's own list, as it is.
+    as_user(user, f"mkdir -p {home}/apps/{KEPT_OLD}/data && echo mine > {home}/apps/{KEPT_OLD}/data/note")
     remotes = as_user(user, "flatpak remotes --user --columns=name")
     res["install"] = {k: install(v) for k, v in three.items()}
     res["bundle"] = sh(f"flatpak build-bundle {WORK}/repo-dir/repo {WORK}/kept.flatpak {KEPT} stable && chmod 644 {WORK}/kept.flatpak")[0]
     res["install"]["file"] = as_user(user, f"flatpak install --user -y --noninteractive {WORK}/kept.flatpak 2>&1")
+    # Its source says that it is called otherwise now, and Flatpak takes that one.
+    res["follow"] = {"install": install(KEPT_OLD), "installed": RENAMED in as_user(user, "flatpak list --user --columns=application")[1].split()}
     res["installed"] = here()
     res["remotes_kept"] = as_user(user, "flatpak remotes --user --columns=name") == remotes
 
@@ -1065,6 +1074,7 @@ def kept(user):
     ids("rouge-reserved-ids 1\norg.rouge.FgNobody\n")
     res["mount"] = sh(f"mount --bind {share} {CEIL_SHARE}")
     res["let_in"] = {k: install(v)[0] for k, v in {**three, "platform_extension": f"{RUNTIME}.Plug"}.items()}
+    res["follow"]["let_in"] = install(KEPT_OLD)
     mark = "; ".join(f"echo account > {fp}/{d}/current/active/files/fg-who" for d in (f"app/{KEPT}",))
     mark += "".join(f"; for d in {fp}/runtime/{r}/*/*/active/files; do echo account > $d/fg-who; done"
                     for r in (RUNTIME, KEPT_PLATFORM, f"{KEPT}.Plug", f"{RUNTIME}.Plug"))
@@ -1103,6 +1113,7 @@ def kept(user):
                      "spawned": spawned()}
     as_user(user, f"flatpak kill {KEPT}")
     res["start"] = {"app": who(), "platform": who(ref=f"{KEPT_PLATFORM}//1"), "library": library(), "other": who(ref=APP)}
+    res["follow"]["start"] = {"rc": who(ref=RENAMED)["rc"], **data()}
     had = os.path.exists(CEIL_GRANTS)
     sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS} && printf 'rouge-flatpak-grant 1\\ndevice all\\nrun runtime\\nrun devel\\n' "
        f"> {CEIL_GRANTS}/{KEPT} && chmod 644 {CEIL_GRANTS}/{KEPT}")
@@ -1158,13 +1169,18 @@ def kept(user):
             sh(f"mv {share}/reserved-ids {share}/reserved-ids.real && ln -s reserved-ids.real {share}/reserved-ids")
         res["unreadable"][name] = {"other": who(ref=APP), "image": who()["out"].splitlines()[:1]}
     res["unreadable_install"] = install("org.rouge.Test.Ask.None")
+    # Under another list Flatpak moves the data to the new name, as it does
+    # for any app: so the start above had something to refuse.
+    ids("rouge-reserved-ids 1\norg.rouge.FgNobody\n")
+    sh(f"rm -rf {home}/apps/{RENAMED}")
+    res["follow"]["other_list"] = {"rc": who(ref=RENAMED)["rc"], **data()}
     ids(image_list)
     # The platform gone from the image's installation: the account's is no substitute.
     sh(f"rm -rf {core}/runtime/{RUNTIME}")
     res["image"]["no_platform"] = who()
 
-    as_user(user, f"flatpak uninstall --user -y --noninteractive {KEPT_PLATFORM} {KEPT}.Plug {RUNTIME}.Plug; "
-                  f"rm -rf {home}/user/fg-kept-* {home}/apps/{KEPT} {home}/apps/{KEPT_PLATFORM}")
+    as_user(user, f"flatpak uninstall --user -y --noninteractive {KEPT_PLATFORM} {KEPT}.Plug {RUNTIME}.Plug {RENAMED}; "
+                  f"rm -rf {home}/user/fg-kept-* " + " ".join(f"{home}/apps/{i}" for i in (KEPT, KEPT_PLATFORM, KEPT_OLD, RENAMED)))
     res["umount"] = sh(f"umount {CEIL_SHARE}")
     sh(f"rm -rf {KEPT_CONF} {share} {WORK}/kept-new; GNUPGHOME={WORK}/repo-dir/gnupg gpgconf --kill all")
     res["left"] = here()

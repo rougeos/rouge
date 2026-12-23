@@ -1698,6 +1698,7 @@ def judge_kept(ke):
     empty = ("none", "image", "none", "none")
     installs = ke.get("install") or {}
     unread = ke.get("unreadable") or {}
+    follow = ke.get("follow") or {}
     return {
         "the image's list": re.fullmatch(r"root 644\nrouge-reserved-ids 1\n+com\.rougeos", ke.get("list", "")) is not None,
         "none is installed": ke.get("bundle") == 0 and len(installs) == 4 and all(
@@ -1715,6 +1716,11 @@ def judge_kept(ke):
         "an app of another name starts": who("start", "other") is not None,
         "none is updated": ke.get("newer") == 0 and (ke.get("update") or [0])[0] != 0
                            and stranger in ke["update"][1] and ke.get("update_kept") is True,
+        "no other app follows one as its new name": (
+            follow["install"][0] != 0 and "cannot be installed in the place of com.rougeos.test.KeptOld" in follow["install"][1]
+            and follow["installed"] is False and follow["let_in"][0] == 0
+            and follow["start"] == {"rc": 0, "kept": True, "followed": False}
+            and follow["other_list"] == {"rc": 0, "kept": False, "followed": True}) if len(follow) == 5 else follow,
         "the image's starts beside an account's copy, which does not": (
             (ke.get("image_install") or [1])[0] == 0 and no(other_copy, "both", "account") and who("both", "image") == plain),
         "no other folder takes a place": all(no("runs only with its own files", "folders", k) for k in ("app", "usr"))
@@ -2109,7 +2115,8 @@ def part_fp():
            "an app (from its source, or from a file), a platform and an extension under com.rougeos cannot be installed "
            "in an account, and leave nothing there. Three that came in under another list do not start: by the command, by Flatpak's library, by the "
            "Flatpak portal (asked by a copy that was running), or with a grant file; none is updated; and an app of "
-           "another name starts as before. With a stand-in for the image's installation at its path, the image's app "
+           "another name starts as before. An app that a source names as the new name of one of them is not installed "
+           "in its place, and one that was gets none of its data. With a stand-in for the image's installation at its path, the image's app "
            "starts while an account's copy beside it is refused as another copy of it; it takes its platform and the "
            "extensions of both from there and none of the account's, by markers in the files of each; another folder "
            "for /app or /usr is refused, and no variable makes the account's folder the image's; its sub-sandbox "

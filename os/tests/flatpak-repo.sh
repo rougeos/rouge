@@ -211,6 +211,14 @@ printf '[Application]\nname=com.rougeos.test.Kept\nruntime=org.rouge.Test.Platfo
   "$arch" "$arch" > "$d/metadata"
 flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
 rm -rf "$d"
+# One whose source says that it has a new name, outside the ids kept.
+for app in com.rougeos.test.KeptOld org.rouge.Test.Renamed; do
+  mkdir -p "$d/files" "$d/export"
+  printf '[Application]\nname=%s\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=bash\n' "$app" "$arch" "$arch" > "$d/metadata"
+  new=(); [ "$app" = org.rouge.Test.Renamed ] || new=(--end-of-life-rebase=org.rouge.Test.Renamed)
+  flatpak build-export "${new[@]}" --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$d" stable >/dev/null
+  rm -rf "$d"
+done
 for ext in com.rougeos.test.Kept.Plug org.rouge.Test.Platform.Plug; do
   mkdir -p "$d/files"
   echo "$ext" > "$d/files/name"
