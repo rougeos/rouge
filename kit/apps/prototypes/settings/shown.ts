@@ -4,7 +4,8 @@
 // to a row that is not there.
 import type { Setting, Thing } from "./catalog.ts";
 import type { BatteryStatusController } from "./useBatteryStatus.ts";
-import type { SystemController } from "./useSystem.ts";
+import type { SettingValue } from "./useSettingValues.ts";
+import type { AppUpdatesState, SystemController } from "./useSystem.ts";
 import { strings } from "./strings.ts";
 
 export const isShown = (setting: Setting, battery: BatteryStatusController, system: SystemController): boolean => {
@@ -28,10 +29,28 @@ export const isShown = (setting: Setting, battery: BatteryStatusController, syst
   }
 };
 
+type Values = ReadonlyMap<string, SettingValue>;
+
+/** What stands between "Update Apps Automatically" and its saved value now. The prototype's
+ *  service answers the first press, so that every state leads out of itself. */
+export const appUpdatesNow = (values: Values, system: SystemController): AppUpdatesState =>
+  values.get("updates.apps.answered") === true ? "ready" : system.appUpdates;
+
+/** Whether a setting can be changed now. Updating apps while the person is away is part of
+ *  updating them automatically: it waits while that is off, not settled or not known, and keeps
+ *  showing its own choice, which nothing else writes. */
+export const canChange = (setting: Setting, values: Values, system: SystemController): boolean => {
+  if (setting.id !== "updates.appsAway") {
+    return true;
+  }
+  const state = appUpdatesNow(values, system);
+  return (state === "ready" || state === "refused") && values.get("updates.apps") === true;
+};
+
 /** Whether a search result may turn the setting's switch itself: only where its saved value is
  *  known. Otherwise the result leads to the row, which says what is wrong. */
-export const canTurnInResult = (setting: Setting, system: SystemController): boolean =>
-  setting.control.kind === "switch" && (setting.id !== "updates.apps" || system.appUpdates === "ready");
+export const canTurnInResult = (setting: Setting, values: Values, system: SystemController): boolean =>
+  setting.control.kind === "switch" && (setting.id !== "updates.apps" || appUpdatesNow(values, system) === "ready") && canChange(setting, values, system);
 
 /** The battery now, in words: only what is known of it. */
 export const batteryLine = (battery: BatteryStatusController): string => {

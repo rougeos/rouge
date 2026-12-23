@@ -339,24 +339,25 @@ export const StorageMissing = entry("Settings: storage missing: no figure", () =
 ), { group: GROUP, size: [1904, 640], padding: 24, background: "sunken" });
 
 // "Update Apps Automatically" (T852): a service keeps its value, so a press is not yet the answer.
-const APP_UPDATES = SETTINGS.find((p) => p.setting.id === "updates.apps")!.setting;
+const APP_UPDATES = SETTINGS.filter((p) => p.setting.id === "updates.apps" || p.setting.id === "updates.appsAway").map((p) => p.setting);
 
-const AppUpdatesAlone: FC<{ readonly state: AppUpdatesState }> = props => {
-  const { state } = props;
-  const { values, setValue } = useSettingValues();
+const AppUpdatesAlone: FC<{ readonly isOn: boolean; readonly testID: string }> = props => {
+  const { isOn, testID } = props;
+  const { values, setValue } = useSettingValues({ "updates.apps": isOn });
   return (
-    <FormGroup title={undefined} footnote={undefined} testID={`settings-app-updates-${state}`}>
-      <SettingRow setting={APP_UPDATES} values={values} isFirst isMarked={false} testID={`settings-app-updates-${state}-row`} onChange={setValue} onOpenApp={() => {}} />
+    <FormGroup title={undefined} footnote={undefined} testID={testID}>
+      {APP_UPDATES.map((s, i) => <SettingRow key={s.id} setting={s} values={values} isFirst={i === 0} isMarked={false} testID={`${testID}-${s.id}`} onChange={setValue} onOpenApp={() => {}} />)}
     </FormGroup>
   );
 };
 
-const APP_UPDATES_STATES: readonly { readonly state: AppUpdatesState; readonly caption: string }[] = [
-  { state: "saving", caption: "Just pressed: the change is being saved" },
-  { state: "refused", caption: "The change was refused: the switch is back where it was" },
-  { state: "checking", caption: "No reply came: what was saved is being checked" },
-  { state: "unreadable", caption: "The saved setting cannot be read" },
-  { state: "unavailable", caption: "The update service does not answer" },
+const APP_UPDATES_STATES: readonly { readonly state: AppUpdatesState; readonly isOn: boolean; readonly caption: string }[] = [
+  { state: "ready", isOn: false, caption: "Off: apps are not updated while you are away either" },
+  { state: "saving", isOn: true, caption: "Just turned on: the change is being saved" },
+  { state: "refused", isOn: true, caption: "Turning it off was refused: the switch is back where it was" },
+  { state: "checking", isOn: true, caption: "No reply came: what was saved is being checked" },
+  { state: "unreadable", isOn: true, caption: "The saved setting cannot be read" },
+  { state: "unavailable", isOn: true, caption: "The update service does not answer" },
 ];
 
 export const AppUpdates = entry("Settings: updating apps automatically", () => (
@@ -366,13 +367,13 @@ export const AppUpdates = entry("Settings: updating apps automatically", () => (
         <Settings structure="rooms" initialPlace={{ area: "updates", thing: "updates" }} width={W} height={H} testID="settings-app-updates" />
       </Labelled>
       <States>
-        {APP_UPDATES_STATES.map(({ state, caption }) => (
+        {APP_UPDATES_STATES.map(({ state, isOn, caption }) => (
           <Labelled key={state}><Caption>{caption}</Caption>
-            <Fakes fakes={[fake(useSystem, () => ({ ...COMPUTER, appUpdates: state }))]}><AppUpdatesAlone state={state} /></Fakes>
+            <Fakes fakes={[fake(useSystem, () => ({ ...COMPUTER, appUpdates: state }))]}><AppUpdatesAlone isOn={isOn} testID={`settings-app-updates-${state}`} /></Fakes>
           </Labelled>
         ))}
       </States>
     </Apart>
-    <Note $width="apart">{`The line under the title says what is going on, in the description's place, so the row never changes height. A switch is there only when there is a position to show: when the setting cannot be read it is not shown as Off, and either choice sets it again. The first press in each of the five answers, and the row is as usual. The system's own updates are the separate switch at the top of the page. ${FAKE}`}</Note>
+    <Note $width="apart">{`The line under the title says what is going on, in the description's place, so the row never changes height. A switch is there only when there is a position to show: when the setting cannot be read it is not shown as Off, and either choice sets it again. Updating apps while you are away is part of it: that switch waits unless the first is known to be on, and keeps showing its own choice; it is a proposal, since the update service has only the first so far. A press that is taken answers, and the rows are as usual. The system's own updates are the separate switch at the top of the page. ${FAKE}`}</Note>
   </Page>
-), { group: GROUP, size: [1904, 860], padding: 24, background: "window" });
+), { group: GROUP, size: [1904, 1140], padding: 24, background: "window" });

@@ -11,7 +11,9 @@ import type { SettingValue } from "./useSettingValues.ts";
 import { AppUpdatesRow } from "./appUpdatesRow.tsx";
 import { CustomSetting } from "./customSetting.tsx";
 import { FormRow } from "./formRow.tsx";
+import { appUpdatesNow, canChange } from "./shown.ts";
 import { strings } from "./strings.ts";
+import { useSystem } from "./useSystem.ts";
 
 //
 // Props.
@@ -92,6 +94,7 @@ const CONFIRM: Record<string, { readonly title: string; readonly body: string; r
 
 export const SettingRow: FC<SettingRowProps> = props => {
   const { setting, values, isFirst, isMarked, testID, onChange, onOpenApp } = props;
+  const system = useSystem();
   const [isAsking, setIsAsking] = useState(false);
   const control = setting.control;
   const value = values.get(setting.id);
@@ -102,13 +105,13 @@ export const SettingRow: FC<SettingRowProps> = props => {
     return <CustomSetting setting={setting} values={values} isFirst={isFirst} isMarked={isMarked} testID={testID} onChange={onChange} onOpenApp={onOpenApp} />;
   }
   if (setting.id === "updates.apps") {
-    return <AppUpdatesRow setting={setting} isOn={value === true} isFirst={isFirst} isMarked={isMarked} testID={testID} onChange={onChange} />;
+    return <AppUpdatesRow setting={setting} isOn={value === true} state={appUpdatesNow(values, system)} isFirst={isFirst} isMarked={isMarked} testID={testID} onChange={onChange} />;
   }
 
   return (
     <FormRow label={setting.title} description={setting.description} isFirst={isFirst} isMarked={isMarked} testID={testID}>
       {control.kind === "switch" ? (
-        <Switch label={setting.title} isChecked={value === true} size="small" testID={`${testID}-switch`} onChange={(v) => onChange(setting.id, v)} />
+        <Switch label={setting.title} isChecked={value === true} isDisabled={!canChange(setting, values, system)} size="small" testID={`${testID}-switch`} onChange={(v) => onChange(setting.id, v)} />
       ) : null}
       {control.kind === "select" ? (
         <Select label={setting.title} options={control.options.map((o) => ({ value: o, label: o }))} value={String(value)} size="small" testID={`${testID}-select`} onChange={(v) => onChange(setting.id, v)} />

@@ -3,14 +3,14 @@
 // says it, in the description's place, and the row keeps its height. A switch is drawn only when
 // there is a position to show: while a change is saved or checked it stands where it was put and
 // takes no press; when nothing can be read there is none, and the person says On or Off.
-import { useState, type FC } from "react";
+import type { FC } from "react";
 import { Button, Row, Switch } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import type { Setting } from "./catalog.ts";
 import type { SettingValue } from "./useSettingValues.ts";
 import { FormRow } from "./formRow.tsx";
 import { strings } from "./strings.ts";
-import { useSystem } from "./useSystem.ts";
+import type { AppUpdatesState } from "./useSystem.ts";
 
 //
 // Props.
@@ -19,6 +19,7 @@ import { useSystem } from "./useSystem.ts";
 interface AppUpdatesRowProps {
   readonly setting: Setting;
   readonly isOn: boolean;
+  readonly state: AppUpdatesState;
   readonly isFirst: boolean;
   readonly isMarked: boolean;
   readonly testID: string;
@@ -48,14 +49,11 @@ const LINES = {
 } as const;
 
 export const AppUpdatesRow: FC<AppUpdatesRowProps> = props => {
-  const { setting, isOn, isFirst, isMarked, testID, onChange } = props;
-  const { appUpdates } = useSystem();
-  // The prototype's service answers the first press, so that every state leads out of itself.
-  const [hasAnswered, setHasAnswered] = useState(false);
-  const state = hasAnswered ? "ready" : appUpdates;
+  const { setting, isOn, state, isFirst, isMarked, testID, onChange } = props;
+  const answer = () => onChange(`${setting.id}.answered`, true);
   const choose = (value: boolean) => {
     onChange(setting.id, value);
-    setHasAnswered(true);
+    answer();
   };
 
   return (
@@ -66,7 +64,7 @@ export const AppUpdatesRow: FC<AppUpdatesRowProps> = props => {
           <Button size="small" testID={`${testID}-on`} onPress={() => choose(true)}>{strings.turnOn}</Button>
         </Choices>
       ) : null}
-      {state === "unavailable" ? <Button size="small" testID={`${testID}-check`} onPress={() => setHasAnswered(true)}>{strings.checkAgain}</Button> : null}
+      {state === "unavailable" ? <Button size="small" testID={`${testID}-check`} onPress={answer}>{strings.checkAgain}</Button> : null}
       {state !== "unreadable" && state !== "unavailable" ? (
         <Switch label={setting.title} isChecked={isOn} isDisabled={state === "saving" || state === "checking"} size="small" testID={`${testID}-switch`} onChange={choose} />
       ) : null}
