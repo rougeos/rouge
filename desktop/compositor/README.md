@@ -232,7 +232,8 @@ shares no build with the renderer.
     A window the person moved stays where they put it, even behind the strip (whether it should
     move too is the owner's question), and a window still inside gets nothing. Nothing moves back
     when a zone shrinks or goes.
-- **An app drawn smaller, a trial** (T761, decision D235; `src/app_scale.rs`). Off: nothing is scaled
+- **An app drawn smaller, a trial** (T761, decision D235; `src/app_scale.rs`; what it showed is in
+  [the report](../docs/proposals/gtk-three-quarters.md)). Off: nothing is scaled
   unless `--trial-app-scale APPID=F` names an app (F from 0.5 to 1; the decision's is 0.75).
   - The app keeps its own points: it opens at the size it wants and is told a scale of F times the
     screen's. Its window is that many times smaller in ours. A buffer drawn at the scale told covers

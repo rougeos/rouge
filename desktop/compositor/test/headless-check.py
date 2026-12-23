@@ -12885,8 +12885,8 @@ STEP_SECONDS = {
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
     # tint's three pictures a scale since, about a second in all.
     "grip_band": (50, 50),
-    # T761: not yet measured on a runner.
-    "app_scaled": (40, 45),
+    # T761: 18.7 and 20.6 s on the runner (2026-12-23).
+    "app_scaled": (19, 21),
     # T478: run by the touchpad job only (ASKED); not yet measured on a
     # runner: 5.1 s with each renderer on the remote build machine (two
     # replays of a 2.3 s trace, and a compositor's start).
