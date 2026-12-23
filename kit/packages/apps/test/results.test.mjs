@@ -3,7 +3,7 @@
 // checked in Rust (crates/core/src/apps.rs), and with real apps in openFile.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_FILES, appsForFile, appsForFiles, openFile, openFileWith, openFiles, openFilesWith } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, openFile, openFileWith, openFiles, openFilesWith, startApp } from "../src/index.ts";
 
 const viewer = { id: "org.example.Viewer", name: "Viewer" };
 const calls = [];
@@ -27,6 +27,11 @@ globalThis.__kitHost = {
     return answers(paths);
   },
   appsForFiles: (paths) => (calls.push(names(paths)), answers(paths)),
+  startApp: (appId, request) => {
+    assert.equal(request.files, 1);
+    calls.push([appId]);
+    return answers([appId]);
+  },
 };
 
 test("each answer has its own fields and no other", async () => {
@@ -59,6 +64,31 @@ test("each answer has its own fields and no other", async () => {
   assert.deepEqual(await appsForFile("/a"), { kind: "apps", fileKind, apps: [app], defaultId: undefined, defaultFrom: undefined, reason: "choicesUnreadable" });
   answer = { kind: "apps", fileKind, apps: [app], defaultId: app.id, defaultFrom: "onlyApp" };
   assert.deepEqual(await appsForFile("/a"), { kind: "apps", fileKind, apps: [app], defaultId: app.id, defaultFrom: "onlyApp", reason: undefined });
+});
+
+test("an app that was to be started has its own answers", async () => {
+  const app = viewer;
+  for (const result of [
+    { kind: "activated", app },
+    { kind: "started", app },
+    { kind: "canceled" },
+    { kind: "appMissing" },
+    { kind: "refused", reason: "sandboxed" },
+    { kind: "refused", reason: "byApp", app },
+    { kind: "noAnswer", app },
+    { kind: "startFailed", app },
+  ]) {
+    answer = result;
+    assert.deepEqual(await startApp(app.id), result);
+  }
+  calls.length = 0;
+  assert.deepEqual(await startApp(app.id, { signal: AbortSignal.abort() }), { kind: "canceled" });
+  await assert.rejects(startApp(undefined), TypeError);
+  assert.deepEqual(calls, []);
+  const { startApp: native } = globalThis.__kitHost;
+  delete globalThis.__kitHost.startApp;
+  await assert.rejects(startApp(app.id), /older/);
+  globalThis.__kitHost.startApp = native;
 });
 
 test("a path goes as its bytes, and one no file can have is a mistake in the code", async () => {

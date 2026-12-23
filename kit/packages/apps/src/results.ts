@@ -1,8 +1,8 @@
-// What a request to open files came to, and what the native module's answer says of it.
+// What a request to open files or to start an app came to, and what the native module's answer says of it.
 import { getSystemErrorName } from "node:util";
 import type { AppsAnswer } from "@rouge-kit/react/platform";
 
-/** An app that a file is for: one it can be opened in, or the one that got it. */
+/** The app that a request is about: one a file can be opened in, or the one that was reached. */
 export interface TargetApp {
   /** Its desktop entry's file name without ".desktop". */
   readonly id: string;
@@ -66,6 +66,24 @@ export type OpenResult =
   | { readonly kind: "startFailed"; readonly app: TargetApp }
   | FileFailure;
 
+export type StartResult =
+  /** It ran, and was asked to come forward. */
+  | { readonly kind: "activated"; readonly app: TargetApp }
+  /** It did not run, or only its command line reaches it, and it has been started. */
+  | { readonly kind: "started"; readonly app: TargetApp }
+  /** Given up through the `signal` before it was asked anything. */
+  | { readonly kind: "canceled" }
+  /** It is not installed any more, or is disabled. */
+  | { readonly kind: "appMissing" }
+  /** This process runs in a sandbox, where no app can be started this way. */
+  | { readonly kind: "refused"; readonly reason: "sandboxed" }
+  | { readonly kind: "refused"; readonly reason: "byApp"; readonly app: TargetApp }
+  /** It was asked and gave no answer in time. It may still open. */
+  | { readonly kind: "noAnswer"; readonly app: TargetApp }
+  /** It could not be started, or needs a terminal. Its name is its id where its entry could not be read
+   *  in time. */
+  | { readonly kind: "startFailed"; readonly app: TargetApp };
+
 export type AppsResult =
   | {
       readonly kind: "apps";
@@ -108,13 +126,18 @@ export function openResult(answer: AppsAnswer): OpenResult {
   return resultOf(answer) as OpenResult;
 }
 
+/** The native module's answer for an app that was to be started. */
+export function startResult(answer: AppsAnswer): StartResult {
+  return resultOf(answer) as StartResult;
+}
+
 /** The native module's answer for a file whose apps were asked for. */
 export function appsResult(answer: AppsAnswer): AppsResult {
   return resultOf(answer) as AppsResult;
 }
 
 /** The answer as one of the results: only the fields its kind has. */
-function resultOf(answer: AppsAnswer): OpenResult | AppsResult {
+function resultOf(answer: AppsAnswer): OpenResult | AppsResult | StartResult {
   const { kind } = answer;
   const app = answer.app!;
   const fileKind = answer.fileKind!;
@@ -129,6 +152,8 @@ function resultOf(answer: AppsAnswer): OpenResult | AppsResult {
       return { kind, fileKind, reason };
     case "kindNotOpened":
       return { kind, app, fileKind };
+    case "activated":
+    case "started":
     case "delivered":
     case "nameNotCarried":
     case "noAnswer":

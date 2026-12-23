@@ -1,4 +1,4 @@
-//! Opening files in other apps for JavaScript (`@rouge-kit/apps`, packages/apps/README.md) over
+//! Opening files in other apps, and starting an app, for JavaScript (`@rouge-kit/apps`, packages/apps/README.md) over
 //! `kit_core::apps`. Each request runs on a thread of its own, neither the interface thread nor one
 //! of Node's pool: it may wait for a disk, an app's start and its answer. Its promise settles on the
 //! JavaScript thread that asked.
@@ -77,6 +77,8 @@ impl From<Outcome> for AppsAnswer {
     fn from(outcome: Outcome) -> AppsAnswer {
         match outcome {
             Outcome::Delivered(app) => of_app("delivered", app),
+            Outcome::Activated(app) => of_app("activated", app),
+            Outcome::Started(app) => of_app("started", app),
             Outcome::Canceled => answer("canceled"),
             Outcome::NeedsChoice { kind, apps, reason: why } => AppsAnswer {
                 file_kind: Some(kind),
@@ -127,13 +129,13 @@ impl From<std::result::Result<Candidates, Outcome>> for AppsAnswer {
     }
 }
 
-/// One request to open files, made before it and kept by the caller to give it up.
+/// One request to open files, or to start an app, made before it and kept by the caller to give it up.
 #[napi]
 pub struct OpenRequest(Request);
 
 #[napi]
 impl OpenRequest {
-    /// For `files` of them.
+    /// For `files` of them; one to start an app.
     #[napi(constructor)]
     pub fn new(files: u32) -> OpenRequest {
         OpenRequest(Request::new(files as usize))
@@ -166,6 +168,14 @@ fn on_a_thread<'a>(env: &'a Env, paths: Vec<Uint8Array>, ask: impl FnOnce(&[Path
     Ok(promise)
 }
 
+/// Has the app that `request` opens come forward for the press that this one is answering. Asked for
+/// at once, while that press is the person's last; its answer comes as the files are looked at.
+fn for_press(request: &Request) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    request.for_press(rx);
+    crate::backend().press_token(Box::new(move |token| _ = tx.send(token)));
+}
+
 /// JavaScript thread: opens the files at `paths` (absolute), each in the app `with` or in the default
 /// for its kind. One answer for each, in their order. `request` was made for as many.
 #[napi(ts_return_type = "Promise<AppsAnswer[]>")]
@@ -173,8 +183,21 @@ pub fn open_files<'a>(env: &'a Env, paths: Vec<Uint8Array>, with: Option<String>
     if request.0.count() != paths.len() {
         return Err(Error::from_reason("the request was made for another number of files"));
     }
+    for_press(&request.0);
     let (request, deliver) = (request.0.clone(), crate::backend().apps());
     on_a_thread(env, paths, move |paths, places| apps::open(paths, with.as_deref(), places, stuck(), deliver, &request).into_iter().map(AppsAnswer::from).collect())
+}
+
+/// JavaScript thread: starts the app `id`, or has the one that runs come forward. One answer.
+/// `request` was made for one.
+#[napi(ts_return_type = "Promise<AppsAnswer[]>")]
+pub fn start_app<'a>(env: &'a Env, id: String, request: &OpenRequest) -> Result<Object<'a>> {
+    if request.0.count() != 1 {
+        return Err(Error::from_reason("the request was not made for one start"));
+    }
+    for_press(&request.0);
+    let (request, deliver) = (request.0.clone(), crate::backend().apps());
+    on_a_thread(env, Vec::new(), move |_, places| vec![apps::start(&id, places, stuck(), deliver, &request).into()])
 }
 
 /// JavaScript thread: for each file of `paths` (absolute), the apps for it and the default among them.

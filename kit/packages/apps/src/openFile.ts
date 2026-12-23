@@ -1,5 +1,6 @@
 import type { FilePath } from "./filePath.ts";
-import { openFiles, openFilesWith, type OpenOptions } from "./openFiles.ts";
+import { openFiles, openFilesWith } from "./openFiles.ts";
+import type { OpenOptions } from "./request.ts";
 import type { OpenResult } from "./results.ts";
 
 /**

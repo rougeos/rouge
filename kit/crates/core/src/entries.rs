@@ -297,13 +297,16 @@ pub enum BadCommand {
 }
 
 impl Entry {
-    /// The entry's command line for the files at `paths` (one at least), as arguments: the program
-    /// first, each argument's bytes as they are passed. Quotes and backslashes are read as the
-    /// specification and the platform's reader have them; nothing else has a meaning, `$`, `;` and
-    /// `>` included.
+    /// The entry's command line for the files at `paths`, as arguments: the program first, each
+    /// argument's bytes as they are passed. Quotes and backslashes are read as the specification and the
+    /// platform's reader have them; nothing else has a meaning, `$`, `;` and `>` included.
+    ///
+    /// With no file it is the line that starts the app alone: the files' places are left out, an option
+    /// that ends in one with it (`--file=%f`). Where they stand then matters to nobody, so a line that
+    /// cannot be trusted with a file starts all the same.
     pub fn command(&self, paths: &[&[u8]]) -> Result<Vec<Vec<u8>>, BadCommand> {
         let line = self.exec.as_deref().ok_or(BadCommand::None)?;
-        let (&path, others) = paths.split_first().ok_or(BadCommand::NoPlace)?;
+        let (path, others) = paths.split_first().map_or((None, paths), |(&first, others)| (Some(first), others));
         let mut out = Args { list: Vec::new(), most: MAX_ARGS + others.len() };
         let (mut places, mut place) = (0, 0);
         for word in words(line)? {
@@ -321,7 +324,7 @@ impl Entry {
             }
             let is_option = word.first() == Some(&(b'-', false)) && word.iter().all(|&(_, is_quoted)| !is_quoted);
             let mut arg = Vec::with_capacity(word.len());
-            let mut had_code = false;
+            let (mut had_code, mut is_left_out) = (false, false);
             // The files after the first, which come as arguments of their own after its.
             let mut more: Vec<Vec<u8>> = Vec::new();
             let mut at = 0;
@@ -335,7 +338,7 @@ impl Entry {
                     arg.push(b);
                     continue;
                 }
-                let Some(&(code, false)) = word.get(at).filter(|_| !is_quoted) else { return Err(BadCommand::BadCode) };
+                let Some(&(code, _)) = word.get(at).filter(|&&(_, is_code_quoted)| path.is_none() || !(is_quoted || is_code_quoted)) else { return Err(BadCommand::BadCode) };
                 at += 1;
                 if code == b'%' {
                     arg.push(b'%');
@@ -343,17 +346,24 @@ impl Entry {
                 }
                 had_code = true;
                 if matches!(code, b'f' | b'F' | b'u' | b'U') {
+                    let Some(path) = path else {
+                        is_left_out = is_option && at == word.len();
+                        continue;
+                    };
                     // The two that stand for several files are arguments of their own, always.
                     if word.len() != 2 && !(is_option && at == word.len() && matches!(code, b'f' | b'u')) {
                         return Err(BadCommand::BadCode);
                     }
+                    if matches!(code, b'f' | b'u') && !others.is_empty() {
+                        return Err(BadCommand::TakesOne);
+                    }
                     (places, place) = (places + 1, out.list.len());
-                    more = others.iter().map(|p| if matches!(code, b'F') { p.to_vec() } else { file_uri(p).into_bytes() }).collect();
+                    let as_argument = |p: &[u8]| if matches!(code, b'f' | b'F') { p.to_vec() } else { file_uri(p).into_bytes() };
+                    arg.extend(as_argument(path));
+                    more = others.iter().map(|p| as_argument(p)).collect();
+                    continue;
                 }
                 match code {
-                    b'f' | b'u' if !others.is_empty() => return Err(BadCommand::TakesOne),
-                    b'f' | b'F' => arg.extend_from_slice(path),
-                    b'u' | b'U' => arg.extend_from_slice(file_uri(path).as_bytes()),
                     b'c' => arg.extend_from_slice(self.name.as_bytes()),
                     b'k' => arg.extend_from_slice(self.file.as_os_str().as_encoded_bytes()),
                     // Of older specifications, to be taken out.
@@ -365,7 +375,7 @@ impl Entry {
                 return Err(BadCommand::BadCode);
             }
             // A word that was only a code with nothing to say is no argument.
-            if !(had_code && arg.is_empty()) {
+            if !(is_left_out || had_code && arg.is_empty()) {
                 out.add(arg)?;
             }
             for file in more {
@@ -378,6 +388,7 @@ impl Entry {
             Some(_) => {}
         }
         match places {
+            _ if path.is_none() => Ok(out.list),
             1 if is_run_by_a_shell(&out.list, place) => Err(BadCommand::BadCode),
             1 => Ok(out.list),
             _ => Err(BadCommand::NoPlace),
@@ -730,6 +741,26 @@ mod tests {
     }
 
     #[test]
+    fn a_command_line_with_no_file_starts_the_app_alone() {
+        let ok = |exec: &str, args: &[&str]| {
+            let args: Vec<_> = args.iter().map(|a| a.as_bytes().to_vec()).collect();
+            assert_eq!(app(&format!("Exec={exec}")).command(&[]).unwrap(), args, "{exec}");
+        };
+        ok("view", &["view"]);
+        ok("view --new %F", &["view", "--new"]);
+        ok("view --file=%f -o%u --title=%c %U", &["view", "--title=App"]);
+        ok("/usr/bin/flatpak run --file-forwarding org.example.App @@u %U @@", &["/usr/bin/flatpak", "run", "--file-forwarding", "org.example.App", "@@u", "@@"]);
+        // None of these is given a file. With none there is nothing to be careful of.
+        ok("sh -c %f", &["sh", "-c"]);
+        ok("sh -c 'view '%f", &["sh", "-c", "view "]);
+        ok(r#"sh -c "view %U 100%%""#, &["sh", "-c", "view  100%"]);
+        ok("view %f %f", &["view"]);
+        for (exec, why) in [("", BadCommand::None), ("%f", BadCommand::BadCode), ("view 'a", BadCommand::Malformed), ("view %x", BadCommand::BadCode), ("view 50%", BadCommand::BadCode)] {
+            assert_eq!(app(&format!("Exec={exec}")).command(&[]), Err(why), "{exec}");
+        }
+    }
+
+    #[test]
     fn a_program_is_known_also_when_its_line_takes_no_file() {
         let program = |exec: &str| app(&format!("Exec={exec}")).program();
         for (exec, name) in [("view", "view"), ("view \"%f\"", "view"), ("'/opt/My App/view' %x", "/opt/My App/view"), ("100%% %f", "100%")] {
@@ -824,7 +855,6 @@ mod tests {
             assert!(of(one, &three[..1]).is_ok() && !app(&format!("Exec={one}")).takes_several());
         }
         assert!(app("Exec=view %F").takes_several() && app("Exec=view %U").takes_several());
-        assert_eq!(of("view %F", &[]), Err(BadCommand::NoPlace));
         assert_eq!(of("sh -c %F", &three), Err(BadCommand::BadCode), "a shell would run the first");
         // The files after the first are not held to the line's own limit.
         let line = format!("{}%F", "a ".repeat(MAX_ARGS - 1));

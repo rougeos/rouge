@@ -1,6 +1,7 @@
 //! Opening files in other apps: which apps declare their kinds, which one is the default, and what
 //! became of each, by name (docs/proposals/open-file.md; the rules are those of
-//! docs/proposals/default-apps.md). The files read here are crate::entries'; what reaches an app,
+//! docs/proposals/default-apps.md). And starting an app by its id, or bringing it forward
+//! (docs/proposals/installed-apps.md). The files read here are crate::entries'; what reaches an app,
 //! on the session bus or by starting it, is the backend's ([`Deliver`]).
 //!
 //! - **An app opens a kind only if its entry declares that very kind.** One that would reach it
@@ -24,6 +25,7 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -51,6 +53,9 @@ pub const LOOK_WITHIN: Duration = opens::JUDGE_WITHIN;
 /// What the entries and the lists still have of it, at the least, when a file has used it up: its disk
 /// may be dead, and the other files' is not.
 const APPS_WITHIN: Duration = Duration::from_secs(3);
+/// How long an app waits for the token of the person's press, before it is reached without one. The
+/// compositor was asked as the request was made, and has had the reading of the files to answer.
+const PRESS_WITHIN: Duration = Duration::from_millis(500);
 /// The most files that one request holds: those of one launch, so that they always go in one.
 pub const MAX_FILES: usize = launch::MAX_URIS;
 /// The most programs that one request starts, all its apps together. A launch on the bus is none:
@@ -121,10 +126,14 @@ pub enum RefusedBy {
     TooMany,
 }
 
-/// What became of a file in a request to open it. Only `Delivered` handed anything over, and `NoAnswer`
-/// may have.
+/// What became of a file in a request to open it, or of a request to start an app ([`start`]), for which
+/// "the file" below is the request itself. Only `Delivered` handed a file over, and `NoAnswer` may have.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// Of a start: the app ran, and was asked to come forward.
+    Activated(App),
+    /// Of a start: the app did not run, or only its command line reaches it, and it has been started.
+    Started(App),
     /// The running app took it, or the app was started with it. It may still decline it.
     Delivered(App),
     /// The caller gave up before anything was handed over: no app has the file, or will. An app that
@@ -259,6 +268,8 @@ pub struct Command {
 pub enum Reply {
     /// The app took the files, or its program began.
     Taken,
+    /// The same, and it ran before it was asked.
+    TakenByRunning,
     /// [`Handing::may_go`] said no: nothing was sent.
     NotHanded,
     /// The app refused: the error's name on the bus.
@@ -277,8 +288,8 @@ pub enum Reply {
 /// `handing.is_given_up()` before it starts an app; one that is being started as the request is given
 /// up may still open, without the files. Several apps are reached at the same time.
 pub trait Deliver: Sync {
-    /// `Open` with `uris` on the app's name, the app started if it does not run. `is_image`: the
-    /// image's entry names it. The files' names are text.
+    /// `Open` with `uris` on the app's name, or `Activate` with none, the app started if it does not
+    /// run. `is_image`: the image's entry names it. The files' names are text.
     fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Reply;
     /// The program started, as no part of this process.
     fn start(&self, id: &str, command: &Command, handing: &Handing) -> Reply;
@@ -369,7 +380,11 @@ pub fn is_handed_on(variable: &str) -> bool {
 /// A request's state, file by file, shared with the caller that may give it up: for each file,
 /// whichever comes first, the handing over or the giving up, decides, once.
 #[derive(Clone)]
-pub struct Request(Arc<Mutex<State>>);
+pub struct Request {
+    state: Arc<Mutex<State>>,
+    /// Where the token of the press comes, until an app has it.
+    press: Arc<Mutex<Option<Receiver<Option<String>>>>>,
+}
 
 struct State {
     is_given_up: bool,
@@ -401,11 +416,17 @@ impl State {
 impl Request {
     /// For as many files as [`open`] will be given.
     pub fn new(files: usize) -> Request {
-        Request(Arc::new(Mutex::new(State { is_given_up: false, files: vec![Stage::Here; files] })))
+        Request { state: Arc::new(Mutex::new(State { is_given_up: false, files: vec![Stage::Here; files] })), press: Arc::default() }
+    }
+
+    /// The request is for a press of the person's, whose token comes through `token`: it lets one app's
+    /// window come forward with the keyboard, once (desktop/compositor/docs/activation.md).
+    pub fn for_press(&self, token: Receiver<Option<String>>) {
+        *self.press.lock().unwrap_or_else(|e| e.into_inner()) = Some(token);
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// How many files it is for.
@@ -433,10 +454,22 @@ pub struct Handing<'a> {
     /// Which of the request's.
     files: &'a [usize],
     app: App,
+    /// It is the request's one app that comes forward.
+    is_in_front: bool,
     places: &'a Places,
 }
 
 impl Handing<'_> {
+    /// The token of the person's press, for this app to come forward with: given once, and waited for
+    /// [`PRESS_WITHIN`]. None when nobody pressed, or the token is another app's.
+    pub fn press_token(&self) -> Option<String> {
+        if !self.is_in_front {
+            return None;
+        }
+        let coming = self.request.press.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+        coming.recv_timeout(PRESS_WITHIN).ok()?.filter(|t| launch::token(t).is_some())
+    }
+
     /// Whether the request was given up: asked before an app is started for it.
     pub fn is_given_up(&self) -> bool {
         self.request.state().is_given_up
@@ -494,8 +527,8 @@ impl Installed {
         Some(Installed { entry, program })
     }
 
-    /// Its command line for the files at `paths`; None for an app reached on the bus, and for several
-    /// files when it takes one.
+    /// Its command line for the files at `paths`, or to start it alone; None for an app reached on the
+    /// bus, and for several files when it takes one.
     fn command(&self, paths: &[&Path], places: &Places) -> Option<Command> {
         let bytes: Vec<&[u8]> = paths.iter().map(|p| p.as_os_str().as_encoded_bytes()).collect();
         let args = self.entry.command(&bytes).ok()?;
@@ -812,7 +845,8 @@ pub fn open(paths: &[PathBuf], with: Option<&str>, places: &Places, stuck: &Stuc
             false
         }
     });
-    let handover = &Handover { paths, files: &files, places, deliver, request };
+    let front = parcels.first().map(|p| p.app.entry.id.as_str()).unwrap_or_default();
+    let handover = &Handover { paths, files: &files, front, places, deliver, request };
     // At the same time, so that an app that hangs holds up no other. With no thread to be had, on this one.
     std::thread::scope(|s| {
         let Some((last, others)) = parcels.split_last() else { return };
@@ -847,6 +881,8 @@ impl Parcel<'_> {
 struct Handover<'a> {
     paths: &'a [PathBuf],
     files: &'a [Result<Vec<Kind>, Outcome>],
+    /// The app that comes forward, by its id: that of the first file that goes to one.
+    front: &'a str,
     places: &'a Places,
     deliver: &'a dyn Deliver,
     request: &'a Request,
@@ -888,7 +924,7 @@ impl Handover<'_> {
     }
 
     fn handing<'b>(&'b self, entry: &Entry, files: &'b [usize]) -> Handing<'b> {
-        Handing { request: self.request, files, app: App::from(entry), places: self.places }
+        Handing { request: self.request, files, app: App::from(entry), is_in_front: entry.id == self.front, places: self.places }
     }
 
     /// One start of the app's program with `files`.
@@ -905,7 +941,7 @@ impl Handover<'_> {
         for &i in files {
             let app = App::from(entry);
             let outcome = match &reply {
-                Reply::Taken => Outcome::Delivered(app),
+                Reply::Taken | Reply::TakenByRunning => Outcome::Delivered(app),
                 Reply::NotHanded => Outcome::Canceled,
                 Reply::NoAnswer => Outcome::NoAnswer(app),
                 Reply::NotStarted => Outcome::StartFailed(app),
@@ -915,6 +951,48 @@ impl Handover<'_> {
             self.request.set(&[i], Stage::Answered(outcome));
         }
     }
+}
+
+/// Starts the app `id`, or has the one that runs come forward. `request` is for one. The answer is one of
+/// `Activated`, `Started`, `Canceled`, `AppMissing`, `Refused` (by the app, or in a sandbox), `NoAnswer`
+/// and `StartFailed`.
+///
+/// Whether it ran is known of an app reached on the bus, which has one process. One with a command line
+/// only is started each time, and may itself hand over to a copy that runs.
+pub fn start(id: &str, places: &Places, stuck: &Stuck, deliver: &dyn Deliver, request: &Request) -> Outcome {
+    if places.is_sandboxed {
+        return Outcome::Refused(RefusedBy::Sandbox);
+    }
+    let look = {
+        let (id, places) = (id.to_string(), places.clone());
+        move || Apps::read(&[], Some(&id), &places).installed.into_iter().next()
+    };
+    let app = match stuck.run("kit-open-look", LOOK_WITHIN, look) {
+        Ok(Some(app)) => app,
+        Ok(None) => return Outcome::AppMissing,
+        // Its name is not known, nor whether it is there.
+        Err(_) => return Outcome::StartFailed(App { id: id.to_string(), name: entries::clean(id) }),
+    };
+    let entry = &app.entry;
+    let handing = Handing { request, files: &[0], app: App::from(entry), is_in_front: true, places };
+    let reply = if entry.needs_terminal {
+        Reply::NotStarted
+    } else if entry.is_reached_on_bus() {
+        deliver.on_bus(&entry.id, entry.is_image, &[], &handing)
+    } else {
+        app.command(&[], places).map_or(Reply::NotStarted, |command| deliver.start(&entry.id, &command, &handing))
+    };
+    let app = App::from(entry);
+    let outcome = match reply {
+        Reply::TakenByRunning => Outcome::Activated(app),
+        Reply::Taken => Outcome::Started(app),
+        Reply::NotHanded => Outcome::Canceled,
+        Reply::Refused(_) => Outcome::Refused(RefusedBy::App(app)),
+        Reply::NoAnswer => Outcome::NoAnswer(app),
+        Reply::NotStarted | Reply::NotText => Outcome::StartFailed(app),
+    };
+    request.set(&[0], Stage::Answered(outcome.clone()));
+    outcome
 }
 
 /// What an app's refusal says to the caller, by its error's name (crate::launch's, for an app of
@@ -1828,5 +1906,94 @@ mod tests {
             assert_eq!(answers, ["to org.a", "name: org.a", "to org.a"], "{exec}");
             assert_eq!(text.0.lines().len(), if exec == "view %f" { 2 } else { 1 }, "{exec}");
         }
+    }
+
+    /// A start of `id`, and what was sent for it.
+    fn start_one(w: &World, id: &str, reply: Reply) -> (Outcome, Vec<String>) {
+        let sent = Sent::new(reply);
+        (start(id, &w.places(), &Stuck::default(), &sent, &Request::new(1)), sent.lines())
+    }
+
+    #[test]
+    fn an_app_is_started_by_its_id_or_comes_forward() {
+        let w = World::new("start");
+        w.entry("flatpak", "org.line", "Type=Application\nName=Line\nExec=view --new %U\n");
+        w.entry("flatpak", "org.bus", "Type=Application\nName=Bus\nDBusActivatable=true\nExec=gone\n");
+        w.entry("flatpak", "org.terminal", "Type=Application\nName=Terminal\nExec=view\nTerminal=true\n");
+        w.entry("flatpak", "org.gone", "Type=Application\nName=Gone\nExec=gone\n");
+        w.entry("flatpak", "org.removed", "Type=Application\nName=Removed\nExec=view\nHidden=true\n");
+        // Not listed, and started all the same by whoever knows it. Its line could not be given a file.
+        w.entry("flatpak", "org.unlisted", "Type=Application\nName=Unlisted\nExec=view '%f'\nNoDisplay=true\n");
+        let named = |id: &str, name: &str| App { id: id.into(), name: name.into() };
+        let line = named("org.line", "Line");
+        assert_eq!(start_one(&w, "org.line", Reply::Taken), (Outcome::Started(line.clone()), vec!["start org.line --new".into()]));
+        assert_eq!(start_one(&w, "org.line", Reply::NoAnswer).0, Outcome::NoAnswer(line.clone()));
+        assert_eq!(start_one(&w, "org.line", Reply::NotStarted).0, Outcome::StartFailed(line));
+        let bus = named("org.bus", "Bus");
+        let sent = vec!["bus org.bus false ".to_string()];
+        assert_eq!(start_one(&w, "org.bus", Reply::TakenByRunning), (Outcome::Activated(bus.clone()), sent.clone()));
+        assert_eq!(start_one(&w, "org.bus", Reply::Taken), (Outcome::Started(bus.clone()), sent.clone()));
+        let refusal = Reply::Refused("org.example.No".into());
+        assert_eq!(start_one(&w, "org.bus", refusal), (Outcome::Refused(RefusedBy::App(bus)), sent));
+        assert_eq!(start_one(&w, "org.unlisted", Reply::Taken), (Outcome::Started(named("org.unlisted", "Unlisted")), vec!["start org.unlisted ".into()]));
+        assert_eq!(start_one(&w, "org.terminal", Reply::Taken), (Outcome::StartFailed(named("org.terminal", "Terminal")), vec![]));
+        for id in ["org.gone", "org.removed", "org.nothing", REFUSING, "", "../org.line"] {
+            assert_eq!(start_one(&w, id, Reply::Taken), (Outcome::AppMissing, vec![]), "{id}");
+        }
+        let inside = Places { is_sandboxed: true, ..w.places() };
+        assert_eq!(start("org.line", &inside, &Stuck::default(), &Sent::new(Reply::Taken), &Request::new(1)), Outcome::Refused(RefusedBy::Sandbox));
+    }
+
+    #[test]
+    fn a_start_that_was_given_up_starts_nothing() {
+        let w = World::new("start-given-up");
+        w.app("flatpak", "org.a", "image/png;");
+        let (sent, request) = (Sent::new(Reply::Taken), Request::new(1));
+        assert_eq!(request.give_up(), [Outcome::Canceled]);
+        assert_eq!((start("org.a", &w.places(), &Stuck::default(), &sent, &request), sent.lines()), (Outcome::Canceled, vec![]));
+    }
+
+    /// A delivery that notes which app was given the press's token.
+    struct Pressed(Mutex<Vec<String>>);
+
+    impl Deliver for Pressed {
+        fn on_bus(&self, _: &str, _: bool, _: &[String], _: &Handing) -> Reply {
+            Reply::NotStarted
+        }
+
+        fn start(&self, id: &str, _: &Command, handing: &Handing) -> Reply {
+            self.0.lock().unwrap().push(format!("{id} {:?}", handing.press_token()));
+            Reply::Taken
+        }
+    }
+
+    #[test]
+    fn a_press_brings_one_app_forward_that_of_the_first_file() {
+        let w = World::new("press");
+        let request = |files: usize, token: Option<&str>| {
+            let (request, (tx, rx)) = (Request::new(files), std::sync::mpsc::channel());
+            tx.send(token.map(str::to_string)).unwrap();
+            request.for_press(rx);
+            request
+        };
+        let given = |go: &dyn Fn(&Pressed)| {
+            let pressed = Pressed(Mutex::default());
+            go(&pressed);
+            let mut lines = pressed.0.into_inner().unwrap();
+            lines.sort();
+            lines
+        };
+        let start = |request: Request| given(&|to| _ = start("org.a", &w.places(), &Stuck::default(), to, &request));
+        w.app("flatpak", "org.a", "image/png;");
+        w.app("flatpak", "org.b", "text/plain;");
+        assert_eq!(start(request(1, Some("abc"))), [r#"org.a Some("abc")"#]);
+        // Nobody pressed; the compositor has none for it; what came is no token.
+        for request in [Request::new(1), request(1, None), request(1, Some("a b"))] {
+            assert_eq!(start(request), ["org.a None"]);
+        }
+        let paths: Vec<PathBuf> = ["files/none.png", "files/b.txt", "files/a.png", "files/c.txt"].iter().map(|f| w.0.join(f)).collect();
+        paths[1..].iter().for_each(|p| fs::write(p, "").unwrap());
+        let lines = given(&|to| _ = open(&paths, None, &w.places(), &Stuck::in_turn(), to, &request(4, Some("abc"))));
+        assert_eq!(lines, ["org.a None", "org.b None", r#"org.b Some("abc")"#]);
     }
 }

@@ -1,6 +1,6 @@
 # @rouge-kit/apps
 
-Opening files in other apps, and the apps that open them. It runs in the calling app, with that
+Opening files in other apps, the apps that open them, and starting an app. It runs in the calling app, with that
 app's permissions; there is no service behind it. How a default is found, and why, is in
 [docs/proposals/default-apps.md](../../docs/proposals/default-apps.md); how it is built is in
 [docs/proposals/open-file.md](../../docs/proposals/open-file.md).
@@ -37,6 +37,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | `openFileWith(path, appId, options?)` | Opens it in this app, once: a line of the Open With menu. It changes no default. |
 | `openFiles(paths, options?)` | Opens each file in the default app for its kind: Return on a selection. One answer for each path, in their order. |
 | `openFilesWith(paths, appId, options?)` | The same, all in this app, once. |
+| `startApp(appId, options?)` | Starts an app, or has the one that runs come forward: a press on its icon. The section "Starting an app" has the rest. |
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
 | `appsForFiles(paths)` | For the Open With menu of a selection: `files`, what `appsForFile` says of each, and `common`, the apps that every file has. Empty, they have none in common; `undefined`, a file has no list, being missing or not readable. |
 
@@ -48,6 +49,9 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 - **Show that it waits.** The answer comes when the app has taken the file, usually well within a
   second, but it can take about 45 seconds: 10 for a disk that does not answer, 10 for the app to
   start and 22 for its answer. Do not send the same open twice meanwhile.
+- **Call it first thing in the press's handler.** The app that opens the file then comes in front with the
+  keyboard, for that press. Today this holds for a press in a piece of the shell (`<ShellSurface>`). From an
+  ordinary window the app opens all the same, maybe behind yours.
 - **Several files go in one call,** never in one `openFile` each: an app of ours takes at most 10 calls a
   second from one caller and refuses more (`refused`, `byApp`). The section below has the rest.
 - **`options.signal`** gives the request up, and the promise settles at once: `canceled` if nothing
@@ -65,6 +69,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
   and call `openFilesWith`.
 - **An app takes or refuses its files together,** so its answer is that of each of them. One file outside
   Home, sent to an app that opens only what is in Home, keeps that app's others from opening.
+- **One app comes forward,** the one of the first file that goes to any.
 - **At most `MAX_FILES` (256) in one call.** With more, nothing opens and every answer is `refused`, `tooMany`
   (`appsForFiles`: `tooMany`). Say it before you ask.
 - **At most 16 programs are started by one call.** Some apps take one file at a time and are started once for
@@ -74,9 +79,30 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
   file can take longer than the 45 seconds; pass a `signal`. Giving up answers for each file: `delivered` if its
   app had taken it, `noAnswer` if it was on its way, else `canceled`.
 
+## Starting an app
+
+`startApp(appId)` takes an id of `apps.names` ([@rouge-kit/system](../system/README.md)): the list is there. It is
+for the desktop's parts and the apps we ship.
+
+| `kind` | With | |
+| --- | --- | --- |
+| `activated` | `app` | It ran, and was asked to come forward. |
+| `started` | `app` | It did not run and has been started. |
+| `canceled` | | Given up through the `signal` before it was asked anything. |
+| `appMissing` | | It is not installed any more, or is disabled. |
+| `refused` | `reason`, `app` | `byApp`: the app refused. `sandboxed`, with no `app`: this app runs in a sandbox. |
+| `noAnswer` | `app` | It was asked and gave no answer in time. It may still open. |
+| `startFailed` | `app` | It could not be started, or needs a terminal. |
+
+- **An app that only its command line reaches is `started` every time,** also when a copy of it runs: any
+  installed as a Flatpak, for one. Only the compositor knows its windows. The dock brings one forward by
+  itself, and calls this when there is none.
+- **It comes in front for a press,** as with a file. With no press it opens behind, or asks for attention.
+- **An app that is not listed starts too** (`isUnlisted`): what to show is the caller's.
+
 ## What a request came to
 
-Only `delivered` handed the file over, and `noAnswer` may have. No second app is ever tried.
+For a file. Only `delivered` handed the file over, and `noAnswer` may have. No second app is ever tried.
 
 | `kind` | With | |
 | --- | --- | --- |
@@ -116,4 +142,4 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 
 `npm test` in this folder. The rules and hostile entries are checked in Rust
 (`crates/core/src/apps.rs`, `crates/core/tests/entries_hostile.rs`). `test/openFile.test.mjs` opens
-files in real processes, on Linux, with the native module built with the checks' hooks.
+files and starts apps in real processes, on Linux, with the native module built with the checks' hooks.

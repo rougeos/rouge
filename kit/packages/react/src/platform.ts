@@ -27,7 +27,7 @@ export const runtimeName = isBun ? "bun" : "node";
  *  each `kind` its own shape: only the fields that kind has are set). */
 export interface AppsAnswer {
   readonly kind:
-    | "apps" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
+    | "apps" | "activated" | "started" | "delivered" | "canceled" | "needsChoice" | "noApp" | "fileMissing" | "fileUnreadable"
     | "appMissing" | "kindNotOpened" | "nameNotCarried" | "refused" | "noAnswer" | "startFailed";
   readonly fileKind?: string;
   readonly app?: { readonly id: string; readonly name: string };
@@ -40,7 +40,7 @@ export interface AppsAnswer {
   readonly isTimedOut?: boolean;
 }
 
-/** One request to open files, to give it up: what became of each, in their order. */
+/** One request to open files, or to start an app, to give it up: what became of each, in their order. */
 export interface NativeOpenRequest {
   giveUp(): AppsAnswer[];
 }
@@ -95,6 +95,8 @@ export interface NativeHost {
   OpenRequest?: new (files: number) => NativeOpenRequest;
   openFiles?(paths: Uint8Array[], appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>;
+  /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
+  startApp?(appId: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Renames an entry of an open directory only if its new name is free (`@rouge-kit/fs`; absent
    *  from older modules). `errno` is the system's own number, positive. */
   renameWithoutReplacing?(directory: number, from: Uint8Array, to: Uint8Array): Promise<

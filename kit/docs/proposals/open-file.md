@@ -64,8 +64,9 @@ export type AppsResult =
   files is a task of its own, next (T850).
 - **A folder** has a kind too (`inode/directory`), and Files goes on handling folders itself.
 - **The promise rejects only for a mistake in the code**: a relative path, a NUL, a wrong type.
-- **Nothing is asked of the caller for bringing the app forward.** The framework will take the
-  token from the press being handled (T511). Until then the app may open behind.
+- **Nothing is asked of the caller for bringing the app forward.** The call takes the token of the press
+  being handled (T511) and passes it on, in the launch or in the program's environment. The renderer has
+  one for a press in the shell only: from an ordinary window the app may open behind, for now.
 - **Setting a default** is not here. It comes with the chooser (step 2), for it and Settings only.
 - **Links** get `openLink(url)` with the same results, after files.
 

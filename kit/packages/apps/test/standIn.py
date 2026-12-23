@@ -11,7 +11,8 @@
   a job that ends so, and `job` with one whose end is never told.
 - `ending`: an app that is asked to open a file as it ends. It answers so after MS milliseconds, and
   its name is free again.
-- `taking`: an app that takes every file. Each launch is a line of FILE: its addresses, as JSON.
+- `taking`: an app that takes every launch. Each is a line of FILE, as JSON: its files' addresses (null
+  when it is only asked to come forward) and the token it carries.
 
 Prints "ready" once it owns its name. Built on GIO through ctypes, as tests/lib/fake_portal.py."""
 import ctypes, json, os, subprocess, sys, time
@@ -50,6 +51,7 @@ MANAGER = """<node><interface name="org.freedesktop.systemd1.Manager">
 <signal name="JobRemoved"><arg type="u"/><arg type="o"/><arg type="s"/><arg type="s"/></signal>
 </interface></node>"""
 APPLICATION = """<node><interface name="org.freedesktop.Application">
+<method name="Activate"><arg type="a{sv}" direction="in"/></method>
 <method name="Open"><arg type="as" direction="in"/><arg type="a{sv}" direction="in"/></method>
 </interface></node>"""
 
@@ -135,8 +137,9 @@ def ending(name, ms):
 
 def taking(name, file):
     def open_file(_conn, params, invocation):
+        *files, data = value(params)
         with open(file, "a") as f:
-            f.write(json.dumps(value(child(params, 0))) + "\n")
+            f.write(json.dumps({"files": files[0] if files else None, "token": dict(data).get("activation-token")}) + "\n")
         answer(invocation, None)
 
     serve(name, "/" + name.replace(".", "/"), APPLICATION, "org.freedesktop.Application", open_file)

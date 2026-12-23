@@ -1,16 +1,9 @@
-import { loadHost } from "@rouge-kit/react/platform";
 import { pathBytes, type FilePath } from "./filePath.ts";
+import { ask, type OpenOptions } from "./request.ts";
 import { openResult, type OpenResult } from "./results.ts";
 
 /** The most files that one call takes. Past it nothing opens: say so before asking. */
 export const MAX_FILES = 256;
-
-export interface OpenOptions {
-  /** Gives the request up, for a caller that stops waiting. The promise settles at once: a file is
-   *  `canceled` if it was not handed over, which it then never is, else `noAnswer`, the app having
-   *  or not having it. One that was answered already keeps its answer. */
-  readonly signal?: AbortSignal;
-}
 
 /**
  * Opens each file in the app that is the default for its kind: Return on a selection. One answer
@@ -39,22 +32,6 @@ export async function openFilesWith(paths: readonly FilePath[], appId: string, o
 
 async function open(paths: readonly FilePath[], appId: string | undefined, options: OpenOptions | undefined): Promise<readonly OpenResult[]> {
   const bytes = paths.map(pathBytes);
-  const host = loadHost();
-  if (!host.openFiles || !host.OpenRequest) {
-    throw new Error("opening files: the native module is older than @rouge-kit/apps; build it again");
-  }
-  const signal = options?.signal;
-  if (signal?.aborted) {
-    return paths.map(() => ({ kind: "canceled" }));
-  }
-  const request = new host.OpenRequest(paths.length);
-  const asked = host.openFiles(bytes, appId, request).then((answers) => answers.map(openResult));
-  if (!signal) {
-    return asked;
-  }
-  return new Promise((resolve, reject) => {
-    const giveUp = () => resolve(request.giveUp().map(openResult));
-    signal.addEventListener("abort", giveUp, { once: true });
-    asked.then(resolve, reject).finally(() => signal.removeEventListener("abort", giveUp));
-  });
+  const answers = await ask(paths.length, options, (host, request) => host.openFiles?.(bytes, appId, request));
+  return answers.map(openResult);
 }
