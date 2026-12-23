@@ -9931,15 +9931,16 @@ def buffer_format(renderer, target, work):
         return pr
 
     def shown():
-        """The middle of the window, and a point inside its corner's square."""
+        """A point in the body of the window, beside the pointer's arrow (the
+        window opens around it), and one inside its corner's square."""
         w = window(ctl)
         rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2]
-        return pixel(rows, w["x"] + 100, w["y"] + 70), pixel(rows, w["x"] + 6, w["y"] + 6)
+        return pixel(rows, w["x"] + 50, w["y"] + 100), pixel(rows, w["x"] + 6, w["y"] + 6)
 
     def judge(what, want):
         wait_for(lambda: all(close(a, b) for a, b in zip(shown(), want)), 2, 0.1)
         got = shown()
-        check(all(close(a, b) for a, b in zip(got, want)), f"{what}: its middle and corner are {got}, want {want} (T796)")
+        check(all(close(a, b) for a, b in zip(got, want)), f"{what}: its body and corner are {got}, want {want} (T796)")
 
     try:
         for radius, kind in ((0, "a plain window"), (12, "a rounded window")):
@@ -9947,7 +9948,7 @@ def buffer_format(renderer, target, work):
             pr = opened("80ffffff", radius)
             wait_for(lambda: close(shown()[0], SEEN), 2, 0.1)
             through = shown()
-            check(close(through[0], SEEN) and not any(close(c, BLUE, 20) for c in through), f"{name}, see-through from its first buffer: {through}, its middle {SEEN} (T796 control)")
+            check(close(through[0], SEEN) and not any(close(c, BLUE, 20) for c in through), f"{name}, see-through from its first buffer: {through}, its body {SEEN} (T796 control)")
             pr(OPAQUE)
             judge(f"{name}, see-through, then opaque", (BLUE, BLUE))
             pr.close()
@@ -16681,6 +16682,8 @@ STEP_SECONDS = {
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
+    # T796: the time of run 51424252725 without what its failures waited.
+    "buffer_format": (2, 2),
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),

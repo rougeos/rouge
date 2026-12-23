@@ -1924,7 +1924,7 @@ answering, the changes of geometry, their damage, and a window with no painter, 
 
 Then a window whose next buffer, the same size and through shared memory, has transparency where the
 last had none, or the reverse (task T796, step `buffer_format`), on both renderers, plain and rounded:
-its middle and a point inside its corner's square are as its new buffer says. What a see-through
+a point in its body and one inside its corner's square are as its new buffer says. What a see-through
 window looks like is read from one that is see-through from its first buffer.
 
 Then server frames (task T120, stage 3), by picture and by `windows`, with the test painter's
