@@ -441,8 +441,9 @@ def as_an_app_writes_it(files, session, asker, portal):
         check("window-parent.example.escape-one-at-a-time", bool(shown) and bool(dismissed) and all(still.values()) and not early and closed[0] and bool(said_so) and said_so["body"][0] == "canceled",
               {"panel_shown": bool(shown), "panel_dismissed": bool(dismissed), "then": still, "answered_early": early, "after_the_second": closed[1], "answered": said_so})
         free = by_title(session, "one")
-        # The app goes on without a window, and is asked again. Two plain keys within a second are typing to
-        # the compositor, Escape among them, and a dialog that opens then does not take the keyboard.
+        # The app goes on without a window, and is asked again. The wait is for the compositor of today: two
+        # Escapes within a second are typing to it, and a dialog that opens then does not take the keyboard.
+        # It goes once Escape ends that count there, as Return does (T972): then this is asked at once.
         time.sleep(TYPING_S + 0.2)
         portal.choose(2, "Another", one["handle"])
         again = becomes(session, "one", (True, True, True))
