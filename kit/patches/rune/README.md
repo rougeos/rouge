@@ -1908,9 +1908,11 @@ window there is for the next one made.
   height from the text's room, and the line being written was hidden until the next key.
 - **Used by**: every focused field in a scroll area, a one-line field in a form that scrolls
   included. There is no setting, as there is none for the width.
-- **Where it runs**: in the frame of the layout itself, before anything is painted, so no frame shows
-  the line hidden. Our backend learns a room's new height only after that frame, which is why this is
-  not done there.
+- **Where it runs**: in the frame of the layout itself, before that frame is painted (read in the
+  code; the frames themselves were not measured). Our backend learns a room's new height only after
+  that frame, which is why this is not done there.
 - **Tests**: none in the renderer. Behaviour `shorter-field`
-  (`packages/components/test/shorter_field.py`).
+  (`packages/components/test/shorter_field.py`): at the pin without the patch its four checks of the
+  caret's line fail on each painter, with it all pass (Linux arm64, 2026-12-23). The part lands with
+  the pin that carries the patch, not before. Not compiled on macOS or x86_64 yet.
 - **Upstream**: a case its own rule leaves out, with no interface of ours: a candidate to offer.
