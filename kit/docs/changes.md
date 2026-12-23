@@ -29,6 +29,32 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
+  [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
+  `motion-appear enter-scale enter-delay-40`. For content that follows something else that moves.
+  - The renderer keeps the time, so it is not late when the app is busy. Use it where you mount
+    something from a timer so that it comes in a little later.
+  - The element takes its place at once, is not seen while it waits, and can take the focus.
+  - An exit has no delay, and `delay-*` is still an error.
+
+- **Act. The framework's own defaults are the standard motion now** (T291, D229;
+  [motion.md](motion.md)). An app that sets nothing gets it:
+  - An element with an `enter-*` or `exit-*` and no spring of its own appears in 0.25 s and leaves
+    in 0.2 s, on springs with no bounce. It was 150 ms ease-out and 120 ms ease-in.
+  - A dragged element whose `drag` names no spring returns in 0.3 s with no bounce. It was 0.5 s,
+    passing its rest by about 7%.
+  - The `layout` prop moves in 0.3 s with no bounce. It was 0.45 s, bounce 0.2.
+  - A CrossFade's box and an AnimatedNumber's digits and places move on `motion-resize`, 0.3 s
+    with no bounce. It was `spring-settle`.
+  - **To do:** a box you gave `spring-settle` so that it follows a CrossFade or an AnimatedNumber
+    takes `motion-resize` instead, or it drifts from what it follows. No app in this repository
+    does.
+  - An element that only appears and leaves needs no `motion-*` class.
+
+- **Note. A scroll area appears and leaves on its own motion** (T291). An `enter-*` or `exit-*` on
+  a `scroll` or a virtual list that draws its scroll bar played on a spring of 0.3 s, whatever its
+  `motion-*` class said. It now plays on the class, or on the default. Nothing to change in an app.
+
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
   limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The
@@ -561,9 +587,10 @@ Each entry says what changed, and one of:
 
 - **Note. What surrounds an animated size follows only when given the same spring** (T532;
   docs/protocol.md, "Motion"). A `CrossFade` (with `resize` animated) or an `AnimatedNumber` moves
-  its own size on `spring-settle`, and what is beside it in the same row follows. A box around it
-  (a row centered in a wider box, a wrapper between it and its row) takes its new size and place
-  at once unless the box is given `spring-settle` too: give it that spring where it should follow.
+  its own size on `motion-resize` (`spring-settle` until 2026-12-23), and what is beside it in the
+  same row follows. A box around it (a row centered in a wider box, a wrapper between it and its
+  row) takes its new size and place at once unless the box is given `motion-resize` too: give it
+  that spring where it should follow.
 
 - **New. A table's icon column can draw its icons filled** (T521; `table.tsx`, `TableColumn`).
   - Set `isIconFilled: true` on the column that has `icon` (the first): its icons are drawn as

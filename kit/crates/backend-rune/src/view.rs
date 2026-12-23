@@ -685,7 +685,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::scroll_bar::attach_xy(e, dark, &st)
         } else {
             crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
-        }
+        };
+        e = motion::presence_timing(e, &plan)
     }
     if let Some((outer, _)) = boxed {
         e = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)
