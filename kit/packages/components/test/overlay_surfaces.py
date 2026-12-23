@@ -552,7 +552,9 @@ def run(work, surfaces, offsets):
                     click(ctl, *mine)
                     now = wait_for(lambda: a.inspect.call("window").get("inactive") is False, 3)
                     settle(a)
-                    check(f"os.{path}.reactivated", bool(was) and bool(now), {"inactive before": bool(was), "active after": bool(now), "at": mine})
+                    check(f"os.{path}.reactivated", bool(was) and bool(now),
+                          {"inactive before": bool(was), "active after": bool(now), "at": mine, "other": ow,
+                           "log": [l[4:90] for l in lines(a, "kit: overlay-window")[-5:]]})
         finally:
             other.stop()
         ask(ctl, {"cmd": "test_focus", "id": w["id"]})

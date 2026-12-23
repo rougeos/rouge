@@ -33,7 +33,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use kit_core::NodeId;
 use kit_core::overlay::{Align, Overlay, Side};
@@ -641,6 +641,7 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
     let _ = host.schedule_retry_wake(tx);
     let mut changed = false;
     let mut reheld = Vec::new();
+    let mut broke = false;
     let keyboard_left = notes.iter().any(|n| matches!(n, PopupNotification::KeyboardFocusChanged { focused: false, .. }));
     let left = ST.with(|s| {
         let s = &mut *s.borrow_mut();
@@ -686,6 +687,9 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
                         emit(Event::Dismiss { id: node });
                         changed = true;
                     }
+                    if reason == PopupDismissReason::CompositorDone {
+                        broke = true;
+                    }
                 }
                 PopupNotification::KeyboardFocusChanged { id: popup, focused } => {
                     if tracing() {
@@ -723,9 +727,41 @@ pub(crate) fn poll(h: &mut Host, tx: &mut Tx) -> bool {
         h.window_inactive = true;
         changed = true;
     }
+    // The display server ended a popup's grab (a press outside it) while the popup held the
+    // keyboard: the press was on this window, which takes the keyboard back at once, or on
+    // another, which leaves this one without it and with no focus event to say so (it was
+    // already told focused=false, for its popup). Looked at again shortly after.
+    if broke && !WINDOW_FOCUSED.get() {
+        look_again();
+    }
     // What the popups' own layouts, and anchors laid out in them, reported meanwhile.
     follow();
     changed
+}
+
+/// How long after a popup's grab ended the window is looked at again: past the focus event
+/// that a press on the window itself brings with it.
+const LOOK_AGAIN_MS: u64 = 120;
+
+/// `poll`'s look at the window after a popup's grab ended: neither the window nor a popup of
+/// ours holds the keyboard, so another window took it. The window is left (what a press
+/// outside closes, closed: T560) and drawn inactive.
+fn look_again() {
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(LOOK_AGAIN_MS));
+        let Some(app) = crate::HANDLE.get() else { return };
+        app.update_if(|h: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            if WINDOW_FOCUSED.get() || has_popups() || h.window_inactive {
+                return false;
+            }
+            if tracing() {
+                eprintln!("kit: overlay-window-left after-grab wall={:.1}", crate::now_ms());
+            }
+            crate::overlay::window_left(h);
+            h.window_inactive = true;
+            true
+        });
+    });
 }
 
 #[cfg(test)]
