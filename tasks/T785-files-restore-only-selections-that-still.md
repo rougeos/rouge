@@ -5,8 +5,8 @@ status: in-progress
 owner: Files restoration agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:00Z
-blocked: The rehearsal is with Apps for review. Native Kit T794 and both Linux targets remain pending.
+updated: 2026-12-23T13:24Z
+blocked: Waiting for matching native Kit T784 and T794 and both hosted Linux architecture checks.
 parent: T737
 ---
 
@@ -76,3 +76,27 @@ Keep unavailable folders recoverable. An old database without proof must open sa
   - A standalone 12,000-key save varied from 29 to 284 ms. Alternating the signed source and integrated source over seven pairs gave integrated save and restore medians of 0.259 and 0.130 ms for 1, 0.391 and 0.185 ms for 100, and 12.035 and 8.295 ms for 12,000. The signed 12,000-key comparison was 11.722 and 7.882 ms. Precomputed identities exclude the real query.
   - The five-file review diff is build/worktrees/apps-t785-follow/build/proof/resolution.patch. The combined and two-step patches replayed exactly to tree f60023074 in a disposable index. No change to main, main.tsx, the signed branches or existing design rounds.
 - 2026-12-23T13:00Z blocked: The rehearsal is with Apps for review. Native Kit T794 and both Linux targets remain pending.
+- 2026-12-23T13:06Z unblocked
+- 2026-12-23T13:06Z Rehearsing T785 on the joint Files source with T819 38bf3cdf3 and T784/T794 9cc84d171. First comparing all Files paths to ac1406b53 before adding Trash or restoration.
+- 2026-12-23T13:06Z Verified before applying either Trash or restoration. T709 and T730 including e4e4e9a0d, T789 b040722a6 and only the two T767 paths produce apps/files tree 3f707d2b605316118024379168e20245e3f96dba, identical to ac1406b53. No Files differences.
+- 2026-12-23T13:07Z Added T819 after the exact tree comparison. Selection observation now borrows the same pinFolder and currentStamp helpers as Trash. Typecheck passed. Verified the filesystem and platform sources match 9cc84d171, and the selection and Quick Look code matches ac1406b53.
+- 2026-12-23T13:08Z The combined controlled run passed 145 checks. The 24 Linux or native cases remain unverified. A separate generated lifecycle shared one listing across the real selection store, Trash controller, thumbnail queue and Quick Look.
+  - Removing the original cleared the Quick Look item. A reused Trash record was refused before Put Back, and an occupied original name was preserved. Reopening the window showed no highlight for the replacement. Putting the original back restored its highlight. All 15 temporary parent handles closed. The foreground and background handles closed once each and the late image was released once.
+- 2026-12-23T13:11Z Extended the generated case to replace the payload at the same Trash name. The old Undo record was refused. Restoring from a fresh record put the new file at the original name without inheriting its highlight. All 21 temporary parent handles closed. Each open file closed once and the late picture was released once.
+  - Three further controlled-host checks passed, including stale edits, restarts and disposal. The 13-path t785-only.patch in build/worktrees/apps-t785-follow/build/after-trash/ replayed exactly after T819 on ac1406b53, from Files tree a9bd5ff11 to 2fc23e493. The README and logs there record the inputs and replay steps. No signed head, launcher, main.tsx or preview changed.
+- 2026-12-23T13:11Z blocked: The integrated patch is with Apps for review. Native T794 and verification on both Linux targets remain pending.
+- 2026-12-23T13:16Z unblocked: Preparing the local signed Files branch from the reviewed rehearsal. Hosted checks still need the matching Kit code.
+- 2026-12-23T13:16Z Main 8533c2671 includes T767 and still needed the three T789 files from b040722a6. Staging them produced the reviewed Files tree 3f707d2b6. Applying the Files changes through T819 38bf3cdf3 produced a9bd5ff11 and then T785 produced 2fc23e493321eed934527fce9768c08bfb973442. The whitespace check passed. No changes outside apps/files or to main.tsx.
+- 2026-12-23T13:17Z Local kit/t785-files-integration on main 8533c2671 has three signed commits. T789 cc656cfd3, T819 77cea5676 and T785 dc5e50477 each reproduce the reviewed Files tree. The final tree is 2fc23e493321eed934527fce9768c08bfb973442.
+  - Verified all three SSH signatures against the configured public key. The worktree is clean. The T102 and T763 sources match the rehearsal. Kit T784 and T794 remain separate. No native work, CI or push.
+- 2026-12-23T13:17Z blocked: Waiting for compatible Kit T784 and T794 native Linux support and the two hosted architecture checks.
+- 2026-12-23T13:18Z Replayed the three Files trees and verified the final tree matches 2fc23e493 in a clean trial merge with Kit 6105c48f8. Pushed dc5e50477 and offered it to Kit for the joint check. The earlier ext4 result does not establish that Btrfs works.
+- 2026-12-23T13:20Z The T737 replay found that changing only the sort while identity confirmation is pending suppresses a matching selection until the next launch. A later explicit selection works. Requested a regression check and narrow correction before landing.
+- 2026-12-23T13:21Z unblocked: Reproducing the T737 sort change while a saved selection awaits confirmation. Keeping the underlying Kit and hosted checks pending.
+- 2026-12-23T13:22Z Reproduced on dc5e50477 with generated identities. After sorting ascending during a delayed check, the confirmed .draft row stayed unselected. The window snapshot changed when only its sort changed, so the restore guard rejected it. See build/worktrees/apps-t785-follow/build/pending-sort/before.log.
+- 2026-12-23T13:23Z The guard now compares the folder and exact ordered names while retaining proof equality and cancellation. Sorting during confirmation and again afterward kept .draft selected and rejected a replaced neighboring file.
+  - The new regression went from failing to passing. T737’s five SQLite replay checks passed, along with nine generated cases for old-writer A to B to A, changed proof, close, quit, cancellation, changed folder, changed parent, changed item and two sorts.
+  - TypeScript and the whitespace check passed. The combined suite passed 146 checks and skipped 24 Linux or native cases. The tested Files diff matches the branch. Logs are in build/worktrees/apps-t785-follow/build/pending-sort/.
+- 2026-12-23T13:23Z Signed local 6a20e117e on kit/t785-files-integration above dc5e50477. The complete Files tree 593afba9904ed5341579ddfb89be9b830a31a8b3 matches the tested source. Only windowState.ts and its test changed. No push, launcher or preview change.
+- 2026-12-23T13:23Z blocked: Waiting for matching native Kit T784 and T794 and both hosted Linux architecture checks.
+- 2026-12-23T13:24Z Reviewed 6a20e117e. The failed replay had the saved folder and correct sort with an empty selection. After the change all five replays and the nine additional guard checks passed. Verified the tested Files tree in clean trial merges with Kit 6105c48f8 and main. Pushed the branch to Kit for joint testing.

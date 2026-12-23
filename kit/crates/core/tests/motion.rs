@@ -53,7 +53,8 @@ fn an_ease_in_curve_times_the_entrance_and_exit_alone() {
     let s = style(json!({"exit": "fade", "presence": {"d": 0.12, "e": [0.4, 0, 1, 1]}}));
     let p = plan(&Props::default(), &s, None);
     assert_eq!(p.change, None);
-    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: theme::EXIT_CURVE, blur: None, blur_trail: 1.0 }));
+    let ease_in = Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] };
+    assert_eq!(p.exit, Some(Presence { effect: Transition::Fade, curve: ease_in, blur: None, blur_trail: 1.0 }));
     // It wins over the element's own spring for the entrance and exit.
     let s = style(json!({"enter": "scale", "motion": {"d": 0.3, "b": 0}, "presence": {"d": 0.2, "e": [0, 0, 1, 1]}}));
     let p = plan(&Props::default(), &s, None);
@@ -113,10 +114,13 @@ fn an_element_with_its_own_motion_enters_and_leaves_on_it() {
 }
 
 #[test]
-fn the_default_presence_curves_are_the_design_tokens() {
-    // kit/design/tokens.md, "Motion": dialog in 150 ms ease-out, out 120 ms ease-in.
-    assert_eq!(theme::ENTER_CURVE, Curve::Ease { duration: 0.15, bezier: [0.0, 0.0, 0.2, 1.0] });
-    assert_eq!(theme::EXIT_CURVE, Curve::Ease { duration: 0.12, bezier: [0.4, 0.0, 1.0, 1.0] });
+fn the_defaults_are_the_standard_motion() {
+    // D229; kit/design/theme.css, --motion-appear, --motion-appear-out, --motion-resize,
+    // --motion-follow (each token's own value: packages/style/test/resolve.test.mjs).
+    assert_eq!(theme::ENTER_CURVE, Curve::Spring { duration: 0.25, bounce: 0.0 });
+    assert_eq!(theme::EXIT_CURVE, Curve::Spring { duration: 0.2, bounce: 0.0 });
+    assert_eq!(theme::LAYOUT_SPRING, (0.3, 0.0));
+    assert_eq!(theme::DRAG_RETURN_SPRING, (0.3, 0.0));
 }
 
 #[test]

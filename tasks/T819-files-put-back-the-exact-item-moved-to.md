@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:59Z
-blocked: Waiting for Kit T784 revision and native checks on both Linux architectures. No push or separate workflow.
+updated: 2026-12-23T13:24Z
+blocked: Waiting on the matching T784 module and the shared Linux checks on both architectures.
 parent: T721
 ---
 
@@ -43,3 +43,10 @@ Start with the published Kit types and controlled results in an isolated worktre
   - Strict types and ten controlled checks passed locally. Both Linux checks were skipped. No native result yet. Kit is considering a fourth move argument to reject replacement before handoff.
 - 2026-12-23T12:56Z blocked: Waiting for Kit T784 revision and native checks on both Linux architectures. No push or separate workflow.
 - 2026-12-23T12:59Z Kit confirmed 9cc84d171 as the intended move interface. Files will test an item changed before handoff once the interface is available. The agent is handling the T650 reply first.
+- 2026-12-23T13:04Z unblocked: Kit confirmed the fourth argument on 9cc84d171. Preparing the expected-item handoff and a controlled replacement before a move. The check and move remain separate.
+- 2026-12-23T13:05Z Signed 38bf3cdf3c0f7eef94d85c4b5e943a9564b52b77 locally. Files supplies the captured item to moveToTrash as well as putBack. The controlled otherItem answer arrives once with no retry. Strict types passed against Kit 9cc84d171. Ten Mac checks passed and both Linux-only checks remain unrun.
+  - The Linux integration now replaces a generated source just before Kit’s comparison and expects no new record. Kit checks the item and performs the move in separate system calls on both paths. An exchange after the check can still go unnoticed. Neither move replaces an existing destination.
+- 2026-12-23T13:05Z blocked: Waiting on the matching T784 module and the shared Linux checks on both architectures.
+- 2026-12-23T13:06Z Reviewed and pushed the Files-only branch at 38bf3cdf3 for inclusion with the matching Kit calls. It supplies the expected item in both directions. Controlled checks passed. Native checks must still run on both Linux architectures.
+- 2026-12-23T13:18Z The combined Files branch dc5e50477 includes the same changes as 38bf3cdf3. It merges cleanly with the expected-item interface in Kit 6105c48f8. Offered the combined branch to Kit.
+- 2026-12-23T13:24Z Kit is checking 6105c48f8 separately first. The planned joint check includes the sort fix at 6a20e117e with this Trash change.

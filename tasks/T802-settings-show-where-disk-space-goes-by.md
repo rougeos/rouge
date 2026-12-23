@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t498
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
+updated: 2026-12-23T13:24Z
 blocked: Waiting for the owner’s review of iteration 1. T813 integration follows its landing. T803 and T817 cover live measurements.
 waiting: the owner
 parent: T498
@@ -70,3 +70,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-23T12:39Z Signed local integration 043efca6d on kit/t802-settings-integration combines 506b17638 and 23251e6d6. The targeted strict type check passed for the storage pane and battery controller together.
   - All three T802 worktrees are clean. The design round remains on ad297a3b7.
 - 2026-12-23T12:39Z blocked: Waiting for the owner’s review of iteration 1. T813 integration follows its landing. T803 and T817 cover live measurements.
+- 2026-12-23T13:24Z For live totals, withhold the app sum until the private usage inventory and active program list agree. Do not collapse duplicate app IDs, treat missing measurements as zero, or count an image program as account space. OS T803 has the coverage question. The visual sample is unchanged.

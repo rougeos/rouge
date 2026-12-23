@@ -464,6 +464,14 @@ pub enum Event {
     /// `{"t":"launch","kind":"open","paths":[…]}`.
     #[serde(rename = "launch")]
     Launch(crate::launch::Launch),
+    /// The answer to [`Request::ActivationToken`], once for each: a token, or none where the
+    /// desktop gives none. A secret for a few seconds: never written to a log.
+    #[serde(rename = "activationtoken")]
+    ActivationToken {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -561,6 +569,10 @@ pub enum Request {
     /// batches sent before this request are applied, so that the window's first frame draws
     /// them: `{"op":"window","open":true}`. An error for any other app.
     Window { open: bool },
+    /// A token that lets a program the app starts now bring its window forward, for the person's
+    /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
+    /// [`Event::ActivationToken`] with the same number.
+    ActivationToken { req: u64 },
 }
 
 impl Request {
@@ -578,6 +590,9 @@ impl Request {
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "activationToken" => Request::ActivationToken {
+                req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
             },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
