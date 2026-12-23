@@ -86,12 +86,21 @@ a display at scale 2 asks for, there is little left of the difference **(C)**.
 
 ```ts
 export interface InstalledApps {
+  /** Each app once, by its own id. */
+  readonly apps: ReadonlyMap<string, InstalledApp>;
+  /** By every id its windows may give, its own among them. */
   readonly names: ReadonlyMap<string, string>;
-  /** Not every app has one. */
-  readonly icons: ReadonlyMap<string, AppIcon>;
+  /** By the same ids. Not every app has one. */
+  readonly icons: ReadonlyMap<string, InstalledAppIcon>;
 }
 
-export interface AppIcon {
+export interface InstalledApp {
+  readonly isOfTheSystem: boolean;
+  /** Shown in a list of apps to start. */
+  readonly isListed: boolean;
+}
+
+export interface InstalledAppIcon {
   readonly folder: string;
   readonly file: string;
   /** Another when the file is: its size and its time of change. */
