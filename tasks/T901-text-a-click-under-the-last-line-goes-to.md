@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T17:45Z
 ---
 
 ## Goal
@@ -46,3 +46,4 @@ Found in T791's trial.
   - Not run: x86_64, other scales, the patch together with the six others, and the case under the last line's letters on today's renderer.
   - The branch is at 557d33885.
 - 2026-12-23T16:53Z Main (829a6291c) is merged into the branch: d8a5094e7. Not run since.
+- 2026-12-23T17:45Z In the joint tree for the next pin (kit/joint-k2, d6579deaa). Its lines are read in kit run 51398035679, which is in progress.

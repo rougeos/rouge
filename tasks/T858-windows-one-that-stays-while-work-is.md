@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:08Z
+updated: 2026-12-23T18:08Z
 ---
 
 ## Goal
@@ -121,3 +121,24 @@ It needs no second window at once (T820): the transfer window opens as the last 
   - The buttons never set: they stay live, and a press on minimize takes the window off the screen.
   - A Quit that does not ask: the app ends with its work under way.
   - So every rule of steps 1, 2 and 4 has now been seen to fail its check. The trial's run is stopped; its branch, kit/t858-mac-faults, never lands and may be deleted.
+- 2026-12-23T17:19Z Step 3 with the landing tree merged:
+  - The compositor's own run passed whole (d53202e55), with its new neighbours: the toolkits, the glides, the popups that fade out, the screen kept awake.
+  - The framework's run did not compile: the landing tree itself lacked a field in two places. It is repaired there; merged, pushed (eb9938dc3), and the run is started again.
+- 2026-12-23T17:25Z Steps 1, 2 and 4: the full run has passed on arm64, x86_64 and the Mac (at d33291277, before main was merged; the hosted job covers what came after).
+  - Step 3: the job that takes its rules out, one at a time, is going on the merged head. The two cases in the compositor's own frame can be judged now.
+- 2026-12-23T17:42Z Step 3 on the merged head, its rules taken out one at a time in a hosted job. As it is, 6 of 6 pass. Each rule taken out fails the check meant for it:
+  - a window in the compositor's frame told nothing, told without the buttons, or without the call after each frame: the two framed cases;
+  - told once and never taken back: all four;
+  - no frame asked for when the word changes: the case with the app's own title bar;
+  - a stuck app that keeps its word: the two stuck cases.
+  - The kit run has one red line so far, not of this change: a check of another task sits in a shard that has no compositor. The landing tree has it too; told to the coordinator with the repair.
+- 2026-12-23T17:49Z Step 3 is with the coordinator for its two outside readings (kit/t858-compositor, eb9938dc3).
+  - On arm64 and the Mac everything of it passed, the part under our compositor included. The one red line is the other task's check, which sits in the wrong shard.
+  - Not seen yet: x86_64, which does not start while an arm64 check is red. It comes with the run after the readings.
+- 2026-12-23T18:02Z The first outside reading of step 3 is in: six findings, all to be handled, as the coordinator ruled.
+  - Real: the first word that a button is off is lost if it comes while the window is drawn busy.
+  - Real, and in every app today: an answer that comes just as the framework decides that the app is stuck leaves the window drawn busy. A commit of its own.
+  - A window in the compositor's frame is told after its frame, not with it.
+  - Three smaller ones: a new app thread's word, a window that opens after one whose shape could not be told, and what is kept as told for an older compositor.
+  - Each gets its check first, seen to fail, then the repair. Main, with steps 1, 2 and 4 on it, is merged.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.

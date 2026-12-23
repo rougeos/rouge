@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays, after T719
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:01Z
+updated: 2026-12-23T17:52Z
 ---
 
 ## Goal
@@ -70,3 +70,8 @@ The base's rule (D408): whoever shows a player shows the app behind it, found fr
   - Waiting for the outside reader's answer on 951676ff4. One commit is ready behind it, not compiled: the bound on what is opened of a player.
 - 2026-12-23T17:01Z The second reading's findings are repaired, each with a check, and main's batch is merged in: the start, the order in which players start, lists the bus does not give, writes while nothing is known, a song that does not wait for its app, and a limit on the artwork's own read.
   - Three checks that could pass without proving their point are mended. It is compiled and checked on a hosted runner now.
+- 2026-12-23T17:44Z The player reader's repairs, each taken out in turn on a hosted runner: 10 of 11 are seen by a check; the whole passes three times (unit tests, 93 player checks).
+  - Not seen: the end of the bus before its first list. The list's own failure came first, so that check passed either way.
+  - A unit test that does not depend on the order is pushed (6eb269b48); its run is under way.
+- 2026-12-23T17:52Z The end of the bus before its first list is proven by the new unit test (6eb269b48): with that repair taken out the test fails, and with the other half taken out the end-to-end check fails.
+  - All 11 repairs are now seen by a check. Unit tests and 93 player checks pass on a hosted runner (arm64). Ready for the coordinator's tree.

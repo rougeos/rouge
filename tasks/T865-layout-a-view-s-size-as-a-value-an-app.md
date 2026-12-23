@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:09Z
+updated: 2026-12-23T18:08Z
 ---
 
 ## Goal
@@ -73,3 +73,5 @@ A hook that gives the size in points and changes when the layout does, at most o
   - kit/t865-first-frame, 6acf32199, waits for the pin after the next one.
 - 2026-12-23T17:09Z A document whose size is read late also gets its picture in the first frame, made once at the fitted size: gh-51388070684, arm64, on the renderer's next version with the proposed patch. The picture is a stand-in of 20 ms, not a real decode.
   - The second step now waits for a pin with the patch, then for the full run on arm64, x86_64 and macOS.
+- 2026-12-23T18:02Z The first step (useViewSize) is on main, with the joint tree 171946f81. The second, the first frame at the followed size, waits for a pin with its renderer patch.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.
