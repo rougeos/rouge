@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T11:38Z
+updated: 2026-12-23T12:38Z
 preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
 
@@ -282,3 +282,30 @@ Lean: 1
   - Not chosen yet: the names of the two cut files, and Inter Thai's looped or loopless letters (my pictures drew the looped file).
   - The design round is over. The decision's record, the font files and the image's elements are the coordinator's; nothing on this branch lands as it is.
 - 2026-12-23T11:38Z Commit fd5c2a0c0 on kit/t251-font-compare [skip ci]: a hidden entry with the characters Chinese and Japanese share. The clean picture with only Inter registered was not drawn: it waited on the Mac's build lock, and the owner decided first.
+- 2026-12-23T11:59Z The decision is recorded as D232, on main.
+  - Now being built: the two cut and renamed files with the script that makes them, the order in our apps, and the same name for other toolkits' apps through the base system.
+  - One small choice still to come to the owner, with a picture: Thai letters with loops or without.
+- 2026-12-23T11:59Z started
+- 2026-12-23T11:59Z The coordinator, 2026-12-23T11:59Z: the decision is recorded as D232, and the building starts on a new branch from main, kit/t251-rouge-system.
+  - 1: a script that cuts the Thai and Korean files, and the results with their licenses and hashes (Thai is not committed until the owner has chosen its form).
+  - 2: a picture of Inter Thai with loops and without, for the owner.
+  - 3: the order in our apps, each file read only when its script appears, with memory and start time before and after.
+  - 4: a proposed change to the image's font preferences, as a patch in the report.
+- 2026-12-23T12:07Z Building, first findings on kit/t251-rouge-system.
+  - The cutting script (kit/fonts/cut.py) is written; it waits for fonttools behind the short-job lock of the build machines.
+  - Registering a Thai file beside Inter is not enough at main's renderer pin: our controls kept the Mac's own Thai font. The order in our apps has to be written first; the picture for the owner follows it.
+  - On loops, public guidance: looped letters are the usual choice for running text, loopless for headings and advertising, and loopless body text is disputed (https://en.wikipedia.org/wiki/Thai_typography). The same page says Apple used a loopless face for the interface of iOS 7 in 2013 and went back after complaints. A reading study in Bangkok in 2024 found younger readers prefer loopless at small sizes, and every age finds looped more legible (https://atypi.org/?p=34632).
+- 2026-12-23T12:16Z The order in our apps is written, on kit/t251-rouge-system (fc5c0c17a), not yet built.
+  - Thai's and Hangul's files are named to the renderer as those scripts' own fallbacks, after Inter and before the system's fonts. A file is mapped when a text to draw first holds its script, before that text is laid out.
+  - The font probe now takes our own files as candidates, so the face is asserted pixel for pixel; the first-frame check adds Korean.
+  - One job is queued on the build machine (20261223-121554-9fb3, ninth in line): it builds, makes the cut files twice with fonttools 4.69.1 from the releases' recorded hashes, asserts the faces with the image's fonts, measures memory and start, and draws the picture of the two Thai forms.
+- 2026-12-23T12:26Z The cut files are made, on a build machine, with fonttools 4.69.1. Two runs give the same bytes for each.
+  - Korean: 11,225 characters, Hangul only; 5,641,644 bytes from 6,739,336. SHA-256 cd7dfb522b9fe9575dd6b44584f41759caca07d8dc13d3d4aa04a054d86614db. Committed with its license text on kit/t251-rouge-system.
+  - Thai: 88 characters each. With loops 61,600 bytes (df99e2e2cb808e5f37fa27ac6176cbe42776b740b0b14e94e4c413c1ae43bb7d), without 41,668 (eeeda72ffbb5c2c2059b57277a9e75a0b32d8c85accc21d138463f7f27f168ae). Neither is committed.
+  - Checked against the releases, character by character: outlines, widths, variations and line metrics are the same. No name record holds a name of the source's; the license text does.
+  - Two jobs wait on the build machine: the faces, the memory and the picture of the two Thai forms; then the image's rules and which of our pictures change.
+- 2026-12-23T12:38Z The Korean file and the per-script order are checked on the Linux build machine.
+  - Faces, by pixels, with the image's own fonts present: Korean in Rouge System Korean, Thai in the Thai file given (both forms), at 400, 500 and 600.
+  - Latin only, 15 starts each: 31 ms without the script files and 30 with; 156.7 and 156.4 MB. No script file is opened before its script is drawn.
+  - 504 of our pictures are the same with and without. None of them has Thai or Korean text.
+  - The picture of the two Thai forms failed (a fault of my job's script) and is to be made again. The build machine takes no new run for now: 14 GB free, 15 wanted, part of it my scratch. Asked the coordinator.

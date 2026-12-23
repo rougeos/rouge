@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:50Z
-blocked: The signed local integration is ready for review. Both hosted architectures and Kit’s native launch mapping remain pending.
+updated: 2026-12-23T11:52Z
+blocked: Kit has accepted the updated d8d9c5083 on T722 for the T625 joint run with T726. Pushed the reviewed branch. The later T714 mapping and its tests will follow T625.
 parent: T644
 ---
 
@@ -57,3 +57,4 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T11:46Z The public startFailed response reached the current selection once with no retry and cleared on the next row. The T625 and T714 candidates still require a choice of mapping for AfterCall::DidNotStart in the Kit bus caller. Reported in #5347. No claim of a native bus result.
 - 2026-12-23T11:47Z blocked: The signed local integration is ready for review. Both hosted architectures and Kit’s native launch mapping remain pending.
 - 2026-12-23T11:50Z Reviewed d8d9c5083, including the controlled openFile result, malformed parent and leaf cases, and exact keys. All 12 focused checks passed. The broader local run passed 79 with 21 platform skips. Verified clean merges separately with df2106785 and 0c180092d. The native DidNotStart mapping remains with Kit.
+- 2026-12-23T11:52Z blocked: Kit has accepted the updated d8d9c5083 on T722 for the T625 joint run with T726. Pushed the reviewed branch. The later T714 mapping and its tests will follow T625.

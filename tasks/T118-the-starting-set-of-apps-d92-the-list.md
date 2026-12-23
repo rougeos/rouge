@@ -1,13 +1,11 @@
 ---
 id: T118
 title: The starting set of apps (D92): the list, for the apps coordinator
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-18
-updated: 2026-12-23T10:04Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T12:07Z
 ---
 
 ## Goal
@@ -46,9 +44,13 @@ We can instead focus on the experience from first sign-in, or on finding and ins
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T11:57Z option 3: App installation and management first, with the store and Task Manager; No need to restrict yourself to some apps. Let's do App Store, Task Manager, Notes, Settings and Onboarding all in parallel.
+
 ## Done when
 
-- [ ] An order of building and a task per app, agreed with the owner.
+- [x] An order of building and a task per app, agreed with the owner.
 - [x] The shared architecture for apps with libraries and adapters proposed to the owner (Q209).
 
 ## Log
@@ -120,3 +122,12 @@ Lean: 1
 - 2026-12-23T10:02Z asked: After Files, Quick Look and Preview, which outcome should guide the next group of apps? I recommend starting with Notes. It gives us a real text editor where each edit should appear in the next render and survive an app update. Then Settings and Onboarding can share live system settings. Task Manager and the store can follow as the OS interfaces become available. We can instead focus on the experience from first sign-in, or on finding and installing apps. Work on Files, Quick Look and Preview continues in parallel. (1: Notes first, then Settings and Onboarding; 2: First sign-in first, with Settings and Onboarding; 3: App installation and management first, with the store and Task Manager)
 - 2026-12-23T10:04Z Added a backup check for a gap between assignments. It reads Apps status every two and a half minutes alongside the existing listeners. Five minutes without active implementation triggers one wake and new work rearms it.
   - It recognized T706 and T707 as active. Seventeen isolated checks passed, including recovery from a failed status read. No simulated owner messages were posted. A live idle gap has not occurred yet.
+- 2026-12-23T11:57Z answered: option 3 (App installation and management first, with the store and Task Manager); No need to restrict yourself to some apps. Let's do App Store, Task Manager, Notes, Settings and Onboarding all in parallel.
+- 2026-12-23T11:58Z The owner on 2026-12-23, “No need to restrict yourself to some apps. Let's do App Store, Task Manager, Notes, Settings and Onboarding all in parallel.”
+  - App installation and management take priority. Start T508, T506, T496, T498 and T497 alongside ongoing Files work.
+- 2026-12-23T11:58Z checked: An order of building and a task per app, agreed with the owner.
+- 2026-12-23T12:07Z done
+
+## Result
+
+D515 records the order. App Store, Task Manager, Notes, Settings and Onboarding have started in parallel with Files. Shared library and adapter choices remain tracked in Q209.
