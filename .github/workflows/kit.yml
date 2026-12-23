@@ -1014,6 +1014,31 @@ jobs:
         if [ "$code" = 2 ]; then code=0; fi
         { echo; echo "os.mac.window-stays: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
           exit "$code"
+    - name: The keys that leave a document's text (os.mac.document-tab, T791)
+      # T791: the app of kit/packages/components/test/app/documentTab.tsx, with the native module and
+      # the workspace above; its keys are posted through the system. A failed control-tab line that
+      # says "the system keeps Control-Tab" is an answer about macOS. UNJUDGED (2): no press or key
+      # reached the text.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/document-tab-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry documentTab.tsx --css app.css --out dist/documentTab.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.document-tab: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Two minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/document_tab_mac.py 2>>"$log") || code=$?
+          if [ -z "$out" ]; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.document-tab: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.document-tab UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.document-tab: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
     - name: The mouse's back and forward buttons run Back and Forward (back-forward.mac, T548)
       # The Linux part's own script and app, with the native module and the workspace above; input is
       # posted through the system. UNJUDGED (2): the session took no press.
