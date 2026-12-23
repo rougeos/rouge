@@ -1,8 +1,8 @@
 # Our own apps that need none of the person's folders (T701), one app id a
 # line. Every sandboxed app gets ~/user from the override for all apps; each
-# of these gets an override of its own that takes it away again, so it sees
-# only its own data and the documents the person gives it. The user's own
-# overrides still come after it.
+# of these gets an override of its own that takes that one folder away again.
+# It keeps its own six in ~/apps/<id> (T756, os/docs/apps.md), and sees the
+# documents the person gives it. The user's own overrides still come after it.
 #
 # com.rougeos.TestSample is the TEST app of delivery/test-app.bst, which is
 # in no image.

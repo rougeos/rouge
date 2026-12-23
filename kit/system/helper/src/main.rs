@@ -7,6 +7,7 @@
 //! of the family any more), or when a write to its output fails.
 //!
 //! Nothing here polls: between changes every thread sleeps in a read.
+mod artwork;
 mod dump;
 mod input;
 mod lines;

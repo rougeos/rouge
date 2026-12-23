@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T05:38Z
+updated: 2026-12-23T12:12Z
 ---
 
 ## Goal
@@ -37,3 +37,13 @@ Enables VA-API hardware video decode and encode on the Apple Video Decoder (H.26
   - Next: design the Flatpak VA-API extension + D184 device-node boundary with os-coordinator before packaging.
 - 2026-12-23T05:38Z Logged bare-metal M1 cold-boot observation from cee5fa24 (per os-coordinator #3706):
   - apple_avd probed before rouge-apple-fwextract ran and requested apple/avd-fw-v2-t0.bin (error -2); keeping fwextract's allowlist untouched while T603 stays held pending a named consumer program and D184 device-node ruling.
+- 2026-12-23T11:07Z Verified open-source AVD firmware provenance (needed alongside libva-v4l2_request for apple/avd-fw-v2-t0.bin on M1 and avd-fw-v3..v5 on M2-M5):
+  - Upstream aurora-silicon/avd-fw (MIT license, ~119 KiB source, HEAD 47902511aa2f) builds all 8 bit-for-bit reproducible ARM Cortex-M3 firmware images (avd-fw-v2-t0.bin through avd-fw-v5-t2.bin) cleanly from C source using clang + lld + llvm-objcopy + meson (all already present in freedesktop-sdk 26.08.6), with a native host queue-test suite.
+  - Installs directly into sealed /usr/lib/firmware/apple/avd-fw-*.bin (no NVMe extraction, matching fwextract.py's sealed_image policy).
+  - Note: upstream currently has no release tags (branch main only); per os-coordinator #3519, packaging either pins an immutable tag (or org mirror tag with owner sign-off) once the Flatpak VA-API extension and D184 device-node ruling are lined up.
+- 2026-12-23T12:12Z Verified live M1 media devices and exact upstream pins for hardware video decode & encode:
+  - Live M1 already probes apple-ave (/dev/video10, H.264/HEVC encode) and apple-jpeg (/dev/video11..14); avd (269080000.avd) only failed probe with ENOENT for apple/avd-fw-v2-t0.bin.
+  - Pinned upstream commits verified:
+  - aurora-silicon/avd-fw @ 47902511aa2f1e97ae0f9daaaf8f7a83ca30a094 (MIT; clang+lld+llvm-objcopy+meson builds all 8 reproducible M1-M5 Cortex-M3 images + native queue-test).
+  - aurora-silicon/libva-v4l2_request @ d602763601aa5f9864246007c7bc7c210f952263 (GPL-3.0 upstream git_repo; meson against fdsdk libva 2.24.1 + libdrm + linux headers; supports both AVD stateless decode and AVE stateful encode + offline test suites).
+  - Variant packaging requires two narrow path additions in os/tools/variant-check BOUND (usr/lib/firmware/apple/avd-fw-*.bin and %{libdir}/dri/v4l2_request_drv_video.so, plus Flatpak VA-API / D184 video-node policy); ready to align with os-coordinator once T600 & T477 clear.

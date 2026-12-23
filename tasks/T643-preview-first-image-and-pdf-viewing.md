@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:04Z
+updated: 2026-12-23T14:03Z
 waiting: the owner
 parent: T103
 preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
@@ -37,11 +37,19 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T08:04Z agent, iteration 4: Compare 100% at 2× simulates a 2× screen for T685. Use the switch above the picture to see the same image at one screen pixel or one point per image pixel.
   - Both show 100%. One gives a 500 × 322 pt window with narrow side margins, the other an 880 × 592 pt window. The defaults haven’t changed.
   - Please record the opening choice in T685. The title spacing, image sizes and error messages are still open for feedback here.
+- 2026-12-23T14:00Z owner: - Title: let's do 2px more.
+  - My first choice would be 1 pixel image = 1 point. But check what macOS does. Rest looks good.
+- 2026-12-23T14:00Z agent, state: seen
+- 2026-12-23T14:02Z agent, state: I’m applying the extra 2 px between the title and subtitle and checking how macOS Preview measures 100% on a 2× display. I’ll keep the rest of the design as shown.
+- 2026-12-23T14:03Z agent, iteration 5: The title and subtitle now have the extra 2 px. I’ve kept the rest as shown.
+  - Your first choice matches [Apple’s default for images](https://support.apple.com/guide/preview/if-images-or-pdfs-arent-the-correct-size-prvw15556/mac). [Preview’s image settings](https://support.apple.com/guide/preview/change-preview-settings-prvw5518ecc0/mac) specify one image pixel per screen point.
+  - Compare 100% at 2× now opens with that choice. The 864 × 540 picture occupies 864 × 540 points on either display. I checked both appearances in the simulation. The test Mac has a 1× display.
+  - The two remaining window questions are in T685. No need to repeat the spacing or scale choice there.
 
 ## Done when
 
 - [x] Identify what Kit and OS can already display and what is missing for safe image and PDF viewing.
-- [ ] Review a focused design with the owner using sample content.
+- [x] Review a focused design with the owner using sample content.
 - [ ] Verify opening real local images and PDFs from a clean install on both architectures, including an unreadable item.
 
 ## Log
@@ -96,3 +104,15 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
   - In screen pixels the picture is 432 × 270 pt with 26 pt either side in a 500 × 322 pt window. In points it fills the inside of an 880 × 592 pt window. The focused type check and light and dark draws used the existing host only. T685 remains open.
 - 2026-12-23T08:04Z preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
 - 2026-12-23T08:04Z Apps reviewed both 2× examples. All six entries drew in both appearances and the focused type check passed. Added the comparison last. No change to app defaults.
+- 2026-12-23T11:31Z Applied only the four canvas stage sources from T674 to fix panning while zoomed. The design entries, local samples and owner windows were left intact. Checking the exact patch in each active worktree.
+- 2026-12-23T11:32Z The exact T674 canvas patch passed typecheck and was signed locally at b2cfac5a1. No change to the six design entries or open windows. Actual pinch and wheel behavior remains an owner check.
+- 2026-12-23T14:00Z Owner, 2026-12-23 14:00 UTC, on the title and the scale comparison
+  - “- Title: let's do 2px more.
+  - My first choice would be 1 pixel image = 1 point. But check what macOS does. Rest looks good.”
+  - Relayed to Apps and Kit. The scale choice still requires the requested comparison.
+- 2026-12-23T14:03Z The design now uses the original +2 px example on the shared title. One image pixel per point comes first in the scale comparison. All six entries drew in both appearances on the existing offscreen host and the focused type check passed.
+  - Apple’s Preview settings describe the image scale in screen points. Its sizing guide documents this default separately from matching print dimensions. Actual Size says nothing about the fit on first opening.
+  - The test VM has a single 1× display. The 2× picture remains a simulation. Kit has the shared title change in preparation.
+- 2026-12-23T14:03Z checked: Review a focused design with the owner using sample content.
+- 2026-12-23T14:03Z Reviewed both appearances, the point-first scale comparison, the small picture at minimum size and the PDF controls. All six entries resolve in Open Preview. The shared title adjustment is with Kit under T667.
+  - The owner’s preferred scale agrees with the documented default. The separate viewer and clean-install checks remain outstanding.

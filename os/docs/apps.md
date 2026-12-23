@@ -63,6 +63,27 @@ A unit does not set `PrivateTmp=`. In a user's manager that puts the app, and al
 
 The refusal is right: the ceiling cannot tell root's files from anyone's there. So no app has it, Files included, though Files starts nothing yet: it is the app that will open files in others. It can come back once the desktop's opener starts apps through the person's service manager, outside the app's namespace.
 
+## The folders of an installed app
+
+A Flatpak's files are in `~/apps/<id>/` (T756; `FLATPAK_APP_DATA_DIR=~/apps/{id}` and patch `os/patches/flatpak/0005`). An app of the image does not have these yet: only `data/`, which Files makes itself, and the temporary folder above.
+
+| Folder | The app's variable | In history and backups |
+| --- | --- | --- |
+| `data/` | `XDG_DATA_HOME` | yes |
+| `config/` | `XDG_CONFIG_HOME` | yes |
+| `.local/state/` | `XDG_STATE_HOME` | yes |
+| `sandbox/` | `FLATPAK_SANDBOX_DIR`, files shared with a sub-sandbox | yes |
+| `cache/` | `XDG_CACHE_HOME` | no |
+| `tmp/` | `TMPDIR`, and `/var/tmp` | no |
+
+- **What the app sees.** Each of the six is a mount of its own, 0700. The rest of `~/apps/<id>/` is hidden: `app.toml` (the app's record) and `.ld.so/` (Flatpak's cache of the app's library list). An app cannot replace one of the six by a link. `/tmp` is private and in memory, as before. `--persist` keeps its folders in `data/`.
+- **Out of history.** `cache/` and `tmp/` are btrfs subvolumes, which a snapshot of `apps` leaves out. `flatpak run` makes them as the person at each start if they are missing. It also repairs the empty placeholders of a restored snapshot, and replaces a plain folder by a subvolume, whose files are then lost. Off btrfs they are plain folders.
+- **When `tmp/` is emptied.** At sign-in, when the person's service manager starts and before any app does. While it runs, its daily cleaning removes files that nothing has touched for 30 days, so that a computer that only sleeps is covered. Both are lines of `os/files/presets/50-rouge-app-tmp-folders.conf`. Signing in again within seconds of signing out may find the manager still running, and then empties nothing.
+- **Moving files.** A rename between two of the folders fails ("Invalid cross-device link"): a program copies instead. Write a file's temporary copy beside its destination.
+- **`flatpak uninstall --delete-data <id>`** deletes the whole folder, the record included. Without an id it does so for every folder in `~/apps` that holds a `data/` and is not an installed Flatpak. That takes in Files and any app that waits to be installed again after a restore, so nothing of ours runs it.
+- **An app that its maker renamed.** At the first start under the new id, Flatpak moves the old folder to the new name, `app.toml` included, and leaves a link at the old one. It does so only if the new folder does not exist yet. So the store must not write `app.toml` in the new folder before that start: the app would begin with no data of its own.
+- **A test account from before this change** starts its Flatpaks afresh. Their old files stay in `~/apps/<id>/data/` under `data/`, `config/`, `cache/` and `.local/`, and may be deleted by hand. Nothing moves them. Files' database does not move.
+
 ## The list of system apps
 
 `/usr/lib/rouge/system-apps.list` (`os/elements/apps/system-apps.bst`): one app id a line, `#` comments. These are our own system apps (D85's refinement, spec 32 section 3.1): apps of the image that may run with no window and no status icon, and are left out of the list of what runs in the background. It holds Files alone (D225, point 2); another app goes on it only by name, on the owner's word.
@@ -94,7 +115,7 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
   On aarch64 no integrity job runs in CI (no KVM on the hosted runners). G7 to G10 are run by hand on the Mac's VM (`os/tools/mac-vm test G7`, [mac-vm.md](mac-vm.md)): all four passed on 2026-12-23 with the aarch64 TEST image of main's run 51227671453 (the desktop at 0b640296).
 
 - **A sandboxed caller**, integrity G10 (task T591, kit T584; recorded by `t_play` in G8's second session): the tests' Flatpak app, given a talk to `com.rougeos.Files` for that run only (a grant file in the machine's `/var/lib/rouge/flatpak/grants/` and `flatpak run --talk-name`; the image's ceiling has no such line), calls `Activate` with `gdbus` from inside its sandbox. With Files running, the answer is the error `com.rougeos.Launch.Sandboxed`, no window opens and the process is the same. With Files stopped, the bus starts its unit for that call, the start refuses it the same way, and no window opens. The session's own `Activate` after them is taken, with one window. What the bus's start does after its refusal is recorded only.
-- **What an app of the image starts**, integrity G11 (T657; same session), from a unit with an app's name: a Flatpak app, which holds the permission it asks for; a file of the unit's `TMPDIR` handed to it; the example service's word on who calls; Podman, with the person's range of ids.
+- **What an app of the image starts**, integrity G12 (T657; same session), from a unit with an app's name: a Flatpak app, which holds the permission it asks for; a file of the unit's `TMPDIR` handed to it; the example service's word on who calls; Podman, with the person's range of ids.
 
 Not checked yet (app-lifetime.md, section 8, "The base system", items 3 and 4): a Flatpak app's own `Activate` the same way, and a sandboxed caller on each other way Flatpak starts a process (`flatpak-spawn`, the portal's sub-sandboxes). They need a Flatpak test app that is D-Bus activatable.
 
@@ -104,6 +125,10 @@ An app that reads a system value (the battery, the sound output: `@rouge-kit/sys
 
 - Its crates: all of the lock's are vendored (Cargo resolves a lock for every platform, so a folder with only the compiled ones fails an offline build); the build fails if the crates compiled are not exactly the list of record in `kit/system/README.md`, which the framework's coordinator keeps with the lock. Their licence files go to `/usr/share/licenses/rouge-kit-system`.
 - Its check: integrity G9, recorded by `t_play` with G7 and G8: where it is, its mode, owner and capabilities, what it links, the two sound tools; then, as the signed-in user, `kit-system power` and `kit-system sound` each print their protocol line and a line of the exact shape within a second, and end when their input closes.
+
+## Pictures and PDF pages an app does not trust
+
+An app gets the pixels of a picture, or of a page of a PDF, from the base's picture helper, `/usr/libexec/rouge/picture-helper` (task T675), through the framework's one call. It decodes in a sandbox made for that one file. [picture-helper.md](picture-helper.md) has the interface, the limits, what an app's unit must allow, and the check, integrity G11.
 
 ## Moving the pin
 

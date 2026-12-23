@@ -239,9 +239,11 @@ export function startControl({ vite, folders, css }) {
     });
   });
   // The record and the socket go with the canvas's app thread, which is where this server runs:
-  // said in the log, since the window may stay open after it (docs/threads.md, "Busy state").
+  // said in the log, since the window may stay open after it (docs/threads.md, "Busy state"). The
+  // record last: a closing cut off between the two (seen once, T712) leaves the record, which the
+  // next command removes with its socket (session.mjs, listSessions); a socket alone would stay.
   const bye = (why) => {
-    try { removeRecord(name); rmSync(sockPath, { force: true }); } catch {}
+    try { rmSync(sockPath, { force: true }); removeRecord(name); } catch {}
     try { writeSync(2, JSON.stringify({ event: "control-closed", session: name, why }) + "\n"); } catch {}
   };
   process.on("exit", (code) => bye(`the canvas's app thread is ending (exit code ${code})`));

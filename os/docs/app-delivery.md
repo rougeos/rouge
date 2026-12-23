@@ -61,7 +61,7 @@ Flathub is handled as before: its file holds its key, and a source that exists i
 
 ## What our apps see of the person's folder
 
-Every sandboxed app gets `~/user`, by an override for all apps in the image (`os/elements/rouge/flatpak-config.bst`; D26). An app of ours that needs none does not: its id is a line of `os/files/flatpak/no-folders.list`, and the image then carries an override of its own for it, which takes the folder away (T701). It keeps its own data folder, and reads the documents it is given.
+Every sandboxed app gets `~/user`, by an override for all apps in the image (`os/elements/rouge/flatpak-config.bst`; D26). An app of ours that needs none does not: its id is a line of `os/files/flatpak/no-folders.list`, and the image then carries an override of its own for it, which takes the folder away (T701). It keeps [its own six folders](apps.md#the-folders-of-an-installed-app) in `~/apps/<id>/` (T756), and reads the documents it is given.
 
 - Flatpak applies the system's override for one app after the one for all, and the person's own after both. So the person can still give the app a folder.
 - A file opened through the app's menu entry comes through the document portal: the app reads that file and sees nothing beside it. It may also **write** to it: Flatpak always asks for both when an entry forwards a file.
@@ -110,7 +110,7 @@ DL1 to DL4, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/
 | DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session |
 | DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, and a single signature |
 | DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments, spread over its own measured run, never leaves it unchecked; the account holds no key but Flathub's |
-| DL4 | the TEST app does not see `~/user` and keeps its own data; an ordinary app still reads and writes it; a file opened through the TEST app's entry is readable, its neighbour is not there |
+| DL4 | the TEST app does not see `~/user` and keeps its own six folders; an ordinary app has the same six and still reads and writes `~/user`; a file opened through the TEST app's entry is readable, its neighbour is not there |
 
 The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs.
 

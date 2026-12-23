@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:39Z
+updated: 2026-12-23T09:53Z
 blocked: the laptop trial: the opening time on a real graphics card
 ---
 
@@ -187,3 +187,5 @@ Lean: 1
   - With the hold, the first frame comes 2 to 4 ms after the content is ready on the CPU painter and 16 to 17 ms on the GPU painter, which was a software one there.
   - Left: the same figure on a real graphics card, at the laptop trial. Item 3 stays open for it.
 - 2026-12-23T09:39Z blocked: the laptop trial: the opening time on a real graphics card
+- 2026-12-23T09:53Z The apps side measured Files on main with this (T703, 2eda27a39): in 24 of 24 cold starts the first frame shown already holds the folder's list with the right rows; before, 1 of 36.
+  - A second window of the same process: 24 of 24 as well. Measured without a graphics card, on arm64; the time on real hardware is the laptop trial's.

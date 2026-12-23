@@ -32,6 +32,7 @@ import traceback
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import vmtest  # noqa: E402
 from integrity_groups import GROUPS, NO_TEST_DISK  # noqa: E402  (which CI job runs which test; also the run order)
+import published_desktop  # noqa: E402
 
 A = None  # parsed arguments
 RESULTS = []
@@ -2059,6 +2060,7 @@ def t_memory():
         _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
         fk = kv(f)
         f_ok = (fk.get("bomb_tasks_max") not in (None, "infinity")
+                and fk.get("service_tasks_max") == fk.get("bomb_tasks_max")
                 and 0 < int(fk.get("bomb_tasks_peak", 0)) <= int(fk.get("bomb_tasks_max", 0))
                 and fk.get("session_can_start") == "yes"
                 and fk.get("bomb_left") == "0"
@@ -2941,15 +2943,15 @@ echo "gdbus=$?"
 """
 
 
-def g11_starts(v, uid, mgr, rcrun, checks, ev):
-    """G11's one step: G11_OPENER, and what it said."""
+def g12_starts(v, uid, mgr, rcrun, checks, ev):
+    """G12's one step: G12_OPENER, and what it said."""
     t0 = time.time()
     with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as t:
-        t.write(G11_OPENER)
-    push_file(v, t.name, "/run/g7/g11-opener.sh")
+        t.write(G12_OPENER)
+    push_file(v, t.name, "/run/g7/g12-opener.sh")
     os.unlink(t.name)
-    rc, o = rcrun(f"chmod 644 /run/g7/g11-opener.sh; {mgr} systemd-run --user --wait --pipe --quiet --collect "
-                  f"--slice=app.slice --unit=app-org.example.opener@1.service bash /run/g7/g11-opener.sh", timeout=240, lines=40)
+    rc, o = rcrun(f"chmod 644 /run/g7/g12-opener.sh; {mgr} systemd-run --user --wait --pipe --quiet --collect "
+                  f"--slice=app.slice --unit=app-org.example.opener@1.service bash /run/g7/g12-opener.sh", timeout=240, lines=40)
     ev.append(f"--- the opener (rc {rc}), in {round(time.time() - t0, 1)} s\n{o}")
     f = dict(re.findall(r"^(\w+)=(.*)$", o, re.M))
     checks["it is as an app of the image is"] = f.get("group", "").endswith("/app-org.example.opener@1.service")
@@ -2975,14 +2977,14 @@ def g10_answer(out):
     return (int(status[0]) if len(status) == 1 else None), name, message, policy
 
 
-# G11 (task T657): what an app of the image can start. Run as the user in a
+# G12 (task T657): what an app of the image can start. Run as the user in a
 # unit with an app's name, so with the image's drop-in for apps
 # (files/presets/50-rouge-app-tmp.conf): the tests' Flatpak app and the
 # permission it asks for, a temporary file handed to it through the document
 # portal, the example service's word on who calls, and Podman's ids. With
 # PrivateTmp=yes in that drop-in the first and the last of these fail (seen
 # in base run 51312656938).
-G11_OPENER = r"""app=com.rougeos.test.Wayland
+G12_OPENER = r"""app=com.rougeos.test.Wayland
 echo "group=$(cut -d: -f3 /proc/self/cgroup)"
 flatpak run --command=bash $app -c 'echo "inside=$(</proc/self/cgroup)"
 while IFS= read -r l; do case "$l" in sockets=*) echo "$l" ;; esac; done < /.flatpak-info' 2>&1
@@ -3002,7 +3004,7 @@ print(f"service={r.get('uid')} {r.get('class')}")
 P
 ranges() { t=$(cat); echo "$t" >&2; echo "$t" | grep -cE '^ *[0-9]+ +[0-9]+ +[0-9]+$'; }
 echo "podman_in_app=$(podman unshare cat /proc/self/uid_map 2>&1 | ranges)"
-echo "podman_outside=$(systemd-run --user --wait --pipe --quiet --collect --unit=g11-outside.service podman unshare cat /proc/self/uid_map 2>&1 | ranges)"
+echo "podman_outside=$(systemd-run --user --wait --pipe --quiet --collect --unit=g12-outside.service podman unshare cat /proc/self/uid_map 2>&1 | ranges)"
 """
 
 
@@ -3458,7 +3460,7 @@ def t_play():
              "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
-             "did not come), and the same two of two starts more with the unit's lines and times. Recorded: the unit's journal, the installed files, the data folder")
+             "did not come), and the same two of five starts more with their median, beside five of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py). Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -3503,9 +3505,29 @@ def t_play():
               "and 75 s after the refusal (the framework ends a bus start whose calls were all refused after 60 s "
               "with none taken), Files' journal lines of the refusals, and every reading")
     checks10, ev10 = {}, []
-    # G11, recorded from the same machine, in G8's second session (T657).
-    title11 = "What an app of the image starts: a Flatpak app with its permissions, a file handed to it, Podman"
-    crit11 = ("In the second session, from a unit with an app's name (app-org.example.opener@1.service in app.slice, so with "
+    # G11, recorded from the same machine, in G7's first session (task T675,
+    # os/docs/picture-helper.md): os/tests/picture-guest.py holds the checks.
+    title11 = "A picture decoded with the picture helper: the right pixels, from a decoder that reaches nothing of the user's"
+    crit11 = ("os/tests/picture-guest.py, as root in the signed-in user's session, runs /usr/libexec/rouge/picture-helper as that user. "
+              "Pictures: a JPEG (also smaller, filling a square, from a camera on its side, and in CMYK), a PNG, an AVIF in Display P3, a WebP, a GIF, "
+              "a JPEG XL, a BMP, a TIFF, an SVG, two pages of a PDF and one whose title is longer than 64 KiB give exactly the line, the size and the number of bytes asked for, with the colors of their four "
+              "quarters within 6 of 255; --facts gives the facts alone; a page that is not there (of a PDF, a JPEG and a PNG), a file that is no picture, a kind left out of --kinds, "
+              "a source over --max-source, a JPEG, a PNG and a PDF cut short, a PDF with a password, a pipe and a file open for writing each give their own error, exit "
+              "status 1 and no pixels. Limits of the caller's that are lower than the helper's own are no fault. Confinement: a probe mounted over the JPEG decoder, over the picture library's loader and over pdftoppm "
+              "reaches none of a file of the user's, the home folder, the session bus, the system bus, a TCP port of the machine, a file to write in the user's "
+              "runtime folder, one in memory (/dev/shm or /), other processes and the user's environment, and the last two places can start no process and name none to change its limits; the same probe run plainly by "
+              "the user reaches all of them. The JPEG decoder, stopped before it reads the file, has Seccomp 2, NoNewPrivs 1 and 1 GiB of address space. "
+              "In the loader's place 64 threads with memory of their own leave 700 MiB of that, and it is told of four processors, whatever the machine has. "
+              "A decoder that answers a size that was not asked for, a wrong count of pages, a page missing that is there, or a word that is not a decoder's gives failed. "
+              "With --in-flatpak, in a sandbox like Flatpak's, a JPEG, a PNG and an SVG give a picture; in the same with Landlock's first call refused, and outside of "
+              "any, cannotConfine and no pixels. "
+              "In a unit of the user's manager the helper gives a picture; in one with RestrictNamespaces=yes it gives cannotConfine and no pixels "
+              "for a JPEG, a PNG and a PDF. Ends: a decoder that never ends is stopped by --max-seconds 1 (outOfTime, in under 3 s), and within 1 s of that, "
+              "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
+              "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
+    # G12, recorded from the same machine, in G8's second session (T657).
+    title12 = "What an app of the image starts: a Flatpak app with its permissions, a file handed to it, Podman"
+    crit12 = ("In the second session, from a unit with an app's name (app-org.example.opener@1.service in app.slice, so with "
               "the image's drop-in for apps): `flatpak run` starts the tests' app in a scope of its own, holding the Wayland "
               "socket its manifest asks for, with no word of the permission ceiling granting nothing; a file in the "
               "unit's TMPDIR handed to it (--file-forwarding) arrives as a path of the document portal and is read; the "
@@ -3513,6 +3535,7 @@ def t_play():
               "uid_map, the person's id and their range, from the unit, which is the first in the session to call "
               "Podman, and then from an ordinary unit")
     checks11, ev11 = {}, []
+    checks12, ev12 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3521,11 +3544,21 @@ def t_play():
     pw = f"{u}-{random.getrandbits(32):08x}"
     ours = "/usr/libexec/rouge-compositor"
     opener = "/usr/libexec/rouge-dev/rouge-dev-app"
-    qsock = os.path.join(tempfile.mkdtemp(prefix="g7-"), "qmp.sock")
+    tmp7 = tempfile.mkdtemp(prefix="g7-")
+    qsock = os.path.join(tmp7, "qmp.sock")
+    # Files and its framework as main last published them, on a disk of their
+    # own, for G8's comparison. Without them G8 says so and starts ours alone.
+    main_tar, main_disk = os.path.join(tmp7, "main.tar"), []
+    try:
+        main_was = published_desktop.fetch("arm64" if os.uname().machine in ("arm64", "aarch64") else "amd64", main_tar)
+        main_disk = ["-drive", f"file={main_tar},format=raw,if=none,id=mainfiles,readonly=on",
+                     "-device", "virtio-blk-pci,drive=mainfiles,serial=mainfiles"]
+    except Exception as e:  # noqa: BLE001 - the registry's trouble is not the image's
+        main_was = f"not fetched: {type(e).__name__}: {e}"
     d = overlay("G7")
     v = vm(d, "G7", extra_args=["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800",
                                 "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
-                                "-qmp", f"unix:{qsock},server=on,wait=off"])
+                                "-qmp", f"unix:{qsock},server=on,wait=off", *main_disk])
     ev, checks = [], {}
     uid = mgr = ""
 
@@ -3631,6 +3664,7 @@ def t_play():
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G12", title12, crit12, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -3789,6 +3823,16 @@ def t_play():
                      f"echo pipewire=$({mgr} systemctl --user is-active pipewire.service pipewire.socket wireplumber.service "
                      f"| tr '\\n' ' ')", timeout=60)
         ev9.append(f"--- the services it reads (recorded)\n{o}")
+
+        # G11: the picture helper, in this user's session.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
+        _, o = v.run(f"python3 -I /run/g7/picture-guest.py {u} 2>&1 | tail -1", timeout=300)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks11 = {str(k): x is True for k, x in r["checks"].items()}
+            ev11.append(json.dumps(r["seen"], indent=1)[:20000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            ev11.append(f"no result from the guest:\n{o[-3000:]}")
 
         # The pieces of the shell: the strip and the painter.
         strip, painter = piece("dev-strip"), piece("painter")
@@ -4679,7 +4723,7 @@ def t_play():
             before10 and ok_a and quiet_a and f10b.get("NRestarts") == f10a.get("NRestarts")
             and str(f10a.get("NRestarts", "")).isdigit())
 
-        g11_starts(v, uid, mgr, rcrun, checks11, ev11)
+        g12_starts(v, uid, mgr, rcrun, checks12, ev12)
 
         child = f"g8-open-{os.urandom(4).hex()}"
         rc_d, o_d = rcrun(f"{mgr} mkdir /home/{u}/user/{child}", timeout=60, lines=3)
@@ -4858,25 +4902,26 @@ def t_play():
             if any(t.get("what") == "first-frame" for t in trace_c) or time.time() >= end:
                 break
             time.sleep(2)
-        # Two starts more, recorded alone: one figure of a VM says little.
-        # Each with its unit's lines and their times: they show what the
-        # first frame waits for (T704).
-        more_c, times_c = [], []
-        for _ in range(2):
-            n_c = len(traced())
-            _, since_c = v.run("date +%s.%N", timeout=60)
-            rcrun(f"{mgr} systemctl --user stop {files_unit}; {mgr} busctl --user --timeout=30 call com.rougeos.Files "
-                  f"/com/rougeos/Files org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=120, lines=3)
-            end = time.time() + 30
-            while not any(t.get("what") == "first-frame" for t in traced()[n_c:]) and time.time() < end:
-                time.sleep(2)
-            _, lines_c = v.run(f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT={files_unit} --since=@{since_c.strip()} "
-                               f"--no-pager -o short-unix | cut -c1-260 | tail -40", timeout=60)
-            on_c = re.findall(r"the window is drawn on: (\S+)", lines_c)
-            more_c.append({"on": on_c[-1] if on_c else "cpu, or not said",
-                           **{w: next((t.get("ms") for t in traced()[n_c:] if t.get("what") == w), None)
-                              for w in ("first-commit", "first-frame")}})
-            times_c.append(f"--- a start at {since_c.strip()}\n{lines_c}")
+        # Then five starts, with their median, beside five of the Files main
+        # last published, on this machine (T704): one figure of a VM says
+        # little, and one machine's figures say nothing of another's.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "first-frame-guest.py"), "/run/g7/first-frame-guest.py")
+        disk_c = "/dev/disk/by-id/virtio-mainfiles" if main_disk else ""
+        _, o = v.run(f"python3 -I /run/g7/first-frame-guest.py {u} 5 {disk_c} 2>&1 | tail -1", timeout=400)
+        try:
+            five = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            five = {"failed": o[-1500:]}
+        five_c = [f"--- Files' first frame, five starts, ms from the launcher's start (recorded, not judged); main's: {main_was}"]
+        for side in ("image", "main"):
+            r = five.get(side)
+            if r:
+                five_c.append(f"{side} ({r['commit']}): median {r.get('median')}, frames {r['first-frame']}, "
+                              f"first commits {r['first-commit']}, drawn on {sorted(set(r['on']))}, one start before them {r['uncounted']}")
+        if all((five.get(x) or {}).get("median") for x in ("image", "main")):
+            five_c.append(f"the image's median is {five['image']['median'] / five['main']['median']:.2f} times main's")
+        five_c += [f"{k}: {five[k]}" for k in ("failed", "not put back", "seconds") if k in five]
+        print("\n".join(five_c), flush=True)
         rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)
 
         def trace_ms(what):
@@ -4885,8 +4930,8 @@ def t_play():
         ev8.append(f"--- a cold start (T633): KIT_TRACE_LAUNCH set (rc {rc_ce}), the unit stopped (rc {rc_cs}): {f_cs}"
                    f"\n--- Activate (rc {rc_ca})\n{o_ca}\n--- then: {f_ca}"
                    f"\n--- the cold start's launch trace (recorded, not judged): first-commit {trace_ms('first-commit')}, "
-                   f"first-frame {trace_ms('first-frame')}, from the launcher's start; more starts {json.dumps(more_c)}"
-                   + "\n" + "\n".join(times_c) +
+                   f"first-frame {trace_ms('first-frame')}, from the launcher's start\n"
+                   + "\n".join(five_c) +
                    f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
                    f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
@@ -4907,12 +4952,15 @@ def t_play():
         ev10.append("--- the harness failed: the traceback is in G7's evidence")
         checks11["harness"] = False
         ev11.append("--- the harness failed: the traceback is in G7's evidence")
+        checks12["harness"] = False
+        ev12.append("--- the harness failed: the traceback is in G7's evidence")
     ok = all(checks.values()) and bool(checks)
     record("G7", title, crit, ok, f"checks: {checks}\n" + "\n".join(ev))
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
     record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
+    record("G12", title12, crit12, all(checks12.values()) and bool(checks12), f"checks: {checks12}\n" + "\n".join(ev12))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
@@ -5644,8 +5692,10 @@ def t_delivery():
                 "not added; the only key file in the account is Flathub's"),
         "DL4": ("An app of ours that needs no folder does not get the person's, and reads the one file it is given",
                 "The image links an override of its own for the TEST app (os/files/flatpak/no-folders.list): from inside it, "
-                "~/user is not there and nothing can be written to it, and its own data folder works; an ordinary app made in "
-                "the machine, which asks for no permission, still reads and writes ~/user. A text file given to the TEST app "
+                "~/user is not there and nothing can be written to it, and its six folders in ~/apps/<id> (data, config, "
+                ".local/state, sandbox, cache, tmp: T756) are each a mount of its own, where its variables lead, and take a "
+                "file that is then in ~/apps/<id>; an ordinary app made in the machine, which asks for no permission, has the "
+                "same six and still reads and writes ~/user. A text file given to the TEST app "
                 "with `gio launch` of its exported entry starts it with a path of the document portal; the app reads that "
                 "file, and its neighbour is not there beside the document nor by its own path. Recorded: whether it can write "
                 "to the document"),
@@ -6317,7 +6367,7 @@ TESTS = {"B0": t_baseline, "S1": t_startup, "P0": t_product, "PN": t_product_nvi
 TESTS["G1"] = t_graphics  # graphics in the TEST image (task T069); records G1 and G2
 TESTS["G3"] = t_session  # a signed-in user's graphical session (task T208, spec 34); records G3, G4 and G5
 TESTS["G6"] = t_session_anvil  # the TEST compositor in a user's session, by option (tasks T240, T301; spec 34)
-TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591) and G11 (what an app of the image starts, T657)
+TESTS["G7"] = t_play  # the play set and the painter in a session with ours (task T299); records G7, G8 (Files, T519), G9 (kit-system, T571) G10 (a sandboxed caller, T591), G11 (the picture helper, T675) and G12 (what an app of the image starts, T657)
 TESTS["D1"] = t_dev  # the development door (task T216); records D1 and D2
 TESTS["D3"] = t_no_tpm  # the dev image with no TPM: the machine ID and the waits (task T260)
 TESTS["MS2"] = t_keeper_hook  # a hardware variant's keeper through the hook (task T260, stage 4)

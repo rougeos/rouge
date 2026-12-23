@@ -5,9 +5,9 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T07:33Z
+updated: 2026-12-23T13:47Z
 waiting: the owner
-preview: canvas kit/t555-now-playing: Menu bar: now playing, real data; Menu bar: now playing; Menu bar: now playing panel; Menu bar: on the laptop's screen
+preview: canvas kit/t555-now-playing: Menu bar: try now playing; Menu bar: the volume in the panel's place; Menu bar: now playing panel; Menu bar: now playing; Menu bar: on the laptop's screen
 ---
 
 ## Goal
@@ -47,6 +47,20 @@ What is not known yet and comes first, as a short written design: where each val
   - Real artwork: it is coming, as its own task (T677). The design is written, and the OS side sees no fork needed.
   - Not judged here: the flip in motion. I could only look at still pictures.
   - Your turn: are the buttons and the gradients right, so that this can go to its checks and land while the real artwork is built?
+- 2026-12-23T13:33Z owner: - I don't want the special case for the volume change while the panel is out. The volume overlay should replace the now playing overlay. The now playing overlay can be shown again afterwards if the pointer is still hovering the bar.
+  - Why can't I click the progress bar to adavance the song?
+- 2026-12-23T13:33Z agent, state: seen
+- 2026-12-23T13:34Z agent, state: working on it: the volume pill takes the panel's place, and the progress bar takes a click
+- 2026-12-23T13:47Z agent, iteration 3: Iteration 3: the volume takes the panel's place, and the progress bar takes a click. Head 37b61bbd3.
+  - Look at "Menu bar: try now playing" first. Its buttons act 2 seconds after the press, so that the pointer can be back over the bar by then.
+  - The volume while the panel is out: the panel itself turns into the volume's pill, in place, and the song is back in the bar meanwhile. No more special row in the panel.
+  - Afterwards: the panel comes back if the pointer is still over the bar or where the panel was. If the pointer has left, the pill goes back into the bar.
+  - Caps Lock does the same, and a second change during the first shows in the same pill.
+  - Why the progress bar took no click: it was only drawn, never made to be pressed. Now a click goes to that place, a drag follows the pointer, and Escape while dragging gives the place back.
+  - In the running bar the line still takes no click: the system can't ask a player to move within a song yet. That is a small piece of work of its own, which I have raised with the coordinator.
+  - "Menu bar: the volume in the panel's place" shows the moments side by side.
+  - Not checked: the click and the drag with a real pointer, since I may not move one on this Mac. The motion I followed off-screen, frame by frame, both ways.
+  - Your turn: with the pointer on the song, is the panel turning into the volume and back right, and does the progress bar feel right under the pointer?
 
 ## Done when
 
@@ -287,3 +301,15 @@ What is not known yet and comes first, as a short written design: where each val
   - A fault found and fixed on the way: the hash gave a negative number for almost half the songs, which then all got the first gradient. Now 12,000 made-up songs spread evenly (938 to 1,061 each).
   - Looked at: all 8 bar entries, light and dark, at scales 1 and 2. Type check clean. The flip in motion is not verified.
 - 2026-12-23T07:33Z From the OS coordinator's reading with real players (T680, asked of the owner): today the bar shows no player from several sandboxed browsers and players, since they take a name on the bus that the image's rules refuse. The bar's own work is not changed by it, but its trial on the image is.
+- 2026-12-23T11:31Z The canvas's fix for a zoomed page (T674) is in this branch, from main: 292c37424. The preview's window was not open; the next Open Preview has it. Nothing of the bar changed.
+- 2026-12-23T13:34Z The owner on iteration 2, 2026-12-23T13:33Z, in their words:
+  - "- I don't want the special case for the volume change while the panel is out. The volume overlay should replace the now playing overlay. The now playing overlay can be shown again afterwards if the pointer is still hovering the bar."
+  - "Why can't I click the progress bar to adavance the song?"
+  - Nothing said on the buttons and the gradients, which iteration 2 asked about.
+- 2026-12-23T13:37Z Waits for the owner's answer on iteration 2; the code that does not depend on it goes on as T719 and T825.
+- 2026-12-23T13:47Z preview: canvas kit/t555-now-playing: Menu bar: try now playing; Menu bar: the volume in the panel's place; Menu bar: now playing panel; Menu bar: now playing; Menu bar: on the laptop's screen
+- 2026-12-23T13:47Z Iteration 3 posted (37b61bbd3 on the branch).
+  - A change while the panel is out takes its place in the same shape; the panel comes back while the pointer stays; the line takes a press and a drag in the canvas.
+  - Checked: types; pictures at both scales, light and dark; the shape and its contents sampled off-screen every 20 to 30 ms, both ways and with the pointer gone.
+  - Found and fixed on the way: the panel opened by a press with no pointer over it appeared at its full size without growing.
+  - Not checked: the press and the drag with a real pointer.

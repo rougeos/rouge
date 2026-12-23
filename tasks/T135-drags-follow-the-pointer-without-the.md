@@ -5,7 +5,8 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T09:08Z
+updated: 2026-12-23T13:32Z
+blocked: Waiting for one drag of a window by the owner, on their next canvas; the code is on main. The follow-up is T822, after T817.
 parent: T115
 ---
 
@@ -93,7 +94,7 @@ Lean: 1
 ## Done when
 
 - [x] Pointer-to-frame delay of a drag recorded by any app and read through the inspect interface; the owner's canvas read after a drag, with the numbers
-- [ ] A design for interface-thread drags read by the coordinator; then built: a dragged element is at the pointer's position in the first frame after the event, held by a check;
+- [x] A design for interface-thread drags read by the coordinator; then built: a dragged element is at the pointer's position in the first frame after the event, held by a check;
   - press, release, cancel and the final position as today
 - [ ] The material's frame cost on the Mac's GPU painter while a window moves, measured; cut if it is the larger part
 - [ ] The workflow run read by the coordinator; landed on main; the owner confirms the feel
@@ -391,3 +392,33 @@ Lean: 1
   - Two parts of the job said nothing: the pictures were not drawn, and one Files test (undecodable file names) failed on the machine's shared folder; it is given a folder of the container's own now.
   - While merging main I made one commit with conflict markers in changes.md. It was never pushed; I dropped it and merged again.
   - Next run: 20261223-090812-532a, both steps in one job (step 2 at ee12664b1, step 3 at b10b00f6e), pictures against the code before T135.
+- 2026-12-23T10:16Z Run 20261223-090812-532a (both steps, Linux arm64) passed: step 2 at ee12664b1, step 3 at b10b00f6e, exit 0.
+  - Step 2: kit-core's tests, 559 Node tests (the Files test on undecodable names too, given a folder of the container's own), every drag, slider, corners and desktop check, those pinned at 2 and at 4 processors twice each. The second-press check passes on step 2 and on the old code.
+  - Step 3: the table's column checks on all processors and pinned at 2 and at 4, twice each. Its 98 pictures equal step 2's.
+  - Not proof yet: step 3's late-app check passed on the old table as well. Its events paused 30 ms each, so the app always caught up. It sends them without the pause now.
+  - Not explained yet: 8 pictures of the Materials entries differ from the code before T135. The slider's, the table's and the window frame's are the same.
+  - main has changed the table and the backend since (T642, T530, T590). It is merged: step 2 at 830f9c447, step 3 at 9413ca927.
+  - Next run: 20261223-101638-02c4, everything again, with the pictures against that same main.
+- 2026-12-23T10:20Z The 8 Materials pictures that differed, looked at side by side in two hosted runs without step 2 (4d147b692, and 7aa89bf9e with main's sidebar fade).
+  - 6 are main's change of the sidebars (9b02bc863, T539): the same boxes and pixel counts.
+  - The other 2 are the desktop entry: T539's sidebar, and an area that ends where the "Dragging" switch did, which step 2 removes on purpose. Step 2's own picture is still to be looked at.
+  - The coordinator started the full hosted run 51307388495 on kit/t135-adopt at 9413ca927; no push there meanwhile.
+- 2026-12-23T10:39Z The hosted run 51307388495 on 9413ca927 has one failure so far, assistive.tree.tables: the stored tree lacks the button that the late-app check presses ("Slow Widths"). That one line is added, committed and not pushed: the push waits until behaviour-2 has ended and the job 20261223-101638-02c4 is read.
+- 2026-12-23T10:48Z Hosted run 51307388495 on 9413ca927 ended: arm64 and macOS pass but for the stored tree's one line (fixed, not pushed yet), behaviour-2 included. x86_64 did not start because of that line.
+  - The desktop entry, looked at with step 2 and without: every element is at the same place in both; the only one gone is the "Dragging" switch, removed on purpose.
+  - The job 20261223-101638-02c4 is running now.
+- 2026-12-23T11:00Z Ready for the joint run: kit/t135-adopt at 3606e7979, both steps, today's main merged, signed. Step 2 alone is 830f9c447, inside it.
+  - Remote run 20261223-101638-02c4 passed (Linux arm64, step 3 at 9413ca927, step 2 at 830f9c447): kit-core's tests, 583 Node tests, every drag, slider, corners, desktop and table check; those of the drags and the table also pinned at 2 and at 4 processors, twice each.
+  - The table's late-app check passes on the new table 5 times of 5, and fails on the table before step 3 (its columns up to 9 points behind the pointer in the frames printed).
+  - Pictures against the main that was merged (f264bc542): 104 the same; the only 2 that differ are the desktop entry without its "Dragging" switch, and the slider's compare entry is gone. Step 3 changes none of 106.
+  - Not run on 3606e7979 itself: anything but the type check and 10 Node tests. New in it since the run: the stored tree's line, and main's three commits of menus and checks, in files that T135 does not touch.
+  - Not run at all: x86_64.
+- 2026-12-23T11:52Z checked: A design for interface-thread drags read by the coordinator; then built: a dragged element is at the pointer's position in the first frame after the event, held by a check;
+- 2026-12-23T11:52Z Landed on main at 30388d572, as sent: I compared every file with 3606e7979, and the five that others changed meanwhile hold the same change.
+  - The second item is done: Draggable is at the pointer in the first frame after the event, held by materials.follow-first-frame, follow-slider.first-frame and table.resize.at-the-pointer-with-a-late-app; press, release, cancel and the final place have their checks.
+  - Left, both on the owner's Mac:
+  - the material's frame cost on the GPU painter while a window moves. The record that can tell drawing from waiting is built, but no reading of it from the Mac is in this log. The GPU version of keeping a still blur is a design in drags.md, not built;
+  - the owner's word on the feel.
+  - One drag of a window in the canvas's Materials desktop gives both: the feel, and the numbers read afterwards with the drags request.
+  - Not in this task: the split view's divider, which needs a split view component and a task of its own; Draggable as an element in Rust, once crates/kit starts; snapToEdges, siblings and minVisible, when a drag asks for them.
+- 2026-12-23T13:32Z blocked: Waiting for one drag of a window by the owner, on their next canvas; the code is on main. The follow-up is T822, after T817.

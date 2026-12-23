@@ -46,8 +46,10 @@ in T287. A reviewer walks [review-checklist.md](review-checklist.md), which poin
 | | Every word, written localized (`<Tr>`, `` t`…` ``; [component-style.md](component-style.md#text)) |
 
 A rename of a person's file goes through `renameWithoutReplacing` of
-[`@rouge-kit/fs`](../packages/fs/README.md), never `node:fs`'s `rename`, which replaces what already
-has the new name (D505).
+[`@rouge-kit/fs`](../packages/fs/README.md), and a move to another folder through its
+`moveWithoutReplacing`, never `node:fs`'s `rename`, which replaces what already has the new name
+(D505). An item of a listed folder that is opened to be shown (a thumbnail, a
+preview) is opened with `openRegularFile` of the same package: by then it can be a link or a pipe.
 
 Two lines that are easy to cross:
 
@@ -569,8 +571,9 @@ type Launch =
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
   escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
-  `NotText`, since the paths an app is given are text); each path, in order, is of a kind the app
-  opens (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
+  `NotText`, since the paths an app is given are text); each path, in order, is in the place the
+  app opens files and folders in, when it declares one (`kit.opensWithin`), and of a kind it opens
+  (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
   refused, `Stalled`); an action is one the app exports, with its input. A refusal is answered to the caller as an error with its name
   (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
@@ -609,6 +612,12 @@ type Launch =
   desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
   `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
   launch; an app that opens nothing has neither.
+- **Where the app opens them** may be declared beside it, by a word (T630,
+  [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
+  is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is
+  refused before any of the app's code runs, and brings no window forward. The caller gets
+  `com.rougeos.Launch.NotInHome`, "this app opens only what is in Home", which names no path. The app
+  keeps its own checks: what a path leads to may change after this one.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,
   having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
   on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another
@@ -616,9 +625,13 @@ type Launch =
   never sends it again.
 - **An id's unit name** (`app-<id>.service`, the id escaped as systemd escapes it) must fit
   systemd's 255 bytes: `kit-react` refuses a longer one when the app is built or started.
-- **The activation token** a launch carries is kept for the window it brings forward or opens. Our
-  compositor has no activation protocol yet (T511): until it has, the token is dropped, and the
-  window takes the keyboard by the compositor's rule of today.
+- **The activation token** a launch carries says that the person asked for it (T511,
+  `desktop/compositor/docs/activation.md`). The framework hands it to the compositor with the
+  window it brings forward or opens within ten seconds; the app never sees it, in its environment
+  either. A launch without a good one does not bring an open window forward: the window asks for
+  attention instead.
+- **A piece of the shell that starts a program** passes `await launchEnvironment()` on in the
+  program's environment, asked first thing in the press's handler.
 - **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
   second start starts a second process.
 - **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app

@@ -8,7 +8,7 @@
 #   system installation's overrides, which our Flatpak applies to the
 #   users' installations (D108). What every app may reach of the files
 #   (decisions D24 and D26, specs/03-app-model.md section 5): ~/user,
-#   read-write, and its own data folder, apps/<id>/data, which Flatpak adds
+#   read-write, and its own folders in apps/<id>, which Flatpak adds
 #   itself; nothing else. `--nofilesystem=host:reset` drops every
 #   filesystem entry of the layers below it (the app's own metadata): home,
 #   host, the xdg-* names, ~ paths and absolute paths alike. Cancelling

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T09:28Z
+updated: 2026-12-23T14:06Z
 ---
 
 ## Goal
@@ -169,3 +169,92 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - A shrink that ends its work just before it is stopped was taken for a stopped one, and left the folder at its small size: a fault, corrected (its result is now read)
   - The sign-out test's files could reach the end of the folder, so that there was nothing to cut: the test's own fault, corrected
   - A close with a held flush took 36 s against the test's limit of 30, on a machine busy with other work; no resize is in that path. Being repeated
+- 2026-12-23T09:34Z The accounts run on the changed code (51290711559): every part passes but GB again, now with the reason. A step told to stop took 7.2 s on the VM's slow disk, and the person's writes filled the 2.4 GiB left meanwhile: told 'no space left' with 8.7 GiB free
+  - So the room a step leaves is not enough by itself where the disk is slow: the stop waits for what the relocation has in memory, which grows with it. Next: reproduce it on a disk held to 200 MB/s, then limit how much the folder may have in memory during a step (the kernel's own setting for one file system)
+- 2026-12-23T09:43Z FOUND, a second fault, in btrfs itself, and main has it too: after a shrink that was stopped or refused while the folder was being written to, btrfs can go on saying 'no space left' with room to spare (seen: 4.2 GiB free and unallocated, every write refused, still refused later). Its mark 'full' is set while the size is small and not taken back when the old size returns
+  - Any growth of the folder clears it (a resize down and up by 1 MiB: writes accepted again). Until then the person's disk is 'full'; signing out and in clears it as well
+  - Next: after every shrink that did not succeed on a folder that stays open, a small growth; and the test for it
+- 2026-12-23T09:48Z OS coordinator: the second fault is on main, so its fix goes first, as a small branch of its own (base/full-mark), with both outside readings, ahead of the rest of this task
+- 2026-12-23T09:54Z Coordinator's five points taken, the mark on main first. FIRST ANSWER: yes, main reaches it, and more easily than I wrote: NO writer is needed at the moment of the shrink
+  - Trial outside the service (kernel 7.2, 7 GiB, filled with 2.75 GiB and partly emptied, one shrink to what is used plus 128 or 256 MiB): refused 6 of 6, and after each the file system refused new writes with 4.4 to 5.2 GiB unallocated, still 10 s later; a resize down and up by 1 MiB cleared it 6 of 6
+  - So it is the shrink's own search for room that sets the mark. A refusal for room is the ordinary end of a shrink on main (its ladder is made for it)
+  - Branch base/full-mark made from origin/main; which paths of main reach it comes next
+- 2026-12-23T10:12Z The mark on main, question 1 (from main's code, and two root tests that fail on it):
+  - It is set by the shrink's OWN refused try, nobody has to write. It goes when a chunk is removed or the folder grows; so a ladder that ends in an accepted size usually clears it, and it STAYS when the last tries are refused or cut short
+  - Paths on main that leave a folder open after such a shrink: (a) another person's sign-in, an update's request for room, an account's creation: a donor is asked again until it gives nothing, so its last shrink is refused whole; (b) the 5 s pass, when a folder over its share cannot give; (c) any of these cut at its budget (10 s) or by a slow disk; (d) a sign-out whose shrink ran and whose close then failed; (e) a restart of the service during a shrink (adopt)
+  - How likely: refusals are the ordinary end there (the ladder is made for them), so (a) with a partition that stays short is close to certain; with much room free it needs a cut at the right moment
+  - Seen: refused twice and then out of its time, 6 GiB folder: 96 MiB written, then 'no space left' with 4,761 MiB in no chunk. A sign-out refused and taken back: refused with 65 MiB in no chunk (small folder)
+  - My first two versions of the tests PASSED on main for a wrong reason (zeros, which the folders compress away); they now write random data
+- 2026-12-23T10:12Z The mark, question 3:
+  - Set by a shrink that succeeded: yes, by a refused try before the accepted one, when the accepted one only cuts the empty end and removes no chunk (read in the kernel's code, 7.2 and 7.4; not shown by a test). So the fix goes by 'any try was refused or cut short', not by how the shrink ended
+  - Set by our own growth on a nearly full disk: no. The image's blocks are set aside first and a refusal stops it there; the kernel's growth itself clears the mark (btrfs_grow_device) and never sets it
+- 2026-12-23T10:12Z The mark, the fix (branch base/full-mark, not pushed yet): each watched folder has a flag 'a try was refused'; after a shrink with it set, under the same lock, the folder grows by 1 MiB
+  - Where it cannot grow (at its capacity, partition full): down 1 MiB and back, which takes nothing from the partition. One attempt for each such shrink, never repeated; if both are refused, one plain line in the journal, the size as it was, cleared by the next growth or sign-in
+  - A sign-out taken back and a folder adopted after a restart: the flag is set and the next 5 s pass does it (no allocation under the user's lock, as review 6 asked)
+  - With it: 4,856 MiB written, 1 MiB in no chunk at the refusal. Whole space and folder suites running now
+- 2026-12-23T10:26Z base/full-mark pushed: ca9ded2a6 is the fix alone (space.rs only, two root tests), 763d398c6 the trigger line (take it out at the merge), run with [accounts]. READY FOR YOUR READING and the two outside ones
+  - Local: space 31/31, folder 8/8, unit 120/120; both new tests fail on main's code
+  - To read closely: `look_again` in space.rs. It takes 1 MiB of the partition even while an update holds room; that is inside the 64 MiB the hold keeps above what was asked
+  - Now the slow disk, on base/signout-cut
+- 2026-12-23T10:41Z Slow disk (200 MB/s), first measures on base/signout-cut. The limit on unwritten data (384 MiB on the folder's own file system) does NOT bound the stop
+  - A shrink told to stop while its person writes ended after 1.81 and 0.51 s without the limit, 4.51 and 8.60 s with it (the last one ran to its end)
+  - Likely cause, being checked: the folder's loop device is buffered, so what the folder has written sits in memory a second time, as the image's pages, which that limit does not cover
+  - What the limit costs the person beside a shrink: nothing I can tell from the shrink itself. The SHRINK costs them: a save of 4 MiB with its sync takes 0.02 to 0.05 s (worst 0.13) alone, 0.12 to 1.1 s (worst 2.4 to 4.4) while a shrink runs on such a disk
+- 2026-12-23T10:46Z OS coordinator: base/full-mark read whole at ca9ded2a6. Right but for one fault: a folder that refuses is asked again every 5 s, and each refusal would leave it 1 MiB larger (some 17 GiB a day, from the shared partition). Back to the agent, with the test that must show it; the outside readings follow on the corrected commit
+- 2026-12-23T10:47Z Coordinator's reading of base/full-mark taken: right, a folder that refuses at every pass would grow by 1 MiB at every pass. Being corrected first, with the 20-pass test; the slow-disk experiment only finishes its rounds in the meantime
+- 2026-12-23T11:31Z The correction for base/full-mark is written and its test does what was asked: 20 refused passes on ca9ded2a6 leave the folder 20 MiB larger with 20 lines; now 1 MiB larger, 1 MiB more on the partition, 0 lines, and the person writes to the last MiB (5,344)
+  - Rule taken: the last act is always a growth. First refusal: one piece on, remembered. Later refusals: that same empty piece off and on again. Not 'on, then off': the person who was refused may take the new piece first, and moving their chunk away can be refused, which sets the mark again
+  - Kernel's code (7.2, 7.4): a shrink over an empty end moves nothing and allocates no data or metadata chunk; the mark is only set where one is looked for
+  - Whole suites running before the push; one test failed there before any code of mine ran (its stand-in program ended at once), to be repeated alone
+  - Waiting on the build machine: load 71 from other jobs, the suite takes over 25 minutes instead of 12
+- 2026-12-23T11:37Z base/full-mark pushed again: 35d51740b, the correction alone, run with [accounts] (run 51309100750 on the first version had ended green). READY for your reading and both outside ones
+  - Local on this code: unit 120/120, space 31 of 32. The one that failed (an_unreaped_program_holds_the_close_until_it_ends) stopped before any code of this change: its stand-in dd on a suspended device ended at once. Passed on ca9ded2a6; being repeated alone. The folder suite is still running, on a machine at load 50
+  - The longest under the space lock, now in the comment: four resizes of 10 s (the growth had 60 s by its own budget, now 10) and once the 20 s wait for a killed program. Usually some hundredths of a second
+  - Known and left: each restart of the service with a folder open may add one piece once (it forgets the lent one)
+- 2026-12-23T11:42Z The failed test alone: passed 3 of 3; the folder suite: 8 of 8. So base/full-mark is through locally. Run 51322698602 going
+  - Now the slow-disk experiment again, with every stop falling into a shrink that moves data
+- 2026-12-23T12:02Z Coordinator: base/full-mark read whole at 35d51740b, right as it stands. The last act after a refused shrink is always a growth; a folder that refuses at every pass gets one piece of 1 MiB and never a second. Both outside readings started; the run with [accounts] is going
+- 2026-12-23T12:09Z Coordinator: the first outside reading found twelve points in base/full-mark (35d51740b); about half are right. It would have been the third round, so the form is changed and not repaired again:
+  - After a refused shrink the folder grows by one piece of 1 MiB and keeps it. Taking it off and putting it back is dropped; nearly every fault found was in that
+  - A folder that refused is not asked again for 10 minutes by the regular pass; a sign-in that needs the room still asks. That also ends pointless shrinks that slow the person's saves
+  - The mark is cleared only by a growth that was seen; a growth does nothing while an old resize is still running
+  - Tests tightened. The slow-disk experiment waits
+- 2026-12-23T12:12Z Coordinator: the second outside reading of 35d51740b finds the same faults, plus one: the repair ran inside someone else's sign-in and could make it fail or answer Busy. In the new form the folder's growth happens only in the regular pass
+- 2026-12-23T12:19Z Both messages taken: the new form comes first (the growth once, only at the end of the 5 s pass; a refused folder left alone for 10 minutes)
+  - The slow-disk experiment is stopped. What it showed so far, 200 MB/s, a person copying at full speed while a shrink is told to stop (time until it stopped, and what was accepted from the person meanwhile):
+  - as the branch was before the limit: 1.62 s and 1,000 MiB; 1.43 s and 592 MiB
+  - with the limit of 384 MiB on the folder's unwritten data: 14.2 s and 2,252 MiB; 7.8 s and 1,036; 15.5 s and 2,720; 18.5 s and 2,244; 20.1 s and 1,956
+  - the folder's loop device in direct I/O, no limit (an experiment only): 0.28 s and 552 MiB; 1.28 s and 1,040; both together: 5.8 s and 1,164
+  - So the limit makes the stop LONGER and is to go; and more than the 2 GiB a step leaves can be written during a stop. Few rounds; the machine was busy
+  - KillMode: nothing differs. control-group is systemd's default, so the other unit has the same; that one is the front over systemd-homed, and runs no resize
+- 2026-12-23T12:26Z The new form is written (main's space manager plus about 85 lines that are not comments, tests apart), with four tests. Waiting for a build slot since 04:20 PST; nothing compiled yet
+- 2026-12-23T12:34Z Run 51322698602 on 35d51740b (the old form) ended green on the accounts tests; the new form replaces it
+  - On main's code, a sign-out refused and taken back: 192 MiB written of 5,159 MiB in no chunk, then 'no space left'. The other test had stopped proving anything on this slow machine (its first try ran out of time instead of being refused); both now have btrfs refuse every try, whatever the machine's speed
+  - Builds and suites wait up to 8 minutes for a slot
+- 2026-12-23T12:38Z Tests go through the light slot now, each on its own and under 3 minutes; my waiting heavy job is stopped, only builds queue there. On main's code the refused shrink too: 192 MiB written of 5,159 in no chunk
+- 2026-12-23T13:21Z The new form works, each test by itself in the light slot:
+  - on main's code: refused shrink 192 MiB written of 5,159 in no chunk; sign-out taken back the same. With the new form 5,344 MiB (all, and what its chunks had left), both
+  - over its share and refusing, 20 passes, the ten minutes over at every fifth: asked 4 times, 4 MiB larger, 4 MiB more on the partition, 0 lines. A sign-in within the ten minutes asks it (6 tries) and leaves the mark for the next pass
+  - at its capacity: one line however many passes, none for a folder only watched again after a restart; nothing grows while a program on it has not ended
+  - Still to do before the push: the same with the re-watch's line deleted (must fail), then the whole suites, which need a heavy slot
+- 2026-12-23T13:35Z With the line that marks a re-watched folder deleted, the sign-out test fails (192 MiB of 5,159): it proves that line. The whole suites are queued for a heavy slot (the last wait was 14 minutes)
+- 2026-12-23T13:56Z base/full-mark pushed in the new form: 20a871476 (run with [accounts]). READY for your reading and both outside ones
+  - Size against main: space.rs only, 85 lines of code and 54 of comments added, 15 changed; tests 222 lines. No repair inside a shrink, a sign-in, a room request or a sign-out
+  - Fails on main's code: a refused shrink, and a sign-out refused and taken back: each 192 MiB written with 5,159 MiB in no chunk, then 'no space left'. New form: 5,344 MiB. With the re-watch's line deleted the second fails again
+  - Local: space 33/33, folder 8/8, unit 120/120, all on this code
+  - Longest under the space lock, for these growths: 15 s (one has 10 s, none begins once 5 s are spent), and once the 20 s wait for a program that does not end after its kill. Usually some hundredths of a second
+  - Seen on the way: on a loaded machine the 10 s of a take-back run out in the middle, so 'cut short' is as ordinary there as 'refused'
+- 2026-12-23T13:56Z QUESTION for the coordinator (point 5 of your first message): room and limit together do NOT promise that a person never sees 'no space left' with room free. The limit makes it worse and is to go
+  - 200 MB/s disk, the person copying at full speed when the step is told to stop: accepted meanwhile 592 to 1,000 MiB in 1.4 to 1.6 s without the limit, 1,036 to 2,720 MiB in 7.8 to 20 s with it; a step leaves 2 GiB. The CI machine refused a copy during a stop of 7.25 s, without the limit
+  - The cause is the design: while a step runs, the file system IS smaller. No number for the room is safe on a slow enough disk
+  - Proposed: the background step uses a balance of the last block instead of a shrink. The file system keeps its size, so nothing can be refused for it and no mark is left, and room, limit, watch and growth back all go. It gives back less (your X9: 2,155 MiB held against 811, from 6.5 GiB), and a balance under way at a power cut goes on at the next mount unless told not to. A trial first, before any code
+  - Otherwise: no background step for now, the sign-out's cut alone, and an emptied folder holds its space until someone needs it. Nothing is built either way until you say
+- 2026-12-23T13:57Z Decision taken: no background step. base/signout-cut becomes small: the cut always, the full shrink at a sign-out only where the room goes to someone, commits only after its own resizes. All of the branch as it was, tests and unfinished corrections too, is kept as build/t617/removed-background-step.patch
+- 2026-12-23T13:58Z Coordinator: base/full-mark read whole in its new form (20a871476): right, nothing to change. Both outside readings are going; run 51349447065 too.
+  - On the agent's question: no background step now. A step that makes the file system smaller while a person works can cause the same false 'no space left' that this fix removes (measured: 1.4 to 20 s to stop on a slow disk).
+  - base/signout-cut becomes small: the empty end is always cut; the full shrink only where the room goes to another account or a waiting update; the 5 s pass commits only after its own resizes.
+  - What is accepted with it: on a machine with one account, a folder that was filled and then emptied holds its space until the system asks for it.
+  - A trial of another way (a balance, which leaves the size alone) becomes a task of its own once this has landed.
+- 2026-12-23T14:03Z The small form is written: space.rs only, 191 lines of code apart from tests and comments (the race between 'no room' and 'busy' comes on top, about 30, in a commit of its own)
+  - The shrink at the sign-out goes to where the last chunk begins, again and again, each piece given back before the next: main's one resize gives nothing back when its 10 s end in the middle. Building now (waits for a heavy slot)
+- 2026-12-23T14:06Z The three points on base/full-mark come first (no growth below half the reserve plus a piece; each pass begins one folder further on; the registration is built with its mark), and the two comments. base/signout-cut waits meanwhile

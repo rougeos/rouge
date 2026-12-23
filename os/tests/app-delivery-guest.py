@@ -390,6 +390,30 @@ def repair(user):
     checks["the only key file in the account is Flathub's"] = [os.path.basename(f) for f in files.splitlines()] == ["flathub.trustedkeys.gpg"]
 
 
+# An installed app's six folders in ~/apps/<id> (T756, os/docs/apps.md).
+OWN = ("data", "config", ".local/state", "sandbox", "cache", "tmp")
+
+# Run in an app's sandbox as `sh -c LOOK x <the person's folder> <the test's
+# folder in it>`: builtins only, as the stand-in platform has a shell and
+# little more. A folder of the app's own counts when it is a mount of its own,
+# where the app's variable leads, and takes a file.
+LOOK = r"""
+if [ -e "$1" ]; then echo user=seen; else echo user=not-there; fi
+if read -r l < "$2/chosen.txt"; then echo "read=$l"; fi 2>/dev/null
+if echo x > "$2/by-$FLATPAK_ID"; then echo written; fi 2>/dev/null
+app=${XDG_DATA_HOME%/*}
+own() {
+  [ "$2" = "$app/$1" ] || { echo "elsewhere=$1 $2"; return; }
+  m=no
+  while read -r _ _ _ _ at _; do [ "$at" = "$2" ] && m=yes; done < /proc/self/mountinfo
+  if [ $m = yes ] && echo x > "$2/dl4-own"; then echo "own=$1"; else echo "not-own=$1 mount=$m"; fi
+}
+own data "$XDG_DATA_HOME"; own config "$XDG_CONFIG_HOME"; own .local/state "$XDG_STATE_HOME"
+own sandbox "$app/sandbox"; own cache "$XDG_CACHE_HOME"; own tmp "$TMPDIR"
+echo done
+"""
+
+
 def folder(user):
     """What the person's folder is to an app of ours that needs none (T701,
     os/files/flatpak/no-folders.list) and to anyone's app; then a file given
@@ -405,22 +429,26 @@ def folder(user):
     checks["an ordinary app is installed beside it"] = rc == 0
     if rc:
         note("the ordinary app's install", out)
-    # Builtins only: the stand-in platform has a shell and little more.
-    look = (f'if [ -e {u.home}/user ]; then echo user=seen; else echo user=not-there; fi; '
-            f'if read -r l < {d}/chosen.txt; then echo "read=$l"; fi 2>/dev/null; '
-            f'if echo x > {d}/by-$FLATPAK_ID; then echo written; fi 2>/dev/null; '
-            f'if echo x > "$XDG_DATA_HOME/own"; then echo own-data; fi; echo done')
-    seen = {}
+    with open(f"{WORK}/look.sh", "w") as f:
+        f.write(LOOK)
+    os.chmod(f"{WORK}/look.sh", 0o644)
+    seen, own = {}, {}
     for app in (APP, ORDINARY):
-        _, seen[app] = u(f"flatpak run --user --command=sh {app} -c '{look}' 2>&1")
-        note(f"the person's folder, seen from {app}", seen[app])
+        _, seen[app] = u(f"flatpak run --user --command=sh {app} -c \"$(cat {WORK}/look.sh)\" x {u.home}/user {d} 2>&1")
+        note(f"the person's folder and its own, seen from {app}", seen[app])
+        top = f"{u.home}/apps/{app}"
+        own[app] = [k for k in OWN if os.path.isfile(f"{top}/{k}/dl4-own")]
+    note("the folders in apps/<id> that hold what the app wrote", own)
     here = sorted(os.listdir(d))
     note("in the folder after both", here)
-    checks["our app does not see the person's folder, and keeps its own data"] = (
-        seen[APP].splitlines() == ["user=not-there", "own-data", "done"] and f"by-{APP}" not in here)
-    checks["an ordinary app still reads and writes it"] = (
-        seen[ORDINARY].splitlines() == ["user=seen", "read=the-chosen-one", "written", "own-data", "done"]
-        and f"by-{ORDINARY}" in here)
+    six = [f"own={k}" for k in OWN]
+    checks["our app does not see the person's folder"] = (
+        seen[APP].splitlines()[:1] == ["user=not-there"] and f"by-{APP}" not in here)
+    checks["our app keeps its six folders, and nothing else differs"] = (
+        seen[APP].splitlines() == ["user=not-there", *six, "done"] and own[APP] == list(OWN))
+    checks["an ordinary app still reads and writes the person's folder, beside its own six"] = (
+        seen[ORDINARY].splitlines() == ["user=seen", "read=the-chosen-one", "written", *six, "done"]
+        and f"by-{ORDINARY}" in here and own[ORDINARY] == list(OWN))
 
     # A file opened with it: GIO starts the exported entry, and Flatpak hands
     # the file over through the document portal.
