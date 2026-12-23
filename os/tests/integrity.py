@@ -3579,13 +3579,13 @@ def t_play():
               "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
               "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
     checks11, ev11 = {}, []
-    # G13, recorded from the same machine and session (task T897).
-    title13 = "The signed-in person uses the network and cannot read a saved password"
-    crit13 = ("Root saves a Wi-Fi network for the whole computer. The person at the screen sees that it is there, and holds the "
+    # G16, recorded from the same machine and session (task T897).
+    title16 = "The signed-in person uses the network and cannot read a saved password"
+    crit16 = ("Root saves a Wi-Fi network for the whole computer. The person at the screen sees that it is there, and holds the "
               "right to switch networks, but not the one to change the computer's (which is also the one that hands out "
               "passwords): GetSecrets is refused, nmcli shows them no password, they cannot delete the network, and its file "
               "in the machine area is closed to them. Root reads the password, so there was one to read")
-    checks13, ev13 = {}, []
+    checks16, ev16 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3704,7 +3704,7 @@ def t_play():
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
-            record("G13", title13, crit13, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G16", title16, crit16, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -3875,7 +3875,7 @@ def t_play():
                      f"| tr '\\n' ' ')", timeout=60)
         ev9.append(f"--- the services it reads (recorded)\n{o}")
 
-        # G13: a network saved for the computer, asked for by this user.
+        # G16: a network saved for the computer, asked for by this user.
         word = "wrong horse battery staple"
         show = "nmcli -s -g 802-11-wireless-security.psk connection show rouge-test-word"
         call = "busctl call org.freedesktop.NetworkManager $p org.freedesktop.NetworkManager.Settings.Connection"
@@ -3893,19 +3893,19 @@ def t_play():
             f"echo \"file $({mgr} sh -c 'cat {NET_KEPT}/rouge-test-word.nmconnection' 2>&1)\"; "
             f"echo \"still $(nmcli -g NAME connection show | grep -cx rouge-test-word) $(test -s {NET_KEPT}/rouge-test-word.nmconnection && echo kept)\"; "
             "nmcli connection delete rouge-test-word >/dev/null 2>&1", timeout=90)
-        f13 = esp_fields(o)
-        checks13["root reads the password: there is one"] = f13.get("root-reads") == word
-        checks13["the person sees the network and may switch networks"] = (
-            f13.get("sees") == "1" and "org.freedesktop.NetworkManager.network-control:yes" in f13.get("rights", ""))
-        checks13["the person may not change the computer's networks"] = (
-            "org.freedesktop.NetworkManager.settings.modify.system:" in f13.get("rights", "")
-            and "org.freedesktop.NetworkManager.settings.modify.system:yes" not in f13.get("rights", ""))
-        checks13["GetSecrets is refused"] = "Insufficient privileges" in f13.get("asks", "")
-        checks13["nothing the person asked for holds the password"] = (
-            word not in "\n".join(f13.get(k, word) for k in ("shown", "asks", "file")))
-        checks13["the network's file is closed to them"] = "Permission denied" in f13.get("file", "")
-        checks13["they cannot delete it"] = f13.get("still") == "1 kept" and "Insufficient privileges" in f13.get("deletes", "")
-        ev13.append(o)
+        f16 = esp_fields(o)
+        checks16["root reads the password: there is one"] = f16.get("root-reads") == word
+        checks16["the person sees the network and may switch networks"] = (
+            f16.get("sees") == "1" and "org.freedesktop.NetworkManager.network-control:yes" in f16.get("rights", ""))
+        checks16["the person may not change the computer's networks"] = (
+            "org.freedesktop.NetworkManager.settings.modify.system:" in f16.get("rights", "")
+            and "org.freedesktop.NetworkManager.settings.modify.system:yes" not in f16.get("rights", ""))
+        checks16["GetSecrets is refused"] = "Insufficient privileges" in f16.get("asks", "")
+        checks16["nothing the person asked for holds the password"] = (
+            word not in "\n".join(f16.get(k, word) for k in ("shown", "asks", "file")))
+        checks16["the network's file is closed to them"] = "Permission denied" in f16.get("file", "")
+        checks16["they cannot delete it"] = f16.get("still") == "1 kept" and "Insufficient privileges" in f16.get("deletes", "")
+        ev16.append(o)
 
         # G11: the picture helper, in this user's session.
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
@@ -5018,7 +5018,7 @@ def t_play():
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
     record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
-    record("G13", title13, crit13, all(checks13.values()) and bool(checks13), f"checks: {checks13}\n" + "\n".join(ev13))
+    record("G16", title16, crit16, all(checks16.values()) and bool(checks16), f"checks: {checks16}\n" + "\n".join(ev16))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------
