@@ -57,6 +57,55 @@ shares no build with the renderer.
 
     The values last until the compositor stops; `"gain":"default"` alone puts the default back.
     The slow end is still the owner's to settle by trial on the hardware (T369, T404).
+  - One scroll distance in every app (T755, D222; `src/toolkit.rs`): each toolkit moves its content
+    by its own multiple of what it is sent, so a finger's scroll is divided by that multiple, after
+    the curve above. This is the one place that says which toolkit a client uses and its factor
+    (measured in [docs/toolkits.md](docs/toolkits.md)):
+
+    | The client's process has mapped | Is | Divided by |
+    | --- | --- | --- |
+    | `libgtk-4.so*` | GTK 4 | 2.5 |
+    | `libgtk-3.so*` | GTK 3 | the window's height to the power 2/3, over 10; from 3.4 to 7.9 |
+    | `libQt6Widgets.so*` | Qt Widgets | 6 (a list, which moves by whole rows, then goes 15% less far) |
+    | `libQt6Quick.so*` | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
+    | `libxul.so` | Firefox | 4 |
+    | `chrome_100_percent.pak` | Chromium, Electron | 12 |
+    | both Qt libraries, `libcef.so` (our own web views), or none of these | unknown | 1: nothing is changed |
+
+    - The mark is the file's name, never its folder or the app's name. A browser that also maps GTK
+      is the browser.
+    - It is read from `/proc/PID/maps` once for a client, before its first window's first configure,
+      on a thread of its own. The window waits for it 100 ms at most; later than that, the client is
+      unknown for as long as it lives.
+    - An app can only lie about itself, and only its own scrolling changes.
+    - Touchpads only: a wheel's click and a continuous source are sent as they come, to every app.
+    - What it does not cover: a program that draws its own scrolling in a toolkit's window (a
+      terminal, an office suite) gets that toolkit's factor all the same. The factors were measured
+      up and down, and are used across too. Qt 5 was not measured, so it is unknown.
+    - `windows` on the control socket says each window's `toolkit`.
+  - One glide in every app (T755, D222; `src/glide.rs`): our own apps glide by themselves after a
+    flick, from the scroll and its stop. For an app of a toolkit in the table above, the compositor
+    glides: after the lift it goes on sending the finger's scroll along the same curve as our apps'
+    ([kit/docs/scrolling.md](../../kit/docs/scrolling.md), "As a native Mac list"), one step a
+    refresh, and holds the stop back until the glide is over. An app of an unknown toolkit gets the
+    stop at the lift, as before, and glides by its own rules or not at all.
+    - The curve, its launch and which lifts glide are in `desktop/touchpad/glide`, plain arithmetic
+      with no dependency, held to the framework's recorded cases.
+    - To a toolkit, a stop while its content moves is a flick, and it glides on by itself. So how the
+      stop comes depends on what ends the glide (measured, [docs/toolkits.md](docs/toolkits.md)):
+
+    | What ends it | What the app gets |
+    | --- | --- |
+    | it ran out | the stop, at once |
+    | two fingers put down on the touchpad | the stop at once, then the hold that says fingers rest there |
+    | the pointer leaves the window, whatever moves it, or a grab takes it | the stop at once, then a hold of one finger for 100 ms |
+    | a key that goes to the app, a button, a wheel | nothing more, so its content stands; the stop 300 ms after the last movement |
+    | any of these in GTK 3 and in Firefox, which the hold does not stop, or not always | the stop 300 ms after the last movement; none if the pointer left |
+
+    - One finger that rests, or that moves the pointer over the same window, does not end it, nor do
+      three, nor a mouse: as in our own apps.
+    - A lift too slow to glide gets its stop 300 ms after the last movement too, or the toolkit might
+      glide by rules of its own.
   - Fingers resting on a touchpad (T449; `src/scroll.rs`, `Holds`): libinput's hold gesture
     (fingers down without moving, which it reports about 40 ms after they land) is forwarded as
     the pointer-gestures protocol's hold (`zwp_pointer_gestures_v1`, version 3, Smithay's), begin
@@ -1029,7 +1078,7 @@ shares no build with the renderer.
   | Request | Answer |
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
-  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing) |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing), `toolkit` (which one its client uses, or `unknown`) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless: `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
@@ -2086,6 +2135,26 @@ default), the probe holding a pointer-gestures hold object: the global is offere
 a two-finger hold's begin and end, and a one-finger one's begin and cancel, reach the surface
 under the pointer as they came; none reaches it with the pointer elsewhere; a malformed hold is
 refused. The touchpad step checks that `test_hold` is refused without the test input.
+
+Then one scroll distance in every app (T755, `toolkits`), with probes that map a file named as a
+toolkit's (`PROBE_MAPS`), each in a folder no system has: each is known as that toolkit, 60 points
+of a finger move its content by 60 once multiplied by its factor, as do 20 made of steps of a tenth
+of a point, down and across; a wheel's click and a continuous source are untouched; the mixed and
+the unmarked ones are unknown, and sent what they were before. Then with each read held for a second
+(`ROUGE_COMPOSITOR_TEST_TOOLKIT_MS`, test input only): the window waits its 100 ms and no longer,
+the control socket answers meanwhile, the client stays unknown once the answer is in, and 40 such
+clients at once all get their window.
+
+Then the glide in other toolkits' apps (T755, `glides`), with the same stand-ins and what each gets
+read from the probe's log, by the events' own times: after a flick at 3,000 points a second, the
+content of a GTK 4, a GTK 3, a Firefox and a Chromium window goes 681.5 points, as in our apps, never
+more than 5 off our curve; one stop, at once or 300 ms after the last movement as the README's table
+says; each thing that ends a glide, a window that opens over it too, with what is sent and in which
+order, and for GTK 3 the pointer that leaves, after which it is sent nothing; a mouse, one finger that
+rests and then moves the pointer over the window, and three fingers end nothing; a second flick in
+the first's glide is one scroll with one stop; a lift at 50 points a second does not glide; the
+screen is not drawn any more once a glide is over; and a window closed in its glide leaves none of it
+to the one behind.
 
 Then holds in progress (T449, `holds`), with probes that count what they get and say when a begin
 is still open or an event came out of order: two begins in a row (the first cancelled at the

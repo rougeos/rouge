@@ -11021,6 +11021,347 @@ def first_place(renderer, target, work):
         listener.close()
 
 
+def toolkits(renderer, target, work):
+    """T755 (D222): a client's toolkit is known from the files its process has
+    mapped, whatever their folder, before its first window's first
+    configure, and a finger's scroll is divided by that toolkit's factor
+    (docs/toolkits.md), so that every app's content moves as far. A wheel's
+    click and a continuous source's scroll are not, and a client that maps
+    none of them gets the plain values. A process whose list cannot be read
+    in time is unknown: its window waits 100 ms and no more, and nobody else
+    waits for it."""
+    rt = os.path.join(work, renderer + "-toolkits")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: toolkits"
+    clock = [5_000_000_000]
+    probes = []
+
+    def app(cenv, *files):
+        # Each in a folder of its own, none where a system has it.
+        maps = []
+        for f in files:
+            at = os.path.join(rt, f"some where {len(probes)}", f)
+            os.makedirs(os.path.dirname(at), exist_ok=True)
+            with open(at, "wb") as out:
+                out.write(b"x" * 4096)
+            maps.append(at)
+        p = Probe(target, dict(cenv, PROBE_MAPS=":".join(maps)) if maps else cenv)
+        probes.append(p)
+        return p
+
+    def stroke(ctl, dy, n, dx=0.0):
+        clock[0] += 1_000_000
+        for i, v in enumerate([(dx, dy)] * n + [(0, 0)]):
+            clock[0] += 8_000 if i < n else 400_000  # (at rest before they lift: no glide)
+            ask(ctl, dict({"cmd": "test_scroll", "source": "finger", "dy": v[1], "time_us": clock[0]}, **({"dx": v[0]} if dx else {})))
+
+    def got(p):
+        r = p("scrolled").split()
+        p("scrolled-reset")
+        return {"h": float(r[1]), "v": float(r[2]), "stops": int(r[4]), "sources": r[9]}
+
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        for files, toolkit, factor in (((), "unknown", 1), (("libgtk-4.so.1",), "gtk4", 2.5), (("libgtk-3.so.0.2404.1",), "gtk3", 300 ** (2 / 3) / 10),
+                                       (("libQt6Widgets.so.6",), "qt-widgets", 6), (("libQt6Quick.so.6",), "qt-quick", 1),
+                                       (("libgtk-3.so.0", "libxul.so"), "firefox", 4), (("libgtk-3.so.0", "chrome_100_percent.pak"), "chromium", 12),
+                                       (("libQt6Quick.so.6", "libQt6Widgets.so.6"), "unknown", 1), (("chrome_100_percent.pak", "libcef.so"), "unknown", 1)):
+            p = app(cenv, *files)
+            p("toplevel 300 300 3355aa")
+            w = window(ctl)
+            check(w.get("toolkit") == toolkit, f"{name}: a client that maps {files or 'none of them'} is {w.get('toolkit')} (want {toolkit})")
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + 150, "y": w["y"] + 100})
+            p("scrolled-reset")
+            stroke(ctl, 6, 10)
+            g = got(p)
+            # A slow one as well: 200 steps of 0.1, where a step of the
+            # protocol (1/256) is a large part of what is sent.
+            stroke(ctl, 0.1, 200, dx=0.05)
+            s = got(p)
+            # (With nothing divided each step is cut to the protocol's, as before T755.)
+            down, across = (20, 10) if factor != 1 else (200 * int(0.1 * 256) / 256, 200 * int(0.05 * 256) / 256)
+            check(abs(g["v"] * factor - 60) < 0.06 and g["stops"] == 1 and abs(s["v"] * factor - down) < 0.1 and abs(s["h"] * factor - across) < 0.1,
+                  f"{name}: {toolkit}: 60 points of a finger move its content by {g['v'] * factor:.2f}, 20 slow ones by {s['v'] * factor:.2f} "
+                  f"and 10 across by {s['h'] * factor:.2f}: {g} {s}")
+            ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+            wheel = got(p)
+            ask(ctl, {"cmd": "test_scroll", "source": "continuous", "dy": 6})
+            cont = got(p)
+            check(abs(wheel["v"] - 15) < 0.02 and abs(cont["v"] - 6) < 0.02, f"{name}: {toolkit}: a wheel's click and a continuous source untouched: {wheel} {cont}")
+            p.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+    # Each read a second longer, as one that its process holds.
+    probes.clear()
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-toolkits-slow", {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TOOLKIT_MS": "1000"})
+    try:
+        p = app(cenv, "libgtk-4.so.1")
+        # (Connected, and the compositor's own start over.)
+        p("scrolled")
+        wait_for(lambda: ask(ctl, {"cmd": "frames"})["frames"]["drawn"] >= 1, 2.0)
+        p.p.stdin.write("toplevel 300 300 3355aa\n")
+        p.p.stdin.flush()
+        slowest = 0.0
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 0.08:
+            t = time.monotonic()
+            ask(ctl, {"cmd": "info"})
+            slowest = max(slowest, time.monotonic() - t)
+        p.p.stdout.readline()
+        waited = float(p("first-configure"))
+        time.sleep(1.2)
+        w = window(ctl)
+        check(90 <= waited <= 400 and slowest < 0.06 and w.get("toolkit") == "unknown",
+              f"{name}: a process that is not read in time: its window waits {waited:.0f} ms (100 at most, and a loaded machine), "
+              f"everyone else {slowest * 1000:.0f} ms at most, and it is {w.get('toolkit')} for good, also once the answer is in")
+        p("extra 1 200 150 aa5533")
+        check(all(x.get("toolkit") == "unknown" for x in ask(ctl, {"cmd": "windows"})["windows"]), f"{name}: its next window does not wait again")
+        # More than may be read at once: none is left without its configure.
+        many = [app(cenv, "libgtk-4.so.1") for _ in range(40)]
+        for m in many:
+            m.p.stdin.write("toplevel 60 40 3355aa\n")
+            m.p.stdin.flush()
+        opened = sum(m.p.stdout.readline().strip() == "ok" for m in many)
+        check(opened == 40, f"{name}: 40 clients at once whose processes are not read in time: {opened} get their window")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
+def glides(renderer, target, work):
+    """T755 (D222, glide.rs): after a flick in a window of a toolkit we know,
+    the compositor goes on scrolling it along our apps' own curve
+    (kit/docs/scrolling.md: 681.5 points from 3000 a second), and holds the
+    stop back until that is over. What the app gets is read from the probe's
+    log, each event with its own time. An app of no known toolkit gets its
+    stop at the lift and nothing more. Then what ends a glide: two fingers
+    put down (the stop, then the hold), a key, a button, a wheel's click, the
+    pointer leaving, the window going away; what does not, as in our own apps:
+    one finger that rests and then moves the pointer over the window, three
+    fingers, a mouse; fingers that scroll on; and a lift too slow to glide."""
+    rt = os.path.join(work, renderer + "-glides")
+    os.mkdir(rt, 0o700)
+    name = f"{renderer}: glides"
+    probes, logs = [], [0]
+    comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-glides", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+
+    def app(mark, colour="3355aa"):
+        env = cenv
+        if mark:
+            at = os.path.join(rt, f"files{len(probes)}", mark)
+            os.makedirs(os.path.dirname(at))
+            with open(at, "wb") as f:
+                f.write(b"x" * 4096)
+            env = dict(cenv, PROBE_MAPS=at)
+        p = Probe(target, env)
+        probes.append(p)
+        p(f"toplevel 300 300 {colour}")
+        p("hold")
+        w = window(ctl)
+        point(w)
+        return p, w
+
+    def point(w, dx=150, dy=100):
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + dx, "y": w["y"] + dy})
+
+    def stroke(dy=24.0, n=10):
+        """The fingers move `n` times, 8 ms apart, and lift 8 ms after the
+        last; when they did, in microseconds."""
+        t = int(time.monotonic() * 1e6)
+        for i in range(n + 1):
+            time.sleep(max(0.0, (t + i * 8000) / 1e6 - time.monotonic()))
+            ask(ctl, {"cmd": "test_scroll", "source": "finger", "dy": dy if i < n else 0, "time_us": t + i * 8000})
+        return t + n * 8000
+
+    def rec(p, what, wait=1.5):
+        """What `p` gets of a stroke and what `what(lift)` does after it."""
+        logs[0] += 1
+        path = os.path.join(rt, f"log{logs[0]}")
+        p(f"log {path}")
+        lift = stroke()
+        what(lift)
+        time.sleep(max(0.0, lift / 1e6 + wait - time.monotonic()))
+        p("log-stop")
+        with open(path) as f:
+            return lift, [json.loads(l) for l in f][1:]
+
+    def after(events, lift):
+        """The glide of a log: its steps (seconds after the lift, content's
+        points so far) and the times of its stops."""
+        steps, stops, y = [], [], 0.0
+        for e in events:
+            if e["k"] != "scroll" or e["t"] < lift - 1000:
+                continue
+            if "stop" in e:
+                stops.append((e["t"] - lift) / 1e6)
+            elif e.get("dy"):
+                y += e["dy"]
+                steps.append(((e["t"] - lift) / 1e6, y))
+        return steps, stops
+
+    def curve(s, v0=3000.0):
+        t = 0.063 * v0 ** (1 / 3)
+        return v0 * t / 4 * (1 - max(0.0, 1 - s / t) ** 4)
+
+    def until(lift, s):
+        time.sleep(max(0.0, lift / 1e6 + s - time.monotonic()))
+
+    kinds = lambda events, t: [e["k"] + ("-" + e["phase"] if e["k"] != "move" else "") for e in events if e["t"] >= t]
+    try:
+        ask(ctl, {"cmd": "set_scrolling", "gain": 1, "v_half": 0, "top": 1})
+        for mark, factor, rests in ((None, 1, True), ("libgtk-4.so.1", 2.5, True), ("libgtk-3.so.0", 300 ** (2 / 3) / 10, False),
+                                    ("libxul.so", 4, False), ("chrome_100_percent.pak", 12, True)):
+            p, w = app(mark)
+            who = w["toolkit"]
+            lift, ev = rec(p, lambda lift: None)
+            steps, stops = after(ev, lift)
+            if not mark:
+                check(steps == [] and len(stops) == 1 and stops[0] <= 0.002, f"{name}: {who}: its stop at the lift and nothing after it: {steps[:3]} {stops}")
+                p.close()
+                continue
+            far = steps[-1][1] * factor if steps else 0.0
+            off = max((abs(y * factor - curve(s)) for s, y in steps), default=1e9)
+            check(abs(far - curve(9)) < 2 and off < 5 and len(steps) >= 20,
+                  f"{name}: {who}: glides {far:.1f} points in {len(steps)} steps, ours {curve(9):.1f}, never {off:.1f} off our curve")
+            last = steps[-1][0] if steps else 0.0
+            wait = stops[0] - last if stops else -1.0
+            check(len(stops) == 1 and (0 <= wait < 0.25 if rests else 0.299 <= wait < 0.45),
+                  f"{name}: {who}: one stop, {wait * 1000:.0f} ms after the last movement (want {'at once' if rests else '300'})")
+
+            # Two fingers put down, 0.2 s into it.
+            def touch(lift):
+                until(lift, 0.2)
+                ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": 2})
+                until(lift, 0.8)
+                ask(ctl, {"cmd": "test_hold", "phase": "end"})
+            lift, ev = rec(p, touch)
+            steps, stops = after(ev, lift)
+            hold = next(((e["t"] - lift) / 1e6 for e in ev if e["k"] == "hold"), 9.0)
+            far = steps[-1][1] * factor
+            order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+            wait = stops[0] - steps[-1][0] if stops else -1.0
+            check(steps[-1][0] <= hold + 0.001 and abs(far - curve(steps[-1][0])) < 5 and len(stops) == 1
+                  and (order[:2] == ["scroll-end", "hold-begin"] and wait < 0.1 if rests else order[0] == "hold-begin" and 0.299 <= wait < 0.45),
+                  f"{name}: {who}: fingers put down at {hold * 1000:.0f} ms: it stands from {steps[-1][0] * 1000:.0f} ms at {far:.0f} points, the stop {wait * 1000:.0f} ms after: {order}")
+            if mark == "libgtk-3.so.0":
+                # A stop at once would set it gliding, and it is not told that
+                # a finger rests: once the pointer left, it gets neither.
+                lift, ev = rec(p, lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+                steps, stops = after(ev, lift)
+                check(steps[-1][0] < 0.35 and stops == [] and not any(e["k"] == "hold" for e in ev),
+                      f"{name}: {who}: the pointer leaves the window: it stands from {steps[-1][0] * 1000:.0f} ms, stops {stops}")
+                point(w)
+            p.close()
+            wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
+
+        p, w = app("libgtk-4.so.1")
+        # What ends it with the stop held back.
+        for what, req in (("a key", {"cmd": "test_key", "code": 29}), ("a wheel's click", {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120}),
+                          ("a button", {"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "press"})):
+            did = []
+
+            def end(lift):
+                until(lift, 0.2)
+                ask(ctl, req)
+                did.append((int(time.monotonic() * 1e6) - lift) / 1e6)
+            lift, ev = rec(p, end)
+            steps, stops = after([e for e in ev if e.get("source") != "wheel"], lift)
+            wait = stops[0] - steps[-1][0] if stops else -1.0
+            check(steps[-1][0] <= did[0] and len(stops) == 1 and 0.299 <= wait < 0.45,
+                  f"{name}: {what} at {did[0] * 1000:.0f} ms ends it: the last step at {steps[-1][0] * 1000:.0f} ms, one stop {wait * 1000:.0f} ms later")
+        ask(ctl, {"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "release"})
+
+        # Over the same window it glides on: under a mouse, under one finger
+        # that rests (the app is told) and then moves the pointer, and under
+        # three that rest (it is not).
+        def move(lift, fingers=0):
+            until(lift, 0.1)
+            if fingers:
+                ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": fingers})
+                until(lift, 0.2)
+                ask(ctl, {"cmd": "test_hold", "phase": "end", "cancelled": True})
+            for i in range(10):
+                until(lift, 0.2 + i * 0.03)
+                point(w, 150 + i, 100)
+        for what, fingers, holds in (("a mouse that moves", 0, 0), ("one finger that rests and moves the pointer", 1, 2), ("three fingers that rest", 3, 0)):
+            lift, ev = rec(p, lambda lift: move(lift, fingers))
+            steps, stops = after(ev, lift)
+            told = sum(e["k"] == "hold" for e in ev)
+            check(abs(steps[-1][1] * 2.5 - curve(9)) < 2 and len(stops) == 1 and stops[0] > 0.8 and told == holds and sum(e["k"] == "move" for e in ev) == 10,
+                  f"{name}: {what} over the window: it glides on, {steps[-1][1] * 2.5:.1f} points, stops {stops}, {told} hold events (want {holds})")
+
+        # The pointer leaves it.
+        left = p("leaves")
+        lift, ev = rec(p, lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+        steps, stops = after(ev, lift)
+        order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+        check(steps[-1][0] < 0.35 and order[:2] == ["scroll-end", "hold-begin"] and order.count("hold-end") == len(stops) == 1,
+              f"{name}: the pointer leaves the window: the stop, then a finger that rests a moment: {order} ({left}, {p('leaves')})")
+        point(w)
+
+        # The fingers scroll on, in a glide and in the wait after a slow lift:
+        # one scroll, with one stop.
+        def again(lift):
+            until(lift, 0.15)
+            stroke()
+        lift, ev = rec(p, again, wait=1.8)
+        steps, stops = after(ev, lift)
+        check(len(stops) == 1 and stops[0] > 1.0, f"{name}: a second flick in the first's glide: one stop, at the end: {stops}")
+        logs[0] += 1
+        path = os.path.join(rt, f"log{logs[0]}")
+        p(f"log {path}")
+        lift = stroke(dy=0.4)
+        time.sleep(0.6)
+        p("log-stop")
+        with open(path) as f:
+            steps, stops = after([json.loads(l) for l in f][1:], lift)
+        check(steps == [] and len(stops) == 1 and 0.28 <= stops[0] < 0.45, f"{name}: a lift at 50 points a second does not glide: {steps[:2]}, its stop {stops} s later")
+
+        # Nothing is drawn for it once it is over.
+        time.sleep(0.2)
+        f0 = ask(ctl, {"cmd": "frames"})["frames"]
+        time.sleep(0.5)
+        f1 = ask(ctl, {"cmd": "frames"})["frames"]
+        passes = f1["drawn"] + f1["empty"] - f0["drawn"] - f0["empty"]
+        check(passes <= 1, f"{name}: at rest again, the screen is not drawn: {passes} passes in half a second")
+
+        # A window opens over it: it is left, as when the pointer moves off.
+        lift, ev = rec(p, lambda lift: (until(lift, 0.15), probes.append(Probe(target, cenv)), probes[-1]("toplevel 300 300 55aa33")))
+        steps, stops = after(ev, lift)
+        order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+        over = window(ctl)
+        check(steps[-1][0] < 1.0 and order[:2] == ["scroll-end", "hold-begin"] and len(stops) == 1,
+              f"{name}: a window opens over it in the glide: {order}, from {steps[-1][0] * 1000:.0f} ms ({over['x']}, {over['y']}; {w['x']}, {w['y']})")
+        probes[-1].close()
+        time.sleep(0.2)
+        point(w)
+
+        # Its window goes away under it, another's behind it.
+        below = p
+        q, wq = app("libgtk-4.so.1", "aa5533")
+        logs[0] += 1
+        path = os.path.join(rt, f"log{logs[0]}")
+        below(f"log {path}")
+        lift = stroke()
+        until(lift, 0.15)
+        q.close()
+        time.sleep(1.2)
+        below("log-stop")
+        with open(path) as f:
+            got = [e for e in map(json.loads, f) if e["k"] in ("scroll", "hold")]
+        check(got == [] and below("frame 1000") == "done 1", f"{name}: its window closed in the glide: the one behind gets none of it: {got[:3]}")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def scrolling(renderer, target, work):
     """T369 (D200): a finger's scroll reaches the client as the feel makes it,
     and a wheel's or a continuous source's as it came. The feel is read and
@@ -15552,6 +15893,9 @@ STEP_SECONDS = {
     "fill_wallpaper": (5, 6),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
+    # T755: 10.6 and 34.3 s pixman, 10.5 and 34.3 s gles on run 51354134611.
+    "toolkits": (11, 11),
+    "glides": (34, 34),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
     # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.
@@ -15690,7 +16034,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
