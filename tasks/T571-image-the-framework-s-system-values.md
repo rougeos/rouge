@@ -1,11 +1,11 @@
 ---
 id: T571
 title: Image: the framework's system-values helper as an element
-status: in-progress
+status: done
 owner: os coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T02:22Z
+updated: 2026-12-23T02:26Z
 ---
 
 ## Goal
@@ -32,9 +32,9 @@ What it does at run time:
 
 ## Done when
 
-- [ ] An element builds kit-system from kit/system with its crates vendored, on both architectures, and the image holds it beside the native module.
-- [ ] A check on the image: `kit-system power` prints its protocol line and then a battery line (or its no-battery line) within a second.
-- [ ] The kit coordinator is told the pin that holds it, so the bar's move can land.
+- [x] An element builds kit-system from kit/system with its crates vendored, on both architectures, and the image holds it beside the native module.
+- [x] A check on the image: `kit-system power` prints its protocol line and then a battery line (or its no-battery line) within a second.
+- [x] The kit coordinator is told the pin that holds it, so the bar's move can land.
 
 ## Log
 
@@ -68,3 +68,7 @@ What it does at run time:
 - 2026-12-23T01:04Z Commit e1b7157f on base/desktop-next: G8 opens folders in Files (T576). Local checks pass; scratch removed.
 - 2026-12-23T01:55Z Coordinator: from the desktop coordinator, for a later pin: the helper's sound family is hardened on main as ed7230fc (a session-manager tool that does not answer in 2 s is ended; at most 256 output nodes), and a later pin should prefer that commit. The crate counts are unchanged (58 built, 23 not). The next family (what is playing) will need only a session bus the app can reach: our launcher clears NODE_*, LD_* and the two helper variables and keeps DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR, so nothing to change
 - 2026-12-23T02:22Z Coordinator: the combined branch's full run 51215608652 (base/next 44ab366e) is green on every job: both images, the product images, lint on both architectures, the five account jobs, the five update jobs, the six integrity jobs and the two product ones; read job by job, and the graphics job's log for G7, G8 and G9. G9 passed all nine checks: the helper beside the native module, root's and 0755, no capabilities, linking glibc and libgcc_s only, pw-dump and wpctl there, the power and sound families each answering their protocol line and a value within a second and ending when their input closes. Merged to main with the pin's merge
+- 2026-12-23T02:26Z checked: An element builds kit-system from kit/system with its crates vendored, on both architectures, and the image holds it beside the native module.
+- 2026-12-23T02:26Z checked: A check on the image: `kit-system power` prints its protocol line and then a battery line (or its no-battery line) within a second.
+- 2026-12-23T02:26Z checked: The kit coordinator is told the pin that holds it, so the bar's move can land.
+- 2026-12-23T02:26Z done

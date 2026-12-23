@@ -1,11 +1,11 @@
 ---
 id: T591
 title: Image test: a sandboxed app's launch to a kit app is refused
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T00:41Z
+updated: 2026-12-23T02:37Z
 ---
 
 ## Goal
@@ -31,3 +31,9 @@ It rides with the image pin that holds the first step of T584.
 - [ ] The same with Files not running: its unit is started by the bus, the call is refused, no window opens
 - [ ] The session's own Activate is taken in the same session
 - [ ] The kit coordinator is told the run and its lines, so that T584 can close
+
+## Log
+
+- 2026-12-23T02:36Z Coordinator: the desktop's first step of its launch bounds is on main as aaa818af (kit T584 step 1: a launch whose caller cannot be examined in 200 ms is refused as com.rougeos.Launch.Stalled; at most four such examinations at once). This test rides with the pin to that commit or later, which also takes the compositor's menus fix (ef3e554d) and the hardened sound helper (ed7230fc)
+- 2026-12-23T02:37Z started
+- 2026-12-23T02:37Z Pin agent: started. aaa818af is on origin/main's first-parent history (main at a53cb45e). Worktree build/worktrees/desktop-pin2 on base/desktop-pin2 from origin/main next.

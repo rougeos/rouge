@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T02:22Z
+updated: 2026-12-23T02:26Z
 ---
 
 ## Goal
@@ -47,7 +47,7 @@ Lean: 1
 - [ ] bootc status on an installed machine shows the version of the running and of the staged image, for both architectures
 - [ ] The registry holds a tag with the version for each published build, and the Release's title and notes show it
 - [ ] Two builds of one commit still give the same composefs digest: the version is in no file of the image
-- [ ] A helper that parses and orders versions, with its self-test, for T265 to use
+- [x] A helper that parses and orders versions, with its self-test, for T265 to use
 
 ## Log
 
@@ -89,3 +89,4 @@ Lean: 1
 - 2026-12-22T19:05Z Coordinator: the os-release text ('Rouge 0.1') is its own task now, T568, so that this branch lands as tested; it rides with another image change
 - 2026-12-22T21:05Z Coordinator: waiting on a run, nothing to do on the task itself. The combined run (51143501673, base/next) has its aarch64 image and lint green; its x86_64 image job has been in its build step since 19:21Z, cold, expected to end near 22:40Z, with the test jobs after. The merge follows my reading of that run
 - 2026-12-23T02:22Z Coordinator: the combined branch's full run 51215608652 (base/next 44ab366e) is green on every job: both images, the product images, lint on both architectures, the five account jobs, the five update jobs, the six integrity jobs and the two product ones; read job by job, and the graphics job's log for G7, G8 and G9. Merged to main as its own merge, with D194's wording corrected (a text that is not a version is shown as unversioned and ordered lowest, refused only where a rule needs an order). Left for main's own run: the dev image's tags and labels, which only a run of main publishes
+- 2026-12-23T02:26Z checked: A helper that parses and orders versions, with its self-test, for T265 to use

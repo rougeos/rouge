@@ -5,8 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-22T18:41Z
-blocked: Stage B waits for T325 (versions) to merge: it changes the same command and brings the helper that orders versions
+updated: 2026-12-23T02:33Z
 ---
 
 ## Goal
@@ -155,3 +154,12 @@ Lean: 1
 - 2026-12-22T15:41Z Coordinator: nothing runs on this task now. Stage A is on main and was tried on the lab PC. Stage B (the going-back rules that need an order between versions, Q129 and Q172 b, and the status wording after --again) waits for T325 to merge: that branch changes the same command (versions shown, the same-files rule) and adds the helper that orders versions, which stage B builds on. T325's run is on its last job
 - 2026-12-22T18:41Z blocked: Stage B waits for T325 (versions) to merge: it changes the same command and brings the helper that orders versions. T325 is green on its named jobs and waits for one full run, which waits for main's x86_64 job to refill the cache (T538)
 - 2026-12-22T18:41Z blocked: Stage B waits for T325 (versions) to merge: it changes the same command and brings the helper that orders versions
+- 2026-12-23T02:25Z unblocked
+- 2026-12-23T02:26Z Coordinator: versions are on main (the merge of T325), so stage B is started with a delegated agent on its own branch (base/update-order): versions ordered where a rule needs an order (the automatic form never moves to an older version; a later version is later by number; an unversioned image ordered lowest), the status wording after --again, one new VM part. Not in it: the error signature, any report, Settings' side. My watch's quiet limit for this task is one hour
+- 2026-12-23T02:26Z started
+- 2026-12-23T02:26Z Stage B agent: started on branch base/update-order (from main ba4d095c). Reading rouge-update, rouge_version and the B tests before writing the state table.
+- 2026-12-23T02:33Z Stage B agent: read the command, the version helper, the B tests and the updates workflow. Plan:
+  - compare by version where a rule needs an order: the version that runs against what the name gives (older: not taken by either form; the same version under another digest: not taken unless both files digests are known and differ); closing a version set aside when a version later than it runs.
+  - two images unversioned stay unordered (stage A's rule), so B1 to B6 keep their meaning.
+  - status: after_restart and next_change added to --json; the text says what starts at the restart and what is kept after it.
+  - B7 on part B's machine after B6, with relabeled images carrying made-up versions. Writing the state table in the self-test first.

@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T02:21Z
+updated: 2026-12-23T02:24Z
 ---
 
 ## Goal
@@ -161,3 +161,8 @@ Fail-safe on crash/exit (`panic = "abort"`): on Apple Silicon `snd-soc-macaudio`
 - 2026-12-23T02:12Z Coordinator: the follow-up commit 61634502 is read (signed, not pushed): the refusal at open of a device that cannot revoke, the README's two required driver properties and its sentence on a card that is gone, four tests for the holes my removal test found. My removal test is running again on that head (49 changes), and one outside reading of the fix is started (02:16Z) from an empty folder holding only the prompt: the loop whole, the other sources and the unit as a diff, 59 KB, the project's name replaced, checked for hardware and personal strings (none)
 - 2026-12-23T02:13Z Coordinator: my removal test on 61634502, 48 changes: 45 caught, 3 not, and the 3 are the ones accepted before (two lapse checks the loop's top repeats, the profile file's bound). The four holes and the refusal at open are caught. The outside reading of the fix is running
 - 2026-12-23T02:21Z Coordinator: the outside reading of the fix is back: each of the ten claimed changes checked and found right, no new fault in the five classes asked about, the three states' transitions right. One finding of one line (a compatible list holding a single empty entry is taken as no entries instead of an error); its other note is the unreachable defence I ruled to keep. Asked: that one-line fix with its test case, then the push, unmarked; I read that diff on the pushed head and the full run; no further outside reading. The merge follows a green run
+- 2026-12-23T02:23Z Committed final one-line fix 8504fb12 on base/audio-dsp (SSH-signed, unmarked, on top of d7bc19c4 + 61634502) per os-coordinator #3458:
+  - parse_dt_compatible_bytes checks bytes.is_empty() before strip_suffix(b"\0") so b"" returns Ok([]) and b"\0" errors as an empty entry; added both cases (direct and read_machine_ids_from) to F6 tests.
+  - Verified 44/44 debug & release tests (-D warnings) and BuildStream services/audio-dsp/audio-dsp.bst (623877fe, 18s).
+  - Pushed af7e0d6bd..8504fb123 fast-forward to origin/base/audio-dsp; full merge-proof base.yml run 51227520701 is in progress.
+- 2026-12-23T02:24Z Coordinator: 8504fb12 is pushed (the one-line fix with both cases in its test; read on the pushed head, signed). Its full run is 51227520701; the merge follows my reading of it
