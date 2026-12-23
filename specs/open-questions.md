@@ -123,6 +123,8 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q517 | How broadly should Files remember a choice of Large Icons, List or Columns? | owner | [Folder views](16-files-app.md#folder-views) (T786) | D501 covers restoring a working window. T637 covers sort order separately. |
 | Q520 | Who may see individual storage totals for other accounts? | owner | [Settings](17-first-party-apps.md#storage-in-settings) (T805) | T803 covers accounting. No access to another person’s files is proposed. |
 | Q521 | Should Files keep source and destination paths or only counts for transfers interrupted by a crash? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T881) | D524 requires a report on reopening. Paths help identify uncertain outcomes but can remain in backups. |
+| Q522 | Should the Store keep its search index between launches? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T892) | T889 measured the cost of reading 5,407 sample listings. The index can be rebuilt from the local catalog. |
+| Q523 | When may the Store fetch screenshots, and from which servers? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T893) | An image request can tell a publisher which app someone viewed. |
 
 ## Resolved without a decision
 

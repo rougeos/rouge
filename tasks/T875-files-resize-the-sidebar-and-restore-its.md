@@ -5,7 +5,7 @@ status: in-progress
 owner: Files sidebar design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:34Z
+updated: 2026-12-23T15:40Z
 blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 parent: T822
 ---
@@ -48,3 +48,4 @@ Use the shared split view from Kit T822. A person can drag the sidebar divider, 
 - 2026-12-23T15:08Z blocked: Nonvisual state reviewed and signed. Waiting for the stable T822 control before integrating the sidebar design.
 - 2026-12-23T15:10Z Verified the signed four-file change 051b604be and the clean merge with main. Sent Kit the independent persistence change for shared checking. The design waits for T822.
 - 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
+- 2026-12-23T15:40Z Reviewed Kit T822 at 9cb4591e6. Its width on release and independent collapse match the window controller in 051b604be. Sent the narrow-window and cancelled-collapse cases to Kit. Await a stable control before a Files design round.
