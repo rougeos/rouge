@@ -5,7 +5,7 @@ status: in-progress
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:41Z
+updated: 2026-12-23T21:02Z
 ---
 
 ## Goal
@@ -40,3 +40,4 @@ Found on 2026-12-23 by the agent of T858: a part of the framework's checks that 
 - 2026-12-23T20:41Z checked: The framework's parts that need our compositor are judged on x86_64 in the runs of main, or it is written why not
 - 2026-12-23T20:41Z unchecked: The desktop workflow's four parts run on x86_64 after each landing on main (not on every branch push), and by hand on a branch; their time and what they cost in runners measured
 - 2026-12-23T20:41Z unchecked: The framework's parts that need our compositor are judged on x86_64 in the runs of main, or it is written why not
+- 2026-12-23T21:02Z launches.copies.living-file is settled by t486-app-lifetime: a broken line in our own trace, on unchanged code (repair on kit/t661-whole-lines). Not of our compositor.

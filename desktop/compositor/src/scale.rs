@@ -150,14 +150,14 @@ fn followed(now: Size<i32, Logical>, asked: Size<i32, Logical>, was: Size<i32, L
 }
 
 /// A window's home at a change: the one it has while it follows it (or
-/// while the size asked is not yet acknowledged), else where and how large
+/// while the size asked is not drawn yet), else where and how large
 /// it is now, in the usable area before the change.
 fn home_of(w: &Window, now: Rectangle<i32, Logical>, area: Rectangle<i32, Logical>) -> Home {
     let fresh = Home::at(now, area);
     let Some(d) = w.user_data().get::<RefCell<WinData>>() else { return fresh };
     let d = d.borrow();
     match d.home {
-        Some(h) if d.fit.is_some() || followed(now.size, h.asked, h.was) => h,
+        Some(h) if d.asked().is_some() || followed(now.size, h.asked, h.was) => h,
         _ => fresh,
     }
 }
@@ -179,7 +179,7 @@ fn whole_inside(at: Point<i32, Logical>, size: Size<i32, Logical>, bar: i32, are
 fn ask_size(w: &Window, size: Size<i32, Logical>, now: Size<i32, Logical>) {
     let (Some(tl), Some(d)) = (w.toplevel(), w.user_data().get::<RefCell<WinData>>()) else { return };
     let mut d = d.borrow_mut();
-    let asked = d.fit.map(|(f, _)| f);
+    let asked = d.asked();
     if asked == Some(size) || (asked.is_none() && size == now) {
         return;
     }
@@ -427,6 +427,10 @@ fn each_surface(c: &Comp, mut f: impl FnMut(&WlSurface, &SurfaceData, f64)) {
     for l in layer_map_for_output(&c.output).layers() {
         l.with_surfaces(|s, d| f(s, d, drawn));
     }
+    // The launcher's, while it is kept off the screen (launcher.rs).
+    if let Some(l) = c.launcher.kept() {
+        l.with_surfaces(|s, d| f(s, d, drawn));
+    }
     if let CursorImageStatus::Surface(s) = &c.cursor_status {
         let own = c.scale();
         crate::render::each_in_cursor_tree(s, |s, d| f(s, d, own));
@@ -635,6 +639,7 @@ impl Comp {
         // new size); every toplevel's bounds; then the usable area, and
         // maximized and fullscreen windows fitted to it (one configure each,
         // bounds included).
+        self.launcher_lay();
         layer_map_for_output(&self.output).arrange();
         let windows: Vec<Window> = self.space.elements().chain(self.unmapped.iter()).cloned().collect();
         for w in &windows {
@@ -727,10 +732,14 @@ impl Comp {
     /// home, as at a change of scale, once: the cascade from the home's size
     /// if that fits (moved in, its size kept, nothing asked), else the
     /// fitted size at the area's top left (one configure). One the person
-    /// moved stays where they put it; one still inside is not touched.
+    /// moved stays where they put it; one still inside is not touched, unless
+    /// it is a modal dialog of a window that took another place or size: that
+    /// goes over its middle again (dialogs.rs), after it.
     pub(crate) fn refit_to_usable(&mut self, before: Rectangle<i32, Logical>) {
         let u = self.usable_rect();
+        // (A window is under its dialogs, so its turn comes before theirs.)
         let windows: Vec<Window> = self.space.elements().cloned().collect();
+        let mut changed: Vec<Window> = windows.iter().filter(|w| crate::mode::mode_of(w) == crate::mode::Mode::Maximized).cloned().collect();
         for w in windows {
             if crate::mode::mode_of(&w) != crate::mode::Mode::Normal || !crate::state::untouched(&w) {
                 continue;
@@ -739,7 +748,8 @@ impl Comp {
             let now = crate::shape::geometry(&w).size;
             let bar = Comp::bar_of(&w);
             let frame = Rectangle::new((loc.x, loc.y.saturating_sub(bar)).into(), (now.w, now.h.saturating_add(bar)).into());
-            if u.contains_rect(frame) {
+            let follows = crate::dialogs::is_modal(&w) && crate::dialogs::parent_of(&w).is_some_and(|p| changed.contains(&p));
+            if !follows && u.contains_rect(frame) {
                 continue;
             }
             let home = home_of(&w, Rectangle::new(loc, now), before);
@@ -760,6 +770,9 @@ impl Comp {
             );
             if at != loc {
                 self.space.relocate_element(&w, at);
+            }
+            if at != loc || size != now {
+                changed.push(w.clone());
             }
             ask_size(&w, size, now);
             with_home(&w, |h| *h = Some(Home { asked: size, was: now, ..home }));

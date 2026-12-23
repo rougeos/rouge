@@ -15,6 +15,7 @@ use serde_json::{Map, Value};
 
 use crate::props::{Props, WindowName};
 use crate::protocol::{Kind, Op};
+use crate::role::Role;
 use crate::template::{ListData, TNode};
 use crate::unread::{Unread, without_unread};
 use crate::{NodeId, ROOT};
@@ -119,7 +120,9 @@ enum About {
 
 #[derive(Default)]
 pub struct Tree {
-    pub nodes: HashMap<NodeId, Node>,
+    /// Each node boxed: the map's slots, with their slack and the room a removal leaves, are 16
+    /// bytes each and not the node's own size, about 3.4 KB (T581).
+    pub nodes: HashMap<NodeId, Box<Node>>,
     /// The root's children.
     pub root: Vec<NodeId>,
     pub root_ver: u64,
@@ -315,7 +318,7 @@ impl Tree {
                 }
                 self.rev += 1;
                 let inputs_below = (kind == Kind::Input) as u32;
-                self.nodes.insert(id, Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key });
+                self.nodes.insert(id, Box::new(Node { kind, raw, props, parent: ROOT, children: vec![], ver: self.rev, inputs_below, key }));
                 Ok(false)
             }
             Op::Patch { id, changes } => {
@@ -423,9 +426,8 @@ impl Tree {
                     self.effects.push((About::Program, Effect::Deleted(gone)));
                 }
                 // A map keeps its room after its entries go: room for the largest tree ever
-                // shown, a slot of about 3.4 KB a node (28 MB for a page of 1,000 buttons). With
-                // no node left, as when an app kept with no window has closed it, the map starts
-                // again empty (T541).
+                // shown. With no node left, as when an app kept with no window has closed it, the
+                // map starts again empty (T541).
                 if self.nodes.is_empty() {
                     self.nodes = HashMap::new();
                 }
@@ -588,7 +590,7 @@ impl Tree {
     /// The roots, in order: the nodes at the top that are drawn on their own, each in its surface
     /// or its window ([`Kind::is_root`]). None in an app whose window has no node.
     pub fn roots(&self) -> impl Iterator<Item = (NodeId, &Node)> {
-        self.root.iter().filter_map(move |id| Some((*id, self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
+        self.root.iter().filter_map(move |id| Some((*id, &**self.nodes.get(id)?))).filter(|(_, n)| n.kind.is_root())
     }
 
     /// What is drawn for `root`, in order: its own node, and with the first root's what is at the
@@ -689,6 +691,25 @@ impl Tree {
             stack.extend(n.children.iter().rev());
         }
         None
+    }
+
+    /// The role a node is told with on macOS: its own, but for a list box that is an overlay (a
+    /// select's list), which is a menu there, and its options menu items, as in the system's own
+    /// pop-up button. Told as a list, VoiceOver's press goes to the row that was chosen as it
+    /// opened and not to the one it has just said, or each row the arrows come to is selected,
+    /// which chooses it (T1058).
+    pub fn mac_role(&self, id: NodeId) -> Option<Role> {
+        let n = self.nodes.get(&id)?;
+        let is_popup = |n: &Node| n.props.overlay.is_some();
+        match n.props.role {
+            Some(Role::ListBox) if is_popup(n) => Some(Role::Menu),
+            Some(Role::Option) => {
+                let mut around = std::iter::successors(self.nodes.get(&n.parent), |n| self.nodes.get(&n.parent));
+                let list = around.find(|n| n.props.role == Some(Role::ListBox));
+                Some(if list.is_some_and(|l| is_popup(l)) { Role::MenuItem } else { Role::Option })
+            }
+            role => role,
+        }
     }
 
     /// The node with this key, if any (keys are unique when the interface gives unique ids).

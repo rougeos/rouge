@@ -11,7 +11,7 @@ use super::*;
 
 /// A link to a page, and one to write a mail: how an entry declares each. A browser declares http beside https,
 /// and the two are one choice, so http is no kind here.
-const WEB: &str = "x-scheme-handler/https";
+pub(super) const WEB: &str = "x-scheme-handler/https";
 const MAIL: &str = "x-scheme-handler/mailto";
 
 /// What a kind is of. The order is that of the list.

@@ -29,6 +29,7 @@ const batches = [];
 const requests = [];
 let send;
 let throwsOnce = false;
+let isQuitting = false;
 globalThis.__kitHost = {
   connect(cb) { send = (e) => cb(JSON.stringify(e)); },
   apply(json) { batches.push(JSON.parse(json)); },
@@ -39,7 +40,7 @@ globalThis.__kitHost = {
       throw new Error("on purpose");
     }
     if (["window", "unfinished", "quit"].includes(r.op)) requests.push(r);
-    return "null";
+    return r.op === "unfinished" ? String(!(isQuitting && r.summary !== null)) : "null";
   },
   dropBytes() {},
 };
@@ -167,17 +168,35 @@ test("a held close not answered: the content stays until it is over, and the app
   assert.deepEqual([told, requests], [["browser"], []]);
 });
 
-test("work under way is said once a change of its text, and a quit asked of it reaches the last value", async () => {
+test("work under way asks each time whether it may start, and a quit asked of it reaches the last value", async () => {
   requests.length = 0;
   const asked = [];
-  setUnfinishedWork({ summary: "Copying 2 items", onQuitRequest: () => asked.push("first") });
-  setUnfinishedWork({ summary: "Copying 2 items", onQuitRequest: () => asked.push("second") });
-  assert.deepEqual(requests, [{ op: "unfinished", summary: "Copying 2 items" }]);
+  assert.equal(setUnfinishedWork(undefined), true);
+  assert.equal(setUnfinishedWork({ summary: "Copying 2 items", onQuitRequest: () => asked.push("first") }), true);
+  assert.equal(setUnfinishedWork({ summary: "Copying 2 items", onQuitRequest: () => asked.push("second") }), true);
+  assert.deepEqual(requests, Array(2).fill({ op: "unfinished", summary: "Copying 2 items" }));
   send({ t: "quitrequest" });
   await turns();
   assert.deepEqual(asked, ["second"]);
+  assert.equal(setUnfinishedWork(undefined), true);
+  assert.deepEqual(requests.slice(2), [{ op: "unfinished", summary: null }]);
+});
+
+test("work announced to an app that is quitting may not start, and leaves what was set as it was", async () => {
+  const asked = [];
+  const work = (name) => ({ summary: "Copying 2 items", onQuitRequest: () => asked.push(name) });
+  assert.equal(setUnfinishedWork(work("first")), true);
+  isQuitting = true;
+  assert.equal(setUnfinishedWork(work("second")), false);
+  send({ t: "quitrequest" });
+  await turns();
+  assert.deepEqual(asked, ["first"]);
+  // Cleared, and the same summary again: an answer of its own.
+  assert.equal(setUnfinishedWork(undefined), true);
+  assert.equal(setUnfinishedWork(work("third")), false);
+  isQuitting = false;
+  assert.equal(setUnfinishedWork(work("fourth")), true);
   setUnfinishedWork(undefined);
-  assert.deepEqual(requests.slice(1), [{ op: "unfinished", summary: null }]);
 });
 
 test("work whose telling failed is told again by the next call, and so is its end", () => {
