@@ -5,7 +5,7 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:51Z
+updated: 2026-12-23T15:56Z
 blocked: Waiting for the Settings design in T372 and actual automatic update operations in the OS service and Kit. Both installed targets remain unchecked.
 parent: T498
 ---
@@ -35,3 +35,4 @@ Use sample data to design the pending and unavailable states. Keep a missing rea
   - Kit needs ordered, cancellable Watch subscriptions with a fresh initial answer and distinct service failures, unsent requests and lost replies. Sent the state mapping and suggested wording to Apps for T372.
 - 2026-12-23T15:51Z blocked: Waiting for the Settings design in T372 and actual automatic update operations in the OS service and Kit. Both installed targets remain unchecked.
 - 2026-12-23T15:51Z Replayed all 12 controlled cases with strict types. Shared the wording and state transitions with Kit for T372. OS confirms the replacement Watch starts with a current snapshot and orders later changes. The trial keeps a lost save unsettled through the separate Settings read and never repeats the write.
+- 2026-12-23T15:56Z Reviewed the states with Kit T372. Off or unreadable pauses automatic app updates, including while away. The service currently supplies only the main switch. Keep the additional scheduling preference a design proposal. Manual updates are separate.
