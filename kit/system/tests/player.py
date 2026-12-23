@@ -4,12 +4,12 @@
 
 TARGET_DIR holds kit-system and kit-system-fake-player (cargo's release folder). Prints one PASS or
 FAIL line a case, and exits non-zero on any FAIL. The cases: no bus, one that cannot be followed,
-the bus found with no address
-given, no player, one, two (the last to start playing shown), the shown one ending, the writes
-(done, pressed on another player, refused in the player's words, one the player cannot do, in order
-behind a slow one), a player that never answers (a read and a write, each bounded), text of any
-length and with control characters, a flood of changes held to ten lines a second, the cap, and the
-helper at rest: no line and no wakeup of any of its threads in 10 seconds, a player playing.
+the bus found with no address given, no player, one, two (the last to start playing shown), the
+shown one ending, the writes (done, pressed on another player, refused in the player's words, one
+the player cannot do, in order behind a slow one), a player that never answers (a read and a write,
+each bounded), text of any length and with control characters, a flood of changes held to ten lines
+a second, the cap, and the helper at rest: no line and no wakeup of any of its threads in 10
+seconds, a player playing.
 The track's length and position: read with the track, moving while it plays (and nothing said
 while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
 track never with the last one's position, a stream with no length, lengths, positions and rates
