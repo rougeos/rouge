@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:06Z
+updated: 2026-12-23T05:10Z
 ---
 
 ## Goal
@@ -449,3 +449,9 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Then UNJUDGED: the desktop press revealed the desktop (macOS moved every window aside; ours to y -204, Finder in front).
   - Fix 9c49004dd (local): the line records it, and the check brings the window back (a second press on the wallpaper, then the app activated) or stops UNJUDGED with what it saw.
   - Reported the behavior finding: on macOS the press that dismisses our menu reaches the desktop.
+- 2026-12-23T05:10Z Pushed kit/t535-built-in at 9c49004dd with [skip ci], at the coordinator's word (#3652). The dismissing press that reaches the desktop on macOS becomes a task of its own; the desktop line records it on both paths.
+  - Waiting from now on remote run 20261223-051006-82d3, one batched job (the slots are contended):
+  - the CLI test;
+  - the module built as suite.sh now builds it (overlay-surfaces by default);
+  - the compositor's steps;
+  - the part at 2 and 4 CPUs.

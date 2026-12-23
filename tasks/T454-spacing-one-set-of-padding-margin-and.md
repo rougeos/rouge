@@ -5,7 +5,8 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:58Z
+updated: 2026-12-23T05:08Z
+waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
 ---
 
@@ -70,6 +71,11 @@ Lean: 1
   - My pick is A: dialogs get macOS's 20 pt edge, toolbar items go 8 apart like the toolbar's own inset, and menus stay as you settled them.
   - Your turn: pick A, B or C, or tell me what to change in a screen.
 - 2026-12-23T04:57Z owner: I tend to think that less is often beneficial when it comes to this, at least early on. Could you try expanding C with 12?
+- 2026-12-23T05:08Z agent, iteration 2: Iteration 2: scale D, C with 12 (4, 8, 12, 16, 24, 32), is in the switch; the entry opens on it.
+  - D holds 75% of today's spacing as it is (A 94%). Each screen now says under it what moves, in points.
+  - What D cannot hold is shown, not hidden: the menu forced from your 10 and 9 onto 8 and 8; pages at 16 instead of 20 (the settings page moves most, its bottom 32 to 16).
+  - Inside the controls (6 and 10 pt sides, a 6 pt icon gap, the 2 pt segmented track), D bends: the panel at the bottom right draws them today, rounded down and rounded up. I kept them as they are in every set.
+  - Your turn: D or A? And under D, do the controls and the menu stay as exceptions?
 
 ## Done when
 
@@ -110,3 +116,10 @@ Lean: 1
 - 2026-12-23T04:58Z The owner's answer, 2026-12-23T04:57Z: option 3, "Not yet: I will say more in the thread".
   - The owner, in the thread, the same minute: "I tend to think that less is often beneficial when it comes to this, at least early on. Could you try expanding C with 12?"
   - Next: scale D (4, 8, 12, 16, 24, 32) added to the compare entry beside Today, A, B and C, with what D cannot express shown, worst cases included.
+- 2026-12-23T05:08Z Iteration 2 pushed on kit/t454-spacing (0f033d377, [skip ci]), after merging main.
+  - Scale D (4, 8, 12, 16, 24, 32) is in the compare entry beside Today, A, B and C; the entry opens on D.
+  - Measured on the merged tree: D holds 322 of 432 uses (75%), A 406 (94%). Of D's 110 misses, 84 are 2, 6, 10 and 20 pt.
+  - Under each screen, a line says what moves against today. The largest under D: the settings page's edge, 24, 20, 32 to 16.
+  - What D cannot hold is drawn too: the menu forced from T337's 10 and 9 onto 8 and 8; the controls' 6 and 10 (kept as an exception in every set), rounded down and rounded up; the segmented track 2 to 0 or 4.
+  - Pictures read at scale 1, light and dark, for all five sets. The proposal has a new section 4a.
+- 2026-12-23T05:08Z preview: canvas kit/t454-spacing: Spacing: one scale (compare)

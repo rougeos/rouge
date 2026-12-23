@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T04:49Z
+updated: 2026-12-23T05:10Z
 preview: page Emoji sets compared
 ---
 
@@ -132,3 +132,7 @@ Lean: 1
   - backend: KIT_DEV_EMOJI_FONTS (label=path pairs), each font renamed in memory so the builds do not replace each other, the first one the emoji family
   - a dev call from the canvas switches the emoji family live, on T343's precedent (coordinator's yes)
   - the entry: Prototypes/Emoji, 'Emoji: Noto 3D and Noto Color, drawn by us'; the type check is clean
+- 2026-12-23T05:10Z Pictures from our renderer on the Mac, off-screen, at scale 2 and 1, light and dark, for five fonts (3D 128 as two local splits, 3D watch, Noto Color bitmap, Noto Color vector), on six pages of the entry
+  - finding: the Emoji 18.0 additions that are one code point (cracking face, the two thumbs, monarch, pickle, lighthouse, meteor, eraser, net) draw as a missing-glyph box in every font, although the fonts have them; with a skin tone or U+FE0F after them they draw from the emoji font
+  - cause, from the renderer's source: a grapheme goes to the emoji font when it holds U+FE0F, a keycap, a skin tone, a flag or a tag, or when its first character is Emoji_Presentation in its Unicode 17.0 data; the 18.0 characters are not in that data
+  - remote job 20261223-051044-a542 started for the Linux pictures and measurements (both painters)

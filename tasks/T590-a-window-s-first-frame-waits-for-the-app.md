@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:02Z
+updated: 2026-12-23T05:11Z
 ---
 
 ## Goal
@@ -62,3 +62,13 @@ To design first, short: what 'has content' means for the framework (the first co
   - Every window holds its first present until the app's first commit (the frame of nothing, a fault, with its own failing-first check on both painters, and a bound for an app whose first commit never comes); a window with isLoading holds until it is false or 150 ms from its first commit.
   - A short design of a in first-content.md first, read by the coordinator before any code; the renderer patch as a file under kit/patches/rune/proposed/; T584's items stay first.
   - Reading the renderer at the pin for where its first frame is presented.
+- 2026-12-23T05:10Z Gate a's design written for the coordinator's reading: first-content.md on kit/t590-first-content at 09cf4f810 [skip ci].
+  - Two holds: every window until its first commit (bound 1 s), isLoading until false (150 ms).
+  - Wayland: frames skipped with a new reason, the surface unmapped until its first buffer; macOS: ordered out until the release.
+  - The renderer patch estimated at 150 to 250 lines in about ten files.
+- 2026-12-23T05:11Z The coordinator read the design for gate a (kit/docs/proposals/first-content.md on kit/t590-first-content, 09cf4f81) and accepted it, with additions:
+  - what is not held is stated and checked (a menu's popup surface, a shell piece's surfaces, every off-screen picture);
+  - the time from the release to the first presented frame is measured on both painters, and a proposal comes first if the GPU's is over 16 ms;
+  - the 1 s bound for an app whose first commit never comes is accepted with its cost written, and the cold start of Files on the image is read against it before landing;
+  - no unit cases in the renderer that nobody may run: the proof is our own checks.
+  - It lands after T584 step 3, on top of that pin.

@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:06Z
+updated: 2026-12-23T05:10Z
 ---
 
 ## Goal
@@ -161,3 +161,6 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 - 2026-12-23T05:06Z The owner answered, 2026-12-23T05:05Z: "Can you show it to me in a preview canvas so that I can validate instead?"
   - So the resize areas are shown in the canvas on the owner's Mac: fake windows that resize by their edges and corners, the areas computed by a port of the compositor's own rule (proved against its unit cases), the tint as a switch, the five values as knobs, and the values shown in the form the compositor takes.
   - A new agent builds the entry on kit/t448-preview; the coordinator looks at its pictures before the preview is set. It is a simulation with the same geometry: the laptop stays the last word on a real trackpad.
+- 2026-12-23T05:10Z Preview entry (agent t448-preview): started on kit/t448-preview, from main.
+  - The plan: a TypeScript port of grips.rs's grip and its values, tested against the Rust unit tests' own cases; one canvas entry, 'Window resize areas: try and tune', in kit/apps/prototypes.
+  - The coordinator dropped the radius knob (the library's window frame has its radius fixed): the windows are drawn at our radius; radius 0 stays in the port's tests.
