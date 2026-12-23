@@ -113,7 +113,6 @@ Tried once by hand on the stock Platform 26.08 from Flathub (aarch64, 2026-12-23
 
 - its sources are the app's folder in our repository, at the framework's commit, instead of `create`;
 - its id is `com.rougeos.<Name>`, exactly three parts: Flatpak lets an app own the bus names under its id, and refuses an id of fewer than three parts, so no other app's id can be the beginning of ours (T661);
-- the framework's packaging command replaces `os/files/delivery/app-files.mjs`, a stand-in for it;
 - any permission beyond a window and the graphics card is declared by the app and has to pass the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md)).
 
 ## Known

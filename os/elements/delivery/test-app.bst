@@ -6,9 +6,9 @@
 #
 # Built offline as kit/play.bst and apps/files.bst are, from our repository
 # at the commit kit/node-host.bst is pinned to: the refs are moved together.
-# The Flatpak's metadata, start script and desktop entry are written from the
-# app's own declaration by os/files/delivery/app-files.mjs, a stand-in until
-# the framework's own packaging command does it.
+# The framework's packaging command (`kit-react package`, T656) builds the
+# bundle and writes everything the Flatpak is made from, out of the app's own
+# declaration and the extension's framework.json; nothing is added here.
 kind: manual
 
 sources:
@@ -19,9 +19,6 @@ sources:
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
-- kind: local
-  path: files/delivery
-  directory: os-delivery
 
 build-depends:
 - freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
@@ -61,8 +58,8 @@ config:
   - |
     set -eu
     cd apps/sample
-    node ../../kit/packages/cli/node/cli.mjs build
-  - node os-delivery/app-files.mjs apps/sample flatpak /delivery/framework/framework.json %{arch}
+    node ../../kit/packages/cli/node/cli.mjs package --framework /delivery/framework/framework.json \
+      --arch %{arch} --out ../../flatpak
   - cat flatpak/metadata
 
   install-commands:

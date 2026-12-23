@@ -15,6 +15,9 @@ kind: manual
 build-depends:
 - freedesktop-sdk.bst:public-stacks/runtime-gnu.bst
 - rouge/flatpak.bst
+# The loaders with which gdk-pixbuf reads an SVG: Flatpak's export checks each
+# app's icon (kit-react package writes one, an SVG). The image has them too.
+- freedesktop-sdk.bst:components/glycin.bst
 - filename: delivery/framework.bst
   config:
     location: /delivery/framework
