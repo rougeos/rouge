@@ -12,6 +12,8 @@
 #     library   the picture library (libglycin), whose loaders are started by
 #     loader    this one, which puts the strict system-call filter on first
 #     page      starts Poppler's pdfinfo and pdftoppm
+#     processors.so  loaded into all of these: tells their libraries that
+#               the machine has four processors, on every machine
 #
 # TEST and dev images only for now, with the framework and Files, which use
 # it: os/files/product-absent names this element. The image test is G11.
@@ -67,6 +69,7 @@ config:
     cd picture-helper/target/release
     install -Dm755 -t "%{install-root}%{helperdir}" picture-helper
     install -Dm755 -t "%{install-root}%{helperdir}/picture-decoders" jpeg library loader page
+    install -Dm755 libpicture_helper.so "%{install-root}%{helperdir}/picture-decoders/processors.so"
   - install -Dm644 picture-helper/LICENSE "%{install-root}%{licensedir}/LICENSE"
   # The licence of the crate in the binaries.
   - |

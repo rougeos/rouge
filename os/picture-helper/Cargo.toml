@@ -9,6 +9,8 @@ publish = false
 [lib]
 name = "picture_helper"
 path = "src/lib.rs"
+# The second is for src/processors.rs, installed as picture-decoders/processors.so.
+crate-type = ["lib", "cdylib"]
 
 # What a program starts. It never reads more of the file than its first bytes.
 [[bin]]

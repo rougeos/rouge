@@ -17,27 +17,33 @@ extern "C" {
 }
 
 const RGB: u32 = u32::from_be_bytes(*b"RGB ");
+const GRAY: u32 = u32::from_be_bytes(*b"GRAY");
 /// Red, green, blue and one byte that is left as it is.
 const RGBA_8: u32 = 4 << 16 | 1 << 7 | 3 << 3 | 1;
+/// One byte of gray and three that are not looked at.
+const GRAY_8: u32 = 3 << 16 | 3 << 7 | 1 << 3 | 1;
 const PERCEPTUAL: u32 = 0;
 
-/// Changes `pixels` (red, green, blue, alpha) from the colors of `profile`, or leaves them when
-/// there is no such profile for red, green and blue.
-fn change(profile: *mut c_void, pixels: &mut [u8]) {
+/// Changes `pixels` (red, green, blue, alpha) from the colors of `profile`, or leaves them when it
+/// is no profile for them. `are_gray`: the picture is, so a profile for gray is right too.
+fn change(profile: *mut c_void, are_gray: bool, pixels: &mut [u8]) {
     unsafe {
-        if profile.is_null() || cmsGetColorSpace(profile) != RGB {
-            return;
-        }
-        let transform = cmsCreateTransform(profile, RGBA_8, cmsCreate_sRGBProfile(), RGBA_8, PERCEPTUAL, 0);
+        let from = match if profile.is_null() { 0 } else { cmsGetColorSpace(profile) } {
+            RGB => RGBA_8,
+            GRAY if are_gray => GRAY_8,
+            _ => return,
+        };
+        let transform = cmsCreateTransform(profile, from, cmsCreate_sRGBProfile(), RGBA_8, PERCEPTUAL, 0);
         if !transform.is_null() {
-            cmsDoTransform(transform, pixels.as_ptr().cast(), pixels.as_mut_ptr().cast(), (pixels.len() / 4) as u32);
+            let place: *mut c_void = pixels.as_mut_ptr().cast();
+            cmsDoTransform(transform, place, place, (pixels.len() / 4) as u32);
         }
     }
 }
 
 /// From the ICC profile a picture carries.
-pub fn from_icc(profile: &[u8], pixels: &mut [u8]) {
-    change(unsafe { cmsOpenProfileFromMem(profile.as_ptr().cast(), profile.len() as u32) }, pixels);
+pub fn from_icc(profile: &[u8], are_gray: bool, pixels: &mut [u8]) {
+    change(unsafe { cmsOpenProfileFromMem(profile.as_ptr().cast(), profile.len() as u32) }, are_gray, pixels);
 }
 
 /// From the color numbers of a video format (ITU-T H.273), as an AVIF or a PNG can carry them.
@@ -62,7 +68,7 @@ pub fn from_numbers(primaries: u8, transfer: u8, pixels: &mut [u8]) {
     unsafe {
         let curve = cmsBuildTabulatedToneCurve16(std::ptr::null_mut(), curve.len() as u32, curve.as_ptr());
         let primaries = primaries.map(|(x, y)| Xyy(x, y, 1.0));
-        change(cmsCreateRGBProfile(&Xyy(0.3127, 0.3290, 1.0), &primaries, &[curve; 3]), pixels);
+        change(cmsCreateRGBProfile(&Xyy(0.3127, 0.3290, 1.0), &primaries, &[curve; 3]), false, pixels);
     }
 }
 
@@ -101,8 +107,33 @@ mod tests {
         let mut q = [200, 100, 50, 7];
         from_numbers(1, 13, &mut q);
         assert_eq!(q, [200, 100, 50, 7]);
-        from_icc(b"not a profile", &mut q);
+        from_icc(b"not a profile", true, &mut q);
         assert_eq!(q, [200, 100, 50, 7]);
+    }
+
+    #[test]
+    fn a_gray_profile_is_applied() {
+        // Gray whose numbers are light itself: a half of it is 188 in sRGB.
+        let curve = [b"curv\0\0\0\0\0\0\0\x01\x01\0\0\0".as_slice()].concat();
+        let white = b"XYZ \0\0\0\0\0\0\xf6\xd6\0\x01\0\0\0\0\xd3\x2d";
+        let mut profile = vec![0; 128];
+        profile[8..12].copy_from_slice(&[2, 0x10, 0, 0]);
+        profile[12..24].copy_from_slice(b"mntrGRAYXYZ ");
+        profile[36..40].copy_from_slice(b"acsp");
+        profile[68..80].copy_from_slice(&white[8..]);
+        profile.extend(2u32.to_be_bytes());
+        for (name, at, length) in [(b"kTRC", 156u32, 16u32), (b"wtpt", 172, 20)] {
+            profile.extend([name.as_slice(), &at.to_be_bytes(), &length.to_be_bytes()].concat());
+        }
+        profile.extend([&curve, white.as_slice()].concat());
+        let length = profile.len() as u32;
+        profile[..4].copy_from_slice(&length.to_be_bytes());
+        let mut p = [128, 128, 128, 7, 0, 0, 0, 255, 255, 255, 255, 255];
+        from_icc(&profile, false, &mut p);
+        assert_eq!(p[..3], [128; 3]);
+        from_icc(&profile, true, &mut p);
+        assert!(p[..3].iter().all(|c| c.abs_diff(188) <= 1), "{p:?}");
+        assert_eq!(p[3..], [7, 0, 0, 0, 255, 255, 255, 255, 255]);
     }
 
     #[test]

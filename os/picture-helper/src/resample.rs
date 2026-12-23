@@ -11,17 +11,17 @@ pub struct Window {
 }
 
 impl Window {
-    /// What a source of `source` shows in an answer of `out` cut from the center of a picture
-    /// drawn at `drawn`.
-    pub fn center(source: (u32, u32), drawn: (u32, u32), out: (u32, u32)) -> Window {
-        let span = |s: u32, d: u32, o: u32| s as f64 * o as f64 / d as f64;
-        let (width, height) = (span(source.0, drawn.0, out.0), span(source.1, drawn.1, out.1));
+    /// The middle of a source: the part `shown` of each side.
+    pub fn center(source: (u32, u32), shown: (f64, f64)) -> Window {
+        let (width, height) = (source.0 as f64 * shown.0, source.1 as f64 * shown.1);
         Window { x: (source.0 as f64 - width) / 2.0, y: (source.1 as f64 - height) / 2.0, width, height }
     }
 }
 
-/// The weights of a pixel add up to this.
-const ONE: u32 = 1 << 14;
+/// The weights of a pixel add up to `ONE`. It is as large as the sums have room for: 65,025, the
+/// most of a color times its alpha, times this and a half more is under 2^32.
+const BITS: u32 = 16;
+const ONE: u32 = 1 << BITS;
 
 /// For each new pixel along one side, the first old one it takes from and the weights from there.
 struct Axis {
@@ -88,10 +88,10 @@ pub fn resample(source: &[u8], stride: usize, (width, height): (u32, u32), windo
             let from = (across.first[x] - left) * 4;
             for (weight, s) in across.weights[x].iter().zip(sums[from..].chunks_exact(4)) {
                 for c in 0..4 {
-                    p[c] += (s[c] >> 14) * weight;
+                    p[c] += (s[c] >> BITS) * weight;
                 }
             }
-            let [r, g, b, a] = p.map(|v| v >> 14);
+            let [r, g, b, a] = p.map(|v| v >> BITS);
             let color = match a {
                 0 => [0; 3],
                 65_025 => [r, g, b].map(|c| ((c + 127) / 255) as u8),
@@ -130,7 +130,7 @@ mod tests {
     use super::*;
 
     fn whole(w: u32, h: u32) -> Window {
-        Window::center((w, h), (w, h), (w, h))
+        Window::center((w, h), (1.0, 1.0))
     }
 
     fn noise(n: usize) -> Vec<u8> {
@@ -167,10 +167,9 @@ mod tests {
     fn a_flat_picture_stays_flat_at_any_size() {
         let source = [10, 200, 255, 255].repeat(37 * 23);
         for (ow, oh) in [(1, 1), (5, 3), (36, 22), (37, 23), (100, 100), (3, 200)] {
-            for (drawn, out_size) in [((ow, oh), (ow, oh)), ((ow * 2, oh * 3), (ow, oh))] {
-                let window = Window::center((37, 23), drawn, out_size);
+            for shown in [(1.0, 1.0), (0.5, 1.0 / 3.0)] {
                 let mut out = vec![0; (ow * oh * 4) as usize];
-                resample(&source, 37 * 4, (37, 23), window, &mut out, out_size);
+                resample(&source, 37 * 4, (37, 23), Window::center((37, 23), shown), &mut out, (ow, oh));
                 assert!(out.chunks(4).all(|p| p == [10, 200, 255, 255]), "{ow}x{oh}: {:?}", &out[..4]);
             }
         }
@@ -180,15 +179,34 @@ mod tests {
     fn a_very_long_picture_becomes_one_pixel() {
         let source = [10, 200, 255, 255].repeat(32_768);
         let mut out = vec![0; 4];
-        resample(&source, source.len(), (32_768, 1), Window::center((32_768, 1), (1, 1), (1, 1)), &mut out, (1, 1));
+        resample(&source, source.len(), (32_768, 1), whole(32_768, 1), &mut out, (1, 1));
         assert_eq!(out, [10, 200, 255, 255]);
+    }
+
+    #[test]
+    fn no_pixel_of_a_long_row_is_lost() {
+        for first in [0, 255] {
+            let source: Vec<u8> = (0..32_768).flat_map(|x| [if x % 2 == 0 { first } else { 255 - first }; 3].into_iter().chain([255])).collect();
+            let mut out = vec![0; 4];
+            resample(&source, source.len(), (32_768, 1), whole(32_768, 1), &mut out, (1, 1));
+            assert!(out[..3].iter().all(|c| (127..=128).contains(c)) && out[3] == 255, "{first} first: {out:?}");
+        }
+    }
+
+    #[test]
+    fn a_cut_keeps_the_pictures_shape() {
+        for (w, h, ask) in [(1024, 8, 1024), (8, 1024, 1024), (3, 2, 1), (32_768, 1, 5792)] {
+            let p = crate::size::plan(crate::size::Ask::Fill(ask, ask), w as f64, h as f64, false).unwrap();
+            let (cut, square) = (Window::center((w, h), p.shown), w.min(h) as f64);
+            assert!((cut.width - square).abs() < 1e-9 && (cut.height - square).abs() < 1e-9, "{w} by {h}");
+        }
     }
 
     #[test]
     fn a_crop_is_taken_from_the_center() {
         let source: Vec<u8> = (0..6).flat_map(|x| [x * 10, 0, 0, 255]).collect();
         let mut out = vec![0; 8];
-        resample(&source, 24, (6, 1), Window::center((6, 1), (6, 1), (2, 1)), &mut out, (2, 1));
+        resample(&source, 24, (6, 1), Window::center((6, 1), (1.0 / 3.0, 1.0)), &mut out, (2, 1));
         assert_eq!(out, [20, 0, 0, 255, 30, 0, 0, 255]);
     }
 

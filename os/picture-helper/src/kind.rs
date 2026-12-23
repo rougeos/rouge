@@ -67,7 +67,7 @@ impl Kind {
             return Some(Kind::Jxl);
         }
         // A camera's CR2 is a TIFF with a mark of its own: not one of ours.
-        if (at(0, b"II*\0") || at(0, b"MM\0*")) && !at(8, b"CR") {
+        if (at(0, b"II*\0") || at(0, b"MM\0*")) && !at(8, b"CR\x02\0") {
             return Some(Kind::Tiff);
         }
         // "BM" alone could begin a text, so the size of the header after it must be one there is.
@@ -90,11 +90,11 @@ impl Kind {
 /// this container. HEIC has the same container and other brands.
 fn is_avif(head: &[u8]) -> bool {
     let size = head.get(..4).map_or(0, |b| u32::from_be_bytes(b.try_into().unwrap()) as usize);
-    let brands: Vec<&[u8]> = head[8..size.clamp(8, head.len())].chunks_exact(4).collect();
-    match brands.first() {
-        Some(&b"avif") | Some(&b"avis") => true,
-        Some(&b"mif1") | Some(&b"msf1") | Some(&b"miaf") => brands[1..].contains(&&b"avif"[..]),
-        _ => false,
+    let mut brands = head[8..size.clamp(8, head.len())].chunks_exact(4);
+    let is_ours = |brand: &[u8]| brand == b"avif" || brand == b"avis";
+    match brands.next() {
+        Some(b"mif1" | b"msf1" | b"miaf") => brands.skip(1).any(is_ours), // After a version.
+        main => main.is_some_and(is_ours),
     }
 }
 
@@ -141,13 +141,17 @@ mod tests {
             (b"RIFF\x01\x02\x03\x04WAVEfmt ", None),
             (b"\xff\x0a\0", Some(Kind::Jxl)),
             (b"II*\0\x08\0\0\0", Some(Kind::Tiff)),
-            (b"II*\0\x10\0\0\0CR", None),
+            (b"II*\0\x10\0\0\0CR\x02\0", None),
+            (b"II*\0\x10\0\0\0CREW", Some(Kind::Tiff)),
             (&bmp, Some(Kind::Bmp)),
             (b"BMW is a car maker, and so on", None),
             (b"\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf", Some(Kind::Avif)),
             (b"\0\0\0\x1cftypmif1\0\0\0\0avifmiafMA1B", Some(Kind::Avif)),
             (b"\0\0\0\x18ftypheic\0\0\0\0mif1heic", None),
             (b"\0\0\0\x18ftypmif1\0\0\0\0heicmif1", None),
+            // The number after the main brand is a version, whatever it looks like.
+            (b"\0\0\0\x18ftypmif1avifheicmif1", None),
+            (b"\0\0\0\x18ftypmsf1\0\0\0\0avismsf1", Some(Kind::Avif)),
             (b"\xff\xff\xff\xffftyp", None),
             (b"%PDF-1.7", Some(Kind::Pdf)),
             (b"junk\n%PDF-1.7", Some(Kind::Pdf)),

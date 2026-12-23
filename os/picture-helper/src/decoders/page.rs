@@ -28,7 +28,6 @@ fn main() {
         }
         fail(Status::Damaged, &text);
     };
-    job.check_page(facts.pages);
     let plan = job.plan(facts.width, facts.height, facts.pages);
     draw(&plan, facts.turned, &only);
     done(plan, (facts.width, facts.height), facts.pages);
@@ -54,13 +53,17 @@ fn pipe() -> (PipeReader, PipeWriter) {
     std::io::pipe().unwrap_or_else(|e| fail(Status::Failed, &format!("a pipe: {e}")))
 }
 
-/// What `pdfinfo` prints, its errors with it, up to 64 KiB.
+/// The last 64 KiB of what `pdfinfo` prints, its errors with it: a file can say a lot about itself
+/// before the facts.
 fn said(args: &[&str]) -> String {
-    let (reader, writer) = pipe();
+    let (mut reader, writer) = pipe();
     let errors = writer.try_clone().map_or(Stdio::null(), Stdio::from);
     let mut child = start("/usr/bin/pdfinfo", args, writer, errors);
-    let mut text = Vec::new();
-    let _ = reader.take(1 << 16).read_to_end(&mut text);
+    let (mut text, mut some) = (Vec::new(), [0; 1 << 14]);
+    while let Ok(n @ 1..) = reader.read(&mut some) {
+        text.extend_from_slice(&some[..n]);
+        text.drain(..text.len().saturating_sub(1 << 16));
+    }
     let _ = child.wait();
     String::from_utf8_lossy(&text).into_owned()
 }

@@ -17,17 +17,10 @@ pub const RECORD: i32 = 4;
 
 /// No picture made of pixels has more of them.
 const MAX_SOURCE_PIXELS: u64 = 200_000_000;
-/// What Landlock's rules let a decoder read in a Flatpak, beside its own folder: the runtime, and
-/// the system's fonts, which Flatpak puts under `/run/host`.
-const READABLE: [&str; 7] = [
-    "/usr",
-    "/etc/ld.so.cache",
-    "/etc/ld.so.conf",
-    "/etc/fonts",
-    "/run/host/fonts",
-    "/run/host/fonts-cache",
-    "/run/host/font-dirs.xml",
-];
+/// What Landlock's rules let a decoder read in a Flatpak, beside its own folder: the runtime.
+const RUNTIME: [&str; 2] = ["/usr", "/etc/ld.so.cache"];
+/// And for a picture that can hold text, the system's fonts, which Flatpak puts under `/run/host`.
+const FONTS: [&str; 4] = ["/etc/fonts", "/run/host/fonts", "/run/host/fonts-cache", "/run/host/font-dirs.xml"];
 
 pub struct Job {
     pub ask: Ask,
@@ -84,30 +77,28 @@ impl Job {
             }
             confine::limit()?;
             if job.landlock {
-                let readable = [&READABLE[..], &[&job.folder]].concat();
+                let fonts = if job.kind.is_vector() { &FONTS[..] } else { &[] };
+                let readable = [&RUNTIME[..], fonts, &[&job.folder]].concat();
                 confine::landlock(&readable, allow == Allow::Processes)?;
             }
             confine::filter(allow)
         };
         if let Err(e) = walls() {
-            fail(Status::CannotConfine, &format!("the decoder's own limits: {e}"));
+            // With nothing on the pipe: the helper takes that as "not confined".
+            eprintln!("the decoder's own walls: {e}");
+            std::process::exit(1);
         }
         send(&[Record::CONFINED]);
         job
     }
 
-    /// The end, when the file has fewer pages than the one asked for.
-    pub fn check_page(&self, pages: u32) {
+    /// The plan for a picture whose size is now known, or the end when it has no such page, is too
+    /// large or only its facts are wanted. `w` and `h` are upright.
+    pub fn plan(&self, w: f64, h: f64, pages: u32) -> Plan {
         if self.page > pages {
             eprintln!("page {} of {pages}", self.page);
             end(Record { pages, ..Record::error(Status::NoSuchPage) });
         }
-    }
-
-    /// The plan for a picture whose size is now known, or the end when it is too large or only its
-    /// facts are wanted. `w` and `h` are upright.
-    pub fn plan(&self, w: f64, h: f64, pages: u32) -> Plan {
-        self.check_page(pages);
         if !(w >= 1.0 && h >= 1.0 && w <= 1e9 && h <= 1e9) {
             fail(Status::Damaged, &format!("its size is {w} by {h}"));
         }

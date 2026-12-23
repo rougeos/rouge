@@ -36,6 +36,7 @@ const HEIGHT: c_int = 6;
 const PRECISION: c_int = 7;
 const COLORS: c_int = 8;
 const SCAN_LIMIT: c_int = 13;
+const GRAY: c_int = 2;
 const CMYK: c_int = 3;
 const RGBA: c_int = 7;
 const WARNING: c_int = 0;
@@ -58,15 +59,15 @@ fn main() {
         }
         let (w, h) = (tj3Get(jpeg, WIDTH) as u32, tj3Get(jpeg, HEIGHT) as u32);
         let on_its_side = about.orientation >= 5;
-        let turn = |(a, b): (u32, u32)| if on_its_side { (b, a) } else { (a, b) };
-        let (up_w, up_h) = turn((w, h));
+        let (up_w, up_h) = turn(on_its_side, (w, h));
         let original = (up_w as f64, up_h as f64);
         let plan = job.plan(original.0, original.1, 1);
 
-        // The smallest part of each side that still covers what is drawn.
-        let drawn = turn(plan.drawn);
+        // The smallest part of each side that still has a pixel for each of the answer's.
+        let (out, shown) = (turn(on_its_side, plan.out), turn(on_its_side, plan.shown));
         let part = |side: u32, eighths: u32| (side * eighths).div_ceil(8);
-        let covers = |e: &u32| part(w, *e) >= drawn.0 && part(h, *e) >= drawn.1;
+        let has = |side: u32, e: u32, shown: f64| (part(side, e) as f64 * shown).round() as u32;
+        let covers = |e: &u32| has(w, *e, shown.0) >= out.0 && has(h, *e, shown.1) >= out.1;
         let eighths = [1, 2, 4].into_iter().find(covers).unwrap_or(8);
         let (dw, dh) = (part(w, eighths), part(h, eighths));
         let mut decoded = room(dw as usize * dh as usize * 4);
@@ -83,8 +84,7 @@ fn main() {
             }
         }
 
-        let out = turn(plan.out);
-        let window = Window::center((dw, dh), drawn, out);
+        let window = Window::center((dw, dh), shown);
         let place = pixels(plan.out);
         if about.orientation == 1 {
             resample(&decoded, dw as usize * 4, (dw, dh), window, place, out);
@@ -94,10 +94,14 @@ fn main() {
             upright(&lying, out.0, out.1, about.orientation, place);
         }
         if !about.profile.is_empty() {
-            color::from_icc(&about.profile, place);
+            color::from_icc(&about.profile, tj3Get(jpeg, COLORS) == GRAY, place);
         }
         done(plan, original, 1);
     }
+}
+
+fn turn<T>(on_its_side: bool, (a, b): (T, T)) -> (T, T) {
+    if on_its_side { (b, a) } else { (a, b) }
 }
 
 /// What the file says before its pixels: which way is up, and its color profile.
@@ -123,7 +127,7 @@ impl Markers {
             }
             let Some(body) = file.get(i + 4..i + 2 + length) else { break };
             if let (0xe1, Some(exif)) = (marker, body.strip_prefix(b"Exif\0\0")) {
-                found.orientation = orientation(exif).unwrap_or(1);
+                found.orientation = orientation(exif).unwrap_or(found.orientation);
             }
             if let (0xe2, Some([number, _, part @ ..])) = (marker, body.strip_prefix(b"ICC_PROFILE\0")) {
                 parts.push((*number, part));
@@ -180,6 +184,7 @@ mod tests {
             marker(0xe2, b"ICC_PROFILE\0\x02\x02world"),
             marker(0xe1, &[b"Exif\0\0".as_slice(), &exif(true, 3)].concat()),
             vec![0xff],
+            marker(0xe1, &[b"Exif\0\0".as_slice(), &exif(true, 0)].concat()),
             marker(0xe2, b"ICC_PROFILE\0\x01\x02hello "),
             marker(0xda, b"......"),
             marker(0xe1, &[b"Exif\0\0".as_slice(), &exif(true, 5)].concat()),

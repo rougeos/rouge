@@ -3452,18 +3452,22 @@ def t_play():
     # os/docs/picture-helper.md): os/tests/picture-guest.py holds the checks.
     title11 = "A picture decoded with the picture helper: the right pixels, from a decoder that reaches nothing of the user's"
     crit11 = ("os/tests/picture-guest.py, as root in the signed-in user's session, runs /usr/libexec/rouge/picture-helper as that user. "
-              "Pictures: a JPEG (also smaller, filling a square, and from a camera on its side), a PNG, an AVIF in Display P3, "
-              "an SVG and two pages of a PDF give exactly the line, the size and the number of bytes asked for, with the colors of their four "
+              "Pictures: a JPEG (also smaller, filling a square, from a camera on its side, and in CMYK), a PNG, an AVIF in Display P3, a WebP, a GIF, "
+              "a JPEG XL, a BMP, a TIFF, an SVG, two pages of a PDF and one whose title is longer than 64 KiB give exactly the line, the size and the number of bytes asked for, with the colors of their four "
               "quarters within 6 of 255; --facts gives the facts alone; a page that is not there (of a PDF, a JPEG and a PNG), a file that is no picture, a kind left out of --kinds, "
-              "a source over --max-source, a JPEG, a PNG and a PDF cut short, a pipe and a file open for writing each give their own error, exit "
-              "status 1 and no pixels. Confinement: a probe mounted over the JPEG decoder, over the picture library's loader and over pdftoppm "
+              "a source over --max-source, a JPEG, a PNG and a PDF cut short, a PDF with a password, a pipe and a file open for writing each give their own error, exit "
+              "status 1 and no pixels. Limits of the caller's that are lower than the helper's own are no fault. Confinement: a probe mounted over the JPEG decoder, over the picture library's loader and over pdftoppm "
               "reaches none of a file of the user's, the home folder, the session bus, the system bus, a TCP port of the machine, a file to write in the user's "
-              "runtime folder, one in memory (/dev/shm or /), other processes and the user's environment, and the last two places can start no process; the same probe run plainly by "
+              "runtime folder, one in memory (/dev/shm or /), other processes and the user's environment, and the last two places can start no process and name none to change its limits; the same probe run plainly by "
               "the user reaches all of them. The JPEG decoder, stopped before it reads the file, has Seccomp 2, NoNewPrivs 1 and 1 GiB of address space. "
+              "In the loader's place 64 threads with memory of their own leave 700 MiB of that, and it is told of four processors, whatever the machine has. "
+              "A decoder that answers a size that was not asked for, a wrong count of pages, a page missing that is there, or a word that is not a decoder's gives failed. "
+              "With --in-flatpak, in a sandbox like Flatpak's, a JPEG, a PNG and an SVG give a picture; in the same with Landlock's first call refused, and outside of "
+              "any, cannotConfine and no pixels. "
               "In a unit of the user's manager the helper gives a picture; in one with RestrictNamespaces=yes it gives cannotConfine and no pixels "
               "for a JPEG, a PNG and a PDF. Ends: a decoder that never ends is stopped by --max-seconds 1 (outOfTime, in under 3 s), and within 1 s of that, "
-              "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed, no process of the "
-              "request is left. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
+              "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
+              "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
     checks11, ev11 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included

@@ -2,7 +2,7 @@
 
 Task T675. How a program on Rouge gets the pixels of a picture, or of one page of a PDF, that it has no reason to trust: Quick Look, Files' thumbnails, Preview, the artwork of what is playing.
 
-**Status: the program is in the TEST and dev images.** Its source is [`os/picture-helper/`](../picture-helper/), its element `rouge/picture-helper.bst`, its image test G11 ([below](#the-checks)). The figures under "What it costs" were taken before it, with test programs in its place; what has not been tried says so.
+**Status: the program is in the TEST and dev images.** Its source is [`os/picture-helper/`](../picture-helper/), its element `rouge/picture-helper.bst`, its image test G11 ([below](#the-checks)). What has not been tried says so.
 
 Apps do not start it by themselves: the framework has one call for it (T681). This page is for whoever writes that call, and for a program outside the framework, like the artwork's (T677).
 
@@ -109,11 +109,13 @@ await file.close(); // the helper has its own copy
 
 | Name | State |
 | --- | --- |
-| `jpeg`, `png`, `avif`, `svg`, `pdf` | Checked by G11 on each run, on x86_64; seen on aarch64 |
-| `webp`, `gif`, `jxl` (JPEG XL), `tiff`, `bmp` | Seen on aarch64 with the program, and on x86_64 with the library alone |
+| `jpeg`, `png`, `avif`, `webp`, `gif`, `jxl` (JPEG XL), `tiff`, `bmp`, `svg`, `pdf` | Checked by G11 on each run, on x86_64; on aarch64 by hand |
 | HEIC (iPhone photos) | **Not supported.** The image has no HEVC decoder. Whether it should have one is with the owner |
 
-This is the whole list. The library knows more kinds (TGA, DDS, EXR, JPEG 2000 and others); they are `unsupported`, because each is more code open to a hostile file and nobody has asked for them. So are a compressed SVG (`.svgz`) and a camera's raw files.
+This is the whole list. The library knows more kinds (TGA, DDS, EXR, JPEG 2000 and others); they are `unsupported`, because each is more code open to a hostile file and nobody has asked for them. So is a compressed SVG (`.svgz`).
+
+- **An SVG is known by its root element,** which must begin in the file's first 4 KiB. One with a longer comment before it is `unsupported`.
+- **A camera's raw file is not a kind of ours.** Canon's CR2 is `unsupported`. Others that are built on TIFF (NEF, ARW, DNG) come out as the TIFF they contain, which can be a small preview, or as `damaged`.
 
 A picture in high dynamic range (an AVIF in PQ or HLG) is pressed into sRGB: its brightest parts come out white.
 
@@ -128,15 +130,17 @@ An animated GIF, WebP or PNG gives its first frame.
 | Original sides | 32,768, and 200 million pixels | The largest phone cameras give 200 million. Not measured at that size |
 | Memory | 1 GiB for each process in the sandbox (address space) | Highest seen on x86_64: 384 MB, a 48-megapixel JPEG at full size through the library; 243 MB, a 24-megapixel AVIF; 123 MB, a PDF page that draws a 48-megapixel JPEG |
 | Time | 10 seconds, from the start to the last byte taken | The slowest seen on x86_64 was 0.41 s, a progressive JPEG of 24 megapixels through the library. The rest is room for slow machines |
-| Processor time | 20 seconds for each process, held by the kernel | Holds even if the helper is gone. AVIF decodes on several processors, so it is above the time limit |
-| At once | One for the picture being looked at, plus 4 thumbnails, and never more than half the processors | Advice, which the helper cannot hold. 40 thumbnails of 24-megapixel JPEGs took 3.0 s one at a time, 0.72 s at 4 at once, 0.37 s at 8 (x86_64, 24 processors) |
+| | 250 ms more, then the helper itself is ended | For a caller that has not taken all of the answer by then: it gets no error line, or a part of the pixels, and must take that as `failed` |
+| Threads | As on a machine of 4 processors, whatever the machine has. An AVIF in tiles is decoded 4 tiles at a time | A thread for each of many processors, with memory of its own, does not fit in the memory limit. See "What it costs" |
+| Processor time | 20 seconds for each process, held by the kernel | Holds even if the helper is gone. Some kinds are decoded on several processors, so it is above the time limit |
+| At once | One for the picture being looked at, plus 4 thumbnails, and never more than half the processors | Advice, which the helper cannot hold. See "A page of 40 thumbnails" |
 
 - **The memory is counted in the caller's unit.** A unit with a limit of its own must leave room for the decoder. The artwork program's unit (T677) can lower the source with `--max-source 4096`.
 - **A picture within the size limits can still be `tooLarge`:** a 200-megapixel AVIF would need more than the memory limit.
 
 ## What it costs
 
-Measured on the x86_64 test machine (24 processors, idle), from the start of the sandbox to the last byte, with test programs in the helper's place. The program itself does the same work and is still to be measured there.
+Measured with the program on the x86_64 test machine (24 processors, idle, 2026-12-23): the whole request, from a running Node process, 5 to 40 times each. The time is the middle one, with the least and the most in brackets.
 
 ### The bar: 100 ms to the first picture, at the panel's own size
 
@@ -144,54 +148,79 @@ Quick Look's picture area is 520 × 325 points, so 1040 × 650 pixels on a displ
 
 | 24 megapixels, at 1040 × 650 | Time | |
 | --- | --- | --- |
-| **JPEG** | **85 ms** (80 to 91) | Meets the bar. Measured whole, from a running Node process |
-| The same through the picture library | 232 ms | Why the helper does not use it for a JPEG |
-| JPEG, progressive | 226 ms | Later than the bar, accepted |
-| AVIF | 261 ms | Later than the bar, accepted |
+| **JPEG** | **90.5 ms** (88 to 94) | Meets the bar |
+| The same in a Flatpak's sub-sandbox | 101 to 111 ms | A little over the bar. See "Our own apps in a Flatpak" |
+| JPEG, progressive | 227 ms | Later than the bar, accepted |
+| AVIF | 254 ms (247 to 258) | Later than the bar, accepted |
 
 So a viewer shows the thumbnail until the picture comes.
 
-- **How a JPEG is made fast.** libjpeg-turbo, already in the image, decodes straight to 1/2, 1/4 or 1/8 of each side. The helper takes the smallest that still covers what was asked, then reduces it. It is C code on hostile data, inside the sandbox, with the strictest filter. A JPEG it does not take (CMYK, for one) goes through the library.
-- **Where the time goes:** 73 of the 85 ms are the decode. Most of that is reading the compressed data, which no reduced size avoids, so the time follows the file's size: this one is 10 MB, a heavy one.
-- **A larger panel, 2080 × 1300** (out at 1950 × 1300, 10.1 MB of pixels): 96 ms, and 75 ms for the same photo at 6 MB.
+- **How a JPEG is made fast.** libjpeg-turbo, already in the image, decodes straight to 1/2, 1/4 or 1/8 of each side. The helper takes the smallest that still has a pixel for each one asked for, then reduces it. Through the picture library the same JPEG takes 232 ms. It is C code on hostile data, inside the sandbox, with the strictest filter. A JPEG it does not take (CMYK, for one) goes through the library.
+- **Where the time goes:** most of it is reading the compressed data, which no reduced size avoids, so the time follows the file's size: this one is 10 MB, a heavy one.
+- **A larger panel, 2080 × 1300** (out at 1950 × 1300, 10.1 MB of pixels): 121 ms (119 to 124).
 
 ### Other requests
 
 | | Time |
 | --- | --- |
-| Making the sandbox | 2 to 3 ms |
-| Artwork at 128, from a small JPEG (1200 × 800) | 15 ms |
-| Thumbnail at 256, from a 24-megapixel JPEG | 78 ms |
-| PDF page of text, at 1040 × 650, its facts included | 20 ms |
-| PDF page that draws a 48-megapixel JPEG, its facts included | 330 to 340 ms |
-| 24-megapixel JPEG at full size | 125 ms |
-| 24-megapixel AVIF at full size | 241 ms |
+| The smallest JPEG: what every request costs | 4.4 ms (3.9 to 5.9) |
+| Its facts alone | 4.2 ms |
+| The smallest PNG, through the picture library | 8.8 ms (7.7 to 11.5) |
+| Artwork at 128, from a JPEG of 1200 × 800 | 8.7 ms |
+| WebP of 1200 × 800 | 9.8 ms |
+| Thumbnail at 256, from a 24-megapixel JPEG | 77 ms |
+| PDF page of text, at 1040 × 650, its facts included | 25 ms |
+| PDF page that draws a 48-megapixel JPEG, its facts included | 334 ms |
+| 24-megapixel JPEG at full size | 262 ms |
+
+### A page of 40 thumbnails
+
+At 256 pixels, with `--background`:
+
+| At once | From 24-megapixel JPEGs | From JPEGs of 1200 × 800 |
+| --- | --- | --- |
+| 1 | 3.05 s | 366 ms |
+| 2 | 1.52 s | 189 ms |
+| 4 | 0.77 s | 93 ms |
+| 8 | 0.39 s | 66 ms |
+
+### Four processors, on every machine
+
+A decoder starts as many threads as it is told there are processors. On the test machine that was 24, each with a heap of its own, which filled the memory limit: a PNG, an SVG and some AVIFs failed there, and not on machines with fewer processors. So in the sandbox all threads share one heap, the kernel does not tell the number, and a small library of ours answers 4.
+
+What that costs, for a 24-megapixel AVIF at 1040 × 650 (the least of 7 times, on a busy aarch64 machine of 10 processors, so only for comparison):
+
+| The decoder is told | In 42 tiles | As one picture |
+| --- | --- | --- |
+| 10, the machine's own number | 470 ms | 493 ms |
+| 8 | 456 ms | 460 ms |
+| **4** | **524 ms** | **510 ms** |
+| nothing (it takes 1) | 589 ms | 1,225 ms |
 
 ## Starting it from an app
 
-Measured on the same machine from a Node process of 255 MB, 20 times each.
+From a Node process of 255 MB, on the same machine (measured before the program was finished, with a stand-in that did the same work):
 
 | | JPEG at 975 × 650 | at 1950 × 1300 |
 | --- | --- | --- |
-| The whole request | 85 ms | 96 ms |
 | JavaScript's thread held, in all | 3.8 ms | 7.2 ms |
 | Of it, by the call that starts the child | 1.0 ms | 1.0 ms |
 | The pixels arrive in | 39 pieces | 156 pieces |
 
-- **Best from a native thread.** The framework's native module can start the helper and read the pixels into their final place on a thread of its own. JavaScript's thread then pays neither the start nor the pieces. The large request takes 91 to 94 ms that way.
+- **Best from a native thread.** The framework's native module can start the helper and read the pixels into their final place on a thread of its own. JavaScript's thread then pays neither the start nor the pieces.
 - **The helper asks for a pipe of 1 MiB** when its output is a pipe: 11 reads instead of 156. Node's own is a socket, where that does nothing.
 - **A file in memory instead of the pipe is not offered.** It was no faster, and with it the helper could not see its caller go.
-- **Arrow keys held** (25 starts a second, each ended by the next): the ended one and its sandbox are gone in 0.6 ms, and nothing piles up.
-- **A picture opened while 4 thumbnails are made** takes no longer on 24 processors. On 4 processors it takes 101 ms instead of 74, and 84 ms when the thumbnails are at a lower priority: hence `--background`.
+- **Arrow keys held** (25 starts a second, each ended by the next): the ended one is gone in 0.4 ms (0.3 to 1.6), and nothing piles up.
+- **A picture opened while 4 thumbnails are made** takes no longer on 24 processors (89 ms). On 4 processors a stand-in took 101 ms instead of 74, and 84 ms when the thumbnails were at a lower priority: hence `--background`.
 
 ## The sandbox
 
 A fresh one for each file, made with `bwrap`:
 
 - **Files:** `/usr` and the library cache, read-only. For all but a JPEG also the fonts' configuration and an empty `/tmp` of 1 MiB. The picture comes as standard input and has no name there. Nothing of the account is visible, and nothing else can be written to.
-- **Nothing else:** no network, no session or system bus, no other process in sight, no environment of yours.
+- **Nothing else:** no network, no session or system bus, no other process in sight, no environment of yours, no way to learn how many processors there are.
 - **A system-call filter**, the memory and time limits above, and no way to gain rights.
-- **It ends with the helper**, and the helper ends with its caller.
+- **It ends with the helper**, and the helper ends with its caller, whatever ended them. Files that the caller has open beside its standard ones are closed before the sandbox is made.
 
 So a program that has the network, like the artwork's, can hand over a hostile file: the decoder has no network.
 
@@ -213,7 +242,7 @@ What runs inside:
 | A PDF page | Poppler's `pdfinfo`, then `pdftoppm` | No thread, no process, no socket |
 | | Our program `page`, which starts them. It reads only what they print | Processes, and sockets between them |
 
-The filter is a list of what is allowed; every other call fails. Each decoder puts it on, with the limits, before it reads a byte of the file, and says so to the helper: a decoder that ended before that is `cannotConfine`. The library's own sandbox is turned off, since this one is around it.
+The filter is a list of what is allowed; every other call fails. Each decoder puts it on, with the limits, before it reads a byte of the file, and says so to the helper: a decoder that ended before that is `cannotConfine`. A limit of the caller's that is lower already stays. The library's own sandbox is turned off, since this one is around it.
 
 Orientation, color profiles, sizing and cropping are done inside. Outside, the helper reads the first 4 KiB to know the kind, checks the decoder's record of 33 bytes and passes the pixels on. It links the C library only. Poppler is started and never linked.
 
@@ -236,11 +265,11 @@ Preview and Photos will be Flatpaks (D402). There `/usr` is the runtime's, so th
 **So each file gets a sub-sandbox of Flatpak's.** The framework's extension carries the helper, built from the same source. The framework's one call asks Flatpak's portal (`org.freedesktop.portal.Flatpak`, `Spawn`) to start it, so an app is written the same in both places.
 
 - **What the call asks for:** a sandbox (flag 4), **no network (flag 8), which must be asked for explicitly: without it the sub-sandbox has the app's own network,** and its end when the app leaves the bus (flag 16).
-- **`--in-flatpak` tells the helper where it is.** It then starts no `bwrap`. Instead it puts its own Landlock rules, its system-call filter and its limits on the decoder. It refuses with `cannotConfine` in the app's own sandbox, in a plain start by the portal, in a sub-sandbox that has a network, and when the kernel has no Landlock.
+- **`--in-flatpak` tells the helper where it is.** It then starts no `bwrap`. Instead it puts its own Landlock rules, its system-call filter and its limits on the decoder. It refuses with `cannotConfine` in the app's own sandbox, in a plain start by the portal, in a sub-sandbox that has a network, and when the kernel's Landlock is missing or older than version 6 (Linux 6.12).
 - **It is never a fallback.** Without the option, a helper that cannot use `bwrap` refuses.
 - **To cancel,** close your end of the output, or use the portal's `SpawnSignal`. The process you would end is not your child there.
-- **The cost** (x86_64 test machine, a stand-in in a tiny runtime): 24 ms for the smallest picture, 100 ms for the 24-megapixel JPEG at 975 × 650. The full platform may start slower: not measured.
-- **Tried with the program** (aarch64 VM of our image, a tiny runtime, 2026-12-23): every kind but PDF decodes. A probe in the picture library's decoder's place reached none of the app's data, a file to write, a network port, a bus, another process. Started by the portal without the helper, it could write files; in the app itself it reached all of them. No image test holds this yet.
+- **The cost** (x86_64 test machine, in a tiny runtime): 22 to 37 ms for the smallest picture, **101 to 111 ms for the 24-megapixel JPEG at 975 × 650, a little over the bar of 100**, and 273 ms for the AVIF. It is the portal's start that is added. The full platform may start slower: not measured.
+- **Tried with the program** (a tiny runtime, 2026-12-23): in the aarch64 VM of our image every kind but PDF decodes. On the x86_64 test machine an SVG and a JPEG XL failed, for the reason under "Four processors, on every machine"; it has not run there again since. A probe in the picture library's decoder's place reached none of the app's data, a file to write, a network port, a bus, another process. Started by the portal without the helper, it could write files; in the app itself it reached all of them. No image test holds this yet.
 
 One sub-sandbox kept for many files would start each in under 1 ms. It was not chosen: with one for each file nothing lives on after a file, a bad file can never reach the next, and there is no second protocol. It is a later question, if an app of ours shows many thumbnails from inside a Flatpak.
 
@@ -251,8 +280,11 @@ One sub-sandbox kept for many files would start each in under 1 ms. It was not c
 - **G11**, an image test in G7's machine (`os/tests/integrity.py`, `os/tests/picture-guest.py`), as the signed-in user:
   - each answer's line, size, number of bytes and colors, and each error;
   - a probe in every decoder's place reaches nothing of the user's, no bus, no network; run plainly, the same probe reaches all of it;
+  - in a decoder's place, 64 threads leave most of the memory limit free, and there are four processors, whatever the machine has;
+  - a decoder that lies about its answer is not believed;
+  - in a sandbox like Flatpak's, `--in-flatpak` gives pictures; without Landlock there, an error;
   - a unit that forbids sandboxes gets an error and no pixels;
-  - a decoder that never ends is stopped, and nothing of a request is left once its time, its reader or its caller has gone.
+  - a decoder that never ends is stopped, and nothing of a request is left once its time, its reader or its caller has gone, with a pipe as the output and with a pair of sockets.
 - **The element's own tests** (`cargo test`, on both architectures): the system-call filter under the build machine's kernel, sizing and cropping, the kinds by their first bytes, the request, the answer's line.
 - **By hand**, on aarch64: 1,500 files of every kind, damaged at random, each gave a picture or one line of error. On aarch64 G11 runs by hand in the Mac's VM ([mac-vm.md](mac-vm.md)).
 

@@ -6,6 +6,7 @@ pub mod answer;
 pub mod confine;
 pub mod inside;
 pub mod kind;
+pub mod processors;
 pub mod request;
 pub mod resample;
 pub mod sandbox;

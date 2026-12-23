@@ -12,11 +12,14 @@ pub enum Ask {
     Facts,
 }
 
-/// The picture is drawn at `drawn`, and the answer is `out`, cut from its center.
+/// The answer is `out`, and it shows the middle of the picture.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Plan {
-    pub drawn: (u32, u32),
+    /// The part of each side that is shown: 1 is all of it.
+    pub shown: (f64, f64),
     pub out: (u32, u32),
+    /// For a picture that can be drawn at any size: the whole of it, when what is shown is `out`.
+    pub drawn: (u32, u32),
 }
 
 /// The plan for a picture of `w` by `h`; `None` for `--facts`. `grows`: it may be drawn larger than
@@ -35,13 +38,14 @@ pub fn plan(ask: Ask, w: f64, h: f64, grows: bool) -> Option<Plan> {
             if out.0 as u64 * out.1 as u64 > MAX_PIXELS {
                 out.1 = (MAX_PIXELS / out.0 as u64) as u32;
             }
-            Some(Plan { drawn: out, out })
+            Some(Plan { shown: (1.0, 1.0), out, drawn: out })
         }
         Ask::Fill(ow, oh) => {
             let scale = (ow as f64 / w).max(oh as f64 / h);
+            let part = |v: f64, o: u32| (o as f64 / (v * scale)).min(1.0);
             // A very long picture would be drawn very long: its short side still covers the box.
             let long = |v: f64, least: u32| ((v * scale).round() as u32).clamp(least, 1 << 16);
-            Some(Plan { drawn: (long(w, ow), long(h, oh)), out: (ow, oh) })
+            Some(Plan { shown: (part(w, ow), part(h, oh)), out: (ow, oh), drawn: (long(w, ow), long(h, oh)) })
         }
     }
 }

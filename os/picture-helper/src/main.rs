@@ -6,7 +6,7 @@
 //! this one file, checks what comes back, and passes the pixels on. It holds no privilege.
 
 use std::fs::File;
-use std::io::{Error, ErrorKind, Write};
+use std::io::{Error, ErrorKind};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::time::{Duration, Instant};
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use picture_helper::answer::{error_line, picture_line, Record, Status};
 use picture_helper::inside::arguments;
 use picture_helper::kind::{Kind, HEAD};
-use picture_helper::request::Request;
+use picture_helper::request::{Request, MAX_SECONDS};
 use picture_helper::sandbox::{check_flatpak, Refusal, Sandbox};
 use picture_helper::size::{Ask, MAX_PIXELS};
 
@@ -23,22 +23,24 @@ const OUTPUT: i32 = 1;
 const MAX_FILE: u64 = 512 << 20;
 /// The priority of `--background`.
 const BACKGROUND: i32 = 10;
+/// How long after its time this program may still be passing pixels on.
+const AFTER: Duration = Duration::from_millis(250);
 
 fn main() {
     let start = Instant::now();
-    prepare();
     let mut pages = 0;
-    let (line, pixels) = answer(start, &mut pages).unwrap_or_else(|(status, why)| {
-        let _ = write(error_line(status, pages, &why).as_bytes());
+    let (line, pixels, length) = prepare().and_then(|()| answer(start, &mut pages)).unwrap_or_else(|(status, why)| {
+        let line = error_line(status, pages, &why);
+        let _ = write(line.as_ptr(), line.len());
         std::process::exit(1);
     });
-    if write(line.as_bytes()).and_then(|()| write(pixels)).is_err() {
+    if write(line.as_ptr(), line.len()).and_then(|()| write(pixels, length)).is_err() {
         std::process::exit(1);
     }
 }
 
 /// A caller can pass on more than it means to: signals it ignores, files it has open.
-fn prepare() {
+fn prepare() -> Result<(), Refusal> {
     unsafe {
         for signal in [libc::SIGPIPE, libc::SIGALRM, libc::SIGTERM, libc::SIGINT, libc::SIGHUP, libc::SIGCHLD] {
             libc::signal(signal, libc::SIG_DFL);
@@ -46,24 +48,26 @@ fn prepare() {
         let mut none: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut none);
         libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
-        libc::close_range(3, u32::MAX, libc::CLOSE_RANGE_CLOEXEC as i32);
-        // The decoders' own numbers, taken so that nothing else gets them.
-        let nothing = libc::open(c"/dev/null".as_ptr(), libc::O_RDWR | libc::O_CLOEXEC);
-        for fd in [3, 4] {
-            libc::dup3(nothing, fd, libc::O_CLOEXEC);
+        // The decoders' own numbers, 3 and 4, taken so that nothing else gets them.
+        let closed = libc::close_range(3, u32::MAX, 0) == 0;
+        let taken = [3, 4].map(|fd| libc::open(c"/dev/null".as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) == fd);
+        if !closed || taken != [true; 2] {
+            return Err((Status::CannotConfine, format!("the open files: {}", Error::last_os_error())));
         }
         // More of the pixels at a time, if the output is a pipe.
         libc::fcntl(OUTPUT, libc::F_SETPIPE_SZ, 1 << 20);
     }
+    Ok(())
 }
 
-/// The line and the pixels after it.
-fn answer(start: Instant, pages: &mut u32) -> Result<(String, &'static [u8]), Refusal> {
+/// The line, and where the pixels after it are.
+fn answer(start: Instant, pages: &mut u32) -> Result<(String, *const u8, usize), Refusal> {
+    end_at(start + Duration::from_secs(MAX_SECONDS as u64) + AFTER);
     let bad = |why: String| (Status::BadRequest, why);
     let args: Result<Vec<String>, _> = std::env::args_os().skip(1).map(|a| a.into_string()).collect();
     let request = Request::parse(&args.map_err(|a| bad(format!("{a:?} is not text")))?).map_err(bad)?;
     let limit = Duration::from_secs(request.seconds as u64);
-    end_at(start + limit + Duration::from_millis(250));
+    end_at(start + limit + AFTER);
 
     let (file, kind) = open(&request)?;
     let cannot = |why: String| (Status::CannotConfine, why);
@@ -98,13 +102,16 @@ fn answer(start: Instant, pages: &mut u32) -> Result<(String, &'static [u8]), Re
         record = run("library")?;
     }
     *pages = record.pages;
+    // A picture has one page.
+    let counted = kind == Kind::Pdf || *pages == 1;
     match record.status {
-        Status::NoSuchPage => return Err((Status::NoSuchPage, format!("page {} of {pages}", request.page))),
-        Status::Ok if makes_sense(&record, &request) => {}
+        Status::NoSuchPage if counted && *pages < request.page => return Err((Status::NoSuchPage, format!("page {} of {pages}", request.page))),
+        Status::Ok if counted && makes_sense(&record, &request) => {}
         _ => return Err((Status::Failed, "the decoder's answer makes no sense".into())),
     }
-    let bytes = map(&pixels, record.width as usize * record.height as usize * 4);
-    Ok((picture_line(kind, request.page, &record), bytes.map_err(|e| (Status::Failed, e.to_string()))?))
+    let length = record.width as usize * record.height as usize * 4;
+    let at = map(&pixels, length).map_err(|e| (Status::Failed, format!("reading the pixels: {e}")))?;
+    Ok((picture_line(kind, request.page, &record), at, length))
 }
 
 /// The decoder is not believed: the caller's buffer is as large as what was asked for.
@@ -164,17 +171,12 @@ fn memory(ask: Ask) -> std::io::Result<OwnedFd> {
     }
 }
 
-fn map(fd: &OwnedFd, length: usize) -> std::io::Result<&'static [u8]> {
+fn map(fd: &OwnedFd, length: usize) -> std::io::Result<*const u8> {
     if length == 0 {
-        return Ok(&[]);
+        return Ok(std::ptr::null());
     }
-    unsafe {
-        let at = libc::mmap(std::ptr::null_mut(), length, libc::PROT_READ, libc::MAP_SHARED, fd.as_raw_fd(), 0);
-        if at == libc::MAP_FAILED {
-            return Err(Error::last_os_error());
-        }
-        Ok(std::slice::from_raw_parts(at.cast(), length))
-    }
+    let at = unsafe { libc::mmap(std::ptr::null_mut(), length, libc::PROT_READ, libc::MAP_SHARED, fd.as_raw_fd(), 0) };
+    if at == libc::MAP_FAILED { Err(Error::last_os_error()) } else { Ok(at.cast()) }
 }
 
 /// Whatever this process is doing then, it ends: also when its caller stops reading.
@@ -185,18 +187,22 @@ fn end_at(when: Instant) {
     unsafe { libc::setitimer(libc::ITIMER_REAL, &once, std::ptr::null_mut()) };
 }
 
-/// To the caller. Its end of the output may be one that does not wait.
-fn write(mut bytes: &[u8]) -> std::io::Result<()> {
-    let mut output = std::mem::ManuallyDrop::new(unsafe { File::from_raw_fd(OUTPUT) });
-    while !bytes.is_empty() {
-        match output.write(bytes) {
-            Ok(n) => bytes = &bytes[n..],
-            Err(e) if e.kind() == ErrorKind::Interrupted => {}
-            Err(e) if e.kind() == ErrorKind::WouldBlock => {
+/// To the caller, from an address: a decoder that has answered may still be ending, and what it can
+/// write to is no slice of this program's. The caller's end of the output may be one that does not
+/// wait.
+fn write(from: *const u8, length: usize) -> std::io::Result<()> {
+    let mut done = 0;
+    while done < length {
+        let n = unsafe { libc::write(OUTPUT, from.add(done).cast(), length - done) };
+        let e = Error::last_os_error();
+        match e.kind() {
+            _ if n >= 0 => done += n as usize,
+            ErrorKind::Interrupted => {}
+            ErrorKind::WouldBlock => {
                 let mut wait = libc::pollfd { fd: OUTPUT, events: libc::POLLOUT, revents: 0 };
                 unsafe { libc::poll(&mut wait, 1, -1) };
             }
-            Err(e) => return Err(e),
+            _ => return Err(e),
         }
     }
     Ok(())

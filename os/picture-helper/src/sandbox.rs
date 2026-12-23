@@ -1,13 +1,20 @@
-//! Starting a decoder in a sandbox of its own, and hearing it to its end.
+//! Starting a decoder in a sandbox of its own, and hearing what it says.
+//!
+//! Nothing here ends a decoder: the end of this process does, however it comes. bwrap asks the
+//! kernel to end the sandbox with it, but only once the sandbox is made; ended from outside while it
+//! makes it, it would leave a half of it behind, waiting for the other for ever. A decoder that
+//! starts after this process has gone finds nobody to report to, and ends.
 
 use std::io::{ErrorKind, PipeReader, Read};
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use crate::answer::{Record, Status};
+use crate::confine::ONE_HEAP;
 use crate::inside::{PIXELS, RECORD};
+use crate::processors::ANSWERS;
 
 const BWRAP: &str = "/usr/bin/bwrap";
 
@@ -21,28 +28,22 @@ pub struct Sandbox {
     pub deadline: Instant,
 }
 
-/// A decoder and all it started end with this.
-struct Running(Child);
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 impl Sandbox {
     fn command(&self, decoder: &str) -> Command {
         let program = format!("{}/{decoder}", self.folder);
+        let environment = [("LANG", "C.UTF-8"), ONE_HEAP, ("LD_PRELOAD", &format!("{}/{ANSWERS}", self.folder))];
         if self.in_flatpak {
             // Flatpak's sandbox is around this process, and the decoder adds Landlock's rules.
             let mut c = Command::new(program);
-            c.env_clear().env("LANG", "C.UTF-8").current_dir("/");
+            c.env_clear().envs(environment).current_dir("/");
             return c;
         }
         let mut c = Command::new(BWRAP);
         c.args(["--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent", "--new-session"]);
-        c.args(["--clearenv", "--setenv", "LANG", "C.UTF-8", "--chdir", "/"]);
+        c.args(["--clearenv", "--chdir", "/"]);
+        for (name, value) in environment {
+            c.args(["--setenv", name, value]);
+        }
         c.args(["--ro-bind", "/usr", "/usr", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache"]);
         for link in ["/bin", "/sbin", "/lib", "/lib64"] {
             if let Some(to) = std::fs::read_link(link).ok().and_then(|to| to.into_os_string().into_string().ok()) {
@@ -71,7 +72,7 @@ impl Sandbox {
         let mut command = self.command(decoder);
         command.args(args).stdout(Stdio::null()).stderr(errors_in);
         let passed = [(file.as_raw_fd(), 0), (pixels.as_raw_fd(), PIXELS), (record_in.as_raw_fd(), RECORD)];
-        let helper = std::process::id() as i32;
+        let (helper, in_flatpak) = (std::process::id() as i32, self.in_flatpak);
         unsafe {
             command.pre_exec(move || {
                 // Beside the errors, these three alone go on: all others close as the program starts.
@@ -81,15 +82,17 @@ impl Sandbox {
                     }
                 }
                 libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-                // bwrap asks for this itself; in a Flatpak there is none.
-                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0);
-                if libc::getppid() != helper {
-                    libc::_exit(1);
+                // bwrap asks for this itself, when it can. In a Flatpak there is none.
+                if in_flatpak {
+                    libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as usize, 0usize, 0usize, 0usize);
+                    if libc::getppid() != helper {
+                        libc::_exit(1);
+                    }
                 }
                 Ok(())
             });
         }
-        let _running = Running(command.spawn().map_err(broken)?);
+        command.spawn().map_err(broken)?;
         // This process's copies of the ends the decoder writes to.
         drop((command, record_in));
 
@@ -113,6 +116,7 @@ impl Sandbox {
                 let mut some = [0; 1 + Record::SIZE];
                 match record.read(&mut some[said.len()..]) {
                     Ok(n) if n > 0 => said.extend_from_slice(&some[said.len()..][..n]),
+                    Err(e) if e.kind() == ErrorKind::Interrupted => {}
                     // It ended early. Before its first byte, it never was confined.
                     _ if said.is_empty() => return Err((Status::CannotConfine, errors.text())),
                     _ => {
@@ -128,7 +132,9 @@ impl Sandbox {
         match Record::from_bytes(said[1..].try_into().unwrap()) {
             Some(r) if said[0] == Record::CONFINED => match r.status {
                 Status::Ok | Status::TryLibrary | Status::NoSuchPage => Ok(r),
-                status => Err((status, errors.text())),
+                Status::Damaged | Status::TooLarge | Status::Locked | Status::Failed => Err((r.status, errors.text())),
+                // The others are the helper's own words.
+                other => Err((Status::Failed, format!("the decoder says {other:?}. {}", errors.text()))),
             },
             _ => Err((Status::Failed, "the decoder's record makes no sense".into())),
         }
@@ -164,6 +170,7 @@ impl Errors {
                 self.text.drain(..self.text.len().saturating_sub(Self::KEPT));
                 true
             }
+            Some(Err(e)) if e.kind() == ErrorKind::Interrupted => true,
             Some(Err(e)) if e.kind() == ErrorKind::WouldBlock => false,
             _ => {
                 self.pipe = None;

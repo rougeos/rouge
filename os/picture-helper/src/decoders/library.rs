@@ -17,6 +17,7 @@ use picture_helper::answer::Status;
 use picture_helper::confine::Allow;
 use picture_helper::inside::{done, fail, file, pixels, Job};
 use picture_helper::kind::{svg_start, Kind};
+use picture_helper::processors::ANSWERS;
 use picture_helper::resample::{resample, Window};
 
 #[repr(C)]
@@ -96,7 +97,7 @@ fn main() {
             fail(Status::Failed, &format!("a frame of {fw} by {fh} in {length} bytes"));
         }
         let place = pixels(plan.out);
-        let window = Window::center((fw, fh), plan.drawn, plan.out);
+        let window = Window::center((fw, fh), plan.shown);
         resample(std::slice::from_raw_parts(data, length), stride, (fw, fh), window, place, plan.out);
         // The library applies an ICC profile itself, and leaves these numbers to its caller.
         if let Some([primaries, transfer, ..]) = gly_frame_get_color_cicp(frame).as_ref() {
@@ -129,7 +130,9 @@ fn one_loader(job: &Job) -> std::io::Result<()> {
     };
     let folder = format!("{DATA}/glycin-loaders/2+/conf.d");
     fs::create_dir_all(&folder)?;
-    symlink(format!("{}/loader", job.folder), format!("{DATA}/{name}"))?;
+    for (ours, there) in [("loader", name), (ANSWERS, ANSWERS)] {
+        symlink(format!("{}/{ours}", job.folder), format!("{DATA}/{there}"))?;
+    }
     let mut text = format!("[loader:{}]\nExec={DATA}/{name}\n", job.kind.mime());
     if job.kind == Kind::Png {
         text += &format!("[loader:image/apng]\nExec={DATA}/{name}\n");
