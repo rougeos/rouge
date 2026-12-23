@@ -336,9 +336,10 @@ pub struct Props {
     pub multiselectable: bool,
     /// What assistive technology can do with the node beside pressing it, by name, in the order of
     /// the interface's list ([`crate::protocol::Event::Action`] carries the place in it). Neither
-    /// the pointer nor a key reaches them. None while the node is disabled.
+    /// the pointer nor a key reaches them. None while the node is disabled. An action that is not to
+    /// be had now has no name (`null`) and is not offered; it keeps its place.
     #[serde(default)]
-    pub actions: Vec<String>,
+    pub actions: Vec<Option<String>>,
     /// A press selects the node and does nothing else (a list's row). It is then reported as
     /// selected or not selected, and assistive technology is offered the press only while it is not:
     /// the platforms ask to take a node out of the selection by pressing it.
