@@ -30,7 +30,7 @@ import time
 import toolkits
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PAGE = "data:text/html,<title>dialog-main</title><label style='position:fixed;inset:0;background:teal'><input type=file hidden></label>"
+PAGE = "<!doctype html><title>dialog-main</title><label style='position:fixed;inset:0;background:teal'><input type=file hidden></label>"
 USED = re.compile(r"-> (?:xdg_wm_dialog_v1|xdg_dialog_v1|zxdg_exporter_v[12]|zxdg_importer_v[12]|zxdg_imported_v[12])[#@]\d+\.\w+|-> xdg_toplevel[#@]\d+\.set_parent\((?!nil)")
 ESCAPE = 1
 
@@ -43,12 +43,13 @@ def headless_check():
 
 
 def command(name, root, profile):
+    page = "file://" + os.path.join(profile, "page.html")
     if name == "firefox":
-        return [os.path.join(root, "usr/lib64/firefox/firefox"), "--profile", profile, "--new-window", PAGE]
+        return [os.path.join(root, "usr/lib64/firefox/firefox"), "--profile", profile, "--new-window", page]
     if name == "chromium":
         return [os.path.join(root, "usr/lib64/chromium-browser/chromium-browser"), "--ozone-platform=wayland", "--no-sandbox", "--no-first-run",
                 "--no-default-browser-check", "--disable-background-networking", "--disable-component-update", "--password-store=basic",
-                f"--user-data-dir={profile}", f"--app={PAGE}"]
+                f"--user-data-dir={profile}", f"--app={page}"]
     return [sys.executable, os.path.join(HERE, "dialog_app.py"), name]
 
 
@@ -56,7 +57,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="build/toolkits/root")
     ap.add_argument("--target", default="target/checked", help="where the compositor and its examples were built")
-    ap.add_argument("--only", default="gtk4,gtk4-handle,gtk3,qt,firefox,chromium,gtk4-sandbox,gtk3-sandbox,qt-sandbox")
+    ap.add_argument("--only", default="gtk4,gtk4-handle,gtk3,qt,firefox,chromium,gtk4-sandbox,gtk3-sandbox,qt-sandbox,firefox-sandbox,chromium-sandbox")
     args = ap.parse_args()
     root, target = os.path.abspath(args.root), os.path.abspath(args.target)
     hc = headless_check()
@@ -82,6 +83,8 @@ def main():
         with open(os.path.join(profile, "user.js"), "w") as f:
             for k, v in toolkits.FIREFOX_PREFS.items():
                 f.write(f'user_pref("{k}", {toolkits.pref_value(v)});\n')
+        with open(os.path.join(profile, "page.html"), "w") as f:
+            f.write(PAGE)
         env = toolkits.client_env(root, rt, ["WAYLAND_DEBUG=client"])
         box = None
         if how == "sandbox":
@@ -93,7 +96,7 @@ def main():
         try:
             win = toolkits.find_window(ctl, "dialog-main")
             if not win:
-                out["error"] = "no window: " + said()[-600:]
+                out["error"] = f"no window: {[w['title'] for w in windows()]} " + said()[-600:]
                 return out
             time.sleep(2)  # the page, or the button, is there
             now = lambda: next(w for w in windows() if w["id"] == win["id"])

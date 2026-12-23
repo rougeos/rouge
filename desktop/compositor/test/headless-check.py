@@ -14278,10 +14278,11 @@ def dialogs(renderer, target, work):
             now = k.at(ia)
             k.shift(ia, (home[0] - now[0], home[1] - now[1]))
 
-            # One a little narrower than its window, whose sides that window's
-            # would cross; a pointer of any speed is held by a line meanwhile.
+            # One put beside its window, which is moved toward it by more than
+            # is between them; a pointer of any speed is held by a line meanwhile.
             k.shift(ia, (-40, -31))
-            opened("252 100")
+            w, d = opened("100 100")
+            k.shift("ask", (w["x"] + w["width"] + 5 - d["x"], 0))
             was = ask(k.ctl, {"cmd": "alignment"})["alignment"]
             ask(k.ctl, {"cmd": "set_alignment", "pass_speed": 0})
             p, e = k.at(ia), k.at("ask")
@@ -14289,7 +14290,7 @@ def dialogs(renderer, target, work):
             q = k.at(ia)
             ask(k.ctl, {"cmd": "set_alignment", "pass_speed": was["pass_speed"]})
             f("d close ask")
-            expect(e[0] == p[0] + 4 and (q[0] - p[0], q[1] - p[1]) == (12, 9), f"at {scale}: the window does not line up with the dialog that moves along with it: {p}, {e}, {q}")
+            expect(e[0] == p[0] + w["width"] + 5 and (q[0] - p[0], q[1] - p[1]) == (12, 9), f"at {scale}: the window does not line up with the dialog that moves along with it: {p}, {e}, {q}")
 
             # Fullscreen: the bar does not come back.
             # (A press in it first: the modifiers' drag is the way out of
