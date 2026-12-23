@@ -13932,8 +13932,8 @@ STEP_SECONDS = {
     "materials": (25, 23),
     # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
     "fills": (39, 35),
-    # T816 with T810: not yet measured on a runner (three compositors, two windows each).
-    "fill_wallpaper": (12, 14),
+    # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
+    "fill_wallpaper": (5, 6),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.

@@ -1399,6 +1399,9 @@ What a client can and cannot do today:
     steps, the longest waiting first) and the bytes of all of them (`KEPT_MAX`: past it, the ones
     behind stay in steps). A fill under an opaque window has no pictures. No bound leaves a fill
     out.
+  - Its rectangles are kept from being drawn twice where two meet (`once`): one sweep, whatever
+    they are. The longest list of the unit tests is 10,000: 1.5 ms when none meet, 1.3 ms with one
+    more over them all (an arm64 runner, the checked build).
   - One output: the cache, the blur's health and what the clients are told belong to the one
     output this compositor draws (its first stage). A second output needs a rule for who owns
     all three.
