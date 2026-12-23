@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The scale of the display a component is shown on: `useDisplayScale()`** (T762;
+  `packages/react/src/displayScale.ts`). For an app that reads or makes pictures at the size they
+  are shown: a thumbnail 200 points wide is sharp at `Math.ceil(200 * useDisplayScale())` pixels. At
+  1 it is soft on a sharp display, and always at 2 it costs four times the memory on the others.
+  - A number, always: 1, 2, or one between such as 1.5. The component renders again when it
+    changes: the window moved to another display, or its display's scale changed. No other does.
+  - Before the window has its display it is the last scale known, else 1, and the component renders
+    again with the real one. So cancel the request made for the scale before (its signal).
+  - In an off-screen picture it is the picture's own. It is a controller, so a canvas entry can
+    give one with `fake(useDisplayScale, () => 2)`.
+
 - **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
   was still ending made every value of its family `unknown` again, and a second or so later the app
   had two of them. It is no longer heard once its last watch has ended.
@@ -101,7 +112,7 @@ Each entry says what changed, and one of:
   - The caller closes the file, and keeps to one request for each picture being looked at and two for
     thumbnails (`isBackground: true`).
   - It answers `unsupported` where there is no helper: on macOS, in the canvas, and in a Flatpak until
-    a later step. An app cannot read its window's scale yet; that is a task of its own.
+    a later step. The size is points times `useDisplayScale()`.
 
 - **New. `appFolders()` gives an app its own `data`, `cache` and `temporary` folders** (T757, D513), from
   `@rouge-kit/system` ([README](../packages/system/README.md#the-apps-own-folders)).

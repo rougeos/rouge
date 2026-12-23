@@ -467,6 +467,11 @@ pub enum Event {
     /// start or a power cut.
     #[serde(rename = "closing")]
     Closing { reason: ClosingReason },
+    /// The scale of the display the app's window (or its shell surface) is on, in pixels a point,
+    /// 1.5 included: sent when it changes, and as the app connects when it is known already and
+    /// not 1, which is what an app takes it to be until told.
+    #[serde(rename = "displayscale")]
+    DisplayScale { scale: f64 },
     /// A modal overlay asks to close: a press outside it, or Escape. The client closes it by
     /// removing it; nothing closes by itself.
     #[serde(rename = "dismiss")]
