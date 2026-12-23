@@ -287,8 +287,9 @@ its last. An app that reads no source starts nothing and loads nothing more. A h
 values as unknown, and is started again after a pause.
 
 `folders.standard` starts no process: it is files alone, read in the app's own, one operation at
-a time, with watches on the directories on the way (about eight) and nothing running between
-changes.
+a time, with watches on the directories on the way and nothing running between changes. Measured on
+the build machine (2026-12-23, x86_64): the first value 0.6 to 2.8 ms after the watch, which itself
+returns at once, and one wakeup in 2 seconds at rest.
 
 The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module
 (`KIT_ADDON`), else, in a checkout, in `kit/system/target/release`. Not found, the values stay unknown, and the app's
