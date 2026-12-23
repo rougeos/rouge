@@ -741,7 +741,7 @@ pub fn linked_folders<'a>(env: &'a Env, directory: i32, names: Vec<Uint8Array>, 
                     .into_iter()
                     .map(|target| {
                         let (kind, path) = match target {
-                            LinkTarget::Folder(names) => ("folder", Some(names.into_iter().map(|n| n.into_vec().into()).collect())),
+                            LinkTarget::Folder(names) => ("folder", Some(names.into_iter().map(|name| OsStringExt::into_vec(name).into()).collect())),
                             LinkTarget::Other => ("other", None),
                             LinkTarget::Missing => ("missing", None),
                             LinkTarget::Unknown => ("unknown", None),
