@@ -401,7 +401,8 @@ quit does (T858; [proposals/work-under-way.md](proposals/work-under-way.md)). On
 app, set from what holds the work (a queue), not from a window:
 
 ```ts
-setUnfinishedWork({ summary: t.string`Copying 214 photos`, onQuitRequest: () => showQuitQuestion() });
+const mayStart = setUnfinishedWork({ summary: t.string`Copying 214 photos`, onQuitRequest: () => showQuitQuestion() });
+if (!mayStart) return; // the app is quitting: start nothing
 // The person chose to finish first: when the queue is empty, quit().
 // The person chose to stop: stop safely, then quit().
 setUnfinishedWork(undefined); // all done, and nobody asked to quit
@@ -411,6 +412,12 @@ setUnfinishedWork(undefined); // all done, and nobody asked to quit
   answer is waited for. The app shows its question, or finishes, and calls `quit()` when it is ready.
   A second Quit calls it again: show the question that is open. With nothing set, a quit ends the app
   at once, as always.
+- **Announce each piece of work before you start it, and start it only on `true`** (T1055). `false`
+  says that the app is quitting, which `onClosing` has perhaps not told you yet: a quit was accepted
+  while nothing was set, or `quit()` or SIGTERM came first.
+  - The answer is there when the call returns. Call it for each new piece, the same `summary` too.
+  - A `false` keeps what was set before. A Quit that the person cancels was never accepted, so the
+    next call gives `true`.
 - **What asks:** the Quit command (`role("quit")`), a Mac's Quit, its Dock and its log out, and the
   close of the one window of an app that ends with its window, which then stays. On a Mac, a log out
   that is held stops, and the Mac says so.

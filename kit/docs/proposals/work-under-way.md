@@ -27,7 +27,7 @@ export interface UnfinishedWork {
 }
 
 /** The app's unfinished work, all of it in one value. `undefined` when there is none. The last call wins. */
-export function setUnfinishedWork(work: UnfinishedWork | undefined): void;
+export function setUnfinishedWork(work: UnfinishedWork | undefined): boolean;
 
 /** Ends the app now, without a question. `onClosing` runs with "quit". */
 export function quit(): void;
@@ -45,8 +45,8 @@ setUnfinishedWork(undefined);
 
 - One call serves the quit and the session's end. An app never calls the login service itself.
 - It is a plain function and not a hook: Files' queue outlives its windows.
-- `summary` says what the work is and not how far it is. The same text again does nothing, and a
-  change reaches the list at most once a second.
+- `summary` says what the work is and not how far it is. The same text again changes nothing there, and
+  a change reaches the list at most once a second.
 - An app that sets nothing sees no change at all.
 
 ## The window that stays
@@ -113,7 +113,7 @@ window, on an active one too. No glyph under the pointer, no press, and announce
 
 ## The first work, just as the app quits (T1055)
 
-**Status: for the apps coordinator's yes.** With nothing set, a quit is accepted at once. Until the app
+**Status: agreed with the apps coordinator on 2026-12-23.** With nothing set, a quit is accepted at once. Until the app
 hears of it (`onClosing`), it can still start its first work, which the end then cuts short. So the
 announcement gets an answer:
 
