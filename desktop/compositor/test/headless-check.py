@@ -8078,7 +8078,7 @@ def scale_after(renderer, target, work):
     # bar included. Seen first as an app's window of 600x400 that ended at 584x400,
     # 64 points of it below the screen.
     BAR = 28
-    MIN = "min=420x400"
+    MIN, WIDE = "min=420x400", "min=700x200"
 
     def whole(r, area):
         """Its bar and its content inside the area."""
@@ -8103,6 +8103,7 @@ def scale_after(renderer, target, work):
     for what, size, flags, at, want in (
             ("too tall for its smallest height", (640, 400), f" {MIN}", None, (0, 2 * BAR, 640, 400)),
             ("too tall for its smallest height, moved by the person", (640, 400), f" {MIN}", (500, 300), (0, 2 * BAR, 640, 400)),
+            ("too wide for its smallest width", (800, 300), f" {WIDE}", None, (0, 2 * BAR + 8, 700, 300)),
             ("as wide as the room, moved by the person", (640, 300), "", (500, 300), None),
             ("a little narrower than the screen", (636, 300), "", None, None),
             ("hung over the screen's corner by the person", (500, 300), "", (1000, 600), None)):
@@ -8134,14 +8135,18 @@ def scale_after(renderer, target, work):
     # maximized has no size of its own to go back to: two thirds of the room,
     # its smallest height, centered. One opened at 2 keeps within the room it
     # is told from its first frame, as our apps do: 8 points in on each side.
-    for how, flags, want in (("maximized at the change, taken out after it", "", (0, 2 * BAR, 640, 400)),
-                             ("always maximized until after it", " maximized", (107, 2 * BAR, 426, 400)),
-                             ("opened after it", " bounds", (8, 2 * BAR, 624, 400))):
+    tall, wide = ("tall for its smallest height", f"640 400 3355aa server within {MIN}"), ("wide for its smallest width", f"800 300 3355aa server within {WIDE}")
+    for (too, line), how, flags, want in (
+            (tall, "maximized at the change, taken out after it", "", (0, 2 * BAR, 640, 400)),
+            (wide, "maximized at the change, taken out after it", "", (0, 66, 700, 300)),
+            (tall, "always maximized until after it", " maximized", (107, 2 * BAR, 426, 400)),
+            (wide, "always maximized until after it", " maximized", (0, 90, 700, 248)),
+            (tall, "opened after it", " bounds", (8, 2 * BAR, 624, 400))):
         opened = how.startswith("opened")
         comp, ctl, cenv, log, sh = with_bar("2" if opened else "1")
         probes = []
         try:
-            pr, w = open_probe(ctl, cenv, probes, f"toplevel 640 400 3355aa server within {MIN}{flags}")
+            pr, w = open_probe(ctl, cenv, probes, f"toplevel {line}{flags}")
             pr("frame 500")
             r0 = rect(byid(ctl, w["id"]) if w else None)
             if not opened:
@@ -8154,7 +8159,7 @@ def scale_after(renderer, target, work):
             r1, area = rect(byid(ctl, w["id"]) if w else None), usable(ctl)
             r2, said = chosen_again(ctl, cenv, probes, pr, w)
             check(r1 == want and r2 == want,
-                  f"{name}: a window too tall for its smallest height, {how}: {r1}, and {r2} once its client has chosen its size again ({said}); {want} is right, in {area} (T956 {how.split()[0]})")
+                  f"{name}: a window too {too}, {how}: {r1}, and {r2} once its client has chosen its size again ({said}); {want} is right, in {area} (T956 {how.split()[0]})")
             if not opened and not flags:
                 scale_to(ctl, [pr], 1)
                 r3 = rect(byid(ctl, w["id"]) if w else None)

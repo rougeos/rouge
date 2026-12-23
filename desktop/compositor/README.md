@@ -2358,8 +2358,8 @@ or fullscreen window taken out at 1.5 is fitted and is home at 1, and one taken 
 a reserving piece added at 1.5 and gone leaves the home, and one that stays gives the window its
 size back in the room left. Then where a window lies at 2 under a bar of the shell (T956), after the
 change, once its client has chosen its size again (a configure that asks for none) and back at 1:
-one whose smallest height is more than the room, not moved and moved; one as wide as the room, and
-one a little narrower; one the person hung over a corner; one taken out of maximized, with a size of
+one whose smallest height is more than the room, not moved and moved, and one whose smallest width
+is; one as wide as the room, and one a little narrower; one the person hung over a corner; one taken out of maximized, with a size of
 its own and without; one opened at 2. Then
 `scale_cost` prints, without judging it,
 the time of a whole frame at 2560x1600 and 3840x2160, 1.5 nudged, each way (MEASURE lines).
