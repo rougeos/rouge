@@ -93,6 +93,7 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
     - Charge limit: the start and end thresholds, where supported, set by the battery service on Settings' behalf.
 - **Storage**: the disk at a glance; erasing the computer; resetting your account. D25, spec 04 §10, D155, Q31.
   - **Where the space goes** (asked for by the owner, 2026-12-23: "good storage management (to understand what takes space, what apps, what files, what users, and so on)"). Not drawn in this round; its own task draws it (T802, with the figures from T803). It belongs to Storage's own page, one step in from the bar: apps, files, people.
+  - **What the bar can say** (measured for T803, 2026-12-23): not the disk's own free space, which is handed to a signed-in person in advance, so a nearly empty disk reads as full. The headline becomes what this person can still use, with the disk's size said apart from it. The prototype's "212 GB free of 512 GB", and File History in its key, are made up; both are corrected when T802's breakdown is brought in, after the owner's answer on iteration 5.
   - A part that has not been measured is left out of the key, and what the parts do not account for is "Everything Else", so the bar still adds up to what the disk says is used. When the disk cannot be read, the bar's row is not there.
 
 ### Accessibility
