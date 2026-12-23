@@ -610,6 +610,30 @@ def popup_grabs(renderer, target, work):
         stop(comp, log)
 
 
+def popup_parents(renderer, target, work):
+    """A popup's parents are walked by the compositor, at most 32 of them, and none may repeat:
+    what a client asks for, each on a compositor of its own, whether that client is ended, and
+    that the compositor answers after."""
+    asked = (("32", False), ("33", True), ("own", True), ("round", True), ("again", True), ("twice", True), ("no-role", True))
+    for how, refused in asked:
+        rt = os.path.join(work, f"{renderer}-popup-parents-{how}")
+        os.mkdir(rt, 0o700)
+        comp, ctl, cenv, log = start(renderer, target, rt, "wayland-popup-parents")
+        p = Probe(target, cenv)
+        try:
+            p("toplevel 300 200 3355aa")
+            r = p(f"popup-parents {how}", timeout=5)
+            try:
+                answers = ask(ctl, {"cmd": "info"}, timeout=5).get("ok") is True
+            except (OSError, ValueError):
+                answers = False
+            check(answers and (r.startswith("dead") and "error 3 " in r if refused else r == "ok"),
+                  f"{renderer}: popups with the parents `{how}`: {r}, want {'the client ended' if refused else 'ok'}; the compositor answers after: {answers}")
+        finally:
+            p.close()
+            stop(comp, log)
+
+
 def bad_options(target):
     """Security 18: options that would break the output are refused (exit 2);
     security 11: a control socket outside XDG_RUNTIME_DIR is refused, first:
@@ -14608,17 +14632,17 @@ STEP_SECONDS = {
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
     "shadow_reach": (8, 9), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
-    "popup_grabs": (2, 2), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
+    "popup_grabs": (2, 2), "popup_parents": (1, 1), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
     # T563: 10.3 s pixman, 16.0 s gles on run 51350580473 (five compositors,
     # and two more on gles; most of it pictures decoded).
     "corners_any": (11, 17),
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),
-    # Run 51370631746.
-    "crowds": (9, 10),
     # Not yet measured on a runner.
-    "outermost": (7, 8),
+    "crowds": (12, 20),
+    # 3.6 s on either renderer on the remote build machine.
+    "outermost": (6, 6),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
     "materials": (38, 38),
@@ -14765,7 +14789,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, popup_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:

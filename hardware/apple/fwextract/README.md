@@ -13,6 +13,7 @@ partitions for write.
 | Wi-Fi (`brcmfmac`) | `brcm/brcmfmac<chip><step>-pcie.apple,<board>*.{bin,txt,clm_blob,txcap_blob,sig}` | `0644` |
 | Bluetooth (`hci_bcm4377`) | `brcm/brcmbt<chip><step>-apple,<board>[-<vendor>].{bin,ptb}` | `0644` |
 | Touch ID (`apple-sep`) | `apple/mesacal-<board>.bin` (or `apple/mesa_calibration.bin`), optional `apple/msrk-<board>.bin` | `0600` |
+| Camera ISP tuning (`apple-isp`) | `apple/isp_<id>_<rev>XX.dat` (staged by `rouge-apple-fwextract-isp.service`) | `0644` |
 | Apple Video Decoder (`apple-avd`) | Excluded from runtime allowlist; uses open-source firmware in sealed `/usr/lib/firmware/apple/` | sealed |
 
 ## Trust Boundary
@@ -136,8 +137,27 @@ Packaged by `os/elements/variants/apple/fwextract.bst` and
 - `os/files/variants/apple/udev/70-rouge-apple.rules`:
   sets `GROUP:="rouge-apple-fwextract"`, `MODE:="0440"` strictly on internal
   `nvme-apple` GPT Apple ISC and APFS partitions
-- `os/files/variants/apple/systemd/rouge-apple-fwextract.service` and
-  `os/files/variants/apple/systemd/rouge-apple-wireless-load.service`
+- `os/files/variants/apple/systemd/rouge-apple-fwextract.service` (core run:
+  `--exclude isp`, `MemoryMax=128M`, `MemorySwapMax=0`, `SuccessExitStatus=2`),
+  `os/files/variants/apple/systemd/rouge-apple-wireless-load.service`, and
+  `os/files/variants/apple/systemd/rouge-apple-fwextract-isp.service` (camera
+  run: `--only isp`, runs after wireless load, merges only ISP files into
+  `/run/rouge-apple-firmware/firmware` with its own
+  `/run/rouge-apple-firmware/manifest-isp.json`, `MemoryMax=128M`,
+  `MemorySwapMax=0`)
+
+### Camera Driver Timing (`apple-isp`)
+
+The `apple-isp` driver does **not** request its sensor tuning file at device
+probe: probe only records the expected setfile name. It calls
+`firmware_request_nowarn()` inside `isp_ch_load_setfile()` on the
+`apple_isp_start_camera()` path when a camera stream starts (`isp-v4l2.c`
+`start_streaming` -> `apple_isp_start_camera()` ->
+`isp_ch_configure_capture()` -> `isp_ch_load_setfile()`). Running
+`rouge-apple-fwextract-isp.service` after `rouge-apple-fwextract.service` and
+`rouge-apple-wireless-load.service` therefore never races with driver probe and
+requires no module reload or device rebind; the tuning files are staged before
+userspace opens a camera stream, and each new stream start requests them fresh.
 
 ## Usage
 

@@ -44,6 +44,7 @@ Changes that are a design of ours and not a fault of the project. Each could be 
 | --- | --- | --- |
 | Flatpak (1.18.6) | `os/patches/flatpak/0003-permission-ceiling.patch` | The ceiling on what an app may be granted, read from a list in the image (D190; `os/docs/flatpak-ceiling.md`). |
 | Flatpak (1.18.6) | `os/patches/flatpak/0004-no-start-without-a-scope.patch` | An app that got no scope of its own does not start (T686; `os/docs/service.md`); upstream starts it all the same, by design. About 90 changed lines, since 2026-12-23. One part is a fault that could be offered alone: the scope's job is waited for without an end and without a look at its result. Not reported; the owner has not been asked. |
+| Flatpak (1.18.6) | `os/patches/flatpak/0006-permissions-before-the-install.patch` | What an app would get on this machine, told before it is installed, and what is refused: `remote-info --show-permissions`, `--show-refused` and a library call (T782; `os/docs/flatpak-ceiling.md`). Builds on 0001 and 0003. 326 changed lines, since 2026-12-23. Without the ceiling it would hold as a general feature. Not reported; the owner has not been asked. |
 | Smithay's example compositor (the test compositor of the TEST image only) | `os/graphics-test/patches/0001` to `0003` | Three conveniences for our tests: the output's scale from a variable, software drawing allowed by a variable, and a build without a library the image does not have. |
 
 ## Dropped
