@@ -238,7 +238,7 @@ fn decodes_a_menu_shown_by_the_system() {
     )
     .unwrap();
     let item = |value: &str, label: &str| MenuItem { value: value.into(), label: label.into(), icon: None, shortcut: None, is_disabled: false, is_checked: false, is_destructive: false };
-    let line = Some(Glyph { v: 24, o: "M4 12h16".into(), f: None });
+    let line = Some(Glyph { v: 24, o: "M4 12h16".into(), f: None, faint: None });
     assert_eq!(id, 7);
     assert_eq!(m.place, MenuPlace::Element("edit".into()));
     assert_eq!(m.selected.as_deref(), Some("copy"));

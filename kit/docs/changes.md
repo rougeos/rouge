@@ -69,6 +69,7 @@ Each entry says what changed, and one of:
   - `WindowFrame`, drawn in a page, has a white line inside in light where it had a black one. A
     picture of a drawn window changes along its edge.
   - An app that draws a line of its own along its window's edge takes it out.
+
 - **Note. The compositor draws the wallpaper itself, a gradient** (T810;
   [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
   and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
