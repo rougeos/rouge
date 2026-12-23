@@ -1,8 +1,9 @@
 """The helper's apps family against folders made for the check (T613).
 
-    python3 tests/apps.py TARGET_DIR
+    python3 tests/apps.py TARGET_DIR [CASE …]
 
-TARGET_DIR holds kit-system (cargo's release folder). Prints one PASS or FAIL line a case, and
+TARGET_DIR holds kit-system (cargo's release folder); the cases are the functions below, all of them
+when none is named. Prints one PASS or FAIL line a case, and
 exits non-zero on any FAIL. The folders are laid out as on our image, for a helper started as the
 menu bar starts it: a stand-in for /usr (KIT_SYSTEM_IMAGE), a home, the person's data folder said
 and the person's Flatpak apps found by the helper itself. Nothing of the machine's own is read.
@@ -169,7 +170,8 @@ def folders_of(root):
     return [f"{at}/applications" for at in (f"{root}/usr/share", f"{root}/site", f"{config}/xdg/data", f"{config}/flatpak/exports/share")]
 
 
-try:
+def names():
+    """Who names an id, and what comes, changes and goes while the helper runs."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     declare = lambda folder, kit: put(f"{root}/usr/lib/rouge/apps/{folder}/package.json", json.dumps({"name": "x", "kit": kit}))
@@ -295,9 +297,11 @@ try:
     report(code == 0 and took < 1, "ends-with-its-input", f"exit {code} in {took:.2f} s")
     report(h.said() == [], "nothing-on-its-error-output", str(h.said())[:200])
 
-    # What no watch sees is read by the clock, here every 2 seconds and not every 5 minutes. And the
-    # clock is looked at while a folder is written to without end by what is no news, which costs no
-    # more than any other writing.
+
+def by_the_clock():
+    """What no watch sees is read by the clock, here every 2 seconds and not every 5 minutes. And the
+    clock is looked at while a folder is written to without end by what is no news, which costs no
+    more than any other writing."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     config = f"{root}/home/config"
@@ -329,7 +333,10 @@ try:
     report(is_quiet and share < 0.12 and writer.count > 5000, "written-to-with-no-news", f"{share:.1%} of a core, {writer.count} files written")
     h.end()
 
-    # A folder that never answers: its first reading, and a later one. Every other is read all the same.
+
+def stuck():
+    """A folder that never answers: its first reading, and a later one. Every other is read all the
+    same."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     put(f"{usr}/ours.desktop", entry("Ours"))
@@ -343,13 +350,13 @@ try:
     code, took = h.end()
     report(code == 0 and took < 1, "ends-while-folders-are-stuck", f"exit {code} in {took:.2f} s")
 
-    stuck = [flatpak]
-    calls = Calls(holds=lambda path: any(path.startswith(at) for at in stuck))
+    hung = [flatpak]
+    calls = Calls(holds=lambda path: any(path.startswith(at) for at in hung))
     h = Helper(root, calls)
     want = {"ours": "Ours", "sites": "The Site's", "mine": "Mine"}
     got, took, _ = h.names_once(lambda n: n == want)
     report(got and took < 1, "a-folder-that-never-answers", f"the others' names after {took * 1000:.0f} ms")
-    stuck.append(f"{site}/sites")
+    hung.append(f"{site}/sites")
     put(f"{site}/sites.desktop", entry("Never Read"))
     time.sleep(0.5)
     threads = h.status("Threads")
@@ -369,7 +376,9 @@ try:
            f"{threads} threads, then {h.status('Threads')}; {len(calls.held)} calls held")
     h.end()
 
-    # Hostile files, each beside a good one: the good ones are named, in a bounded time and memory.
+
+def hostile():
+    """Hostile files, each beside a good one: the good ones are named, in a bounded time and memory."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     put(f"{usr}/ours.desktop", entry("Ours"))
@@ -433,7 +442,9 @@ try:
     report(got and is_seen and not wrong, "no-pipe-or-device-is-opened", f"{len(opened)} opened, of them {str(wrong).replace(root, '')}")
     h.end()
 
-    # A folder whose files hold more than is read of it, by files that end nowhere.
+
+def allowance():
+    """A folder whose files hold more than is read of it, by files that end nowhere."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     put(f"{usr}/ours.desktop", entry("Ours"))
@@ -448,8 +459,10 @@ try:
     report(got and 15 * MiB < size < 18 * MiB and len(said) == 1, "no-more-than-16-MB-of-a-folder", f"{size / MiB:.1f} MB, {str(said).replace(root, '')}")
     h.end()
 
-    # More files than are read, in the person's folder: the image's are named all the same. What was
-    # passed over is said once, whatever is read again, and to nobody if nobody listens.
+
+def many():
+    """More files than are read, in the person's folder: the image's are named all the same. What was
+    passed over is said once, whatever is read again, and to nobody if nobody listens."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     for i in range(300):
@@ -480,7 +493,9 @@ try:
     report(got and after and h.proc.poll() is None, "its-error-output-gone")
     h.end()
 
-    # A full folder, written to without end: the helper follows, at a tenth of a core at most.
+
+def without_end():
+    """A full folder, written to without end: the helper follows, at a tenth of a core at most."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     text = translated("Large")
@@ -501,7 +516,9 @@ try:
            f"{share:.1%} of a core, {len(followed)} lines in 20 s, the last of {writer.count} files named {took:.1f} s after it")
     h.end()
 
-    # 500 apps, as a full desktop has: the first read, a change, and all read again by the clock.
+
+def full():
+    """500 apps, as a full desktop has: the first read, a change, and all read again by the clock."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     for i in range(500):
@@ -533,11 +550,20 @@ try:
     report(is_quiet and 0 < cost < 0.1, "500-apps-read-again", f"{cost * 1000:.1f} ms of a core and {wakeups / 10:.0f} switches each time")
     h.end()
 
-    # Nothing anywhere: no names, which is a value.
+
+def nothing():
+    """Nothing anywhere: no names, which is a value."""
     root = fresh()
     h = Helper(root)
     report(h.names() == {} and h.is_quiet(0.5), "no-folder-at-all")
     h.end()
+
+
+cases = [names, by_the_clock, stuck, hostile, allowance, many, without_end, full, nothing]
+try:
+    for case in cases:
+        if not sys.argv[2:] or case.__name__ in sys.argv[2:]:
+            case()
 finally:
     for root in roots:
         shutil.rmtree(root, ignore_errors=True)
