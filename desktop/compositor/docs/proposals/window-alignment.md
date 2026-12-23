@@ -276,7 +276,7 @@ frames in stacking order (a maximized or fullscreen one covers but gives no line
 and `output_rect`. It reads Alt from the keyboard's modifiers and the time from the motion event.
 Each grab keeps a `Hold`. The settings live on the compositor's state (`align`) beside `grips`.
 
-Unit tests in `align.rs` (23):
+Unit tests in `align.rs` (34):
 
 - a window 3 points from a line stays 3 points from it (no pull), and a step that would cross is
   cut at the line;
@@ -286,7 +286,9 @@ Unit tests in `align.rs` (23):
 - a covered edge does not count; the usable area's and the output's edges hold; an edge where two
   outputs join does not;
 - a fast drag and the key pass; speed rising during a hold lets go where it is; a pointer that
-  stops on the line and starts again slowly holds; one large jump after a pause reads as slow;
+  stops on the line and starts again slowly holds, but a window a fast drag left exactly on the
+  line goes on freely; a careful first motion onto a line holds; one large jump after a pause
+  reads as slow;
 - travel back lets go at once and nothing is owed; a drag that starts on a line does not hold;
 - a corner holds on both axes, each on its own; one step across two lines holds at the first;
 - the slip never leaves the press point more than a hold outside the frame; `hold` 0 changes
@@ -374,7 +376,11 @@ on 2026-12-23. Where one changes section 4, this section wins.
      once after the press reads as 5000 and passes.
    - **A sample more than 100 ms old is not used**; the speed is then 0. So a press, a pause, then a
      jump or a slow approach reads as slow and holds: a jump larger than the hold lets go in the same
-     motion, with no catch-up. A pointer that stops on the line and starts again slowly holds.
+     motion, with no catch-up. A pointer that arrives slowly, stops on the line and goes on slowly
+     is held.
+   - **A fast drag that stops exactly on a line, then goes on slowly, is not held** (the kit
+     coordinator, 2026-12-23): the window is where the person put it, and holding a pull away from
+     there would feel like sticking.
 
    Why it changed: the first rule had no sample before a drag's first motion, so a jump at once
    after the press read as slow. The hosted check showed it: its one-motion drags (`test_drag`, a
