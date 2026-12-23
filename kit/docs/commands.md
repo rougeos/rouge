@@ -333,7 +333,10 @@ nothing and reports a `missing-input` error, which the inspect report lists.
   Copy, Paste, Select All, Settings, Hide, Quit, Close, Minimize, Zoom). It runs its standard
   command where something handles it. Where nothing does, the role stands in: it is drawn disabled
   in our menus (D63), and its key still reaches a focused field, which handles the edit chords
-  itself (step 1). A disabled handler still claims a role. A role cannot yet ask the focused field
+  itself (step 1). Quit and Close Window do what the platform does (T858): `role("quit")` asks the
+  app to quit and `role("close")` closes its window, from a menu, and by their keys where the window's
+  menu bar has the role. So an app that should have no Quit leaves the role out, and has no key for it.
+  In the canvas they stay disabled: the window there is the canvas's. A disabled handler still claims a role. A role cannot yet ask the focused field
   to copy from a menu click: that needs an `edit` request in the protocol ("Left out").
 
 ## The platforms

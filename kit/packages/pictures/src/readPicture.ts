@@ -13,6 +13,15 @@ export type PictureFormat = "jpeg" | "png" | "webp" | "avif" | "gif" | "jxl" | "
 /** Every format, for a viewer. A list of files names the ones it wants. */
 export const PICTURE_FORMATS: readonly PictureFormat[] = ["jpeg", "png", "webp", "avif", "gif", "jxl", "tiff", "bmp", "svg", "pdf"];
 
+/** What a file says of itself, known before its picture is decoded. */
+export interface PictureFacts {
+  readonly format: PictureFormat;
+  /** The file's own size, upright. A PDF page's is in points and may have decimals. */
+  readonly original: { readonly width: number; readonly height: number; readonly unit: "pixels" | "points" };
+  readonly page: number;
+  readonly pages: number;
+}
+
 export interface PictureRequest {
   /** Open for reading. It stays the caller's: never closed here, and kept open until the call
    *  settles. Where it is being read does not matter. */
@@ -30,19 +39,21 @@ export interface PictureRequest {
   readonly isBackground: boolean;
   /** Ends the decoding. The answer is then `canceled`, once nothing of it runs any more. */
   readonly signal: AbortSignal;
+  /** Told once, as soon as the file has said what it is, before its picture is decoded: for a
+   *  window that takes its size from it. It is told before the call settles for every picture,
+   *  also one that is there at once, so an app needs only this one path. Not told when the facts
+   *  are not known, nor once `signal` has fired. Start no decoding and no request from inside it.
+   *  It can be a second read of the file, so its size is a hint for the window: where the
+   *  picture's own differs, the picture's is right. */
+  readonly onFacts?: (facts: PictureFacts) => void;
 }
 
 export type PictureResult =
-  | {
+  | (PictureFacts & {
       readonly kind: "picture";
       /** The caller's: `release()` it when nothing shows it. */
       readonly image: DecodedImage;
-      readonly format: PictureFormat;
-      /** The file's own size, upright. A PDF page's is in points and may have decimals. */
-      readonly original: { readonly width: number; readonly height: number; readonly unit: "pixels" | "points" };
-      readonly page: number;
-      readonly pages: number;
-    }
+    })
   | { readonly kind: "noSuchPage"; readonly pages: number }
   /** The app holds too many decoded pictures: no fault of the file. Release some and ask again. */
   | { readonly kind: "noRoom" }

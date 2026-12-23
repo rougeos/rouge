@@ -103,6 +103,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rouge-touchpad-glide"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "rouge-touchpad-record"
 version = "0.1.0"
 dependencies = [

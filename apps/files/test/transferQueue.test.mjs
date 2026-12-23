@@ -56,12 +56,12 @@ test("views share one operation, and closing all of them leaves two workers runn
   const rejoin = queue.subscribe(() => { separate = row(a); });
   calls[0].progress(0, 400);
   calls[1].progress(0, 200);
-  advance(500);
+  advance(1_000);
   calls[0].progress(100, 400);
   calls[1].progress(25, 200);
   assert.deepEqual(summary.transfers[0], separate);
   assert.equal(separate.fraction, 0.25);
-  assert.equal(summary.bytesPerSecond, 250);
+  assert.equal(summary.bytesPerSecond, 125);
   rejoin();
   calls[0].progress(100, 500);
   assert.equal(summary.transfers[0].fraction, 0.2);
@@ -168,9 +168,9 @@ test("Keep Both takes a new turn with a fresh attempt, even when the proposed na
   assert.equal(next.signal.aborted, false);
   assert.equal(row(id).completedBytes, 0);
   assert.equal(row(id).bytesPerSecond, undefined);
-  advance(500);
+  advance(1_000);
   next.progress(50, 100);
-  assert.equal(queue.snapshot().bytesPerSecond, 100);
+  assert.equal(queue.snapshot().bytesPerSecond, 50);
   assert.equal(queue.snapshot().transfers.length, 3);
   await next.finish({ kind: "exists" });
   assert.equal(row(id).result.sizes, undefined);

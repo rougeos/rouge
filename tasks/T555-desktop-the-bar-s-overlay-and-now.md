@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T14:52Z
+updated: 2026-12-23T16:18Z
 waiting: the owner
 preview: canvas kit/t555-now-playing: Menu bar: try now playing; Menu bar: the volume in the panel's place; Menu bar: now playing panel; Menu bar: now playing; Menu bar: on the laptop's screen
 ---
@@ -314,3 +314,5 @@ What is not known yet and comes first, as a short written design: where each val
   - Found and fixed on the way: the panel opened by a press with no pointer over it appeared at its full size without growing.
   - Not checked: the press and the drag with a real pointer.
 - 2026-12-23T14:52Z On it again after the restart. Iteration 3 waits for the owner's word, which is for the morning; the thread is watched.
+- 2026-12-23T16:18Z For the landing: main has a check since 46d500b7d (T291) that a class or a prop with a curve or a time of its own fails, unless its file is in the check's list with the reason. Five of the now-playing files have such ones.
+  - At the next merge of main each is replaced by the standard set where that does it, or gets its row. The branch is not touched before the owner's answer on iteration 3, so that what they open is what was posted.

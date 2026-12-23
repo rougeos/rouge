@@ -231,6 +231,12 @@ truncate-fade-[20px]
 truncate truncate-fade
 truncate-fade text-ellipsis
 truncate-fade line-clamp-2
+truncate-middle
+truncate truncate-middle
+truncate-middle truncate
+truncate-middle truncate-fade
+truncate-middle text-clip
+truncate-middle line-clamp-2
 edge-fade-4
 edge-fade-e-6
 edge-fade-s-[12px]

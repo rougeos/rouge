@@ -11,7 +11,7 @@ base's decoding helper, and control groups read from a file, since a check canno
 a sandboxed app's scope. What this cannot show, and the image's test must: a real sandboxed
 player's scope and facts, the real decoder, and the unit's limits.
 
-The cases: a picture inside the message, for any player; a file in each of a sandboxed app's three
+The cases: a picture inside the message, for any player; a file in each of a sandboxed app's five
 folders; every file that is refused (another app's, above the folder, through a link at the end, in
 the middle and in the folder's own place, a pipe, a folder, a socket, one too large, an empty one)
 and, for each, that no decoder was started; every doubt about who the player is; the addresses not
@@ -163,8 +163,10 @@ class Service:
     `answer` says in its place."""
 
     def __init__(self):
+        self.path = os.path.join(runtime, "rouge-now-playing", "artwork")
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
         self.listening = socket.socket(socket.AF_UNIX)
-        self.listening.bind(os.path.join(runtime, "kit-artwork.sock"))
+        self.listening.bind(self.path)
         self.listening.listen(8)
         self.starts, self.most, self.runs, self.answer = [], 0, [], None
         threading.Thread(target=self.serve, daemon=True).start()
@@ -191,7 +193,7 @@ class Service:
     def close(self):
         self.listening.shutdown(socket.SHUT_RDWR)
         self.listening.close()
-        os.unlink(os.path.join(runtime, "kit-artwork.sock"))
+        os.unlink(self.path)
 
 
 class Helper:
@@ -434,6 +436,8 @@ SCOPE = f"{SLICE}/app-flatpak-{APP}-{INSTANCE}.scope"
 facts = os.path.join(runtime, ".flatpak", INSTANCE)
 own_tmp = os.path.join(runtime, ".flatpak", APP, "tmp")
 own_data = os.path.join(home, "apps", APP, "data")
+own_cache = os.path.join(home, "apps", APP, "cache")
+own_tmpdir = os.path.join(home, "apps", APP, "tmp")
 own_runtime = os.path.join(runtime, "app", APP)
 
 try:
@@ -468,13 +472,20 @@ try:
     is_ = ask(player, inside(b"x" * (2 << 20)))
     report(is_ == ("changed", 0), "address-too-long-is-none", str(is_))
 
-    # A sandboxed app's three folders.
+    # A sandboxed app's five folders.
     make_known()
     is_ = ask(player, "file:///tmp/cover.png")
     report(is_ == ("A", 1), "file-tmp", f"{is_}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
     write(os.path.join(own_data, "data", "a b", "1.png"), b"ok D")
     is_ = ask(player, f"file://{home}/apps/{APP}/data/data/a%20b/1.png")
     report(is_ == ("D", 1), "file-data", str(is_))
+    write(os.path.join(own_cache, "c.png"), b"ok C")
+    is_ = ask(player, f"file://{home}/apps/{APP}/cache/c.png")
+    report(is_ == ("C", 1), "file-cache", str(is_))
+    # The folder that its TMPDIR names.
+    write(os.path.join(own_tmpdir, "browser", "t.png"), b"ok T")
+    is_ = ask(player, f"file://{home}/apps/{APP}/tmp/browser/t.png")
+    report(is_ == ("T", 1), "file-tmpdir", str(is_))
     write(os.path.join(own_runtime, "c.png"), b"ok R")
     is_ = ask(player, f"file://{runtime}/app/{APP}/c.png")
     report(is_ == ("R", 1), "file-runtime", str(is_))
@@ -485,13 +496,16 @@ try:
     # Files refused, none of them ever given to a decoder.
     write(os.path.join(home, "Pictures", "private.png"))
     write(os.path.join(runtime, ".flatpak", OTHER_APP, "tmp", "cover.png"))
-    write(os.path.join(home, "apps", OTHER_APP, "data", "cover.png"))
+    for name in ("data", "cache", "tmp"):
+        write(os.path.join(home, "apps", OTHER_APP, name, "cover.png"))
+    write(os.path.join(home, "apps", APP, "config", "cover.png"))
+    write(os.path.join(home, "apps", APP, "cover.png"))
     write(os.path.join(own_tmp, "over.png"), b"x" * 10_000_001)
     write(os.path.join(own_tmp, "empty.png"), b"")
     os.symlink(os.path.join(home, "Pictures", "private.png"), os.path.join(own_tmp, "link.png"))
     os.symlink("cover.png", os.path.join(own_tmp, "near-link.png"))
     os.symlink(os.path.join(home, "Pictures"), os.path.join(own_tmp, "folder-link"))
-    for folder in (own_data, own_runtime):
+    for folder in (own_data, own_cache, own_tmpdir, own_runtime):
         os.symlink(os.path.join(home, "Pictures", "private.png"), os.path.join(folder, "link.png"))
     os.mkfifo(os.path.join(own_tmp, "pipe.png"))
     listening = socket.socket(socket.AF_UNIX)
@@ -499,6 +513,10 @@ try:
     for name, address in {
         "person's": f"file://{home}/Pictures/private.png",
         "other-app-data": f"file://{home}/apps/{OTHER_APP}/data/cover.png",
+        "other-app-cache": f"file://{home}/apps/{OTHER_APP}/cache/cover.png",
+        "other-app-tmpdir": f"file://{home}/apps/{OTHER_APP}/tmp/cover.png",
+        "own-config": f"file://{home}/apps/{APP}/config/cover.png",
+        "beside-own-folders": f"file://{home}/apps/{APP}/cover.png",
         "own-facts": f"file://{runtime}/.flatpak/{INSTANCE}/info",
         "real-place-of-tmp": f"file://{own_tmp}/cover.png",
         "above": f"file:///tmp/../../{OTHER_APP}/tmp/cover.png",
@@ -507,7 +525,10 @@ try:
         "above-runtime": f"file://{runtime}/app/{APP}/../../.flatpak/{INSTANCE}/info",
         "above-data": f"file://{home}/apps/{APP}/data/../../{OTHER_APP}/data/cover.png",
         "link": "file:///tmp/link.png",
+        "above-tmpdir": f"file://{home}/apps/{APP}/tmp/../config/cover.png",
         "link-in-data": f"file://{home}/apps/{APP}/data/link.png",
+        "link-in-cache": f"file://{home}/apps/{APP}/cache/link.png",
+        "link-in-tmpdir": f"file://{home}/apps/{APP}/tmp/link.png",
         "link-in-runtime": f"file://{runtime}/app/{APP}/link.png",
         "link-within": "file:///tmp/near-link.png",
         "link-on-the-way": "file:///tmp/folder-link/private.png",
@@ -532,6 +553,8 @@ try:
     # The app's own folder replaced by a link to a person's: the reason the walk starts above it.
     for name, folder, address in [
         ("data", own_data, f"file://{home}/apps/{APP}/data/private.png"),
+        ("cache", own_cache, f"file://{home}/apps/{APP}/cache/private.png"),
+        ("tmpdir", own_tmpdir, f"file://{home}/apps/{APP}/tmp/private.png"),
         ("app", os.path.dirname(own_data), f"file://{home}/apps/{APP}/data/private.png"),
         ("tmp", own_tmp, "file:///tmp/private.png"),
         ("runtime", own_runtime, f"file://{runtime}/app/{APP}/private.png"),
@@ -545,9 +568,10 @@ try:
         report(is_ == (None, 0), f"refused.folder-is-a-link.{name}", str(is_))
         os.unlink(folder)
         os.rename(folder + ".away", folder)
-    # The three folders give again: what was refused was refused for the link.
-    got = [ask(player, a) for a in ("file:///tmp/cover.png", f"file://{home}/apps/{APP}/data/data/a%20b/1.png", f"file://{runtime}/app/{APP}/c.png")]
-    report(got == [("A", 1), ("D", 1), ("R", 1)], "folders-again", str(got))
+    # The five folders give again: what was refused was refused for the link.
+    at_home = [f"file://{home}/apps/{APP}/{path}" for path in ("data/data/a%20b/1.png", "cache/c.png", "tmp/browser/t.png")]
+    got = [ask(player, a) for a in ("file:///tmp/cover.png", *at_home, f"file://{runtime}/app/{APP}/c.png")]
+    report(got == [("A", 1), ("D", 1), ("C", 1), ("T", 1), ("R", 1)], "folders-again", str(got))
 
     # Every doubt about who it is: no file, and the picture in its message still.
     stranger = subprocess.Popen(["sleep", "600"])

@@ -44,10 +44,13 @@ const NAME = "a-private-name";
 let written = 0;
 
 /** A file that tells the stand-in what to do; `runs` is what it noted of each start. */
-async function script(t, ...steps) {
+const script = (t, ...steps) => scriptOf(t, { steps });
+
+/** The same, with what a helper started for the facts alone does. */
+async function scriptOf(t, what) {
   const [path, note] = [join(dir, `${NAME}-${++written}`), join(dir, `note-${written}`)];
   writeFileSync(note, "");
-  writeFileSync(path, JSON.stringify({ note, steps }));
+  writeFileSync(path, JSON.stringify({ note, ...what }));
   const file = await open(path, "r");
   t.after(() => file.close());
   return { file, runs: () => readFileSync(note, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) };
@@ -186,6 +189,106 @@ test("cover: the size exactly", async (t) => {
   made.image.release();
 });
 
+const { width: _width, height: _height, color: _color, ...ALONE } = FACTS;
+const TOLD = { format: "jpeg", original: FACTS.original, page: 1, pages: 1 };
+const WAIT = ["wait", 60_000];
+
+/** A call with `onFacts`: what is told, in turn with the answer's kind. */
+function askFacts(file, more = {}, ms) {
+  const order = [];
+  const answer = readWith(STAND_IN, ask(file, { onFacts: (facts) => order.push(facts), ...more }), ms)
+    .then((result) => (order.push(result.kind), result.image?.release(), result));
+  return { order, answer };
+}
+
+test("the facts are told while the picture is still being decoded, and once", async (t) => {
+  const { file, runs } = await scriptOf(t, { facts: [["line", ALONE]], steps: [["wait", 1500], line(), PIXELS] });
+  const { order, answer } = askFacts(file, { isBackground: true });
+  await until(() => order.length > 0);
+  assert.deepEqual(order, [TOLD]);
+  await answer;
+  assert.deepEqual(order, [TOLD, "picture"]);
+  assert.deepEqual(runs().map((run) => run.args.join(" ")).sort(), [
+    "--facts --page 1 --kinds jpeg,pdf --background",
+    "--fit 6x5 --page 1 --kinds jpeg,pdf --background",
+  ]);
+  assert.ok(runs().every(({ pid }) => !isRunning(pid)));
+});
+
+for (const [when, facts] of Object.entries({
+  "come later than the picture": [WAIT, ["line", ALONE]],
+  "could not be read": [["line", { protocol: 1, error: "cannotConfine" }], ["exit", 1]],
+  "are not believed": [["line", { ...ALONE, original: { width: -3, height: 40, unit: "pixels" } }]],
+  "are followed by something": [["line", ALONE], ["bytes", 1]],
+})) {
+  test(`facts that ${when}: told from the picture, before the answer, with nothing in the log`, async (t) => {
+    const { file, runs } = await scriptOf(t, { facts, steps: [["wait", 300], line(), PIXELS] });
+    const { order, answer } = askFacts(file);
+    const { said } = await logged(t, () => answer);
+    assert.deepEqual(order, [TOLD, "picture"]);
+    assert.equal(said, "");
+    assert.ok(runs().every(({ pid }) => !isRunning(pid)));
+  });
+}
+
+test("no picture: its word is the answer, whether the facts were told or not", async (t) => {
+  const error = (word) => [["line", { protocol: 1, error: word }], ["exit", 1]];
+  const known = await scriptOf(t, { facts: [["line", ALONE]], steps: [["wait", 1000], ...error("damaged")] });
+  const first = askFacts(known.file);
+  await first.answer;
+  assert.deepEqual(first.order, [TOLD, "damaged"]);
+  const unknown = await scriptOf(t, { facts: error("unsupported"), steps: error("unsupported") });
+  const second = askFacts(unknown.file);
+  await second.answer;
+  assert.deepEqual(second.order, ["unsupported"]);
+});
+
+test("the facts in the picture's place: failed", async (t) => {
+  const { file } = await scriptOf(t, { facts: [["line", ALONE]], steps: [["line", ALONE]] });
+  const { said } = await logged(t, () => askFacts(file).answer.then((result) => assert.deepEqual(result, { kind: "failed" })));
+  assert.match(said, /it sent no pixels/);
+});
+
+test("canceled before the facts: nothing is told, and both have gone", async (t) => {
+  const { file, runs } = await scriptOf(t, { facts: [["wait", 400], ["line", ALONE]], steps: [WAIT] });
+  const showing = new AbortController();
+  const { order, answer } = askFacts(file, { signal: showing.signal });
+  await until(() => runs().length === 2);
+  showing.abort();
+  await answer;
+  assert.ok(runs().every(({ pid }) => !isRunning(pid)));
+  await sleep(500);
+  assert.deepEqual(order, ["canceled"]);
+});
+
+test("canceled from inside onFacts, as a window that is closed then does", async (t) => {
+  const { file, runs } = await scriptOf(t, { facts: [["line", ALONE]], steps: [WAIT] });
+  const showing = new AbortController();
+  const result = await readWith(STAND_IN, ask(file, { signal: showing.signal, onFacts: () => showing.abort() }));
+  assert.deepEqual(result, { kind: "canceled" });
+  assert.ok(runs().every(({ pid }) => !isRunning(pid)));
+});
+
+test("a mistake in onFacts rejects the call, once both have gone", async (t) => {
+  const { file, runs } = await scriptOf(t, { facts: [["line", ALONE]], steps: [WAIT] });
+  await assert.rejects(readWith(STAND_IN, ask(file, { onFacts: () => { throw new Error("the caller's"); } })), /the caller's/);
+  assert.ok(runs().every(({ pid }) => !isRunning(pid)));
+  assert.equal(held.count, 0);
+});
+
+test("a document that is replaced tells nothing to the next one", async (t) => {
+  const old = await scriptOf(t, { facts: [["wait", 300], ["line", ALONE]], steps: [WAIT] });
+  const next = await scriptOf(t, { facts: [["line", { ...ALONE, original: { width: 900, height: 30, unit: "pixels" } }]], steps: [["wait", 600], line({ original: { width: 900, height: 30, unit: "pixels" } }), PIXELS] });
+  const sizes = [];
+  const onFacts = (facts) => sizes.push(facts.original.width);
+  const showing = new AbortController();
+  const replaced = askFacts(old.file, { signal: showing.signal, onFacts });
+  await until(() => old.runs().length === 2);
+  showing.abort();
+  await Promise.all([replaced.answer, askFacts(next.file, { onFacts }).answer]);
+  assert.deepEqual(sizes, [900]);
+});
+
 test("an app that holds too many pictures is told so, and not that the file is at fault", async (t) => {
   const { file } = await script(t, line(), PIXELS);
   held.isFull = true;
@@ -196,6 +299,7 @@ test("an app that holds too many pictures is told so, and not that the file is a
 test("canceled before the start: nothing is started", async (t) => {
   const { file, runs } = await script(t, line(), PIXELS);
   assert.deepEqual(await readWith(STAND_IN, ask(file, { signal: AbortSignal.abort() })), { kind: "canceled" });
+  assert.deepEqual(await readWith(STAND_IN, ask(file, { signal: AbortSignal.abort(), onFacts: () => assert.fail() })), { kind: "canceled" });
   assert.equal(runs().length, 0);
 });
 

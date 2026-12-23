@@ -114,17 +114,36 @@ pub fn sent(e: &kit_core::protocol::Event) -> bool {
     if matches!(e, Event::Ping { .. } | Event::Presented { .. } | Event::Error { .. } | Event::Closed | Event::Closing { .. } | Event::DisplayScale { .. }) {
         return false;
     }
-    let n = SENT.fetch_add(1, Ordering::AcqRel) + 1;
+    let n = expect_answer();
     if input_made(e) {
         INPUT_SENT.store(n, Ordering::Release);
     }
+    true
+}
+
+/// The app has one more thing to answer, an event or a ping alone (a close its window refused,
+/// closing.rs: were nothing to answer, an app that is stuck would never be found so, and its window
+/// would refuse for good). The count it answers.
+pub fn expect_answer() -> u64 {
+    let n = SENT.fetch_add(1, Ordering::AcqRel) + 1;
     ANSWERED_ALL.store(false, Ordering::Release);
     let _ = WAITING_SINCE.compare_exchange(0, now_ms() as u64, Ordering::AcqRel, Ordering::Acquire);
     // With the app on the interface thread these events arm nothing ([`armed`]).
     if !crate::rows::js_here() {
         wake();
     }
-    true
+    n
+}
+
+/// The count of what the app has been sent to answer.
+pub fn sent_so_far() -> u64 {
+    SENT.load(Ordering::Acquire)
+}
+
+/// The app has handled everything up to `count`. On the interface thread it handles each event as it
+/// is sent.
+pub fn has_reached(count: u64) -> bool {
+    crate::rows::js_here() || ANSWERED.load(Ordering::Acquire) >= count
 }
 
 /// The app answered the ping numbered `seq`: it has handled every event sent before it.
@@ -400,6 +419,7 @@ pub fn app_gone(why: &str) {
     if CLOSING.load(Ordering::Acquire) || GONE.swap(true, Ordering::AcqRel) {
         return;
     }
+    crate::unfinished::set(None);
     let gone = json!({"event": "app-gone", "why": why, "at": now_ms()});
     if !crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) {
         eprintln!("{gone}");
