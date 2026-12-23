@@ -113,6 +113,8 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | Variable | Read by | What it does |
 | --- | --- | --- |
 | `KIT_ADDON_LOCKED` | `crates/node-host/build-addon.sh`, `apps/canvas/dev/build-mac` | Set while a build holds the native module's lock, so a nested call does not wait on itself. |
+| `KIT_ADDON_REUSE` | `apps/canvas/dev/build-mac` | `1`: take a native module already made from the same Rust inputs, here or by main's workflow, instead of building one. The previews and a worktree's pictures set it. |
+| `KIT_MAC_PREPARED` | `apps/canvas/dev/build-mac` | Set while it holds its worktree's own lock (the packages, a module to reuse), so that its second start does not wait on itself. |
 | `KIT_MAC_BUILD` | `apps/canvas/dev/mac-env.sh` | The root of the Mac's build state. Default under the repository's `build/`. |
 | `KIT_RUNE_PATCH` | `apps/canvas/dev/build-mac` | Build the Mac canvas against a local checkout of the renderer's fork instead of the pinned revision. |
 

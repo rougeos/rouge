@@ -146,7 +146,8 @@ settle timer started (`docs/environment.md`).
   cover crops the sides, contain letterboxes, cover aligned left keeps the left end, a missing
   file draws the box alone and says why, each failure's kind (a missing file, a corrupt one,
   bytes that are no picture, a folder, a header over the limits), bytes draw as the file does,
-  two elements of one source at one size draw from one picture, a box widened through 30 sizes
+  two elements of one source at one size draw from one picture, another source in the same box is
+  drawn (given to the same element, and to a new one with its `testID`), a box widened through 30 sizes
   is decoded for once after it stops with its timers bounded, and inspect gives the state and the
   fit.
 - The canvas's group **Images**: fits, alignments, formats, failures, an 8K picture drawn at 640,

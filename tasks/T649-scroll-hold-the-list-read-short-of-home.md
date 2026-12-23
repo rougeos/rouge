@@ -1,11 +1,11 @@
 ---
 id: T649
 title: Scroll hold: the list read short of home after the lift, once on a hosted runner
-status: in-progress
+status: done
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:16Z
+updated: 2026-12-23T08:54Z
 ---
 
 ## Goal
@@ -20,8 +20,8 @@ No bound is loosened and no sleep is added as the fix.
 
 ## Done when
 
-- [ ] The cause named with a measurement: pinned runs at 2 and 4 CPUs that reproduce it or show how often it happens
-- [ ] The fault fixed where it is, a run read, landed
+- [x] The cause named with a measurement: pinned runs at 2 and 4 CPUs that reproduce it or show how often it happens
+- [x] The fault fixed where it is, a run read, landed
 
 ## Log
 
@@ -41,3 +41,20 @@ No bound is loosened and no sleep is added as the fix.
   - The fix's proof is queued (20261223-070444-fbbb): the check three times at 2 and at 4 processors, 320 tries of its new wait, and the check with the lift never sent, which must fail.
 - 2026-12-23T07:14Z The coordinator, 2026-12-23: the fix waits in the check itself, not in the list. Its workflow run starts once the pinned proof is read.
 - 2026-12-23T07:16Z Waiting on the build machine: the fix's proof (20261223-070444-fbbb) has been in the queue since 07:04 UTC, place 2 of 8 at 07:19. The workflow run follows once it is read (the coordinator starts it).
+- 2026-12-23T07:34Z The fix's proof is read (remote run 20261223-070444-fbbb, kit/t649-hold-home at 0ec1be09).
+  - The hold part three times at 2 processors and three at 4: six checks pass each time.
+  - With the lift never sent, hold.edge.home fails (the list stays at 14.6 points), so a list that stops short is still caught.
+  - The new wait: none of 320 tries read short of home. Before it, 1 of 320, at 2 processors. That count alone would prove little; the cause does: the app answered idle before it had taken the lift in.
+  - The coordinator is asked to start the kit workflow run.
+- 2026-12-23T07:34Z checked: The cause named with a measurement: pinned runs at 2 and 4 CPUs that reproduce it or show how often it happens
+- 2026-12-23T07:35Z The proof is read: the hold part passed six times pinned to 2 and 4 processors, 320 tries of the new wait with none read short, and a list that does not come home is still caught.
+  - It is judged on the hosted machines together with T539's branch, and lands as its own commit.
+- 2026-12-23T08:54Z checked: The fault fixed where it is, a run read, landed
+- 2026-12-23T08:54Z done
+
+## Result
+
+On main as 29834ee8.
+
+- The scroll hold check waits for the list to be home, instead of for an app that has not seen the lift.
+- Run 51283217446 read: no failure on arm64, x86_64 or macOS.

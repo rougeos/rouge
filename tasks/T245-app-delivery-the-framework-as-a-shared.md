@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T07:25Z
+updated: 2026-12-23T08:36Z
 ---
 
 ## Goal
@@ -178,3 +178,18 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
   - Tried once by hand on the stock Freedesktop Platform from Flathub (aarch64): the app starts and draws its window, with libcares from the extension. A second start gives the same one line and exit code 1.
   - Main is merged into the branch, the test app is at the framework's new pin (96c357391872), and a full run is on its way: 51275626677. The VM is stopped; its images in the build machine are removed.
   - Waiting on that run only.
+- 2026-12-23T07:31Z Stage 2 agent: the coordinator read the whole branch at e522402bd and asked for one change, to DL3: it is made and committed on my side, not pushed, so that the full run 51275626677 goes on.
+  - The test now times the script's whole run in the machine and spreads the 24 kills from its start to 120 % of that. In my VM the run took 85 ms; 13 kills left the source absent, 11 checked, none unchecked. With the old fixed times most kills came after the script had ended.
+  - One more fix to the same test: it looked for key files in the whole installation and tripped on a file inside the stock platform; it now looks in the one folder where such a key would be used.
+  - Waiting on the full run only. Then a push that names DL1 alone.
+- 2026-12-23T08:02Z Stage 2 agent: the packaging agent proposes that its command refuse app ids of four parts, which would refuse the test app's id (com.rougeos.test.Sample), and that the sample become com.rougeos.TestSample.
+  - Answered: easy to do, but the id's folder is from my brief, so it is the coordinator's choice. If agreed, it goes in the change that swaps in the packaging command.
+  - Still waiting on the full run 51275626677.
+- 2026-12-23T08:03Z The TEST app's id is now com.rougeos.TestSample, in a commit of its own (element, test, document), with one line in os/docs/app-delivery.md on why an id has exactly three parts.
+  - Not pushed: it goes with the DL3 commit once full run 51275626677 has ended. No build or test has run on it yet; that push's run is its first.
+- 2026-12-23T08:03Z Coordinator: once full run 51275626677 is green, origin/main is merged into the branch and the DL3 and id commits are pushed once with no job words, so the last run before the merge is a full one. If it is red, what failed is reported before any push. Waiting on that run.
+- 2026-12-23T08:36Z Full run 51275626677 (e522402bd) is green, and DL1 to DL3 passed in their first run in the suite, on x86_64.
+  - Together 129 s: 25 s to publish, 11 s to install and open, 47 s for DL2, 13 s for DL3. The row is in os/docs/ci.md.
+  - DL3's fixed kills, 20 to 480 ms: 3 left the source absent, 21 checked, none unchecked. The script's own time on the runner comes with the next run.
+  - Pushed 6fcc97e7d with no job words: main merged, the DL3 change, the id com.rougeos.TestSample, the times. This is the full run before the merge.
+- 2026-12-23T08:36Z OS coordinator: full run 51275626677 is green on e522402bd, DL1 to DL3 included (129 s together: publish 25 s, install and open 11 s, updates and rollback 47 s, repairs and kills 13 s). The last run before the merge is 51288207933 on 6fcc97e7d

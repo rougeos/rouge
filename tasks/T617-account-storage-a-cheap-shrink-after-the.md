@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T07:28Z
+updated: 2026-12-23T08:54Z
 ---
 
 ## Goal
@@ -108,3 +108,58 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - The build starts when the owner's Mac is free; what it costs on a real disk is measured then
 - 2026-12-23T07:28Z started
 - 2026-12-23T07:28Z Build started (delegated agent): worktree build/worktrees/t617, branch base/signout-cut from origin/main. Reading the code and the experiments' data before writing.
+- 2026-12-23T07:37Z The margin, from the 54 recorded tries and the trial's 10 steps (read, nothing run):
+  - btrfs refused every size up to 1.62 times what the folder used, but for 4 tries of 41 with one block above; in the emptied folders every step at 1.93 times or more was accepted
+  - so a step is started only when its new end is at least 1.75 times what the folder uses (and leaves the update's headroom free); a refused step is not tried again until the folder uses an eighth less
+  - found in the trial's script: it rounded a step's end down to a MiB, which cut into the block below, so each of its steps moved two blocks, the refused one too. Rounded up, a step moves one
+- 2026-12-23T07:37Z Plan of the code, all in space.rs but for one line in own.rs:
+  - a step runs inside the space manager's pass, under the space lock and the folder's lock (tried); anyone who waits for the space lock (a sign-in, an update's room request, a creation) stops it, and a sign-out stops it by the leaving mark, as for any step
+  - no punch in a step: the image keeps its space, so growing back is one resize; a cut between the two leaves a smaller file system in a larger image, which the next sign-in and the start-up now grow back over
+- 2026-12-23T07:37Z Correction of the count above: of the 54 tries, 32 had one block above the new end; btrfs refused 28 of them. The highest size refused was 1.62 times what was used; the 4 accepted were at 1.39, 1.61, 1.65 and 1.71. All 22 with more blocks above were refused, at 1.33 or less.
+- 2026-12-23T07:39Z Four tests written first and seen to fail on the code as it is (build machine, kernel 7.2):
+  - a sign-out of an emptied folder tried 6 sizes, wrote 1,745 MiB in 3.6 s and gave nothing back
+  - a room request during a sign-out was told NoRoom (the race of point 5 is real), and the room was there 0.03 s later
+  - 10 passes with nothing to do made 10 commits of the partition
+  - a file system left small by a cut stayed at 1,024 of 3,038 MiB after the next sign-in
+- 2026-12-23T07:45Z Code written in space.rs and own.rs, and the first tests pass on the build machine:
+  - the same emptied folder: one resize, 272 KiB written, 0.05 s (was 6 sizes, 1,745 MiB, 3.6 s)
+  - a room request during a sign-out is told Busy, and gets its room when asked again
+  - 10 passes with nothing to do: 0 commits (was 10)
+  - a file system left small by a cut is grown back at the next sign-in, and when the service starts again
+  - next: the tests of the background step (a sign-out, a sign-in and a request during it; one account)
+- 2026-12-23T07:52Z The step's own tests pass on the build machine (kernel 7.2), folders of 5 GiB emptied to 0.4:
+  - one step brought the end of the data from 5,179 to 603 MiB in 1.5 s, 386 MiB written; the sign-out after it kept 632 MiB
+  - a sign-out during a step waited 0.02 to 0.07 s (4 moments); the space lock (a sign-in, an update) was had in 0.05 to 0.10 s (3 moments); every file whole, no kernel error
+  - with one account nothing moves, unless an update was refused for room
+  - unit tests: 124 of 124
+  - next: the older root tests again, then the tests in the VM
+- 2026-12-23T07:55Z Pushed to base/signout-cut (the service, the VM tests, the trigger line), a run with [accounts] started
+  - a new VM part GB (GB1 to GB6) beside the containers' tests: one account does nothing; two accounts; a sign-out during a step and the same person back at once; another person and a restart during a step; three power cuts during a step
+  - the lab script is written: build/t617/lab-giveback.py (10 and 100 GiB, its own accounts, wiped at the end)
+  - the 1 TB root test: sign-in 0.4 to 0.5 s, sign-out 0.14 s, the closed folder 1,216 MiB for 159 used (limit: 2,048 more)
+- 2026-12-23T08:02Z The older root tests of the space manager: 32 of 32 pass on the build machine (with the change)
+  - now testing a risk found on rereading: a person who starts a fast copy while a step runs, when their folder is only as large as the step's end; it must not be told that the disk is full
+- 2026-12-23T08:04Z FOUND, and it concerns the code on main too: killing a shrink while the folder is being written to can turn the folder read-only, with its last writes lost.
+  - seen 1 time of 1 on the build machine (kernel 7.2): a 3 GiB copy begun during a step, the step's btrfs program killed; the kernel: 'error in merge_reloc_roots: errno=-4', 'forced readonly', transaction aborted; the sign-out said data may be lost
+  - why: the kill (a fatal signal) makes a wait for room fail with EINTR in a part of the relocation that must not fail. The earlier trials killed 20 shrinks, all on quiet folders
+  - on main the same kill is used for the shrink of an open folder: when its person signs out, and when its 10 s budget ends (another person's sign-in, an update's room). Not tried there yet
+  - next: stop a shrink with the kernel's own cancel (btrfs filesystem resize cancel), never with a kill; the test first on both
+- 2026-12-23T08:23Z The fault again, counted: a 3 GiB copy begun during a step, 6 runs of the test with the kill: the folder turned read-only once, and in 3 other runs the copy was told 'no space left' though the folder had room (while a step runs the folder is only as large as the step's end)
+  - Changed: a btrfs program is never killed inside the kernel. It is paused; outside the kernel it is ended there, inside it the kernel is asked to cancel the resize
+  - Changed: a step leaves 2 GiB at least to write into, and stops once the person writes fast (read from what btrfs has promised to data still in memory)
+  - with both: 8 copies of 8 complete, no error; a step stops within 1.4 s under such a copy
+  - running now: kill against cancel outside the service, 20 rounds each
+- 2026-12-23T08:32Z The earlier line on the kill, made exact: outside the service, a kill or a cancel at a random moment under a copy, 45 rounds each: none turned the file system read-only (24 kills and 28 cancels landed inside the shrink)
+  - So the read-only folder was seen ONCE, in the service's own test (kernel: merge_reloc_roots errno=-4, which is EINTR). It is rare, and these trials do not show by count that the cancel is better
+  - The reason to cancel stays: it sends no signal into the relocation, and costs nothing measurable. Next: a trial that ends the shrink as the room runs out, which is when it was seen
+- 2026-12-23T08:45Z The stop by the kernel's cancel, checked in the build machine: all 37 of the space manager's root tests pass (989 s), unit tests 124 of 124
+  - Under a step, a sign-out waited 0.01 to 0.28 s and a waiter for the space lock 0.05 to 0.54 s (with the kill 0.02 to 0.10 s; the machine was busier this time)
+  - A shrink for someone else that runs out of its time while its person's copy fills the folder: 0.3 to 5.0 s to stop, no error, everything kept
+  - Part GB gains GB7: three fast copies during a step, and the service's own process killed during one. Committed, not pushed: the accounts run on the commit before is still going
+- 2026-12-23T08:48Z The third trial, a shrink ended as the room runs out (25 rounds each, small files written too): no read-only folder either. In all, 33 kills and 37 cancels inside a shrink, no harm by either
+  - So the fault behind the change was seen once and not again: the cancel is a precaution with a known cause (EINTR in the relocation), not a fix shown by count. The refused copy is the common fault (3 of 5 runs before the change, none since: 14 copies)
+- 2026-12-23T08:49Z Correction to the last count: 11 copies were begun during a step since the change, not 14 (3 met no step); none was refused
+  - The accounts run on the commit before the change (51280912992): every part passes but GB, which passed GB1 and GB2 and then stopped on 'No space left on device' as its person filled the folder: probably the fault now fixed, but the service's log of that moment was not kept, so not proven. The test now says what the folder was at that moment
+  - Close protocol's root tests on the changed code: 7 of 7. Pushed, [accounts] run started
+- 2026-12-23T08:54Z The lab script has had a dry run against the real service, in private mounts of the build machine (--quick, 10 GiB, 2.6 minutes): it checks, measures, wipes its accounts and puts the service back, also after an error
+  - Seen there: sign-out while a step runs waited 0.08 s, the cut 0.03 to 0.32 s; three copies of 6 GiB begun during a step complete; the closed folder went from 9.2 to 3.2 GiB for 0.4 GiB used; 1 commit of the partition in 30 passes with nothing to do

@@ -5,7 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:24Z
+updated: 2026-12-23T08:14Z
 waiting: the owner
 preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
@@ -93,3 +93,4 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - The grid has the library's scroll fade; the foot's emoji and name are each in the library's CrossFade; the category icons go from 12 to 16 points.
   - Found on the way: a pressed category's title was centered in the list, not put at its top. Fixed from the rows' heights; a list has no way to ask for it, so it is a fourth library gap in the proposal.
   - Checked: ten entries pictured off-screen, 109 plain tests, the type check. Not seen: the cross-fade in motion.
+- 2026-12-23T08:14Z Waiting on the owner's answer to iteration 2: no message in the thread after 50 minutes. Still waiting.

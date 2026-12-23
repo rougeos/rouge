@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:26Z
+updated: 2026-12-23T08:48Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 
 ## Done when
 
-- [ ] A design accepted by the kit and OS coordinators, read by both outside readers
+- [x] A design accepted by the kit and OS coordinators, read by both outside readers
 - [ ] The artwork of a sandboxed player and of a web address shown in the bar, the gradient when there is none; the turn from one song to the next judged by the owner in the canvas
 - [ ] Checks: each kind of address, links and pipes, slow and endless answers, redirects to this machine, a header that lies about its size, no sandbox, no player's network
 - [ ] Tried with a real player on the image; landed
@@ -36,3 +36,53 @@ The bar itself never fetches or decodes anything. A small program finds and boun
 - 2026-12-23T07:26Z The design now holds the OS coordinator's requirements, and is ready for the outside readers.
   - The web part is a process of its own, closed in before it reads a byte from the network.
   - Found on the way: Landlock keeps a process off a socket named by its path only from its 9th version (the kernel's documentation), so alone it would leave the session's bus open to a hijacked web client. It also sets a system-call filter on itself, and the name is looked up outside it.
+- 2026-12-23T07:29Z Both outside readers are reading the design (at c7505404a). The text has since been tightened in one place, d865bb4a6: Landlock holds the web client to TCP port 443 and to no socket of the account, since the image's kernel has version 12. Their findings are checked against that one.
+- 2026-12-23T07:30Z The first outside reader has answered on the design; the second is still reading.
+  - Its strongest point: the trusted parent opens the approved connection and hands the confined web client the connected socket, so the client can open no connection of its own. It agrees with refusing every local address.
+- 2026-12-23T07:31Z The first outside reader has answered. Its strongest finding holds, and the design was wrong there:
+  - It took a player with no sandbox file under its root as unsandboxed, and gave it the network. On our image a sandboxed app speaks on the bus through a proxy process, and only its control group names it (os/docs/service.md).
+  - New rule: only a player positively known gets files or the network; any other gets the picture inside its message, or the gradient.
+  - The parent will also open the connection and hand it over, so a hijacked web client can reach nothing but that one server. libcurl's documentation allows it.
+  - The rewrite waits for the second reader.
+- 2026-12-23T07:31Z The first outside reader found a real mistake: a player with no sandbox file under its root was taken as unsandboxed, but on our image a sandboxed app reaches the bus through a proxy process.
+  - New rule: a player is known by its control group; any other may give only a picture inside its message, no file and no web address.
+- 2026-12-23T07:31Z Both outside readers have answered, and they agree on the main changes. The design is being rewritten; nothing is built.
+  - Taken: the parent opens the connection, the web client may open none; only public addresses, on the default route; any doubt about who the player is means only a picture inside the message.
+  - The most serious new point: a sandboxed app could replace its own data folder with a link into the person's files. The walk to the folder follows no link, and this gets its own check.
+- 2026-12-23T07:33Z Real players read on the test machine by the OS coordinator: Firefox and Chromium name a file in their own folder, mpv a cover beside the song, none a web address. So files come first in the building, the web after.
+  - Before any of it shows, T680: our rules refuse the player names that Spotify, Firefox, Chromium, VLC and mpv use, so the desktop sees no player from them today.
+- 2026-12-23T07:33Z OS coordinator: the readings on real players are made and sent (Firefox and Chromium: a file they write themselves; mpv: a file beside the song; none gave a web address)
+  - Today's rules hide these players from the desktop altogether: the owner's to rule, T680
+- 2026-12-23T07:33Z The design is rewritten after both outside readers and the readings with real players on the image; the commit is 7022daaf3 on kit/t677-artwork.
+  - Only a sandboxed app that is positively known may name a file or a web address; anything else sends the picture in its message or gets the gradient.
+  - The connection is opened outside the web client, which may then open nothing.
+  - No link is followed on the way to an app's own folder.
+  - Seen with real players: two browsers write a page's picture to a file of their own, and it can come 2 seconds late.
+  - Known limits of a first version: a cover beside the song and a media server at home show gradients.
+  - T680 comes first for a person: today the image's rules keep real browsers and players off the bar altogether.
+  - Nothing is built; the kit coordinator reads it next.
+- 2026-12-23T07:34Z The design is accepted at 7022daaf3 after both outside readers (kit/docs/proposals/now-playing-artwork.md on kit/t677-artwork).
+  - It is built in two steps: pictures from a player's own files and inside its message first, which is what Firefox and Chromium use; web addresses second.
+  - Both outside readers read the code before each step lands.
+- 2026-12-23T07:34Z checked: A design accepted by the kit and OS coordinators, read by both outside readers
+- 2026-12-23T07:48Z Step 1 is written and pushed (kit/t677-artwork, 0b81ba542). None of it has been compiled yet: its first remote run is last of 8 in the line for the machine's two slots.
+  - The program (kit/system/artwork) finds a player's picture, bounds it and hands it to T675's decoder, with no new crate. Its checks stand in for the decoder and for the control groups, which a check cannot make.
+  - The helper has player.artwork, asked for only while the app says that it watches it, within the design's limits.
+  - The package gives the pixels, and player.current numbers its song (track), so that a picture is never shown with another song. Type check clean.
+  - What the unit must hold is sent to the OS coordinator.
+  - Waiting on: a slot of the remote machine.
+- 2026-12-23T08:00Z The canvas entry for the turn between songs is written and drawn off-screen (a local draft, from T555's branch). It is not ready for the owner.
+  - What it shows: the last picture stays 300 ms at most, so that the next one turns in once; past that the song's colors turn in, and its picture fades in over them. Controls for both times.
+  - It waits for T642 on main: a picture went missing in my own drawing, which is T672's fault, fixed on T642's branch.
+  - Not seen yet: the motion itself.
+  - Step 1 is still waiting for a slot of the remote machine (place 6).
+- 2026-12-23T08:15Z First remote run of step 1 (x86_64, at 0b81ba542): it compiles with no warning.
+  - Passed: the unit tests (13 of the program, 38 of the helper), the player's checks, the licence list.
+  - Not shown: the program's own checks stopped before the first one, a fault of the script's reader (it lost the second of two lines that came together); fixed. The package's tests ran, but my filter hid their result.
+  - Next: the run again at the head with both put right, after T689's tests.
+- 2026-12-23T08:32Z main is merged in (T660 landed); the head is 3a64fbade, the program and the package unchanged by it.
+  - Second remote run started at 08:32Z at that head, in the line: all the checks, the package's tests shown this time, and a real status at the end.
+- 2026-12-23T08:48Z Second remote run (3a64fbade, x86_64): 89 of 91 of the program's checks pass: the doubts about who a player is, the decoder's bad answers, the bounds in time, the helper's asking and its limits, 0 wakeups at rest.
+  - Failed: a file in the app's data folder and one in its runtime folder. The checks' stand-in Home was under /tmp, which the program takes for the app's own /tmp, as it should. The refusals in those two folders are therefore not shown either.
+  - The setup is corrected and 4 checks added (c62fe700b); a third run is in the line.
+  - Also failed: a test of T660's, on main, that counts wakeups at rest (13 in 2 s, at most 6 allowed; 1 in its first run). The cause is being measured in the same run.

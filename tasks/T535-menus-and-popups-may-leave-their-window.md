@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:55Z
+updated: 2026-12-23T08:54Z
 ---
 
 ## Goal
@@ -492,3 +492,15 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - One macOS group was unjudged there: the window did not come back after a press revealed the desktop, so the lines after it had no verdict.
   - To fix on kit/t624-system-menus: the reveal gets its own app instance or goes last.
 - 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.
+- 2026-12-23T08:05Z Found by T642's agent, by reading: an overlay opened from inside a popup, replacing another in one commit against the same anchor and side, never learns where its anchor is. The second submenu would not open.
+  - Where: kit/crates/backend-rune/src/overlay.rs, attach(): its watch has no name of its own, so it takes the old one's place. A name from the overlay's own node would do.
+  - To be fixed, with a check that fails first, before this task's switch is turned on.
+- 2026-12-23T08:06Z Taken from the coordinator (#4401): the fault in attach() (kit/crates/backend-rune/src/overlay.rs), found by reading.
+  - Read there: the zero-size watch handed to popups::want is made with no key, unlike the stand-in for a point, which has one from the node's id.
+  - Order: first T624's remote run is read; then a check that opens a second submenu replacing the first in one commit and fails; then the name. The popups' switch stays off until it is in.
+- 2026-12-23T08:48Z The overlay that replaces another inside a popup (#4401): the check and the fix are pushed on kit/t535-overlay-watch, from main, [skip ci]; not verified yet.
+  - Our own menus can meet it: a submenu the pointer opened, handed to the keyboard with Right, is another list drawn in its place in one commit (menuList.tsx).
+  - c8ebca5ad: os.<path>.submenu-keys, judged by the popup itself, since the list takes keys whether or not its popup opened. 894eea443: the element that follows the anchor is named after its overlay's node.
+  - Remote run 20261223-084652-c8a3 is queued: the part with a module without the fix, then three times with it, then the other menu parts.
+  - Also kit/t535-mac-desktop, from main, 335c94a34: in the macOS check the press on the desktop comes last, each path's in an app of its own; what one part could not judge no longer stops the others; the sockets' paths stay short. It compiles; its proof is a hosted macOS run. T624's run 51289986829 in progress has the same arrangement.
+- 2026-12-23T08:54Z The coordinator put the macOS check's commit (335c94a34) in a joint tree, kit/joint-train-1223b at 49e70324d; its full run, on all three platforms, is also this commit's macOS run. Nothing is pushed to kit/t535-mac-desktop until the coordinator has read it.
