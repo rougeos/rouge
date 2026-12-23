@@ -29,6 +29,25 @@ Each entry says what changed, and one of:
 
 ## 2026-12-22
 
+- **New. System values: the sound output, and setting it with `useSystemWrite`** (T570, D228).
+  `useSystemValue(sound.output)` gives the default output: `name`, `volume` (1 is full, above 1
+  amplified, as volume controls show it), `isMuted`, and `isPresent: false` when the server has no
+  default output. `noService` when no sound server or session manager answers.
+  - `useSystemWrite(sound.output)` gives `set({ volume })` or `set({ isMuted })`, `isPending`,
+    and `refusal`: the last write's `refused` (the service's words in `detail`), `unavailable`
+    or `invalid`, until the next write.
+  - A write is a request: show the value read back, never the one asked for. A write that waits
+    behind another is replaced by the next of its kind (volume, mute), so a slider sends its last
+    value and a mute made meanwhile is kept.
+  - The package's README has an example controller: `kit/packages/system/README.md`.
+  - Not on the image yet, as for the battery; it also needs the sound server's own tools there.
+
+- **Act. Our apps' ids are under `com.rougeos`** (D227, T533). The placeholder `io.rouge` is
+  gone from the framework: its own apps, the template, the docs and the tests now name
+  `com.rougeos.<Name>`, and `APP_ID_NAMESPACE` is `com.rougeos`. An app whose `kit.id` is still
+  under `io.rouge` must move it (`io.rouge.Notes` becomes `com.rougeos.Notes`), with every
+  place that names it; until then the build warns that the id is outside our namespace.
+
 - **New. System values: `@rouge-kit/system`, the battery first** (T570, D228). Read a system value
   in a controller hook of the app's own with `useSystemValue(power.battery)`, and fake the
   controller on the canvas. The value is `{ kind: "unknown" }`, `{ kind: "noService" }` or
@@ -39,7 +58,25 @@ Each entry says what changed, and one of:
     at the first watch and ends after the last. An app that reads no value starts nothing.
   - Not on the image yet: there, until the helper is in it, every value stays `unknown`.
   - The study named the source `power.displayDevice`; it is `power.battery`. The sound output and
-    `useSystemWrite` come next.
+    `useSystemWrite` came the same day, above.
+
+- **Act. An app that opens files or folders declares what it opens** (`kit.opens`, T558;
+  [app-structure.md](app-structure.md), "Launches"). An open launch of a kind the app does not
+  declare is refused before any of its code runs, by the bus and by `kit-react start --open`; an
+  app without `kit.opens` is given no `open` at all. Files will declare `["inode/directory"]` when its
+  handler lands (T557); until then it declares nothing. Also:
+  - its desktop entry's Exec ends with `--files %F` (new: `kit-react start --files PATH...`, every
+    argument after it a path, none included), and its unit starts with `--from-bus`: an app the
+    bus starts for a refused call shows nothing and runs none of its code, stays 60 s for a call it
+    takes, and then ends;
+  - an open's paths are judged within 10 s; a disk or a network folder that does not answer by
+    then is refused (`com.rougeos.Launch.Stalled`);
+  - the argument after an option that takes a value is its value, never an option
+    (`--app --open` is the folder `--open`);
+  - a name that is not valid UTF-8 is refused on the bus (`com.rougeos.Launch.NotText`), and a
+    real U+FFFD in a name is delivered as it is (refused by the command line only);
+  - every visible start delivers exactly one first launch, `activate` or `open` (unchanged; now
+    said and checked on each route).
 
 - **New. A shell surface can take the pointer by regions, and reserve less than its thickness**
   (T555). `<ShellSurface pointer="regions">` lets presses through to the windows under it except
@@ -59,6 +96,16 @@ Each entry says what changed, and one of:
   the close (a cache above the `<Window>`) stays and is not collected: keep only what makes the
   next window fast. The app's code never sees a `gc`. See app-structure.md, "An app that runs
   without a window".
+
+- **Note. An app's unit follows its bus name** (T579): `kit-react service-files` writes
+  `Type=dbus` and `BusName=` the app's id. A launch that comes while an app ends is held by the bus
+  for its next process, where before it could hang and leave the app unopenable through the bus
+  for two minutes. The service manager's stop, which follows the name's release at once, is the
+  closing already under way: `onClosing`'s handlers run to their end, as before. So is the first
+  signal during a closing that a signal began (a SIGTERM, then the manager's stop); the signal
+  after it ends the process at once, where before the second did. A call that had
+  already reached the ending process is answered `Ending`, with nothing of it judged (our launcher
+  sends it again; T558's second review). Nothing in an app changes; an installed app's unit file changes with its next build.
 
 - **Note. Fix: a kept app's start window no longer flashes while the app loads** (T569). Before, at
   a visible start, a first render without a `<Window>` (a root that returns null while it reads
@@ -474,7 +521,7 @@ Each entry says what changed, and one of:
   repository's `package.json` and its one `package-lock.json` hold the framework's packages and
   every folder of `apps/` (the pattern `apps/*`); `kit/package.json` and `kit/package-lock.json`
   are gone, and the packages are installed in the root's `node_modules`. A new app, from the
-  root: `npx kit-react create apps/<name> --id io.rouge.<Name> --name "<Name>"`, then `npm
+  root: `npx kit-react create apps/<name> --id com.rougeos.<Name> --name "<Name>"`, then `npm
   install` at the root, which adds the app's two lines to the lock (commit them with the app).
   `npm ci`, `npm test` and `npm run typecheck` still work from `kit/`. A checkout or worktree
   made before this, once, from the repository's root: `rm -rf kit/node_modules && npm ci`

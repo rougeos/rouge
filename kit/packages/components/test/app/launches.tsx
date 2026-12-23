@@ -9,6 +9,9 @@
 // Each launch's line and each first frame's carry the collection at rest as the app's code sees it
 // then (T541; react's release.ts): how many ran and were held, when the last was due and ran, and
 // whether a `gc` is in sight, in the app's realm or in a context it makes.
+//
+// `{"event":"evaluated"}` is written as the bundle is evaluated, so that a check can tell that
+// none of the app's code ran (T558).
 import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
@@ -25,6 +28,8 @@ const OUT = process.env.LAUNCHES_OUT ?? "";
 const note = (line: object) => {
   if (OUT) appendFileSync(OUT, JSON.stringify({ ...line, at: Date.now() }) + "\n");
 };
+
+note({ event: "evaluated" });
 
 const release = () => ({
   ran: stats.releases,
@@ -92,6 +97,8 @@ onClosing(async (reason) => {
   note({ event: "closing", reason });
   // Held for the launches' check of a call that comes while the app ends.
   if (process.env.LAUNCHES_SLOW_CLOSING === "1") await new Promise((r) => setTimeout(r, 150));
+  // The handler's end: written only if it ran to it (T579, a stop signal in the closing).
+  note({ event: "closing-done", reason });
 });
 
 render(<App />);

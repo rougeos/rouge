@@ -26,11 +26,11 @@ import { useFocusedApp } from "./useFocusedApp.ts";
 /** Our apps' names by id. The prototypes of Files and Messages are shown by the names their
  *  apps will have. */
 const APP_NAMES: Readonly<Record<string, Text>> = {
-  "io.rouge.Tasks": t`Tasks`,
-  "io.rouge.Demo": t`Demo`,
-  "io.rouge.Template": t`Template`,
-  "io.rouge.prototypes.Files": t`Files`,
-  "io.rouge.prototypes.Messages": t`Messages`,
+  "com.rougeos.Tasks": t`Tasks`,
+  "com.rougeos.Demo": t`Demo`,
+  "com.rougeos.Template": t`Template`,
+  "com.rougeos.prototypes.Files": t`Files`,
+  "com.rougeos.prototypes.Messages": t`Messages`,
 };
 
 //

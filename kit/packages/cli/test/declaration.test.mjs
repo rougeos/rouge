@@ -2,20 +2,20 @@
 // sets from it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { APP_ID_NAMESPACE, DEFAULT_SIZE, appIdProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
+import { APP_ID_NAMESPACE, DEFAULT_SIZE, MAX_OPENS, appIdProblem, kindProblem, readDeclaration, applyDeclaration, windowOf } from "../node/declaration.mjs";
 
 test("ids follow Flatpak's rules for an application id", () => {
-  for (const ok of ["io.rouge.Dock", "io.rouge.shell_background", "org.example.App-Name", "a.b.c"]) assert.equal(appIdProblem(ok), undefined, ok);
-  for (const [bad, why] of [["io.rouge", "three"], ["io..rouge.Dock", "empty"], ["io.rouge.2Dock", "digit"], ["io.rou-ge.Dock", "not the last"], ["io.rouge.Dö", "character"], ["", "string"], [`io.rouge.${"x".repeat(250)}`, "255"]]) {
+  for (const ok of ["com.rougeos.Dock", "com.rougeos.shell_background", "org.example.App-Name", "a.b.c"]) assert.equal(appIdProblem(ok), undefined, ok);
+  for (const [bad, why] of [["com.rougeos", "three"], ["com..rougeos.Dock", "empty"], ["com.rougeos.2Dock", "digit"], ["com.rouge-os.Dock", "not the last"], ["com.rougeos.Dö", "character"], ["", "string"], [`com.rougeos.${"x".repeat(250)}`, "255"]]) {
     assert.match(appIdProblem(bad), new RegExp(why), bad);
   }
 });
 
 test("the namespace is ours", () => {
-  assert.equal(APP_ID_NAMESPACE, "io.rouge");
+  assert.equal(APP_ID_NAMESPACE, "com.rougeos");
 });
 
 function withApp(kit, f) {
@@ -30,17 +30,17 @@ function withApp(kit, f) {
 
 test("the declaration is read and checked", () => {
   assert.deepEqual(withApp(undefined, readDeclaration), {});
-  assert.deepEqual(withApp({ id: "io.rouge.Dock", name: "Dock", hasWindow: false }, readDeclaration), { id: "io.rouge.Dock", name: "Dock", hasWindow: false, hasSurfaces: true, readsShellFeed: false, takesSystemKeys: false, runsWithoutWindow: false });
-  assert.equal(withApp({ id: "io.rouge.Painter", hasWindow: false, hasSurfaces: false }, readDeclaration).hasSurfaces, false);
+  assert.deepEqual(withApp({ id: "com.rougeos.Dock", name: "Dock", hasWindow: false }, readDeclaration), { id: "com.rougeos.Dock", name: "Dock", hasWindow: false, hasSurfaces: true, readsShellFeed: false, takesSystemKeys: false, runsWithoutWindow: false });
+  assert.equal(withApp({ id: "com.rougeos.Painter", hasWindow: false, hasSurfaces: false }, readDeclaration).hasSurfaces, false);
   assert.throws(() => withApp({ hasSurfaces: false }, readDeclaration), /hasSurfaces is false only/);
   assert.throws(() => withApp({ hasWindow: false, hasSurfaces: "no" }, readDeclaration), /hasSurfaces must/);
   // The compositor's feed, only for a piece that asks (T431).
-  assert.equal(withApp({ id: "io.rouge.MenuBar", hasWindow: false, readsShellFeed: true }, readDeclaration).readsShellFeed, true);
+  assert.equal(withApp({ id: "com.rougeos.MenuBar", hasWindow: false, readsShellFeed: true }, readDeclaration).readsShellFeed, true);
   assert.throws(() => withApp({ readsShellFeed: true }, readDeclaration), /readsShellFeed is only for a piece/);
   assert.throws(() => withApp({ hasWindow: true, readsShellFeed: true }, readDeclaration), /readsShellFeed is only for a piece/);
   assert.throws(() => withApp({ hasWindow: false, readsShellFeed: "yes" }, readDeclaration), /readsShellFeed must/);
   // The system keys, on that feed only (T555).
-  assert.equal(withApp({ id: "io.rouge.MenuBar", hasWindow: false, readsShellFeed: true, takesSystemKeys: true }, readDeclaration).takesSystemKeys, true);
+  assert.equal(withApp({ id: "com.rougeos.MenuBar", hasWindow: false, readsShellFeed: true, takesSystemKeys: true }, readDeclaration).takesSystemKeys, true);
   assert.throws(() => withApp({ hasWindow: false, takesSystemKeys: true }, readDeclaration), /needs kit.readsShellFeed/);
   assert.throws(() => withApp({ hasWindow: false, readsShellFeed: true, takesSystemKeys: "yes" }, readDeclaration), /takesSystemKeys must/);
   assert.equal(withApp({ name: "Tasks" }, readDeclaration).hasWindow, true);
@@ -52,17 +52,17 @@ test("the declaration is read and checked", () => {
   }
   assert.throws(() => withApp({ hasWindow: false, minSize: [100, 100] }, readDeclaration), /minSize is for an app with a window/);
   // An app that runs without a window (T486), only with a window to close.
-  assert.equal(withApp({ id: "io.rouge.Files", runsWithoutWindow: true }, readDeclaration).runsWithoutWindow, true);
-  assert.equal(withApp({ id: "io.rouge.Tasks" }, readDeclaration).runsWithoutWindow, false);
+  assert.equal(withApp({ id: "com.rougeos.Files", runsWithoutWindow: true }, readDeclaration).runsWithoutWindow, true);
+  assert.equal(withApp({ id: "com.rougeos.Tasks" }, readDeclaration).runsWithoutWindow, false);
   assert.throws(() => withApp({ runsWithoutWindow: "yes" }, readDeclaration), /runsWithoutWindow must/);
   assert.throws(() => withApp({ hasWindow: false, runsWithoutWindow: true }, readDeclaration), /runsWithoutWindow is for an app with a window/);
 });
 
 test("the window's first size and title bar are declared, and checked (T561)", () => {
-  const decl = withApp({ id: "io.rouge.Files", minSize: [680, 360], size: [980, 600], titleBar: "hidden" }, readDeclaration);
+  const decl = withApp({ id: "com.rougeos.Files", minSize: [680, 360], size: [980, 600], titleBar: "hidden" }, readDeclaration);
   assert.deepEqual([decl.size, decl.titleBar], [[980, 600], "hidden"]);
   assert.equal(withApp({ titleBar: "shown" }, readDeclaration).titleBar, "shown");
-  const none = withApp({ id: "io.rouge.Tasks" }, readDeclaration);
+  const none = withApp({ id: "com.rougeos.Tasks" }, readDeclaration);
   assert.deepEqual([none.size, none.titleBar], [undefined, undefined]);
   for (const bad of [[980], [980, 600, 1], ["980", 600], [980.5, 600], [0, 600], [980, 10001], "980x600", {}]) {
     assert.throws(() => withApp({ size: bad }, readDeclaration), /kit.size must be \[width, height\]/, JSON.stringify(bad));
@@ -90,36 +90,63 @@ test("a flag goes over the declaration, the declaration over the environment, th
   assert.throws(() => windowOf({}, { titleBar: "none" }), /--title-bar: expected "shown" or "hidden"/);
 });
 
+test("what an app opens is declared, and checked (T558)", () => {
+  assert.deepEqual(withApp({ id: "com.rougeos.Files", opens: ["inode/directory"] }, readDeclaration).opens, ["inode/directory"]);
+  assert.deepEqual(withApp({ opens: ["image/*", "text/plain", "application/vnd.oasis.opendocument.text", "Image/SVG+XML"] }, readDeclaration).opens, ["image/*", "text/plain", "application/vnd.oasis.opendocument.text", "Image/SVG+XML"]);
+  // None, or an empty list: the app opens nothing.
+  assert.equal(withApp({ id: "com.rougeos.Tasks" }, readDeclaration).opens, undefined);
+  assert.equal(withApp({ opens: [] }, readDeclaration).opens, undefined);
+  assert.throws(() => withApp({ opens: "inode/directory" }, readDeclaration), /kit.opens must be a list of MIME types/);
+  for (const [bad, why] of [["*/*", "wildcard"], ["*", "type/subtype"], ["text", "type/subtype"], ["text/plain/x", "type/subtype"], ["text/", "subtype"], ["/plain", "type"],
+    ["text/pla*", "subtype"], ["image/*.png", "subtype"], ["text/ plain", "subtype"], [".text/plain", "type"], [`text/${"a".repeat(128)}`, "subtype"], [7, "string"], [null, "string"]]) {
+    assert.throws(() => withApp({ opens: [bad] }, readDeclaration), new RegExp(`kit.opens: .* is not a MIME type: .*${why.replace("*", "\\*")}`), JSON.stringify(bad));
+  }
+  assert.throws(() => withApp({ opens: ["text/plain", "Text/Plain"] }, readDeclaration), /Text\/Plain is named twice/);
+  assert.throws(() => withApp({ hasWindow: false, opens: ["text/plain"] }, readDeclaration), /kit.opens is for an app with a window/);
+  // At most as many kinds as the native side takes (crates/core/src/opens.rs, MAX_DECLARED).
+  const many = (n) => Array.from({ length: n }, (_, i) => `application/x-test-${i}`);
+  assert.equal(withApp({ opens: many(MAX_OPENS) }, readDeclaration).opens.length, MAX_OPENS);
+  assert.throws(() => withApp({ opens: many(MAX_OPENS + 1) }, readDeclaration), new RegExp(`kit.opens names ${MAX_OPENS + 1} kinds; an app declares at most ${MAX_OPENS}`));
+  const rust = readFileSync(new URL("../../../crates/core/src/opens.rs", import.meta.url), "utf8");
+  assert.match(rust, new RegExp(`pub const MAX_DECLARED: usize = ${MAX_OPENS};`), "the native side's bound is this one");
+  assert.equal(kindProblem(`text/${"a".repeat(127)}`), undefined);
+});
+
 test("the launcher's environment follows the declaration", () => {
   const saved = { ...process.env };
   try {
     delete process.env.KIT_APP_ID;
     delete process.env.KIT_SHELL;
     delete process.env.KIT_TITLE;
-    applyDeclaration({ id: "io.rouge.Dock", name: "Dock", hasWindow: false }, { dev: true });
-    assert.equal(process.env.KIT_APP_ID, "io.rouge.Dock.Devel");
+    applyDeclaration({ id: "com.rougeos.Dock", name: "Dock", hasWindow: false }, { dev: true });
+    assert.equal(process.env.KIT_APP_ID, "com.rougeos.Dock.Devel");
     assert.equal(process.env.KIT_SHELL, "1");
     assert.equal(process.env.KIT_TITLE, "Dock");
     delete process.env.KIT_SHELL;
-    applyDeclaration({ id: "io.rouge.Tasks", hasWindow: true });
-    assert.equal(process.env.KIT_APP_ID, "io.rouge.Tasks");
+    applyDeclaration({ id: "com.rougeos.Tasks", hasWindow: true });
+    assert.equal(process.env.KIT_APP_ID, "com.rougeos.Tasks");
     assert.equal(process.env.KIT_SHELL, undefined);
     assert.equal(process.env.KIT_MIN_SIZE, undefined);
-    applyDeclaration({ id: "io.rouge.prototypes.Files", minSize: [840, 420] });
+    applyDeclaration({ id: "com.rougeos.prototypes.Files", minSize: [840, 420] });
     assert.equal(process.env.KIT_MIN_SIZE, "840x420");
-    applyDeclaration({ id: "io.rouge.Tasks" });
+    applyDeclaration({ id: "com.rougeos.Tasks" });
     assert.equal(process.env.KIT_MIN_SIZE, undefined);
     assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, undefined);
-    applyDeclaration({ id: "io.rouge.Files", runsWithoutWindow: true });
+    applyDeclaration({ id: "com.rougeos.Files", runsWithoutWindow: true });
     assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, "1");
-    applyDeclaration({ id: "io.rouge.Tasks", runsWithoutWindow: false });
+    applyDeclaration({ id: "com.rougeos.Tasks", runsWithoutWindow: false });
     assert.equal(process.env.KIT_RUNS_WITHOUT_WINDOW, undefined);
+    assert.equal(process.env.KIT_OPENS, undefined);
+    applyDeclaration({ id: "com.rougeos.Files", opens: ["inode/directory", "image/*"] });
+    assert.equal(process.env.KIT_OPENS, "inode/directory,image/*");
+    applyDeclaration({ id: "com.rougeos.Tasks" });
+    assert.equal(process.env.KIT_OPENS, undefined);
   } finally {
     process.env = saved;
   }
 });
 
 test("an id whose unit name would be over systemd's 255 bytes is refused when the app is built or started", () => {
-  assert.throws(() => withApp({ id: `io.rouge.a${"-b".repeat(60)}` }, readDeclaration), /255/);
-  assert.equal(withApp({ id: `io.rouge.${"a".repeat(230)}` }, readDeclaration).id.length, 239);
+  assert.throws(() => withApp({ id: `com.rougeos.a${"-b".repeat(60)}` }, readDeclaration), /255/);
+  assert.equal(withApp({ id: `com.rougeos.${"a".repeat(230)}` }, readDeclaration).id.length, 242);
 });

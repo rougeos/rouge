@@ -1,11 +1,11 @@
 ---
 id: T573
 title: Compositor: draw only the part of a shell piece's surface that it has drawn into
-status: in-progress
+status: done
 owner: t194-overlays
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:20Z
+updated: 2026-12-23T00:21Z
 ---
 
 ## Goal
@@ -99,3 +99,33 @@ More pieces will have clear margins (notifications, the control center, the laun
 - 2026-12-22T23:20Z The fork patch builds and the framework's side works against it (the bar's set reached the compositor, 2 parts); the races are cases in the check (a closed layer surface, one with no first configure: accepted, no error); the framebuffer equals a full redraw after every change on both painters.
   - But the saving is not reproduced: at 2560x1600 at 1.75 on the cpu painter, a window dragged under the bar costs 6.99 ms a frame with a 28 pt bar, 7.36 with the 126 pt surface whole and 7.31 with the set declared. The gap is 0.4 ms, not the 3.4 ms this task was created on, and nothing on the gpu.
   - The coordinator holds the fork patch and everything else until one interleaved measurement (three variants, two scenes, both painters, two sizes, and the earlier scene rebuilt). If the gap stays under about half a millisecond everywhere, the work stops on its branch: a protocol, a fork patch and a timing rule are not worth it.
+- 2026-12-22T23:22Z The coordinator stopped the fork patch until the saving is measured (#3287): one job, interleaved rounds.
+  - frame_cost.py rewritten: three bars (28, 126 whole, 126 drawn), scenes middle (T555's, a window under the middle), side (a window under the clear part only) and pill (the bar's own frames), and 100 full redraws; both painters; 2560x1600 at 1.75 and 1920x1080 at 1; 5 rounds taking every case in turn.
+  - The clock's tick is not measured apart: it draws inside the 28 pt strip, where the three bars are the same; the pill stands for the bar's own frames.
+  - T555's 3.4 ms came from this same script and scene (remote run 20261222-195944-ebf1): its 28 pt bar took 4.05 ms then, 6.99 ms in today's run, its 126 pt bar 7.42 then, 7.36 today.
+  - Job started on 18b94fde.
+- 2026-12-22T23:49Z The saving, measured: remote run 20261222-232209-2c73 on 18b94fde, passed, 24 min, outputs removed.
+  - 5 interleaved rounds, medians of each round's frames; least / median of the 5, in ms. Bars: 28, 126 whole, 126 drawn.
+  - 2560x1600 at 1.75, pixman:
+  - middle: 5.01/5.03, 4.19/5.03, 3.31/5.24; rounds of 126 whole run 4.2 to 6.4.
+  - side: 1.59/3.99, 2.56/3.79, 1.67/3.91; rounds run 1.6 to 5.1.
+  - pill (the bar's own frames): -, 0.84/0.95, 0.41/0.47.
+  - full redraw, no window: 0.23/0.30, 0.50/0.57, 0.31/0.39.
+  - 1920x1080 at 1, pixman: middle 0.39, 0.48, 0.76; side 0.38, 0.50, 0.33; pill -, 0.44, 0.21; full 0.21, 0.36, 0.24 (medians).
+  - gles, both sizes: middle and side 0.24 to 0.43 for all three; full 2.14 against 2.14 and 1.32 against 1.27.
+  - gles pill: 126 drawn 1.16 and 1.02, against 0.29 and 0.36 whole: drawing the pill through the cut costs about 0.7 to 0.9 ms more a frame on llvmpipe.
+  - Reading:
+  - With a window moving, the gap between the bars is below the rounds' spread (1 to 2 ms on pixman at 1.75), in both scenes.
+  - The set halves the bar's own frames on pixman (0.47 ms saved at 1.75, 0.23 at scale 1) and the full redraw (0.18, 0.12), and costs 0.7 to 0.9 ms on gles's pill frames.
+  - T555's 3.4 ms came from one round of this same scene: the day, not the scene.
+- 2026-12-22T23:50Z done
+- 2026-12-23T00:21Z Cleanup asked by the coordinator: the renderer's scratch copy removed from the worktree (447 MB); the compositor's build on the remote slot (2.7 GB) removed, with build/t573 and compositor-libs (run 20261223-000631-8e29). Nothing more on the branch, head 18b94fde.
+
+## Result
+
+Stopped with a measurement; not landed. The work stays on its branch (kit/t573-drawn-areas, head 18b94fde).
+The saving it was started for was not there. The first reading (3.4 ms a frame more for the bar's 126 pt surface on the CPU painter) was one round on one day.
+Five interleaved rounds on the build machine (job of 2026-12-22, about 200 frames a case), at 2560 by 1600 and 1.75 on the CPU painter: a window moving under the bar, medians 5.03 ms with a 28 pt bar, 5.03 with the 126 pt one whole and 5.24 with the cut, the rounds of each scattering by 1 to 2 ms; a frame redrawn whole 0.30, 0.57 and 0.39 ms. On the GPU painter the three are within 0.05 ms, and the cut made the bar's own frames about 0.8 ms slower.
+The rule the coordinator had set before the measurement: under about half a millisecond on the CPU painter and nothing on the GPU one, in every scene, and the work stops. The one saving, about 0.47 ms on the bar's own frames on the CPU painter, is at that line and is paid back on the GPU painter.
+What exists on the branch, should a piece with a much larger clear margin need it: the protocol, read by both outside readers; the compositor's side with its check; the backend's part; the renderer accessor as a proposed patch (never pushed to the fork); and the measuring script.
+main's text is corrected (78966be5): the bar's README and the plan no longer say the cost exists or that this work lifts it.

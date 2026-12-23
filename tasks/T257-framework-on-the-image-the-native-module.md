@@ -5,7 +5,7 @@ status: done
 owner: image agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-22T19:09Z
+updated: 2026-12-22T23:31Z
 ---
 
 ## Goal
@@ -495,6 +495,9 @@ Lean: 1
 - 2026-12-22T18:53Z The image's agent has written nothing since about 18:06Z and reads no message; no command of its own is running. Nothing waits on it now: its pin's commit rides the OS coordinator's integration branch unchanged, and the resolver guard went to another agent. If the combined image run fails in something of the desktop's and it is still silent, the coordinator puts another agent on the branch.
 - 2026-12-22T19:09Z The resolver guard landed on main as ecfa615d with the apps side's fix: PASS image-resolver on both architectures in the combined run (about 0.2 s).
 - 2026-12-22T19:09Z The resolver guard landed on main as ecfa615d (the kit coordinator, from the combined run 51137026675). Nothing of the spell-check agent's part remains.
+- 2026-12-22T23:31Z The menu bar pin (cee5fa24) runs inside the OS coordinator's integration branch base/next; base/kit-menubar is not pushed.
+  - The Files pin goes to the OS coordinator's agent (base/files); none of mine.
+  - The resolver guard in kit's lock check went to another agent (kit/t257-resolver-guard): red on main's tree with apps/settings, green with the apps fix.
 
 ## Result
 

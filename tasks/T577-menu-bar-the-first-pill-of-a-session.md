@@ -5,7 +5,7 @@ status: in-progress
 owner: bar agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T22:32Z
+updated: 2026-12-22T23:25Z
 blocked: the first pill's time on the laptop's real GPU, from the Mac side once the bar is on it
 ---
 
@@ -98,3 +98,4 @@ The cause is not known. The agent's guess, not checked: the session's first shap
   - Open on one figure: the first pill's time on the laptop's real GPU.
   - Remote leftovers: both jobs removed build/t577 and reverted their job-only edits; nothing of mine is left on the slots.
 - 2026-12-22T22:32Z The findings are in the menu bar's README and in the check's KNOWN line text, carried on kit/t573-drawn-areas (10d9f5aa) so that T573's run sees them. No job numbers in tracked files.
+- 2026-12-22T23:25Z Seen in run 51189684567: on x86_64 the first pill was on time (black 1.16 s after the change, the line FIXED) while on arm64 it was not (1.75 s, KNOWN). So on software rendering the line goes either way with the runner; its mark stays, and a FIXED there is not a reason to remove it.

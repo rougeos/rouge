@@ -141,7 +141,7 @@ def main():
         "hid-mouse-battery": {"type": "Battery", "scope": "Device", "present": "1", "capacity": "30", "status": "Discharging"},
     })
     ours, theirs = socket.socketpair()
-    send(ours, {"feed": 1}, {"focus": {"app_id": "io.rouge.Tasks", "title": "Tasks"}})
+    send(ours, {"feed": 1}, {"focus": {"app_id": "com.rougeos.Tasks", "title": "Tasks"}})
     bar = start_bar(theirs.fileno(), ZONE, 11, on_battery)
     theirs.close()
     utc = None
@@ -181,7 +181,7 @@ def main():
         send(ours, {"focus": None})
         none = label_once(bar, "menu-bar-app-name", None)
         check("menubar.name-follows-the-feed", first == "Tasks" and other == "org.example.Other" and none is None,
-              {"io.rouge.Tasks": first, "org.example.Other": other, "no focus": none})
+              {"com.rougeos.Tasks": first, "org.example.Other": other, "no focus": none})
 
         battery = label(bar, "menu-bar-battery")
         check("menubar.battery", battery == "Battery 57%", {"battery": battery})

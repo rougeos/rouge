@@ -320,11 +320,11 @@ Which exits give the event:
 | --- | --- |
 | the person closed the last window | `"closed"` |
 | the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"` |
-| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`; a second signal of the three while the app waits ends it at once. |
+| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`. The first signal of the three once the closing has begun is that closing, already under way (under the app's unit the manager's stop follows the release of its name, T579); one after it ends the process at once. |
 | SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
 | a crash, SIGKILL, a power cut | none |
 | a failed start (T384's exit, `start-failure.mjs`): nothing of the app ran | none |
-| the bound itself, or a second signal | none (it is the end of the event) |
+| the bound itself, or a second signal during the closing | none (it is the end of the event) |
 | on macOS, logging out, restarting or shutting down | none today: the renderer skips its last step on a session end (T432; not verified on the test machine, and to be done as a task of its own) |
 
 With the interface-thread model (`KIT_THREAD=interface`, [threads.md](threads.md)) the app's own
@@ -381,7 +381,8 @@ A fake of this controller (`fake(useDraft, …)`) registers nothing: a canvas en
 process of its own to end. The check that holds the event is `closing` in the behaviour suite
 (`packages/components/test/closing.py`): a write held for 30 ms is on disk after a close and
 after each of the three signals, a handler that never settles and one that never returns are
-ended at the bound, and a second signal ends the process at once.
+ended at the bound, and a third signal ends the process at once (the second is the closing under
+way); `launches` holds the same under the app's unit's stop.
 
 ## The window's first size and its title bar
 
@@ -389,7 +390,7 @@ An app states them in its declaration, beside its minimum size (T561;
 [shell-surfaces.md](shell-surfaces.md), "The app's id"):
 
 ```json
-"kit": { "id": "io.rouge.Files", "name": "Files", "minSize": [680, 360], "size": [980, 600], "titleBar": "hidden" }
+"kit": { "id": "com.rougeos.Files", "name": "Files", "minSize": [680, 360], "size": [980, 600], "titleBar": "hidden" }
 ```
 
 - **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
@@ -409,7 +410,7 @@ window opens at once (T486, D225; the design is
 says so in its declaration, the `kit` section of its `package.json`:
 
 ```json
-"kit": { "id": "io.rouge.Files", "name": "Files", "runsWithoutWindow": true }
+"kit": { "id": "com.rougeos.Files", "name": "Files", "runsWithoutWindow": true }
 ```
 
 Who may: today, our own system apps. An app of anyone else will run without a window only while
@@ -532,13 +533,19 @@ type Launch =
   unit and hands its launch to it, so that the installed app always runs in its unit; a build of
   your own of such an app runs under its `.Devel` id (`kit-react dev`). Any program of the
   person's session may make the same calls on the bus (`org.freedesktop.Application`: `Activate`,
-  `Open`, `ActivateAction`): the launcher and the dock will.
+  `Open`, `ActivateAction`): the launcher and the dock will. Every visible start delivers exactly
+  one first launch, `activate` or `open`, to a handler registered before the app's first commit
+  (at the process's scope, or in a controller's effect of the first render): `isWindowlessStart()`
+  false means that launch is coming, true means none is owed (a bus call that started the app
+  windowless delivers its own), and there is no visible start without one.
 - **What is checked first**, by the framework before any of the app's code sees a call
   (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
-  escape, an escaped slash, a NUL or a raw blank refused); an action is one the app exports, with
-  its input. A refusal is answered to the caller as an error with its name
+  escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
+  `NotText`, since the paths an app is given are text); each path, in order, is of a kind the app
+  opens (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
+  refused, `Stalled`); an action is one the app exports, with its input. A refusal is answered to the caller as an error with its name
   (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
 - **Paths come as given**, decoded but not resolved: `/a/b/../c` is passed on as it is, and `..`,
@@ -562,6 +569,20 @@ type Launch =
 
   No action may delete, send, write or change a setting: a launch is something any program of
   the session can ask.
+- **What the app opens** is declared too, as MIME types (`inode/directory` for a folder, `type/*`
+  the one wildcard; T558, [the design](proposals/opens.md)):
+
+  ```json
+  "kit": { "id": "com.rougeos.Files", "opens": ["inode/directory"] }
+  ```
+
+  An open of anything else is refused before any of the app's code runs, on the bus and by
+  `kit-react start --open` alike, whole when one of its paths is refused, and a refused open
+  brings no window forward; an app that declares none refuses every open. A file's kind is read
+  from its name by the MIME database's globs, never from its content; a folder's by `stat`. The
+  desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
+  `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
+  launch; an app that opens nothing has neither.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,
   having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
   on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another

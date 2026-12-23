@@ -73,8 +73,8 @@ from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # 
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "lifetime.mjs")
-KEPT = {"id": "io.rouge.test.Lifetime", "runsWithoutWindow": True}
-PLAIN = {"id": "io.rouge.test.Lifetime"}
+KEPT = {"id": "com.rougeos.test.Lifetime", "runsWithoutWindow": True}
+PLAIN = {"id": "com.rougeos.test.Lifetime"}
 # The first size and the title bar an app declares (T561): not kit's default, nor the 400 by 300
 # the other checks pass as a flag.
 DECLARED_SIZE = [520, 340]
@@ -82,8 +82,8 @@ DECLARED = {"size": DECLARED_SIZE, "titleBar": "hidden"}
 REOPENS = 5
 # T569: apps of their own ids, for a second launch that reaches them (the others own no name); one
 # kept, one not.
-EARLY = {"id": "io.rouge.test.LifetimeEarly", "runsWithoutWindow": True, "actions": [{"name": "echo", "input": "text"}, {"name": "show"}]}
-EARLY_PLAIN = {"id": "io.rouge.test.LifetimeEarlyPlain"}
+EARLY = {"id": "com.rougeos.test.LifetimeEarly", "runsWithoutWindow": True, "actions": [{"name": "echo", "input": "text"}, {"name": "show"}]}
+EARLY_PLAIN = {"id": "com.rougeos.test.LifetimeEarlyPlain"}
 # How long the app holds its first render, so that the close lands before it has drawn: its window
 # is mapped well within this of the start, and closed at once.
 HOLD_MS = 1500

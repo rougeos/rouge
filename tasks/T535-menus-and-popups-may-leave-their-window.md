@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:19Z
+updated: 2026-12-23T00:28Z
 ---
 
 ## Goal
@@ -235,3 +235,41 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - On the CPU painter the restyle is cheap, so no gap shows there.
   - Cure in the backend: while its popup holds the keyboard, the window keeps its active look, as on macOS. Committed, to run next.
   - Open: the compositor's late return of the keyboard is a desktop/compositor matter; I have not touched it.
+- 2026-12-22T23:23Z Run 20261222-231340-7e67: 34 of 38 lines in the part (focus-away and tree included), exit 6 in 67 s.
+  - Now passing: the context menu opens with its press (the memo fix), and follows.
+  - Failing on the popup path: submenu, submenu-press, triangle, triangle-out, wider. The cause: the nested popup is refused with InvalidPlacement, because the submenu's overlap is a negative gap and the positioner takes none. Fix: the anchor is narrowed instead, with a unit test.
+  - Failing: focus-away on the popup path. The keyboard trace was added to see why.
+  - Waiting from now on run 20261222-232322-86a2, in the background.
+- 2026-12-22T23:29Z Run 20261222-232322-86a2 has been waiting for a remote slot for about 8 minutes (first in line). The wait is still running in the background.
+- 2026-12-22T23:42Z Run 20261222-232322-86a2: 38 of 40 lines in the part, exit 2 in 65 s. The unit tests pass (2 of 2).
+  - Now passing on the popup path: submenu, submenu-press, triangle, triangle-out, after the overlap fix.
+  - wider failed: the check's right-click had to be made again (3 s), and the labels had already grown. Wider now waits 4.5 s.
+  - focus-away failed: our compositor keeps the keyboard on a popup while its grab lasts, so moving the keyboard with test_focus does nothing. The step is now a press on another app's window.
+  - The press to view on lavapipe stayed 39.9 ms. The click's focus event still ran a view and a whole frame even with the look unchanged. With the switch on, a focus change that draws nothing new now runs no view.
+  - Waiting from now on run 20261222-234203-d08e, in the background.
+- 2026-12-22T23:46Z Run 20261222-234203-d08e was stopped while still queued, with no slot used. It was replaced by 20261222-234628-d494 at the new head, now waiting in the background. The new head carries the coordinator's rulings of #3321:
+  - A KNOWN line names T583 for right-clicks made again.
+  - A focus event draws only when the window's look changes, whatever the switch.
+  - The window inspect reports the look it was drawn with.
+  - New check: os.<path>.reactivated (the window, truly inactive after another app's window was pressed, is pressed and drawn active).
+- 2026-12-22T23:57Z Run 20261222-234628-d494: 38 PASS in the part, exit 4 in 81 s. Unit tests 2 of 2.
+  - wider now passes.
+  - focus-away and reactivated fail on both paths. The cause is the check's own: the other app's window, 640x480 and centered over ours, covered the trigger, so the menu never opened and the presses landed on it.
+  - The other window is now 900x100, so it shows past ours on both sides, and ours is pressed at a free spot.
+  - KNOWN on the popup path: the first right-click after a menu closed opened nothing 3 of 4 times (T583).
+  - Press to first frame, popup against window: lavapipe 52.4 against 24.6 ms (press to view 39.0 against 19.5); CPU painter 30.5 against 23.2 ms (19.1 against 20.1).
+  - Waiting from now on run 20261222-235736-909b, in the background.
+- 2026-12-22T23:58Z The coordinator, 2026-12-22: the popup path does not become the default before T583 is on main. Measured by the agent on the build machine: under our compositor the first right-click after a menu closed opened nothing 3 of 4 times on the popup path (the compositor's grab ends only at the next input, T583). The path behind its switch, its checks and the workflow step do not wait.
+  - Press to first frame, popup against menu in the window, after the focus cure: 52.4 against 24.6 ms on the software GPU path, 30.5 against 23.2 ms on the CPU painter. The cause of the rest is not found yet; the agent is tracing frames.
+- 2026-12-23T00:11Z Run 20261222-235736-909b: 41 PASS in the part, exit 1 in 59 s. focus-away passes on both paths.
+  - One line left, os.surface.reactivated.
+  - Cause found: another app's press ends our popup's grab, and the keyboard goes to the other app. But our window had already been told focused=false when its popup took the keyboard, so no event says it was left. It kept its active look.
+  - Cure: after the display server ends a popup's grab, the window is looked at again 120 ms later. If neither it nor a popup of ours holds the keyboard, it is left and drawn inactive.
+  - A press to first frame, popup against window: lavapipe 53.9 against 25.4 ms, CPU painter 30.5 against 23.9 ms.
+  - Merged origin/main (176eb272d). Waiting from now on run 20261223-001118-7fe0, in the background.
+- 2026-12-23T00:28Z Run 20261223-001118-7fe0: 41 PASS in the part, exit 1. Only os.surface.reactivated still fails, in two ways:
+  - lavapipe: the window was never drawn inactive. The popup was closed by a press outside it, a reason other than the grab's end, so the second look at the window did not run. It now runs after any close that is not the app's own.
+  - CPU painter and part: the window read inactive, but the first press on it brought no focus event within 3 s. That fits T583's grab that ends at the next input. The check now makes the press again, with a KNOWN line naming T583.
+  - The frame trace on lavapipe: after the click, focus=true at +0.3 ms, then window frames end at +1.5 and +21 ms, and the view comes at +38 ms. The menu's view seems to wait for the next frame tick after those frames. Each frame's timing and kind is now traced on both paths, to split it.
+  - Press to first frame: lavapipe 48.2 against 24.7 ms; CPU painter 31.7 against 23.8 ms.
+  - Waiting from now on run 20261223-002847-a187, in the background.

@@ -68,7 +68,7 @@ painter.serve("rouge", request => {
 
 ## The desktop's painter app
 
-`kit/apps/shell-painter` (`io.rouge.Painter`, set `rouge-1`) paints the frame of the window frame
+`kit/apps/shell-painter` (`com.rougeos.Painter`, set `rouge-1`) paints the frame of the window frame
 our apps draw for themselves (`packages/components/src/windowFrame.tsx`), from the same parts: the
 controls are `WindowControl` and the title `WindowTitle` (both taken out of the window frame,
 which uses them), the bar is the divided layout's bar (its tone, the line under it, the frame's

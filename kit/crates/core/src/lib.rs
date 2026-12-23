@@ -18,6 +18,7 @@ pub mod inspect;
 pub mod launch;
 pub mod liquid;
 pub mod motion;
+pub mod opens;
 pub mod overlay;
 pub mod overrides;
 pub mod painter;

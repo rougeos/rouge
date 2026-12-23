@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:09Z
+updated: 2026-12-23T00:31Z
 ---
 
 ## Goal
@@ -253,3 +253,24 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - The managers check now judges what this global adds over binding wl_compositor (the binding curve is any global's: T582).
   - The overlap check compares like with like, the least of the bench's frames.
   - One remote job started: unit, clippy, the materials step, the whole check, and T582's which-side-pays measure.
+- 2026-12-22T23:35Z Job 20261222-230859-522c at 372f101b9: unit 33/33; the materials step 106 passed, 0 failed; the whole check exit 0, 2599 passes; clippy one finding (a test loop), fixed in 7c5cc889d.
+  - Overlap, like with like (pixman, the least of six frames): one rectangle of radius 32 1.43 and 1.08 ms, sixteen copies 3.63 and 3.28 ms. Still 2.5-3 times one: identical parts are now merged where they are made (7c5cc889d).
+  - Managers: what this global adds over wl_compositor: 1.0-1.7 ms at 5,000, 2.4-6.6 ms at 20,000. The binding curve is the client's (T582).
+  - The coordinator's four points on 372f101b9 are in 6dfa601b0; job 20261222-233524-b211 checks the head.
+- 2026-12-22T23:47Z Head for the fourth look: 4cc861c23 (code 7c5cc889d), sent to the coordinator.
+  - Job 20261222-233524-b211 at 7c5cc889d: unit 36/36, the materials step 106 passed and 0 failed, clippy clean.
+  - Overlap after merging identical parts (pixman): one rectangle 1.01 ms, sixteen copies 1.00 ms.
+  - Open for the coordinator: on pixman, drawing what is behind reads other clients' shm buffers at draw time; whether such a failure should count toward turning the blur off for everyone.
+- 2026-12-22T23:51Z Coordinator's ruling (#3325) built at f466501a7: a failure drawing what is behind (other clients' content) counts toward neither the blur's health nor the material's give-up; the material is tried again in the next frame, inside the same bounds.
+  - Unit case: 100 frames of such failures, never off, never given up, one try a frame.
+  - Probe case: a buffer made unreadable (its pool cut) under a material, both painters; what the main frame and the client do is printed.
+  - Job 20261222-235121-ae98: unit, clippy, the materials step, the whole check.
+- 2026-12-23T00:20Z Job 20261222-235121-ae98 at f466501a7: unit 37/37, the materials step 108 passed and 0 failed, clippy clean, the whole check exit 0 with 2601 passes. Head sent for the fourth look.
+  - The unreadable-buffer case: on pixman one frame of the output is lost before the client is ended (on main, not the blur's); on OpenGL ES nothing is lost. Reported to the coordinator.
+- 2026-12-23T00:31Z The coordinator, 2026-12-23: the fourth outside look (second reader, on f466501a7) found new faults, and the stop condition set before it applies: the scheduler is cut down, with no fifth round of fixes.
+  - Checked by the coordinator in the code: a frame with no material returns before the scheduler's step and the health's end of frame; a material held out for room asks for no frame when its hold ends, so at rest it stays without its blur; a material's place is what is seen of it, so an opaque window dragged over its edge blurs it again every frame (any change in front, on the CPU painter), where the README said that costs no blur.
+  - Named by the reader and left to the agent to settle: 32-bit rectangle operations left on client-given geometry; every error while drawing what is behind counted as the client's, which with the coordinator's last ruling asked for frames with no end.
+  - The cut: the decision becomes a pure function of the current frame. Materials are admitted in order (the shell's, the focused window's, the rest front to back) within a cap on their number and on their pictures' memory; every admitted one that is stale is blurred in that frame, and the others are drawn without. A picture lives only while its material is admitted. Nothing in front is subtracted from a material's place. Any failure counts once a frame toward the one health rule, which runs on every frame.
+  - Removed: claims owed across frames, the hold for room, pictures kept for materials out of the frame, the give-up for one material, the caps on what is in front.
+  - The coordinator's ruling of the round before (a failure to draw what is behind counts toward nothing) is withdrawn.
+  - The cut is read once by both outside readers before it lands. The reader's text is kept untracked in the coordinator's build folder.

@@ -8,7 +8,20 @@
 // the helper ends, every value of its family is unknown again, and it is started again after a
 // pause (1 s, doubling to 30 s; back to 1 s once a helper has run a minute), while something
 // still watches it. Ending it is closing its input: it ends by itself.
-import type { Source, SystemValue } from "./sources.ts";
+//
+// A write is a line on the helper's input, {"write":source,"id":N,"value":…}; its answer is a line
+// with the same id and a result (done, refused with the service's words, unavailable, invalid,
+// superseded). A helper that ends answers nothing more: its writes in flight are unavailable.
+import type { Source, SystemValue, WritableSource } from "./sources.ts";
+
+/** A write's answer. `refused` carries the service's own words; the value shown after a write
+ *  is always the one read back. */
+export type WriteResult =
+  | { readonly kind: "done" }
+  | { readonly kind: "refused"; readonly detail: string }
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "superseded" };
 
 const PROTOCOL = 1;
 /** The longest line taken from a helper. */
@@ -22,6 +35,7 @@ const NO_SERVICE: SystemValue<never> = { kind: "noService" };
 
 interface Helper {
   readonly end: () => void;
+  readonly send: (line: string) => void;
 }
 
 interface Family {
@@ -37,6 +51,18 @@ interface Family {
   pauseMs: number;
   /** A helper that cannot be started or speaks another protocol is not started again. */
   isRefused: boolean;
+  /** Writes sent and not answered, by id. */
+  readonly pending: Map<number, (result: WriteResult) => void>;
+}
+
+let nextWrite = 1;
+const UNAVAILABLE: WriteResult = { kind: "unavailable" };
+const RESULTS = new Set(["done", "refused", "unavailable", "invalid", "superseded"]);
+
+function answerAll(family: Family, result: WriteResult): void {
+  const all = [...family.pending.values()];
+  family.pending.clear();
+  for (const resolve of all) resolve(result);
 }
 
 const families = new Map<string, Family>();
@@ -69,11 +95,20 @@ function setAll(family: Family, value: SystemValue<never>): void {
 }
 
 function onLine(family: Family, line: string): void {
-  let o: { source?: unknown; state?: unknown; value?: unknown };
+  let o: { source?: unknown; state?: unknown; value?: unknown; write?: unknown; result?: unknown; detail?: unknown };
   try {
     o = JSON.parse(line);
   } catch {
     log(`${family.name}: not a line of JSON: ${line.slice(0, 200)}`);
+    return;
+  }
+  if (typeof o.write === "number") {
+    const resolve = family.pending.get(o.write);
+    if (resolve === undefined) return;
+    family.pending.delete(o.write);
+    const kind = typeof o.result === "string" && RESULTS.has(o.result) ? o.result : "unavailable";
+    resolve(kind === "refused" ? { kind, detail: typeof o.detail === "string" ? o.detail.slice(0, 400) : "" }
+      : { kind } as WriteResult);
     return;
   }
   const source = typeof o.source === "string" ? family.sources.get(o.source) : undefined;
@@ -168,6 +203,7 @@ function start(family: Family): void {
     if (isOver) return;
     isOver = true;
     if (family.helper === helper) family.helper = undefined;
+    answerAll(family, UNAVAILABLE);
     setAll(family, UNKNOWN);
     notifyAll(family);
     if (family.watchers.size === 0 || family.isRefused) return;
@@ -181,7 +217,7 @@ function start(family: Family): void {
     over(`could not start (${e.message})`);
   });
   child.on("exit", (code, signal) => over(signal ? `ended by ${signal}` : `ended with ${code}`));
-  const helper: Helper = { end: () => child.stdin.end() };
+  const helper: Helper = { end: () => child.stdin.end(), send: (line) => child.stdin.write(line) };
   family.helper = helper;
 }
 
@@ -192,7 +228,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
   if (family === undefined) {
     family = {
       name: source.family, watchers: new Map(), values: new Map(), sources: new Map(), helper: undefined,
-      restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false,
+      restart: undefined, pauseMs: FIRST_PAUSE_MS, isRefused: false, pending: new Map(),
     };
     families.set(source.family, family);
   }
@@ -213,6 +249,7 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
     const helper = f.helper;
     f.helper = undefined;
     helper?.end();
+    answerAll(f, UNAVAILABLE);
     setAll(f, UNKNOWN);
     f.pauseMs = FIRST_PAUSE_MS;
   };
@@ -221,4 +258,17 @@ export function watch<T>(source: Source<T>, onChange: () => void): () => void {
 /** `source`'s value now: unknown until its helper has said. The same object until it changes. */
 export function current<T>(source: Source<T>): SystemValue<T> {
   return (families.get(source.family)?.values.get(source.name) ?? UNKNOWN) as SystemValue<T>;
+}
+
+/** Asks the source's helper to write `value`. The family must be watched (useSystemWrite keeps a
+ *  watch while it is mounted); with no helper running the answer is `unavailable` at once. */
+export function write<T, W>(source: WritableSource<T, W>, value: W): Promise<WriteResult> {
+  const family = families.get(source.family);
+  const helper = family?.helper;
+  if (family === undefined || helper === undefined) return Promise.resolve(UNAVAILABLE);
+  const id = nextWrite++;
+  return new Promise((resolve) => {
+    family.pending.set(id, resolve);
+    helper.send(`${JSON.stringify({ write: source.name, id, value: source.write(value) })}\n`);
+  });
 }

@@ -70,7 +70,7 @@ def t_clean_install():
     sibling = os.path.join(copy, "apps", "clean-install-sibling")
     before = json.load(open(os.path.join(copy, "package-lock.json")))["packages"]
     t = time.time()
-    p = subprocess.run([NODE, cli, "create", sibling, "--id", "io.rouge.CleanInstallSibling", "--name", "Clean Install Sibling"], cwd=copy, capture_output=True, text=True, timeout=60)
+    p = subprocess.run([NODE, cli, "create", sibling, "--id", "com.rougeos.CleanInstallSibling", "--name", "Clean Install Sibling"], cwd=copy, capture_output=True, text=True, timeout=60)
     if p.returncode == 0:
         p = subprocess.run(["npm", "install", "--no-audit", "--no-fund"], cwd=copy, capture_output=True, text=True, timeout=300)
     install_s = round(time.time() - t, 1)
