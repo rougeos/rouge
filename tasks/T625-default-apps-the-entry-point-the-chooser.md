@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:29Z
+updated: 2026-12-23T06:36Z
 ---
 
 ## Goal
@@ -27,3 +27,8 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
 
 - 2026-12-23T06:24Z assigned: t625-default-apps
 - 2026-12-23T06:29Z started
+- 2026-12-23T06:36Z The refusing entry and the rule that derives its kinds are in the design, on kit/t625-default-apps at 7c75fb6d2 (documents only).
+  - The entry is rouge-not-opened.desktop, a name with no dot, so that no installed app can ship one of the same name.
+  - The rule gives 20 kinds over the public database at the image's version (its 351 aliases match the count read on the image). Everything below the three program kinds would have been 51, JSON and notebooks among them, so text kinds are left off.
+  - Uncovered, and written there: scripts, ordinary kinds and links, which an installed app can still take in the platform library's readers when no app declares them. Four readings are asked of the base system.
+  - Read in public sources and computed, not tried on the image.

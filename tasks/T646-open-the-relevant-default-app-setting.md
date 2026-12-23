@@ -5,7 +5,9 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:29Z
+updated: 2026-12-23T06:38Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T572
 ---
 
@@ -19,6 +21,16 @@ For example, a PDF reader should be able to open the PDF choice in Settings. The
 
 Please propose a way for installed apps to reach this control and tell Apps and OS what is needed. The owner will review major architecture choices before implementation.
 
+## Choice
+
+An app may show a button such as "Change the default app", which opens Settings at the right page. It only opens the page: it carries no choice and changes nothing, and nothing happens without a press by the person. May every installed app do this?
+
+1. Yes, every installed app, with no question first, and only on a press by the person
+2. Yes, but the person is asked the first time each app does it
+3. Only the apps we ship
+
+Lean: 1
+
 ## Done when
 
 - [ ] Cover cold and running Settings, unavailable choices and callers in a sandbox. Keep navigation separate from the action that changes a preference.
@@ -28,3 +40,8 @@ Please propose a way for installed apps to reach this control and tell Apps and 
 
 - 2026-12-23T06:24Z assigned: t625-default-apps
 - 2026-12-23T06:29Z started
+- 2026-12-23T06:37Z The invitation is designed, on kit/t625-default-apps at 1377cb6ad: kit/docs/proposals/settings-links.md (a document only).
+  - Two routes compared: an action Settings declares, and a link scheme Settings declares. The link is recommended, because an app that is not ours is sandboxed and can already ask the portal to open a link, while an action would need a portal of our own.
+  - The general form is "open Settings at a named page, about one thing"; the first name is apps.defaults, with a file kind or a link kind. It only navigates.
+  - Four questions for the owner are listed and not settled. Apps and OS have not agreed to anything yet.
+- 2026-12-23T06:38Z asked: An app may show a button such as "Change the default app", which opens Settings at the right page. It only opens the page: it carries no choice and changes nothing, and nothing happens without a press by the person. May every installed app do this? (1: Yes, every installed app, with no question first, and only on a press by the person; 2: Yes, but the person is asked the first time each app does it; 3: Only the apps we ship)

@@ -232,6 +232,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `autofocus` | An element that takes the keyboard focus as it appears: an input, or a focusable element such as a list (T094). It is the first such element that a batch creates, and only when nothing in the window has the focus and the batch moves none. It never takes it this way inside an `ignores_autofocus` node. On an input in a modal, it is the control the modal focuses as it opens. |
 | `ignores_autofocus` | An element inside this node, at any depth, that has `autofocus` does not take the focus as it appears; this is for a preview, such as the canvas's stage. Nothing else changes: a press, Tab, a focus the app asks for, and a modal's own focus as it opens work as everywhere. |
 | `spelling` | What an input does with misspelled words, with the platform's spell checker: `check` marks them; `correct` also corrects a typing slip when the correction is near certain (D216), and until that rule exists marks exactly as `check` does; absent (or `off`) does nothing. Never anything in a `secure` input, whatever it is given (its text is not handed to a checker). |
+| `initial_selection` | A part of an input's text that it selects before it first takes the focus: `[start, end]`, in UTF-16 code units of its text (T639). The core puts the ends in order, clamps them to the text and widens them to whole graphemes; equal ends are a caret. It is spent at that first focus, however it comes: a focus by code, by Tab or by `autofocus` shows it, a click places its own caret. Until then it is set again when the app gives the input another `value`; afterwards nothing sets it, and a later patch of it does nothing. |
 | `return_submits` | A multi-line input where Return submits and Shift+Return or Option+Return starts a new line (a compose field); without it Return starts a line and Command+Return submits. |
 | `spring` | `[duration, bounce]`: in an animated batch, move this node's layout and paint changes on this spring ("Motion"). |
 | `layout` | In an animated batch, move this node's position and size on the default layout spring when they change. |
@@ -258,6 +259,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `moves_window` | In a window opened without its title bar: pressing and dragging the node moves the window, as a title bar does; the controls and fields inside it keep their presses, and a double press does what the platform does on a title bar (on macOS, what System Settings says: zoom, minimize or nothing). Elsewhere it does nothing ("The window's title bar", below). |
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
 | `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
+| `is_window_material` | This element's background is the window's material: where the platform blurs what is behind a window (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
 A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder's colour) and
@@ -303,9 +305,27 @@ window's own controls go (`window_controls`), and says how round the window's co
 - **Linux elsewhere, and other platforms for now:** nothing changes. The window keeps its frame,
   nothing moves it from the content, and the `window_controls` node takes no room.
 
+#### The window's material
+
+An element marked `is_window_material` has the window's material as its background (T530; the
+look is D226's). Where the platform draws a blur of what is behind the window, the backend asks
+for it behind the marked elements and sets the window's `translucent` state, which the
+`translucent:` variant reads (at the rank of `dark:` and `inactive:`); elsewhere the state stays
+off. So a style paints the opaque form by default and the translucent tint only where the blur
+is: the frame's chrome is `bg-chrome translucent:bg-material`.
+
+- **Linux, on our compositor** (a window opened for its shape, above, whose compositor also
+  offers `desktop/compositor/protocols/rouge-material-v1.xml`): after each frame the backend
+  tells the compositor the marked elements' rectangles as drawn (at most 16, whole points), and
+  reads its answer, whether it draws the blur (it does not when the desktop turned it off). The blur's size and strength are the compositor's
+  own; nothing of what is behind comes back to the app.
+- **Elsewhere, for now:** nothing is asked, and `translucent:` never applies.
+
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and
-`.window_controls(start, center)`; likewise `.ignores_autofocus()` for a node's `ignores_autofocus`.
+`.window_controls(start, center)`; likewise `.ignores_autofocus()` for a node's `ignores_autofocus`, and
+`.initial_selection(start..end)` for an input's `initial_selection`, whose range is in bytes there:
+the unit in which a Rust `str` is indexed and `str::rfind` answers.
 
 ### Style objects
 
@@ -387,7 +407,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `focuswithin` | `id`, `on`: the focus entered the node or a descendant (true), or left the subtree (false): it moved elsewhere in the window, or the focused descendant was removed; a move between two descendants sends nothing, nor does the window losing the keyboard (the focus stays where it is in the window, as for `focus`). With the focuswithin bit only; the node does not become focusable |
 | `scroll` | `id`, `x`, `y` (with the scroll bit only) |
 | `keydown` | `id`, `key`, `shift`, `cmd`, `alt`, `ctrl`: a key named in the node's `keys` |
-| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` shows; the client renders children with `index` props for them. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
+| `range` | `id`, `first`, `last` (exclusive): the rows a `vlist` or a `tlist` shows; for a `vlist` the client renders children with `index` props for them, for a `tlist` it is for the app alone (a table's `onRowsInView`). Worked out from the rows' estimate, without a padding above the rows. Sent when they change, never again for the same rows; `first <= last <= count`, at the end the last rows a viewport holds, and empty only for an empty list (T471) |
 | `rows` | `id`, `first`, `last` (exclusive), `req`: a frame is waiting for these rows of a `vlist`; the client renders them ahead of other work and marks the batch that brings them `answers: req` ([lists.md](lists.md)) |
 | `row` | `id`, `key`, `action`, and `shift`, `cmd`, `alt`, `count` as for `press`: the handler numbered `action` in a `tlist`'s template fired for the record `key` |
 | `key` | `key`, `shift`, `cmd`, `alt`, `ctrl`: a key no focused element used (a window-level shortcut); `key` is the character typed (lower case with a command modifier held) or a named key, as for `keydown` |

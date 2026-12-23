@@ -18,7 +18,9 @@ In the evening (to 21:15): `main` is warm and published a versioned image for th
 
 Late in the evening (to 22:10): the next desktop pin, going back's second stage and the Mac VM tool landed on `main`, each as its own merge, after the combined run was green on every job. `main` published `1.20261223.3346`, the first build whose Release carries the version and fresh installer files, with the aarch64 start fixed. The owner settled account storage (D404): the resizing stays and is made cheap, and giving space back must not hold up the sign-out. The Mac's disk went from 69 to about 385 GiB free.
 
-What most needs the owner: four questions in the inbox, oldest first below. One new finding to know of: the speaker protection service must not be switched on for a machine before a boundary of its own exists (T595).
+The last two hours (to 22:55): the owner answered three of the four questions in the inbox. Speakers start muted and only the protection service can unlock them (D405); our apps are served in Flatpak's native format as plain files, with the keys in the image only (D406); a new account has Documents, Downloads and Projects (D407). The work each one unblocks has started. A ruling of mine on the sign-out was corrected before anything was built on it (below, under problems).
+
+What most needs the owner: one question in the inbox, T475, on how apps and dev environments meet.
 
 ## Landed on main
 
@@ -42,8 +44,11 @@ What most needs the owner: four questions in the inbox, oldest first below. One 
 
 - **`main`'s run on the three merges** (51262368424) is building; it publishes the dev image with the pin and going back's second stage. Then the lab's update script and the new status wording are tried on the lab PC.
 - **The next pin, 96c35739 (T633),** is with an agent on its own branch: Files named in the bar, and the two launch trace lines printed by the image test, for the desktop's measure of a cold first frame.
-- **The sign-out's design (T617, from D404):** a design is written, and its experiments are running. Its main finding so far: cutting a folder's empty end needs no move and stays inside the sign-out; with the key gone nothing more can be given back safely. Two choices will come to the owner with the measured numbers.
-- **Default apps (T576):** three readings are done. An installed Flatpak can make itself the default for programs and scripts through its own MIME package; a system-wide list of defaults closes that for the kinds it names, without a patch to Flatpak. The desktop's design brings the entry and the kinds; the base ships the list.
+- **The sign-out (T617, from D404):** the experiments are done on the build machine and the lab PC. Cutting a folder's empty end takes 0.03 s and was never refused. What to do for a folder that was mostly emptied is being tried; nothing is built.
+- **App delivery, stage 2 (T245):** the framework's extension, a test app, a source with no key in the account, and its image test, with throwaway keys. The desktop's packaging command (T656) hands over a folder in Flatpak's own layout; agreed tonight.
+- **Temporary folders for each app (T657, the owner's question in T636):** sandboxed apps already have one of their own; image apps get one with a settings file of the base. Being built with the standard folders (T493).
+- **Pictures decoded in confinement (T640):** Quick Look first, then thumbnails.
+- **Default apps (T576):** the desktop's design is on `main` and the base's part has started: the refusing entry, the list derived from the image's own database, and its lint. Three readings are done. An installed Flatpak can make itself the default for programs and scripts through its own MIME package; a system-wide list of defaults closes that for the kinds it names, without a patch to Flatpak. The desktop's design brings the entry and the kinds; the base ships the list.
 - **The Mac's disk (T626):** each area has cleaned its own. A command that lists the build folder by owner, and a rule for what a finished task may leave, remain.
 - **Names (T534):** the base's own placeholder names (the account service's database name, the Flatpak tests' ids) remain.
 
@@ -53,19 +58,22 @@ What most needs the owner: four questions in the inbox, oldest first below. One 
 - **First-party apps on the stock Flatpak platform, hosted by us, double-signed (D402).** Point B (the signing format on our registry) is still open.
 - **An account's older copy of a core app is deleted at sign-in (D403),** which closed T288.
 - **Enterprise plan (D401),** and the cache limit raised to 100 GB by the owner (T538).
+- **Only the sound protection service, and root, may unlock the speakers (D405, T595):** a small check in our kernel fork. The kernel commit is read; a refinement of it is to be read again before its push.
+- **Our apps' source (D406, T245):** the native format on Cloudflare, the trusted keys in the image only, never in an account. Who makes the real keys, and where the second one lives, is asked when a first publication is near.
+- **A new account's folders (D407, T493):** Documents, Downloads and Projects, capitalized and in English on disk, shown translated.
 - **App ids under `com.rougeos` for now (D227, the desktop's record).** Applying it to the base's service names is the coordinator's reading.
 - **An app may outlive its last window (D225, the desktop's record):** the base's part is T518 and T519.
 - The coordinator's own: the sound service is not switched on for any machine before only that service can unlock the speakers. How that is done is the owner's choice, in the inbox (T595).
 
 ## Waiting on the owner
 
-- **T493:** which standard folders a person gets; asked again with capitalized names recommended, after the owner's question on my lowercase proposal.
-- **T245:** app delivery, point B, and where the second key lives.
 - **T475:** containers for apps and dev environments: asked again after the owner's question on how an editor meets an environment, with a trial of Docker inside a container.
 - **Disk:** Docker's unused cache and images on the Mac (up to 118 GB) and three old comparison machines (66 GB) are the owner's to prune or keep.
-- **T595:** the speaker unlock: a check in our kernel fork so that only the service's user can take it (recommended), or the driver as it is with the service holding the broad privilege.
 
 ## Problems and bottlenecks
+
+- **A ruling of mine on the sign-out was wrong for one case (T617).** From used folders I ruled that the sign-out only cuts a folder's empty end, and wrote it in D404. A folder that is filled and then mostly emptied keeps nearly all its space that way: 20.6 GiB held for 2.3 GiB of files. Found by testing that case before the build. D404 and spec 31 say so; how the last blocks are moved down in the background is being measured.
+- **The Mac's three build slots are short.** Between 22:35 and 22:50 two agents waited 4 to 10 minutes for one, partly behind an experiment of mine, which I stopped. Short jobs now go through the slot made for them.
 
 - **The cache eviction (T538).** A cold x86_64 build measured: 310 minutes in one run, 253 in another, one element at a time; 155 minutes go to parts of freedesktop-sdk its public cache does not serve, 89 to the kernel. The first cold run on `main` was cut at its limit and lost everything, which is what T567 now prevents. Making a cold build fit one run with room is T592.
 - **`main`'s second attempt lost its last job.** The job that makes the dev image and the installer waited four and a half hours inside itself for the image build, then built cold and met the six-hour limit. So that commit has no dev image. On a cold run that job cannot succeed as built (noted for T592).
@@ -84,8 +92,8 @@ What most needs the owner: four questions in the inbox, oldest first below. One 
 
 - Read `main`'s run on the three merges; try the lab's update script and the new status wording on the lab PC (T265, T325).
 - Read the next pin's run (T633) and land it; read Files' cold first frame on the lab PC for the desktop coordinator.
-- Read the sign-out experiments (T617), run the decisive ones on the lab PC, and put the two choices to the owner with numbers.
-- When the owner answers T595, T493, T245 or T475: record it and build.
+- Settle the background step for an emptied folder (T617) and have the sign-out built.
+- When the owner answers T475: record it and build.
 - Then, in the plan's order: the system list of defaults and the portal part of default apps (T576), the base's own names (T534), the start-time half of reserved app ids (T527).
 
 ## Corrections
@@ -93,3 +101,4 @@ What most needs the owner: four questions in the inbox, oldest first below. One 
 - 18:30: written first at 17:40, when the combined run was in progress. Its result, the five landings, the sound service's fix and the loss of `main`'s last job were added.
 - 21:15: the evening added (the warm run, the first versioned image, the lab PC, the sound service's merge, two faults of the publishing end, T595's question, the combined run).
 - 22:10: the late evening added (the three landings, the published build with its Release, D404 and the sign-out's design, default apps' readings, the disk and my wrong figures for it, two corrections on app delivery).
+- 22:55: the last hours added (three answers and what they started, the sign-out's correction, the build slots).

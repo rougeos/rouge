@@ -526,6 +526,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.ignoresAutoFocus) w.ignores_autofocus = true;
   if (p.windowControls) w.window_controls = p.windowControls;
   if (p.windowRadius !== undefined) w.window_radius = p.windowRadius;
+  if (p.isWindowMaterial) w.is_window_material = true;
   // A text whose children are strings and numbers only carries them as one string; one with
   // elements inside is a paragraph, whose children are its runs (docs/proposals/inline-text.md).
   if (type === "text" && isTextContent(p.children)) {
@@ -539,6 +540,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
+    if (p.initialSelection) w.initial_selection = [p.initialSelection.start, p.initialSelection.end];
   }
   if (p.autoFocus) w.autofocus = true;
   if (type === "icon") {

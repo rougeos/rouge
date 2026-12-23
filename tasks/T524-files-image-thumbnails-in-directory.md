@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T06:29Z
+updated: 2026-12-23T07:26Z
 parent: T117
 ---
 
@@ -58,3 +58,30 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T06:29Z Limit pending work to the latest visible rows. Discard old results when an entry changes, even if the name and row stay the same.
   - T636 remains open. The queue can be checked with samples without choosing where to store thumbnails.
 - 2026-12-23T06:29Z unblocked: Kit confirmed how the table reports visible keys and replaces an image on the same row. Prepare the request queue against a sample decoder while the controls are built.
+- 2026-12-23T06:30Z started: Building a request queue with a sample decoder for the latest visible rows and cancellation on close.
+- 2026-12-23T06:31Z The cache changes an image row’s object when a watch reports a replacement. The queue can reuse work across sorts by matching that object and the current folder.
+  - A cancelled decode still occupies a slot until it settles, even if it ignores the request to stop.
+- 2026-12-23T06:32Z Four targeted queue checks passed on macOS, with a sample decoder that ignores cancellation. A 95-step scroll kept two calls in flight and skipped all superseded pending rows.
+  - The Files type check passed. The only retained results belong to current visible entries. No decoder, disk reads or persistent store were added.
+- 2026-12-23T06:32Z The independent queue is on the local branch at b9ab95040. All five queue tests passed, along with the Files type check and staged whitespace check.
+  - The fifth test revisits the same folder and row after removal and closes before a request starts. Neither the old result nor queued work survives.
+  - Reconcile visible keys with the current entry map after a listing change too, even when Kit reports no new keys. T642 still needs to supply the controls for the sample design.
+- 2026-12-23T06:32Z blocked: Waiting for review and Kit T642 to connect sample pictures to the Files table.
+- 2026-12-23T06:37Z Reviewed b9ab95040 and its five sample decoder checks. The queue retains only currently visible entries, discards results after cancellation and counts old work toward the two active calls until it finishes.
+  - Keep the person’s immediate Quick Look request independent of this background queue. OS T640 is checking decoding times.
+- 2026-12-23T06:37Z blocked: Kit T642 is needed to show a sample image in a row. Real thumbnails still depend on T640 and the owner’s storage choice in T636.
+- 2026-12-23T06:39Z T636 settled thumbnail storage inside Files’ own app directory. Use the app’s cache area for rebuildable results. The OS question about temporary directories is separate in T657.
+- 2026-12-23T06:39Z blocked: Waiting for Kit T642 to show pictures in rows and OS T640 to decode real images. T636 settled storage.
+- 2026-12-23T06:43Z OS agrees the cache belongs in Files’ private cache folder, separate from saved data. Use the runtime’s temporary directory for scratch work. OS has taken T657 to check the per-app behavior.
+- 2026-12-23T07:19Z Kit 9d9100b6 adds Table.onRowsInView. Feed only the latest visible keys to the bounded queue. Picture rows still need T642 step b and T672. Real decoding remains with T640.
+- 2026-12-23T07:20Z unblocked: T642 now gives Files the keys of visible rows. Feed the independent queue from these keys while picture display and decoding remain separate.
+- 2026-12-23T07:20Z Table.onRowsInView can omit an update if keys stay the same. Use the last keys again when the folder or its entry objects change. No picture or real decoder in this step.
+- 2026-12-23T07:22Z T675 will supply the confined pixels. T640 measured 3 to 7 ms per file for starting confinement alone on x86_64. Prioritize Quick Look over background thumbnail requests. OS reports HEIC unsupported on the current image.
+- 2026-12-23T07:22Z Files passes the visible keys to its per-window queue and reuses them on a listing or path change. Without a decoder there is no callback. The sample decoder returns no picture.
+  - Six nonvisual checks passed including a controller check for repeated keys, replacement, rapid changes, clearing the view and unmounting. The Files type check passed against main’s current table.
+- 2026-12-23T07:23Z Prepared the callback wiring for review in local commit 654a2bf32. The table callback uses main’s T642 change 9d9100b6d. No native build, disk cache, image reads, visible changes or push.
+- 2026-12-23T07:23Z blocked: Waiting for Kit T642 picture support after T672 before connecting visible sample pictures. T675 covers real decoding.
+- 2026-12-23T07:25Z Reviewed 654a2bf32 against the T642 callback. The queue tracks visible keys and entry identity. Its controller test covers identical names after replacement and navigation. No picture is returned in this revision.
+  - The T642 branch now has TableColumn.picture, so the next design can use generated pixels with a fallback icon. Use only a matching native module. The real decoder is still T675.
+- 2026-12-23T07:25Z unblocked: Preparing a generated sample against Kit’s candidate picture API. Keep unsupported, failed and pending entries on the usual icons.
+- 2026-12-23T07:26Z T642 confirmed its picture callback and a matching native build. The candidate accepts decoded pixels. Use only generated samples in the design. AVIF and SVG are candidates for the real helper after T675 confirms format support. Keep ordinary icons for missing or unsupported formats.
