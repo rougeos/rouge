@@ -677,13 +677,24 @@ mod tests {
     #[test]
     fn a_token_is_remembered_a_minute_and_one_for_no_press_only_while_its_maker_is_there() {
         let gone = Arc::new(AtomicBool::new(false));
-        let grant = |press| Grant { press, maker: Some(Key::Process(7)), gone: gone.clone() };
-        let (made_for_one, made_for_none) = (grant(Some(1)), grant(None));
+        let grant = |press, answer| Grant { press, answer, maker: Some(Key::Process(7)), gone: gone.clone() };
+        let (made_for_one, made_for_none) = (grant(Some(1), None), grant(None, None));
         let within = TOKEN_KEPT - Duration::from_millis(1);
         assert!(made_for_one.remembered(within) && made_for_none.remembered(within));
         assert!(!made_for_one.remembered(TOKEN_KEPT) && !made_for_none.remembered(TOKEN_KEPT));
         gone.store(true, Ordering::Relaxed);
         assert!(made_for_one.remembered(within) && !made_for_none.remembered(within));
+        // Of a program that may have been started for the press: as one made
+        // for it, until the answer is that it was not.
+        let answer = |yes: Option<bool>| {
+            let a = Arc::new(Answer::default());
+            yes.into_iter().for_each(|y| a.give(y));
+            grant(Some(1), Some(a))
+        };
+        for (yes, stays) in [(None, true), (Some(true), true), (Some(false), false)] {
+            let g = answer(yes);
+            assert_eq!((g.is_from_press(), g.press().is_some(), g.remembered(within)), (yes, stays, stays), "{yes:?}");
+        }
     }
 
     /// `n` tokens of one maker, the oldest first, named by their place; of

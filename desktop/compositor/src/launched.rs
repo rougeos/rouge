@@ -109,6 +109,11 @@ fn asked_for(read: impl Fn(libc::pid_t) -> Option<Stat>, client: Process, app: P
 pub struct Answer(OnceLock<bool>);
 
 impl Answer {
+    /// Once: a second one changes nothing.
+    pub fn give(&self, yes: bool) {
+        let _ = self.0.set(yes);
+    }
+
     pub fn get(&self) -> Option<bool> {
         self.0.get().copied()
     }
@@ -147,8 +152,7 @@ impl Judge {
                 while HOLD.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                // The only one to answer: it is not answered yet.
-                let _ = q.answer.0.set(yes);
+                q.answer.give(yes);
                 wake();
             }
         });

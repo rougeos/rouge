@@ -11782,6 +11782,8 @@ def activation(renderer, target, work):
         for what, by, then, comes in (("the terminal", b, None, True), ("the terminal, and a key came first", b, KEY_A, False), ("another app", d, None, False)):
             reset()
             held(True)
+            enters = lambda: int(a("keys").split()[3])
+            n = enters()
             key(RETURN)
             t = token(program(by), "none")
             before = state()
@@ -11792,6 +11794,11 @@ def activation(renderer, target, work):
                 key(then)
             else:
                 held(False)
+            if comes:
+                # The answer wakes the loop by itself: nothing is asked of the
+                # compositor meanwhile, as that would.
+                woke = wait_for(lambda: enters() > n, 5)
+                check(woke, f"{renderer}: the window has the keyboard once it is known who started the program, with nothing else going on (T511)")
             wait_for(lambda: state()[0] == [ia] or byid(ia)["attention"], 5)
             now = state()
             check(meanwhile == before and not m and (now[0] == [ia]) == comes and byid(ia)["attention"] != comes,
