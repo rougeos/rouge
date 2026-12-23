@@ -35,6 +35,19 @@ round (M):
 | Two letters typed at once, 24 times | lost each time | kept each time |
 | The shell is busy for 1.5 s | 1,463 ms | 17 ms |
 
+The real panel, built (M, gh-51432755619: a hosted arm64 runner, no graphics card, the bar and the
+launcher in one program):
+
+| | 40 apps | 500 apps |
+| --- | --- | --- |
+| From the key to the refresh that shows it: the median, and the worst of 30 | 17 ms, 18 ms | 17 ms, 18 ms |
+| From the first letter to its results: the median, and the worst of 8 | 44 ms, 50 ms | 52 ms, 57 ms |
+| From a later letter to its results: the median, and the worst of 26 | 18 ms, 45 ms | 18 ms, 51 ms |
+| Ready, after the compositor's start | 2,601 ms | 2,566 ms |
+| The program's memory at rest | 329 MB | 341 MB |
+
+A key that comes in the very frame of the closing waits for the next one: 33 ms.
+
 Not measured yet: a real screen, and a graphics card.
 
 So it is C. The owner asked for "speed speed speed" (D174), and A cannot give one frame: the key goes
@@ -92,9 +105,9 @@ The program is never ended then either.
 - **What changes meanwhile is drawn before the next opening:** the display's scale and size, light and
   dark, the text's size, the list of apps. If the key comes first, the old picture may be there for one
   frame. A wrong size never stays longer.
-- **After a sign-in** the first painting takes its time, 641 ms without a graphics card (M, T808). The key
-  is remembered until the panel is ready. When that is, counted from the program's start, is among the
-  figures.
+- **After a sign-in** the first painting takes its time. The bar was on the screen and the panel ready at
+  the same look, 2.6 and 3.0 s after the compositor's start, without a graphics card (M, two starts, looked
+  at every 5 ms). The key is remembered until then.
 
 ## The surface
 
@@ -150,7 +163,9 @@ The program is never ended then either.
   both the letter and its results, with the framework's record of drawn frames (as `key_delay.py` does).
 - **With 40 and 500 apps.** Without a graphics card on a hosted runner. With one on the test PC, by the
   base system's coordinator.
-- **Targets,** from the design: one frame at the median, two at the 95th percentile, for both.
+- **Targets,** from the design: one frame at the median, two at the 95th percentile, for both. The key meets
+  them. A letter does not yet, without a graphics card: the first one takes three frames, and a later one
+  one at the median and three at the 95th percentile.
 
 ## The order
 
