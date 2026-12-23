@@ -18,7 +18,7 @@ mkdirSync(join(pkg, "node_modules"), { recursive: true });
 const dir = mkdtempSync(join(pkg, "node_modules", ".test-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 await build({
-  stdin: { contents: `export * from "./src/index.ts"; export { decodedImage } from "@rouge-kit/react"; export { readPixelsWith, readWith } from "./src/readPicture.ts";`, resolveDir: pkg, loader: "ts" },
+  stdin: { contents: `export * from "./src/index.ts"; export { decodedImage } from "@rouge-kit/react"; export { readPixelsWith, readWith } from "./src/readPicture.ts"; export { helperInFlatpak } from "./src/helper.ts";`, resolveDir: pkg, loader: "ts" },
   outfile: join(dir, "pictures.mjs"),
   bundle: true,
   platform: "node",
@@ -39,9 +39,10 @@ globalThis.__kitHost = {
     return { get id() { return id; }, release() { if (id) held.count--; id = 0; } };
   },
 };
-const { PICTURE_FORMATS, decodedImage, readPicture, readPixels, readPixelsWith, readWith } = await import(pathToFileURL(join(dir, "pictures.mjs")).href);
+const { PICTURE_FORMATS, decodedImage, helperInFlatpak, readPicture, readPixels, readPixelsWith, readWith } = await import(pathToFileURL(join(dir, "pictures.mjs")).href);
 
-const STAND_IN = join(pkg, "test", "standIn.mjs");
+const STAND_IN_PATH = join(pkg, "test", "standIn.mjs");
+const STAND_IN = { command: [STAND_IN_PATH], isInFlatpak: false };
 const NAME = "a-private-name";
 let written = 0;
 
@@ -463,9 +464,74 @@ test("one open file: twice in turn, twice at once, and after it was read to its 
 
 test("no helper on the system: failed, and the log says why", async (t) => {
   const { file } = await script(t);
-  const { result, said } = await logged(t, () => readWith(join(dir, "missing"), ask(file)));
+  const { result, said } = await logged(t, () => readWith({ ...STAND_IN, command: [join(dir, "missing")] }, ask(file)));
   assert.deepEqual(result, { kind: "failed" });
   assert.match(said, /could not be started \(ENOENT\)/);
+});
+
+//
+// In a Flatpak: the same helper, started by Flatpak's portal, with a stand-in for that too.
+//
+
+/** The helper as an app in a Flatpak starts it; `wrong` is what goes wrong in the portal's place. */
+function inFlatpak({ wrong = [], path = STAND_IN_PATH, spawn = join(pkg, "test", "standInSpawn.mjs") } = {}) {
+  const { command: [program, ...rest], ...helper } = helperInFlatpak(path);
+  assert.equal(program, "/usr/bin/flatpak-spawn");
+  return { ...helper, command: [spawn, ...wrong, ...rest] };
+}
+
+test("in a Flatpak: a sandbox and no network are asked for, and the answer is the helper's own", async (t) => {
+  // The stand-in for the portal starts nothing without those options.
+  const { file, runs } = await scriptOf(t, { facts: [["line", ALONE]], steps: [["wait", 1500], line(), PIXELS] });
+  const order = [];
+  const result = await readWith(inFlatpak(), ask(file, { onFacts: (facts) => order.push(facts) }));
+  assert.deepEqual([result.kind, order, held.last.every((byte) => byte === 7)], ["picture", [TOLD], true]);
+  assert.deepEqual(runs().map((run) => run.args.join(" ")).sort(), [
+    "--in-flatpak --facts --page 1 --kinds jpeg,pdf",
+    "--in-flatpak --fit 6x5 --page 1 --kinds jpeg,pdf",
+  ]);
+  result.image.release();
+});
+
+test("in a Flatpak: the helper's words are the answer, and no sandbox is failed", async (t) => {
+  for (const [word, kind] of [["damaged", "damaged"], ["unsupported", "unsupported"], ["cannotConfine", "failed"]]) {
+    const { file } = await script(t, ["line", { protocol: 1, error: word }], ["exit", 1]);
+    const { result } = await logged(t, () => readWith(inFlatpak(), ask(file)));
+    assert.deepEqual(result, { kind }, word);
+  }
+});
+
+for (const [when, how, why] of [
+  ["the portal refuses", { wrong: ["refuse"] }, /portal did not start it: .*not activatable/],
+  ["the helper is not there", { path: join(dir, "missing") }, /portal did not start it: .*no such program/],
+  ["the platform has no flatpak-spawn", { spawn: join(dir, "missing") }, /could not be started \(ENOENT\)/],
+]) {
+  test(`in a Flatpak where ${when}: unsupported, said once in the log, and nothing is decoded`, async (t) => {
+    const { file, runs } = await script(t, line(), PIXELS);
+    const { result, said } = await logged(t, async () => {
+      const kinds = [];
+      for (const more of [{}, {}, { onFacts: () => assert.fail("nothing is known of the file") }]) {
+        kinds.push((await readWith(inFlatpak(how), ask(file, more))).kind);
+      }
+      return kinds;
+    });
+    assert.deepEqual(result, ["unsupported", "unsupported", "unsupported"]);
+    assert.match(said, why);
+    assert.equal(said.trim().split("\n").length, 1);
+    assert.equal(runs().length, 0);
+  });
+}
+
+test("in a Flatpak: canceled, and answered once the portal has ended the helper", async (t) => {
+  const { file, runs } = await scriptOf(t, { facts: [WAIT], steps: [line(), ["bytes", 50], WAIT] });
+  const showing = new AbortController();
+  const answer = readWith(inFlatpak(), ask(file, { signal: showing.signal, onFacts: () => {} }));
+  await until(() => runs().length === 2);
+  showing.abort();
+  assert.deepEqual(await answer, { kind: "canceled" });
+  // The output closes as the helper ends; its parent may not have looked yet.
+  await until(() => runs().every(({ pid }) => !isRunning(pid)));
+  assert.equal(held.count, 0);
 });
 
 test("where there is no decoder: unsupported", async (t) => {
