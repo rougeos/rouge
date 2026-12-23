@@ -1,7 +1,8 @@
 // The faint text comparison (T862): the library's third gray as it is, and its places in the second
 // gray as kit/docs/proposals/faint-text.md proposes, side by side on whole screens; what cannot be
-// used, in one fade; and the accents as text. The hidden entry is the library's own window, that
-// the copies are compared with.
+// used, in one fade; and the accents as text. Two entries are hidden: the library's own window, that
+// the copies are compared with, and the launcher over a white window, which joins the second page
+// once the owner has answered the first question.
 import { entry } from "@rouge-kit/canvas";
 import { Tr, t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
@@ -12,6 +13,7 @@ import { chevronLeft, chevronRight, download, folder, house, monitor } from "@ro
 import { FaintAccents } from "./faintAccents.tsx";
 import { FaintDrives } from "./faintDrives.tsx";
 import { FaintFiles } from "./faintFiles.tsx";
+import { FaintLauncher } from "./faintLauncher.tsx";
 import { FaintMenu } from "./faintMenu.tsx";
 import { FaintPair } from "./faintPair.tsx";
 import { FaintPreview } from "./faintPreview.tsx";
@@ -185,3 +187,12 @@ export const LibraryWindow = entry("Faint text: the library's own window", () =>
     </Body>
   </WindowFrame>
 ), { group: "Lab/Faint text", hidden: true, size: [668, 284], background: "sunken", padding: 24 });
+
+export const LauncherOverWhite = entry("Faint text: the launcher over a white window", () => (
+  <FaintPair
+    title={t`The launcher, over a white window`}
+    today={t`"Apps" and the magnifier: 3.8 dark, 5.3 light`}
+    proposed={t`A stronger second gray on the see-through material: 4.5 dark; light as today`}
+    render={look => <FaintLauncher look={look} />}
+  />
+), { group: "Lab/Faint text", hidden: true, size: [1312, 370], background: "sunken", padding: 24 });

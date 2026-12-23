@@ -61,6 +61,11 @@ does not mend that.** It takes one of three things: primary for that text, a sec
 the material, or a material of 84% in dark and not 76%. The last one changes the material's look,
 which has a design round of its own.
 
+The lean is the second: 68% on the material only, in dark (4.5 over white). It keeps the rank between a
+title and its rows, which primary would lose, and leaves the material's look alone. In light nothing
+changes. Its pair is drawn, in a hidden entry, and is for the owner once the questions below are
+answered.
+
 A button on the window's material is the other place (3.9). The library draws primary on it
 already; in an inactive window its icon would take secondary, and 3 to 1 is enough for an icon.
 
