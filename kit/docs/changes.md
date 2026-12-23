@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
+  No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
+  for a color, `enter-scale exit-scale` for something that appears and leaves.
+  - Found: `transition`, `duration-*`, `ease-*`, `spring-*`, `delay-*` and `enter-delay-*` in a style,
+    a `spring` given as a prop, and curves in an app's own style sheet.
+  - One that the owner has settled is listed with its reason in
+    `packages/components/test/motion-one-offs.test.mjs`.
+
 - **Note. A window's edge is a dark line outside and a light one inside, in light as in dark**
   (T622; [design/tokens.md](../design/tokens.md), "A window's edge is two lines").
   - Nothing to write. An app's own window on our desktop has both lines, over whatever the app
