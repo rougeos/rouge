@@ -438,7 +438,7 @@ At 1.25, 1.5 and 1.75 a line's height is seldom a whole number of screen pixels.
   `caret_height.py` compute their places from points, so they are right at whole scales only.
 - **A selection over several lines** showed a light stripe, one pixel tall, beside a blank line: the two
   lines' boxes were half a pixel apart, which rounds to a whole one. Seen in large text areas at 1.25 and
-  1.5 and in small ones at 1.5 and 1.75. `patches/rune/proposed/selection-lines-touch.patch` has the upper
+  1.5 and in small ones at 1.5 and 1.75. `patches/rune/selection-lines-touch.patch` has the upper
   line reach the lower.
 
 ## How it is checked
