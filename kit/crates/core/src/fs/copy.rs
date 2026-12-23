@@ -402,7 +402,9 @@ mod sys {
         match open_new(directory, c".", libc::O_TMPFILE) {
             Ok(file) => Ok(Some(file)),
             // `EISDIR`: a file system that does not know the flag. `EINVAL`: some FUSE programs.
-            Err(e) if matches!(e.raw_os_error(), Some(libc::EOPNOTSUPP | libc::EISDIR | libc::EINVAL)) => Ok(None),
+            // `EPERM`: ext4, for a directory that was removed; a file with a name is then refused with
+            // `ENOENT`, as everywhere, and for any other reason with that one.
+            Err(e) if matches!(e.raw_os_error(), Some(libc::EOPNOTSUPP | libc::EISDIR | libc::EINVAL | libc::EPERM)) => Ok(None),
             Err(e) => Err(e),
         }
     }
