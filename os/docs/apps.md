@@ -52,6 +52,10 @@ An app that the owner has said starts at sign-in with no window (Files: D225, po
 
 The same unit serves a launch through the bus and a restart after a crash. Nothing is written per person.
 
+## Its temporary folder
+
+An app's element does nothing for this. The base's drop-in for every `app-*.service` of a user's manager (`os/files/presets/50-rouge-app-tmp.conf`, T657) gives it a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, names it in `TMPDIR` and removes it when the app stops. It is in memory: large work goes in the app's cache folder. A unit does not set `PrivateTmp=`: the framework then cannot read who calls the app, and refuses every launch.
+
 ## The list of system apps
 
 `/usr/lib/rouge/system-apps.list` (`os/elements/apps/system-apps.bst`): one app id a line, `#` comments. These are our own system apps (D85's refinement, spec 32 section 3.1): apps of the image that may run with no window and no status icon, and are left out of the list of what runs in the background. It holds Files alone (D225, point 2); another app goes on it only by name, on the owner's word.
@@ -70,6 +74,7 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
   - before any launch, as the user: `gio mime inode/directory` names `com.rougeos.Files.desktop` as the default and among the registered applications; `gio open /usr`, outside Files' Home (`$HOME/user`), exits 0 and opens no window for 10 s, the same process still running (Files declines it and shows nothing);
   - an `Activate` on `org.freedesktop.Application` (busctl, as the user) opens one window in that same process; a second `Activate`, and the strip's opener (a start from outside the unit), reach the same process and leave the one window;
   - the app's data folder under `~/apps/<id>/` is the person's, mode 700;
+  - every running app has its own temporary folder, named in `TMPDIR`, the person's, mode 700, and it is gone when the app stops;
   - after `rouge-session stop`, the app is no longer running and its unit is neither active nor failed;
   - in the next session, with Files started again with no window: `gio open` of a folder made for the check under `$HOME/user` opens one window in the same process, and Files' database (`windows.sqlite`, table `open_windows`, read-only as the user) gains one row whose path is that folder. The window's title is recorded, not judged.
 

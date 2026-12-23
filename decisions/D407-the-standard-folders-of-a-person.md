@@ -49,8 +49,9 @@ On which folders, the owner had said while Files was being designed (task T484):
 ## What it means
 
 - The account service makes the three folders when it creates the account, and writes the file that apps read them from (`user-dirs.dirs`).
-- Pictures, Music, Videos, Desktop, Templates and Public are not made. An app that asks for one of those is given Home itself.
-- `user-dirs.dirs` has no entry for a projects folder in the version of the standard we have looked at; if none exists, Projects is an ordinary folder that Files and developer tools know by its name.
+- Pictures, Music, Videos, Desktop, Templates and Public are not made. An app that asks for one of the first four is given Home itself.
+- Templates and Public are disabled in the file (`"$HOME/"`, the format's way to say so). With Home in their place, a file manager would offer every file there as a template, and a sharing service would share all of Home.
+- xdg-user-dirs 0.20 has an entry for a projects folder, so the file sets `XDG_PROJECTS_DIR`. GLib 2.88.3 ignores it: to an app that asks GLib, Projects is an ordinary folder, known by its name.
 - An account that already exists is not changed: a folder is not created behind a person's back, and nothing is renamed.
 
 ## What it costs, and what is accepted

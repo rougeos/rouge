@@ -175,6 +175,10 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 
 Set for host processes (our desktop, the portal frontend, Flatpak's own state) as specified in [04](04-state-model.md) section 9.3: `XDG_CONFIG_HOME=~/config/xdg/config`, `XDG_DATA_HOME=~/config/xdg/data`, `XDG_STATE_HOME=~/config/xdg/state`, `XDG_CACHE_HOME=~/config/cache`, plus `FLATPAK_USER_DIR=~/config/flatpak` (section 4.1). The portal permission store and document database are therefore at `~/config/xdg/data/flatpak/db`, outside the installation. `~/config/xdg/config/user-dirs.dirs` points the XDG user directories into `~/user` (`XDG_DOCUMENTS_DIR=$HOME/user/documents`, `XDG_DOWNLOAD_DIR=$HOME/user/downloads`, and so on). Flatpak resolves `xdg-documents`-style permissions through it, so an app asking for "Documents" gets `~/user/documents` (confirmed, proof step 3). The session also sets the extra variables the proof found necessary for host tools (`GNUPGHOME`, `HISTFILE` and others), through `pam_env` and a user environment generator ([04](04-state-model.md) section 9.3).
 
+### 4.6 Temporary files
+
+A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp` in its cache. An app that runs as a plain program of the image gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when the app stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. Both are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
+
 ## 5. Access rules (D24, D26)
 
 **Decided:** an app reaches its own folder and the user's `user` folder, not other apps or settings (D24). It gets read-write access to all of `~/user` by default, not per-file grants (D26).
