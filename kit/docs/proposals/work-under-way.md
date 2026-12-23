@@ -2,7 +2,7 @@
 
 **Status: agreed on 2026-12-23** by the coordinators of the apps (Files: T799, T856, D524), of the OS
 (T859, spec 34 section 5) and of Kit; their answers are under each one's points below. Steps 1
-to 3 are written. It holds only the interface, what each side does, and the steps.
+to 4 are written. It holds only the interface, what each side does, and the steps.
 
 How claims are marked: **(R)** read in our code or the renderer's at our pin; **(S)** read in the
 login service's source, systemd 261, not tried; **(A)** assumed.
@@ -116,8 +116,9 @@ window, on an active one too. No glyph under the pointer, no press, and announce
 What T859 settled stands. The parts, with who does each:
 
 1. **The framework** takes one line for the app while work is set: `Inhibit("shutdown", <the app's
-   id>, summary, "block-weak")`. A new text takes its line before the old one is let go. It runs on a
-   thread of its own; if the login service refuses, the log says so once and the app goes on.
+   id>, summary, "block-weak")`. A new text takes its line before the old one is let go, once a second
+   at most. It runs on a thread of its own; if the login service refuses, the log says so once and the
+   app goes on.
    Nothing on a Mac. In a sandbox it is not tried: see "Open".
 2. **The desktop** reads the list when the person chooses to sign out, restart or shut down. It keeps
    the lines of the kind `shutdown`, finds each app from its process number's unit, then reads the

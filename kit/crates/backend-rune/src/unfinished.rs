@@ -34,8 +34,11 @@ struct Work {
 
 static WORK: Mutex<Work> = Mutex::new(Work { summary: None, asked: None });
 
-/// The app's word: what it is doing, or nothing any more.
+/// The app's word: what it is doing, or nothing any more. A new JavaScript thread has none, nor has
+/// one that has ended.
 pub(crate) fn set(summary: Option<String>) {
+    #[cfg(target_os = "linux")]
+    crate::work_line::set(summary.as_deref());
     let mut w = WORK.lock().unwrap();
     if summary.is_none() {
         w.asked = None;

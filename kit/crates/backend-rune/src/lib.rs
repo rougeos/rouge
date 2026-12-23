@@ -62,6 +62,8 @@ mod template;
 mod unfinished;
 mod view;
 mod window;
+#[cfg(target_os = "linux")]
+mod work_line;
 
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -494,6 +496,7 @@ impl Backend for RuneBackend {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         display_scale::connected();
         window::connected();
+        unfinished::set(None);
         busy::connected();
     }
 

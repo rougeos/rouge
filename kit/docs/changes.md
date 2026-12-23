@@ -35,7 +35,8 @@ Each entry says what changed, and one of:
     an app that ends with it.
   - In an app that runs without a window, the last window's close leaves it on screen until the app has
     answered, so another `<Window>` can take its place with nothing blank between.
-  - `summary` can be read by any program on the computer: no names in it.
+  - `summary` can be read by any program on the computer: no names in it. On Linux the framework also
+    keeps it in the login service's list, which the desktop is to read before the session ends.
 - **Act, if a menu of yours has them. `role("quit")` and `role("close")` now work** (T858;
   [commands.md](commands.md), "Roles"). They were drawn disabled unless the app handled them. An app
   with its own handler sees no change. One that should have no Quit takes the role out of its menus.
