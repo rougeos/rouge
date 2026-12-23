@@ -17,7 +17,7 @@ the patch applied, on the remote build machine (`docs/remote.md`), with nothing 
 ```sh
 set -e
 R=$PWD/../build/rune-proposed
-PIN=pin-2026-12-22m   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
+PIN=pin-2026-12-23c   # the tag of the commit kit/Cargo.toml pins (git tag --points-at REV)
 [ -d $R/.git ] || git clone -q --depth 1 --branch $PIN https://github.com/rougeos/rune $R
 git -C $R fetch -q --depth 1 origin tag $PIN
 git -C $R checkout -q -f $PIN
@@ -351,6 +351,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup is painted on the CPU where the host has no live GPU (`popup-cpu-frames.patch`, `e28fbfcf`, in the pin from `03710ffd`): a popup opens under the CPU painter, which the checks run on; with a GPU nothing changes | none on `main` yet: behaviour `overlay-surfaces` on the CPU painter (`os.surface.bound`) lands with the popup path | T535 |
 | A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`, tag `pin-2026-12-23b`): `CallContext::defer` and `Reply::send`, a reply dropped unsent answered `Failed` | behaviour `launches`, part `serving`: `launches.serving.slow-open-activate`, `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`, `.deferred-panic`, `.deferred-early`; `launches.from-bus.slow-first-open-then-activate`. Without the patch kit does not build (`bus.rs`) | T584 |
+| A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`, tag `pin-2026-12-23c`): `App::hold_first_present(bound)` and `AppHandle::release_first_present`, a held window's frames skipped and its motion run once released | behaviour `first-content` (`first-content.*`), macOS `os.mac.first-content.first-shown-holds-content`; its motion after the release: parts `main`, `fade`, `table-columns`, `lists`, `prototypes`. Without the patch kit does not build (`first_content.rs`) | T590 |
 
 ## Worth offering upstream
 
@@ -397,6 +398,7 @@ This is the renderer's part of the running list of patches that their own projec
 | The script fallback asks for sans-serif (`32f51fd9`) | yes | without a family in the query, fontconfig's preferences are ignored: on a system with DejaVu Sans and GNU FreeFont, Hebrew falls back to DejaVu Sans and Thai to FreeSerif where `fc-match sans-serif` names Noto |
 | One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`) | yes | any service whose answer waits on slow work needs it; opt-in, nothing changes for a handler that does not defer |
+| A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`) | yes, once Windows has it | an option, off by default: any app that would rather open a moment later than open blank needs it |
 
 ## The patches
 
@@ -1859,6 +1861,35 @@ This is the renderer's part of the running list of patches that their own projec
 - **Rebase**: touches `rune-dbus`'s `server.rs` only (`CallContext`, `dispatch_method_call`,
   `invoke_method`), and one export in `lib.rs`.
 - **In the pin** since 2026-12-23: `c1ac1d45` (tag `pin-2026-12-23b`), on `b6b84cf9` (a).
+
+### Window: a window's first present held until the app releases it (T590)
+
+`first-present-hold.patch` (this folder; the fork's commits `f5cda955` and, for the motion after the
+release, `0a1cf38f`, tag `pin-2026-12-23c`), written on `c1ac1d45` (`pin-2026-12-23b`).
+`App::hold_first_present(bound)`
+makes each native window present nothing until `AppHandle::release_first_present`, or until the
+bound when one is given. Each held frame is skipped at the two frame gates (GPU
+`window/host/draw/frame.rs`, CPU `window/cpu_first/frame_host.rs`) with a new reason,
+`FrameSkip::Held`, and runs as a covered window's does. That marks the window not live, which
+stops its motion, so the release marks it live again: no uncovering follows it to do so. On
+Wayland the surface has no buffer, so the compositor maps nothing until the release. On macOS the window is made ordered out and is
+ordered front at the release with its first frame in the same Core Animation transaction, as a
+window's launch frame is (a launcher and a nonactivating panel are never held). A release with no
+window there is for the next one made.
+
+- Why: the owner's rule that a window never opens blank (docs/proposals/first-content.md). Our
+  backend holds every window but a shell piece's, and releases it at its first content
+  (`crates/backend-rune/src/first_content.rs`).
+- Limits: on X11 a window is mapped when made, so a held one shows the display's background
+  there. On Windows the option does nothing yet. Tried under our compositor and the checks'
+  compositor (sway) only; on macOS through the hosted runner's check only.
+- Its proof: the behaviour part `first-content` (`first-content.*`) on Linux, and
+  `os.mac.first-content.first-shown-holds-content` in the workflow's macOS job. No unit case of
+  the renderer's is written, as its suite is never run here. Those two do not see motion: a hold
+  that left it stopped passed them, and failed the parts `main`, `fade`, `table-columns`, `lists`
+  and `prototypes` and the conformance suite on the CPU painter. Run some of those too after any
+  change here.
+- In the pin since 2026-12-23: `0a1cf38f` (tag `pin-2026-12-23c`), on `c1ac1d45` (b).
 
 ## Open
 
