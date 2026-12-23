@@ -82,8 +82,9 @@ const FLATPAK_SPAWN = "/usr/bin/flatpak-spawn";
 /**
  * Reads one picture. It answers for any fault of the file or of the helper, and rejects only for a
  * mistake in the caller's code. A caller asks for the picture being looked at at once, and for two
- * thumbnails at a time: in a Flatpak more than that wait for each other, in the order they were asked. A result that came just before `signal` fired is still the
- * caller's: look at the signal before showing it, and release what is not shown.
+ * thumbnails at a time: in a Flatpak more than that wait for each other, in the order they were
+ * asked. A result that came just before `signal` fired is still the caller's: look at the signal
+ * before showing it, and release what is not shown.
  */
 export async function readPicture(request: PictureRequest): Promise<PictureResult> {
   return readWith(systemHelper(), request);
