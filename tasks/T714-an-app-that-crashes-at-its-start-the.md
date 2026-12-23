@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:05Z
+updated: 2026-12-23T13:44Z
 ---
 
 ## Goal
@@ -71,3 +71,36 @@ A way that works, tried there: when the app's unit fails, a small helper takes t
 - 2026-12-23T12:05Z main moved under the head (T661 changed the same functions of bus.rs): merged, e7a77f7ee.
   - Found while reading the two together, and corrected: the launches that wait as a process ends were settled by the closing's thread, while the serving thread closes the connection. In a narrow order the close came first and answered 'taken' for a launch nobody had. The serving thread settles them now, before it lets the name go.
   - The check is in line again at that head, with the part loading ten times more. The coordinator holds the readers until it passes.
+- 2026-12-23T12:18Z The first outside reader's eleven findings (on 747e8567f), judged and answered in 4f2cca81b. The check at that head is not run yet.
+  - Fixed: an answer in another thread's hand as the connection closes is waited for; the unit's times are read by one question; an open's sender waits 22 s, for both of its times; another run's failure is never told as this one's; the terminal's sentence is true of both causes; a serving thread that cannot start leaves no answer waiting; the helper takes 2 s at most and writes nothing while it holds the name.
+  - Already settled at e7a77f7ee: launches answered as taken that should have been taken back.
+  - Kept, and said why: a start whose code fails after the app had the launch is told as failed; the ten seconds bound the wait and do not choose the answer (the coordinator is asked to look at that one).
+  - The systemd guarantee does not hold as assumed (read in its source, not measured): an app that dies within moments of owning its name is never seen as active. The test stays, for what it does tell: whether the start that was asked for had ended. A line is with the coordinator for the lab machine.
+- 2026-12-23T12:30Z The head e7a77f7ee passed on the build machine: the cli's tests, kit-core's, the parts launches and lifetime, and the part loading ten times more (80 checks, 0 failed).
+  - The second outside reading (of 747e8567f) is judged against 4f2cca81b. Fixed now:
+  - a start that finds the app's name still held for a process that has ended waits for the bus to drop it, where it was refused;
+  - an app's own unit fails at once when it cannot own its name, where it opened a window the manager would end;
+  - a run that had started and then crashed is no longer told as one that never started, while its unit waits to be restarted;
+  - the closing no longer ends on another thread's panic with the launches in hand;
+  - a start by hand with no window asks the manager whether what holds the name is the app (no check in the container).
+  - Not so in systemd 261's source: a restart that cannot begin its program keeps the older times. The unit leaves 'failed' again at each restart, and the program's times are forgotten at each start.
+  - Next: the check of this head, then the prompt for the second look.
+- 2026-12-23T12:49Z The coordinator started a hosted run with x86_64 on the head a554fa714: run 51336130156. The build machine's job for the same head is fifth in line; it is the one that takes the fixes out one by one.
+- 2026-12-23T13:21Z The head a554fa714 passed on the build machine: the cli's 55 tests, kit-core's 36 of launches, the parts launches and lifetime (240 passed, 0 failed, 4 the container cannot judge), and the parts loading and not_started ten times more (170 passed, 0 failed).
+  - Three of the new rules taken out one at a time: each time exactly its own check fails.
+  - The hosted run 51336130156 is green on arm64 and macOS; x86_64 is building.
+  - Not shown: anything against the real user manager. The start by hand with no window, and the image's script, have no check here.
+  - The prompt for the second look is with the coordinator, for one reader.
+- 2026-12-23T13:35Z The second look is in (12 findings) and the coordinator questions the shape: whether a launch succeeded is decided in several places. No further outside reading; the coordinator reads the next diff.
+  - The change now under way:
+  - the answer to the launches that wait is one value under one lock, moved by one function, the first move wins;
+  - a failed import is told before its message is written;
+  - every reply taken out is counted until it is sent;
+  - the terminal's ten seconds are for a name to appear, and an unknown answer from the user manager is an error;
+  - the helper writes nothing while it holds the name.
+  - Open until the image shows it: whether the manager's times can be read wrongly for an app that ends at once after it took its name.
+- 2026-12-23T13:44Z The answer to waiting launches is one value under one lock now, moved by one function; the first move stays. On the branch at 3f070156b, main merged in; its job is queued on the build machine.
+  - A start with no thread or no name to serve with tells them that it did not start, and does not go on.
+  - A failed import is told to the backend before its message is written, so a write that throws loses nothing.
+  - A terminal's ten seconds count only the wait for a name; an unknown unit result is an error; a unit whose program could not begin is a failure, by its state.
+  - The hosted run at the head before it, a554fa714, passed on both architectures and macOS.

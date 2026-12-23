@@ -10,7 +10,7 @@ use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 
-use kit_core::fs::{OpenError, RenameError, Which};
+use kit_core::fs::{MoveError, OpenError, RenameError, Which};
 use napi::bindgen_prelude::*;
 use napi::{Env, Task};
 use napi_derive::napi;
@@ -38,14 +38,29 @@ fn errno(e: &io::Error) -> i32 {
     e.raw_os_error().unwrap_or(libc::EIO)
 }
 
-/// How a rename ended, as the package reads it: `kind` is `renamed`, `exists`, `missing`,
-/// `unsupported`, `invalidName` (with `name`, `from` or `to`) or `failed` (with the system's
-/// `errno`, which the package names).
+/// How a rename or a move ended, as the package reads it: `kind` is `renamed` or `moved`, `exists`,
+/// `missing`, `unsupported`, for a move also `otherVolume` and `intoItself`, `invalidName` (with
+/// `name`, `from` or `to`) or `failed` (with the system's `errno`, which the package names).
 #[napi(object)]
 pub struct RenameAnswer {
     pub kind: String,
     pub name: Option<String>,
     pub errno: Option<i32>,
+}
+
+impl RenameAnswer {
+    fn of(kind: &str) -> RenameAnswer {
+        RenameAnswer { kind: kind.into(), name: None, errno: None }
+    }
+
+    fn invalid_name(which: Which) -> RenameAnswer {
+        let name = if which == Which::Source { "from" } else { "to" };
+        RenameAnswer { name: Some(name.into()), ..RenameAnswer::of("invalidName") }
+    }
+
+    fn failed(e: &io::Error) -> RenameAnswer {
+        RenameAnswer { errno: Some(errno(e)), ..RenameAnswer::of("failed") }
+    }
 }
 
 pub struct Rename {
@@ -66,17 +81,13 @@ impl Task for Rename {
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<RenameAnswer> {
-        let answer = |kind: &str| RenameAnswer { kind: kind.into(), name: None, errno: None };
         Ok(match output {
-            Ok(()) => answer("renamed"),
-            Err(RenameError::Exists) => answer("exists"),
-            Err(RenameError::Missing) => answer("missing"),
-            Err(RenameError::Unsupported) => answer("unsupported"),
-            Err(RenameError::InvalidName(which)) => RenameAnswer {
-                name: Some(if which == Which::Source { "from" } else { "to" }.into()),
-                ..answer("invalidName")
-            },
-            Err(RenameError::Other(e)) => RenameAnswer { errno: Some(errno(&e)), ..answer("failed") },
+            Ok(()) => RenameAnswer::of("renamed"),
+            Err(RenameError::Exists) => RenameAnswer::of("exists"),
+            Err(RenameError::Missing) => RenameAnswer::of("missing"),
+            Err(RenameError::Unsupported) => RenameAnswer::of("unsupported"),
+            Err(RenameError::InvalidName(which)) => RenameAnswer::invalid_name(which),
+            Err(RenameError::Other(e)) => RenameAnswer::failed(&e),
         })
     }
 }
@@ -86,6 +97,52 @@ impl Task for Rename {
 #[napi]
 pub fn rename_without_replacing(directory: i32, from: Uint8Array, to: Uint8Array) -> AsyncTask<Rename> {
     AsyncTask::new(Rename { directory: duplicate(directory), from: from.to_vec(), to: to.to_vec() })
+}
+
+pub struct Move {
+    from_directory: io::Result<OwnedFd>,
+    from: Vec<u8>,
+    to_directory: io::Result<OwnedFd>,
+    to: Vec<u8>,
+}
+
+impl Task for Move {
+    type Output = std::result::Result<(), MoveError>;
+    type JsValue = RenameAnswer;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let (from, to) = (OsStr::from_bytes(&self.from), OsStr::from_bytes(&self.to));
+        Ok(match (&self.from_directory, &self.to_directory) {
+            (Ok(source), Ok(destination)) => kit_core::fs::move_without_replacing(source.as_fd(), from, destination.as_fd(), to),
+            (Err(e), _) | (_, Err(e)) => Err(MoveError::Other(again(e))),
+        })
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<RenameAnswer> {
+        Ok(match output {
+            Ok(()) => RenameAnswer::of("moved"),
+            Err(MoveError::Exists) => RenameAnswer::of("exists"),
+            Err(MoveError::Missing) => RenameAnswer::of("missing"),
+            Err(MoveError::OtherVolume) => RenameAnswer::of("otherVolume"),
+            Err(MoveError::IntoItself) => RenameAnswer::of("intoItself"),
+            Err(MoveError::Unsupported) => RenameAnswer::of("unsupported"),
+            Err(MoveError::InvalidName(which)) => RenameAnswer::invalid_name(which),
+            Err(MoveError::Other(e)) => RenameAnswer::failed(&e),
+        })
+    }
+}
+
+/// JavaScript thread: moves the entry `from` of the open directory `from_directory` (a descriptor)
+/// to the open directory `to_directory`, as `to`, only if no entry is named `to` there
+/// (kit_core::fs).
+#[napi]
+pub fn move_without_replacing(from_directory: i32, from: Uint8Array, to_directory: i32, to: Uint8Array) -> AsyncTask<Move> {
+    AsyncTask::new(Move {
+        from_directory: duplicate(from_directory),
+        from: from.to_vec(),
+        to_directory: duplicate(to_directory),
+        to: to.to_vec(),
+    })
 }
 
 /// Why there is no file, as the package reads it: `kind` is `notRegular`, `missing`, `invalidName`

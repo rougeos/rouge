@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:45Z
+updated: 2026-12-23T14:25Z
 ---
 
 ## Goal
@@ -23,8 +23,8 @@ The engine takes its input from one small type, so that our own reading of the t
 
 ## Done when
 
-- [ ] The design's section 7.4 says what stage 2 found, in place of the ending it had
-- [ ] One place in the compositor says which toolkit a window belongs to and its preset, without a list of app names; an unknown one gets no correction, and that is said in the README
+- [x] The design's section 7.4 says what stage 2 found, in place of the ending it had
+- [x] One place in the compositor says which toolkit a window belongs to and its preset, without a list of app names; an unknown one gets no correction, and that is said in the README
 - [ ] Headless checks: a glide in each toolkit's window follows ours and adds none of its own, a touch stops it, a key press ends it, and each toolkit's distance is within 5% of ours where it has one factor (Qt Widgets and GTK 3 as close as measured)
 - [ ] Our own apps scroll and glide exactly as before, by the checks that exist
 - [ ] Tried on the laptop by the owner, and with one app installed from a store
@@ -50,3 +50,20 @@ The engine takes its input from one small type, so that our own reading of the t
   - An unknown toolkit, and an app with both Qt libraries, stay exactly as today.
   - GTK 3's factor by the window's height, held between the two ends measured (3.4 and 7.9).
   - A glide ends as at a touch when the touchpad itself moves the pointer. For a mouse, endings are tried on Chromium first.
+- 2026-12-23T12:41Z The distance half and the glide are written on kit/t755-one-scroll, not pushed yet; the checks on real toolkits are next.
+  - The toolkit is known from the files the app's process has mapped, before its first window opens. Checked with stand-ins on both renderers: each toolkit's scroll is divided by its factor, a mouse wheel is untouched, and an unknown app gets what it got before.
+  - What that costs a window's opening: 0.1 ms becomes 0.3 ms for a small program and 0.8 ms for one with 300 libraries (medians of 100, on a loaded arm64 build machine). A program that cannot be read holds its own window back 100 ms and nobody else's.
+  - The glide's curve and the rule for which lifts glide are a small crate of plain arithmetic, desktop/touchpad/glide. It passes the framework's own recorded cases: 80 lifts and 22 flicks.
+- 2026-12-23T14:17Z Both halves are written and pushed: kit/t755-one-scroll at 21f318ecb, on top of T609's branch, which lands first.
+  - Headless, on both renderers: a flick glides 681.4 points in GTK 4, GTK 3, Firefox and Chromium stand-ins, against 681.5 in our own apps. A touch, a key, the pointer and a window that opens over it each end it with nothing added. 0 failed; 211 unit tests.
+  - On the real toolkits (arm64): a stroke for 100 points moves 100 in GTK 4, GTK 3 at four window heights, Qt Widgets, Firefox, Chromium and Electron. After a flick they glide as far as ours, and none adds a glide of its own.
+  - Qt Quick moves 88 of 100, because it drops the first three frames of each stroke. That is outside the 5% asked for, so the third item stays open.
+  - Known in a sandbox made with bwrap, as Flatpak's are: all seven. Flatpak itself was not run.
+  - Changed on the way: Firefox glided on by itself in 2 of 9 tries when a touch ended the glide at once, so it now gets the 300 ms wait that GTK 3 has: none in 24.
+  - Left: the framework's own scroll checks in a workflow run, then the laptop.
+- 2026-12-23T14:17Z checked: The design's section 7.4 says what stage 2 found, in place of the ending it had
+- 2026-12-23T14:17Z checked: One place in the compositor says which toolkit a window belongs to and its preset, without a list of app names; an unknown one gets no correction, and that is said in the README
+- 2026-12-23T14:25Z The coordinator read 21f318ecb whole and accepted it; both workflow runs are on it.
+  - Qt Quick's 88 of 100 is accepted, to be said in the table with its reason. A mouse that moves over the window goes on ending nothing.
+  - Two fingers stop a glide in every app, as the owner tried and found right in our own. In our apps, read in the renderer's source: exactly two resting fingers stop it, and so does a button, a wheel or a key that scrolls. One finger does not, resting or moving the pointer, nor do three.
+  - So the ending for a touchpad that moves the pointer goes away again. It is written, not pushed while the runs go, and is being tried on the seven toolkits first.

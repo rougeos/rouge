@@ -1,0 +1,243 @@
+// Quick Look over a list of files (T102), with pictures drawn in code: a small one at once and the
+// file's own after a delay the entry sets, a damaged file, one that is no picture, a very tall and
+// a very wide picture. The panel's look is plain until its round (T650).
+import { useEffect, useMemo, useState, type FC } from "react";
+import { entry } from "@rouge-kit/canvas";
+import {
+  CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry,
+} from "@rouge-kit/commands";
+import { decodedImage, fake, Fakes, type DecodedImage } from "@rouge-kit/react";
+import { tiwi } from "@rouge-kit/style";
+import { fileText, image } from "@rouge-kit/icons";
+import { Column } from "./column.tsx";
+import { List } from "./list.tsx";
+import { Preview } from "./preview.tsx";
+import { QuickLook, type QuickLookItem } from "./quickLook.tsx";
+import { SegmentedControl } from "./segmentedControl.tsx";
+import { useQuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
+
+//
+// Types.
+//
+
+interface Sample {
+  readonly item: QuickLookItem;
+  /** What the file turns out to hold, after the delay. */
+  readonly result: QuickLookPictureController;
+}
+
+//
+// Constants.
+//
+
+const GROUP = "Components/Quick Look";
+const SIZE = [980, 560] as const;
+
+/** The longer side of the panel's picture area at a display's scale of 2, and of a thumbnail, in
+ *  pixels: what a decoder is asked for, whatever the file's size. */
+const DRAWN = 1040;
+const SMALL = 64;
+
+/** Hills under a sky, in the shape of a picture of `width` by `height`, `longer` pixels on its
+ *  longer side. */
+function scene(width: number, height: number, hue: number, longer: number): DecodedImage {
+  const scale = longer / Math.max(width, height);
+  const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
+  const rgba = new Uint8Array(w * h * 4);
+  for (let row = 0; row < h; row++) {
+    const y = (row + 0.5) / h;
+    const sky = [...rgb(hue, 0.7, 0.52 + y * 0.4), 255];
+    const hill = [...rgb(hue + 90, 0.35, 0.52 - y * 0.25), 255];
+    for (let column = 0; column < w; column++) {
+      const x = (column + 0.5) / w;
+      rgba.set(y > 0.62 + 0.12 * Math.sin(x * 9 + hue) ? hill : sky, (row * w + column) * 4);
+    }
+  }
+  const picture = decodedImage({ width: w, height: h, rgba });
+  if (picture.kind !== "decoded") {
+    throw new Error(`a sample's pixels are refused: ${picture.kind}`);
+  }
+  return picture.image;
+}
+
+/** A color of the hue, saturation and lightness given, in bytes. */
+function rgb(hue: number, saturation: number, lightness: number): readonly number[] {
+  const reach = saturation * Math.min(lightness, 1 - lightness);
+  return [0, 8, 4].map(n => {
+    const k = (n + hue / 30) % 12;
+    return Math.round(255 * (lightness - reach * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  });
+}
+
+/** A file of the list, never opened: the entry stands in for the reading of it. */
+function sample(name: string, kind: string, thumbnail: DecodedImage | undefined, result: Partial<QuickLookPictureController>): Sample {
+  return {
+    item: { id: name, name, kind, thumbnail, open: () => Promise.reject(new Error("a canvas entry has no files")) },
+    result: { picture: undefined, failure: undefined, ...result },
+  };
+}
+
+/** A file that holds a picture of `width` by `height`. */
+function pictured(name: string, kind: string, width: number, height: number, hue: number, hasThumbnail = true): Sample {
+  return sample(name, kind, hasThumbnail ? scene(width, height, hue, SMALL) : undefined, {
+    picture: { pixels: scene(width, height, hue, DRAWN), originalSize: { width, height } },
+  });
+}
+
+let made: readonly Sample[] | undefined;
+
+/** The files, their pictures drawn when an entry first asks: the canvas's start does not wait. */
+const samples = () => made ??= [
+  pictured("Lake at dusk.jpg", "image/jpeg", 1600, 1000, 210),
+  pictured("Coastal trail.jpg", "image/jpeg", 1500, 1000, 20),
+  pictured("Bell tower.png", "image/png", 400, 3200, 260),
+  pictured("Desert hills.png", "image/png", 6400, 400, 190),
+  pictured("No thumbnail yet.png", "image/png", 1200, 1200, 330, false),
+  sample("Damaged.jpg", "image/jpeg", undefined, { failure: "corrupt" }),
+  sample("Garden plan.pdf", "application/pdf", undefined, { failure: "unsupported" }),
+];
+
+const sampleOf = (id: string) => samples().find(({ item }) => item.id === id);
+const DELAYS = [{ value: "0", label: "At Once" }, { value: "600", label: "0.6 s" }, { value: "3000", label: "3 s" }];
+const KEYMAP = defineShortcuts([ShowQuickLook, CloseQuickLook], {
+  "file.quickLook": STANDARD_SHORTCUTS["file.quickLook"],
+  "file.closeQuickLook": STANDARD_SHORTCUTS["file.closeQuickLook"],
+});
+const WAITING: QuickLookPictureController = { picture: undefined, failure: undefined };
+
+/** In place of the reading of a file: the sample's result, `delay` ms after the item is shown. */
+function useDelayedPicture(item: QuickLookItem, delay: number): QuickLookPictureController {
+  const [isReady, setIsReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsReady(true), delay);
+    return () => clearTimeout(timer);
+  }, []);
+  return isReady ? sampleOf(item.id)?.result ?? WAITING : WAITING;
+}
+
+//
+// Props.
+//
+
+interface BrowserProps {
+  readonly selected: string;
+  readonly testID: string;
+  readonly onSelect: (id: string) => void;
+}
+
+interface StillProps {
+  /** The sample shown. */
+  readonly name: string;
+  readonly isWaiting?: boolean;
+}
+
+//
+// Style.
+//
+
+const Room = tiwi.view`
+  relative
+  flex
+  flex-col
+  gap-3
+  p-6
+  w-full
+  h-full
+`;
+
+const Pane = tiwi(Column)`
+  w-[300px]
+  h-[280px]
+`;
+
+const Controls = tiwi(Column)`
+  gap-3
+`;
+
+const Note = tiwi.text`
+  w-[300px]
+  text-xs
+  text-secondary
+  whitespace-normal
+`;
+
+//
+// Component.
+//
+
+const Browser: FC<BrowserProps> = props => {
+  const { selected, testID, onSelect } = props;
+  const [isLooking, setIsLooking] = useState(true);
+  const files = useMemo(() => samples().map(({ item }) => ({ id: item.id, title: item.name, icon: item.kind.startsWith("image/") ? image : fileText })), []);
+  const at = samples().findIndex(({ item }) => item.id === selected);
+  const shown = samples()[at];
+  useCommandHandler(ShowQuickLook, () => setIsLooking(!isLooking), { isEnabled: shown !== undefined });
+
+  return (
+    <>
+      <Pane>
+        <List label="Files" items={files} selected={[selected]} testID={`${testID}-list`} onSelectionChange={ids => onSelect(ids[0] ?? selected)} shouldAutoFocus />
+      </Pane>
+      {isLooking && shown ? (
+        <QuickLook
+          item={shown.item}
+          testID={`${testID}-panel`}
+          onStep={by => onSelect(samples()[at + by]?.item.id ?? selected)}
+          onOpen={() => {}}
+          onClose={() => setIsLooking(false)}
+        />
+      ) : undefined}
+    </>
+  );
+};
+
+const Stepping: FC = () => {
+  const registry = useCommandRegistry(KEYMAP);
+  const [selected, setSelected] = useState(samples()[0]!.item.id);
+  const [delay, setDelay] = useState("600");
+
+  return (
+    <CommandWindow registry={registry}>
+      <Room>
+        <Controls role="group" aria-label="Try it">
+          <Note>Press a file, then the arrows. Space shows and dismisses the panel, Escape dismisses it. The file’s own picture comes after:</Note>
+          <SegmentedControl label="Delay" options={DELAYS} value={delay} onChange={setDelay} testID="ql-delay" />
+        </Controls>
+        <Fakes fakes={[fake(useQuickLookPicture, item => useDelayedPicture(item, Number(delay)))]}>
+          <CommandScope name="files">
+            <Browser selected={selected} testID="ql" onSelect={setSelected} />
+          </CommandScope>
+        </Fakes>
+      </Room>
+    </CommandWindow>
+  );
+};
+
+const Still: FC<StillProps> = props => {
+  const { name, isWaiting } = props;
+  const registry = useCommandRegistry(KEYMAP);
+
+  return (
+    <CommandWindow registry={registry}>
+      <Room>
+        <Fakes fakes={[fake(useQuickLookPicture, item => isWaiting ? WAITING : sampleOf(item.id)?.result ?? WAITING)]}>
+          <QuickLook item={sampleOf(name)!.item} testID="ql" onStep={() => {}} onOpen={() => {}} onClose={() => {}} />
+        </Fakes>
+      </Room>
+    </CommandWindow>
+  );
+};
+
+//
+// Entries.
+//
+
+const settings = { group: GROUP, size: SIZE, padding: 0 };
+
+export const Browse = entry("Over a List of Files", () => <Preview><Stepping /></Preview>, { ...settings, moving: true, keywords: ["preview"] });
+export const Waiting = entry("Waiting for the Picture", () => <Preview><Still name="Lake at dusk.jpg" isWaiting /></Preview>, { ...settings, moving: ["ql-loading"] });
+export const Shown = entry("Picture", () => <Preview><Still name="Lake at dusk.jpg" /></Preview>, settings);
+export const Tall = entry("Very Tall", () => <Preview><Still name="Bell tower.png" /></Preview>, settings);
+export const Wide = entry("Very Wide", () => <Preview><Still name="Desert hills.png" /></Preview>, settings);
+export const Damaged = entry("Damaged", () => <Preview><Still name="Damaged.jpg" /></Preview>, settings);
+export const NoPreview = entry("No Preview", () => <Preview><Still name="Garden plan.pdf" /></Preview>, settings);

@@ -36,10 +36,11 @@ function Waiting() {
   return <view ref={ref} testID="late" role="button" aria-label="late" onPress={() => {}} className="w-20 h-10 bg-blue-500 motion-appear enter-scale exit-scale enter-delay-600" />;
 }
 
-/** A scroll area, which the backend wraps with its scroll bar: the wrapper is what enters. */
+/** A scroll area, which the backend wraps with its scroll bar: the wrapper is what enters. On
+ *  Move's 0.4 s, which is far enough from the renderer's own 0.3 s to tell the two apart. */
 function Scrolled() {
   return (
-    <scroll className="w-20 h-10 motion-appear enter-fade enter-delay-200">
+    <scroll className="w-20 h-10 motion-move enter-fade enter-delay-200">
       <view testID="late" className="w-20 h-10 bg-blue-500" />
     </scroll>
   );

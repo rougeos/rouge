@@ -1,0 +1,21 @@
+#!/bin/sh
+# Notes for a later step whether a cache folder has anything to save.
+#
+#   os/tools/ci-has-artifacts NAME FOLDER
+#
+# When FOLDER holds a BuildStream artifact, NAME=true goes to the job's
+# environment, and the step that saves asks `env.NAME == 'true'`: an entry is
+# never saved empty (seen 2026-12-17: a kernel's build of an hour, again).
+#
+# This is not left to `hashFiles(...)` in the step's condition: GitHub's
+# runner gives that 120 s, reads every file, and fails the job when it does
+# not finish. Two of the desktop's builds ended so on 2026-12-23, with
+# everything built (task T833). This stops at the first file.
+set -eu
+[ $# -eq 2 ] || { echo "usage: ci-has-artifacts NAME FOLDER" >&2; exit 2; }
+if [ -n "$(find "$2/buildstream/artifacts/refs" -type f -print 2>/dev/null | head -n 1)" ]; then
+  echo "$1=true" >> "${GITHUB_ENV:-/dev/stdout}"
+  echo "ci-has-artifacts: $2 has artifacts to save"
+else
+  echo "ci-has-artifacts: $2 has none"
+fi

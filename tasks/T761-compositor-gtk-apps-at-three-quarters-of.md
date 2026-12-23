@@ -5,7 +5,10 @@ status: in-progress
 owner: t378-toolkit-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:16Z
+updated: 2026-12-23T14:21Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: page GTK apps at our size
 ---
 
 ## Goal
@@ -16,12 +19,34 @@ This is the first of three steps: a trial in our compositor on one GTK 4 app. Th
 
 The second step is to know which apps are GTK (shared with T755, which needs the same). The third is the raised font (T482), switched on only together with the first two.
 
+## Choice
+
+GTK apps at three quarters of their size work in our compositor. Do they look right, and may they read two small style files? Press Open Preview.
+
+(a) The look. Each kind of GTK app is shown before and after, beside one of our windows.
+- GTK 4 and libadwaita (today's GNOME apps) stay exactly as sharp as they are.
+- GTK 3 (older apps) gets softer, more visibly on an ordinary display. The other choice for those is to stay sharp and about a third too large.
+- Browsers keep their own size, because their pages would shrink too.
+
+(b) The two files. To raise the font, every sandboxed app may read two small style files of the account, without being able to change them. We write them: a font size, and later our colors. They say nothing about the person. An app could learn those settings, and that it runs on Rouge.
+
+Without the files, the larger font goes through a setting that every app reads, and the tabs of Firefox and Chromium become too large.
+
+I recommend yes to both. One flaw is left: the text of Firefox's menus becomes too large until we give Firefox a setting of its own, which is not tried yet.
+
+1. Yes to both, GTK 3 included
+2. Yes to both, but leave GTK 3 apps sharp and large
+3. The look yes, the two files no
+4. Not yet: I say what looks wrong
+
+Lean: 1
+
 ## Done when
 
 - [ ] One GTK 4 app at three quarters under our compositor: resizing, its menus' places, pointer, touch, text input and dragging it between scales, each with a check
-- [ ] Text sharpness at scales 1, 1.5 and 2 measured and pictured, GTK 3 at scale 1 included, for the owner to see before anything ships
-- [ ] What it costs in the compositor, in lines and in frame time, and whether it is ours or a change of the library
-- [ ] What happens to Firefox and other browsers, which read GTK's font but should not be shrunk
+- [x] Text sharpness at scales 1, 1.5 and 2 measured and pictured, GTK 3 at scale 1 included, for the owner to see before anything ships
+- [x] What it costs in the compositor, in lines and in frame time, and whether it is ours or a change of the library
+- [x] What happens to Firefox and other browsers, which read GTK's font but should not be shrunk
 - [ ] A report with a go or a no, and the next steps placed in the plan
 
 ## Log
@@ -48,3 +73,34 @@ The second step is to know which apps are GTK (shared with T755, which needs the
 - 2026-12-23T12:16Z Waiting on the build machine: eighth of eight in its line, two jobs at a time, not moved in ten minutes.
   - What waits on it: the check's new step after its fixes, the seventeen steps beside it, the browsers, and the pictures. The first run's pictures were lost, cut out of its log because it was too long; the next run sends less.
   - Meanwhile: the README's section is on the branch, and the report is being written.
+- 2026-12-23T12:19Z The coordinator started the hosted desktop run on the branch at 8c17d511b: it judges the checks. The build machine keeps only what the runner cannot do: browsers, the unscaled control for the selection, and the pictures.
+- 2026-12-23T12:28Z The hosted desktop run on 8c17d511b is green, read whole: 3,059 checks pass, none failed, none unjudged, 186 unit tests.
+  - The new step (app_scaled) passes on both renderers at 1, 1.25, 1.5 and 2: the scale told, sizes, one for one drawing, pointer, scroll, keys, menus' places, resizing by either edge, maximized, fullscreen and back, a change of scale, an app nobody named. 19 and 21 s.
+  - A frame costs the same scaled or not: 3.64 and 3.62 ms on the software renderer, 16.12 and 16.07 ms on OpenGL on the runner's processors (four large windows).
+  - Left on the build machine: browsers, the unscaled control for the text selection, the pictures.
+- 2026-12-23T12:50Z The trial's second run: browsers, real apps and GTK 3 on the GPU renderer's path. The report is written, but for two results.
+  - The selection by a drag fails the same in a window that is not scaled, so scaling is not the cause. A better test of it is queued.
+  - Browsers: neither page changes with the raised font; Firefox's and Chromium's own tabs do. Scaled, their pages shrink to three quarters, so they are better not scaled.
+  - Raised by GTK's stylesheet instead of the portal, Chromium does not change by one pixel. Firefox still does; a rule that names its window is queued to be tried.
+  - GTK 3 at scale 1 and 2 is softer: the edges of its text are a fifth to a quarter less steep. The pictures are made; the owner is to judge.
+  - Waiting: the last short run is thirteenth in the build machine's line.
+- 2026-12-23T13:32Z checked: Text sharpness at scales 1, 1.5 and 2 measured and pictured, GTK 3 at scale 1 included, for the owner to see before anything ships
+- 2026-12-23T13:32Z checked: What it costs in the compositor, in lines and in frame time, and whether it is ours or a change of the library
+- 2026-12-23T13:32Z checked: What happens to Firefox and other browsers, which read GTK's font but should not be shrunk
+- 2026-12-23T13:32Z The trial is done; the answer is go. The report is desktop/docs/proposals/gtk-three-quarters.md on kit/t761-gtk-scale at 89385d7c6, main merged in.
+  - The pictures are in the main checkout's untracked build/t761 (index.html): GTK 4, libadwaita and GTK 3 beside ours, before and after, at 2 and 1; then real apps, 1.5, and the browsers.
+  - Selecting text by a drag works and picks the same letters scaled or not, in all three toolkits. The earlier failures were the trial's script: it pressed in the field's padding, where a press does nothing at any scale.
+  - Firefox: one rule for its window gives its tabs and address bar our size back; its menus stay too large. It has a setting of its own for them, read in its source, not tried. With GTK 3 left out, it needs nothing.
+  - The sandbox needs two files, not two folders: one of the folders also holds the places saved in the file dialog. The earlier study said the folders and is corrected.
+  - Not ticked: item 1, for touch and text input, which the compositor does not have yet (the report says what each needs); item 5, for the steps in the plan, which are the coordinator's.
+  - Not checked: the merge with main (T511's activation came in) has not been compiled. It needs a hosted run.
+- 2026-12-23T13:40Z preview: page GTK apps at our size
+- 2026-12-23T13:40Z asked: GTK apps at three quarters of their size work in our compositor. Do they look right, and may they read two small style files? Press Open Preview. (a) The look. Each kind of GTK app is shown before and after, beside one of our windows. - GTK 4 and libadwaita (today's GNOME apps) stay exactly as sharp as they are. - GTK 3 (older apps) gets softer, more visibly on an ordinary display. The other choice for those is to stay sharp and about a third too large. - Browsers keep their own size, because their pages would shrink too. (b) The two files. To raise the font, every sandboxed app may read two small style files of the account, without being able to change them. We write them: a font size, and later our colors. They say nothing about the person. An app could learn those settings, and that it runs on Rouge. Without the files, the larger font goes through a setting that every app reads, and the tabs of Firefox and Chromium become too large. I recommend yes to both. One flaw is left: the text of Firefox's menus becomes too large until we give Firefox a setting of its own, which is not tried yet. (1: Yes to both, GTK 3 included; 2: Yes to both, but leave GTK 3 apps sharp and large; 3: The look yes, the two files no; 4: Not yet: I say what looks wrong)
+- 2026-12-23T13:48Z The owner has the question and the pictures. The hosted run on the merge with main (51344875729, 89385d7c6) compiled and passed but for one line.
+  - That line is T683's, not this task's: the event loop warns of an event for a source that is gone. Its fix (ea410c610) passed its own run and is not on main yet.
+  - When it is on main: merge main, tell the coordinator, who starts the run again.
+- 2026-12-23T14:13Z Main is merged again, with T683's fix (f79bc5280, pushed without a run). One conflict, the list of the check's steps, kept from both sides. Not compiled yet: the coordinator starts the hosted run.
+- 2026-12-23T14:21Z For the merge with T755 (one scroll for every toolkit), whichever lands second:
+  - GTK 3's scroll factor is worked out from the window's height, which GTK counts in its own points. For a window drawn at three quarters the height must be the app's own, or it scrolls about 20% too far.
+  - The scale itself needs no change: it is applied below the call that both of T755's senders use.
+  - The two branches conflict in README.md, state.rs and headless-check.py (tried in memory).

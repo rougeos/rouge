@@ -5,8 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:31Z
-waiting: the owner
+updated: 2026-12-23T14:17Z
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
 
@@ -56,11 +55,18 @@ A visual change: designed with the owner first.
   - Today shows the real app windows as they are now. A correction: I told you dark already had its line. The windows our library draws do, but real app windows with no title bar have none, in light or in dark. This work gives it to both.
   - My pick: Solid in Dark. It holds over any background, and it is the look you pointed to.
   - Your turn: which one for dark? And is 22% right for light?
+- 2026-12-23T12:53Z agent: Settled from your words in the wallpaper tint's thread: the double line ships, with light's outside line black at 22%.
+  - Dark stays as you saw it: black at 90% outside, a faint white line inside. You do not need to answer my question about dark. If it ever looks too strong, tell me here.
+  - It goes on real app windows now, before the tint. I will say here when it is on main.
+- 2026-12-23T12:53Z agent: A correction to my last message, about dark windows on the real desktop.
+  - The first version on main gives a dark window both lines, but the outside one is light's, black at 22%, so it will look fainter than in the preview.
+  - The reason: the desktop draws that line, and today it is not told which windows are dark. Teaching it that is the next task, T812, and it brings dark's 90%.
+  - Light windows get exactly what you chose. You do not need to answer.
 
 ## Done when
 
-- [ ] A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
-- [ ] The owner has chosen in the thread
+- [x] A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
+- [x] The owner has chosen in the thread
 - [ ] Built where it belongs (every window, whoever draws its bar), checked on our compositor with a picture of the top edge at scale 1, 1.75 and 2, landed; the Mac coordinator told for a look on the laptop
 
 ## Log
@@ -141,3 +147,90 @@ A visual change: designed with the owner first.
   - Agreed with the window tint agent (T612): this task changes the real edge (shadow tokens, the frame's ring, the bar and shadow pieces, the compositor's shadow), theirs the fill and tint. This one lands first; they then remove their prototype's own edge.
   - Checks: types clean, the structure, style and spelling tests pass (13).
 - 2026-12-23T11:31Z The canvas fix for panning when zoomed (T674) is on this branch, at fe0325b75, for the owner's reviews. The preview was closed, so it shows at the next Open Preview.
+- 2026-12-23T12:26Z The owner on the light line, in T612's thread, 2026-12-23T12:25Z: "Yes, double line. Make sure you sync with the other agent that's working on that so that you guys don't clash. Let's go to ship the tint."
+  - That is the line shown there in light: outside 1 pt black at 22%, inside half a point white at 90%.
+  - Still open with the owner, in this task's thread: how solid dark's outer line is (90%, 60% or 22%).
+  - Read for the real build, nothing changed yet: the compositor has no way to know that a window is dark. Neither the window shape protocol nor the material protocol carries it, and every bar and shadow piece is asked for in light.
+  - So light can be built with what exists; dark's outer line on real windows needs the window to say its appearance first. Asked the coordinator how to split it.
+- 2026-12-23T12:29Z Part 1 (the light line on real windows) started, with the coordinator's word; nothing lands before the owner has settled the strength, which is kept in one token.
+  - Dark windows are a task of their own, T812, after this one. Until then a dark window has light's outer line, at light's strength.
+  - Main is merged into the branch at ff33fd271.
+  - How the inside line knows where to show: a new window state for styles, beside the one that says the blur is drawn. It is on when our compositor cuts the window's corners, and off when the window is maximized or full screen, on macOS and on other compositors.
+- 2026-12-23T12:35Z The real build is on a branch of its own, kit/t622-edge-real, cut from the design branch, so that the owner's preview of the design branch opens without a compile. The design branch stays as it is.
+  - The light line is open again (T612, 12:28Z): black at 22%, or a gray at 60% that is less dark and less see-through. It is one color in one token here, and nothing lands before the owner has chosen.
+- 2026-12-23T12:41Z Part 1, the two lines on real windows, is written on a branch of its own, kit/t622-edge-real at 5e8eb8d7f. None of its Rust has been compiled yet.
+  - The dark line outside is in the two window shadow tokens. Light's color is one variable, still black at 22% until the owner chooses it.
+  - The light line inside replaces the black hairline in the drawn frame and in the compositor's title bar.
+  - An app's own window gets the inside line from the framework, over its content, only while our compositor frames it and it does not fill the screen. This replaces the planned style state: less code, and every app gets it.
+  - The compositor's own fallback shadow has the outside line too; a test keeps its color equal to the token's.
+  - Checks passed on the Mac: types, and the components' 74 Node tests. New checks for the lines, the zoomed window and a press through the line are written and have not run.
+  - The build machine refused the job: 14 GB free where a run needs 15. It is tried again as soon as there is room, for an hour.
+- 2026-12-23T12:45Z Part 1 is being compiled and checked by the workflows on kit/t622-edge-real at e1e61a4f8, started by the coordinator, who also agreed to the framework drawing the inside line.
+  - The job on the build machine is not started. The machine is kept for pictures at scale 1.5 and 1.75 if the runs give none.
+- 2026-12-23T12:53Z The owner chose the light line and said to ship, in T612's thread (2026-12-23).
+  - 12:51Z, owner: "Let's go for the 22% option we already had."
+  - 12:51Z, owner: "Time to go ahead and ship the tinted and double line."
+  - So light's outside line is black at 22%, which kit/t622-edge-real already has. A gray at 60%, tried there, is dropped.
+  - Dark's strength was asked in this task's thread and has no answer of its own. It stays as the owner has seen it in every version, black at 90%, and 85% on a window that is not selected.
+  - The Rust compiles in the workflow. Its behavior checks are still running.
+- 2026-12-23T12:53Z checked: A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
+- 2026-12-23T12:53Z checked: The owner has chosen in the thread
+- 2026-12-23T12:57Z The owner, 2026-12-23T12:51Z, in T612's thread: "Let's go for the 22% option we already had." and "Time to go ahead and ship the tinted and double line."
+  - Nothing waits on the owner here any more. Dark ships with light's outside line until T812.
+  - The desktop run 51335509365 failed one check that has nothing to do with the edge (a notice of the event loop library in the log); that part runs again.
+- 2026-12-23T12:57Z The desktop run on e1e61a4f8 passed but for one check, and that one is not this change's.
+  - Part 3 failed in the popup keyboard check on the OpenGL renderer: the event loop library logged a warning about a source that no longer exists. The coordinator saw the same line in three other runs today and started the part again.
+  - The picture job is first in line on the build machine: the front app window selected and not, and one with our title bar, light and dark, at scale 1, 1.5, 1.75 and 2.
+  - Dark lands with light's outside line for now, by the coordinator's word; T812 brings dark's own.
+- 2026-12-23T13:02Z First pictures of real app windows on our compositor, with the desktop's painter, at scale 1, 1.5, 1.75 and 2. Drawn by the software renderer.
+  - Light, app window over another: one row at 191 outside the edge, then a white row at 255, against 246 around it and 254 inside. At 1.75 the outside line is two rows, 212 and 199.
+  - Dark: the inside line reads 71 over 25. The outside line is light's, as agreed until T812.
+  - At scale 1 the corners are round with both lines. Above it the software renderer leaves an app window's corners square, which is T563 and not this change. The round inside line now shows inside that square corner.
+  - Real machines draw with OpenGL, which rounds them, so the pictures are being taken again with it.
+- 2026-12-23T13:08Z Results of the two runs on e1e61a4f8.
+  - Desktop run: green on the second attempt of its part 3.
+  - Framework run: build, macOS, conformance and three of the four behavior parts pass. The fourth, which has the new checks of the edge on our compositor, is still running.
+  - Its pictures job failed on 50 text checks, all in this task's own four hidden stills of the compare entry, where the front window covers the rows being measured. The shadow, corner and token checks in the same job pass.
+  - The stills are gone at 1ad4ee5b5, and the entry now says what was settled. No code of the edge itself changed, so the pictures job has to run once more before landing.
+- 2026-12-23T13:16Z The OpenGL pictures show a fault at the corners; the edge is not ready to land.
+  - Straight edges are right at scale 1, 1.5, 1.75 and 2, light and dark.
+  - At each corner, in light, a gray wedge of about 1 pt lies between the outside line and the white inside line.
+  - Cause: the compositor asks the shadow piece with room for the radius only; the continuous corner runs 1.25 times the radius and is squashed. The clear outline hid it until now. The canvas is not affected.
+  - Being fixed in the compositor (frames.rs), with a check.
+- 2026-12-23T13:18Z The corner is fixed at 3d17afcc9 (signed, pushed, [skip ci]); not compiled or checked yet.
+  - The shadow piece, and the shadow the compositor makes itself, have room for the whole curve of the corner (23 pt at radius 18, 18 before).
+  - A model of the piece gives exactly the pixels the pictures showed before the fix, and the line on the edge after it.
+  - Two checks added: a unit test in the compositor, and one with the real painter in the painter part.
+  - One effect to look at: the wider box also casts a stronger soft shadow, nearer to the design. Measured with the new pictures.
+  - A job is waiting on the build machine: the checks, the pictures again, and the reopened window (material.kept) 72 times.
+  - material.kept.scale-1.reopened failed once in run 51335503462: the reopened window had declared no shape. Whether it is of this change is not known yet.
+- 2026-12-23T13:27Z The corners are right (job 20261223-131818-0cc4 on 3d17afcc9): at scale 1 and 2 the outside line meets the inside line all round, in the OpenGL pictures and in the new checks.
+  - The same job showed a second fault, at fractional scales only. The selected window's outside line was blurred: at 1.75 over three rows and half a pixel off the window, at 1.5 one row at half strength.
+  - Cause: the shadow's picture was placed in whole points, so 144 pixels were drawn into 143.
+  - Fixed at 015b883a7 (signed, pushed, [skip ci]), not compiled yet: the picture is placed by the pixel from the window's edge.
+  - The soft shadow of the selected window is stronger with the wider piece. By a model of the token, under the window: about half of the design before, about 70% now.
+  - material.kept failed once in 72 runs there, with two processors: it is intermittent. The next job (20261223-132715-3cf9) runs it 120 times on this change and 120 times on the base.
+- 2026-12-23T13:44Z The edge is sharp at every scale (job 20261223-132715-3cf9 on 015b883a7, OpenGL pictures, looked at whole and zoomed): 1, 1.5, 1.75 and 2, light and dark, selected and not, along the sides and round the corners.
+  - At 1.75, light, selected window, from outside in: 243, 203, 189 (the outside line), 255 (the inside line), 254 (the window).
+  - Two things that job showed, both fixed since:
+  - a lint error in the new code;
+  - one check of the blur failed, because the test's stand-in painter drew its shadow under the window too, which the real one does not.
+  - material.kept: 15 failures in 120 on this change, 1 in 120 on the base. So the fault was there before, and this change made it more frequent. Main has the fix since (T668, T766): a new window at a closed window's address was taken for it. This change draws one more element, which moves addresses.
+  - Main is merged at 0c2049d4f (one conflict, the change log, both kept). Job 20261223-134407-fdda checks the merge on both renderers and runs material.kept 240 times.
+- 2026-12-23T13:48Z The coordinator looked at the pictures at 1, 1.75 and 2, light and dark, whole and zoomed: the edge is right, and the soft shadow's small change is fine.
+  - Next: job 20261223-134407-fdda on the merge with main; if it is clean the coordinator starts both workflows.
+  - It lands after the renderer pin that carries the rest of the closed-window fix (T766), which the coordinator makes next.
+- 2026-12-23T13:55Z Ready for the full runs: 0c2049d4f, the merge with main. Job 20261223-134407-fdda is clean.
+  - The compositor: lint clean; its four shadow tests; the shadow, corner, blur and alignment steps, 140 checks on the software renderer and 90 on OpenGL, 0 failed.
+  - The framework: the shape, painter and material parts, 148 passed, 0 failed.
+  - material.kept: 240 of 240 passed, with two processors; it was 15 failures in 120 before main's fix.
+  - The pictures at 1, 1.5, 1.75 and 2 read the same as those the coordinator looked at.
+  - Not verified: x86_64 with the two fixes, real hardware, live use.
+- 2026-12-23T14:01Z Both full runs are started by the coordinator on 0c2049d4f: the framework 51350372713 and the desktop 51350379182. I read them as they end.
+- 2026-12-23T14:11Z The desktop run on 0c2049d4f (51350379182): one failure, known and not of this change.
+  - popup_keyboard, on the software renderer: the event loop's warning "Received an event for non-existent source". The first desktop run had it on OpenGL, and the coordinator has seen it in other runs.
+  - Everything else passed: 194 unit tests, lint with the test code, and the four parts' other steps on both renderers.
+  - The framework run is still going.
+- 2026-12-23T14:12Z The desktop part is read and accepted by the coordinator: no second run. The one failing line was a fault of its own (T683), fixed on main since (ed812eda8).
+  - Left before landing: the framework run 51350372713, then the renderer pin; it lands joined with main.
+- 2026-12-23T14:17Z T812's desktop run (51351679783) is green in all four parts and holds this change whole (0c2049d4f), so the compositor part has a full green run as well.

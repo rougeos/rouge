@@ -1,5 +1,7 @@
 // @rouge-kit/system: system values for a TSX app (D228; the study is
-// docs/proposals/system-values.md, the helper kit/system/README.md).
+// docs/proposals/system-values.md, the helper kit/system/README.md), and the app's own folders.
+export { appFolders } from "./appFolders.ts";
+export type { AppFolders } from "./appFolders.ts";
 export { apps, folders, mediaPositionAt, player, power, sound } from "./sources.ts";
 export type {
   Battery, BatteryState, HelperSource, InstalledApps, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, OwnSource,

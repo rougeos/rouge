@@ -5,20 +5,20 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T11:45Z
+updated: 2026-12-23T14:49Z
 ---
 
 ## Goal
 
-Build Rouge's own hardware-agnostic keyboard backlight and ambient-light auto-brightness service (taking design inspiration from aurora-silicon/kbd-light rather than shipping it verbatim), with declarative Apple Silicon hardware profiles.
+Build Rouge's own hardware-agnostic session power/lighting service (`os/services/power`, program `rouge-power`, Varlink interface `io.rouge.Power`), taking design inspiration from `aurora-silicon/kbd-light`, with declarative Apple Silicon hardware profiles under `hardware/apple/`.
 
-Drives keyboard backlight and optional display auto-brightness from the ambient light sensor (ALS), wakes the keyboard backlight on trackpad/keyboard/mouse activity, exposes clean Settings ownership, and meets Rouge's strict service hardening rules (dedicated UID, zero capabilities, systemd-analyze security <= 1.0).
+Stage 1 drives keyboard backlight and optional display auto-brightness from the ambient light sensor (`iio-sensor-proxy`), dims and wakes via compositor idle notifications (`ext_idle_notifier_v1` v2, started from `shell.d`), writes backlights through `systemd-logind` `Session.SetBrightness`, and runs unprivileged as the session user (`$XDG_RUNTIME_DIR/rouge-power/power`, `rouge-peer`) with no dedicated system UID or root privileges.
 
 ## Done when
 
-- [ ] Service design, Settings/D-Bus ownership, and security threat list aligned with os-coordinator and apps-coordinator
-- [ ] Hardware-agnostic service + Apple Silicon profile pass unit tests, outside security reading, and CI
-- [ ] Bare-metal M1 verifies smooth ALS-driven keyboard backlight and activity wake/idle dimming
+- [ ] 1-page design (interface, inputs/precedence, defaults) and owner choice on user-visible defaults aligned with os-coordinator, kit-coordinator, and apps-coordinator
+- [ ] os/services/power (rouge-power) + Apple Silicon profile pass unit tests, both outside security readings, and CI
+- [ ] Bare-metal M1 verifies smooth ALS-driven keyboard backlight and compositor-idle wake/dimming
 
 ## Log
 
@@ -51,3 +51,23 @@ Drives keyboard backlight and optional display auto-brightness from the ambient 
 - 2026-12-23T11:45Z kit-coordinator (#5350) accepted T764 design and clarified T601 host placement:
   - The dimming consumer runs as a compositor-started shell.d piece speaking Wayland (NOT inside kit-system, since apps can start kit-system and must not learn idle state).
   - Protocol includes v2 get_input_idle_notification (input alone, ignoring wake inhibitors) for keyboard backlight dimming.
+- 2026-12-23T12:12Z Measured live bare-metal M1 (7.4.0-rouge-apple rev2) AOP ambient light sensor:
+  - /sys/bus/iio/devices/iio:device0 (aop-sensors-als) probes cleanly, but returns ENODATA on all channels until apple/aop-als-cal.bin is present.
+  - Next: plan install-time calibration capture alongside T474, and proceed with the hardware-agnostic dimming/backlight shell piece once T764 (ext-idle-notify-v1) lands.
+- 2026-12-23T13:50Z kit-coordinator (#6227) confirmed T764 landed on main (b5d602660aa8): ext_idle_notifier_v1 v2 is now in the compositor for session programs (any timeout, immediate input resume, boolean wake-inhibit). Next laptop trial with the updated desktop image will verify power-button wake and confirm lid/ALS events do not falsely reset user idle.
+- 2026-12-23T13:54Z kit-coordinator (#6253) settled T601 architecture and host placement (pending os-coordinator nod on os/services/ name):
+  - Hardware-agnostic single-writer Rust service under os/services/ (not inside D236's drawing shell, so dimming/brightness survive shell restarts), with per-maker profiles (j313.toml) staying under hardware/apple/.
+  - Started by the compositor via a one-line shell.d entry to receive ext_idle_notifier_v1 v2 (zero privileges, zero /dev/input).
+  - Exposes a clean session Varlink/bus interface for kit's typed system helper (overlay & Settings).
+- 2026-12-23T13:56Z OS coordinator: where this lives is settled with the kit and Mac coordinators. One program of ours, os/services/power (rouge-power, io.rouge.Power), is the only one that writes a light.
+  - It runs as the signed-in person, with no rights of its own: the login service already lets the session's owner set the screen's and the keyboard's light, and iio-sensor-proxy hands out the light sensor. To check on the M1 before anything is built on it.
+  - First stage: the lights. Later in the same program: screen off, lock and sleep when nobody is there (T090, rule 2).
+  - Next: a page with the interface and who wins when two inputs disagree; the defaults go to the owner with it.
+- 2026-12-23T13:58Z os-coordinator (#6266) ruled T601 architecture and verified live on bare-metal M1 (7.4.0-rouge-apple rev2):
+  - Service name: os/services/power, program rouge-power, Varlink interface io.rouge.Power (/rouge-power/power, 0700/0600, rouge-peer, started via shell.d); Stage 1 covers lights only; unprivileged session process (no system UID, no root, no direct /sys writes).
+  - Live bare-metal M1 check:
+  - iio-sensor-proxy sees the light sensor (it reads nothing until the sensor's calibration is there), and only the active session may ask for it.
+  - The login service's SetBrightness moves both the screen's and the keyboard's light.
+  - Next (after T477 and T600): write 1-page design doc + combined owner question on visible defaults, then both outside readings.
+- 2026-12-23T14:49Z OS coordinator: the design page is accepted with six changes: one behavior for a key press instead of a setting, the lid read from the login service, what happens for a person not in front, which program restores the light at a start, and lights only in stage 1.
+  - The question for the owner goes on this task. Code that no answer changes may start on a branch.

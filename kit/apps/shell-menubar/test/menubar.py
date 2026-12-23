@@ -36,7 +36,10 @@ window, test/app/shell.tsx in the components' tests):
   ("Thu Jan 15  4:40 PM");
 - the battery is the machine's: with a fake power-supply folder (`--power-supply`) holding a
   battery at 57% on battery power, it reads "Battery 57%"; with one holding only the mains and a
-  mouse's own battery (scope Device), there is none.
+  mouse's own battery (scope Device), there is none;
+- started with no display at all, it exits 69, which the compositor reads as "do not start me
+  again", and says why on one line and nothing else, five times of five (the image's Node test
+  reads the same, os/files/test-node; T810).
 
 The words are read from the inspect interface's tree, which holds a shell surface's content
 (docs/backend.md, "The inspect interface").
@@ -49,14 +52,14 @@ headless session:
     python3 apps/shell-menubar/test/menubar.py     # after building the bar and test/app/shell.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import errno, fcntl, json, os, shutil, socket, sys, tempfile, threading, time
+import errno, fcntl, json, os, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 COMPONENTS_TEST = os.path.join(KIT, "packages", "components", "test")
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, COMPONENTS_TEST)
-from kitapp import App, centre, find, pointer  # noqa: E402
+from kitapp import CLI, NODE, App, centre, find, pointer  # noqa: E402
 from behaviour import check, failures, typed  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, pixels, shown_surface, sway, window, window_y_once_moved  # noqa: E402
 
@@ -222,7 +225,19 @@ def clock_words(now, offset):
                                      "AM" if t.tm_hour < 12 else "PM")
 
 
+def no_display_check():
+    env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "ROUGE_SHELL_FEED")}
+    starts = []
+    for _ in range(5):
+        p = subprocess.run([NODE, CLI, "start", "--app", BAR, "--bundle", BUNDLE], env=env, capture_output=True, text=True, timeout=60)
+        starts.append([p.returncode, p.stdout, [l for l in p.stderr.splitlines() if l.strip()]])
+    check("menubar.no-display",
+          all(code == 69 and out == "" and len(said) == 1 and said[0].startswith("kit: no shell surface: ") for code, out, said in starts),
+          starts)
+
+
 def main():
+    no_display_check()
     w = window()
     power = tempfile.mkdtemp(prefix="menubar-power-")
     on_battery = power_supply(os.path.join(power, "on-battery"), {

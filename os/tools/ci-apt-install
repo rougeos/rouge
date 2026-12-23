@@ -1,0 +1,45 @@
+#!/bin/sh
+# Installs packages in a job on a GitHub-hosted Ubuntu runner, and does not
+# wait for a slow package server.
+#
+# apt gives up on a server that sends nothing, but never on one that sends
+# very little. Counted over the 247 base runs of 2026-12-18 to 23 (task
+# T824): in 35 of them a test job took more than two minutes for a step
+# that takes 25 s, and in 5 more than ten. One took 14 minutes for 48 MB
+# from the server the runner image names first. Another was cancelled after
+# 72 minutes, still at the lists (ci-apt-update has its own limit for that).
+#
+# So the packages are downloaded first, with a limit: 60 s, then 120 s, then
+# as long as it takes. After a try that ran out, the next server of the
+# runner's list comes first (ci-apt-update --next-server). What was
+# downloaded is kept from one try to the next.
+#
+# The lists are fetched by ci-apt-update, before.
+#
+#   os/tools/ci-apt-install [APT-GET OPTION]... PACKAGE...
+#
+# Called by its path from the checkout's root, after the job's checkout; a
+# job with a default working folder names it in full,
+# "$GITHUB_WORKSPACE/os/tools/ci-apt-install".
+set -u
+
+[ $# -gt 0 ] || { echo "usage: ci-apt-install [APT-GET OPTION]... PACKAGE..." >&2; exit 2; }
+here=$(dirname "$0")
+SUDO=sudo
+[ "$(id -u)" = 0 ] && SUDO=
+
+"$here/ci-apt-update" || exit 1
+
+for limit in ${CI_APT_LIMITS:-60 120}; do
+  # A server that sends nothing at all is left after 20 s, by apt itself.
+  $SUDO timeout -k 10 "$limit" apt-get install -y -q --download-only -o Acquire::http::Timeout=20 "$@"
+  got=$?
+  [ "$got" = 0 ] && break
+  case $got in
+  124 | 137) echo "ci-apt-install: the download is not done after $limit s; the next server" ;;
+  *) echo "ci-apt-install: the download failed ($got); the next server" ;;
+  esac
+  "$here/ci-apt-update" --next-server
+done
+# What is missing is downloaded here, without a limit; then all is installed.
+exec $SUDO apt-get install -y -q "$@"
