@@ -54,7 +54,7 @@ P
   flatpak build-export --runtime --files=files "$W/repo" "$W/none" none >/dev/null
   node_modules=../node_modules/.bin
   for pair in "$APP trial" "$NONE none"; do
-    set -- $pair; d=$W/$1; rm -rf "$d"; mkdir -p "$d/files/lib/app/test" "$d/files/lib/app/src" "$d/export"
+    set -- $pair; d=$W/$1; rm -rf "$d"; mkdir -p "$d/files/lib/kit" "$d/files/lib/app/test" "$d/files/lib/app/src" "$d/export"
     $node_modules/esbuild tests/trial-t1016/public.mjs --bundle --platform=node --format=esm --external:react --external:react/* --external:react-reconciler --external:react-reconciler/* "--external:bun:*" --log-level=error --outfile="$d/files/lib/app/public.mjs"
     mkdir -p "$d/files/lib/app/node_modules"; cp -rL ../node_modules/react ../node_modules/react-reconciler ../node_modules/scheduler "$d/files/lib/app/node_modules/"
     cp packages/pictures/test/realHelper.mjs "$d/files/lib/app/test/"; cp packages/pictures/src/helper.ts "$d/files/lib/app/src/"
