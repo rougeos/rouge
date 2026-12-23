@@ -15,5 +15,6 @@ cargo test --release --locked -q 2>&1 | grep -E "^test result|FAILED|panicked" ;
 python3 tests/power.py target/release || failed=1
 python3 tests/sound.py target/release || failed=1
 python3 tests/player.py target/release || failed=1
+python3 tests/artwork.py target/release || failed=1
 python3 tests/licences.py --metadata || failed=1
 exit "$failed"

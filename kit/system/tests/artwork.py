@@ -1,0 +1,379 @@
+"""kit-artwork against stand-in players on a private session bus (T677, step 1).
+
+    python3 tests/artwork.py TARGET_DIR
+
+TARGET_DIR holds kit-artwork, kit-system-fake-artwork and kit-system-fake-player (cargo's release
+folder). Prints one PASS or FAIL line a case, and exits non-zero on any FAIL.
+
+The program checked is kit-system-fake-artwork: kit-artwork's own code with a stand-in for the
+base's decoding helper, and control groups read from a file, since a check cannot put a process in
+a sandboxed app's scope. What this cannot show, and the image's test must: a real sandboxed
+player's scope and facts, the real decoder, and the unit's limits.
+
+The cases: a picture inside the message, for any player; a file in each of a sandboxed app's three
+folders; every file that is refused (another app's, above the folder, through a link at the end, in
+the middle and in the folder's own place, a pipe, a folder, a socket, one too large, an empty one)
+and, for each, that no decoder was started; every doubt about who the player is; the addresses not
+followed; what the decoder is given; its answers that are not whole; the requests that are not one;
+the caller closing; a player that never answers; and that nothing is printed.
+"""
+import base64, json, os, select, shutil, signal, socket, subprocess, sys, tempfile, time
+
+target = sys.argv[1]
+ARTWORK = os.path.join(target, "kit-system-fake-artwork")
+SHIPPED = os.path.join(target, "kit-artwork")
+FAKE = os.path.join(target, "kit-system-fake-player")
+SIDE = 128
+failed = 0
+
+
+def report(ok, name, detail=""):
+    global failed
+    print(f"{'PASS' if ok else 'FAIL'} artwork.{name}{': ' + detail if detail else ''}", flush=True)
+    failed += not ok
+
+
+state = tempfile.mkdtemp(prefix="t677-artwork-")
+home, runtime = os.path.join(state, "home"), os.path.join(state, "runtime")
+os.makedirs(home)
+os.makedirs(runtime, 0o700)
+groups, started = os.path.join(state, "groups"), os.path.join(state, "started")
+open(groups, "w").close()
+daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1",
+                         f"--address=unix:path={os.path.join(state, 'bus')}"], capture_output=True, text=True, check=True)
+bus_pid = int(daemon.stdout.split()[1])
+
+# The stand-in decoder says what it was given, in a file, and answers what the picture's first word
+# asks for.
+decoder = os.path.join(state, "decoder")
+with open(decoder, "w") as f:
+    f.write(f"""#!/usr/bin/python3 -I
+import fcntl, json, os, sys, time
+given = os.read(0, 64)
+seals = fcntl.fcntl(0, fcntl.F_GET_SEALS)
+with open({started!r}, "a") as f:
+    f.write(json.dumps(dict(pid=os.getpid(), args=sys.argv[1:], env=sorted(os.environ), seals=seals,
+                            fds=sorted(os.listdir("/proc/self/fd")), size=os.fstat(0).st_size)) + "\\n")
+word = given.split(b" ")[0].decode()
+line = dict(protocol=1, kind="png", width={SIDE}, height={SIDE})
+pixels = bytes([given[-1]]) * ({SIDE} * {SIDE} * 4)
+if word == "error":
+    line, pixels = dict(protocol=1, error="damaged"), b""
+elif word == "wrong":
+    line["height"] = 64
+elif word == "short":
+    pixels = pixels[:-1]
+elif word == "long":
+    pixels += b"x"
+elif word == "endless":
+    pixels = pixels * 400
+elif word == "hang":
+    time.sleep(60)
+os.write(1, json.dumps(line).encode() + b"\\n")
+sys.stdout.buffer.write(pixels)
+""")
+os.chmod(decoder, 0o755)
+env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=daemon.stdout.split()[0], HOME=home, XDG_RUNTIME_DIR=runtime,
+           KIT_FAKE_DECODER=decoder, KIT_FAKE_GROUPS=groups)
+
+
+class Fake:
+    """A stand-in player, a process of its own."""
+
+    def __init__(self, name):
+        self.proc = subprocess.Popen([FAKE, name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        assert self.line() == "fake-player: ready"
+        _, _, self.unique, pid = self.line().split()
+        self.pid = int(pid)
+
+    def line(self):
+        assert select.select([self.proc.stdout], [], [], 5)[0], "the stand-in player says nothing"
+        return self.proc.stdout.readline().decode().strip()
+
+    def names(self, address):
+        self.proc.stdin.write((json.dumps({"title": "A", "artUrl": address}) + "\n").encode())
+        self.proc.stdin.flush()
+        assert self.line() == "fake-player: set"
+
+
+class Run:
+    """One request, as the socket's unit starts one."""
+
+    def __init__(self, request, program=ARTWORK):
+        self.ours, theirs = socket.socketpair()
+        self.since = time.monotonic()
+        self.proc = subprocess.Popen([program], stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+        theirs.close()
+        if request is not None:
+            self.ours.sendall(request)
+
+    def answer(self, limit=8):
+        """All it answers, until it closes; then how it ended, its peak memory and what it printed."""
+        got = b""
+        self.ours.settimeout(limit)
+        try:
+            while chunk := self.ours.recv(65536):
+                got += chunk
+        except (TimeoutError, ConnectionResetError):
+            pass
+        self.took = time.monotonic() - self.since
+        return got, self.end()
+
+    def end(self):
+        self.printed = self.proc.stdout.read()
+        _, status, usage = os.wait4(self.proc.pid, 0)
+        self.proc.returncode = os.waitstatus_to_exitcode(status)
+        self.peak = usage.ru_maxrss
+        self.ours.close()
+        return self.proc.returncode
+
+
+def starts():
+    if not os.path.exists(started):
+        return []
+    with open(started) as f:
+        return [json.loads(l) for l in f]
+
+
+printed = []
+
+
+def ask(player, address=None, program=ARTWORK):
+    """The fill byte of the picture answered, None for `none`, or what else came; and the number of
+    decoders started for it."""
+    if address is not None:
+        player.names(address)
+    before = len(starts())
+    run = Run(f"{player.unique}\n".encode(), program)
+    got, status = run.answer()
+    printed.append(run.printed)
+    n = len(starts()) - before
+    ask.last = run
+    if got == b"none\n" and status == 0:
+        return None, n
+    head, pixels = got[:8], got[8:]
+    if head == b"picture\n" and len(pixels) == SIDE * SIDE * 4 and len(set(pixels)) == 1 and status == 0:
+        return chr(pixels[0]), n
+    return (status, got[:40], len(got)), n
+
+
+def write(path, data=b"ok A"):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+def put_in(entries):
+    """The control group each process is in."""
+    with open(groups, "w") as f:
+        f.writelines(f"{pid} {group}\n" for pid, group in entries.items())
+
+
+def inside(data):
+    return "data:image/png;base64," + base64.b64encode(data).decode()
+
+
+APP, OTHER_APP, INSTANCE = "org.example.Player", "org.example.Other", "4242"
+SLICE = "/user.slice/user-1000.slice/user@1000.service/app.slice"
+SCOPE = f"{SLICE}/app-flatpak-{APP}-{INSTANCE}.scope"
+facts = os.path.join(runtime, ".flatpak", INSTANCE)
+own_tmp = os.path.join(runtime, ".flatpak", APP, "tmp")
+own_data = os.path.join(home, "apps", APP, "data")
+own_runtime = os.path.join(runtime, "app", APP)
+
+try:
+    player = Fake("a")
+    # A process of the instance, as its pid file names one.
+    member = subprocess.Popen(["sleep", "600"])
+
+    def make_known():
+        put_in({player.pid: SCOPE, member.pid: SCOPE})
+        write(os.path.join(facts, "info"), f"[Application]\nname={APP}\n\n[Context]\nshared=ipc;\n".encode())
+        write(os.path.join(facts, "pid"), str(member.pid).encode())
+
+    # A player nobody knows: the picture inside its message, and no file.
+    is_ = ask(player, inside(b"ok I"))
+    report(is_ == ("I", 1), "inside", f"{is_}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
+    given = starts()[-1]
+    all_seals = 1 | 2 | 4 | 8
+    report(given["args"] == ["--fill", "128x128", "--max-source", "4096", "--max-seconds", "3"] and given["seals"] == all_seals
+           and given["env"] in ([], ["LC_CTYPE"]) and given["size"] == 4 and set(given["fds"]) <= {"0", "1", "2", "3"},
+           "decoder-given", json.dumps(given))
+    own_file = write(os.path.join(own_tmp, "cover.png"))
+    is_ = ask(player, "file:///tmp/cover.png")
+    report(is_ == (None, 0), "file-unknown-player", str(is_))
+    is_ = ask(player, inside(b"x" * (1 << 20)))
+    report(is_[0] == "x", "inside-largest", f"{is_}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
+    is_ = ask(player, inside(b"x" * ((1 << 20) + 1)))
+    report(is_ == (None, 0), "inside-too-large", str(is_))
+
+    # A sandboxed app's three folders.
+    make_known()
+    is_ = ask(player, "file:///tmp/cover.png")
+    report(is_ == ("A", 1), "file-tmp", f"{is_}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
+    write(os.path.join(own_data, "data", "a b", "1.png"), b"ok D")
+    is_ = ask(player, f"file://{home}/apps/{APP}/data/data/a%20b/1.png")
+    report(is_ == ("D", 1), "file-data", str(is_))
+    write(os.path.join(own_runtime, "c.png"), b"ok R")
+    is_ = ask(player, f"file://{runtime}/app/{APP}/c.png")
+    report(is_ == ("R", 1), "file-runtime", str(is_))
+    write(os.path.join(own_tmp, "large.png"), b"x" * 9_999_999 + b"L")
+    is_ = ask(player, "file:///tmp/large.png")
+    report(is_[1] == 1 and is_[0] == "x", "file-largest", f"{is_}, {ask.last.took * 1000:.0f} ms, peak {ask.last.peak} KB")
+
+    # Files refused, none of them ever given to a decoder.
+    write(os.path.join(home, "Pictures", "private.png"))
+    write(os.path.join(runtime, ".flatpak", OTHER_APP, "tmp", "cover.png"))
+    write(os.path.join(home, "apps", OTHER_APP, "data", "cover.png"))
+    write(os.path.join(own_tmp, "over.png"), b"x" * 10_000_001)
+    write(os.path.join(own_tmp, "empty.png"), b"")
+    os.symlink(os.path.join(home, "Pictures", "private.png"), os.path.join(own_tmp, "link.png"))
+    os.symlink("cover.png", os.path.join(own_tmp, "near-link.png"))
+    os.symlink(os.path.join(home, "Pictures"), os.path.join(own_tmp, "folder-link"))
+    os.mkfifo(os.path.join(own_tmp, "pipe.png"))
+    listening = socket.socket(socket.AF_UNIX)
+    listening.bind(os.path.join(own_tmp, "s"))
+    for name, address in {
+        "person's": f"file://{home}/Pictures/private.png",
+        "other-app-data": f"file://{home}/apps/{OTHER_APP}/data/cover.png",
+        "own-facts": f"file://{runtime}/.flatpak/{INSTANCE}/info",
+        "real-place-of-tmp": f"file://{own_tmp}/cover.png",
+        "above": f"file:///tmp/../../{OTHER_APP}/tmp/cover.png",
+        "above-escaped": f"file:///tmp/%2e%2e/%2e%2e/{OTHER_APP}/tmp/cover.png",
+        "above-and-back": "file:///tmp/../tmp/cover.png",
+        "above-data": f"file://{home}/apps/{APP}/data/../../{OTHER_APP}/data/cover.png",
+        "link": "file:///tmp/link.png",
+        "link-within": "file:///tmp/near-link.png",
+        "link-on-the-way": "file:///tmp/folder-link/private.png",
+        "pipe": "file:///tmp/pipe.png",
+        "socket": "file:///tmp/s",
+        "folder": "file:///tmp/",
+        "folder-itself": "file:///tmp",
+        "too-large": "file:///tmp/over.png",
+        "empty": "file:///tmp/empty.png",
+        "missing": "file:///tmp/none.png",
+        "etc": "file:///etc/passwd",
+        "proc": "file:///proc/self/environ",
+        "device": "file:///dev/zero",
+        "tmp-neighbor": "file:///tmpx/cover.png",
+        "web": "https://example.org/a.png",
+        "web-plain": "http://127.0.0.1/a.png",
+        "other-host": "file://example.org/tmp/cover.png",
+        "no-scheme": "/tmp/cover.png",
+        "nothing": "",
+    }.items():
+        is_ = ask(player, address)
+        report(is_ == (None, 0) and ask.last.took < 2, f"refused.{name}", f"{is_}, {ask.last.took * 1000:.0f} ms")
+    # The app's own folder replaced by a link to a person's: the reason the walk starts above it.
+    for name, folder, address in [
+        ("data", own_data, f"file://{home}/apps/{APP}/data/private.png"),
+        ("app", os.path.dirname(own_data), f"file://{home}/apps/{APP}/data/private.png"),
+        ("tmp", own_tmp, "file:///tmp/private.png"),
+        ("runtime", own_runtime, f"file://{runtime}/app/{APP}/private.png"),
+    ]:
+        os.rename(folder, folder + ".away")
+        os.symlink(os.path.join(home, "Pictures"), folder)
+        if name == "app":
+            os.makedirs(os.path.join(home, "Pictures", "data"), exist_ok=True)
+            write(os.path.join(home, "Pictures", "data", "private.png"))
+        is_ = ask(player, address)
+        report(is_ == (None, 0), f"refused.folder-is-a-link.{name}", str(is_))
+        os.unlink(folder)
+        os.rename(folder + ".away", folder)
+
+    # Every doubt about who it is: no file, and the picture in its message still.
+    stranger = subprocess.Popen(["sleep", "600"])
+    ended = subprocess.Popen(["true"])
+    ended.wait()
+    doubts = {
+        "no-group": lambda: put_in({member.pid: SCOPE}),
+        "session-group": lambda: put_in({player.pid: "/user.slice/user-1000.slice/session-2.scope", member.pid: SCOPE}),
+        "service-group": lambda: put_in({player.pid: f"{SLICE}/app-org.example.Player@1.service", member.pid: SCOPE}),
+        "group-within": lambda: put_in({player.pid: SCOPE + "/inner", member.pid: SCOPE}),
+        "other-instance": lambda: put_in({player.pid: SCOPE.replace(INSTANCE, "4243"), member.pid: SCOPE}),
+        "facts-of-another-app": lambda: write(os.path.join(facts, "info"), f"[Application]\nname={OTHER_APP}\n".encode()),
+        "facts-with-no-name": lambda: write(os.path.join(facts, "info"), b"[Context]\nshared=network;\n"),
+        "no-facts": lambda: os.unlink(os.path.join(facts, "info")),
+        "no-process-named": lambda: os.unlink(os.path.join(facts, "pid")),
+        "process-in-another-group": lambda: (put_in({player.pid: SCOPE, stranger.pid: SLICE}), write(os.path.join(facts, "pid"), str(stranger.pid).encode())),
+        "process-ended": lambda: write(os.path.join(facts, "pid"), str(ended.pid).encode()),
+        "process-not-a-number": lambda: write(os.path.join(facts, "pid"), b"1 2"),
+    }
+    for name, make in doubts.items():
+        make_known()
+        make()
+        file, inner = ask(player, "file:///tmp/cover.png"), ask(player, inside(b"ok I"))
+        report(file == (None, 0) and inner == ("I", 1), f"doubt.{name}", f"file {file}, inside {inner}")
+    make_known()
+    is_ = ask(player, "file:///tmp/cover.png")
+    report(is_ == ("A", 1), "known-again", str(is_))
+
+    # The decoder's answers that are not a whole one, and its end with them.
+    for word in ["error", "wrong", "short", "long", "endless"]:
+        is_ = ask(player, inside(f"{word} x".encode()))
+        report(is_ == (None, 1) and ask.last.took < 2, f"decoder-{word}", f"{is_}, {ask.last.took * 1000:.0f} ms")
+    is_ = ask(player, inside(b"ok I"), SHIPPED)
+    report(is_ == (None, 0), "shipped-takes-no-setting", f"kit-artwork itself runs no stand-in: {is_}")
+
+    # Requests that are not one.
+    for name, request, least, most in [
+        ("well-known-name", b"org.mpris.MediaPlayer2.a\n", 0, 1),
+        ("address", b"file:///tmp/cover.png\n", 0, 1),
+        ("too-long", b":1." + b"1" * 300 + b"\n", 0, 1),
+        ("too-long-no-end", b":1." + b"1" * 5000, 0, 1),
+        ("not-whole", b":1.1", 0.9, 1.6),
+        ("nothing", None, 0.9, 1.6),
+    ]:
+        run = Run(request)
+        got, status = run.answer()
+        printed.append(run.printed)
+        report(got == b"" and status == 1 and least <= run.took <= most, f"request.{name}", f"{got[:40]}, status {status}, {run.took * 1000:.0f} ms")
+    run = Run(b":1.99999\n")
+    got, status = run.answer()
+    printed.append(run.printed)
+    report((got, status) == (b"none\n", 0), "request.nobody", f"{got[:40]}, status {status}")
+
+    # The caller closes while the decoder is at work: both end at once.
+    player.names(inside(b"hang x"))
+    before = len(starts())
+    run = Run(f"{player.unique}\n".encode())
+    while len(starts()) == before:
+        time.sleep(0.01)
+    at = time.monotonic()
+    run.ours.close()
+    run.printed = run.proc.stdout.read()
+    status = run.proc.wait(5)
+    took = time.monotonic() - at
+    printed.append(run.printed)
+    report(status == 0 and took < 0.2, "caller-closes", f"status {status}, {took * 1000:.0f} ms")
+
+    # A decoder that never answers, and a player that never does: the whole run is bounded.
+    run = Run(f"{player.unique}\n".encode())
+    got, status = run.answer()
+    printed.append(run.printed)
+    report(got == b"" and status == 1 and 4.8 <= run.took <= 5.6, "decoder-hangs", f"{got[:40]}, status {status}, {run.took:.2f} s")
+    os.kill(player.pid, signal.SIGSTOP)
+    run = Run(f"{player.unique}\n".encode())
+    got, status = run.answer()
+    printed.append(run.printed)
+    os.kill(player.pid, signal.SIGCONT)
+    report(got == b"" and status == 1 and 4.8 <= run.took <= 5.6, "player-hangs", f"{got[:40]}, status {status}, {run.took:.2f} s")
+
+    report(not any(printed), "says-nothing", f"{len(printed)} runs; printed {[p for p in printed if p][:3]}")
+finally:
+    for name in ("member", "stranger"):
+        if name in globals():
+            globals()[name].kill()
+    if "player" in globals():
+        player.proc.kill()
+    for start in starts():
+        try:
+            with open(f"/proc/{start['pid']}/cmdline", "rb") as f:
+                if decoder.encode() in f.read():
+                    os.kill(start["pid"], signal.SIGKILL)
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+    os.kill(bus_pid, signal.SIGTERM)
+    shutil.rmtree(state, ignore_errors=True)
+sys.exit(1 if failed else 0)

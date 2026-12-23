@@ -229,6 +229,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-artwork"
+version = "0.0.1"
+dependencies = [
+ "rustix",
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "kit-system"
 version = "0.0.1"
 dependencies = [
@@ -236,6 +246,13 @@ dependencies = [
  "serde_json",
  "tokio",
  "zbus",
+]
+
+[[package]]
+name = "kit-system-fake-artwork"
+version = "0.0.1"
+dependencies = [
+ "kit-artwork",
 ]
 
 [[package]]

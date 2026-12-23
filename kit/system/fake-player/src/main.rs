@@ -26,6 +26,9 @@
 //! more each time (`fake-player: seeked` after). `{"positionAnswer":"hold"}` answers no read of its
 //! position until `"answer"`, and `"fail"` refuses one. A new title, Next and Previous are a new
 //! track (its `mpris:trackid`), at 0.
+//!
+//! `{"artUrl":"file:///…"}` is its picture's address, any text (`null` for none), the track staying
+//! the same. After `ready` it says `fake-player: is :1.42 PID`, its unique name and its process.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
@@ -52,6 +55,7 @@ struct State {
     track: u32,
     /// As its JSON said; `None`: a stream.
     length: Option<serde_json::Value>,
+    art_url: Option<String>,
     rate: serde_json::Value,
     /// Where it was, in microseconds, and when.
     position: i64,
@@ -73,6 +77,9 @@ impl State {
         m.insert("mpris:trackid".to_string(), OwnedValue::try_from(Value::from(id)).unwrap());
         if let Some(v) = self.length.as_ref().and_then(as_value) {
             m.insert("mpris:length".to_string(), OwnedValue::try_from(v).unwrap());
+        }
+        if let Some(a) = &self.art_url {
+            m.insert("mpris:artUrl".to_string(), OwnedValue::try_from(Value::from(a.clone())).unwrap());
         }
         m
     }
@@ -252,6 +259,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         skips: 0,
         track: 0,
         length: None,
+        art_url: None,
         rate: serde_json::json!(1.0),
         position: 0,
         since: Instant::now(),
@@ -278,6 +286,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .build()
             .await?;
         say("fake-player: ready");
+        say(&format!("fake-player: is {} {}", conn.unique_name().expect("a unique name"), std::process::id()));
         let emit = |props: HashMap<&'static str, Value<'static>>, interface: &'static str| {
             let conn = conn.clone();
             async move {
@@ -359,6 +368,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 if let Some(v) = change.get("length") {
                     s.length = (!v.is_null()).then(|| v.clone());
+                }
+                if let Some(v) = change.get("artUrl") {
+                    s.art_url = v.as_str().map(str::to_string);
                 }
                 if let Some(us) = change.get("position").and_then(|v| v.as_i64()) {
                     s.position = us;
