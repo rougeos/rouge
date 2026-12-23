@@ -9,7 +9,8 @@ A line in each script that our own fonts (Inter, Fira Code) lack is drawn at 400
 - Arabic, Hebrew, Thai and Devanagari;
 - emoji;
 - the same three Han characters alone and beside kana, bopomofo and Hangul, to show which
-  regional forms Han takes when the text has no language, or in the app's (`--language ja`).
+  regional forms Han takes when the text has no language, or in the app's (`--language ja`): three
+  characters that Noto Sans CJK draws in four ways (Japanese and Korean share the forms of many).
 
 `probe.py` first starts the app as an app starts and takes a picture of each line. Then it starts
 the app again for each candidate face, with a fontconfig that holds that one face (copied out of
