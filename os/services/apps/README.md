@@ -41,6 +41,7 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - It takes a question only from the person's own unsandboxed programs, by the same check, before it reads anything of it.
   - It can open for reading `/usr`, the system's and the account's overrides and the grants, and nothing else: not the person's files, not another account's. It cannot write, start a program or make a connection (Landlock, and the unit's filters).
   - If the kernel cannot do that, it ends without an answer.
+  - An override that is there and that it cannot open, a link out of its folder for one, gives `rules-not-readable`. Flatpak's library would pass over it in silence, and the answer would be wrong.
   - One process for each question, ended after 20 seconds at the most.
   - A person's program can ask it directly. It then learns what `flatpak info` tells it too.
 - **Time.** A call's process is ended after 28 seconds. A refresh's is ended after two minutes without a byte from the source, and after an hour in all. The caller then gets `Offline` or `SourceDown`.

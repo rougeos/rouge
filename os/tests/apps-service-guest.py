@@ -54,12 +54,33 @@ print(json.dumps({"answers": answers, "seconds": round(time.time() - start, 1)})
 RULES = r"""
 import json, os, socket, subprocess, sys
 ours, its = socket.socketpair()
-p = subprocess.Popen(["/usr/libexec/rouge-apps/rouge-apps", "--rules"], stdin=its); its.close()
+p = subprocess.Popen(["/usr/libexec/rouge-apps/rouge-apps", "--rules"], stdin=its, stderr=subprocess.PIPE, text=True); its.close()
 ours.sendall(json.dumps({"id": sys.argv[1], "metadata": "[Application]\nname=" + sys.argv[1] + "\n\n[Context]\nshared=network;\n"}).encode() + b"\0")
 rest = b""
 while piece := ours.recv(65536):
     rest += piece
-print(json.dumps({"root": os.stat("/usr").st_uid, "said": json.loads(rest.rstrip(b"\0") or "null"), "rc": p.wait()}))
+print(json.dumps({"root": os.stat("/usr").st_uid, "said": json.loads(rest.rstrip(b"\0") or "null"), "words": p.communicate()[1]}))
+"""
+# How long the rules' unit takes for an app that asks for as much as the most
+# demanding of Flathub's 4,224 does (43 things, December 2026), and for one at
+# the service's limit.
+TIMES = r"""
+import json, socket, sys, time
+names = "".join(f"org.example.N{i}={'own' if i % 2 else 'talk'}\n" for i in range(34))
+cases = {"asks for 43": "shared=ipc;network;\nsockets=fallback-x11;wayland;\ndevices=dri;\nfilesystems=xdg-run/a:ro;xdg-config/b:ro;~/.c:create;\n\n"
+                        "[Session Bus Policy]\n" + names + "\n[System Bus Policy]\norg.freedesktop.NetworkManager=talk\n",
+         "asks for 500": "shared=network;\nfilesystems=" + "".join(f"/x/{i};" for i in range(499)) + "\n"}
+for name, asks in cases.items():
+    took = []
+    for _ in range(5):
+        s, rest, start = socket.socket(socket.AF_UNIX), b"", time.time()
+        s.connect(sys.argv[1]); s.sendall(json.dumps({"id": "org.example.X", "metadata": "[Context]\n" + asks}).encode() + b"\0")
+        while piece := s.recv(65536):
+            rest += piece
+        took.append(round((time.time() - start) * 1000))
+    said = json.loads(rest.rstrip(b"\0") or "null")
+    said = {k: len(v) for k, v in said["Ok"].items()} if said and "Ok" in said else said
+    print(f"{name}: {sorted(took)} ms, {len(rest)} bytes, {said}")
 """
 # Connects to the rules' socket, asks nothing, and shows who waits for it.
 WAITS = r"""
@@ -240,11 +261,11 @@ def permissions(s, test):
         f.write(RULES)
     asked = {}
     for how, options in (("open", ""), ("shut in", "-p ProtectSystem=strict")):
-        asked[how] = fg.as_user(user, f"systemd-run --user --pipe --wait -q -p StandardError=journal -E FLATPAK_USER_DIR=/home/{user}/config/flatpak "
+        asked[how] = fg.as_user(user, f"systemd-run --user --pipe --wait -q -E FLATPAK_USER_DIR=/home/{user}/config/flatpak "
                                       f"{options} python3 -I {WORK}/rules.py {apps['all']}")
-    got = {how: json.loads(out[1].splitlines()[-1]) for how, out in asked.items()}
-    note("shut in like the service, the same program cannot read the rules", "Ok" in (got["open"]["said"] or {}) and got["open"]["root"] == 0
-         and got["shut in"]["root"] == 65534 and got["shut in"]["said"] == {"Err": "rules-not-readable"}, asked)
+    got = {how: s.read(out) for how, out in asked.items()}
+    note("shut in like the service, the same program cannot read the rules", "Ok" in (got["open"].get("said") or {}) and got["open"].get("root") == 0
+         and got["shut in"].get("root") == 65534 and got["shut in"].get("said") == {"Err": "rules-not-readable"}, asked)
 
     # A file of the person's that is not one of the rules is closed to it: the
     # app's override, a link out of its folder, is followed by Flatpak's own
@@ -265,6 +286,10 @@ def permissions(s, test):
     waits = fg.as_user(user, f"python3 -I {WORK}/waits.py {s.rules}")
     note("its rules' unit is hardened too, and one process", "NoNewPrivs:\t1" in waits[1] and "Seccomp:\t2" in waits[1] and "Threads:\t1" in waits[1]
          and waits[1].startswith("1 process\n"), waits)
+
+    with open(f"{WORK}/times.py", "w") as f:
+        f.write(TIMES)
+    evidence.append("--- how long its rules' unit takes (recorded, not judged)\n" + fg.as_user(user, f"python3 -I {WORK}/times.py {s.rules}", timeout=180)[1])
 
     # Rules that cannot be read are this computer's fault, not the app's.
     broken = {}
@@ -422,7 +447,8 @@ def run(user):
     log = s.logged("caller refused: a process in another user's slice")
     note("root is refused", refused(r) and log[0], (r, log))
     r = s.read(fg.sh(s.client("List", socket=s.rules)))
-    log = s.logged("rules: caller refused: ", RULES_LOG)
+    # It has no namespace of its own, and knows root for what it is.
+    log = s.logged("rules: uid 0 (root) refused", RULES_LOG)
     note("its rules' unit refuses root", refused(r) and log[0], (r, log))
 
     s.restart()
@@ -471,4 +497,7 @@ if __name__ == "__main__":
         run(sys.argv[1])
     except Exception:  # noqa: BLE001 - a check not reached is a failure, with its reason
         note("the test ran to its end", False, traceback.format_exc())
-    print(json.dumps({"checks": checks, "evidence": "\n".join(evidence)[-14000:]}))
+    # There is room for a part of it: what failed first, then what is only
+    # recorded, then the rest.
+    evidence.sort(key=lambda e: (": NOT AS IT MUST BE" not in e.split("\n")[0], e.split("\n")[0].endswith(": ok")))
+    print(json.dumps({"checks": checks, "evidence": "\n".join(evidence)[:14000]}))

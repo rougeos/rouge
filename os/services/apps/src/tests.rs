@@ -190,7 +190,7 @@ fn rules(dir: &Path) -> PathBuf {
     let listener = UnixListener::bind(&socket).unwrap();
     std::thread::spawn(move || {
         for mut s in listener.incoming().flatten() {
-            crate::rules::answer(&mut s, &every).unwrap();
+            crate::rules::answer(&mut s, &every, &[]).unwrap();
         }
     });
     socket
