@@ -127,13 +127,19 @@ const Message = tiwi.text`
 export const Preview: FC<PreviewProps> = props => {
   const { path, contentSize, displayScale, isAppWindow, testID } = props;
   const open = useMemo(() => documentSource(path), [path]);
-  const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState<{
-    scale: number | undefined;
-    size?: { width: number; height: number };
+  const [view, setView] = useState<{
+    open: typeof open;
+    page: number;
+    attempt: number;
+    zoom?: { scale: number | undefined; size?: { width: number; height: number } };
   }>();
+  const active = view?.open === open ? view : undefined;
+  const page = active?.page ?? 1;
+  const attempt = active?.attempt ?? 0;
+  const zoom = active?.zoom;
   const size = zoom?.size ?? contentSize;
-  const result = useDocument(open, page, { width: size.width * displayScale, height: size.height * displayScale });
+  const pixels = { width: size.width * displayScale, height: size.height * displayScale };
+  const result = useDocument(open, page, pixels, undefined, attempt);
   const current = result.kind === "picture" ? result : undefined;
   const isLocked = result.kind === "locked";
   const registry = useCommandRegistry(PREVIEW_KEYMAP);
@@ -141,9 +147,13 @@ export const Preview: FC<PreviewProps> = props => {
   const scroll = useRef<HostNode>(null);
   const offset = useRef({ x: 0, y: 0 });
   const anchor = useRef<{ x: number; y: number } | undefined>(undefined);
-  const count = current?.pages ?? 0;
+  useLayoutEffect(() => {
+    anchor.current = undefined;
+    offset.current = { x: 0, y: 0 };
+  }, [open]);
+  const count = current?.pages ?? result.recovery?.pages ?? 0;
   const title = open.displayName ?? t`Preview`;
-  const isPDF = current?.format === "pdf";
+  const isPDF = current ? current.format === "pdf" : result.recovery?.isPDF === true;
   const pageWidth = current?.original.width ?? 0;
   const pageHeight = current?.original.height ?? 0;
   const gutters = isPDF ? PAGE_GUTTERS : 0;
@@ -155,28 +165,35 @@ export const Preview: FC<PreviewProps> = props => {
   const atSize = !isPDF && pageWidth <= contentSize.width && pageHeight <= contentSize.height;
   const scale = zoom ? zoom.scale : atSize ? 1 : undefined;
   const percentage = Math.round((scale ?? 1) * 100);
-  const info = !current ? undefined : isPDF ? t`Page ${page} of ${count}` : t`${pageWidth} × ${pageHeight} pixels`;
+  const info = isPDF ? t`Page ${page} of ${count}` : current ? t`${pageWidth} × ${pageHeight} pixels` : undefined;
   const pictureID = `${testID}-page-${page}`;
   const label = isPDF ? t.string`${title}, page ${page} of ${count}` : String(title);
 
   // Keep the point the reader has panned to under the center of the window.
   // A new page starts at the top and stays there until the reader scrolls down.
   const zoomTo = (next: number | undefined) => {
+    if (!current) {
+      // Fit can request the same box that failed. Only an explicit command
+      // starts one more read, still pinned to this document.
+      if (result.recovery && next === undefined) {
+        anchor.current = undefined;
+        setView({ open, page, attempt: attempt + 1, zoom: { scale: undefined } });
+      }
+      return;
+    }
     const bounds = mat.current && native.rect(mat.current);
     const center = (distance: number, viewport: number, length: number) =>
       length <= viewport ? 0.5 : (distance + viewport / 2) / length;
-    anchor.current = bounds && current && scale && next ? {
+    anchor.current = bounds && scale && next ? {
       x: center(offset.current.x, bounds[2] - gutters, pageWidth * scale),
       y: isPDF && offset.current.y <= 0 ? 0 : center(offset.current.y, bounds[3] - gutters, pageHeight * scale),
     } : undefined;
     // Raster images already decoded at their own size need no new read.
     // For a PDF or a vector image, decode again at the requested density.
-    const isFullImage = current && !isPDF && current.format !== "svg"
+    const isFullImage = !isPDF && current.format !== "svg"
       && current.image.width >= pageWidth && current.image.height >= pageHeight;
-    setZoom({
-      scale: next,
-      size: isFullImage ? zoom?.size : next ? { width: pageWidth * next, height: pageHeight * next } : undefined,
-    });
+    const size = isFullImage ? zoom?.size : next ? { width: pageWidth * next, height: pageHeight * next } : undefined;
+    setView({ open, page, attempt, zoom: { scale: next, size } });
   };
 
   // Scroll only after the new sheet has been laid out. An earlier request is clamped
@@ -217,19 +234,19 @@ export const Preview: FC<PreviewProps> = props => {
           width={width}
           height={height}
           testID={testID}
-          toolbar={info ? (
+          toolbar={current || result.recovery ? (
             <PreviewToolbar
               title={title}
-              subtitle={scale ? t`${info} · ${percentage}%` : info}
+              subtitle={current && scale && info ? t`${info} · ${percentage}%` : info}
               page={page}
               count={count}
               scale={scale}
-              canZoomOut={scale !== MIN_SCALE}
-              canZoomIn={scale !== MAX_SCALE}
+              canZoomOut={!!current && scale !== MIN_SCALE}
+              canZoomIn={!!current && scale !== MAX_SCALE}
               testID={`${testID}-toolbar`}
               onPage={number => {
                 anchor.current = undefined;
-                setPage(number);
+                setView({ open, page: number, attempt, zoom });
               }}
               onZoom={stepZoom}
               onScale={zoomTo}

@@ -24,6 +24,8 @@ await build({
     contents: `
       export { useDocument } from "./src/useDocument.ts";
       export { Preview } from "./src/preview.tsx";
+      export { CommandWindow } from "@rouge-kit/commands";
+      export { PreviousPage, NextPage, ZoomToFit, ActualSize, ZoomIn, ZoomOut } from "./src/commands.ts";
       export { PreviewToolbar } from "./src/previewToolbar.tsx";
       export { decodedImage, fake, Fakes, realOf } from "@rouge-kit/react";
       export { PICTURE_FORMATS } from "@rouge-kit/pictures";
@@ -49,7 +51,8 @@ globalThis.__kitHost = {
     return held;
   },
 };
-const { useDocument, Preview, PreviewToolbar, decodedImage, fake, Fakes, realOf, PICTURE_FORMATS } = await import(pathToFileURL(bundle).href);
+const { useDocument, Preview, PreviewToolbar, decodedImage, fake, Fakes, realOf, PICTURE_FORMATS,
+  CommandWindow, PreviousPage, NextPage, ZoomToFit, ActualSize, ZoomIn, ZoomOut } = await import(pathToFileURL(bundle).href);
 
 async function until(ready) {
   for (let i = 0; i < 500; i++) {
@@ -167,7 +170,7 @@ test("noRoom is distinct from a file error and a later page can still load", asy
   assert.equal(pixels.at(-1).releases, 1);
   calls[1].resolve({ kind: "noRoom" });
   await until(() => view.current.kind !== "loading");
-  assert.deepEqual(view.current, { kind: "noRoom" });
+  assert.deepEqual(view.current, { kind: "noRoom", recovery: { pages: 12, isPDF: true } });
   assert.equal(files[1].fd, -1);
   await view.show(2);
   assert.equal(files.length, 2);
@@ -459,14 +462,16 @@ test("an unavailable document, an invalid path and cancellation never fall back 
 async function displayed(t) {
   const path = join(await mkdtemp(join(dir, "display-")), "Été #1 %25");
   await writeFile(path, "generated");
-  await generatedFiles(t, [path]);
+  const other = join(await mkdtemp(join(dir, "display-")), basename(path));
+  await writeFile(other, "other generated document");
+  await generatedFiles(t, [path, other]);
   const calls = [];
   function read(request) {
     const call = Promise.withResolvers();
     calls.push({ ...request, ...call });
     return call.promise;
   }
-  const fakes = [fake(useDocument, (source, page, size) => realOf(useDocument)(source, page, size, read))];
+  const fakes = [fake(useDocument, (source, page, size, _, attempt) => realOf(useDocument)(source, page, size, read, attempt))];
   let tree;
   t.after(async () => {
     await act(() => tree?.unmount());
@@ -475,16 +480,19 @@ async function displayed(t) {
   });
   return {
     calls,
-    show(displayScale, width, height) {
+    path, other,
+    show(displayScale, width, height, selected = path) {
       return act(() => {
         const element = createElement(Fakes, { fakes }, createElement(Preview, {
-          path, contentSize: { width, height }, displayScale, testID: "preview",
+          path: selected, contentSize: { width, height }, displayScale, testID: "preview",
         }));
         if (tree) tree.update(element);
         else tree = create(element);
       });
     },
-    toolbar: () => tree.root.findByType(PreviewToolbar).props,
+    toolbar: () => tree.root.findAllByType(PreviewToolbar)[0]?.props,
+    command: command => act(() => { assert.equal(tree.root.findByType(CommandWindow).props.registry.invoke(command), true); }),
+    enabled: command => tree.root.findByType(CommandWindow).props.registry.stateOf(command).isEnabled,
     image: () => tree.root.findAllByType("image").find(node => node.props.testID?.startsWith("preview-page-"))?.props,
     failed: () => tree.root.findAllByProps({ role: "alert" }).length > 0,
   };
@@ -605,4 +613,120 @@ test("a late successful decode cannot cover a more recent failure", async t => {
   await until(() => view.calls[0].file.fd === -1);
   assert.equal(view.failed(), true);
   assert.equal(view.image(), undefined);
+});
+
+test("page failure keeps navigation on this PDF without displaying its previous page", async t => {
+  const view = await displayed(t);
+  await view.show(1, 700, 560);
+  await until(() => view.calls.length === 1);
+  view.calls[0].resolve(picture(1));
+  await until(() => view.image());
+  await view.command(NextPage);
+  await until(() => view.calls.length === 2);
+  view.calls[1].resolve({ kind: "noRoom" });
+  await until(() => view.failed());
+  assert.equal(view.image(), undefined);
+  assert.equal(view.enabled(PreviousPage), true);
+  assert.equal(view.enabled(NextPage), true);
+  assert.equal(view.toolbar().page, 2);
+  assert.equal(view.toolbar().count, 12);
+  await view.command(PreviousPage);
+  await until(() => view.calls.length === 3);
+  assert.equal(view.calls[2].page, 1);
+  view.calls[2].resolve(picture(1));
+  await until(() => view.image());
+  assert.equal(view.image().testID, "preview-page-1");
+  assert.equal(view.enabled(PreviousPage), false);
+});
+
+test("Zoom to Fit can retry a failed zoom once per invocation even at the same size", async t => {
+  const view = await displayed(t);
+  await view.show(1, 432, 270);
+  await until(() => view.calls.length === 1);
+  view.calls[0].resolve(picture(1, 1));
+  await until(() => view.image());
+  await view.command(ActualSize);
+  await until(() => view.calls.length === 2);
+  assert.deepEqual(view.calls[1].size, { width: 864, height: 540 });
+  for (const [index, kind] of [[1, "tooLarge"], [2, "noRoom"]]) {
+    view.calls[index].resolve({ kind });
+    await until(() => view.failed());
+    assert.equal(view.image(), undefined);
+    assert.equal(view.enabled(ZoomToFit), true);
+    for (const command of [ZoomIn, ZoomOut, ActualSize]) assert.equal(view.enabled(command), false);
+    await view.show(1, 432, 270);
+    assert.equal(view.calls.length, index + 1);
+    await view.command(ZoomToFit);
+    await until(() => view.calls.length === index + 2);
+    assert.deepEqual(view.calls[index + 1].size, { width: 432, height: 270 });
+  }
+  view.calls[3].resolve(picture(1, 1));
+  await until(() => view.image());
+  assert.equal(view.calls.length, 4);
+  assert.equal(view.toolbar().scale, undefined);
+});
+
+test("a new document starts at page one without old recovery controls, zoom or pixels", async t => {
+  const view = await displayed(t);
+  await view.show(1, 700, 560);
+  await until(() => view.calls.length === 1);
+  view.calls[0].resolve(picture(1));
+  await until(() => view.image());
+  await view.command(ActualSize);
+  await until(() => view.calls.length === 2);
+  view.calls[1].resolve(picture(1));
+  await until(() => view.image());
+  await view.command(NextPage);
+  await until(() => view.calls.length === 3);
+  view.calls[2].resolve({ kind: "outOfTime" });
+  await until(() => view.failed());
+  assert.equal(view.enabled(PreviousPage), true);
+  await view.show(1, 700, 560, view.other);
+  assert.equal(view.toolbar(), undefined);
+  assert.equal(view.image(), undefined);
+  await until(() => view.calls.length === 4);
+  assert.equal(view.calls[3].page, 1);
+  assert.deepEqual(view.calls[3].size, { width: 700, height: 560 });
+  view.calls[3].resolve({ kind: "failed" });
+  await until(() => view.failed());
+  assert.equal(view.toolbar(), undefined);
+  assert.equal(view.enabled(PreviousPage), false);
+});
+
+test("changed file facts during a failed page read discard prior navigation", async t => {
+  const view = await displayed(t);
+  await view.show(1, 700, 560);
+  await until(() => view.calls.length === 1);
+  view.calls[0].resolve(picture(1));
+  await until(() => view.image());
+  await view.command(NextPage);
+  await until(() => view.calls.length === 2);
+  await writeFile(view.path, "changed generated document");
+  view.calls[1].resolve({ kind: "noRoom" });
+  await until(() => view.failed());
+  assert.equal(view.toolbar(), undefined);
+  assert.equal(view.image(), undefined);
+  assert.equal(view.enabled(PreviousPage), false);
+});
+
+test("recovery cannot reopen a replacement at the original path", async t => {
+  const view = await displayed(t);
+  await view.show(1, 700, 560);
+  await until(() => view.calls.length === 1);
+  view.calls[0].resolve(picture(1));
+  await until(() => view.image());
+  await view.command(NextPage);
+  await until(() => view.calls.length === 2);
+  view.calls[1].resolve({ kind: "failed" });
+  await until(() => view.failed());
+  assert.equal(view.enabled(ZoomToFit), true);
+  const replacement = join(dirname(view.path), "replacement");
+  await writeFile(replacement, "different generated document");
+  await rename(replacement, view.path);
+  await view.command(ZoomToFit);
+  await until(() => view.failed() && !view.toolbar());
+  assert.equal(view.calls.length, 2);
+  assert.equal(view.image(), undefined);
+  assert.equal(view.enabled(PreviousPage), false);
+  assert.equal(view.enabled(ZoomToFit), false);
 });

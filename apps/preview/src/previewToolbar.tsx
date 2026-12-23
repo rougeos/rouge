@@ -11,7 +11,7 @@ import { ActualSize, NextPage, PreviousPage, ZoomIn, ZoomOut, ZoomToFit } from "
 
 interface PreviewToolbarProps {
   readonly title: Text;
-  readonly subtitle: Text;
+  readonly subtitle: Text | undefined;
   readonly page: number;
   readonly count: number;
   readonly scale: number | undefined;
@@ -29,12 +29,13 @@ interface PreviewToolbarProps {
 
 export const PreviewToolbar: FC<PreviewToolbarProps> = props => {
   const { title, subtitle, page, count, scale, canZoomOut, canZoomIn, testID, onPage, onZoom, onScale } = props;
+  const canScale = canZoomIn || canZoomOut;
   useCommandHandler(PreviousPage, () => onPage(page - 1), { isEnabled: page > 1 });
   useCommandHandler(NextPage, () => onPage(page + 1), { isEnabled: page < count });
   useCommandHandler(ZoomOut, () => onZoom(-1), { isEnabled: canZoomOut });
   useCommandHandler(ZoomIn, () => onZoom(1), { isEnabled: canZoomIn });
-  useCommandHandler(ActualSize, () => onScale(1));
-  useCommandHandler(ZoomToFit, () => onScale(undefined), { isChecked: scale === undefined });
+  useCommandHandler(ActualSize, () => onScale(1), { isEnabled: canScale });
+  useCommandHandler(ZoomToFit, () => onScale(undefined), { isChecked: canScale && scale === undefined });
 
   return (
     <Toolbar label={title} testID={testID}>
