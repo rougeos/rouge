@@ -2,8 +2,9 @@
 the renderer's line in its log that says why, no signal and no core.
 
 Our compositor, headless; in it the components' app window (test/app/appWindow.tsx), opened with
-`--title-bar hidden` (the window's shape told on the window's own connection, shape.rs: our
-objects on the renderer's display) and with the compositor's title bar (none of our objects).
+`--title-bar hidden` (the window's shape and its material told on the window's own connection,
+shape.rs and material.rs: our objects on the renderer's display, which each round checks are
+there) and with the compositor's title bar (none of our objects).
 Once its first frame is drawn, the compositor is ended, by SIGTERM and by SIGKILL, ROUNDS times
 each, on each painter (gpu, cpu). Each round counts how the app ended: its exit status, or the
 signal that ended it, or still running after END_BOUND_S.
@@ -54,9 +55,16 @@ def start_compositor(rt, name):
     return comp, log
 
 
+def has_objects(a):
+    """Whether the app has told the compositor its window's shape and its material."""
+    r = a.inspect.call("window")
+    return bool(r.get("shape")) and bool(r.get("material"))
+
+
 def one_round(n, variant, painter, sig):
-    """How the app ended: ("status", N), ("signal", NAME) or ("running", None); with its log's
-    last lines and the seconds it took."""
+    """How the app ended: ("status", N), ("signal", NAME) or ("running", None), or ("no objects",
+    None) when a shaped window had none to end with; with its log's last lines and the seconds it
+    took."""
     rt = tempfile.mkdtemp(prefix="kit-gone-", dir="/tmp")
     os.chmod(rt, 0o700)
     name = "gone-0"
@@ -67,6 +75,10 @@ def one_round(n, variant, painter, sig):
         a = App(bundle=BUNDLE, size="640x400", n=900 + n % 50, painter=painter, cwd=KIT, args=args,
                 env=dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=name))
         a.wait_first_frame(30)
+        if variant == "shaped":
+            a.wait_sockets()
+            if not wait_for(lambda: has_objects(a), 10):
+                return ("no objects", None), [str(a.inspect.call("window"))], 0.0
         time.sleep(0.2)
         t = time.monotonic()
         comp.send_signal(sig)
