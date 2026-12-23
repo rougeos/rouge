@@ -574,9 +574,8 @@ pub fn apply_text(mut e: El, s: &Style, inh: &Inherited, dark: bool) -> El {
     }
     if let Some(n) = s.lines.filter(|n| *n > 0) {
         // A clamp with the fade: the last line it keeps fades out at its end when lines were
-        // cut, in place of the ellipsis. With the middle cut, the lines before the last stay whole
-        // and the last is cut, `CLAMP_TAIL` letters after its ellipsis: an even split would put the
-        // ellipsis on either line, by the width of a letter.
+        // cut, in place of the ellipsis. With the middle cut, `CLAMP_TAIL` letters stay after the
+        // ellipsis: an even split over two lines can cut into the revision.
         e = match s.truncate {
             Some(Truncate::Fade) => e.wrap_anywhere().max_lines_fade_width(n, fade_em(s, inh)),
             Some(Truncate::Middle) => e.wrap_anywhere().max_lines(n).elide_middle_with(rune::text::MiddleTruncate::tail(CLAMP_TAIL)),

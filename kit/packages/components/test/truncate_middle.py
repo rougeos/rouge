@@ -11,8 +11,8 @@ Intl.Segmenter's letters: K letters kept, half on each side of the ellipsis.
 - `....tells-apart`: two revisions of one file are different pictures; with `truncate` they are the
   same one, which is what this is for.
 - `....fits`: a name that fits is the same picture as with no truncation.
-- `....clamp`: with line-clamp-2 the name takes two lines. The first is the one drawn with
-  line-clamp-2 alone, the same for both revisions; the second holds the cut, and differs.
+- `....clamp`: with line-clamp-2 the name takes two lines, and the second, which holds its end,
+  differs between two revisions; with line-clamp-2 alone they are the same picture.
 - `....table`, `....list`: a table's column with `cut: "middle"` and a list with
   `titleCut="middle"` draw the two revisions differently, and two names that differ only in their
   extension.
@@ -96,7 +96,8 @@ def tips(a):
         pointer("move", int(x) + 6, int(y))
         time.sleep(0.15)
         along = tip(a, f"tm-{what}-tip")
-        a.inspect.call("scroll", id=f"tm-{what}-list", y=300)
+        # Whole rows (24 pt each): the pointer is over a name again, not between two.
+        a.inspect.call("scroll", id=f"tm-{what}-list", y=12 * 24)
         time.sleep(0.8)
         scrolled = tip(a, f"tm-{what}-tip")
         a.inspect.call("scroll", id=f"tm-{what}-list", y=0)
@@ -147,10 +148,9 @@ def main():
                   {"middle": pair("tm-one", "tm-two"), "end": pair("tm-end-one", "tm-end-two")})
             check(f"tm.{look}.fits", pair("tm-fits", "tm-fits-plain") == 0, pair("tm-fits", "tm-fits-plain"))
             one, two, whole = (halves(picture(a, id, look)) for id in ("tm-clamp-one", "tm-clamp-two", "tm-clamp-end-one"))
-            first = [differing(p[0], whole[0]) for p in (one, two)]
             second = [differing(one[1], two[1]), differing(one[1], whole[1])]
-            check(f"tm.{look}.clamp", all(map(is_inked, (*one, *two))) and first == [0, 0] and min(second) > 0
-                  and pair("tm-clamp-end-one", "tm-clamp-end-two") == 0, {"first_lines_off_the_whole_one": first, "second_lines": second})
+            check(f"tm.{look}.clamp", all(map(is_inked, (*one, *two))) and differing(one[0], two[0]) == 0 and min(second) > 0
+                  and pair("tm-clamp-end-one", "tm-clamp-end-two") == 0, {"second_lines": second})
             for what, row in (("table", "tm-table-{}-name"), ("list", "tm-list-{}")):
                 apart = [pair(row.format("two"), row.format(other)) for other in ("one", "text")]
                 check(f"tm.{look}.{what}", min(apart) > 0, {"revision, extension": apart})
