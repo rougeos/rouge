@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A web view that takes another's place is told its size** (T688; [web-view.md](web-view.md)).
+  Two `WebView`s that take turns in one place under one `testID`, as tabs do, left the second blank,
+  or at the size it last had, until the window was resized. It is now drawn at the box's size. An app
+  that gave each its own `testID` to get around it may go back to one.
+
 - **Note. A window's chrome now does show the blur of what is behind it, on our compositor**
   (T530). Since `translucent:` landed, the framework's own window background lay under the frame,
   so the tint was over that background and the chrome was one flat color. The background is now
