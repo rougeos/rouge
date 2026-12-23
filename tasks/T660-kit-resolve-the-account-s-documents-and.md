@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:09Z
+updated: 2026-12-23T08:31Z
 parent: T658
 ---
 
@@ -39,3 +39,13 @@ Projects has no standard entry in the current design. Files recognizes it separa
   - Each path is followed from the root name by name, links included, and each directory on the way is watched for the one name taken from it, so a folder above renamed or a link turned elsewhere is seen.
   - 18 tests over made-up accounts: the coordinator's seven cases, and hostile things in the file's place (a pipe, a folder, 5 MB), changes, a burst, rest, the end.
   - Queued on the build machine (7 runs ahead); not run yet.
+- 2026-12-23T07:34Z Waiting on the build machine: the tests were queued at 07:09Z and are first in line, behind other agents' runs. The README and the changes entry are written and committed, not pushed (a push would not disturb the run, but the tested commit is ef500617).
+- 2026-12-23T07:35Z The tests pass on the build machine (run 20261223-070930-bce3 at ef500617, x86_64): 36 of 36 in the package, 17 of them the folders' own (I wrote 18 here earlier; it is 17).
+  - All seven cases of the brief, and the hostile ones: a pipe, a folder, an unreadable file and 5 MB in the file's place; links in a loop; changes to the file, the folder, one above it and a link.
+  - Measured: the first value 0.6 to 2.8 ms after the watch, which returns at once; 6 values in a second of constant changes; one wakeup in 2 seconds at rest.
+  - The branch's head is 7d5ea539c, main merged in. In the package only its README differs from what was tested.
+  - Not verified: aarch64, a real account with the file T493 writes, an old account on the image, and Files itself using it.
+- 2026-12-23T07:35Z The diff is read and accepted. 36 of 36 of the package's tests passed on the build machine (x86_64).
+  - It is judged on the hosted machines, both processors, in one run with the canvas zoom fix (T674), and lands as its own commit with a line in D228.
+- 2026-12-23T08:29Z The standard folders are on main at 09edf4a7; run 51278129413 green, its 17 tests passed on both architectures. D228 has one more line: a value that is only files needs no helper.
+- 2026-12-23T08:31Z Correction by the coordinator: main has Documents and Downloads. Projects is T689's; the landing commit's title names it too early.

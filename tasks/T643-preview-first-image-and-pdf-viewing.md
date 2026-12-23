@@ -5,10 +5,10 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:18Z
+updated: 2026-12-23T08:04Z
 waiting: the owner
 parent: T103
-preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing
+preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
 ---
 
 ## Goal
@@ -31,6 +31,12 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T07:05Z agent, iteration 2: The first picture opens at 100% and fills the content area. The small postcard stays centered at 100% in the minimum window.
   - Compare title spacing shows the same toolbar with the current gap, one more pixel and two more pixels.
   - Your turn: which gap looks best, and do the two image sizes feel right?
+- 2026-12-23T07:50Z agent, iteration 3: Switch documents adds a sample selector above the window. Try Harbor.jpg and Print order.pdf, then return to Coastal prints.pdf. The selector belongs only to this sample. All three files are generated.
+  - The picture and its controls give way to an explanation when opening fails. Password entry is unavailable in this trial. Future password support is still open.
+  - Are the two explanations clear? In Compare title spacing, which gap looks best (current, +1 px or +2 px), and do the two image window sizes feel right?
+- 2026-12-23T08:04Z agent, iteration 4: Compare 100% at 2× simulates a 2× screen for T685. Use the switch above the picture to see the same image at one screen pixel or one point per image pixel.
+  - Both show 100%. One gives a 500 × 322 pt window with narrow side margins, the other an 880 × 592 pt window. The defaults haven’t changed.
+  - Please record the opening choice in T685. The title spacing, image sizes and error messages are still open for feedback here.
 
 ## Done when
 
@@ -74,3 +80,19 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T07:09Z A single open offscreen sample now drew Dawn, Noon, Dusk and Dawn again in order. Each picture matched the page indicator, both in Fit and at 100%.
   - A timed change of page in a disposable copy drove the design. The app’s controls and keyboard were not exercised. No new native build was needed.
 - 2026-12-23T07:18Z T103 settles the first release as viewing only. Keep editing out of this design. The owner’s sizing and toolbar feedback remains in this thread.
+- 2026-12-23T07:45Z Prepare an unreadable image and a locked PDF in the separate sample using the proposed OS errors (T675). A failed open should never show an earlier picture under a new name. Keep an existing document available if the request was to open another window.
+  - Kit T681 covers the shared call. Its availability to Preview inside a Flatpak still needs OS and Kit agreement.
+- 2026-12-23T07:47Z Preparing a separate design for unreadable items. Switch between the print proof, a damaged image and a locked PDF. Use generated content and T675’s two error codes. Keep the existing owner entries in place.
+- 2026-12-23T07:49Z The separate Switch documents proposal shows the proof first. Harbor.jpg and Print order.pdf replace the picture and its controls with an explanation. The sample never asks for a password or shows a decoder message. Reopening the proof has a short delay and a canceled completion is ignored.
+  - The focused type check passed. All three states drew in light and dark using the existing native module. Staged separately in the worktree’s ignored build folder for Apps review to leave the active four entries unchanged.
+- 2026-12-23T07:49Z Reviewed the three Switch documents images and the sample controller. The unreadable image and locked PDF replace the page, navigation and zoom controls. The window keeps the requested title. A delayed sample response is discarded after switching.
+  - Add this entry to the design round. The selector is for the sample only. Password entry and the real decoder are outside this trial.
+- 2026-12-23T07:50Z preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents
+- 2026-12-23T07:50Z Apps reviewed the three sample states. Added Switch documents after the first four entries. The focused type check passed and all five entries drew in both appearances on the existing host. No change to opening real documents or password support.
+- 2026-12-23T07:57Z OS and Kit plan to use T681 both in the image and in an app’s sandbox. A PDF in a Flatpak will return unsupported until the helper extension carries the PDF tools. Keep that separate from a locked or damaged file. The current proof is generated.
+  - T685 asks how 100% should relate image pixels to screen pixels, how to open a second document, and what size to use for a PDF. The design samples use a 1× display.
+- 2026-12-23T08:03Z Preparing a separate 2× comparison of the two meanings of 100% in T685. Use the same 864 × 540 pixel image, showing window dimensions and picture dimensions in points. Keep the five current entries intact.
+- 2026-12-23T08:04Z Staged Compare 100% at 2× for Apps review. One toggle keeps the 864 × 540 picture and both choices at the same canvas scale. The frame stays centered between choices.
+  - In screen pixels the picture is 432 × 270 pt with 26 pt either side in a 500 × 322 pt window. In points it fills the inside of an 880 × 592 pt window. The focused type check and light and dark draws used the existing host only. T685 remains open.
+- 2026-12-23T08:04Z preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing; Switch documents; Compare 100% at 2×
+- 2026-12-23T08:04Z Apps reviewed both 2× examples. All six entries drew in both appearances and the focused type check passed. Added the comparison last. No change to app defaults.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:18Z
+updated: 2026-12-23T08:20Z
 ---
 
 ## Goal
@@ -65,3 +65,19 @@ A trial, behind a switch: on macOS, a menu, a context menu and a select's list a
   - Ruled: a text field's right-click menu being the system's is fine for the trial, to be counted as a gain or a loss in the verdict.
   - The Caps Lock pill's known mark (T577) stays: it comes and goes with the machine's load.
   - The pictures go to the coordinator once I have looked at them.
+- 2026-12-23T07:49Z Hosted run 51274582400 (63292d1e5) failed for two reasons, both mine; neither says anything about the system's menus.
+  - macOS, every group 'timed out': no press was ever posted. The first call of each app (idle) timed out after 10 s, the inspect socket's path being too long. The check now names its sockets window-steps, system-pictures and so on; in the runner's temporary folder our socket's path is about 99 to 102 bytes, and the renderer's, 9 longer, about 108 to 111, over macOS's limit of 103. The old names came to 102 and 103. The renderer binds a longer path through an alias and says nothing; our connect refuses it at once and was tried again for 10 s, as long as the check waits.
+  - The lengths are computed from the source and the usual form of that folder, not read from the run. Each app's log agrees: about 10 s between its first frame and the next app's start.
+  - npm-test in the components package: MenuList asks the native module, while it renders, whether the system shows menus. Two tests of pressable.test.mjs render a menu with no module, and failed. I had seen the same two failures on the remote machine and put them down to my script's order; that was wrong.
+- 2026-12-23T07:51Z Both causes fixed on kit/t624-system-menus at 9c9f0d75a, main merged in.
+  - A menu rendered with no window behind it is told that the system shows none, and loads nothing.
+  - The macOS check keeps its sockets in kit/build, which gives short relative paths, and refuses a path that is too long. The backend says at once, with the length, that the renderer's socket path is over the limit. A failed start now stops its app; in the failed run the apps were left open, one after the other.
+  - If an open menu takes neither a posted Escape nor a posted press outside it, the group is UNJUDGED with that reason.
+  - Waiting for remote run 20261223-075049-0549: npm test as the workflow runs it, with no native module; the module; the Linux parts; the socket's limit reproduced on Linux. No hosted run asked for.
+- 2026-12-23T07:52Z The coordinator asked that the guard on the path's length stay general: kitapp.inspect_path now holds it, with macOS's limit on macOS, and the four macOS checks that start an app use it, as the Linux ones do (pushed, [skip ci]).
+  - The remote run 20261223-075049-0549 is at the commit before this one, place 9 of 9 in the line; the change to the checks' shared file is not verified by it, only compiled.
+- 2026-12-23T08:20Z Remote run 20261223-075049-0549 on 9c9f0d75a is read: not green (exit 1).
+  - Good: tsc; cargo tests of kit-core; the backend's 2 tests; the four Linux parts 116 PASS, 0 FAIL; overlay-surfaces with the switch on 44 PASS. FIXED menubar.caps-lock-pill.on-time came again (T577, its mark stays).
+  - npm test failed, now in the Files app and no longer in components. The cause is not known: my job deleted the output. That job also used the packages left in its slot, where the workflow installs them anew.
+  - The socket's limit was not reproduced: my script was named socket.py and hid Python's own module.
+  - Main merged in, addd1abe1. Remote run 20261223-082048-60d4 is queued on it: the Files tests before and after a clean npm ci with their output kept, npm test whole, the Linux parts, the socket's limit.
