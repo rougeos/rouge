@@ -858,8 +858,8 @@ mod tests {
         assert_eq!(of("sh -c %F", &three), Err(BadCommand::BadCode), "a shell would run the first");
         // The files after the first are not held to the line's own limit.
         let line = format!("{}%F", "a ".repeat(MAX_ARGS - 1));
-        assert_eq!(of(&line, &[b"/"; 256]).unwrap().len(), MAX_ARGS + 255);
-        assert_eq!(of(&format!("a {line}"), &[b"/"; 256]), Err(BadCommand::Malformed));
+        assert_eq!(of(&line, &[b"/".as_slice(); 256]).unwrap().len(), MAX_ARGS + 255);
+        assert_eq!(of(&format!("a {line}"), &[b"/".as_slice(); 256]), Err(BadCommand::Malformed));
     }
 
     #[test]

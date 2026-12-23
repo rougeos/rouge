@@ -614,7 +614,7 @@ impl Apps {
 
     /// The app used without asking for a file of `kinds`, of its `candidates`, and whose choice it is, or
     /// why there is none.
-    fn default<'a>(&self, kinds: &[Kind], candidates: &[&'a Installed]) -> Result<(&'a Installed, DefaultFrom), Reason> {
+    fn default_for<'a>(&self, kinds: &[Kind], candidates: &[&'a Installed]) -> Result<(&'a Installed, DefaultFrom), Reason> {
         // The app that a list's line for `kind` names as `file`.
         let find = |kind: &Kind, file: &str| candidates.iter().copied().find(|a| file.strip_suffix(".desktop") == Some(a.entry.id.as_str()) && kind.is_declared_by(&a.entry));
         if self.saved.is_unread {
@@ -663,7 +663,7 @@ impl Apps {
             };
         }
         let found = self.candidates(kinds);
-        match self.default(kinds, &found) {
+        match self.default_for(kinds, &found) {
             Ok((a, _)) => Ok(a),
             Err(reason) if found.is_empty() => Err(Outcome::NoApp { kind, reason }),
             Err(reason) => Err(Outcome::NeedsChoice { kind, apps: found.into_iter().map(|a| App::from(&a.entry)).collect(), reason }),
@@ -811,7 +811,7 @@ pub fn candidates(paths: &[PathBuf], places: &Places, stuck: &Stuck) -> Vec<Resu
         let found = apps.candidates(&kinds);
         Candidates {
             kind: kinds[0].name.clone(),
-            default: apps.default(&kinds, &found).map(|(a, from)| (a.entry.id.clone(), from)),
+            default: apps.default_for(&kinds, &found).map(|(a, from)| (a.entry.id.clone(), from)),
             apps: found.into_iter().map(|a| App::from(&a.entry)).collect(),
         }
     };
