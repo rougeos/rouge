@@ -330,6 +330,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if p.takes_pointer {
         e = e.hit()
     }
+    // A panel beside the work: only an element with a press of its own stops one (`hit` alone does
+    // not), and a press on what takes no focus would otherwise clear it.
+    if p.floating_panel {
+        e = e.hit().focusable(false).preserve_focus_on_press(true).on_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
+    }
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, id, c.start)
     }
@@ -520,7 +525,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if !kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed) {
                 return false;
             }
-            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
+            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat() });
             tx.live_only();
             true
         };
