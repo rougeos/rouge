@@ -38,6 +38,8 @@ Each entry says what changed, and one of:
     boundary's content down, so a window in one closes, and opens again when the data comes.
   - `<ViewTransition>` draws its children and animates nothing: motion is the elements' classes.
   - A ref on a `<Fragment>` stays `null`, and the app's log says so once. Put it on an element.
+  - Known fault: when a boundary waits the first time it is shown, the elements of React's first try
+    are never given back. Avoid it in an app that stays running, until T736 lands.
 
 - **New. A List that is a window's sidebar: `isInSidebar`** (T691; `packages/components/src/list.tsx`).
   For a sidebar of conversations or mailboxes, drawn with `List` rather than `Sidebar`:

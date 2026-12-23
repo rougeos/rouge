@@ -456,7 +456,8 @@ function hasNoWindow() {
 /** No window, and no host node left: the window's tree is released. React forgets a removed
  *  subtree's nodes in the passive effects after the commit that removed it, so this holds by the
  *  collection's time, not at that commit's end. With no window but nodes still there (a closed
- *  `<Window>` not yet removed), the collection is due again at the commit that removes them. */
+ *  `<Window>` not yet removed, or passive effects that a busy machine has not run yet), the
+ *  collection is due again when the last of them is forgotten (T731). */
 function isAtRest() {
   if (!hasNoWindow()) return false;
   if (nodes.size === 0) return true;
@@ -966,6 +967,8 @@ function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly un
 function forget(n: Instance) {
   if (n instanceof HostNode) nodes.delete(n.id);
   stats.nodes = nodes.size;
+  // The collection at rest found nodes left at its time (isAtRest): no commit may follow this.
+  if (nodes.size === 0) armRelease();
 }
 
 /** What React's reconciler asks of a renderer. A function it calls and this does not have ends the
