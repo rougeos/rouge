@@ -72,8 +72,11 @@ const BUTTON_Y: i32 = (BAR - BUTTON_SIDE) / 2;
 const TITLE_INSET: i32 = 72;
 /// The most a title piece may be, in pixels (its kind's bound).
 const TITLE_MAX_PX: f64 = 2048.0;
-/// Two presses on a bar within this time are a double press.
-const DOUBLE_PRESS: Duration = Duration::from_millis(500);
+/// Two presses on a bar within this time are a double press, unless the pointer
+/// went `DOUBLE_PRESS_MOVE` from the first (points, along both sides together).
+/// So are two on an app in the launcher (opening.rs).
+pub const DOUBLE_PRESS: Duration = Duration::from_millis(500);
+pub const DOUBLE_PRESS_MOVE: f64 = 4.0;
 
 /// The buttons, by their place from the left (and their number in the
 /// protocol's button state).

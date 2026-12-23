@@ -1655,12 +1655,25 @@ impl Comp {
     /// A button from the seat. The launcher's key waits for the last to be up
     /// (launcher.rs), and for all that its release does.
     pub fn button_input(&mut self, button: u32, state: smithay::backend::input::ButtonState, time: smithay::backend::input::InputTime) {
-        self.button_does(button, state, time);
-        // After it, by what the person saw under the pointer.
         let is_down = state == smithay::backend::input::ButtonState::Pressed;
+        if is_down && self.opening_doubles(button) {
+            self.button_is_down(button);
+            return self.press_kept(button);
+        }
+        self.button_does(button, state, time);
+        if is_down {
+            self.opening_clicked(button);
+        }
+        // After it, by what the person saw under the pointer.
         self.opening_button(is_down, self.activating.as_ref().is_some_and(|a| a.button == button));
         if state == smithay::backend::input::ButtonState::Released && self.buttons_down.is_empty() {
             self.launcher_released();
+        }
+    }
+
+    fn button_is_down(&mut self, button: u32) {
+        if !self.buttons_down.contains(&button) && self.buttons_down.len() < 32 {
+            self.buttons_down.push(button);
         }
     }
 
@@ -1674,9 +1687,7 @@ impl Comp {
         let others_held = self.buttons_down.iter().any(|b| *b != button);
         if state == smithay::backend::input::ButtonState::Pressed {
             self.glide_end();
-            if !self.buttons_down.contains(&button) && self.buttons_down.len() < 32 {
-                self.buttons_down.push(button);
-            }
+            self.button_is_down(button);
             // A new press decides its own release (`press_kept`).
             self.kept_presses.retain(|b| *b != button);
             self.menu_presses.retain(|b| *b != button);

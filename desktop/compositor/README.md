@@ -1406,6 +1406,8 @@ What a client can and cannot do today:
     keyboard is gone. If nobody had the keyboard before, it takes it, as in 6 below.
   - A modal dialog that opens meanwhile over the window behind does not take the keyboard. It has it in that
     window's place once the keyboard is given back (T664).
+  - The second press of a double click on an app in the launcher reaches nothing, nor does its release: the
+    panel has gone, and it would fall on the window behind. It is one by the rule of a bar's double press.
   - A press starts this once. A menu that closes meanwhile gives the keyboard to nobody, whatever it was of.
   - An app's own token starts none of this. The check shortens the 5 s with
     `ROUGE_COMPOSITOR_TEST_OPENING_MS` (headless and test input only).

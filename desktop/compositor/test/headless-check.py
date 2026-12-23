@@ -17476,6 +17476,8 @@ def opening_edges(renderer, target, work):
     - A button acts on what is under the pointer, and then ends it; a window
       gets the keyboard back under its dialog. The launcher's key gives it to
       nobody else in between.
+    - The second press of a double click on an app in the panel, which has gone,
+      reaches nothing (T972). One farther off, or later, counts.
     - A modal dialog that opens over the window behind (T664) does not take the
       keyboard. It has it in that window's place once it is given back, and
       nothing is raised. That ends no press: a slower app still comes forward.
@@ -17682,6 +17684,32 @@ def opening_edges(renderer, target, work):
         check(came and came > 0.25, f"{renderer}: the panel asked for a second time, {t1 - t0:.2f} s after the first: it waits its own 0.3 s: {came} s (T455)")
         chord()
         goes_back("the panel closed", ib)
+
+        # A double click on an app in the panel, with a window behind it (T972).
+        w = next(w for w in windows() if w["id"] == ib)
+        x0, y0 = max(w["x"], SIZE[0] // 2 - 100) + 10, max(w["y"], SIZE[1] // 2 - 60) + 10
+        check(x0 + 10 < min(w["x"] + w["width"], SIZE[0] // 2 + 100) and y0 < min(w["y"] + w["height"], SIZE[1] // 2 + 60),
+              f"{renderer}: the panel is over the window at {x0}, {y0} (set-up): {w} (T972)")
+        presses = lambda: int(b("pointer").split()[3])
+
+        def double(by=0, after=0.0):
+            """An app is started by a click, and a second one comes: its token, how many presses and releases the window behind got, and who has the keyboard."""
+            chord()
+            click((x0, y0))
+            t = token(desk)
+            desk(f"layer-keyboard {PANEL} none")
+            desk(f"layer-keyboard {PANEL} exclusive")
+            n = presses()
+            time.sleep(after)
+            click((x0 + by, y0))
+            return t, presses() - n, state()
+        t, n, now = double()
+        e, ie = opened(rgb="aaaa22")
+        e(f"activate {t}")
+        is_("an app in the launcher is double-clicked: the window behind sees neither press nor release, and the app's window comes in front (T972)", (n, now, state()), (0, nobody, ([ie], [ie])))
+        close(e)
+        is_("a second press 4 points off is the window's, which has the keyboard (T972)", double(by=4)[1:], (2, ([ib], [ib])))
+        is_("so is one half a second later (T972)", double(after=0.5)[1:], (2, ([ib], [ib])))
 
         # A modal dialog holds the window that had it (T664).
         def dialog(name, more="modal"):

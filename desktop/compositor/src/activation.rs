@@ -186,6 +186,11 @@ impl<C: PartialEq> Presses<C> {
         }
     }
 
+    /// The number of the last press.
+    pub fn number(&self) -> u64 {
+        self.count
+    }
+
     /// When that press was made, if it is the last one.
     pub fn made(&self, press: u64) -> Option<Instant> {
         self.last.as_ref().filter(|p| p.number == press).map(|p| p.at)
