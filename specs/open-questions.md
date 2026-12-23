@@ -126,6 +126,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q521 | Should Files keep source and destination paths or only counts for transfers interrupted by a crash? | owner | [Copy and move progress](16-files-app.md#copy-and-move-progress) (T881) | D524 requires a report on reopening. Paths help identify uncertain outcomes but can remain in backups. |
 | Q522 | Should the Store keep its search index between launches? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T892) | T889 measured the cost of reading 5,407 sample listings. The index can be rebuilt from the local catalog. |
 | Q523 | When may the Store fetch screenshots, and from which servers? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T893) | An image request can tell a publisher which app someone viewed. |
+| Q524 | What happens if the file chosen for Open is replaced before the app gets access? | owner | [Opening documents](16-files-app.md#opening-documents) (T929) | A different file can take the same name. A normal save can also replace the original. D239 covers access after the grant. |
 
 ## Resolved without a decision
 

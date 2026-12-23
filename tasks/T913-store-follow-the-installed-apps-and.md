@@ -5,8 +5,8 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:47Z
-blocked: Awaiting shared Kit checks of 666197e05 on both Linux targets. Live service and catalog mount checks require T807 and the image.
+updated: 2026-12-23T17:08Z
+blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
 parent: T508
 ---
 
@@ -44,3 +44,4 @@ Exercise a source refresh with generated service replies. Keep the existing T508
 - 2026-12-23T16:45Z Two complete runs passed, 22 socket calls each. Look reported beta despite a stable source default, while the installed copy stayed on stable from another source. Both wrong-source replies reported changed. A second reload canceled a pending List. An Offline reply left the inventory stale until explicit recovery. No source changes or live service checks.
 - 2026-12-23T16:45Z blocked: Awaiting shared Kit checks of 666197e05 on both Linux targets. Live service and catalog mount checks require T807 and the image.
 - 2026-12-23T16:47Z Replayed the socket check on 666197e05. All 22 calls completed or were canceled as expected. Confirmed that a stale answer keeps the list visible without making access claims on the selected page.
+- 2026-12-23T17:08Z blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.

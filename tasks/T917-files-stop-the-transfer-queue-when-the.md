@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:42Z
-blocked: Awaiting shared Kit checks on both Linux targets for 9559b3df2 before landing. Desktop sign-out remains with T859.
+updated: 2026-12-23T17:08Z
+blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
 parent: T856
 ---
 
@@ -34,3 +34,4 @@ Use generated requests. Leave the visual handoff and the Quit question with T856
 - 2026-12-23T16:42Z Approved and signed local 9559b3df2 on kit/t917-files-end from 2b074cd70. The committed diff matched the two reviewed files exactly and the worktree is clean. No push or hosted job.
 - 2026-12-23T16:42Z blocked: Awaiting shared Kit checks on both Linux targets for 9559b3df2 before landing. Desktop sign-out remains with T859.
 - 2026-12-23T16:42Z Reviewed the actual session finish order and the two failing variants. Verified the signed two-file commit 9559b3df2 and sent it to Kit for the next shared Linux checks. The focused run passed 111 tests with 17 platform skips.
+- 2026-12-23T17:08Z blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
