@@ -5,7 +5,7 @@ status: queued
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:48Z
+updated: 2026-12-23T14:59Z
 ---
 
 ## Goal
@@ -41,3 +41,5 @@ T625's package (@rouge-kit/apps) already reads the entries to open a file, so th
   - For this step: an app that is also in the image counts as part of the system. To settle in the design: whether installedApps() carries the source and the place, or Files reads them from that service.
 - 2026-12-23T12:48Z The way a removal names an installation has moved on since the entry above: Files' trial (T818) now uses an opaque installation id given by the base system's apps service, which tells a reinstall apart too.
   - That id is the service's. Whether installedApps() passes it on or Files reads it from the service is settled in this step's design, from the service's interface as it then stands (T807).
+- 2026-12-23T14:35Z The kit coordinator, 2026-12-23: the names of installed apps have one reader, T613 step 2's (source `apps.names`), and the icon is added there as a step of its own. No second reader is built, so this task's design starts from that one.
+- 2026-12-23T14:59Z The list of apps is built on the one reader of T613 and T869 (names, then icons). Two more fields are asked of it: NoDisplay, and whether the entry is the system's own.

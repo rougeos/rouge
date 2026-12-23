@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T15:00Z
+updated: 2026-12-23T15:17Z
 ---
 
 ## Goal
@@ -38,3 +38,13 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
   - A piece keeps the date it was exported with when it is installed.
   - Flatpak lists, reads and starts the apps with the repository's copy of the files left out.
   - Next: what the step at sign-in costs, and what a cut leaves.
+- 2026-12-23T15:16Z The design page for this task and T527 is written, for the coordinator to read. No code yet.
+  - With ten older copies in an account the step took 1.7 to 1.9 s, with none 10 ms (stock Flatpak, small stand-in apps, aarch64).
+  - Cut at 24 moments, it never left an app that does not start. It can leave files behind, so the step has to notice an earlier cut and clean up.
+  - The date: proposed that the build gives it and publishing keeps it, so that the two copies can be compared.
+  - Not tried: the real platform in an image, x86_64, a power cut.
+- 2026-12-23T15:17Z OS coordinator: the design page is read and accepted, six stages.
+  - The image carries an installation that nobody can write to. An account has our apps at once, with no copy of its own.
+  - At sign-in a small step removes an account's older copy. It cannot see the apps' data.
+  - First comes the rule of T527: our Flatpak starts an app under one of our ids only from the image. It is in work now. The installation itself follows the desktop's pin (T704).
+- 2026-12-23T15:17Z The design is accepted by the coordinator. T527's first half is built first; the installation in the image starts when T704 has landed.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T14:13Z
+updated: 2026-12-23T14:51Z
 waiting: the owner
 preview: canvas kit/t131-emoji-render: Emoji: 48, 64 or exact-size images, at 13, 14 and 16 pt; Emoji: at the text's opacity, or fully opaque; Emoji: Noto 3D and Noto Color, drawn by us; Emoji: drawn by us, at 20 and 28 pt; Emoji: drawn by us, at 64 pt; Emoji: drawn by us, sequences; Emoji: drawn by us, flags, keycaps and Emoji 18.0; Emoji: drawn by us, in text, fields and a conversation
 ---
@@ -263,3 +263,4 @@ Lean: 1
   - Patch note, not part of the patch: the renderer drops the fraction of a color bitmap glyph's offset, so an emoji stands 0.5 pt left of its cell's middle at 28 pt. Left as it is; rounding it would be a change of its own.
   - The coordinator opens the base system's task for the font.
   - The branch stays unmerged until the owner has answered, so that Open Preview keeps its ready module.
+- 2026-12-23T14:51Z On it again after the stop; it waits for the owner's word on the size. Meanwhile the same agent works on T861.
