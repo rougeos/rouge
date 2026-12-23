@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. Autocorrect also corrects the common slips: "teh" becomes "the"** (T343; the owner's
+  choice; `crates/autocorrect/README.md`). On Linux, in a field that corrects (a `TextArea` as it
+  is, or `spelling="correct"`).
+  - A misspelling common in print, which the rule used to leave alone, is corrected when two
+    letters are swapped or one is doubled or left single by mistake: "teh", "untill", "adress".
+  - Any other word people use stays as typed, one letter from a common word or not: "wifi", "perf".
+  - Nothing to change in an app. A field whose text is not prose still says so: `spelling="off"`.
+
 - **Note. Another picture in the same place is drawn** (T672). An `Image` whose `source` changed
   while its box kept its size went on showing the old picture; one replaced by a new `Image` with
   the same `testID` and the same box stayed empty. Both now draw the new picture, from a file and
