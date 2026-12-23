@@ -29,6 +29,10 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
+  desktop's own parts; an app with a window sees no difference. An element with no motion of its own
+  faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
+  `enter-fade exit-fade`.
 - **Note. A list or a table sends only the rows that show something else** (T926;
   [lists.md](lists.md), "A template list: rows the core builds"). `List` and `Table` took an item for
   changed when it was another object, so an app that maps its rows at each render sent the whole list
