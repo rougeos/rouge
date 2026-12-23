@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-21
-updated: 2026-12-23T14:30Z
+updated: 2026-12-23T15:07Z
 ---
 
 ## Goal
@@ -34,3 +34,4 @@ The service is the desktop's code. Ours: its element, the portals.conf that name
   - The base's part can begin now: the configuration with no backend at all (an app then gets a clean 'not there' at once), and the folder ~/config/desktop, made at each sign-in for every account.
   - The rest waits for the program's first commit. Both outside readings are mine to run on it.
 - 2026-12-23T14:30Z Coordinator: the owner's answer on keeping the screen on is D241: any app may, while its window can be seen, and the menu bar shows which one. It holds for the portal's request too, so the image's portal has to pass a sandboxed app's request to the compositor, which knows what is seen. A closed lid and Sleep always win. The portal's half comes after its first step (light and dark).
+- 2026-12-23T15:07Z started

@@ -1,11 +1,13 @@
 ---
 id: T878
 title: Session: one call to sign out, restart and shut down
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T14:58Z
+updated: 2026-12-23T15:09Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -25,8 +27,42 @@ What it must hold to:
 
 It runs with privilege and any program can reach it, so both outside harnesses read it before it merges.
 
+## Choice
+
+What should a restart or a shutdown do while someone else is signed in too?
+
+Their programs end with it, and anything they had not saved is lost.
+
+- **Say who, and let the person at the screen decide.** For example: "Marie is signed in and is copying 214 photos. Restart anyway?" Someone who is not an administrator can still restart a shared computer. They could hold the power button in any case.
+- **Ask for an administrator's password.** Safer for the person who is away. It stops a child, or a guest, from restarting the family computer the proper way.
+- **Refuse until the other person signs out.** Nothing is lost, but if they are away only the power button is left.
+
+A firmware update being written always holds a restart, whatever you choose here.
+
+1. Say who, and let the person at the screen decide (Recommended)
+2. Ask for an administrator's password
+3. Refuse until they sign out
+
 ## Done when
 
 - [ ] One page of design: where it lives, who may call, the answers, what happens with a second person signed in; read by Kit before any code
 - [ ] The owner has said what a restart does while another person is signed in
 - [ ] Built, read by both outside harnesses, and tested on the image: each of the three, with a line of the person's, a line of another account's and one of the system's
+
+## Log
+
+- 2026-12-23T15:02Z started
+- 2026-12-23T15:05Z The design page is written, ready for the coordinator and then the desktop to read.
+  - A small service without privilege checks who asks and what the system must finish, then hands a restart to the login service and a sign-out to the account service.
+  - For a restart nobody is signed out until the login service has accepted it.
+  - For the owner: what a restart does while someone else is signed in. The page recommends saying who it is and letting the person at the screen decide.
+- 2026-12-23T15:06Z The page is shortened to one page and sent to the coordinator.
+- 2026-12-23T15:06Z asked: What should a restart or a shutdown do while someone else is signed in too? Their programs end with it, and anything they had not saved is lost. - **Say who, and let the person at the screen decide.** For example: "Marie is signed in and is copying 214 photos. Restart anyway?" Someone who is not an administrator can still restart a shared computer. They could hold the power button in any case. - **Ask for an administrator's password.** Safer for the person who is away. It stops a child, or a guest, from restarting the family computer the proper way. - **Refuse until the other person signs out.** Nothing is lost, but if they are away only the power button is left. A firmware update being written always holds a restart, whatever you choose here. (1: Say who, and let the person at the screen decide (Recommended); 2: Ask for an administrator's password; 3: Refuse until they sign out)
+- 2026-12-23T15:06Z OS coordinator: the design page is read and accepted.
+  - A small service without privilege checks who asks and what must finish first. It never closes a folder or restarts by itself.
+  - For a restart, the login service accepts first and the folders close as part of the shutdown. Nobody is signed out for a restart that is then refused.
+  - It answers every program of the person at the screen, never a sandboxed app. The task said 'only the desktop'; the system cannot tell the desktop from the person's other programs, and nothing is gained by pretending.
+  - The question on a second person signed in is in the owner's inbox. Everything else can be built before the answer. Both outside readings before it merges.
+- 2026-12-23T15:07Z Accepted by the coordinator. Next for T878: the two trials on an image (the rule for this one user, and a folder closing in time with a program that ignores the end), after T863's first stage.
+  - Follow-up written on the page: a folder that would not close before a restart is told at the next sign-in.
+- 2026-12-23T15:09Z OS coordinator: the desktop's coordinator read the page and the answers fit their dialog. One addition: the call stays open after 'begun' and answers a second time if the sign-out or the restart fails, so that nobody is ever stuck behind the covered screen.
