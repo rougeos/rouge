@@ -30,11 +30,13 @@ class TLV:
     content_start: int
     end: int
 
-    def content(self, data: bytes) -> bytes:
-        return data[self.content_start : self.end]
+    def content(self, data: bytes | bytearray) -> bytes:
+        chunk = data[self.content_start : self.end]
+        return chunk if isinstance(chunk, bytes) else bytes(chunk)
 
-    def raw(self, data: bytes) -> bytes:
-        return data[self.start : self.end]
+    def raw(self, data: bytes | bytearray) -> bytes:
+        chunk = data[self.start : self.end]
+        return chunk if isinstance(chunk, bytes) else bytes(chunk)
 
 
 def parse_tlv(data: bytes, offset: int, limit: int, allow_high_tag: bool = False) -> TLV:
@@ -240,15 +242,16 @@ def validate_combined_record(data: bytes, allowed_kinds: Sequence[bytes]) -> byt
     return kind
 
 
-def encode_der(tag: int, content: bytes) -> bytes:
+def encode_der(tag: int, content: bytes | bytearray) -> bytes:
     """Encode a canonical DER TLV."""
-    n = len(content)
+    raw = content if isinstance(content, bytes) else bytes(content)
+    n = len(raw)
     if n < 0x80:
         header = bytes([tag, n])
     else:
         len_bytes = n.to_bytes((n.bit_length() + 7) // 8, "big")
         header = bytes([tag, 0x80 | len(len_bytes)]) + len_bytes
-    return header + content
+    return header + raw
 
 
 def encode_ia5(value: bytes) -> bytes:

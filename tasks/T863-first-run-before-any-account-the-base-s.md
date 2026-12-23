@@ -5,7 +5,7 @@ status: in-progress
 owner: first-run agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:06Z
+updated: 2026-12-23T16:30Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -79,3 +79,17 @@ The building starts the same way for both answers.
   - The first account exists only once the recovery key is confirmed. A power cut before that leaves nothing behind.
   - One question goes to the owner. The first stages are the same for both answers and start now.
 - 2026-12-23T15:06Z The page is accepted. Begun: stage 1 (the folder, the drop-ins, the small step), on base/computer-answers.
+- 2026-12-23T15:17Z Stage 1 is written: the folder, the three drop-ins, the small step, its unit tests (16, passing), the image test and the document.
+  - The image already has every language: 326 with modern text, in 211 languages. A further one costs from almost nothing to 3 MB, so nothing has to be added for Settings or setup.
+  - Waiting for the shared lock to try the real units in a container; no image build before that passes.
+- 2026-12-23T15:24Z The container trial found two things no unit test could.
+  - The watch on the folder never started: it was ordered in a loop with the step it starts. Fixed, being tried again.
+  - systemd gives no error when it cannot keep a new keyboard. The document says so, and that the list of answered questions is what tells.
+- 2026-12-23T15:30Z Waiting on the shared lock for short jobs: about 10 minutes for the first trial and 6 so far for the second, with four others in the queue. The trial itself takes under 2 minutes.
+- 2026-12-23T15:40Z The second container trial passes. Four answers given in a burst are seen, listed and applied in 326 ms by one run; a single change in 332 ms.
+  - Bad files (empty, a link, 200 MB) are moved aside and named. With no area, a new language, zone or name is refused.
+  - Pushed to base/computer-answers for its first run: the TEST image and the test CA1 only.
+- 2026-12-23T15:49Z For the size review: the image carries 24 MB of languages in old character sets (174 entries that are not UTF-8), which nothing of ours uses. Left as they are.
+- 2026-12-23T16:30Z First run red (51371718409): the product, twice. CA1 (set, restart, read back) and CA3 (closed area) pass on the image.
+  - An ordering loop: the watch on the folder was placed before the start's basic part, and the machine area after it. systemd breaks such a loop by dropping a job; in one start of six it dropped the machine area itself, and nobody could have signed in. Only on this branch. Fixed; systemd's own check finds the loop before and none after.
+  - CA2: a power cut can leave the computer's name empty, because systemd's service does not write it through to the disk. Our step now keeps a good copy and puts it back.
