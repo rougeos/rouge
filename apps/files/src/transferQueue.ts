@@ -1,5 +1,6 @@
 // One Files queue for all views of the same operations (T814).
 import { plural, t } from "@rouge-kit/intl";
+import type { UnfinishedWork } from "@rouge-kit/react";
 import { byteNames, isNameKey, nameBytes } from "./byteNames.ts";
 import { combinedRate, TransferMeter, type TransferProgress, type TransferSnapshot } from "./transferProgress.ts";
 
@@ -86,9 +87,8 @@ export interface QueuedTransfer extends TransferProgress, TransferAttempt {
   readonly conflict: TransferConflict | undefined;
 }
 
-// The two process calls from Kit's work-under-way proposal (T858).
 interface TransferHost {
-  setUnfinishedWork(work: { readonly summary: string; readonly onQuitRequest: () => void } | undefined): void;
+  setUnfinishedWork(work: UnfinishedWork | undefined): boolean;
   quit(): void;
 }
 
@@ -134,9 +134,11 @@ export class TransferQueue {
   private readonly waiting = new Set<Job>();
   private readonly listeners = new Set<() => void>();
   private isScheduling = false;
+  private scheduleAgain = false;
   private running = 0;
   private nextId = 1;
   private readonly host: TransferHost | undefined;
+  private needsClear = false;
   private summary: string | undefined;
   private quit: Quit | undefined;
 
@@ -194,9 +196,14 @@ export class TransferQueue {
   }
 
   private readonly requestQuit = () => {
-    if (this.summary && !this.quit) {
+    if (this.quit) return;
+    if (this.summary) {
       this.quit = { phase: "question" };
       this.notify();
+    } else if (this.needsClear) {
+      // Kit still holds the previous callback but there is nothing to save.
+      this.quit = { phase: "finish" };
+      this.schedule();
     }
   };
 
@@ -235,7 +242,7 @@ export class TransferQueue {
 
   // Only structural changes need an update. Neither progress ticks nor a
   // view's lifetime affect this public, name-free description.
-  private publishWork() {
+  private publishWork(isStarting: boolean) {
     if (!this.host || this.quit?.phase === "ended") return;
     let copies = 0;
     let moves = 0;
@@ -249,12 +256,27 @@ export class TransferQueue {
       : !moves ? t.string`${plural(count, { one: "Copying # item", other: "Copying # items" })}`
       : !copies ? t.string`${plural(count, { one: "Moving # item", other: "Moving # items" })}`
       : t.string`${plural(count, { one: "Transferring # item", other: "Transferring # items" })}`;
-    if (summary !== this.summary) {
+    if (isStarting || this.needsClear || summary !== this.summary) {
       this.summary = summary;
       try {
-        this.host.setUnfinishedWork(summary ? { summary, onQuitRequest: this.requestQuit } : undefined);
+        if (!this.host.setUnfinishedWork(summary ? { summary, onQuitRequest: this.requestQuit } : undefined)) {
+          // Quit already won, even if the closing event has not arrived.
+          this.end();
+          return;
+        }
+        this.needsClear = false;
       } catch {
-        // A missing host must not strand a job or hide a producer's result.
+        // A failed update cannot undo a commit. Without an answer for a
+        // start, leave the waiting work visible for an explicit retry.
+        if (isStarting) {
+          for (const job of this.waiting) this.record(job, { kind: "failed" });
+          this.waiting.clear();
+          this.scheduleAgain = true;
+        } else if (!summary && !this.needsClear) {
+          // Retry a lost clear once. Never loop on a broken host.
+          this.needsClear = true;
+          this.scheduleAgain = true;
+        }
       }
     }
     if (!count && this.quit) {
@@ -292,6 +314,8 @@ export class TransferQueue {
       return id;
     });
     this.schedule();
+    // A later refusal cannot erase the ids of jobs that already started.
+    if (this.isStopping && ids.every(id => this.jobs.get(id)?.result?.kind === "canceled")) return undefined;
     return ids;
   }
 
@@ -381,22 +405,27 @@ export class TransferQueue {
   }
 
   private schedule() {
-    this.publishWork();
-    // A producer can throw before returning a promise. Keep draining in
-    // this loop if finish calls back into schedule during a start.
+    // A producer may enqueue more work or fail synchronously. Always ask
+    // for each start, even when Keep Both leaves the summary unchanged.
     if (this.isScheduling) {
+      this.scheduleAgain = true;
       return;
     }
     this.isScheduling = true;
-    for (const job of this.waiting) {
-      if (this.isStopping || this.running >= MAX_RUNNING) {
-        break;
-      }
-      this.waiting.delete(job);
-      this.running++;
-      void this.run(job);
+    try {
+      do {
+        this.scheduleAgain = false;
+        const job = !this.isStopping && this.running < MAX_RUNNING ? this.waiting.values().next().value : undefined;
+        this.publishWork(!!job);
+        if (job && this.waiting.delete(job)) {
+          this.running++;
+          void this.run(job);
+          if (this.waiting.size && this.running < MAX_RUNNING) this.scheduleAgain = true;
+        }
+      } while (this.scheduleAgain);
+    } finally {
+      this.isScheduling = false;
     }
-    this.isScheduling = false;
     this.notify();
   }
 
