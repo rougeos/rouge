@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""F12: the App Store's service, rouge-apps (task T807, os/docs/apps-service.md),
+"""F14: the App Store's service, rouge-apps (task T807, os/docs/apps-service.md),
 inside the booted TEST image, as root, after the Flatpak tests of the same
 part, whose signed repository and helpers it uses (/run/fg/repo-dir;
 flatpak-guest.py as fg.py beside this file).

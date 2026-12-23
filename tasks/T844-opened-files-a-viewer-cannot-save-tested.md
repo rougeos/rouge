@@ -1,0 +1,29 @@
+---
+id: T844
+title: Opened files: a viewer cannot save, tested both ways
+status: queued
+owner: coordinator
+area: os
+created: 2026-12-23
+updated: 2026-12-23T14:01Z
+---
+
+## Goal
+
+An app that says it only shows files cannot change the file a person gives it (the owner's D239, 2026-12-23). The image tests it both ways a file is given.
+
+- From Files: the opener registers the file as read-only for that app and starts it with the path it got back. No change to Flatpak is needed.
+- From an Open dialog: the desktop's portal service answers that the file is not writable.
+
+Waits for Kit's opener (T625) or the file dialog in the portal service (T340), whichever comes first, and for the spelling of the declaration.
+
+## Done when
+
+- [ ] On the image, from Files: a test viewer opens the file and cannot save it, a test editor can, and neither reads the file beside it
+- [ ] The same from an Open dialog
+- [ ] The check of installed entries knows the declaration
+
+## Log
+
+- 2026-12-23T14:01Z Coordinator: the spelling is settled with Kit: X-Rouge-OpensReadOnly=true in the installed entry. The check of the image's entries knows it and refuses a misspelt one (c756f1efa on branch base/virtual-keyboard, which goes with the next image change). A misspelt line would leave a viewer able to write, with nobody told.
+  - The two tests on the image wait for the opener and the file dialog.

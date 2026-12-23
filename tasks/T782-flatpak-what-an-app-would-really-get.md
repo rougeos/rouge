@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T13:38Z
+updated: 2026-12-23T13:53Z
 ---
 
 ## Goal
@@ -49,3 +49,4 @@ Wanted: one answer from the base for an app that is not installed, from the same
 - 2026-12-23T13:36Z Asked by the apps coordinator: three generated apps with their real answers as files beside F13 (all given, part given, all refused), for the store's reader and T807's types. F13 will compare the real output with the files.
 - 2026-12-23T13:38Z The three examples exist, from real output, in os/tests/flatpak-would-get on base/app-look (not pushed): all given, part given, all refused. F13 with them passes in the VM.
   - The names keep apart what an app would get at the install, before any answer, and what an installed app has now with a grant.
+- 2026-12-23T13:53Z At the push, base/virtual-keyboard (T838) is merged in first, so that one full run covers both; its check in G7 is read beside F13.

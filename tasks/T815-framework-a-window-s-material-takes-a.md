@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:42Z
+updated: 2026-12-23T14:02Z
 parent: T612
 ---
 
@@ -37,3 +37,8 @@ The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branc
   - Written in the design note, section 7 (kit/t612-wallpaper-tint, d66a04a71). Nothing of it is built.
   - The first form of this task (the app tints its own fill) was written but never compiled or committed, and is stopped.
 - 2026-12-23T12:42Z The coordinator agreed (#5817): this becomes 'the framework tells its fill and leaves it unpainted', and comes after T816. Nothing to do here until then.
+- 2026-12-23T14:02Z The framework's half is written, on kit/t815-window-fill (2627e7fb4), on top of T816's branch. Not compiled yet: its first kit run is started.
+  - The marked element's background is told with its rectangle and left unpainted, in the translucent form and in the opaque one.
+  - The element paints its own when the compositor could not paint the same: not one plain color, a curve or an entrance of its own, between whole points, or while it moves.
+  - New checks in material.py: the fill told, the tones on the screen with a wallpaper's color given, the resize in the opaque form, and a panel pushed on a curve.
+  - It lands after T816.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:51Z
+updated: 2026-12-23T13:47Z
 ---
 
 ## Goal
@@ -42,3 +42,4 @@ Found while checking the artwork (T677), with a test bus that did just that. It 
   - A read is of a player by its number, so one that comes back on its connection is read afresh.
   - Its job follows T793's and T613's on the build machine.
 - 2026-12-23T12:51Z Found for D408 (a player is shown by the app behind it, never by the name it gives itself): player.current passes on the player's own Identity as its name. On main no screen shows it; T555's branch does. A task of its own, after this one, with T613's names. Told the coordinator.
+- 2026-12-23T13:47Z Its checks are in line on the build machine since 13:44Z (place 14 of 14).
