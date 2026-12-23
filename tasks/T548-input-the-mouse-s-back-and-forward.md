@@ -1,11 +1,11 @@
 ---
 id: T548
 title: Input: the mouse's back and forward buttons, and a sideways swipe, as the Back and Forward commands
-status: queued
-owner: coordinator
+status: in-progress
+owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T17:02Z
+updated: 2026-12-23T18:04Z
 ---
 
 ## Goal
@@ -22,3 +22,20 @@ The swipe is decided with the touchpad work (T271, T479): which gesture, and how
 
 - [ ] The mouse's back and forward buttons run the app's Back and Forward commands, with a check on Linux and macOS
 - [ ] kit/docs/changes.md says what an app's author gets
+
+## Log
+
+- 2026-12-23T17:34Z started: Reading how commands and mouse presses travel today. Buttons first (on the press, never while a drag is held). The sideways swipe only as a design, with its thresholds.
+- 2026-12-23T17:41Z The buttons are written, on kit/t548-back-forward (d667c44d1, from the joint tree be7b21414). Not checked in a window yet: a hosted run is going (51397358143).
+  - Back and Forward are now standard commands (Mod+[ and Mod+]). An app that handles them gets the mouse's two buttons with them.
+  - The command runs as the button goes down, and not while another press is held. The renderer already had both rules, so its own code is unchanged.
+  - With a menu or a popover open the buttons do nothing. In a dialog they run the dialog's own Back, never the window's.
+  - Files keeps working with the commands it declares itself, by their ids.
+  - On macOS the renderer turns the system's own three-finger swipe between pages into these buttons, so it will run them too, for a person who has turned it on.
+  - The unit tests of the commands package pass (41), and the type check is clean.
+- 2026-12-23T18:04Z First run of the check in a window (hosted, arm64): the buttons work; five lines failed on the check's own reading, not on the change.
+  - Right in both ways of drawing popovers: each button goes one place as it goes down and its release does nothing; back at the first place does nothing; neither does anything while the first button holds a drag.
+  - The failed lines read the app from its accessibility tree, which leaves out what is under an open popover or dialog. The app now writes its state to its log, and the check reads that.
+  - The branch now has the evening's joint tree (kit/joint-k2), with the renderer's newer version. Second run started, with the two faults.
+- 2026-12-23T18:04Z The sideways swipe is a design only, as asked: kit/docs/proposals/back-swipe.md on the branch.
+  - It says when a sideways scroll becomes Back, with first values for the distance, and shows three looks for the page under the fingers. Three questions in it are the owner's.

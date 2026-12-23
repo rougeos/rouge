@@ -5,7 +5,7 @@ status: in-progress
 owner: unassigned
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:00Z
+updated: 2026-12-23T18:03Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -99,3 +99,4 @@ Lean: 1
   - Main now bounds the lists that all of an app's surfaces send together, so a leaving popup's picture is made under that bound too. That is new code, so its steps run again before it lands (gh-51387350143).
 - 2026-12-23T16:57Z The framework's half passes the popups' check whole again, 48 of 48 with the sandboxed app's case (gh-51386883033, 4da72233c). They are the same 48 as before the merge. Next for it: tonight's batch from main, once T760's run has ended, then one full run.
 - 2026-12-23T17:00Z The compositor's half passes its steps on tonight's main, on both painters (gh-51387350143, 75043154d). It is ready for the coordinator's next joint tree, whose run checks the rest.
+- 2026-12-23T18:03Z The compositor's half is on main (171946f81). The framework's half has that main and T760's newest head in it: kit/t769-framework, 5e57e3204, its own change the same line for line. It is being checked (gh-51401734372).

@@ -82,12 +82,15 @@ A branch made before T295 landed has no focused canvas: merge `main` into it fir
 a fix to the canvas (its zoom, its panning) does not reach the owner's window until the branch has it
 (2026-12-23: a fix had been on `main` for two hours, and all but two of the open rounds were without it;
 the owner: "It's slowing down my reviews."). `tools/task thread iteration` compares the branch's
-`kit/apps/canvas/src` with `main`'s, as last fetched, and posts nothing while changes are missing: it
-names them and prints the command that takes them, to run in the branch's worktree (T823):
+`kit/apps/canvas/src` with `main`'s, as last fetched, and posts nothing while a repair is missing: it
+names each commit and prints the command that takes it, to run in the branch's worktree (T823):
 
 ```sh
-git diff <where the branch left main> origin/main -- kit/apps/canvas/src | git apply --3way --index
+git diff <commit>^ <commit> -- kit/apps/canvas/src | git apply --3way --index
 ```
+
+A commit that changed the canvas together with the framework is not asked for, only told: it comes
+with a merge of `main`, and its canvas part alone may import what the branch does not have.
 
 It is TypeScript only: no merge of `main`, no native build. Look at the window again before posting. A
 round about the canvas itself, which has rewritten the same lines, posts with `--older-canvas`; the

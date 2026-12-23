@@ -1,11 +1,11 @@
 ---
 id: T847
 title: Copy: count what reached the disk, not only what was written
-status: in-progress
+status: done
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T17:11Z
+updated: 2026-12-23T18:08Z
 parent: T800
 ---
 
@@ -94,3 +94,9 @@ After T800 has landed.
 - 2026-12-23T17:11Z Ready to land: kit/t847-true-count at 4dca02af6, pushed; the head is sent to the kit coordinator for the next joint tree.
   - Hosted run 51378625743 at f8d46e84e ended in success on arm64, macOS and x86_64: file checks 88 of 88 on btrfs and on ext4 on both, the package's 60 of 60.
   - After that run came only main, merged in, and text in the README and changes.md. The copy's code and its checks are the tested ones.
+- 2026-12-23T18:02Z On main, f8ba2233b, in the joint tree 171946f81, compared: the same files as the head I sent. The apps coordinator is told.
+- 2026-12-23T18:08Z done
+
+## Result
+
+On main in f8ba2233b. A copy counts what reached the disk.

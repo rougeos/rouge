@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T17:43Z
 ---
 
 ## Goal
@@ -58,3 +58,6 @@ To be taken after T779.
 - 2026-12-23T16:19Z Merged with main 46d500b7d: e686f7432, pushed, not compiled yet. The patch applies to 432b3e09 unchanged. Waits for the coordinator's run on the new pin.
 - 2026-12-23T16:44Z The renderer's next version is on the fork (in-pin-e), this change first of its seven commits. This branch is merged with main once the coordinator names tonight's commit; the run after the change follows in the joint tree.
 - 2026-12-23T16:53Z Merged with main's 829a6291c and pushed (4966e83b7), for the joint tree with the renderer's next version. Not compiled since the merge.
+- 2026-12-23T17:43Z The macOS job of the joint tree showed a fault of the patch: a frame in which nothing changed hands nothing to the layer, so what waited on it was not answered until the next change, and the window never came to rest.
+  - The follow-up is kit/patches/rune/proposed/macos-cpu-after-presented-unchanged.patch on kit/t843-unchanged-frame: such a frame is sent whole, as on Wayland.
+  - Not compiled yet: it is macOS code and needs a commit on the fork and a pin.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:55Z
+updated: 2026-12-23T18:08Z
 parent: T855
 ---
 
@@ -96,3 +96,4 @@ Can the shared text or table control preserve the end as well as the beginning o
 - 2026-12-23T16:55Z Tonight's main (829a6291c) is merged into both branches and pushed, for the coordinator's two joint trees.
   - kit/t861-tooltip is at 038aa4439 (the tree without a new renderer), kit/t861-two-lines at 367569a73 (the tree with the new one).
   - Types pass; the unit tests pass but for the two that fail only on a Mac. The Rust side of this merge is first compiled by the joint tree's run.
+- 2026-12-23T18:08Z Landed on main in 171946f81's train. What the open items name is left.

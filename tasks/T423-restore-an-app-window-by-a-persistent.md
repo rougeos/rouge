@@ -5,7 +5,9 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T04:18Z
+updated: 2026-12-23T17:31Z
+blocked: waiting for the owner's answer
+waiting: the owner
 parent: T112
 ---
 
@@ -14,6 +16,24 @@ parent: T112
 Files and Messages need the desktop to match each restored window to its own screen and layout, even if two windows reopen in reverse order. The app keeps a stable key and its working state in SQLite.
 
 Design the framework and desktop handoff with T112 and T122. Review the principles and the restart protocol with the owner before implementing. See Apps T412.
+
+## Choice
+
+You close a window, and an hour later you open that app again. Should its window come back where it was on the screen?
+
+An app of ours already comes back at the size you left it (being built now, T565). The place is the desktop's to keep, and today it forgets it: a window you open again is placed like a new one, in the middle.
+
+On a Mac, most windows come back where they were. I recommend the same: it returns to its place on the same display. If that display is gone, it opens where you can reach it, and the old place is kept for when the display returns.
+
+Either way, after a restart everything comes back as it was, as you decided before.
+
+It holds for windows that an app gives a name to, so a second window of the same kind is still placed as a new one.
+
+1. Yes, always back where it was
+2. Only after a restart; otherwise like a new window
+3. Not yet: I will say more in the thread
+
+Lean: 1
 
 ## Done when
 
@@ -26,3 +46,4 @@ Design the framework and desktop handoff with T112 and T122. Review the principl
   - So the brick is wider than putting back windows that apps reopen themselves: the desktop also starts the apps again that were open.
   - The coordinator's first reading of the parts, to be designed and shown to the owner before building: the session remembers which apps were running and starts them again (it is what starts programs today, spec 34); each app restores its own windows and their content from its database; the compositor puts each window back where it was by the app's identity and the window's key. An app that does not restore itself is still started, with a fresh window in its old place.
   - Open, for the design: which restarts count (signing in again, a restart of the machine, an update, a compositor crash), the person's control over it, and other toolkits' apps.
+- 2026-12-23T17:31Z asked: You close a window, and an hour later you open that app again. Should its window come back where it was on the screen? An app of ours already comes back at the size you left it (being built now, T565). The place is the desktop's to keep, and today it forgets it: a window you open again is placed like a new one, in the middle. On a Mac, most windows come back where they were. I recommend the same: it returns to its place on the same display. If that display is gone, it opens where you can reach it, and the old place is kept for when the display returns. Either way, after a restart everything comes back as it was, as you decided before. It holds for windows that an app gives a name to, so a second window of the same kind is still placed as a new one. (1: Yes, always back where it was; 2: Only after a restart; otherwise like a new window; 3: Not yet: I will say more in the thread)

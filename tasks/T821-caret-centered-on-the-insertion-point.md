@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:53Z
+updated: 2026-12-23T17:45Z
 ---
 
 ## Goal
@@ -54,3 +54,4 @@ Found by the emoji picker's agent on 2026-12-23.
 - 2026-12-23T16:19Z Main (46d500b7d) is merged into the branch: c4a3c8cd0.
   - The patch applies as it is to the renderer that main pins now. Not compiled there; that is the joint run's.
 - 2026-12-23T16:53Z Main (829a6291c) is merged into the branch: 9a8a0827b. The corrected selection check is still to be seen in the joint run.
+- 2026-12-23T17:45Z In the joint tree for the next pin (kit/joint-k2, d6579deaa). Its lines are read in kit run 51398035679, which is in progress.
