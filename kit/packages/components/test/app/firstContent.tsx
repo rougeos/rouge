@@ -9,6 +9,9 @@
 // window is given none, as an app that does not ask to be held.
 // FIRST_CONTENT_AGAIN_MS: that long after the rows have come, the app reads again, and says it is
 // loading while it does: a window already shown stays shown.
+// FIRST_CONTENT_SHOWN_AT_CONTENT: "1" hides the window (`isShown`) until the rows have come, the
+// first time: with a start that has no window (an app that runs without one, `--windowless`), the
+// window is opened when its content is there, as the gate would (the measurement of T590).
 // FIRST_CONTENT_OUT: a JSON line for each render's state change and each launch, with `at`.
 import { appendFileSync } from "node:fs";
 import { useEffect, useState, type FC } from "react";
@@ -22,6 +25,7 @@ import { tiwi } from "@rouge-kit/style";
 const READ_MS = Number(process.env.FIRST_CONTENT_READ_MS ?? 50);
 const SAYS = process.env.FIRST_CONTENT_SAYS === "1";
 const AGAIN_MS = Number(process.env.FIRST_CONTENT_AGAIN_MS ?? 0);
+const SHOWN_AT_CONTENT = process.env.FIRST_CONTENT_SHOWN_AT_CONTENT === "1";
 const OUT = process.env.FIRST_CONTENT_OUT ?? "";
 const ROWS = Array.from({ length: 40 }, (_, i) => `Row ${i + 1}`);
 
@@ -60,6 +64,7 @@ const Row = tiwi.text`
 
 const App: FC = () => {
   const [isLoading, setLoading] = useState(true);
+  const [hasContent, setHasContent] = useState(false);
 
   useEffect(() => onLaunch(launch => note({ event: "launch", launch })), []);
 
@@ -67,6 +72,7 @@ const App: FC = () => {
     note({ event: "render", isLoading: true });
     const read = setTimeout(() => {
       setLoading(false);
+      setHasContent(true);
       note({ event: "render", isLoading: false });
     }, READ_MS);
     return () => clearTimeout(read);
@@ -98,7 +104,7 @@ const App: FC = () => {
   // `isLoading` is given only when the app says it: without it, the window is shown at its first
   // commit, as before.
   return (
-    <Window isLoading={SAYS ? isLoading : undefined} onClose={() => note({ event: "closed" })}>
+    <Window isLoading={SAYS ? isLoading : undefined} isShown={!SHOWN_AT_CONTENT || hasContent} onClose={() => note({ event: "closed" })}>
       <Page>{content}</Page>
     </Window>
   );
