@@ -19,7 +19,8 @@
 // list of that many rows instead, whose rows the core builds from a template (as a table's).
 //
 // Each closing reason and each close by the person is written to LIFETIME_OUT, a JSON line each,
-// and the moment it renders. A launch shows the window (an activate, an open, the action `show`;
+// and the moment it renders (with whether the app's own code still sees the activation token it
+// was started with, T511). A launch shows the window (an activate, an open, the action `show`;
 // the action `echo` shows nothing). LIFETIME_HOLD_MS
 // holds its first render that long, so that the person can close the window before the app has
 // drawn into it (T569); with LIFETIME_NULL_FIRST, it first renders nothing. With LIFETIME_HIDDEN_START,
@@ -213,7 +214,7 @@ if (SOCK) {
 }
 
 const start = () => {
-  note({ event: "render" });
+  note({ event: "render", hasStartToken: process.env.XDG_ACTIVATION_TOKEN !== undefined });
   render(<App />);
 };
 const hold = Number(process.env.LIFETIME_HOLD_MS ?? 0);
