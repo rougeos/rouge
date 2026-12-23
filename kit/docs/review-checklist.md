@@ -61,7 +61,7 @@ answer (see [What the checks cover](#what-the-checks-cover)).
 33. It behaves as the classic macOS interface guidelines say (before Liquid Glass): usability before effect. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 34. No control and no row changes under the pointer; nothing appears only on hover. **(check)** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 35. A press changes the fill (and the ink where the design says so), never the size or the place, and is not animated. [components README](../packages/components/README.md#states)
-36. Nothing animates in or out: an element, a list row, an overlay is whole in its first frame. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63), [overlays](overlays.md#no-motion), [lists](lists.md#motion)
+36. Nothing animates in unless it asks to: an element, a list row, an open menu is whole in its first frame. What does move takes the standard motion; a menu fades as it closes, and a popover comes and goes with Appear. [motion](motion.md), [overlays](overlays.md#leaving), [lists](lists.md#motion)
 37. Focus uses the one ring, from the keyboard only (text inputs aside); only a list, a table or a sidebar turns it off. **(check, in the components, but for "the keyboard only")** [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 38. Tab reaches every control but the window controls and a field's accessories. [design](../design/README.md#decided-by-the-owner-2026-12-15-d62-and-d63)
 39. The cursor is the arrow everywhere but in text fields (and a link's hand). [tokens](../design/tokens.md#cursor-selection-and-focus)

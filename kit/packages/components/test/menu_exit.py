@@ -405,7 +405,7 @@ def settled(w):
         time.sleep(0.05)
     w.settle()
     before = w.picture("settled-before.png")
-    w.key("-k", "Return")
+    w.key("-k", "space")
     has_opened = bool(wait(lambda: w.has(MENU)))
     time.sleep(0.2)
     w.key("-k", "Escape")
