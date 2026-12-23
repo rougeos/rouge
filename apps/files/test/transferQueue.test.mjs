@@ -711,3 +711,35 @@ test("a second reader sees nested conflict, cancel, Quit and dismissal actions i
   await calls[2].finish({ kind: "canceled" });
   await calls[3].finish(copied(50));
 });
+
+test("a tick between slow writes updates the combined rate without counting the other copy’s first poll", async () => {
+  const { queue, start, calls, advance } = controlled();
+  const mib = 1 << 20;
+  start("slow");
+  start("fast");
+  // Two T914 traces. Kit reports zero and the first nonzero count at the
+  // same poll. Only later bytes have a measured interval.
+  advance(100);
+  calls[0].progress(0, 24 * mib);
+  calls[1].progress(0, 48 * mib);
+  calls[1].progress(2 * mib, 48 * mib);
+  for (const [elapsed, job, count] of [
+    [300, 1, 8], [100, 0, 1], [200, 0, 2], [100, 1, 18], [100, 0, 3], [200, 0, 4],
+  ]) {
+    advance(elapsed);
+    calls[job].progress(count * mib, (job === 0 ? 24 : 48) * mib);
+  }
+  const first = queue.snapshot();
+  assert.equal(first.transfers[0].bytesPerSecond, 4 * mib);
+  assert.equal(first.transfers[1].bytesPerSecond, undefined);
+  assert.equal(first.bytesPerSecond, undefined);
+  advance(100);
+  calls[1].progress(24 * mib, 48 * mib);
+  const next = queue.snapshot();
+  assert.equal(next.transfers[0].bytesPerSecond, 4 * mib * 1_000 / 1_100);
+  assert.equal(next.transfers[1].bytesPerSecond, 20 * mib);
+  assert.equal(next.bytesPerSecond, next.transfers[0].bytesPerSecond + 20 * mib);
+  assert.equal(next.transfers[1].fraction, 0.5);
+  await calls[0].finish(copied(24 * mib));
+  await calls[1].finish(copied(48 * mib));
+});
