@@ -8,7 +8,7 @@ os/files/delivery/kit-run (inside a Flatpak) set it, and the launcher takes it f
 environment. Each script is run as it is, over a folder laid out as where it is installed; of the
 image's, only its three paths under /usr are written anew. For each:
 - `limited`: the app's window is up, the process was started with a limit of 2 and holds at most
-  POOLS mappings of pools (22 without the limit, T522), and no more private memory than PRIVATE_KB;
+  POOLS pools beside the first one (15 or 16 without the limit), and no more private memory than PRIVATE_KB;
 - `not-handed-on`: neither the app nor a program it starts has the variable;
 - `kept`: a limit someone has set stays, and is not handed on either.
 
@@ -32,10 +32,12 @@ WORK = os.path.join(RUN, "launcher-pools")
 LONE_BUILD = ["packages/cli/node/cli.mjs", "--bundle", "--platform=node", "--format=esm", "--target=es2023",
               "--external:./build.mjs", "--log-level=warning"]
 START_S = 20
-# A pool's memory begins at a multiple of this. One pool can have more than one mapping.
+# A pool's memory begins at a multiple of this.
 POOL_BYTES = 64 << 20
-POOLS = 4
-PRIVATE_KB = 75 * 1024
+POOLS = 2
+# 33 to 35 MB in the first runs. Without the limit: 60 to 62 on arm64, and on x86_64 no more than this,
+# where only the count tells (runs 51433767368 and 51433776686).
+PRIVATE_KB = 48 * 1024
 
 
 def installed():
