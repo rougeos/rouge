@@ -22,6 +22,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const KIT = resolve(here, "../../..");
 export const APP = join(KIT, "apps/canvas");
 
+// On a Mac too, the canvas shows our own menus, not the system's: our design is judged here
+// (docs/proposals/system-menus.md). Set before anything starts, so the commands below take it.
+process.env.KIT_SYSTEM_MENUS ??= "0";
+
 const argv = process.argv.slice(2);
 // The control API's commands: start a headless canvas, look, measure, adjust (control/cli.mjs;
 // kit/apps/canvas/AGENTS.md).

@@ -53,6 +53,7 @@ mod scroll_fade;
 mod edge_fade;
 mod scroll_record;
 pub mod surface;
+mod system_menus;
 mod rows;
 mod scene;
 mod shape;
@@ -100,6 +101,29 @@ impl Handle {
                 false
             }
             None => f(h, tx),
+        });
+    }
+
+    /// The look the app asked for in place of the system's (`None`: the system's again). Only the
+    /// view runs again: dark variants and light-dark tokens resolve there.
+    pub fn set_look(&self, dark: Option<bool>) {
+        let scheme = match dark {
+            Some(true) => rune::ColorScheme::Dark,
+            Some(false) => rune::ColorScheme::Light,
+            None => rune::ColorScheme::System,
+        };
+        // The menus macOS shows (system_menus.rs) take the application's look, not the window's.
+        if cfg!(target_os = "macos") {
+            self.app.set_color_scheme(scheme);
+        }
+        self.update_if(move |s, tx| {
+            s.dark_override = dark;
+            // The window's own frame (the title bar on macOS) follows too.
+            tx.set_color_scheme(scheme);
+            // Lands at once, colours included, even if an animated batch is drawn
+            // in the same frame (docs/protocol.md, "Motion").
+            tx.instant();
+            true
         });
     }
 
@@ -595,28 +619,16 @@ impl Backend for RuneBackend {
             }
             Request::Scroll { id } => json!(live::shared().scrolls.get(&id)),
             Request::Value { name } => json!(live::shared().values.get(&name)),
-            Request::Language { tag } => {
+            Request::Language { tag, words } => {
                 // Process-wide: every text system drops what it shaped in the old language
                 // before its next layout. A tag the engine cannot read counts as none.
                 rune::text::set_language(tag.as_deref());
+                system_menus::set_words(words);
                 Value::Null
             }
             Request::Appearance { dark } => {
-                // Re-runs the view only: dark variants and light-dark tokens resolve there.
                 if let Some(h) = HANDLE.get() {
-                    h.update_if(move |s: &mut Host, tx: &mut Tx| {
-                        s.dark_override = dark;
-                        // The window's own frame (the title bar on macOS) follows too.
-                        tx.set_color_scheme(match dark {
-                            Some(true) => rune::ColorScheme::Dark,
-                            Some(false) => rune::ColorScheme::Light,
-                            None => rune::ColorScheme::System,
-                        });
-                        // Lands at once, colours included, even if an animated batch is drawn
-                        // in the same frame (docs/protocol.md, "Motion").
-                        tx.instant();
-                        true
-                    })
+                    h.set_look(dark);
                 }
                 json!(true)
             }
@@ -657,6 +669,11 @@ impl Backend for RuneBackend {
             }
             Request::Launch { launch } => {
                 platform::set_launch(launch);
+                json!(true)
+            }
+            Request::SystemMenus => json!(system_menus::enabled()),
+            Request::SystemMenu { id, menu } => {
+                system_menus::open(id, menu)?;
                 json!(true)
             }
             Request::Marks => {

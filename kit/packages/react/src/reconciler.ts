@@ -4,9 +4,9 @@ import Reconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority, DiscreteEventPriority, ContinuousEventPriority, NoEventPriority } from "react-reconciler/constants.js";
 import { createContext, createElement, type ReactNode } from "react";
 // intl depends on nothing of ours (only on react): keep it so, or this import makes a cycle.
-import { currentLanguage, languageTag, onLanguageChange } from "@rouge-kit/intl";
+import { currentLanguage, languageTag, onLanguageChange, t } from "@rouge-kit/intl";
 import { inWorker, loadHost, log, useSyncConsole, type NativeHost } from "./platform.ts";
-import type { ScrollPlace } from "./elements.ts";
+import type { Glyph, ScrollPlace } from "./elements.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { PictureScale, setWindowScale } from "./displayScale.ts";
@@ -92,6 +92,9 @@ interface ThreadWindow {
   connected: boolean;
   dispatch?: (json: string) => void;
   mounted?: Mounted;
+  /** What is told when a menu the system shows is gone, by its number (openSystemMenu). */
+  systemMenus: Map<number, (value: string | undefined) => void>;
+  nextSystemMenu: number;
 }
 const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0 };
 const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
@@ -100,6 +103,7 @@ for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
   closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
+  systemMenus: new Map(), nextSystemMenu: 1,
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
 
@@ -871,6 +875,20 @@ function handle(m: any, traced = false) {
     }
     return;
   }
+  if (m.t === "system-menu-closed") {
+    const closed = thread.systemMenus.get(m.id);
+    thread.systemMenus.delete(m.id);
+    const prev = currentPriority;
+    currentPriority = DiscreteEventPriority;
+    try {
+      closed?.(m.value ?? undefined);
+    } catch (e) {
+      log("[react] handler error", (e as Error)?.stack ?? e);
+    } finally {
+      currentPriority = prev;
+    }
+    return;
+  }
   const node = nodes.get(m.id);
   if (!node) {
     if (m.t === "rows") { answering = Math.max(answering ?? 0, m.req); flush(true); }
@@ -1318,7 +1336,13 @@ export function render(element: ReactNode) {
     host.connect((json) => thread.dispatch?.(json));
     // The text engine draws in the app's language (D217): Han's regional forms and the font a
     // script falls back to follow it. Sent before the first commit, and again on each change.
-    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()) }));
+    // With it go the words of a text field's own menu, which macOS shows and we do not draw: the
+    // same messages as the titles of the standard commands (packages/commands/src/standard.ts).
+    const fieldMenuWords = () => ({
+      cut: t.string`Cut`, copy: t.string`Copy`, paste: t.string`Paste`,
+      learnSpelling: t.string`Learn Spelling`, noGuesses: t.string`No Guesses Found`,
+    });
+    const sendLanguage = () => host.request(JSON.stringify({ op: "language", tag: languageTag(currentLanguage()), words: fieldMenuWords() }));
     sendLanguage();
     onLanguageChange(sendLanguage);
     // Report when React's first tree is on screen (launch time comes from the launcher).
@@ -1453,6 +1477,34 @@ export function request<T = unknown>(req: object): T {
   return JSON.parse(loadHost().request(JSON.stringify(req)));
 }
 
+/** A menu the system shows (docs/protocol.md, "A menu shown by the system"): where it opens, an
+ *  element's key or a point in window points, and its lines. */
+export interface SystemMenu {
+  readonly anchor?: string;
+  readonly at?: readonly [number, number];
+  readonly entries: readonly SystemMenuEntry[];
+  /** A select's chosen value: its item opens over the element. */
+  readonly selected?: string;
+  /** The narrowest it and its submenus may be. An element's menu is at least as wide as it is. */
+  readonly minWidth?: number;
+  /** The space between the element and the menu below it. */
+  readonly gap?: number;
+  /** How the entries' icons are drawn: their size in points, their stroke in the icon's units. */
+  readonly iconSize?: number;
+  readonly iconStroke?: number;
+}
+
+export type SystemMenuEntry =
+  | {
+    readonly value: string; readonly label: string; readonly icon?: Glyph; readonly shortcut?: string;
+    readonly isDisabled?: boolean; readonly isChecked?: boolean; readonly isDestructive?: boolean;
+  }
+  | { readonly label: string; readonly icon?: Glyph; readonly isDisabled?: boolean; readonly entries: readonly SystemMenuEntry[] }
+  | { readonly separator: true }
+  | { readonly group: string };
+
+let hasSystemMenus: boolean | undefined;
+
 /** Synchronous reads published by the main thread (no round trip through the event queue). */
 export const native = {
   stats: () => request<Record<string, number>>({ op: "stats" }),
@@ -1475,4 +1527,17 @@ export const native = {
    *  batch is sent, and what it returns goes with it unless it is what was sent last. The
    *  inspect interface reports it (`{"op":"commands"}`). */
   publishCommands: (read: () => unknown) => { commandsSource = read; scheduleFlush(); },
+  /** Whether the system shows this app's menus, for the life of the process: on macOS it does
+   *  (docs/proposals/system-menus.md). Asked while a component renders, so a tree with no
+   *  window behind it (a test's renderer) is answered no, and loads nothing. */
+  hasSystemMenus: () => thread.connected && (hasSystemMenus ??= !!request<boolean>({ op: "system-menus" })),
+  /** Opens a menu the system shows. `onClose` is called once, when it is gone, with the chosen
+   *  item's value or undefined; never after the function returned is called, which does not close
+   *  the menu (nothing can but the person). */
+  openSystemMenu: (menu: SystemMenu, onClose: (value: string | undefined) => void) => {
+    const id = thread.nextSystemMenu++;
+    thread.systemMenus.set(id, onClose);
+    request({ op: "system-menu", id, ...menu });
+    return () => { thread.systemMenus.delete(id); };
+  },
 };

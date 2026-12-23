@@ -17,7 +17,8 @@
 //! - text: the renderer's own rasteriser with the weights it uses on Linux
 //!   (`FontSmoothing::WindfoilChromium`), not its reproduction of CoreText's smoothing;
 //! - menus: menus the renderer would open by itself (a text field's context menu) are routed to
-//!   a hook that dismisses them, as on Linux, where the renderer opens none.
+//!   a hook that dismisses them, as on Linux, where the renderer opens none; not where the system
+//!   shows our own menus (system_menus.rs).
 //!
 //! The window's frame (an ordinary titled window, or one without its title bar that the app asked
 //! for) is window.rs's.
@@ -61,7 +62,9 @@ pub(crate) fn apply(mut app: App<Host>, p: PlatformBehavior) -> App<Host> {
     if p.text == Behavior::Own {
         app = app.font_smoothing(FontSmoothing::WindfoilChromium);
     }
-    if p.menus == Behavior::Own {
+    // Where the system shows our menus (system_menus.rs), the renderer must open every menu itself:
+    // the hook would take ours too, and dismiss it.
+    if p.menus == Behavior::Own && !crate::system_menus::enabled() {
         app = app.in_window_popup_menus(true).on_popup_menu(dismiss_menu);
     }
     app

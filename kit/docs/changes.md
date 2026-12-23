@@ -53,6 +53,16 @@ Each entry says what changed, and one of:
   - A window keeps its active look while a shell piece, such as the launcher, has the keyboard, as
     on macOS with Spotlight (D63). Before, it was drawn inactive. Its open menus still close.
 
+- **Note. On a Mac, an app's menus are the Mac's own** (T624;
+  [proposals/system-menus.md](proposals/system-menus.md)). Menu, ContextMenu and Select open as the
+  system's menus, with their icons, checks, shortcuts, submenus and red for a destructive item.
+  - No prop changes, and Linux draws our menus as before. So does the canvas on a Mac.
+  - A menu shows its entries as they were when it opened, and the app cannot close it. `align`
+    has no effect on it: it opens at its button's start.
+  - The inspect interface does not see such a menu. A check that opens one on a Mac starts the app
+    with `KIT_SYSTEM_MENUS=0`.
+  - A right-click in a text field opens the system's menu there too, with the app's own words.
+
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
   as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
