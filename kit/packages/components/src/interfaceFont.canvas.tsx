@@ -165,6 +165,20 @@ const RUN_FAMILIES = [
   { name: "Inter alone (the window's)", family: undefined },
 ];
 
+// Characters that Japanese and Chinese share and draw differently, to see which language's forms
+// a line gets: with kana in it, with none, and a Chinese sentence.
+const HAN_LINES = [
+  { name: "Japanese with kana", text: "骨を直す 角 海 設定を開く" },
+  { name: "The same characters, no kana", text: "骨 直 角 海 設定" },
+  { name: "A Chinese sentence", text: "请直接输入骨角海的设置" },
+];
+
+const HAN_FAMILIES = [
+  { name: "Inter, the rest chosen by the text (today's rule)", family: undefined },
+  { name: "Pretendard JP in the one order", family: "Inter Variable, Pretendard JP Variable" },
+  { name: "Noto Sans JP in the one order", family: "Inter Variable, Noto Sans JP" },
+];
+
 //
 // Props.
 //
@@ -465,6 +479,18 @@ const FallbackRuns: FC = () => (
   </Runs>
 );
 
+/** Which language's forms Han characters take, by the text around them and by the order. */
+const HanRuns: FC = () => (
+  <Runs>
+    {HAN_FAMILIES.map((f) => (
+      <Column key={f.name} style={f.family ? { family: f.family } : undefined}>
+        <ColumnTitle>{f.name}</ColumnTitle>
+        {HAN_LINES.map((line) => <Sample key={line.name} $size="xl">{line.text}</Sample>)}
+      </Column>
+    ))}
+  </Runs>
+);
+
 const FontCompare: FC<FontCompareProps> = props => {
   const { defaultMode, part } = props;
   const [mode, setMode] = useState<Mode>(defaultMode);
@@ -513,3 +539,4 @@ export const InterType = entry(`${TITLE}, Inter only, type`, () => <FontCompare 
 export const NotoScreens = entry(`${TITLE}, Noto Sans only, screens`, () => <FontCompare defaultMode="noto" part="screens" />, HIDDEN);
 export const NotoType = entry(`${TITLE}, Noto Sans only, type`, () => <FontCompare defaultMode="noto" part="type" />, HIDDEN);
 export const FallbackRunsEntry = entry(`${TITLE}, fallback runs`, () => <FallbackRuns />, HIDDEN);
+export const HanRunsEntry = entry(`${TITLE}, Han by language`, () => <HanRuns />, HIDDEN);

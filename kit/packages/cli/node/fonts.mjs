@@ -27,7 +27,8 @@ export function fontsOf(role) {
   // environment gives too: a preview opened from the Tasks app inherits that app's list.
   // Every font file there is registered the same way (Noto Sans, and the fallbacks compared).
   const dir = resolve(here, "../../../../build/t251/fonts");
-  if (role !== "KIT_FONT_INTERFACE" || !existsSync(dir)) return files;
+  // T251_FONTS=none leaves them out, for a picture of what the system's own fallback draws.
+  if (role !== "KIT_FONT_INTERFACE" || process.env.T251_FONTS === "none" || !existsSync(dir)) return files;
   const preview = readdirSync(dir).filter((f) => f.endsWith(".ttf")).sort().map((f) => resolve(dir, f));
   return [...files, ...preview.filter((p) => !files.includes(p))];
 }
