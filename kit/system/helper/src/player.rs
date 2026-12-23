@@ -524,7 +524,7 @@ fn spawn_read(conn: &Connection, tx: &Sender<Event>, outside: &Arc<Outside>, who
             // The position in it is as of its answer.
             let at = Instant::now();
             let body = reply.body();
-            zbus::Result::Ok(if body.len() > MAX_BODY { None } else { Some((body.deserialize()?, at)) })
+            zbus::Result::Ok(if kit_artwork::is_too_large(&body) { None } else { Some((body.deserialize()?, at)) })
         })
         .await;
         let answer = match read {
@@ -1004,7 +1004,7 @@ impl Model {
         let Some(p) = self.players.get_mut(sender.as_str()).filter(|p| p.known != Known::TooLarge) else { return Heard::Nothing };
         let body = signal.body();
         // A larger one is not opened: what the player answers to its read counts.
-        if member.as_str() == "PropertiesChanged" && body.len() <= MAX_BODY {
+        if member.as_str() == "PropertiesChanged" && !kit_artwork::is_too_large(&body) {
             let Ok((interface, values, without)) = body.deserialize::<(&str, HashMap<&str, Value<'_>>, Vec<&str>)>() else { return Heard::Nothing };
             if interface == PLAYER_INTERFACE && values.keys().chain(&without).any(|name| TAKEN.contains(name)) {
                 if let Some(Value::Str(status)) = values.get("PlaybackStatus") {

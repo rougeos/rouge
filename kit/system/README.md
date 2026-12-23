@@ -122,8 +122,8 @@ nothing has to be put together from what a player said and what it answered.
   until one starts playing; the bar's is the one that matters.
 - **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
   player, never a bus name), `track` (a number it counts for each song: another when the title, the
-  artist or the player's `mpris:trackid` changes, past what is shown of them too), `appId` (below),
-  `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
+  artist, the album, the song's `xesam:url` or the player's `mpris:trackid` changes, past what is
+  shown of them too), `appId` (below), `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
   (`playing`, `paused`, `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious`, `canSeek` (all
   false when its `CanControl` is); `length` and `position` (below).
 - **The app behind it** (`artwork/src/process.rs`, D408). `appId` is found from the process that holds
@@ -240,8 +240,11 @@ bus and what it read of its song, and only while the source is watched (`helper/
   song before.
 - **One run at a time.** A newer wish ends the run there is and waits for its end; the latest is
   the one served. An answer for another song or address than the one wanted is dropped.
-- **Limits:** for each player three starts at once and then one a second, ten for one song; for all
-  players together thirty in any minute.
+- **Limits:** for each player three starts at once and then one a second, of twenty places that come
+  back one every three seconds, and ten for one song. For all players together thirty places, which
+  come back one every two seconds. Past a limit the newest song waits, and has the next place: when
+  someone stops skipping, that song's picture is asked for within three seconds. No player alone
+  keeps another's picture waiting.
 - **What is right stays:** while the song is the same its picture stays until another has come.
 - **A file named before it is written** is asked for twice more, a second and three seconds after.
 - **The last 8 pictures** are kept, in memory only.
@@ -384,8 +387,9 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 - **How it is started:** by a socket of the account's service manager,
   `$XDG_RUNTIME_DIR/rouge-now-playing/artwork`, one instance a connection, which is its standard input.
 - **The request** is a line: a player's unique name on the session bus, a space, and 64 hexadecimal
-  digits, a digest of the song (its id, title and artists, whole) and one of its picture's address
-  (`artwork/src/song.rs`, which the helper uses too). Never an address: it reads the player's own
+  digits, a digest of the song (its id, title, artists, album and address) and one of its picture's
+  address (`artwork/src/song.rs`, which the helper uses too). Of a text its length and its first 4096
+  bytes count, and of a list its length and its first 64. Never an address: it reads the player's own
   from the bus, with who the player is.
 - **The answer** is `picture` on a line and 65,536 bytes; `none` on a line; or `changed` on a line,
   the player now says something else than was asked for, before anything is opened or, for a file,
@@ -402,8 +406,9 @@ its first step: a picture inside the player's message (`data:`), and a file of a
   given. The decoder is the base's picture helper (T675), with a sandbox of its own. Its answer
   counts only if it is whole and the decoder then ends as a success.
 - **Its time** is 5 seconds in all, a second for the request to come whole, and 2 for the bus and the
-  player to answer. The caller closing
-  its side ends it at once.
+  player to answer.
+- **The caller cancels by closing its writing side,** or all of it: the program ends at once, with no
+  answer. So a caller that wants the answer keeps both sides open until it has it.
 
 **It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
 decoder is there (T675). Until then nothing listens, and `player.artwork` is a song with no picture.

@@ -22,4 +22,6 @@ rustix = { version = "1", features = ["event", "fs", "process", "time"] }
 opt-level = "s"
 lto = "thin"
 codegen-units = 1
+# A panic on any thread ends the program, and whoever started it sees that: never a part of it only.
+panic = "abort"
 strip = "symbols"

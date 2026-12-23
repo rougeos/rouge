@@ -131,7 +131,10 @@ not those of what it says now, the answer is `changed`, before anything is opene
 song's picture was shown and kept with another's. A file is held to it a second time, once its picture
 is decoded, since a player can keep one file and write each song's picture into it. One written long
 before the player says its song is not caught. Both sides make it with one function, of a
-published algorithm with no key, since they are two processes and may be of two builds.
+published algorithm with no key, since they are two processes and may be of two builds. The song is
+its id, title, artists, album and address (`xesam:url`): a player with files that have no title can give
+one id to all of them. Of a text its length and its first 4096 bytes count, and of a list its length and
+its first 64.
 
 **A sandboxed app does not speak on the bus itself: a proxy process does** (seen on our image). So
 the process behind the name is not the app's, and finding no sign of a sandbox in it proves
@@ -245,11 +248,13 @@ number in both sources, so that a picture is never shown with another song. And:
 - **A new track, or a new address for the same track.** The same track at the same address is not
   asked again.
 - **One at a time.** A newer request cancels the one running; one waits at most, the latest.
-- **For each player:** three starts at once, then one a second; and ten for one track.
-- **For all players together:** 30 starts in any minute, canceled ones and second tries counted. A
-  player that changes its track every second, or takes a new name on the bus, spends this one.
-  Nothing has to be reset: the next start is allowed when the oldest is a minute old, and it is the
-  latest request that is then served.
+- **For each player:** three starts at once, then one a second; ten for one track; and 20 places,
+  which come back one every three seconds. So no player alone keeps another's picture waiting, and
+  whoever skips through a long list has the last song's picture within three seconds of stopping.
+- **For all players together:** 30 places, which come back one every two seconds, canceled starts and
+  second tries counted: 30 a minute in the long run, 60 in the first at most. A player that takes a
+  new name on the bus each time spends these. Nothing has to be reset, and it is the latest request
+  that has the next place.
 - **What is right stays.** While the track is the same, its picture stays until another has come,
   and an address that gives nothing takes nothing away.
 - **An answer is for the player and the track it was asked for.** If either has changed, or the bus
