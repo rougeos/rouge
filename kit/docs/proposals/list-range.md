@@ -1,14 +1,15 @@
 # A list that is given only part of its rows
 
-Design only, nothing built (T926). The apps side reads it first, then the framework's coordinator.
+Design only, nothing built (T926). The apps side has read it and wants step 1 first; what it settled is in
+the text (2026-12-23). The framework's coordinator reads it next.
 
 **The need.** Notes reads its whole library again at every edit (T924). A list should be able to hold
 only the rows around the ones in view, and still behave as the whole list: scroll bar, keys, selection.
 
 **In short**
 
-- **First, something smaller:** `List` should compare an item's fields. An edit in a library of 3,000
-  notes then takes about 4 ms instead of 9.5, with no change to Notes.
+- **First, something smaller:** `List` should compare the records it makes, and send only those that
+  differ. An edit among 3,000 notes then takes less than half the time, with no change to Notes.
 - **A list takes a part of its rows with one prop, `range`:** the total, the place of the first row
   given, and a way to ask for others.
 - **A row that is not loaded is never drawn.** The frame that needs it waits for it.
@@ -18,21 +19,27 @@ only the rows around the ones in view, and still behave as the whole list: scrol
 ## What an edit costs
 
 T924 stopped before the list. This is the real `List`, our React renderer and the live query, for one
-edited title among 3,000 notes: the median time until the batch is handed to the native module, and the
-records in it.
+edited title among 3,000 notes, a tenth of them untitled: the median time until the batch is handed to
+the native module, and the records in it.
 
-| Read again at the edit | Items made anew at each render, as Notes does | The same, with `List` comparing fields |
+| Read again at the edit | `List` as it is | `List` comparing its records |
 | --- | --- | --- |
-| every row (today) | 9.4 to 9.7 ms, 3,000 records, 1.27 MB | 3.8 to 4.1 ms, 1 record |
-| the changed row only (a trial) | 7.6 to 7.7 ms, 3,000 records | 1.9 to 2.1 ms, 1 record |
-| 64 rows (a trial) | 0.3 to 0.5 ms, 64 records | 0.2 ms, 1 record |
+| every row (today) | 10.8 ms, 3,000 records, 1.26 MB | 4.5 ms, 1 record |
+| the changed row only (a trial) | 7.7 ms, 3,000 records | 2.9 ms, 1 record |
+| 64 rows (a trial) | 0.3 ms, 64 records | 0.2 ms, 1 record |
 
-80 edits a case, two runs, on a busy Mac, with a database in memory and a stand-in for the native
-module. The time to receive the batch and draw it comes on top.
+80 edits a case, the best of at least three runs: the Mac was busy, and other runs took up to two and a
+half times as long. The database is in memory, and a stand-in takes the native module's place, so receiving the batch
+and drawing it come on top. The records are counted, and the same in every run.
 
-`List` takes an item for changed when it is another object, and Notes makes 3,000 new ones each time.
-At 20,000 notes whose items are kept, the three rows of the table are 18, 6.2 and 0.15 ms, and opening
-the list sends 8.5 MB or, for 64 rows, 36 KB. That is where a range is needed.
+**Why so many.** `List` takes an item for changed when it is another object, and Notes makes 3,000 new
+ones at each render. Comparing the items' fields is not enough: a localized title (`Untitled`) is a new
+object each time too, and 2,991 records were still sent. The record holds the finished text, so comparing
+records is right in every case tried: a changed localized title, a value inside one, rows disabled and
+enabled, another row selected. Each sent the rows it changed and no other.
+
+At 20,000 notes, with that change, the three rows of the table are 37, 25 and 0.2 ms (one run each). That is where a
+range is needed.
 
 ## The contract
 
@@ -74,9 +81,9 @@ interface ListRange {
 | Typing a name | `find`, by today's rule: starts with, any case, goes round |
 | Shift, Select All | `keysAt` over the stretch, keys only (step 5; single selection before) |
 | A selected row that is not loaded | stays selected; dropped only when `placeOf` does not find it |
-| `reveal` | `placeOf`, then the list goes to that place, and the frame loads it |
+| `reveal` | `placeOf`, then the list goes to that place. The row and the part around it come from the same render |
 | Opening far down | the first part is the one around the revealed row, so the first frame is right |
-| `isDisabled` | not offered at first: the keys could not tell which rows to pass over. Notes disables every other row while a save has failed, so it needs another way to hold the selection then |
+| `isDisabled` | not offered: the keys could not tell which rows to pass over. Instead, a lock on the whole list's selection, which is all Notes needs after a failed save: the note stays selected, and scrolling and screen readers go on |
 | Screen readers | as today, they are given the rows that are drawn. New, and for every list: each row tells its place and the total, which no list does now |
 
 ## A row added above, and the query
@@ -85,7 +92,8 @@ The renderer keeps the first visible row still, by its key, when rows come in ab
 so if that row is in the new part. A part held by number (`OFFSET 2936`) loses it when many come in.
 
 **So the part is held by a row**, the first visible one: read its place, then the rows around it. At the
-top the part is held at 0, so a new note shows, as today. If the row is gone, the number stays.
+top the part is held at 0, so a new note shows, as today. If the row is gone, the number
+stays, but never past the last full part (a deletion can take the end of the list away).
 
 That is the same for every app, so a hook beside `useLiveQuery` does it. The app writes the statements
 (the rows, the total, and the three questions) and names the row to open at:
@@ -106,7 +114,7 @@ while its app is busy. No caller changes.
 
 ## Steps
 
-1. **`List` compares fields:** a few lines, and a check of the records sent.
+1. **`List` compares its records:** a few lines, and a check of the records sent in the cases above.
 2. **`range` on `TemplateList` alone**, the smallest step of the range itself: the core, the backend and
    one component, no SQL. The wait exists for `VirtualList`; new is taking a template list's records in
    the middle of a frame. Checked on drawn frames with 3,000 generated records: the first, middle and
@@ -116,12 +124,13 @@ while its app is busy. No caller changes.
 4. **Place and total for screen readers**, on every list.
 5. **`Table`, Shift and Select All.**
 
-**Recommended:** step 1 now. Step 2 when an app expects more than about 10,000 rows, or when 4 ms an edit
-proves too much in a real window.
+**Recommended:** step 1 now, then a measurement in a real window with 3,000 notes, and step 2 judged on
+that. Nobody knows yet how large libraries get: 3,000 is the measured case, 20,000 a likely import, and
+100,000 a stress test. None of them is a limit (apps side).
 
 ## Not known yet
 
-- **Reading only the changed row** halves the time again with no range and no waiting. SQLite would have to
+- **Reading only the changed row** saves another third with no range and no waiting. SQLite would have to
   say which row changed, not the writer, whose word T923 found unsafe. Not designed.
 - **What `total` still costs.** The renderer asks for every row's key at each change of a list. To be
   measured at 100,000 rows in step 2, with how long a frame waits.
