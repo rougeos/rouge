@@ -50,7 +50,7 @@
 //!                       alone, tints the grips over every window
 //!   {"cmd":"alignment"} how a dragged window resists where it lines up
 //!                       (align.rs): `hold`, `pass_speed`, `gap`, the defaults
-//!   {"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":0}
+//!   {"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}
 //!                       any of them set now, the others kept (a drag in
 //!                       progress takes them at its next motion);
 //!                       "default":true alone for the defaults; hold 0: off

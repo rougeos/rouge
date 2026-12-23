@@ -36,7 +36,8 @@ Each claim is marked:
   so does a drag with Option held.
 - The proposal is to take that rule almost as it is, as one pure function in the move grab, with
   three settings that can be changed on a running session: the hold (32 points), the speed that
-  passes (250 points a second), and the gap between two windows that meet (0 points).
+  passes (250 points a second), and the gap between two windows that meet (proposed 0; decided 1,
+  as macOS: section 9).
 - Resizing by an edge or a corner gets the same hold, in the same change (the owner's answer).
 
 ## 2. What macOS does
@@ -229,14 +230,14 @@ resize cursor would point at nothing. The owner asked for it in the same change 
 | --- | --- | --- | --- |
 | `hold` | 32 points | macOS holds 33 to 34 points of pointer travel. 32 is a round number just under it. | macOS measured; ours |
 | `pass_speed` | 250 points a second, over the last 50 ms | macOS always held at 83, mostly at 125 to 250, hardly at 333. 250 sits in the middle of where it starts passing. | range measured; value and the 50 ms ours |
-| `gap` | 0 points between two windows that meet | macOS leaves 1 point. Our frames draw their own line and shadow, so touching frames read as one seam; 1 can be tried. | ours |
+| `gap` | proposed 0 points between two windows that meet; **decided 1** (section 9, item 13) | macOS leaves 1 point. Our frames draw their own line and shadow, so touching frames read as one seam; 1 can be tried. | macOS measured; the proposal's 0 ours |
 | Option (Alt) passes | yes | As macOS. | read and measured |
 
 Changed on a running session through the control socket, as the scrolling's values are
 (`set_scrolling`), until the Settings app carries them:
 
 - `{"cmd":"alignment"}`: the three values and their defaults.
-- `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":0}`: any of them set now, the others
+- `{"cmd":"set_alignment","hold":32,"pass_speed":250,"gap":1}`: any of them set now, the others
   kept; `"default":true` alone for the defaults; `hold` 0 turns it off; out-of-range values
   (`hold` 0 to 200, `pass_speed` 0 to 5000 where 0 means never by speed, `gap` 0 to 4) are refused.
   A drag in progress takes the new values at its next motion.
@@ -377,6 +378,10 @@ on 2026-12-23. Where one changes section 4, this section wins.
 12. **The key that passes** is Alt, in Option's place. The compositor binds nothing to Alt alone
     (its chords are Ctrl+Logo and Ctrl+Alt+F1 to F12), so a drag with Alt held collides with none.
     Alt still reaches the focused app as a key, as Option does on macOS.
+13. **The gap's default is 1 point** between two windows that meet, and none against the screen's
+    and the usable area's edges, as macOS was measured (the coordinator, reading the owner's "as
+    macOS does, as measured"). Section 5 had proposed 0. It stays a setting: `gap` 0 makes them
+    touch.
 
 ## Sources
 

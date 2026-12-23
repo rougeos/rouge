@@ -11427,7 +11427,8 @@ def window_align(renderer, target, work):
     without overlap on the other axis, same-side edges only when touching,
     an edge covered by a third window not counted, a fast drag and one with
     Alt passing, the window never moved toward a line nor further than the
-    pointer, the pointer's lead kept after the hold, two holds in a row
+    pointer, the pointer's lead kept after the hold, the gap of 1 between
+    two windows that meet and none at the screen's side, two holds in a row
     never leaving the press point more than a hold outside the frame, the
     settings taking effect on the next drag, a resize by each edge and by
     one corner, and the screen's side at scale 2. The rule draws nothing: it
@@ -11440,7 +11441,8 @@ def window_align(renderer, target, work):
     name = f"{renderer}: alignment"
     probes = []
     clock = [10_000_000]  # the input's time, in microseconds
-    defaults = {"hold": 32.0, "pass_speed": 250.0, "gap": 0}
+    defaults = {"hold": 32.0, "pass_speed": 250.0, "gap": 1}
+    GAP = 1  # between two windows that meet; none at the screen's side
     HOLD = 32
     BAR_Y = 14  # a press on the bar, this far below the frame's top
     pulls = []  # (series, step, pointer's step, window's step): a window moved toward a line or past the pointer
@@ -11553,12 +11555,13 @@ def window_align(renderer, target, work):
         U = (ask(ctl, {"cmd": "scale"}).get("outputs") or [{}])[0].get("usable") or [0, 0, SIZE[0], SIZE[1]]
         right = U[0] + U[2]
 
-        # The four meeting edges: B spans x 300..460 and y 220..348.
+        # The four meeting edges, each stopping GAP short: B spans x
+        # 300..460 and y 220..348.
         cases = [
-            ("A's right edge meets B's left", (60, 240), (1, 0), 0, 300 - 200),
-            ("A's left edge meets B's right", (500, 240), (-1, 0), 0, 460),
-            ("A's bottom edge meets B's top", (280, 52), (0, 1), 1, 220 - 128),
-            ("A's top edge meets B's bottom", (280, 388), (0, -1), 1, 348),
+            ("A's right edge meets B's left", (60, 240), (1, 0), 0, 300 - 200 - GAP),
+            ("A's left edge meets B's right", (500, 240), (-1, 0), 0, 460 + GAP),
+            ("A's bottom edge meets B's top", (280, 52), (0, 1), 1, 220 - 128 - GAP),
+            ("A's top edge meets B's bottom", (280, 388), (0, -1), 1, 348 + GAP),
         ]
         for what, at, d, axis, line in cases:
             place(A, *at)
@@ -11575,13 +11578,13 @@ def window_align(renderer, target, work):
         place(A, right - 240, 400)
         seq = drag("the screen's right side", A, [(1, 0)] * 90)
         n = held(seq, 0, right - 200)
-        check(ok_hold(n), f"{name}: A's right edge at the screen's side ({right}): held for {n} (want {HOLD} within a point)")
+        check(ok_hold(n), f"{name}: A's right edge on the screen's side ({right}, no gap): held for {n} (want {HOLD} within a point)")
 
         # No overlap on the other axis: no hold.
         place(A, 60, 400)
         seq = drag("no overlap", A, [(1, 0)] * 90)
-        check(held(seq, 0, 100) == 0 and seq[-1][2] == 156,
-              f"{name}: A below B (no overlap on y) crossing B's left edge: held {held(seq, 0, 100)}, ended at {seq[-1][2]} (want 0, 156)")
+        check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 156,
+              f"{name}: A below B (no overlap on y) crossing B's left edge: held {held(seq, 0, 100 - GAP)}, ended at {seq[-1][2]} (want 0, 156)")
 
         # Same-side edges: only when touching.
         place(A, 340, 400)
@@ -11596,12 +11599,12 @@ def window_align(renderer, target, work):
         # A fast drag passes, and a drag with Alt held.
         place(A, 60, 240)
         seq = drag("fast", A, [(10, 0)] * 12, dt=8, first=(10, 0))
-        check(held(seq, 0, 100) == 0 and seq[-1][2] == 190,
-              f"{name}: a drag at 1250 points a second across B's left edge: held {held(seq, 0, 100)}, ended at {seq[-1][2]} (want 0, 190)")
+        check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 190,
+              f"{name}: a drag at 1250 points a second across B's left edge: held {held(seq, 0, 100 - GAP)}, ended at {seq[-1][2]} (want 0, 190)")
         place(A, 60, 240)
         seq = drag("with Alt", A, [(1, 0)] * 90, keys=(56,))
-        check(held(seq, 0, 100) == 0 and seq[-1][2] == 156,
-              f"{name}: a slow drag with Alt held across B's left edge: held {held(seq, 0, 100)}, ended at {seq[-1][2]} (want 0, 156)")
+        check(held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 156,
+              f"{name}: a slow drag with Alt held across B's left edge: held {held(seq, 0, 100 - GAP)}, ended at {seq[-1][2]} (want 0, 156)")
 
         # Two holds in a row on one axis (B's left edge, B's right edge, the
         # screen's side), pressed 170 points along a frame of 200: the press
@@ -11630,14 +11633,14 @@ def window_align(renderer, target, work):
         s = set_align(hold=16)
         place(A, 60, 240)
         seq = drag("hold 16", A, [(1, 0)] * 90)
-        n = held(seq, 0, 100)
+        n = held(seq, 0, 100 - GAP)
         check(s.get("ok") and s["alignment"]["hold"] == 16 and ok_hold(n, 16), f"{name}: set_alignment hold 16: answered {s.get('alignment')}; held for {n} (want 16)")
-        s = set_align(hold=32, gap=1)
+        s = set_align(hold=32, gap=0)
         place(A, 60, 240)
-        seq = drag("gap 1", A, [(1, 0)] * 90)
-        n = held(seq, 0, 99)
-        check(s.get("ok") and ok_hold(n), f"{name}: set_alignment gap 1: held for {n} with A's right edge 1 short of B's left (want {HOLD})")
-        s = set_align(gap=0, pass_speed=0)
+        seq = drag("gap 0", A, [(1, 0)] * 90)
+        n = held(seq, 0, 100)
+        check(s.get("ok") and ok_hold(n), f"{name}: set_alignment gap 0: held for {n} with A's right edge on B's left (want {HOLD})")
+        s = set_align(gap=1, pass_speed=0)
         place(A, 60, 240)
         seq = drag("pass_speed 0", A, [(10, 0)] * 12, dt=8, first=(10, 0))
         check(s.get("ok") and abs(seq[-1][2] - (190 - HOLD)) <= 1,
@@ -11645,7 +11648,7 @@ def window_align(renderer, target, work):
         s = set_align(hold=0)
         place(A, 60, 240)
         seq = drag("hold 0", A, [(1, 0)] * 90)
-        check(s.get("ok") and held(seq, 0, 100) == 0 and seq[-1][2] == 156, f"{name}: set_alignment hold 0: held {held(seq, 0, 100)}, ended at {seq[-1][2]} (want 0, 156)")
+        check(s.get("ok") and held(seq, 0, 100 - GAP) == 0 and seq[-1][2] == 156, f"{name}: set_alignment hold 0: held {held(seq, 0, 100 - GAP)}, ended at {seq[-1][2]} (want 0, 156)")
         s = set_align(default=True)
         bad = set_align(hold=-1)
         check(s.get("ok") and {k: s["alignment"][k] for k in defaults} == defaults and not bad.get("ok") and alignment()["hold"] == 32,
@@ -11695,10 +11698,10 @@ def window_align(renderer, target, work):
         # (frame's place, press point, edges, step, the moving edge (x, y) from the
         # frame's place and the asked content size, the line, its axis, the pointer less the edge)
         R = [
-            ("by its right edge to B's left", (80, 240), (282, 304), 8, (1, 0), lambda x, y, w, h: (x + w, 0), 300, 0, 2),
-            ("by its left edge to B's right", (480, 240), (478, 304), 4, (-1, 0), lambda x, y, w, h: (680 - w, 0), 460, 0, -2),
-            ("by its bottom edge to B's top", (280, 72), (380, 202), 2, (0, 1), lambda x, y, w, h: (0, y + 28 + h), 220, 1, 2),
-            ("by its top edge to B's bottom", (280, 368), (380, 366), 1, (0, -1), lambda x, y, w, h: (0, 496 - h - 28), 348, 1, -2),
+            ("by its right edge to B's left", (80, 240), (282, 304), 8, (1, 0), lambda x, y, w, h: (x + w, 0), 300 - GAP, 0, 2),
+            ("by its left edge to B's right", (480, 240), (478, 304), 4, (-1, 0), lambda x, y, w, h: (680 - w, 0), 460 + GAP, 0, -2),
+            ("by its bottom edge to B's top", (280, 72), (380, 202), 2, (0, 1), lambda x, y, w, h: (0, y + 28 + h), 220 - GAP, 1, 2),
+            ("by its top edge to B's bottom", (280, 368), (380, 366), 1, (0, -1), lambda x, y, w, h: (0, 496 - h - 28), 348 + GAP, 1, -2),
         ]
         for what, at, point, edges, d, edge_of, line, axis, lead in R:
             seq = resize(what, at, point, edges, d, edge_of, line)
@@ -11717,8 +11720,8 @@ def window_align(renderer, target, work):
         seq = resize("by its bottom-right corner", (190, 150), (393, 278 - along), 10, (1, 1),
                      lambda x, y, w, h: (x + w, y + 28 + h), None, 70)
         if seq:
-            nx = max(0, sum(1 for s in seq if s[2] == 400) - 1)
-            ny = max(0, sum(1 for s in seq if s[3] == 300) - 1)
+            nx = max(0, sum(1 for s in seq if s[2] == 400 - GAP) - 1)
+            ny = max(0, sum(1 for s in seq if s[3] == 300 - GAP) - 1)
             check(ok_hold(nx) and ok_hold(ny) and seq[-1][2] == 390 + 70 and seq[-1][3] == 278 + 70,
                   f"{name}: resize by the bottom-right corner: its right edge held {nx} at B's left, its bottom edge {ny} at D's top (want {HOLD} each), "
                   f"ended at {seq[-1][2]},{seq[-1][3]} (want 460,348: under the pointer)")

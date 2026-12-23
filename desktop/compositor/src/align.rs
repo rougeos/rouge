@@ -52,9 +52,9 @@ pub struct Align {
 impl Align {
     /// The defaults (the owner, 2026-12-23: "as macOS does, as measured"):
     /// macOS 27 held 33 to 34 points; it passed above somewhere between 150
-    /// and 300 points a second; it leaves 1 point between windows, where our
-    /// frames, which draw their own line, touch.
-    pub const DEFAULT: Align = Align { hold: 32.0, pass_speed: 250.0, gap: 0 };
+    /// and 300 points a second; it left 1 point between two windows that
+    /// meet, and none at the screen's side (the gap is only between windows).
+    pub const DEFAULT: Align = Align { hold: 32.0, pass_speed: 250.0, gap: 1 };
     pub const HOLD_MAX: f64 = 200.0;
     pub const PASS_SPEED_MAX: f64 = 5000.0;
     pub const GAP_MAX: i32 = 4;
@@ -448,6 +448,10 @@ pub fn aligned_edges(
 mod tests {
     use super::*;
 
+    /// Most cases are written with windows that touch when they meet; the
+    /// default's gap of 1 has its own cases.
+    const GAP0: Align = Align { gap: 0, ..Align::DEFAULT };
+
     fn out_rect() -> Rect {
         r(0, 0, 1280, 800)
     }
@@ -480,7 +484,7 @@ mod tests {
         fn new(x0: i32, y0: i32) -> Drag {
             let frame = r(x0, y0, 300, 200);
             let start = p(x0 as f64 + 150.0, y0 as f64 + 14.0);
-            Drag { frame, st: Hold::default(), pointer: start, t: 1000, s: Align::DEFAULT, pass_key: false }
+            Drag { frame, st: Hold::default(), pointer: start, t: 1000, s: GAP0, pass_key: false }
         }
 
         fn step(&mut self, sc: &Scene, dx: f64, dy: f64, ms: u32) -> Point<i32, Logical> {
@@ -791,8 +795,25 @@ mod tests {
     }
 
     #[test]
+    fn the_default_gap_is_between_windows_only() {
+        // Meeting another window: 1 point short of it.
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        let mut d = Drag::new(340, 150);
+        d.s = Align::DEFAULT;
+        let xs = d.run_x(&sc, 120, 1.0);
+        assert_eq!(held_for(&xs, 399), 32, "{xs:?}");
+        // The screen's side: on it.
+        let sc = scene(&[]);
+        let mut d = Drag::new(940, 150);
+        d.s = Align::DEFAULT;
+        let xs = d.run_x(&sc, 120, 1.0);
+        assert_eq!(held_for(&xs, 980), 32, "{xs:?}");
+    }
+
+    #[test]
     fn values_from_the_control_socket() {
-        assert_eq!(Align::new(32.0, 250.0, 0.0), Ok(Align::DEFAULT));
+        assert_eq!(Align::new(32.0, 250.0, 1.0), Ok(Align::DEFAULT));
+        assert_eq!(Align::new(32.0, 250.0, 0.0), Ok(GAP0));
         assert!(Align::new(-1.0, 250.0, 0.0).is_err());
         assert!(Align::new(201.0, 250.0, 0.0).is_err());
         assert!(Align::new(32.0, f64::NAN, 0.0).is_err());
@@ -819,7 +840,7 @@ mod tests {
             let (x0, x1) = (start.loc.x as f64, (start.loc.x + start.size.w) as f64);
             let (y0, y1) = (start.loc.y as f64, (start.loc.y + start.size.h) as f64);
             let want = p(if edges & 4 != 0 { x0 + px } else { x1 + px }, if edges & 1 != 0 { y0 + py } else { y1 + py });
-            let e = aligned_edges(edges, want, now, sc, &Align::DEFAULT, &mut st, p(px, py), t, false);
+            let e = aligned_edges(edges, want, now, sc, &GAP0, &mut st, p(px, py), t, false);
             let (mut a, mut b) = (span(start, 0), span(start, 1));
             if edges & 4 != 0 { a.0 = e.x.round() as i32 } else if edges & 8 != 0 { a.1 = e.x.round() as i32 }
             if edges & 1 != 0 { b.0 = e.y.round() as i32 } else if edges & 2 != 0 { b.1 = e.y.round() as i32 }
@@ -874,7 +895,7 @@ mod tests {
         for dx in std::iter::repeat_n(1.0, 70).chain(std::iter::repeat_n(-1.0, 15)) {
             px += dx;
             t += 20;
-            let e = aligned_edges(8, p(640.0 + px, 350.0), now, &sc, &Align::DEFAULT, &mut st, p(px, 0.0), t, false);
+            let e = aligned_edges(8, p(640.0 + px, 350.0), now, &sc, &GAP0, &mut st, p(px, 0.0), t, false);
             now = r(340, 150, e.x.round() as i32 - 340, 200);
             seen.push(e.x.round() as i32);
         }
