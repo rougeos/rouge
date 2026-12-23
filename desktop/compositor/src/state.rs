@@ -177,6 +177,8 @@ pub struct Comp {
     pub peers: crate::clients::Peers,
     /// The sandboxes whose apps may connect (sandbox.rs).
     pub contexts: crate::sandbox::Contexts,
+    /// Who is told that nobody is using the machine (idle.rs).
+    pub idle: crate::idle::Idle,
 
     pub space: Space<Window>,
     pub popups: PopupManager,
@@ -246,9 +248,10 @@ pub struct Comp {
     /// When the last pass that drew nothing ran (a flood of commits
     /// without damage gets one pass a refresh interval).
     pub last_empty_pass: Option<Instant>,
-    /// Frame callbacks owed after a frame that drew nothing (sent one frame
-    /// later, so a client that commits without damage cannot spin us).
-    pub callbacks_timer: Option<RegistrationToken>,
+    /// When the frame callbacks owed after a frame that drew nothing are
+    /// sent: one frame later, so a client that commits without damage cannot
+    /// spin us.
+    pub callbacks_due: Option<Instant>,
     /// Frame callbacks of surfaces shown nowhere (covered), sent when
     /// overdue even if nothing is drawn meanwhile (render.rs).
     pub overdue_timer: Option<(RegistrationToken, std::time::Duration)>,
@@ -419,6 +422,7 @@ impl Comp {
         let material_global = crate::material::MaterialGlobal::new(&dh, true);
         let activation = crate::activation::Activation::new(&dh);
         let contexts = crate::sandbox::Contexts::new(&dh);
+        let idle = crate::idle::Idle::new(&dh);
 
         let mut seat_state = SeatState::new();
         let mut seat: Seat<Self> = seat_state.new_wl_seat(&dh, "seat0");
@@ -452,6 +456,7 @@ impl Comp {
             // Room for nobody until main says the limit.
             peers: crate::clients::Peers::new(0),
             contexts,
+            idle,
             space,
             popups: PopupManager::default(),
             output,
@@ -492,7 +497,7 @@ impl Comp {
             render_queued: false,
             render_failures: 0,
             last_empty_pass: None,
-            callbacks_timer: None,
+            callbacks_due: None,
             overdue_timer: None,
             last_take_out: None,
             pointer_recheck: false,
@@ -1929,6 +1934,7 @@ impl CompositorHandler for Comp {
         // The focused window's surface going (before its toplevel) is no
         // focus (feed.rs).
         self.feed_gone(surface);
+        self.keeper_gone(surface);
         // A subsurface or popup going takes its pixels with it.
         if get_parent(surface).is_some() || self.popups.find_popup(surface).is_some() {
             self.schedule_redraw();

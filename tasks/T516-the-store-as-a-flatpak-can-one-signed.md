@@ -5,9 +5,7 @@ status: in-progress
 owner: t516 agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T12:21Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T14:07Z
 ---
 
 ## Goal
@@ -41,12 +39,16 @@ The part that only reads (what is installed, what an app would get) is being bui
 2. Like a), but no sheet: the store's own Install button is enough
 3. I answer point by point
 
+## Answer
+
+- 2026-12-23T14:05Z option 3: I answer point by point; a. System doesn't confirm, but we need some validation that the instructions are coming from our signed store. b. Yes. There will be settings for that, but default will be yes. Even downloading updates and staging them so that on next app restart it's the new version. c. Not yet. We'll work on that later. Other thing: I've already mentioned this, but for apps that support it we'll build a system that can snapshot their visual state, restart the app in the background, and therefore achieve a frame perfect app update.
+
 ## Done when
 
 - [ ] What the store must reach, shown with a stand-in that installs, updates and removes an app
 - [ ] The narrowest grant that allows it, as a line of the ceiling, with a test that another app id does not get it
 - [ ] What an impostor could do, tried
-- [ ] The answer put to the owner and to the apps coordinator; Q212 updated
+- [x] The answer put to the owner and to the apps coordinator; Q212 updated
 
 ## Log
 
@@ -62,3 +64,12 @@ The part that only reads (what is installed, what an app would get) is being bui
   - Open: three questions for the owner, some for the desktop and the apps, and what only a trial can show.
 - 2026-12-23T12:20Z blocked: The coordinator's answer on the stage 1 design, before the trial in a VM
 - 2026-12-23T12:21Z asked: How the App Store installs apps: three choices of yours. The design is ready. The store is an ordinary sandboxed app. It cannot install anything itself: it asks one small service of the system, and the service checks where every piece comes from. A store broken by a bad update, or fooled by a page it shows, can then only ask. a) Does the system ask you at each install? Lean: yes. A small sheet drawn by the desktop, not by the store, with the app's name, maker and size and one button. Without it, a broken store could fill your account with apps from our sources without a word. b) Do apps update by themselves, the store too? Lean: yes, in the background. An update that wants more permissions asks you, as at first start. c) May a person add another app source, or open a downloaded app file? Lean: not in the first release. Flathub's catalogue and our own source are there from the start. The command line keeps working for developers. The part that only reads (what is installed, what an app would get) is being built now and does not depend on your answer. (1: Yes to all three leans (Recommended); 2: Like a), but no sheet: the store's own Install button is enough; 3: I answer point by point)
+- 2026-12-23T14:05Z answered: option 3 (I answer point by point); a. System doesn't confirm, but we need some validation that the instructions are coming from our signed store. b. Yes. There will be settings for that, but default will be yes. Even downloading updates and staging them so that on next app restart it's the new version. c. Not yet. We'll work on that later. Other thing: I've already mentioned this, but for apps that support it we'll build a system that can snapshot their visual state, restart the app in the background, and therefore achieve a frame perfect app update.
+- 2026-12-23T14:07Z OS coordinator: the owner's answer is recorded as D410.
+  - a) No question from the system at an install; the service must know that the request comes from our signed store. So the check of the store's signature, which the design had left open, is now required.
+  - b) Apps update by themselves by default, the store too, with a setting. A new version is put beside the running one and is there at the app's next start.
+  - c) Other sources and downloaded app files come later.
+  - What the coordinator settled within it: a request from the store never erases an app's data; that is asked in Files or Settings.
+  - Next: the installing half (stage B) starts when the reading half (T807) has landed.
+- 2026-12-23T14:07Z started
+- 2026-12-23T14:07Z checked: The answer put to the owner and to the apps coordinator; Q212 updated

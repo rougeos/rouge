@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T13:30Z
+updated: 2026-12-23T13:34Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -140,6 +140,7 @@ Lean: 1
   - Closing changed slightly: the content's zoom takes 0.25 s, like its fade, instead of 0.2 s.
   - Nothing else changed. If the preview is open, close it and open it again.
   - Your turn: open and close it with the clock. Is the design right as it is, speed included? 'Yes' settles it; otherwise, what should change?
+- 2026-12-23T13:34Z agent: One small change since the eighth iteration, in the same two entries: when the column closes, its content now leaves in 0.2 s instead of 0.25. That is the standard motion's own value, which it could not use before. The column's 40 ms delay is measured too: 36 and 38 ms. Nothing else looks different. If the preview is open, close it and open it again. The question above stands.
 
 ## Done when
 
@@ -426,3 +427,7 @@ Lean: 1
   - Wi-Fi comes from the icon set, in the bar and on the tile; the copy is gone. The battery's stays (batteryGlyph.ts).
   - Type-check clean.
   - Waiting for the native module of main's newest Rust, landed at 13:25Z, which the workflow has not kept yet. No compile on the Mac. The branch is pushed once it is there, so that the owner's preview opens without a build.
+- 2026-12-23T13:34Z Pushed c24093ad9, no run: the 0.2 s exit and the icon set's Wi-Fi.
+  - The native module came from main's workflow; nothing compiled on the Mac.
+  - Rendered: 10 entries and the Control Center's, 0 failed. Nine are byte for byte the pictures already looked at, so the set's Wi-Fi is the same drawing as the copy; the tenth differs in its corrected caption only.
+  - The measurement with the two missing checks is in the remote machine's line, thirteenth.
