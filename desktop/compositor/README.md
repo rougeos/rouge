@@ -335,13 +335,16 @@ shares no build with the renderer.
     that starts something before it connects, or that makes the descriptor inheritable again,
     hands that child its connection; that cannot be prevented from the compositor's side, and is
     the shell process's responsibility.
-  - A shell process that exits or is killed is started again after 100 ms, at most three times in
-    60 seconds; the fourth end in a minute leaves it stopped, with one log line. Exit status 69
-    (`EX_UNAVAILABLE`, as ours for "the seat cannot be taken") means "do not start me again" (a
-    kit app that asked for a shell surface where none can be had): it is left stopped at once.
-    Its standard error goes to the compositor's log a line at a time, and the log line that says
-    it stopped carries its last line. The windows and the other shell processes are not touched
-    at any step.
+  - A shell process that exits, is killed or cannot be started is started again after 100 ms. If
+    it ends again it waits twice as long each time, 30 s at most, and is never given up (T809; an
+    app's unit does the same, T693). Once it has run for a minute, its next end counts as a first.
+    At the session's start, a piece that keeps ending holds `READY=1` to its 2 s bound: the bound
+    is there for that.
+    Each end is one log line, with how it ended, its last line of standard error and the wait.
+    Exit status 69 (`EX_UNAVAILABLE`, as ours for "the seat cannot be taken") means "do not start
+    me again" (a kit app that asked for a shell surface where none can be had): it is left stopped
+    at once. Its standard error goes to the compositor's log a line at a time. The windows and the
+    other shell processes are not touched at any step.
   - While a shell process is away, the exclusive zones of its layer surfaces are held: windows
     keep out of where its bar was, a window maximized in the gap fills only what is left, and
     nothing moves when it comes back. A held zone is released when a surface of the same
@@ -412,8 +415,8 @@ shares no build with the renderer.
     followed, there is no window between the check and the read, and a pipe or a file that lies
     about its size cannot hang the compositor or fill its memory. Under `--shell-folders` the
     owner rule is off; the rest is the same code.
-  - A piece is started with the same rules as `--shell`: its own connection, layer-shell, at
-    most three restarts in 60 s, exit status 69 to stay stopped, its space held while it is away.
+  - A piece is started with the same rules as `--shell`: its own connection, layer-shell, started
+    again each time it ends, exit status 69 to stay stopped, its space held while it is away.
     Unlike a `--shell` line, it gets a clean environment: `HOME`, `USER`, `LOGNAME`,
     `XDG_RUNTIME_DIR`, `XDG_SESSION_ID`, `XDG_SEAT`, the user's four base folders
     (`XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`), `LANG`, `LANGUAGE`,
@@ -858,8 +861,9 @@ shares no build with the renderer.
     - any other: when its first layer surface's first state is committed (its exclusive zone
       then counts, before any buffer), or when it binds the painter's global (the painter has no
       surface of its own).
-  - One that is left stopped (it asked not to be started again, or ended too often) is no longer
-    waited for. At the bound, a warning names each process still waited for, and why (no layer
+  - One that is left stopped (it asked not to be started again) is no longer waited for. One that
+    keeps ending is waited for up to the bound. There, a warning names each process still waited
+    for, and why (no layer
     surface or painter's global yet; or it reserves space and has no zone yet). So a piece that
     declares `reserves = yes` and never sets a zone holds every start to the bound. A future
     piece that makes neither a layer surface nor binds the painter's global would too; it would
@@ -1100,8 +1104,8 @@ What a client can and cannot do today:
     layouts, and still the bar's). No layout we know puts another symbol at the first level of
     those keys.
   - They are kept from every client while the piece that takes them runs with its feed open, or
-    is between two starts (its first included). Once it is left stopped (it exited 69, or ended
-    too often), or while it runs with its feed closed (it closed its end, or the compositor could
+    is between two starts (its first included). Once it is left stopped (it exited 69), or while
+    it runs with its feed closed (it closed its end, or the compositor could
     not wait for it: the piece then lives on without a feed, and is not started again for it),
     they are the focused client's again, said in one line. With no piece that asks, they are any
     client's keys, as before.
@@ -1243,7 +1247,7 @@ What a client can and cannot do today:
   after being replaced, is an error), and a bind by another client replaces the painter,
   whose questions are dropped and whose requests are ignored from then on. Anything a painter
   sends that it was not asked, or not as asked, is a protocol error (codes in the XML), one log
-  line, and the client is gone; the shell's restart rule (three in 60 s, then left stopped) bounds
+  line, and the client is gone; the shell's restart rule (a longer wait each time) bounds
   a painter that keeps doing it. That covers a serial never asked, a piece of the wrong size, over
   its kind's bound (a shadow 512x512 pixels, a title 2048x128, a bar's middle 1024x128, others
   smaller), in another format, not shared memory, with numbers out of range for its kind, or whose
@@ -1587,11 +1591,11 @@ since its standard streams are the compositor's). An ordinary client is not offe
 and the shell process is; a background under a window and an overlay over it, in the picture;
 a top bar's exclusive zone keeps a maximized and a new window below it, and the maximized window
 grows back when the bar goes; an exclusive-keyboard overlay takes the keys, keeps them through a
-click on a window, and gives them back when it goes; a shell process killed is started again
-three times, not the fourth, while the compositor answers and a window keeps its frames; a
-menu bar's space is held through the restarts (a window maximized in the gap goes below it, and
-nothing moves when the bar is back) and released when the process is left stopped; a shell
-process that exits 69 is not started again and its last line is in the log; and on the
+click on a window, and gives them back when it goes; a shell process killed five times in a row
+is started again each time, after a longer wait, while the compositor answers and a window keeps
+its frames; a menu bar's space is held through the restarts (a window maximized in the gap goes
+below it, and nothing moves when the bar is back) and released when the process is left stopped;
+a shell process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
 
 Then the connections (task T609, step `connections`), with limits of 150 and 256 on the compositor's

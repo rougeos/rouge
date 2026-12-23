@@ -1,12 +1,11 @@
 ---
 id: T798
 title: Files — Measure copy and move speeds from actual progress
-status: in-progress
+status: done
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:49Z
-blocked: Shared run 51351437019 at 7660310d6 supersedes the earlier runs. arm64 passed. The x86_64 build has passed and its six test jobs are running. Check the results by 15:16 UTC.
+updated: 2026-12-23T15:03Z
 parent: T797
 ---
 
@@ -59,3 +58,11 @@ Use one transfer ID across all presentations. Measure completed bytes over monot
 - 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
 - 2026-12-23T14:33Z Read the arm64 Files unit log at 7660310d6. There were 229 passes, one skip and no failures. The x86_64 build follows the arm64 phase and is queued. Keep the original deadline.
 - 2026-12-23T14:49Z blocked: Shared run 51351437019 at 7660310d6 supersedes the earlier runs. arm64 passed. The x86_64 build has passed and its six test jobs are running. Check the results by 15:16 UTC.
+- 2026-12-23T14:57Z blocked: Run 51351437019 at 7660310d6 finished. Both Files suites passed 229 with one skip. Kit openFile returned noAnswer instead of canceled on x86_64 in job 158672834379. Waiting for a corrected joint check from Kit.
+- 2026-12-23T15:03Z 201994363 on main has the meter and queue from 545d02e2b. I compared the files against 496e61942 and read both Linux logs from 51347768497. Each passed 163 Files checks and skipped one unrelated icon case. All 19 jobs that ran passed.
+- 2026-12-23T15:03Z unblocked: The independent run covers these exact sources and has no T625 dependency.
+- 2026-12-23T15:03Z done
+
+## Result
+
+Landed in 201994363. Each running copy contributes once to the combined speed. An idle copy loses its stale rate. An instant rename has no invented speed. T814 and T797 cover the native transfer and its windows.
