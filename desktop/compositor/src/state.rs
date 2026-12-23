@@ -919,13 +919,17 @@ impl Comp {
         (x, y).into()
     }
 
-    /// The room a new window is told it has (xdg_toplevel.configure_bounds,
-    /// sent with its first configure): the place area, less the bar when
-    /// it asked for a server frame.
-    fn first_bounds(&self, tl: &ToplevelSurface) -> Size<i32, Logical> {
+    /// The room a window is told it has (xdg_toplevel.configure_bounds,
+    /// sent with its first configure and at a change of scale): the place
+    /// area less `FIT_MARGIN` at each end, and less the bar when it asked
+    /// for a server frame. It is the size a window too big for the area is
+    /// fitted to (`fit_size`), so that one that keeps within its bounds
+    /// clears the bar and the dock too (T668).
+    pub(crate) fn room_told(&self, tl: &ToplevelSurface) -> Size<i32, Logical> {
         let out = self.place_area().size;
         let bar = if crate::decorations::frame_asked(tl) { crate::decorations::BAR } else { 0 };
-        (out.w, out.h.saturating_sub(bar).max(1)).into()
+        let within = |side: i32| side.saturating_sub(2 * FIT_MARGIN);
+        (within(out.w).max(1), within(out.h).saturating_sub(bar).max(1)).into()
     }
 
     /// Where a popup is kept, in its parent's coordinates: a window's within
@@ -2236,7 +2240,7 @@ fn ensure_initial_configure(state: &mut Comp, surface: &WlSurface) {
             states.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap().initial_configure_sent
         });
         if !sent {
-            let bounds = state.first_bounds(toplevel);
+            let bounds = state.room_told(toplevel);
             toplevel.with_pending_state(|s| s.bounds = Some(bounds));
             toplevel.send_configure();
         }
@@ -2344,8 +2348,8 @@ impl XdgShellHandler for Comp {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         // Bounds: what a window may fill (xdg_toplevel.configure_bounds), so
         // that a client choosing its own size stays on the output: the same
-        // as at its first configure (`first_bounds`).
-        let bounds = self.first_bounds(&surface);
+        // as at its first configure (`room_told`).
+        let bounds = self.room_told(&surface);
         surface.with_pending_state(|s| {
             s.bounds = Some(bounds);
             s.decoration_mode = Some(DecorationMode::ClientSide);

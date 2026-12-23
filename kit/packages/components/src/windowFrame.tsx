@@ -41,7 +41,7 @@ import { useContext, useState, type FC, type ReactNode } from "react";
 import { OnMaterial } from "./material-context.ts";
 import { TOOLBAR_SIZE, ToolbarSizeContext, useMetrics, type ControlSize } from "./scale.ts";
 import {
-  barMetrics, TOOLBAR_INSET, WINDOW_RADIUS, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
+  AppWindowContext, barMetrics, TOOLBAR_INSET, WINDOW_RADIUS, WindowChromeContext, WindowChromePreviewContext, WindowLayoutContext,
   type WindowChromePreview, type WindowLayout,
 } from "./window-context.ts";
 import { WindowControl } from "./windowControl.tsx";
@@ -326,7 +326,10 @@ export const WindowFrame: FC<WindowFrameProps> = props => {
         {menuBar}
         <WindowLayoutContext.Provider value={layout}>
           <WindowChromePreviewContext.Provider value={chromePreview}>
-            <Body>{children}</Body>
+            <AppWindowContext.Provider value={!!isAppWindow}>
+              {/* What a <Window>'s initialContentSize is the size of, when no WindowContent is in it. */}
+              <Body isWindowContent={isAppWindow}>{children}</Body>
+            </AppWindowContext.Provider>
           </WindowChromePreviewContext.Provider>
         </WindowLayoutContext.Provider>
       </OnMaterial.Provider>

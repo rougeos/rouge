@@ -18,6 +18,7 @@ mod autocorrect;
 mod bus;
 mod busy;
 mod closing;
+mod content_size;
 mod display_scale;
 mod drags;
 mod draggable;
@@ -327,6 +328,7 @@ fn run_loop(w: WindowSpec) {
     // Any other's window presents nothing until it has content (first_content.rs, T590), but
     // under our checks' variable for a window shown before its content.
     first_content::set_holds(!w.shell && !w.test_shows_before_content);
+    first_content::set_opening_size((w.width, w.height));
     let app = if w.shell {
         app.windowless()
     } else if w.test_shows_before_content {
@@ -627,7 +629,7 @@ impl Backend for RuneBackend {
                         launches::first_content(tx, !host.tree.nodes.is_empty());
                         launches::show(&app);
                         // Held until it has content: what was applied before, if anything.
-                        first_content::applied(!host.tree.nodes.is_empty(), None);
+                        first_content::applied(!host.tree.nodes.is_empty(), None, None, false);
                     } else {
                         app.close()
                     }
