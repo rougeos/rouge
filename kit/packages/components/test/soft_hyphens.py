@@ -94,10 +94,11 @@ def area(a):
             p = os.path.join(SHOTS, f"{id}-{state}.png")
             a.inspect.call("snapshot", path=p, id=f"{id}-box")
             got[id, state] = C.read_png(p)
+    # Both are focused, so what differs between them is the highlight: a line's against a hyphen's.
+    highlight = differing(got["sh-area", "line"], got["sh-area", "hyphen"])
     for state in states:
         d = differing(got["sh-area", state], got["sh-area-want", state])
-        selected = differing(got["sh-area", state], got["sh-area", "rest"])
-        check(f"soft-hyphens.area.{state}", d == 0 and (state == "rest" or selected > 0), {"pixels that differ": d, "from the area at rest": selected})
+        check(f"soft-hyphens.area.{state}", d == 0 and (state == "rest" or highlight > 500), {"pixels that differ": d, "highlighted beside the hyphen": highlight})
 
 
 class Opened:
