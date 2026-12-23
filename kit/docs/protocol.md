@@ -351,7 +351,20 @@ is: the frame's chrome is `bg-chrome translucent:bg-material`.
     element that moves on a curve is the exception: it is told as drawn, one frame late.
   - The background the backend paints behind every window's content is painted beside the marked
     elements only while the window is translucent: under them it would hide the blur.
-- **Elsewhere, for now:** nothing is asked, and `translucent:` never applies.
+  - **The compositor paints the marked elements' background** (T815; version 2 of its protocol):
+    the backend tells it the background the element resolves to, in the translucent form and in the
+    opaque one, and leaves it unpainted. The compositor puts it over the blur, tinted by the
+    wallpaper's color (D238). No app is told that color, nor when it changes.
+    - So a picture an app makes of its own window (`snapshot`) does not have that background in it.
+      A check that judges the chrome's color reads the compositor's picture of the screen.
+    - What the element resolves to is unchanged: `node` gives its `fill` as ever.
+    - The element paints its background itself, untinted, where the compositor could not paint the
+      same: when it is not one plain color (a gradient, an opacity, another color under the pointer
+      or pressed), when it has an entrance, an exit or a curve of its own, when it lies between
+      whole points, when two marked elements have two backgrounds, and in each frame in which it
+      moves on a curve that it follows.
+- **Elsewhere, for now:** nothing is asked, `translucent:` never applies, and the element paints its
+  background.
 
 The Rust interface (designed, specs/13-app-framework.md, section 5) takes the same names: the
 window spec's `title_bar` and the element builders `.moves_window()` and
