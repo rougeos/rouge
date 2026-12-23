@@ -17,7 +17,7 @@ await build({
   stdin: {
     contents: `export { useOpenItem } from "./useOpenItem.ts";
       export { useOpenSelection } from "./useOpenSelection.ts";
-      export { MAX_FILES } from "@rouge-kit/apps";`,
+      export * as kitApps from "@rouge-kit/apps";`,
     resolveDir: join(app, "src"),
   },
   outfile: bundle,
@@ -30,13 +30,14 @@ await build({
 globalThis.__kitHost = {};
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 after(() => { delete globalThis.IS_REACT_ACT_ENVIRONMENT; });
-const { useOpenItem, useOpenSelection, MAX_FILES } = await import(pathToFileURL(bundle).href);
+const { useOpenItem, useOpenSelection, kitApps } = await import(pathToFileURL(bundle).href);
+const { MAX_FILES } = kitApps;
 
 const imageApp = Object.freeze({ id: "sample.view", name: "View" });
 const image = Object.freeze({ kind: "file", name: "sample.png" });
 const imageApps = Object.freeze({ kind: "apps", apps: [imageApp], defaultId: imageApp.id, fileKind: "image/png" });
 
-async function openController(t, apps, selection = image, path = "") {
+async function openController(t, apps = kitApps, selection = image, path = "") {
   const result = {};
   const useOpen = Array.isArray(selection) ? useOpenSelection : useOpenItem;
   const Read = ({ folder, entry }) => {
@@ -209,6 +210,7 @@ test("Kit lists exact paths, keeps the source of a default and permits opening o
     OpenRequest: class {},
     appsForFiles: t.mock.fn(async () => [apps]),
     openFiles: t.mock.fn(async (_, id) => [id ? { kind: "delivered", app: imageApp } : choice]),
+    saveDefaultApp: t.mock.fn(async () => "saved"),
   };
   globalThis.__kitHost = host;
   t.after(() => { globalThis.__kitHost = {}; });
@@ -225,8 +227,11 @@ test("Kit lists exact paths, keeps the source of a default and permits opening o
   assert.equal(host.openFiles.mock.callCount(), 0);
   await act(() => browser.current.open());
   assert.deepEqual(browser.current.state, choice);
+  await act(() => browser.current.setDefaultAndOpen(imageApp.id));
+  assert.deepEqual(browser.current.state, choice);
   await act(() => browser.current.openWith(imageApp.id));
   assert.equal(browser.current.state.kind, "delivered");
+  assert.equal(host.saveDefaultApp.mock.callCount(), 0);
   assert.deepEqual(host.openFiles.mock.calls.map(call => call.arguments.slice(0, 2)), [
     [[bytes], undefined], [[bytes], imageApp.id],
   ]);
@@ -364,6 +369,174 @@ test("a single noDefault option still needs a choice, and a later temporary refu
 const photos = count => Array.from({ length: count }, (_, i) => ({ kind: "file", name: (count - i) + ".png" }));
 const delivered = { kind: "delivered", app: imageApp };
 const canceled = { kind: "canceled" };
+
+function chooserHost(t, onCancel = canceled) {
+  const launch = Promise.withResolvers();
+  const save = Promise.withResolvers();
+  const calls = [];
+  const host = {
+    OpenRequest: class {
+      giveUp() {
+        calls.push(["cancel"]);
+        return [onCancel];
+      }
+    },
+    appsForFiles: async () => [{ ...imageApps, defaultFrom: "onlyApp" }],
+    async openFiles(paths, id) {
+      if (!id) return [{ kind: "needsChoice", fileKind: imageApps.fileKind, apps: [imageApp], reason: "savedAppUnavailable" }];
+      calls.push(["open", paths, id]);
+      return [await launch.promise];
+    },
+    saveDefaultApp(kind, id) {
+      calls.push(["save", kind, id]);
+      return save.promise;
+    },
+  };
+  globalThis.__kitHost = host;
+  t.after(() => { globalThis.__kitHost = {}; });
+  return { host, calls, launch, save };
+}
+
+for (const first of ["launch", "save"]) {
+  for (const [opening, saved, expected] of [
+    [{ kind: "startFailed", app: imageApp }, "saved", { kind: "saved" }],
+    [delivered, "choicesUnreadable", { kind: "choicesUnreadable" }],
+    [{ kind: "noAnswer", app: imageApp }, "timedOut", { kind: "unavailable", reason: "timedOut" }],
+  ]) {
+    test("Set Default and Open keeps " + opening.kind + " and " + saved + ", " + first + " first", async t => {
+      const { calls, launch, save, host } = chooserHost(t);
+      const raw = { kind: "file", name: "\0fe", label: "\\xFE" };
+      const browser = await openController(t, undefined, raw, "Pictures/\0ff");
+      if (first === "launch") await act(() => browser.current.listApps());
+      else await act(() => browser.current.open());
+      const chooser = browser.current;
+      await act(() => chooser.setDefaultAndOpen("absent"));
+      assert.deepEqual(calls, []);
+      const bytes = Buffer.concat([Buffer.from(dir + "/Pictures/"), Buffer.of(255, 47, 254)]);
+      const sent = [["open", [bytes], imageApp.id], ["save", imageApps.fileKind, imageApp.id]];
+      let result;
+      await act(() => {
+        result = chooser.setDefaultAndOpen(imageApp.id);
+        assert.deepEqual(calls, sent);
+        void chooser.setDefaultAndOpen(imageApp.id);
+        void chooser.openWith(imageApp.id);
+      });
+      const waiting = browser.current;
+      await act(() => {
+        if (first === "launch") launch.resolve(opening);
+        else save.resolve(saved);
+      });
+      assert.deepEqual(browser.current.state, first === "launch" ? opening : { kind: "opening" });
+      assert.deepEqual(browser.current.saveState.result, first === "save" ? expected : { kind: "saving" });
+      assert.equal(browser.current.canOpen, false);
+      await act(() => browser.current.open());
+      await act(async () => {
+        if (first === "launch") save.resolve(saved);
+        else launch.resolve(opening);
+        await result;
+      });
+      await act(() => waiting.cancel());
+      assert.deepEqual(browser.current.state, opening);
+      assert.deepEqual(browser.current.saveState, { fileKind: imageApps.fileKind, appId: imageApp.id, result: expected });
+      if (opening.kind === "noAnswer") {
+        assert.equal(browser.current.canOpen, false);
+        await act(() => browser.current.open());
+        assert.deepEqual(browser.current.state, opening);
+        await act(() => browser.current.cancel());
+      }
+      // A new lookup may disagree with the last write, even after success.
+      host.appsForFiles = async () => [{ ...imageApps, defaultFrom: "system" }];
+      await act(() => browser.current.listApps());
+      assert.equal(browser.current.state.defaultFrom, "system");
+      assert.equal(browser.current.saveState, undefined);
+      await act(() => chooser.setDefaultAndOpen(imageApp.id));
+      assert.deepEqual(calls, sent);
+    });
+  }
+}
+
+test("Cancel keeps the independent write and Kit's answer about delivery", async t => {
+  for (const reply of [canceled, delivered, { kind: "noAnswer", app: imageApp }]) {
+    const { calls, launch, save } = chooserHost(t, reply);
+    const browser = await openController(t);
+    await act(() => browser.current.listApps());
+    let result;
+    await act(() => { result = browser.current.setDefaultAndOpen(imageApp.id); });
+    const waiting = browser.current;
+    if (reply === canceled) await act(() => { save.resolve("saved"); });
+    await act(() => waiting.cancel());
+    assert.deepEqual(browser.current.state, reply);
+    await act(async () => {
+      if (reply !== canceled) {
+        browser.current.cancel();
+        save.resolve("saved");
+      }
+      launch.resolve({ kind: "startFailed", app: imageApp });
+      await result;
+    });
+    assert.deepEqual(browser.current.state, reply);
+    assert.equal(browser.current.saveState.result.kind, "saved");
+    assert.deepEqual(calls.map(call => call[0]), ["open", "save", "cancel"]);
+  }
+});
+
+test("a new selection retires either late answer without giving up the original handoff", async t => {
+  for (const first of ["launch", "save"]) {
+    const { calls, launch, save } = chooserHost(t);
+    const browser = await openController(t);
+    await act(() => browser.current.listApps());
+    const chooser = browser.current;
+    let result;
+    await act(() => {
+      result = chooser.setDefaultAndOpen(imageApp.id);
+      if (first === "launch") launch.resolve(delivered);
+      else save.resolve("failed");
+    });
+    const old = browser.current;
+    await browser.select({ ...image, name: "new.png" });
+    assert.equal(browser.current.saveState, undefined);
+    await act(() => browser.current.listApps());
+    const current = browser.current.state;
+    await act(async () => {
+      old.cancel();
+      await chooser.setDefaultAndOpen(imageApp.id);
+      if (first === "launch") save.resolve("failed");
+      else launch.resolve(delivered);
+      await result;
+    });
+    assert.equal(browser.current.state, current);
+    assert.equal(browser.current.saveState, undefined);
+    assert.deepEqual(calls, [["open", [Buffer.from(join(dir, image.name))], imageApp.id], ["save", imageApps.fileKind, imageApp.id]]);
+  }
+});
+
+test("a synchronous throw or a rejected promise leaves the other answer intact", async t => {
+  for (const late of [false, true]) {
+    for (const operation of ["openFileWith", "saveDefaultApp"]) {
+      const error = new Error("interrupted");
+      const pending = Promise.withResolvers();
+      const apps = {
+        appsForFile: async () => imageApps,
+        openFileWith: async () => delivered,
+        saveDefaultApp: async () => ({ kind: "saved" }),
+        [operation]: () => {
+          if (late) return pending.promise;
+          throw error;
+        },
+      };
+      const browser = await openController(t, apps);
+      await act(() => browser.current.listApps());
+      let result;
+      await act(async () => { result = browser.current.setDefaultAndOpen(imageApp.id); });
+      await act(async () => {
+        if (late) pending.reject(error);
+        await result;
+      });
+      assert.deepEqual(browser.current.state, operation === "openFileWith" ? { kind: "unavailable" } : delivered);
+      assert.equal(browser.current.saveState.result.kind, operation === "saveDefaultApp" ? "unknown" : "saved");
+    }
+  }
+});
 
 function selectionHost(t, send, giveUp) {
   const host = {
