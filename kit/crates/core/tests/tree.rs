@@ -198,6 +198,10 @@ fn a_list_is_built_at_its_place_and_shown_by_op() {
     // The `sh` op moves it later, in the batch that carries it; a missing node is ignored.
     apply(&mut t, r#"[["sh",1,"start"],["sh",9,"end"]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start)]);
+    // A row as the first in view, with and without a distance of its own from the edge.
+    apply(&mut t, r#"[["sh",1,{"top":{"key":"k7","inset":8}}],["sh",1,{"top":{"key":"k7"}}]]"#);
+    let top = |inset| Effect::Show("thread".into(), 1, ScrollPlace::Top { key: "k7".into(), inset });
+    assert_eq!(t.take_effects(), vec![top(Some(8.0)), top(None)]);
     assert!(decode_batch(r#"{"ops": [["sh",1,"middle"]]}"#).is_err());
 }
 

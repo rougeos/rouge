@@ -236,6 +236,14 @@ impl Host {
         })
     }
 
+    /// How far below its start a scrolling element's own fade can reach (`scroll-fade-*`), in the
+    /// styles of the last view run; before the first one, in a neutral environment. 0 for no fade.
+    fn start_fade(&self, id: NodeId) -> f32 {
+        let env = self.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
+        let style = self.overrides.effective_style(&self.tree, id, &env).0;
+        kit_core::scroll_fade::ScrollFade::of(&style).map_or(0.0, |f| f.start.clearance())
+    }
+
     /// Whether a scroll area scrolls sideways only.
     fn is_sideways(&self, id: NodeId) -> bool {
         self.tree.nodes.get(&id).is_some_and(|n| n.kind == Kind::Scroll && n.props.horizontal && !n.props.vertical)
@@ -280,6 +288,12 @@ impl Host {
                 kit_core::props::ScrollPlace::Row(k) => tx.scroll_center_unless_visible_in_instant(key, crate::template::row_key(id, &k)),
                 // The smallest move, at once (the renderer's reveal is not animated).
                 kit_core::props::ScrollPlace::Visible(k) => tx.scroll_into_view_in(key, crate::template::row_key(id, &k)),
+                // The row's top at the list's, wherever the list was: from the rows as laid out in
+                // this commit, one not built yet included (the renderer builds it and places it again).
+                kit_core::props::ScrollPlace::Top { key: k, inset } => {
+                    let below = inset.unwrap_or_else(|| self.start_fade(id));
+                    tx.scroll_key_to(crate::template::row_key(id, &k), below)
+                }
             },
             // Any element, in the nearest scroll areas around it, both ways.
             Effect::Reveal(key) => tx.scroll_into_view(key),

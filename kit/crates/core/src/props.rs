@@ -243,9 +243,11 @@ pub struct Forced {
 /// A place in a list or scroll area to show: its start, its end, a template list's row by its
 /// record's key, centred unless it is already in view (`{"row": "<key>"}`), or the same row
 /// brought into view by the smallest move, none if it is already fully visible
-/// (`{"visible": "<key>"}`: the keyboard moving a selection), or so many points from its start
-/// (`{"offset": 240}`: a document shown where the person left it). `"start"` and `"end"` on the
-/// wire.
+/// (`{"visible": "<key>"}`: the keyboard moving a selection), or that row as the first in view
+/// (`{"top": {"key": "<key>", "inset": 8}}`: a section's header), or so many points from its start
+/// (`{"offset": 240}`: a document shown where the person left it). `inset` is how far below the
+/// list's edge the row's top lands, in points; without one it lands clear of the list's whole
+/// `scroll-fade` there. `"start"` and `"end"` on the wire.
 #[derive(Deserialize, serde::Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum ScrollPlace {
@@ -254,6 +256,7 @@ pub enum ScrollPlace {
     Row(String),
     Visible(String),
     Offset(f32),
+    Top { key: String, inset: Option<f32> },
 }
 
 /// When an element is shown, against the row (the nearest `group`) around it: a control a row
