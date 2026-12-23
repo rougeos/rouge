@@ -118,7 +118,10 @@ def main():
         shot(a, "06-notes-open")
 
         click(a, "dock-photos")
-        time.sleep(3.4)
+        away(a)
+        time.sleep(4)
+        check("dock.not-late-yet", node(a, "dock-photos").get("label") == "Photos is opening", node(a, "dock-photos").get("label"))
+        time.sleep(6.5)
         shot(a, "07-photos-late")
         check("dock.late", "taking long" in str(node(a, "dock-photos").get("label")), node(a, "dock-photos").get("label"))
 

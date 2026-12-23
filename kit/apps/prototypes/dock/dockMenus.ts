@@ -18,7 +18,13 @@ export function appMenu(app: DockApp, state: AppState, windows: readonly DockWin
     { value: "show", label: t`Show in Files` },
   ];
   if (state === "closed" || state === "ended") {
-    return [{ value: "open", label: t`Open` }, SEPARATOR, ...kept];
+    return [
+      { value: "open", label: t`Open` },
+      // Takes the mark of the fault away, and no more.
+      ...(state === "ended" ? [{ value: "dismiss", label: t`Dismiss` }] : []),
+      SEPARATOR,
+      ...kept,
+    ];
   }
   if (state === "starting" || state === "late" || state === "stuck") {
     return [{ value: "quit", label: t`Force Quit`, isDestructive: true }, SEPARATOR, ...kept];

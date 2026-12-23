@@ -49,8 +49,9 @@ interface StartingWindows {
 
 /** A made-up app's window comes this long after its press. */
 const OPENS_MS = 900;
-/** How long an app may be silent before the dock says so: D202's delay for a stuck window. */
-const LATE_MS = 3000;
+/** How long an app may take to open before the dock says so (T662): a healthy one on a slow machine
+ *  takes long too, and it is then only called slow. */
+const LATE_MS = 10_000;
 
 const EXAMPLE: readonly [number, number] = [520, 340];
 
@@ -73,11 +74,21 @@ export function useDockDesktop(choices: DockChoices, start: StartingWindows = {}
   const [desktop, setDesktop] = useState<Desktop>(() => withWindows(minimized(FIRST, start.minimized ?? []), w => ({ ...w, isZoomed: w.id === start.zoomed })));
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const nextWindow = useRef(1);
+  /** How many times each app was started. */
+  const starts = useRef<Partial<Record<AppId, number>>>({});
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const stateOf = (app: AppId): AppState => desktop.states[app] ?? "closed";
-  const after = (ms: number, change: (d: Desktop) => Desktop) => {
-    timers.current.push(setTimeout(() => setDesktop(change), ms));
+  // What comes of a start after so long, if the app is still in that same start: not after a Force
+  // Quit, nor in the start that follows one.
+  const afterStart = (app: AppId, ms: number, change: (d: Desktop) => Desktop) => {
+    const start = (starts.current[app] ?? 0) + 1;
+    starts.current[app] = start;
+    timers.current.push(setTimeout(() => {
+      if (starts.current[app] === start) {
+        setDesktop(d => (d.states[app] === "starting" ? change(d) : d));
+      }
+    }, ms));
   };
 
   const pressApp = (app: AppId) => {
@@ -85,11 +96,11 @@ export function useDockDesktop(choices: DockChoices, start: StartingWindows = {}
     if (state === "closed" || state === "ended") {
       setDesktop(d => withState(d, app, "starting"));
       if (APPS[app].neverOpens) {
-        after(LATE_MS, d => (d.states[app] === "starting" ? withState(d, app, "late") : d));
+        afterStart(app, LATE_MS, d => withState(d, app, "late"));
         return;
       }
       const id = `${app}-new-${nextWindow.current++}`;
-      after(OPENS_MS, d => (d.states[app] === "starting" ? withWindow(withState(d, app, "running"), app, id) : d));
+      afterStart(app, OPENS_MS, d => withWindow(withState(d, app, "running"), app, id));
       return;
     }
     if (state === "starting" || state === "late") {

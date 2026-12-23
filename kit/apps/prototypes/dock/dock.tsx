@@ -102,7 +102,7 @@ export const Dock: FC<DockProps> = props => {
       state.onCenter(windows[windows.length - 1]!.id);
     } else if (value === "keep") {
       state.onToggleKept(app);
-    } else if (value === "quit") {
+    } else if (value === "quit" || value === "dismiss") {
       state.onQuit(app);
     }
   };

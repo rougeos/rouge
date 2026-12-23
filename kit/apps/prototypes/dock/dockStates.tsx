@@ -162,9 +162,9 @@ export const DockStates: FC = () => (
     <AppStateCell app="files" state="running" title={t`Running`}><Tr>A dot under it, with windows or without.</Tr></AppStateCell>
     <AppStateCell app="files" state="running" isInFront mark="longer" title={t`In front, the second option`}><Tr>The dot is longer for the app that has the keyboard.</Tr></AppStateCell>
     <AppStateCell app="notes" state="starting" title={t`Starting`}><Tr>The dot is there from the press and pulses until the window opens.</Tr></AppStateCell>
-    <AppStateCell app="photos" state="late" title={t`Not open after 3 seconds`}><Tr>Dark with a spinner, which stops turning after 10 seconds. Its menu has Force Quit.</Tr></AppStateCell>
-    <AppStateCell app="terminal" state="stuck" title={t`Not answering`}><Tr>The same look, and its window has it too.</Tr></AppStateCell>
-    <AppStateCell app="music" state="ended" title={t`Quit by a fault`}><Tr>Said until the next press, which starts it again.</Tr></AppStateCell>
+    <AppStateCell app="photos" state="late" title={t`Not open after 10 seconds`}><Tr>Dark with a spinner, which turns for 10 seconds and then stays still. Its menu has Force Quit.</Tr></AppStateCell>
+    <AppStateCell app="terminal" state="stuck" title={t`Not answering`}><Tr>The same look after 3 seconds without an answer, and its window has it too.</Tr></AppStateCell>
+    <AppStateCell app="music" state="ended" title={t`Quit by a fault`}><Tr>Said until a press starts it again, or Dismiss in its menu.</Tr></AppStateCell>
     <AppStateCell app="mail" state="running" badge={3} title={t`Things that wait`}><Tr>A count, when the app gives one.</Tr></AppStateCell>
     <AppStateCell app="agents" state="running" badge="asks" title={t`Asks for you`}><Tr>The same badge with a point: it needs an answer and has no number.</Tr></AppStateCell>
     <StateCell name={t`Downloads`} title={t`A download under way`} meaning={<Tr>On the folder it goes to, wherever Downloads is set to be.</Tr>}>
