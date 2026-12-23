@@ -122,6 +122,7 @@ def main():
         pointer("move", round(x - width / 2 + 20), round(y))
         time.sleep(0.1)
         pointer("click")
+        time.sleep(0.25)
         typed("X")
         v = settled(lambda: value(a, "clicked"), None, timeout=1.0)
         ok = v is not None and v.replace("X", "", 1) == NAME and 0 < v.find("X") < len("Book list")
