@@ -471,8 +471,8 @@ pub struct MaterialElement<T> {
     pub app: App,
     pub claims: Claims,
     /// How many elements right behind it are its window's own shadow: not
-    /// in its backdrop (it is drawn in front of them, so that the shadow's
-    /// slices, which reach under the window's edge, do not darken it).
+    /// in its backdrop (it is drawn in front of them: the blur reads the
+    /// pixels beside the window too, where the shadow would darken it).
     pub skip: usize,
     /// Its window is being moved or resized by the compositor's own grab
     /// (pixman's move rule): set where the scene is built, never by a client.
