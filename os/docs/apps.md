@@ -61,6 +61,8 @@ A unit does not set `PrivateTmp=`. In a user's manager that puts the app, and al
 - a Flatpak app started from it is granted nothing: the permission ceiling is read only from files that are root's;
 - `sudo`, `pkexec` and Podman fail.
 
+The refusal is right: the ceiling cannot tell root's files from anyone's there. So no app has it, Files included, though Files starts nothing yet: it is the app that will open files in others. It can come back once the desktop's opener starts apps through the person's service manager, outside the app's namespace.
+
 ## The list of system apps
 
 `/usr/lib/rouge/system-apps.list` (`os/elements/apps/system-apps.bst`): one app id a line, `#` comments. These are our own system apps (D85's refinement, spec 32 section 3.1): apps of the image that may run with no window and no status icon, and are left out of the list of what runs in the background. It holds Files alone (D225, point 2); another app goes on it only by name, on the owner's word.
