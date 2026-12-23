@@ -1224,9 +1224,10 @@ EVERYONE = {
     "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
     "xdg_activation_v1", "wl_data_device_manager", "zwp_pointer_gestures_v1", "wp_presentation", "wl_output", "zxdg_output_manager_v1",
     "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
-    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1",
+    "zwp_idle_inhibit_manager_v1"}
 NOT_APPS = {"wp_security_context_manager_v1"}
-SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1", "zwp_idle_inhibit_manager_v1"}
+SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1", "ext_idle_notifier_v1"}
 
 
 def sandboxed(renderer, target, work):
@@ -1603,6 +1604,418 @@ class ShellProbe:
         self.s.close()
 
 
+def kept_awake(renderer, target, work):
+    """T868: an app keeps the screen on while its window is seen (awake.rs).
+    The piece whose file says `awake = yes` is told on its feed which app does,
+    by the name its sandbox or its unit gave it, and can stop it there until it
+    allows it again or the app's last connection has gone. (Which unit a program
+    is in is said by the check; how the kernel's answer is read is a unit test.)"""
+    rt = os.path.join(work, renderer + "-kept-awake")
+    folder, entries = (os.path.join(rt, d) for d in ("shell.d", "entries"))
+    for d in (rt, folder, entries):
+        os.mkdir(d, 0o700)
+    for app in ("org.example.Term", "org.example.Film"):
+        open(os.path.join(entries, app + ".desktop"), "w").close()
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    listeners = {}
+    for k, order in (("bar", 10), ("late", 20)):
+        path = os.path.join(rt, k + ".sock")
+        listeners[k] = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listeners[k].bind(path)
+        listeners[k].listen(4)
+        with open(os.path.join(folder, k + ".shell"), "w") as f:
+            f.write(f"command = {probe} --connect {path}\norder = {order}\nfeed = yes\nawake = yes\n")
+    name = "wayland-kept-awake"
+    # (The bar reads its feed when it is asked for it here, and only then.)
+    comp, ctl, cenv, log = start(renderer, target, rt, name, {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_TAKEN_MS": "1500"},
+                                 ("--shell-folders", folder))
+    probes, boxes, bar, late = [], [], None, None
+    FILM, SLIDES, TERM, TALK = "org.example.Film", "org.example.Slides", "org.example.Term", "org.example.Talk"
+    WHERE = "/user.slice/user-1000.slice/user@1000.service/app.slice/"
+
+    def lines(piece):
+        r = piece("feed")
+        return [json.loads(l) for l in json.loads(r)["lines"]] if r.startswith("{") else []
+
+    def told():
+        """The last list the bar was told, as {id: whether it is stopped}."""
+        states = [l for l in lines(bar) if "focus" in l]
+        listed = states[-1].get("awake") if states else None
+        return None if listed is None else {a["id"]: a["stopped"] for a in listed}
+
+    def on():
+        return ask(ctl, {"cmd": "test_idle"})["awake"]
+
+    def stops():
+        return ask(ctl, {"cmd": "test_idle"})["stops"]
+
+    def comes(want, awake):
+        """The bar is told this list, and the screen is kept on or not."""
+        wait_for(lambda: told() == want and on() == awake, 5)
+        r = told(), on()
+        return r == (want, awake), r
+
+    def then(want, awake):
+        """The same, on the way to a check: said only when it does not come."""
+        ok, r = comes(want, awake)
+        if not ok:
+            check(False, f"{renderer}: on the way to the next check: wanted {(want, awake)}, got {r} (T868)")
+
+    def stops_are(n):
+        return bool(wait_for(lambda: stops() == n, 5))
+
+    def say(what, app):
+        return bar("feed-write " + (json.dumps({"awake": what, "id": app}) + "\n").encode().hex())
+
+    def count(words):
+        return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+
+    def box(n, app):
+        b = Sandbox(rt, n, os.path.join(rt, name), engine="org.example.Sandbox", app=app)
+        boxes.append(b)
+        return b
+
+    def window(env, asks=True, size="200 150"):
+        """A program with a window that asks to keep the screen on."""
+        pr = Probe(target, env)
+        probes.append(pr)
+        pr(f"toplevel {size} aa5533")
+        if asks:
+            pr("keep-awake on")
+        return pr
+
+    def inside(b, **how):
+        return window(dict(cenv, WAYLAND_DISPLAY=b.path), **how)
+
+    def unit(group):
+        """The unit of who connects from now on."""
+        return ask(ctl, {"cmd": "test_units", "entries": entries, "group": group and WHERE + group})
+
+    def refuses(b):
+        """The compositor takes nobody any more from this sandbox's socket."""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            try:
+                s.connect(b.path)
+            except OSError:
+                return True
+        return False
+
+    def windows_of(app):
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["sandbox"] and w["sandbox"]["app"] == app]
+
+    try:
+        bar, late = ShellProbe(listeners["bar"]), ShellProbe(listeners["late"])
+        wait_for(lambda: len(lines(bar)) >= 2 and len(lines(late)) >= 2, 5)
+        first, other = lines(bar)[:2], lines(late)[:2]
+        refused = late("feed-write")
+        check(first == [{"feed": 1}, {"focus": None, "awake": []}] and other == [{"feed": 1}, {"focus": None}] and refused.startswith("refused")
+              and count("shell piece `late`: `awake = yes` refused") == 1,
+              f"{renderer}: one piece is told what keeps the screen on, the first that asks: {first}; the second is not, and cannot write: {other}, {refused} (T868)")
+
+        # Seen, it counts, and the bar is told who: not what the window claims.
+        unit(None)
+        bar("idle-ask screen 400")
+        wait_for(lambda: bar("idle-told screen").split()[-2:-1] == ["idled"], 5)
+        film_box = box("film", FILM)
+        film = inside(film_box)
+        ok, r = comes({FILM: False}, True)
+        ask(ctl, {"cmd": "test_motion", "x": 310, "y": 300})
+        time.sleep(0.6)
+        held = bar("idle-told screen").split()[-2:-1]
+        check(ok and held == ["resumed"], f"{renderer}: an app's window keeps the screen on, and the bar is told which app: {r}, the screen's time {held} (T868)")
+
+        # Stopped, the screen's time runs from then.
+        t0 = time.monotonic()
+        wrote = say("stop", FILM)
+        ok, r = comes({FILM: True}, False)
+        wait_for(lambda: bar("idle-told screen").split()[-2:-1] == ["idled"], 5)
+        t = time.monotonic() - t0
+        idled = bar("idle-told screen").split()[-2:-1]
+        check(wrote == "wrote" and ok and idled == ["idled"] and t >= 0.4, f"{renderer}: the bar stops it: {r}, and the screen's time runs from then: {idled} after {t * 1000:.0f} ms (T868)")
+        bar("idle-drop screen")
+
+        # The stop is the app's, while any connection of its is there: a new
+        # window, a second connection, another sandbox of it, and the first
+        # one's going. Another app is not stopped, and its going changes nothing.
+        film("toplevel 210 160 5533aa")
+        film("keep-awake on")
+        film("frame 1000")
+        ok, r = comes({FILM: True}, False)
+        check(ok and len(windows_of(FILM)) == 2, f"{renderer}: the stop holds for the app's next window: {r}, {len(windows_of(FILM))} windows (T868)")
+        second = inside(film_box)
+        second("frame 1000")
+        third = inside(box("film-2", FILM))
+        third("frame 1000")
+        ok, r = comes({FILM: True}, False)
+        n = len(windows_of(FILM))
+        film.close()
+        second.close()
+        went = bool(wait_for(lambda: len(windows_of(FILM)) == 1, 5))
+        ok2, r2 = comes({FILM: True}, False)
+        check(ok and n == 4 and went and ok2 and stops() == 1, f"{renderer}: and for its next connections: {r}, {n} windows, also when the first have gone: {r2} (T868)")
+        film = third
+        slides_box = box("slides", SLIDES)
+        slides = inside(slides_box)
+        ok, r = comes({FILM: True, SLIDES: False}, True)
+        slides.close()
+        ok2, r2 = comes({FILM: True}, False)
+        check(ok and ok2 and stops() == 1, f"{renderer}: another app is not stopped: {r}, and when it goes the stop holds: {r2} (T868)")
+        slides = inside(slides_box)
+        then({FILM: True, SLIDES: False}, True)
+        say("stop", SLIDES)
+        both, r = comes({FILM: True, SLIDES: True}, False)
+        say("allow", FILM)
+        one, r2 = comes({FILM: False, SLIDES: True}, True)
+        check(both and one, f"{renderer}: both stopped, nothing keeps it on: {r}; one allowed again: {r2} (T868)")
+
+        # What it says of an app that asks for nothing is ignored.
+        before = stops()
+        for app in ("org.example.Nobody", "", "\n", "a" * 400):
+            say("stop", app)
+        time.sleep(0.2)
+        r = told(), stops()
+        check(before == 1 and r == ({FILM: False, SLIDES: True}, 1), f"{renderer}: a stop of an app that asks for nothing is none: {r} (T868)")
+        # One that is stopped may be allowed when it asks for nothing now.
+        slides("keep-awake off")
+        ok, r = comes({FILM: False}, True)
+        say("allow", SLIDES)
+        left = stops_are(0)
+        slides("keep-awake on")
+        ok2, r2 = comes({FILM: False, SLIDES: False}, True)
+        check(ok and left and ok2, f"{renderer}: a stopped app that asks for nothing now: {r}, is allowed again: {r2} (T868)")
+
+        # Many in one go: nothing waits for them, each is done, and the last
+        # one on an app holds. (The last of all is on the other app.)
+        many = [("allow", FILM), ("stop", FILM)] * 300 + [("stop", SLIDES)]
+        many = "".join(json.dumps({"awake": w, "id": app}) + "\n" for w, app in many)
+        n = len(lines(bar))
+        t0 = time.monotonic()
+        wrote = bar("feed-write " + many.encode().hex())
+        ask(ctl, {"cmd": "frames"})
+        t = time.monotonic() - t0
+        ok, r = comes({FILM: True, SLIDES: True}, False)
+        whole = time.monotonic() - t0
+        n = len(lines(bar)) - n
+        check(wrote == "wrote" and ok and t < 1 and whole < 2 and n < 20,
+              f"{renderer}: 601 lines in one go: the last hold: {r} after {whole * 1000:.0f} ms, the compositor answers in {t * 1000:.0f} ms, and says {n} lines back (T868)")
+
+        # Its last connection gone, it is not stopped any more, whatever else
+        # of it is there: its sandboxes are open.
+        still = stops()
+        film.close()
+        left = stops_are(1)
+        film = inside(film_box)
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(still == 2 and left and ok and not refuses(film_box), f"{renderer}: a stop ends with the app's last connection ({still} stops before): {r} (T868)")
+        # And no sooner: its sandbox takes nobody any more, and it is connected.
+        say("stop", FILM)
+        then({FILM: True, SLIDES: True}, False)
+        film_box.close()
+        ended = bool(wait_for(lambda: refuses(film_box), 5))
+        film("keep-awake off")
+        then({SLIDES: True}, False)
+        film("keep-awake on")
+        ok, r = comes({FILM: True, SLIDES: True}, False)
+        still = stops()
+        film.close()
+        left = stops_are(1)
+        check(ended and ok and still == 2 and left, f"{renderer}: a stop holds for a program whose sandbox has ended: {r}, {still} stops, and goes with it (T868)")
+        film_box = box("film-3", FILM)
+        film = inside(film_box)
+        then({FILM: False, SLIDES: True}, True)
+
+        # Only what is seen: covered whole, hidden; and one column of it left.
+        slides("unmap")
+        then({FILM: False}, True)
+        for what, end, again in (("covered whole", lambda: bar(f"layer cover overlay {SIZE[0]} {SIZE[1]} 202020 anchor=tblr"), lambda: bar("layer-destroy cover")),
+                                 ("hidden", lambda: film("unmap"), lambda: film("remap"))):
+            end()
+            ok, r = comes({}, False)
+            again()
+            ok2, r2 = comes({FILM: False}, True)
+            check(ok and ok2, f"{renderer}: a window that is {what} does not keep the screen on: {r}; seen again it does: {r2} (T868)")
+        w = next(w for w in windows_of(FILM) if w["mapped"])
+        x, y = w["x"] + w["width"] - 1, w["y"] + w["height"] // 2
+
+        def seen():
+            """The column left to see, and the one beside it under the cover."""
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            return pixel(rows, x, y), pixel(rows, x - 1, y)
+
+        bar(f"layer cover overlay {x} {SIZE[1]} 202020 anchor=tl")
+        covered = wait_for(lambda: close(seen()[1], (0x20, 0x20, 0x20)), 5)
+        time.sleep(0.3)
+        r = told(), on()
+        check(covered and not close(seen()[0], (0x20, 0x20, 0x20)) and not close(seen()[0], BG) and r == ({FILM: False}, True),
+              f"{renderer}: with one column of it left to see, it does: {r}, {seen()} (T868)")
+        bar("layer-destroy cover")
+
+        # A program of the person's is the app its unit is named after, as one
+        # started in a terminal is the terminal.
+        film.close()
+        then({}, False)
+        unit("app-org.example.Term-1.scope")
+        one = window(cenv)
+        ok, r = comes({TERM: False}, True)
+        say("stop", TERM)
+        ok2, r2 = comes({TERM: True}, False)
+        check(ok and ok2, f"{renderer}: a program outside a sandbox is the app of its unit: {r}, and is stopped as that: {r2} (T868)")
+        # Another unit of it is the same app, while one of the two is connected.
+        unit("app-org.example.Term-2.scope")
+        two = window(cenv, asks=False)
+        one.close()
+        then({}, False)
+        two("keep-awake on")
+        ok, r = comes({TERM: True}, False)
+        still = stops()
+        two.close()
+        left = stops_are(1)
+        three = window(cenv)
+        ok2, r2 = comes({TERM: False}, True)
+        check(ok and still == 2 and left and ok2, f"{renderer}: the stop holds for what another unit of it runs: {r}, {still} stops; with the last one gone it counts when it is back: {r2} (T868)")
+        three.close()
+        then({}, False)
+        # A unit named after an app that the image has not is no part of the
+        # app that a sandbox calls so.
+        talk = inside(box("talk", TALK))
+        then({TALK: False}, True)
+        say("stop", TALK)
+        ok, r = comes({TALK: True}, False)
+        still = stops()
+        unit("app-org.example.Talk-1.scope")
+        other = window(cenv, asks=False)
+        talk.close()
+        left = stops_are(1)
+        check(ok and still == 2 and left, f"{renderer}: a program in a unit with a sandboxed app's name does not hold its stop: {r}, {still} stops (T868)")
+        other.close()
+        then({}, False)
+
+        # Nobody the person could be told of: not counted, one line of the log.
+        for what, start_it in (("in no unit of an app", lambda: unit("run-u7.scope") and window(cenv)),
+                               ("in the unit of an app that is not installed", lambda: unit("app-org.example.Gone-1.scope") and window(cenv)),
+                               ("in a sandbox that gave no id", lambda: inside(box("no-id", ""))),
+                               ("in a sandbox that gave no app's id", lambda: inside(box("odd-id", "Film")))):
+            n = count("not counted, no installed app is known for it")
+            pr = start_it()
+            pr("keep-awake on")
+            pr("frame 1000")
+            time.sleep(0.1)
+            r = told(), on(), count("not counted, no installed app is known for it") - n
+            check(r == ({}, False, 1), f"{renderer}: a program {what} does not keep the screen on, and the log says so once: {r} (T868)")
+            pr.close()
+
+        # An app has 64 surfaces that ask, and no more.
+        crowd = inside(film_box, asks=False)
+        # (The other app's hidden window asks still.)
+        before = ask(ctl, {"cmd": "test_idle"})["keepers"]
+        crowd("keep-awake many 64")
+        crowd("keep-awake on")
+        crowd("frame 1000")
+        r = told(), on(), ask(ctl, {"cmd": "test_idle"})["keepers"] - before, count("one more is not counted")
+        crowd("keep-awake off")
+        crowd("keep-awake many 63")
+        crowd("keep-awake on")
+        ok, r2 = comes({FILM: False}, True)
+        check(r == ({}, False, 64, 1) and ok, f"{renderer}: the 65th surface of an app that asks is not counted: {r}; the 64th is: {r2} (T868)")
+        # A request that was one too many, and a later one for the same surface
+        # that counts: the end of the first is not the end of the second.
+        crowd("keep-awake off")
+        then({}, False)
+        crowd("keep-awake many 64")
+        crowd("keep-awake on")
+        crowd("keep-awake drop 0")
+        crowd("frame 1000")
+        r = told(), on()
+        crowd("keep-awake on")
+        ok, r2 = comes({FILM: False}, True)
+        crowd("keep-awake drop 63")
+        crowd("frame 1000")
+        time.sleep(0.2)
+        r3 = told(), on()
+        check(r == ({}, False) and ok and r3 == ({FILM: False}, True), f"{renderer}: of two requests for a surface the one that counts holds when the other ends: {r}, {r2}, {r3} (T868)")
+        crowd.close()
+
+        # The bar says something else: it is not heard any more, so no app may
+        # be stopped, and none keeps the screen on. It still reads. What it said
+        # together with it is not done (below: still stopped).
+        slides("remap")
+        film = inside(film_box)
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        bar("feed-write " + (json.dumps({"awake": "allow", "id": SLIDES}) + "\nx\n").encode().hex())
+        ok2, r2 = comes({}, False)
+        film("title after")
+        reads = bool(wait_for(lambda: (lines(bar)[-1].get("focus") or {}).get("title") == "after", 5))
+        wrote = say("allow", SLIDES)
+        check(ok and ok2 and reads and wrote.startswith("refused") and count("says a line that is not known on its feed") == 1,
+              f"{renderer}: after a line that is none the bar is not heard ({wrote}) and no app counts: {r}, then {r2}; it still reads its feed: {reads} (T868)")
+
+        # Started again it is, with what was stopped before.
+        bar("exit 1 again")
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(ok and lines(bar)[0] == {"feed": 1}, f"{renderer}: a bar that starts again is told all of it, the stops too: {r} (T868)")
+        # A bar that restarts for no fault of its feed is no fault of the feed.
+        n = count("on its feed")
+        bar("exit 1 again")
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(ok and count("on its feed") == n, f"{renderer}: one that ends and starts is said nothing of but that: {r}, {count('on its feed') - n} lines (T868)")
+
+        # While it is away, nobody can be told or stop an app: none counts.
+        # (Its third end in a row: 400 ms.) Back, it is told what is then.
+        bar("exit 1 again")
+        away = bool(wait_for(lambda: not on(), 0.3, 0.01))
+        slides("keep-awake off")
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: False}, True)
+        never = all(a["id"] != SLIDES for l in lines(bar) for a in l.get("awake", []))
+        check(away and ok and never, f"{renderer}: while the bar is away no app keeps the screen on ({away}); back, it does, and what changed meanwhile is told: {r}, {never} (T868)")
+        slides("keep-awake on")
+        then({FILM: False, SLIDES: True}, True)
+
+        # It runs and reads nothing: what it shows is not what is.
+        before = count("has not read its feed")
+        film("title unread")
+        early = on()
+        t0 = time.monotonic()
+        off = bool(wait_for(lambda: not on(), 5))
+        t = time.monotonic() - t0
+        n = count("has not read its feed") - before
+        ok, r = comes({FILM: False, SLIDES: True}, True)
+        check(early and off and t > 1 and n == 1 and ok, f"{renderer}: a bar that reads nothing for 1.5 s: no app keeps the screen on after {t:.1f} s, {n} line of the log; once it has read, it does: {r} (T868)")
+
+        # Its last word is done, also when it ends right after it: more than is
+        # read in a turn, and its end, all there when the compositor looks.
+        many = "".join(json.dumps({"awake": w, "id": FILM}) + "\n" for w in ("allow",) * 200 + ("stop",))
+        comp.send_signal(signal.SIGSTOP)
+        try:
+            wrote = bar("feed-write " + many.encode().hex())
+            bar("exit 1 again")
+            time.sleep(0.2)
+        finally:
+            comp.send_signal(signal.SIGCONT)
+        bar.close()
+        bar = ShellProbe(listeners["bar"])
+        ok, r = comes({FILM: True, SLIDES: True}, False)
+        check(wrote == "wrote" and ok, f"{renderer}: what the bar says last before it ends is done: {r} (T868)")
+        say("allow", FILM)
+        then({FILM: False, SLIDES: True}, True)
+        bar("exit 69 enough")
+        time.sleep(0.3)
+        check(not on(), f"{renderer}: with the bar left stopped no app keeps the screen on: {on()} (T868)")
+    finally:
+        for p in (bar, late, *probes, *boxes):
+            if p:
+                p.close()
+        for l in listeners.values():
+            l.close()
+        stop(comp, log)
+
+
+
 def nobody_there(renderer, target, work):
     """T764: a piece of the shell is told when nobody has used the machine
     for the time it asks for, and at the first input again (idle.rs); what
@@ -1764,6 +2177,19 @@ def nobody_there(renderer, target, work):
             if again:
                 again()
                 check(bool(wait_for(awake, 5)) and idle("screen"), f"{renderer}: a film seen again keeps the screen on from the next time (T764)")
+
+        # With no piece that says which app does it, none does (T868).
+        b = Sandbox(rt, "app", os.path.join(rt, "wayland-nobody-there"), engine="org.example.Sandbox", app="org.example.Film")
+        person = Probe(target, dict(cenv, WAYLAND_DISPLAY=b.path))
+        person("toplevel 200 150 aa5533")
+        person("keep-awake on")
+        person("frame 1000")
+        time.sleep(0.2)
+        r = ask(ctl, {"cmd": "test_idle"})
+        check(r["keepers"] == 1 and not r["awake"], f"{renderer}: an app that asks where no piece shows it keeps nothing awake: {r} (T868)")
+        person.close()
+        person = None
+        b.close()
 
         # Never shown, it keeps nothing awake.
         film.close()
@@ -14803,6 +15229,8 @@ STEP_SECONDS = {
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
     "nobody_there": (17, 17),
+    # T868: 12.3 s with each renderer on a hosted arm64 runner.
+    "kept_awake": (13, 13),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
@@ -14917,7 +15345,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
