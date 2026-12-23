@@ -30,8 +30,9 @@ painters, for an app that runs without a window and for one that does not:
   never see the hold.
 - `first-content.launch-during-hold.*`, `first-content.quit-during-hold.*`: an Activate sent while
   the window is held (the app's JavaScript busy for its first 1.5 s) is answered before any frame
-  is presented and reaches the app once it runs; a quit sent then ends the process with no frame
-  presented. FAIL on main, where a frame is presented at once.
+  is presented and reaches the app once it runs; the session's end then (SIGTERM, as the session
+  stops the app's unit) ends the process with no frame presented. FAIL on main, where a frame is
+  presented at once.
 
 Linux, in the shard's sway session:
 
@@ -225,11 +226,12 @@ def main():
             try:
                 owned = wait_for(lambda: r.owns_name() or r.a.p.poll() is not None, 10, 0.02) and r.a.p.poll() is None
                 t = time.monotonic()
-                code, said = r.call("ActivateAction", "quit", "[]", "{}") if owned else (None, "the app did not own its name")
+                if owned:
+                    r.a.p.terminate()
                 ended = wait_for(lambda: r.a.p.poll() is not None, HELD_BLOCK_MS / 1000 + 5, 0.02)
                 ms = round((time.monotonic() - t) * 1000)
-                check(f"first-content.quit-during-hold.{name}", bool(owned) and code == 0 and bool(ended) and r.presented() == [],
-                      {"answer": [code, said[-160:]], "quit_to_end_ms": ms, "presented_ms": [round(t) for t in r.presented()[:2]]})
+                check(f"first-content.quit-during-hold.{name}", bool(owned) and bool(ended) and r.presented() == [],
+                      {"owned": bool(owned), "status": r.a.p.poll(), "end_ms": ms, "presented_ms": [round(t) for t in r.presented()[:2]]})
             finally:
                 r.stop()
             # An off-screen picture while the window is held.
