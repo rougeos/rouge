@@ -5,9 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T12:40Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T05:06Z
 ---
 
 ## Goal
@@ -35,6 +33,10 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 1. It is right: keep these values
 2. Closer, but the values need tuning: I say which way in the thread or to the Mac coordinator
 3. Still not right: I describe what I feel
+
+## Answer
+
+- 2026-12-23T05:05Z wrote: Can you show it to me in a preview canvas so that I can validate instead?
 
 ## Done when
 
@@ -155,3 +157,7 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 - 2026-12-22T10:59Z The tint is on main as 6171a49f, from desktop run 51037926748 read by the coordinator: set_grips with show tints where every window resizes, off at every start. The Mac coordinator has the commit for the laptop. Open until the owner settles the values there.
 - 2026-12-22T11:00Z The tint landed on main as 6171a49f (by the coordinator). The README's note that the tint shows over a window's popups, which take their presses first, is on kit/t448-grips as 4117d44a (docs only, [skip ci]). T448 waits on the owner's values from the laptop.
 - 2026-12-22T12:40Z asked: The second design of the resize areas is on the laptop now (its compositor is main's). Is it right? You said of the first: "Rounded corner resizing is still not good. The cursor changes way outside the window, and it's hard to find the right place." What changed: the area is measured from the window's visible outline, 4 points outside and 3 inside along an edge, with a larger diagonal area at each corner that follows the curve. To see exactly where a window resizes, ask the Mac coordinator to turn the tint on: edges show blue and corners orange. The values can be changed live while you try, with no rebuild. (1: It is right: keep these values; 2: Closer, but the values need tuning: I say which way in the thread or to the Mac coordinator; 3: Still not right: I describe what I feel)
+- 2026-12-23T05:05Z answered: Can you show it to me in a preview canvas so that I can validate instead?
+- 2026-12-23T05:06Z The owner answered, 2026-12-23T05:05Z: "Can you show it to me in a preview canvas so that I can validate instead?"
+  - So the resize areas are shown in the canvas on the owner's Mac: fake windows that resize by their edges and corners, the areas computed by a port of the compositor's own rule (proved against its unit cases), the tint as a switch, the five values as knobs, and the values shown in the form the compositor takes.
+  - A new agent builds the entry on kit/t448-preview; the coordinator looks at its pictures before the preview is set. It is a simulation with the same geometry: the laptop stays the last word on a real trackpad.
