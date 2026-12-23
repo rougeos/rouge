@@ -38,9 +38,6 @@ import { strings } from "./strings.ts";
 
 const S = strings.nowPlaying;
 
-/** The bar's height: here the notch's too (a real notch sets the bar's height). */
-const BAR = 28;
-
 /** The artwork's side, the gap between each side and the notch, the level's bars and height. */
 const ART = 18;
 const GAP = 10;
@@ -76,6 +73,8 @@ interface NowPlayingNotchProps {
   /** How far into the track, in seconds. */
   readonly elapsed: number;
   readonly screenWidth: number;
+  /** The bar's height, in points: a notch taller than the usual bar sets it (T606). */
+  readonly barHeight: number;
   /** The notch's width, in points. */
   readonly notchWidth: number;
   /** Draws the notch's outline, to see where it is (a prototype's aid: a real notch is not seen). */
@@ -184,7 +183,7 @@ const Place = tiwi.view`
 //
 
 export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
-  const { state, track, elapsed, screenWidth, notchWidth, hasOutline, isAnimated, rate, grow, still, center, testID, onPrevious, onPlayPause, onNext } = props;
+  const { state, track, elapsed, screenWidth, barHeight, notchWidth, hasOutline, isAnimated, rate, grow, still, center, testID, onPrevious, onPlayPause, onNext } = props;
   const isBlocked = center?.isPanelBlocked ?? false;
   const { isHovered, isGrown, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow, isBlocked, center?.isPanelHeld ?? false);
   const isPlaying = state === "playing";
@@ -224,8 +223,8 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
 
   const sides = notchWidth + 2 * SIDE;
   // The panel grows out of the notch with its two sides, as an island.
-  const from = { x: mid - sides / 2, y: 0, w: sides, h: BAR };
-  const to = nowPlayingPanelBox(screenWidth);
+  const from = { x: mid - sides / 2, y: 0, w: sides, h: barHeight };
+  const to = nowPlayingPanelBox(screenWidth, barHeight);
   // How far it has grown, 0 the notch to 1 the panel: live, its end, which its curve moves it to;
   // in a picture, the held moment. The artwork and the level grow with it, as one item about the
   // notch's middle, toward the panel's middle; they fade out with a blur at the start of the way
@@ -238,8 +237,8 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
   // Their blur: a plain fade if the grow says so, but still a blur into the pill (the owner's
   // "crossblurfade").
   const fadeBlur = grow.hasBlur || down ? AWAY_BLUR : 0;
-  const art = { x: mid - notchWidth / 2 - GAP - ART, y: (BAR - ART) / 2 };
-  const level = { x: mid + notchWidth / 2 + GAP, y: (BAR - LEVEL_H) / 2 };
+  const art = { x: mid - notchWidth / 2 - GAP - ART, y: (barHeight - ART) / 2 };
+  const level = { x: mid + notchWidth / 2 + GAP, y: (barHeight - LEVEL_H) / 2 };
 
   return (
     <Layer role="none" testID={testID}>
@@ -253,6 +252,7 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
           isShown={isExpanded}
           hold={hold}
           screenWidth={screenWidth}
+          barHeight={barHeight}
           footer={center?.panelFooter}
           testID={`${testID}-expanded`}
           onHoverChange={onPanelHover}
@@ -263,20 +263,20 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
       ) : null}
       <Center role="none" style={{ abs: [mid - BOX_W / 2, 0], w: BOX_W }}>
         <Shape role="none">
-          <Corner role="none" style={{ h: BAR + BAR_FILLET }}>
-            <BarFillet side="start" x={0} y={BAR} isShown={isShowingTitle} />
+          <Corner role="none" style={{ h: barHeight + BAR_FILLET }}>
+            <BarFillet side="start" x={0} y={barHeight} isShown={isShowingTitle} />
           </Corner>
-          <Pill role="none" style={isShowingTitle ? { h: BAR + DROP } : { w: notchWidth, h: BAR }}>
+          <Pill role="none" style={isShowingTitle ? { h: barHeight + DROP } : { w: notchWidth, h: barHeight }}>
             {isShowingTitle ? (
-              <Content role="none" style={{ h: DROP, off: [0, BAR] }}>
+              <Content role="none" style={{ h: DROP, off: [0, barHeight] }}>
                 <NowPlayingArtwork track={track} size={ART} flip={still?.change} />
                 <NowPlayingTitle track={track} lines="one" maxWidth={TITLE_MAX} change={still?.change} />
                 <NowPlayingLevel track={track} isPlaying={isPlaying} isAnimated={isAnimated} bands={BANDS} height={LEVEL_H} rate={rate} />
               </Content>
             ) : null}
           </Pill>
-          <Corner role="none" style={{ h: BAR + BAR_FILLET }}>
-            <BarFillet side="end" x={0} y={BAR} isShown={isShowingTitle} />
+          <Corner role="none" style={{ h: barHeight + BAR_FILLET }}>
+            <BarFillet side="end" x={0} y={barHeight} isShown={isShowingTitle} />
           </Corner>
         </Shape>
       </Center>
@@ -297,13 +297,13 @@ export const NowPlayingNotch: FC<NowPlayingNotchProps> = props => {
           </Place>
         </>
       ) : null}
-      {hasOutline ? <Outline role="none" style={{ abs: [mid - notchWidth / 2, -1], w: notchWidth, h: BAR + 1 }} /> : null}
+      {hasOutline ? <Outline role="none" style={{ abs: [mid - notchWidth / 2, -1], w: notchWidth, h: barHeight + 1 }} /> : null}
       {isShown ? (
         <>
-          <Side role="none" style={{ abs: [mid - sides / 2, 0], w: SIDE, h: BAR }} onHoverChange={onItemHover}>
+          <Side role="none" style={{ abs: [mid - sides / 2, 0], w: SIDE, h: barHeight }} onHoverChange={onItemHover}>
             <SidePress label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-art`} onPress={onPress} />
           </Side>
-          <Side role="none" style={{ abs: [mid + sides / 2 - SIDE, 0], w: SIDE, h: BAR }} onHoverChange={onItemHover}>
+          <Side role="none" style={{ abs: [mid + sides / 2 - SIDE, 0], w: SIDE, h: barHeight }} onHoverChange={onItemHover}>
             <SidePress label={label} popup="dialog" isOpen={isExpanded} testID={`${testID}-level`} onPress={onPress} />
           </Side>
         </>

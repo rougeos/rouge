@@ -17,8 +17,7 @@ import type { NowPlayingGrow, NowPlayingTrack } from "./nowPlaying.ts";
 // Constants.
 //
 
-/** The bar's height, and the space between it and the panel. */
-const BAR = 28;
+/** The space between the bar and the panel. */
 const GAP = 8;
 
 /** How much wider the shape starts than the item, on each side: a pill around the item, the
@@ -43,6 +42,8 @@ interface NowPlayingExpandedProps {
   readonly isShown: boolean;
   readonly hold: NowPlayingHold | undefined;
   readonly screenWidth: number;
+  /** The bar's height, in points: the panel rests under it. */
+  readonly barHeight: number;
   /** What the panel shows under its head in place of the position (T194); the position if absent. */
   readonly footer?: ReactNode;
   readonly testID: string;
@@ -56,21 +57,21 @@ interface NowPlayingExpandedProps {
 // Component.
 //
 
-/** Where the panel rests, on a screen of this width. */
-export const nowPlayingPanelBox = (screenWidth: number): NowPlayingBox => ({
+/** Where the panel rests, on a screen of this width with a bar of this height. */
+export const nowPlayingPanelBox = (screenWidth: number, barHeight: number): NowPlayingBox => ({
   x: (screenWidth - NOW_PLAYING_PANEL.w) / 2,
-  y: BAR + GAP,
+  y: barHeight + GAP,
   w: NOW_PLAYING_PANEL.w,
   h: NOW_PLAYING_PANEL.h,
 });
 
 export const NowPlayingExpanded: FC<NowPlayingExpandedProps> = props => {
-  const { track, isPlaying, elapsed, from, grow, isShown, hold, screenWidth, footer, testID, onHoverChange, onPrevious, onPlayPause, onNext } = props;
+  const { track, isPlaying, elapsed, from, grow, isShown, hold, screenWidth, barHeight, footer, testID, onHoverChange, onPrevious, onPlayPause, onNext } = props;
 
   return (
     <NowPlayingGrowth
       from={from}
-      to={nowPlayingPanelBox(screenWidth)}
+      to={nowPlayingPanelBox(screenWidth, barHeight)}
       grow={grow}
       corners="panel"
       startAnchor={undefined}

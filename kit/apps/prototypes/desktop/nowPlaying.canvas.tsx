@@ -237,6 +237,7 @@ const StillCell: FC<StillProps> = props => {
           track={still.track}
           elapsed={ELAPSED}
           screenWidth={CELL_W}
+          barHeight={DESKTOP_BAR.h}
           isAnimated={false}
           rate={NOW_PLAYING_RATE}
           grow={NOW_PLAYING_GROW}
@@ -321,6 +322,7 @@ const Compare: FC = () => {
             track={track}
             elapsed={Math.min(elapsed, track.length)}
             screenWidth={screenW}
+            barHeight={DESKTOP_BAR.h}
             isAnimated={isLive}
             rate={Number(k.rate)}
             grow={grow}
@@ -363,6 +365,7 @@ const Narrow: FC = () => (
         track={NOW_PLAYING_LONG}
         elapsed={ELAPSED}
         screenWidth={NARROW_W}
+        barHeight={DESKTOP_BAR.h}
         isAnimated={false}
         rate={NOW_PLAYING_RATE}
         grow={NOW_PLAYING_GROW}

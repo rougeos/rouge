@@ -211,6 +211,7 @@ const Still: FC<StillProps> = props => {
           track={still.track}
           elapsed={ELAPSED}
           screenWidth={CELL_W}
+          barHeight={DESKTOP_BAR.h}
           notchWidth={NOTCH_W}
           hasOutline
           isAnimated={false}
@@ -291,6 +292,7 @@ const Notch: FC = () => {
               track={track}
               elapsed={Math.min(elapsed, track.length)}
               screenWidth={SCREEN_W}
+              barHeight={DESKTOP_BAR.h}
               notchWidth={NOTCH_W}
               hasOutline={k.outline === "on"}
               isAnimated={isLive}

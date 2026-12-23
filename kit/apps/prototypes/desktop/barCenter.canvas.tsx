@@ -297,6 +297,7 @@ const Still: FC<StillProps> = props => {
             elapsed={ELAPSED}
             report={undefined}
             screenWidth={width}
+            barHeight={DESKTOP_BAR.h}
             notchWidth={still.isNotch ? NOTCH_W : undefined}
             hasOutline={still.isNotch}
             whilePanel="inPanel"
@@ -336,6 +337,7 @@ const Screen: FC<ScreenProps> = props => {
           elapsed={elapsed}
           report={report}
           screenWidth={screenWidth}
+          barHeight={DESKTOP_BAR.h}
           notchWidth={notchWidth}
           hasOutline={hasOutline}
           whilePanel={whilePanel}

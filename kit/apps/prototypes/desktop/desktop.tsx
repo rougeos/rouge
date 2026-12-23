@@ -29,6 +29,7 @@ import { Messages } from "../messages/messages.tsx";
 import { MENUS, type AppId, type AppMenu } from "./menus.ts";
 import { strings } from "./strings.ts";
 import type { BarFrame } from "./screen-corners.ts";
+import { useBarRoom, type BarMiddle, type BarRoom } from "./useBarRoom.ts";
 import { Frost } from "../frost.ts";
 
 //
@@ -55,6 +56,13 @@ export const CROP_MOTION: DesktopCropMotion = { edge: [0.45, 0], zoomFrom: 0.96,
 // (white at 90%), the open title on fill-2 (white at 12%).
 const OnBlack = createContext(false);
 
+/** The status items before the clock, in their order: the first gives way first (T606). */
+const STATUS_ITEMS = [
+  { icon: wifi, name: strings.wifi },
+  { icon: volume2, name: strings.volume },
+  { icon: batteryFull, name: strings.battery },
+] as const;
+
 //
 // Props.
 //
@@ -70,6 +78,8 @@ interface MenuTitlesProps {
   /** The app's commands, when it declares its menus with them (Files): its menu bar is drawn
    *  from them, as the shell will draw an app's published menus (D80). */
   readonly commands: CommandRegistry | undefined;
+  /** Where the titles go around the bar's taken middle (T606); undefined for a row with no gap. */
+  readonly room: BarRoom | undefined;
   readonly testID: string;
   readonly defaultOpen?: string;
   readonly onAction: (action: string) => void;
@@ -79,6 +89,8 @@ interface StatusProps {
   readonly clock: DesktopClock | undefined;
   readonly controlCenter: DesktopControlCenter | undefined;
   readonly end?: ReactNode;
+  /** The bar's room when its middle is taken (T606); undefined for all the items. */
+  readonly room: BarRoom | undefined;
   readonly testID: string;
 }
 
@@ -166,6 +178,11 @@ export interface DesktopProps {
   /** The menu bar's frame on a screen with rounded corners (T133, screen-corners.ts); without
    *  it, the bar as today. */
   readonly barFrame?: BarFrame;
+  /** With a frame: the middle of the bar, taken by a camera housing and what sits beside it (T606).
+   *  The menus that do not fit before it go on after it, and the status items give way first. */
+  readonly barMiddle?: BarMiddle;
+  /** Previews only: an app's name and menus in the bar, in place of the focused window's (T606). */
+  readonly barApp?: { readonly name: string; readonly menus: AppMenu[] };
   /** Drawn at the dock's start, before the apps (the app grid's Apps button, T204). */
   readonly dockStart?: ReactNode;
   /** Previews only: false draws no dock, as a dock that hides itself is while hidden (T219). */
@@ -383,6 +400,13 @@ const TopBar = tiwi.view`
   }}
 `;
 
+// A title's place when the bar's middle is taken: the space before it is in style.
+const TitlePlace = tiwi.view`
+  flex
+  flex-row
+  shrink-0
+`;
+
 const AppName = tiwi.view`
   flex
   flex-row
@@ -399,6 +423,7 @@ const StatusRow = tiwi.view`
   flex
   flex-row
   items-center
+  shrink-0
   gap-3
   px-2
 
@@ -559,21 +584,24 @@ const MenuTitle: FC<MenuTitleProps> = props => {
 /** An app's menus as a row of titles, each opening its menu; while one is open, the pointer or
  *  Left and Right move to another (MenuBar). */
 const MenuTitles: FC<MenuTitlesProps> = props => {
-  const { app, menus, commands, testID, defaultOpen, onAction } = props;
+  const { app, menus, commands, room, testID, defaultOpen, onAction } = props;
+  const titleOf = (label: string) => (room ? (
+    <TitlePlace ref={room.titleRef(label)} measure role="none" style={{ ml: room.spaceBefore(label) }}><MenuTitle label={label} /></TitlePlace>
+  ) : <MenuTitle label={label} />);
   if (commands) {
-    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
+    return <CommandMenuBar registry={commands} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => titleOf(String(m.title))} />;
   }
-  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => <MenuTitle label={String(m.title)} />} />;
+  return <MenuBar menus={menus} onAction={onAction} testID={`${testID}-${app}`} defaultOpen={defaultOpen} title={(m) => titleOf(String(m.title))} />;
 };
 
 const Status: FC<StatusProps> = props => {
-  const { clock, controlCenter, end, testID } = props;
+  const { clock, controlCenter, end, room, testID } = props;
   const isBlack = useContext(OnBlack);
   return (
-    <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"}>
-      <view role="image" aria-label={strings.wifi}><Icon icon={wifi} size={16} stroke={1.75} /></view>
-      <view role="image" aria-label={strings.volume}><Icon icon={volume2} size={16} stroke={1.75} /></view>
-      <view role="image" aria-label={strings.battery}><Icon icon={batteryFull} size={16} stroke={1.75} /></view>
+    <StatusRow ref={room?.statusRef} measure={room !== undefined} role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"}>
+      {STATUS_ITEMS.slice(room ? STATUS_ITEMS.length - room.statusCount : 0).map(s => (
+        <view key={s.name} role="image" aria-label={s.name}><Icon icon={s.icon} size={16} stroke={1.75} /></view>
+      ))}
       {controlCenter ? (
         <MenuTitleBox ref={controlCenter.focusRef} label={strings.quick.controlCenter} isOpen={controlCenter.isOpen} popup="dialog" testID={`${testID}-control-center`} $look={isBlack ? "black" : "plain"} onPress={controlCenter.onPress}>
           <Icon icon={slidersHorizontal} size={16} stroke={1.75} />
@@ -655,7 +683,7 @@ const AppButton: FC<AppButtonProps> = props => {
 };
 
 export const Desktop: FC<DesktopProps> = props => {
-  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, controlCenter, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
+  const { layout = "bar-and-dock", initialFocus = "messages", openMenu, showsFocusedOnly, barFrame, barMiddle, barApp, dockStart, hasDock = true, hasWindows = true, statusEnd, clock, controlCenter, crop, wallpaper, isBarHidden, barMotion, windowsScale = 1, testID = "desktop" } = props;
   const isFrosted = useContext(Frost);
   const [focused, setFocused] = useState<AppId | null>(initialFocus);
   // Back to front.
@@ -676,7 +704,7 @@ export const Desktop: FC<DesktopProps> = props => {
     const controls = hasBar ? "start" : "end";
     const menuBar = hasBar ? undefined : (
       <WindowMenus role="group" aria-label={strings.menuBar}>
-        <MenuTitles app={app} menus={MENUS[app].menus} commands={commandsOf(app)} onAction={act(app)} testID={`${testID}-window`} />
+        <MenuTitles app={app} menus={MENUS[app].menus} commands={commandsOf(app)} room={undefined} onAction={act(app)} testID={`${testID}-window`} />
       </WindowMenus>
     );
     const win = app === "files"
@@ -695,6 +723,8 @@ export const Desktop: FC<DesktopProps> = props => {
   // The bar's padding is 8 pt short of where its first and last items' ink starts (the app's name
   // and the clock sit 8 pt into their own boxes).
   const frameStyle = f ? { h: f.h, pl: f.ps - 8, pr: f.pe - 8, ...(f.look === "strip" ? { mt: f.y, ml: f.x, mr: f.x, radius: f.radius } : {}) } : undefined;
+  const barRoom = useBarRoom(barMiddle, f?.w ?? 0, f ? f.pe - 8 : 0, STATUS_ITEMS.length);
+  const room = barMiddle ? barRoom : undefined;
   const c = isBlack ? crop : undefined;
   // Cropped (T225): the area's end edge moves in by the crop, its two corners at the edge's
   // radius; its contents keep the screen's width and place.
@@ -720,15 +750,20 @@ export const Desktop: FC<DesktopProps> = props => {
       {c ? <CropColumn crop={c} top={f!.h} testID={testID} /> : null}
       {hasBar ? (
         <OnBlack.Provider value={isBlack}>
-        <TopBar role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
-          {focused ? (
+        <TopBar ref={room?.barRef} measure={room !== undefined} role="group" aria-label={strings.menuBar} testID={`${testID}-menubar`} $look={f?.look ?? "plain"} style={frameStyle}>
+          {barApp ? (
+            <>
+              <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{barApp.name}</Text></AppName>
+              <MenuTitles app="messages" menus={barApp.menus} commands={undefined} room={room} onAction={act("messages")} testID={`${testID}-bar`} defaultOpen={openMenu} />
+            </>
+          ) : focused ? (
             <>
               <AppName role="none"><Text $weight="semibold" $tone={isBlack ? "inherit" : undefined} testID={`${testID}-app-name`}>{MENUS[focused].name}</Text></AppName>
-              <MenuTitles app={focused} menus={MENUS[focused].menus} commands={commandsOf(focused)} onAction={act(focused)} testID={`${testID}-bar`} defaultOpen={openMenu} />
+              <MenuTitles app={focused} menus={MENUS[focused].menus} commands={commandsOf(focused)} room={room} onAction={act(focused)} testID={`${testID}-bar`} defaultOpen={openMenu} />
             </>
           ) : null}
           <Spacer role="none" />
-          <Status clock={clock} controlCenter={controlCenter} end={statusEnd} testID={testID} />
+          <Status clock={clock} controlCenter={controlCenter} end={statusEnd} room={room} testID={testID} />
         </TopBar>
         </OnBlack.Provider>
       ) : null}
@@ -751,7 +786,7 @@ export const Desktop: FC<DesktopProps> = props => {
           <AppsIcon role="image" aria-label={strings.apps}><Icon icon={layoutGrid} size={16} stroke={1.75} /></AppsIcon>
           {APPS.map((a) => <AppButton key={a} app={a} kind="taskbar" isFocused={focused === a} onPress={() => focus(a)} />)}
           <Spacer role="none" />
-          <Status clock={clock} controlCenter={controlCenter} testID={testID} />
+          <Status clock={clock} controlCenter={controlCenter} room={undefined} testID={testID} />
         </TaskBar>
       )}
     </Screen>

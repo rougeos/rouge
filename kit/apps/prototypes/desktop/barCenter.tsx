@@ -23,7 +23,6 @@ import type { NowPlayingHold } from "./nowPlayingGrowth.tsx";
 import { NOW_PLAYING_RATE, type NowPlayingState, type NowPlayingTrack } from "./nowPlaying.ts";
 import {
   BAR_GROW,
-  BAR_H,
   BAR_PILL,
   BAR_REDUCED_GROW,
   barContentKey,
@@ -55,6 +54,8 @@ interface BarCenterProps {
   /** The latest system change reported, if any. */
   readonly report: SystemReport | undefined;
   readonly screenWidth: number;
+  /** The bar's height, in points: 28, or a notch's own where that is more (T606). */
+  readonly barHeight: number;
   /** The notch's width on a screen with one; undefined for the bar alone. */
   readonly notchWidth: number | undefined;
   /** Draws the notch's outline (a prototype's aid: a real notch is not seen). */
@@ -96,6 +97,7 @@ export const BarCenter: FC<BarCenterProps> = props => {
     elapsed,
     report,
     screenWidth,
+    barHeight,
     notchWidth,
     hasOutline,
     whilePanel,
@@ -118,8 +120,8 @@ export const BarCenter: FC<BarCenterProps> = props => {
 
   // The pill at rest, and where it grows from: half its size in the middle of the bar (or of the
   // notch), as accepted (T344); under reduced motion, its place.
-  const to = { x: (screenWidth - BAR_PILL.w) / 2, y: BAR_H + BAR_PILL.gap, w: BAR_PILL.w, h: BAR_PILL.h };
-  const from = { x: (screenWidth - BAR_PILL.w / 2) / 2, y: (BAR_H - BAR_PILL.h / 2) / 2, w: BAR_PILL.w / 2, h: BAR_PILL.h / 2 };
+  const to = { x: (screenWidth - BAR_PILL.w) / 2, y: barHeight + BAR_PILL.gap, w: BAR_PILL.w, h: BAR_PILL.h };
+  const from = { x: (screenWidth - BAR_PILL.w / 2) / 2, y: (barHeight - BAR_PILL.h / 2) / 2, w: BAR_PILL.w / 2, h: BAR_PILL.h / 2 };
 
   // What the indicator is asked: no panel while the pill is out or going back; the panel held;
   // under its head, the position or a change, cross-faded.
@@ -158,6 +160,7 @@ export const BarCenter: FC<BarCenterProps> = props => {
           track={track}
           elapsed={elapsed}
           screenWidth={screenWidth}
+          barHeight={barHeight}
           isAnimated={isAnimated}
           rate={NOW_PLAYING_RATE}
           grow={grow}
@@ -174,6 +177,7 @@ export const BarCenter: FC<BarCenterProps> = props => {
           track={track}
           elapsed={elapsed}
           screenWidth={screenWidth}
+          barHeight={barHeight}
           notchWidth={notchWidth}
           hasOutline={hasOutline}
           isAnimated={isAnimated}

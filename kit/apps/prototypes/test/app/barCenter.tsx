@@ -9,7 +9,7 @@ import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Row } from "@rouge-kit/components";
 import { BarCenter } from "../../desktop/barCenter.tsx";
-import { BAR_STEPS, type SystemChange, type SystemReport } from "../../desktop/bar-center.ts";
+import { BAR_H, BAR_STEPS, type SystemChange, type SystemReport } from "../../desktop/bar-center.ts";
 import type { BarCenterHolds } from "../../desktop/useBarCenter.ts";
 import { NOW_PLAYING_TRACKS } from "../../desktop/nowPlaying.ts";
 import { NowPlayingTextChangeContext } from "../../desktop/nowPlayingTitle.tsx";
@@ -97,6 +97,7 @@ const App: FC = () => {
           elapsed={72}
           report={report}
           screenWidth={1000}
+          barHeight={BAR_H}
           notchWidth={undefined}
           hasOutline={false}
           whilePanel="inPanel"

@@ -55,6 +55,7 @@ const App: FC = () => {
         track={track}
         elapsed={72}
         screenWidth={1000}
+        barHeight={28}
         isAnimated={false}
         rate={NOW_PLAYING_RATE}
         grow={NOW_PLAYING_GROW}

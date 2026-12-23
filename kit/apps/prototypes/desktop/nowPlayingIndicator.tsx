@@ -36,9 +36,6 @@ import { strings } from "./strings.ts";
 
 const S = strings.nowPlaying;
 
-/** The bar's height (the desktop's, T133). */
-const BAR = 28;
-
 /** The widest the item is in the bar. */
 const ITEM_MAX = 380;
 
@@ -58,6 +55,8 @@ interface NowPlayingIndicatorProps {
   /** How far into the track, in seconds. */
   readonly elapsed: number;
   readonly screenWidth: number;
+  /** The bar's height, in points. */
+  readonly barHeight: number;
   /** The level moves; off for a picture. */
   readonly isAnimated: boolean;
   /** How many times a second the level reads the spectrum. */
@@ -156,7 +155,7 @@ const Item = tiwi(Pressable)`
 //
 
 export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
-  const { state, track, elapsed, screenWidth, isAnimated, rate, grow, change, hold, center, testID, onPrevious, onPlayPause, onNext } = props;
+  const { state, track, elapsed, screenWidth, barHeight, isAnimated, rate, grow, change, hold, center, testID, onPrevious, onPlayPause, onNext } = props;
   const isBlocked = center?.isPanelBlocked ?? false;
   const { isHovered, isGrown, isMoving, isItemShown, onItemHover, onGapHover, onPanelHover, onPress } = useNowPlayingHover(grow, isBlocked, center?.isPanelHeld ?? false);
   const isPlaying = state === "playing";
@@ -188,8 +187,8 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
   };
   // The shape starts as a pill around the item, the bar's height.
   const fromW = size[0] + 2 * NOW_PLAYING_START_PAD;
-  const from = { x: (screenWidth - fromW) / 2, y: 0, w: fromW, h: BAR };
-  const to = nowPlayingPanelBox(screenWidth);
+  const from = { x: (screenWidth - fromW) / 2, y: 0, w: fromW, h: barHeight };
+  const to = nowPlayingPanelBox(screenWidth, barHeight);
 
   // How far it has grown, 0 the item to 1 the panel: live, its end, which its curve moves it to,
   // starting when the shape does; in a picture, the held moment. The item grows with the shape,
@@ -210,6 +209,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
           isShown={isExpanded}
           hold={hold}
           screenWidth={screenWidth}
+          barHeight={barHeight}
           footer={center?.panelFooter}
           testID={`${testID}-expanded`}
           onHoverChange={onPanelHover}
@@ -221,7 +221,7 @@ export const NowPlayingIndicator: FC<NowPlayingIndicatorProps> = props => {
       {isExpanded && !hold ? (
         <Gap role="none" style={{ abs: [to.x, 0], w: to.w, h: to.y + 1 }} onHoverChange={onGapHover} />
       ) : null}
-      <Middle role="none" $resize={resize} style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: BAR }}>
+      <Middle role="none" $resize={resize} style={{ abs: [(screenWidth - ITEM_MAX) / 2, 0], w: ITEM_MAX, h: barHeight }}>
         {isShown ? (
           <Place ref={place} measure role="none" $enter={hasBeenHidden ? "fade" : "none"} testID={`${testID}-place`} onHoverChange={onPlaceHover}>
             <NowPlayingAway grow={grow} isMoving={isMoving} from={from} to={to} grown={p} shown={shown} blur={grow.hasBlur ? AWAY_BLUR : 0}>
