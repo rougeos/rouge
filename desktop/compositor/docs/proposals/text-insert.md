@@ -18,6 +18,9 @@ text-input-v3 protocol. All of it was read, and nothing was run. Section 9 lists
 ## 1. The answer in short
 
 - **One opening gives at most one emoji.** The person's key opens the picker, and one insert ends it.
+- **What bounds it is the compositor's own checks, not who may ask.** The picker shares a program with the menu bar, the
+  dock and the notifications (D236), and the compositor can't tell them apart. So each rule here holds against that whole
+  program.
 - **Only the compositor inserts.** The picker asks; the compositor checks and does it. No app has a request for it.
 - **Only an emoji can be inserted**, one from a fixed list the compositor holds. Never other text, a space or a new line.
 - **Only into the window that had the keyboard when the picker opened.** If the keyboard would go elsewhere, the picker
@@ -73,9 +76,10 @@ fifth failure in a minute (T809).
 and the driver's memory are there once for the whole program (D236). What the picker adds to them, asleep and after its
 first opening, is measured and written here before it lands. That needs several surfaces in one program first (T808).
 
-**When the desktop's own field has the keyboard,** such as the launcher's search, the key opens nothing in the first
-version. The picker and that field would be one client, and a client can't be told that two of its surfaces have the
-keyboard. The program could move its own keys and text without the compositor; that is a later step.
+**A limit of the first version: the desktop's own fields.** When one of them has the keyboard, such as the launcher's
+search, the key opens nothing. The picker and that field would be one client, and a client can't be told that two of its
+surfaces have the keyboard. What lifts it: the program moves its own keys from the field to the picker, and puts the
+emoji in by itself, with no insert by the compositor. The launcher's search will want it.
 
 **Why not the two standard ways to type for someone.** An input method (input-method-v2) reads the text around the caret
 in every field, and a virtual keyboard types anything anywhere. Both are more than a picker needs.
