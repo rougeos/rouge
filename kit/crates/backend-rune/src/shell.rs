@@ -520,7 +520,7 @@ fn on_key(h: &mut Host, k: &rune::KeyEvent, tx: &mut Tx) -> bool {
 }
 
 fn on_availability(h: &mut Host, a: Availability, tx: &mut Tx) {
-    let Some(slot) = h.slot else { return };
+    let slot = h.slot;
     match a {
         Availability::Available => {
             let (handle, wants_keys, is_first) = {

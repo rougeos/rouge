@@ -9,7 +9,7 @@
   "counts": {
     "events": 42,
     "examples": 110,
-    "fields": 279,
+    "fields": 282,
     "kinds": 13,
     "listen": 20,
     "operations": 19,
@@ -341,6 +341,7 @@
       "tw": "style::Style or null",
       "value": "text or null",
       "vertical": "bool",
+      "window": "props::WindowName or null",
       "window_controls": "props::WindowControls or null",
       "window_radius": "number or null"
     },
@@ -357,6 +358,10 @@
     "props::WindowControls": {
       "center": "number, needed",
       "start": "number, needed"
+    },
+    "props::WindowName": {
+      "id": "text or null",
+      "title": "text or null"
     },
     "shell::ShellSurface": {
       "align": "shell::EdgeAlign",
