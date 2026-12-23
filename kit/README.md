@@ -153,7 +153,7 @@ anywhere the set-up above is in place, from `kit/`:
 | What | Command | In the workflow |
 | --- | --- | --- |
 | Type check | `npm run typecheck` | unit |
-| Unit tests of the crates (no window) | `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect` | unit |
+| Unit tests of the crates (no window) | `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect -p kit-intl` | unit |
 | Unit tests of every package and app, and the lock file's check | `npm test` | unit |
 | The two style resolvers agree (a class list, the design tokens, components); `wide`: every class Tailwind lists, as a report | `tests/style-conformance/run.sh` | unit |
 | Behaviour on drawn frames, with real input: the components, the prototypes, the lists, the caret, blur | `packages/components/test/behaviour.sh` (`--list`, `--only PART,...`) | behaviour-1 to -4 (each part's shard in its file, `packages/components/test/parts/`) |
