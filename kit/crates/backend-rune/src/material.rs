@@ -345,6 +345,13 @@ pub(crate) fn frame_drawn() {
     }
 }
 
+/// The window is about to be destroyed: our object for its surface goes first
+/// (`shape::window_released`, which calls this).
+#[cfg(target_os = "linux")]
+pub(crate) fn window_released() {
+    wl::release();
+}
+
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 /// The frame just drawn, as the opaque region needs it.
 struct Frame {
@@ -500,14 +507,11 @@ mod wl {
             std::thread::Builder::new()
                 .name("kit-material".into())
                 .spawn(move || {
-                    while !stopped.load(Ordering::Acquire) {
-                        if queue.blocking_dispatch(&mut answer).is_err() {
-                            // The connection is lost, and the renderer closes its display about
-                            // now: the queue is not destroyed on it (shape.rs, `Held`).
-                            std::mem::forget(queue);
-                            return;
-                        }
-                    }
+                    while !stopped.load(Ordering::Acquire) && queue.blocking_dispatch(&mut answer).is_ok() {}
+                    // The window is released or the connection lost, and either way the renderer
+                    // may be closing its display now: the queue is not destroyed on it (shape.rs,
+                    // `Held`).
+                    std::mem::forget(queue);
                 })
                 .ok()?;
             Some(Marked {
@@ -582,18 +586,18 @@ mod wl {
         if GAVE_UP.with(std::cell::Cell::get) {
             return false;
         }
-        let Some((display, surface)) = rune::wayland_surface() else {
+        let Some((display, surface)) = rune::wayland_surface().filter(|_| !crate::shape::is_released()) else {
             // The window is closed: its surface, and our object with it, are gone.
             MARKED.with(|m| m.borrow_mut().take());
             return false;
         };
         MARKED.with(|m| {
             let mut m = m.borrow_mut();
-            // The same address may be another surface: a window opened again, its closed one's freed.
-            if m.as_ref().is_some_and(|m| m.surface_ptr == surface && m.surface.is_alive()) {
+            if m.as_ref().is_some_and(|m| m.surface_ptr == surface) {
                 return false;
             }
-            // Another surface: the old one's object went with it (only destroy is allowed).
+            // Another window's surface. One made at a closed one's address is not seen here: the
+            // closed one's object went with it (`release`).
             *m = None;
             *m = Marked::open(display, surface);
             if m.is_none() {
@@ -602,6 +606,11 @@ mod wl {
             }
             m.is_some()
         })
+    }
+
+    /// The window's material object goes, before its surface does.
+    pub(super) fn release() {
+        MARKED.with(|m| m.borrow_mut().take());
     }
 
     /// The answer as last handed to the view: whether the blur is drawn.
