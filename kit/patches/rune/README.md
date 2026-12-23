@@ -352,6 +352,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`, tag `pin-2026-12-23b`): `CallContext::defer` and `Reply::send`, a reply dropped unsent answered `Failed` | behaviour `launches`, part `serving`: `launches.serving.slow-open-activate`, `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`, `.deferred-panic`, `.deferred-early`; `launches.from-bus.slow-first-open-then-activate`. Without the patch kit does not build (`bus.rs`) | T584 |
 | A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`, tag `pin-2026-12-23c`): `App::hold_first_present(bound)` and `AppHandle::release_first_present`, a held window's frames skipped and its motion run once released | behaviour `first-content` (`first-content.*`), macOS `os.mac.first-content.first-shown-holds-content`; its motion after the release: parts `main`, `fade`, `table-columns`, `lists`, `prototypes`. Without the patch kit does not build (`first_content.rs`) | T590 |
+| The caret's line stays in view as its field gets shorter (`caret-in-view-when-shorter.patch`, proposed) | behaviour `shorter-field`: `shorter-field.*.at-the-end.its-line-stays`, `.in-the-middle.its-line-stays`, `.a-notice-above.its-line-stays`, `.a-smaller-window.its-line-stays`, `.a-form.its-field-stays`, on both painters | T900 |
 | A held window released at a size chosen from its content (`first-present-fitted.patch`, `5da84072`, tag `pin-2026-12-23d`): `AppHandle::release_first_present_fitted(fit)`, the content laid out undrawn, `fit` given the window's size and its screen's room, the size applied before the first frame | behaviour `content-size` (`content-size.*`). Without the patch kit does not build (`first_content.rs`) | T668 |
 | A Wayland window hears its own activated state (`window-activated.patch`, `48527b0d`, in the pin from `432b3e09`, tag `pin-2026-12-23d`): `App::on_activated`, sent when the compositor's word changes, whatever the keyboard does | behaviour `active-look`: `active.sway.*` and `active.ours.*` (`front`, `behind`, `behind-comes-forward`, `menu-held`, `menu-taken`). Without the patch kit does not build (`lib.rs`) | T593 |
 | A native menu's icons, red, least width and gap on macOS (`popup-menu-items.patch`, `bc1a9012`, in the pin from `432b3e09`): `PopupItem::icon`, `PopupMenu::icon`, `min_width` and `gap`, and a destructive item in red | macOS job: `os.system.place` (the gap and the least width). The icons and the red are in that check's pictures, which a person compares: nothing fails without them. Without the patch kit does not build (`system_menus.rs`) | T624 |
@@ -2038,6 +2039,28 @@ size.
 - **Rebase**: `opens_on_cpu` in `rune-host`'s `window/cpu_first.rs`, and the comments that say
   which windows open on the painter.
 - **In the pin** since 2026-12-23: `432b3e09` (tag `pin-2026-12-23d`), on `0e794089`.
+
+### Text editing: the caret's line stays in view as its field gets shorter
+
+- **What**: `runtime/selection/caret/reflow.rs` already keeps a caret that was in view in view when
+  a layout changes the width of its field or of a scroll area around it. It now does the same for a
+  scroll area that a layout made shorter. A caret already scrolled out of view is left there, as
+  before, and an area that got taller moves nothing. About 20 lines in that file. The file is
+  `proposed/caret-in-view-when-shorter.patch`.
+- **Why**: T900, found in T791. In a long note, a warning that appears under the text takes its
+  height from the text's room, and the line being written was hidden until the next key.
+- **Used by**: every focused field in a scroll area, a one-line field in a form that scrolls
+  included. There is no setting, as there is none for the width.
+- **Where it runs**: in the frame of the layout itself, before that frame is painted (read in the
+  code; the frames themselves were not measured). Our backend learns a room's new height only after
+  that frame, which is why this is not done there.
+- **Tests**: none in the renderer. Behaviour `shorter-field`
+  (`packages/components/test/shorter_field.py`): without the patch its five checks of the
+  caret's line fail on each painter, a window made smaller among them; with it all pass (Linux
+  arm64, 2026-12-23, on `pin-2026-12-23c`; the file it changes is the same on `pin-2026-12-23d`).
+  The part lands with the pin that carries the patch, not before. Not compiled on macOS or x86_64
+  yet.
+- **Upstream**: a case its own rule leaves out, with no interface of ours: a candidate to offer.
 
 ## Open
 
