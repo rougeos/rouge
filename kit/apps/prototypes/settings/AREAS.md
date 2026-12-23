@@ -30,7 +30,7 @@ The leading candidate, "Ten rooms": ten areas in plain words, each holding a few
 
 ### Screen & Look
 
-- **Display**: size in five steps from larger text to more space, with no number to type (D208). How it is drawn is not a setting: apps draw at the exact scale, and drawing larger then shrinking stays behind the compositor's switch for comparisons (the owner on T292, 2026-12-22: "Let's do exact for now" and "No need to expose in settings though."; D208's refinement). Brightness, warmer colors at night (D210), arrangement of several displays, turning the screen off. The X11 per-app 2x switch (D208) is one step in.
+- **Display**: size in five steps from larger text to more space, with no number to type (D208). How it is drawn is not a setting: apps draw at the exact scale, and drawing larger then shrinking stays behind the compositor's switch for comparisons (the owner on T292, 2026-12-22: "Let's do exact for now" and "No need to expose in settings though."; D208's refinement). Brightness, and adjusting it automatically where there is a light sensor (T601), warmer colors at night (D210), arrangement of several displays, turning the screen off. The X11 per-app 2x switch (D208) is one step in.
 - **Appearance**: light, dark or automatic; the accent (D62: configurable); text size; scroll bars; translucency. Apps read these through the settings portal (T340).
 - **Wallpaper**: the picture, the lock screen's. D80.
 - **Dock & Windows** (linked): the dock's size and place (D151, Q149), window snapping and tiling (D172, Q167), the menus (D202), hot corners. Not yet settable.
@@ -44,6 +44,7 @@ The leading candidate, "Ten rooms": ten areas in plain words, each holding a few
 
 - **Trackpad & Mouse**: tap to click, scroll direction, pointer and scroll speed, secondary click, tap and drag, gestures; the mouse its own set. D200, T369, T370, and the touchpad pipeline's list (T271, below).
 - **Keyboard**: the shortcut key (Command, Control, or by keyboard: T094, D111), layouts (xkb, T332), shortcuts, autocorrect, dictation, key repeat, Caps Lock (D216, T343; D146, Q145; D147).
+- **Keyboard backlight** (T601, being designed; not drawn yet): its level, adjusting it automatically, and when it turns off with the keyboard idle. Shown only where the keyboard has a light, and the automatic switch only where there is a light sensor: the two are reported separately, for the keyboard and for the display. Open, for the owner on T601: whether the settings belong to the person or the computer, and whether a level set by hand holds or only shifts the automatic one.
 
 The touchpad pipeline's draft list (T271, not yet seen by the owner), all applied live by the compositor: natural scrolling (on by default, owner, 2026-12-15); tap to click; tap and drag; drag lock; secondary click by two fingers or a corner; three-finger drag; tracking speed; scroll speed; glide after lifting (on); disable while typing (on); ignore the touchpad when a mouse is connected (off); gestures each on or off (pinch, rotate, smart zoom, swipe between pages, swipe between desktops and show all windows); force-sensing touchpads only: click strength, force click, silent clicking. One set for all touchpads of a user, the mouse its own. The prototype shows the first of these; the rest go into "All Trackpad & Mouse Settings".
 
