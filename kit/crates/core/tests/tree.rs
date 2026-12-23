@@ -394,6 +394,35 @@ fn what_is_at_the_top_in_no_root_is_drawn_with_the_first() {
 }
 
 #[test]
+fn a_window_says_what_it_is_called() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"window",{"window":{"id":"browser","title":"Documents"}}],["a",0,1,0],["c",2,"window",{}],["a",0,2,0]]"#);
+    let title = |t: &Tree| t.window_name(1).and_then(|n| n.title.clone());
+    assert_eq!(t.window_name(1).and_then(|n| n.id.as_deref()), Some("browser"));
+    assert_eq!(title(&t).as_deref(), Some("Documents"));
+    // Nothing said, and a window with no node: the app's own name.
+    assert!(t.window_name(2).is_none() && t.window_name(kit_core::ROOT).is_none());
+    // A title that changes is a change of that window only.
+    t.take_touched();
+    apply(&mut t, r#"[["u",1,{"window":{"id":"browser","title":"Pictures"}}]]"#);
+    assert_eq!(title(&t).as_deref(), Some("Pictures"));
+    assert_eq!(t.take_touched(), vec![1]);
+}
+
+#[test]
+fn a_window_alone_is_no_content() {
+    let mut t = Tree::default();
+    assert!(!t.has_content());
+    apply(&mut t, r#"[["c",1,"window",{}],["a",0,1,0]]"#);
+    assert!(!t.has_content());
+    apply(&mut t, r#"[["c",2,"text",{"text":"a"}],["a",1,2,0]]"#);
+    assert!(t.has_content());
+    // An app whose window has no node.
+    apply(&mut t, r#"[["d",0,1],["c",3,"view",{}],["a",0,3,0]]"#);
+    assert!(t.has_content());
+}
+
+#[test]
 fn a_batch_says_which_roots_it_changed_and_where_its_effects_go() {
     let mut t = Tree::default();
     apply(

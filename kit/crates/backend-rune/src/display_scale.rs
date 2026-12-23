@@ -12,6 +12,8 @@ use kit_core::backend::exact_scale;
 use kit_core::protocol::Event;
 use kit_core::{NodeId, ROOT};
 
+use crate::host::{Host, OWN_WINDOW};
+
 /// The scale last seen for each root. An app takes its window's to be 1 until told, so 1 at the
 /// start is not sent. A surface's always is: the app takes it to be the last one's until then.
 static SEEN: Mutex<BTreeMap<NodeId, f64>> = Mutex::new(BTreeMap::new());
@@ -20,8 +22,10 @@ fn tell(root: NodeId, scale: f64) {
     crate::emit(Event::DisplayScale { scale, root: (root != ROOT).then_some(root) });
 }
 
-/// The view of `root` runs at `scale` pixels a point.
-pub(crate) fn seen(root: NodeId, scale: f32) {
+/// The view of `h` runs at `scale` pixels a point. The app's own window is told as [`ROOT`], whichever
+/// element it draws: the app knows one scale for it.
+pub(crate) fn seen(h: &Host, scale: f32) {
+    let root = if h.slot == OWN_WINDOW { ROOT } else { h.root };
     let scale = exact_scale(scale);
     // Held while it is sent, so that an older one cannot pass it (`connected`).
     let mut all = SEEN.lock().unwrap();

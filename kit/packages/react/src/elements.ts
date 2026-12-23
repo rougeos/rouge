@@ -512,6 +512,11 @@ export interface ShellSurfaceElementProps extends BaseProps {
   };
 }
 
+/** A window of the app (window.tsx): at the top of the tree. */
+export interface WindowElementProps extends BaseProps {
+  window?: { id?: string; title?: HostText };
+}
+
 /** A picture fitted to its box (image.tsx): `image` on the wire as docs/protocol.md gives it,
  *  its bytes already replaced by their number. */
 /** Why a picture cannot be drawn (docs/images.md). */
@@ -539,6 +544,7 @@ export interface Intrinsics {
   surface: SurfaceProps;
   scene: SceneProps;
   shell_surface: ShellSurfaceElementProps;
+  window: WindowElementProps;
   image: ImageElementProps;
   view: BaseProps;
   text: TextProps;

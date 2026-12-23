@@ -14,6 +14,7 @@
 //! Held keys and the caret follow the keyboard, in the renderer, whatever is said here.
 
 use crate::Host;
+use crate::host::OWN_WINDOW;
 use rune::Tx;
 
 /// The display server says that the window became the active one, or stopped being it. A window
@@ -38,8 +39,8 @@ pub(crate) fn keyboard(h: &mut Host, focused: bool, tx: &mut Tx) {
     let to_popup = false;
     if focused {
         h.window_in_use = true;
-        if let Some(slot) = h.slot {
-            crate::shell::note_used_surface(slot);
+        if h.slot != OWN_WINDOW {
+            crate::shell::note_used_surface(h.slot);
         }
     } else if !to_popup {
         left(h);

@@ -163,6 +163,8 @@ pub const TEXTS: &[(&str, &[&str])] = &[
     ("props::ScrollPlace.row", &[]),
     ("props::ScrollPlace.top.key", &[]),
     ("props::ScrollPlace.visible", &[]),
+    ("props::WindowName.id", &[]),
+    ("props::WindowName.title", &[]),
     ("shell::ShellSurface.display", &[]),
     ("shell::ShellSurface.name", &[]),
     ("style::Style.edge_fade_band_from_b", &["s", "e"]),
