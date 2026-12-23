@@ -738,11 +738,12 @@ Every crate of `kit/`'s workspaces that has tests, and where they run (T542, 202
 | the system helper's workspace, `system/` (`artwork`, `helper`) | unit, stage `system` |
 | `kit-node-host`, `kit-web`, `kit-web-cef`, `vinput`, `web-probe` | they have none |
 
-The backend's tests link with the renderer, which only the build job has compiled. As the release profile
-has it, that link took 77 s on arm64 and 86 s on x86_64, and every verdict waits for the build job. The stage turns the
-optimizer off for this one crate: 17 s on arm64 and 19 s on x86_64
-(hosted runs 51400203052 and 51400214190), with the 42 tests themselves under a second. The renderer is not compiled again, and neither the module nor
-`scroll_trace` is rebuilt after it. The renderer's own tests are not built.
+The backend's tests link with the renderer, which only the build job has compiled. As the release
+profile has it, that link took 77 s on arm64 and 86 s on x86_64, and every verdict waits for the
+build job. The stage turns the optimizer off for this one crate: 17 s and 19 s (hosted runs
+51400203052 and 51400214190), with the 42 tests themselves under a second. The renderer is not
+compiled again, and neither the module nor `scroll_trace` is rebuilt after it. The test program (79
+MB) is left out of the kept renderer build. The renderer's own tests are not built.
 
 A test that fails there fails the build job, so the run's other test jobs do not start.
 
