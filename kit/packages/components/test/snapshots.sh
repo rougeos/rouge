@@ -32,6 +32,8 @@ for scale in 1 2; do
   limited 60 node packages/components/test/shadows-elevation.mjs "$out/scale-$scale" "$scale"
   # The window shadow against macOS's, measured (T155).
   limited 60 node packages/components/test/shadows-window-macos.mjs "$out/scale-$scale" "$scale"
+  # A drawn window has its shadow, outside it only: none under its material (T490).
+  limited 60 node packages/components/test/window-shadow.mjs "$out/scale-$scale" "$scale"
   # Every gradient direction against a browser's drawing of the same CSS (T151).
   limited 60 node packages/components/test/gradients.mjs "$out/scale-$scale" "$scale"
   limited 60 node packages/components/test/inline-text.mjs "$out/scale-$scale" "$scale"
