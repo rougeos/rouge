@@ -634,6 +634,27 @@ def popup_parents(renderer, target, work):
             stop(comp, log)
 
 
+def surface_parents(renderer, target, work):
+    """A surface's parents are walked by the compositor, at most 32 of them, whichever way a client
+    puts its subsurfaces together: each on a compositor of its own, whether that client is ended,
+    and that the compositor answers after."""
+    for how in ("down", "up", "joined"):
+        for n in (32, 33):
+            rt = os.path.join(work, f"{renderer}-surface-parents-{how}-{n}")
+            os.mkdir(rt, 0o700)
+            comp, ctl, cenv, log = start(renderer, target, rt, "wayland-surface-parents")
+            p = Probe(target, cenv)
+            try:
+                p("toplevel 300 200 3355aa")
+                r = p(f"surface-parents {how} {n}", timeout=5)
+                answers = ask(ctl, {"cmd": "info"}, timeout=5).get("ok") is True
+                check(answers and (r.startswith("dead") and "error 1 " in r if n > 32 else r == "ok"),
+                      f"{renderer}: {n} subsurfaces one below the other ({how}): {r}, want {'the client ended' if n > 32 else 'ok'}; the compositor answers after: {answers}")
+            finally:
+                p.close()
+                stop(comp, log)
+
+
 def bad_options(target):
     """Security 18: options that would break the output are refused (exit 2);
     security 11: a control socket outside XDG_RUNTIME_DIR is refused, first:
@@ -14581,6 +14602,7 @@ STEP_SECONDS = {
     # T812: about 2 s on either renderer on the remote build machine but for
     # its waits, one and a half times that for a runner.
     "dark_fallback": (3, 3),
+    "surface_parents": (1, 1),
     # T816: 39.1 s pixman, 35.0 s gles on a runner (three compositors).
     "fills": (39, 35),
     # T816 with T810: 4.6 s pixman, 5.7 s gles on a runner (three compositors, two windows each).
@@ -14721,7 +14743,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
