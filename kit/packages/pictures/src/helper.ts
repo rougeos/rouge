@@ -153,10 +153,15 @@ function run(
       resolve(failed(error));
       return;
     }
-    // `flatpak-spawn` hands this signal on, also when it comes while the portal is still starting the
-    // helper. Killed at that moment, it would leave a helper that decodes to its end.
+    // In a Flatpak the helper is not this process's child, and a signal through the portal does not end
+    // it in time (docs/proposals/pictures.md, section 5). It ends itself once nobody reads its output.
+    // `close` still waits for it: it holds the other pipe, of its errors, to its end.
     const end = () => {
-      child.kill(helper.isInFlatpak ? "SIGTERM" : "SIGKILL");
+      if (helper.isInFlatpak) {
+        child.stdout.destroy();
+      } else {
+        child.kill("SIGKILL");
+      }
     };
     const settle = (answer: Answer) => {
       clearTimeout(limit);
