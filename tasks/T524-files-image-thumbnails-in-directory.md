@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T10:09Z
-waiting: the owner
+updated: 2026-12-23T12:44Z
+blocked: Waiting on the T642 edge and size comparison and T767 integration. T775 already shows sample thumbnails in the three views.
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -25,6 +25,9 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - Try sorting the list or selecting a picture to see how its edges look against the row. All pictures here are generated. This round focuses on the list. The proposed sidebar is in T658.
   - Your turn: is this size useful, and would you prefer the current plain edges, slightly rounded corners or a fine outline?
 - 2026-12-23T09:49Z agent: Kit put all three thumbnail edge options side by side in T642, in light and dark. Please choose the edge there once. Here the remaining question is whether the 16 pt thumbnails are useful at this size in Files.
+- 2026-12-23T11:52Z owner: Yes, still useful.
+- 2026-12-23T11:52Z agent, state: seen
+- 2026-12-23T11:53Z agent: We’ll keep the 16 pt thumbnails and the current row height. The file icon will stay in place while a picture loads or if none is available. The edge options are still in T642.
 
 ## Done when
 
@@ -202,3 +205,19 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - The caller must retain the selected item’s thumbnail while it is needed. Releasing on row removal would invalidate it. No panel or table was drawn.
 - 2026-12-23T10:09Z Kit proposed a maximum of two picture requests in Preview. Asked whether that also covers Files. If so, test the existing one-slot thumbnail queue with the remaining slot reserved for Quick Look.
 - 2026-12-23T10:09Z Kit clarified in #4816 that Preview and Files have separate budgets. Keep Files’ two background slots across all listings. Quick Look remains independent. Always mark thumbnail work as background.
+- 2026-12-23T10:24Z During the list integration, use the exact file key for icon classification. T718 found a label ending in a collision marker can hide the suffix. Retain the existing icon types and check a literal label beside its byte-name counterpart.
+- 2026-12-23T11:14Z The owner chose to keep thumbnails in the Files cache across sign-outs, excluded from file history and backups (T682). T758 will measure a 32 MiB trial including overhead and check that an old result is discarded when access or the source changes. T756 and T757 cover platform support.
+- 2026-12-23T11:32Z Updated only canvas panning for T674 on the registered worktree. Typecheck passed at local 81ba6ae47. The image sample is unchanged.
+- 2026-12-23T11:42Z T758 kept both lookalike Linux names separate through restart. Against simulated 5 ms decodes, the 60-image warm median fell from 382 to 193 ms. With zero delay, uncached was 125 ms versus 183 ms warm. The first thumbnail was slower with the cache. A batch of 16 writes stalled for up to 190 ms. Keep storage work off the foreground thread.
+  - The 30 MiB database trial used up to 31,973,376 allocated bytes. A larger file went over the 32 MiB test allowance. Keep the budget open until real helper measurements. T768 asks Kit for pixels from a single decode. The OS exclusions in T756 and app directories in T757 remain prerequisites for live storage.
+- 2026-12-23T11:53Z The owner on 2026-12-23, on the 16 pt size in the Files list, “Yes, still useful.”
+  - Keep the current icon slot and the original row height. The edge choice remains with Kit T642. Proceed with connecting visible rows in Files independently of that choice.
+- 2026-12-23T11:54Z Preparing the Files table connection in isolation with T767 and the proposed T762 display scale hook. The live session shares its folder cache with the listing, so the table can use the same source and exact entries. Keeping the existing row height, icon fallback and Kit edge behavior. No change to the registered preview or visual verification.
+- 2026-12-23T11:55Z Pausing staging before changes to the Files table to prepare the columns design for T775 and T776. T767 and the registered thumbnail sample remain separate.
+- 2026-12-23T12:02Z Resuming the independent browser table patch with the new controller from T767. Mac checks and worktree creation are paused while memory pressure is high. Staging source only in the existing build folder.
+- 2026-12-23T12:04Z Prepared an isolated five-file patch on T767. The current Files table reports visible keys to the queue. Its first column looks up ready pictures only, using the ordinary icon when missing. The 16 pt slot requests whole pixels rounded up at T762’s display scale. The canvas reader is inert and the active design branches are untouched.
+  - Replacing the whole React package with T762 initially obscured other Kit candidate APIs. Applying only its scale change on the combined candidate preserved the other APIs. Focused typechecking passed in the shared Mac slot. No live reader launch, visual checks, disk cache or edge choice.
+- 2026-12-23T12:16Z Reviewed the proposed browser connection to T767. The current design uses 16 pt list thumbnails and the focused selection accent. T642 compares icon and picture sizes and how the outline fits the image.
+  - In T775 the large icons need a fresh visible row report when switching from the list. Retire the previous keys before any new background reads.
+- 2026-12-23T12:16Z blocked: Waiting on the T642 edge and size comparison and T767 integration. T775 already shows sample thumbnails in the three views.
+- 2026-12-23T12:44Z T711 landed in 5d5dad814, with a bounded in-memory queue and the common picture reader. This does not enable the table preview. T767 and the appearance round continue separately.

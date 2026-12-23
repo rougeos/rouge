@@ -5,8 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T07:30Z
-waiting: the owner
+updated: 2026-12-23T13:00Z
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
@@ -101,6 +100,13 @@ Lean: 1
   - 4. Boxes that change size, like the animated number: the same pace, without the tiny overshoot at the end.
   - You don't need to open the preview; it is only there if you want to compare them first. Nothing has changed yet, and the switch stays as it is.
   - your turn: 'yes', or the numbers to leave as they are today.
+- 2026-12-23T11:20Z owner: 1. Notification column: the agent working on it already picked the standard spring. Coordinate with it. I believe the delay and maybe other values to be lower.
+  - 2. For appearing and leaving, yes let's move to the spring. For dropdowns and menus: instant entrance, and standard exit.
+  - 3. Motion: yes.
+  - 4. Resize: yes.
+- 2026-12-23T11:20Z agent, state: seen
+- 2026-12-23T11:20Z agent, state: working on it: finding every place these four touch, menus and dropdowns first
+- 2026-12-23T11:21Z agent, state: your four answers are noted; the three changes of numbers come first. Menus and dropdowns have no motion today, so their exit has to be built: it follows as its own piece
 
 ## Done when
 
@@ -239,3 +245,49 @@ Lean: 1
   - The question was unclear: it named places without saying what a yes would do. Asked again as one yes or no, with what changes in each of the four and a recommendation (all four). Nothing is settled by this message.
 - 2026-12-23T07:30Z On main at 8ed3e353: what appears starts from 96% of its size, as the standard says; it drew 90%. Run 51268653589 clean on both processors and macOS.
   - The four places that would take up the standard motion still wait for the owner's yes or no.
+- 2026-12-23T11:20Z The owner answered which places take the standard motion. Owner, 2026-12-23, 11:20Z:
+  - '1. Notification column: the agent working on it already picked the standard spring. Coordinate with it. I believe the delay and maybe other values to be lower.'
+  - '2. For appearing and leaving, yes let's move to the spring. For dropdowns and menus: instant entrance, and standard exit.'
+  - '3. Motion: yes.' (3 in the question was the return of something dragged.)
+  - '4. Resize: yes.'
+- 2026-12-23T11:21Z Told the coordinator and T203's agent the answer, and what it changes.
+  - Numbers and classes only: fades with no spring of their own, a drag's return, changes of size. To go on one branch from main, on the coordinator's word.
+  - Menus and dropdowns have no motion today (D70), so 'instant entrance' already holds and 'standard exit' has to be built. Proposed as its own task, with popovers.
+  - Asked: whether to start now, whether the hosted run is enough without a second Mac compile, and who takes the menus.
+- 2026-12-23T11:22Z The notification column (the owner's point 1), from T203's agent: it is on the standard as listed (0.4 s in, 0.3 s back; the content 0.25 s and 0.2 s), with a 40 ms delay before its content, which the owner set at 04:47Z. No other value was settled lower.
+  - Its agent has asked the owner in T203's thread whether to keep these values or make the column faster than the standard.
+- 2026-12-23T11:23Z started
+- 2026-12-23T11:23Z The coordinator said yes (#5177): the changes of numbers start now on `kit/t291-adopt`, from main, judged by the hosted run with no second Mac compile. Popovers are included in the owner's answer. Menus and popovers are T760, after this and T744.
+- 2026-12-23T11:37Z The adoption is pushed: branch kit/t291-adopt, head a9aaf8ecf. It waits for its hosted run, after T744's.
+  - What appears and leaves, a drag's return and changes of size are on the standard motion, as the owner said on 2026-12-23. What the owner had settled before is unchanged.
+  - A fault found on the way is fixed in it: a scroll area appeared and left in 0.3 s whatever its class said. The new check line fails without the fix.
+  - Checked: types, 95 JavaScript tests, pictures at rest. Its Rust has not been compiled yet; the hosted run is the first.
+  - The three entries that compared today's motion with the standard are removed, as today's is now the standard.
+- 2026-12-23T12:04Z The joint run (51322932182) was red in two places from the adoption; both are fixed at 9ccee338e on kit/t291-adopt, pushed, not judged yet: the build machine's run waits for a slot, 4th in the line at 12:04Z.
+  - motion.rs, the ease-in test: it compared a hand-given ease-in with the default exit, which is a spring now. It names its own curve.
+  - The animated number: its row and digits have a spring of their own, which I had moved from spring-settle (0.35 s, bounce 0.15) to Resize (0.3 s, none). The leaving digit was then gone after 104 to 107 ms of a 274 to 290 ms roll, 36 to 39% where the check asks 40. Its spring and its 350 ms are back; the check is untouched.
+  - The number's box: the coordinator allows Resize for it alone (12:02Z). It stays with the digits on the old spring: the leaving digits play the row's spring and an element has one, so a split needs one more element around every number. By calculation the split would gain 0.07 pt of overshoot on a 12 pt change, and box and digits would differ by up to 0.5 pt.
+  - In the same run, passed: conformance, with the scroll area's own curve (0.4 s for 0.4 asked), behaviour-1 and behaviour-3. behaviour-2 was still going at 12:03Z.
+- 2026-12-23T12:04Z What read the old default entrance and exit, or a default spring, without naming it (searched in kit, apps and desktop on this branch; branches not merged are not seen).
+  - Changed, and the owner's yes covers it: the now-playing item in the bar (0.25 s in, 0.2 s out; was 0.15 and 0.12).
+  - Changed, never judged by the owner on its own: the popup and the blur-fade entries in the canvas, the demo's toasts, pages and chips, the web demo's popover, and test fixtures.
+  - On Resize by name, the owner's '4. Resize: yes.': CrossFade's box, the bar item's title width.
+  - Settled on their own and not touched, each on a motion it names: the switch (0.25 s, overshoot), the lock screen's leaving (a 0.7 s spring), the notification column's edge and content (0.45 s until T203 lands), the now-playing panel, the notch's content (0.2 s), the shell bar's pill, CrossFade's fade.
+  - No motion at all, so nothing to change: the lock screen's avatars, notification banners and rows, dialogs, menus, popovers, tooltips.
+  - A drag's return: every drag in the repository names its own spring, so none reads the default.
+- 2026-12-23T12:20Z The build machine on 9ccee338e (12:19Z): every test of the four crates passes, the ease-in test among them; the number's exit-visible passes both ways; the cross-fade part passes. One line failed: animated-number.per-place ('drawn together' false).
+  - That check has failed on a busy machine before (T283, T433) and passed in the joint run and in T744's. Not shown to be that here: the part runs five times on the same code, waiting for a slot since 12:20Z.
+  - Corrected: the leaving digit is gone at about 105 ms on both springs; the roll is what got longer on Resize (274 to 290 ms against 232 to 246). On its own spring it is seen for 41 to 46% of the roll, a small margin over the 40% asked.
+  - Head e686a089e: the same code, with that put right in motion.md and the component's comment.
+- 2026-12-23T12:25Z The coordinator's joint run 1223q carries e686a089e, all jobs on both architectures (12:23Z). No push to kit/t291-adopt until it is read.
+  - animated-number.per-place now makes its second press when it sees the first roll, not after a fixed 80 ms: aa956f1f6, committed here and not pushed. The same assertions.
+  - Tried off-screen on the Mac: the second roll starts 18 to 83 ms after the first in 5 of 5, against 84 to 104 with the fixed time, where the leaving digit is drawn for about 105 ms. A press put 400 ms late still fails. Not run on Linux yet.
+  - Waiting on the joint run, and on five rounds of the old check on the build machine.
+- 2026-12-23T12:58Z The joint run 1223q (51331478591) passed every arm64 suite with e686a089e in it (read 13:00Z; the x86_64 build was still going). For the coordinator to read and land.
+  - The five rounds on the build machine failed in 3 of 5: per-place once, exit-visible 4 times in 10 readings, at 38 to 39% of the roll where 40 is asked.
+  - The adoption is not the cause of the second: hosted, the leaving digit is seen for 44.4 and 43.1% with it, and 42.7 to 44.5% in 30 readings without it. The build machine spreads from 38 to 47%, and T349 saw the same there.
+  - On Resize the hosted readings were 36.0 and 38.9%, so putting the number back on its own spring was right.
+  - Proposed to the coordinator, not done: judge exit-visible on hosted runs only, or read the moment between two frames.
+- 2026-12-23T13:00Z The coordinator (12:59Z): exit-visible is to read the moment between the last frame that shows the digit and the first that does not, with no verdict when that frame is over 5% of the roll, and the bound left at 40.
+  - Tried on the 46 readings in hand: one frame at 60 Hz is about 7% of the roll, so 5% would never give a verdict; and between frames the shares go up, so 40 would let one of the two Resize readings pass.
+  - Proposed: the bound at 45 and no verdict over 10%. Own spring then reads 48.5 to 49.1% hosted and 46.0 to 50.9% on the build machine; Resize 39.6 and 40.9%. Waiting for the coordinator's answer; nothing is written yet.

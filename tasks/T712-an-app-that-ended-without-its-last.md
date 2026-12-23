@@ -5,7 +5,7 @@ status: in-progress
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:17Z
+updated: 2026-12-23T12:54Z
 ---
 
 ## Goal
@@ -16,7 +16,7 @@ An app has a bounded last moment when its last window closes (T432): 200 ms. So 
 
 ## Done when
 
-- [ ] The check prints what the app and the framework said about the closing, so that the next failure names its cause
+- [x] The check prints what the app and the framework said about the closing, so that the next failure names its cause
 - [ ] The cause is named from the code or from a repeat, and fixed if a closing can be lost
 
 ## Log
@@ -27,3 +27,7 @@ An app has a bounded last moment when its last window closes (T432): 200 ms. So 
   - No way to lose a closing found in the code once the app's thread is connected; it can be late.
   - The print is on kit/t712-closing-lines (the steps with their times, when each file went, what the threads waited in, whether the machine stood still). Not run yet: its job goes in after T630's.
 - 2026-12-23T10:17Z The coordinator's word: the canvas removes its socket first and its record last, so that a closing cut off leaves only what the next command cleans up. Head 8e08f750a, main merged in; it goes into the next joint run, which compiles and runs it. Then the task waits for a second occurrence.
+- 2026-12-23T11:14Z checked: The check prints what the app and the framework said about the closing, so that the next failure names its cause
+- 2026-12-23T11:14Z On main as 3d21dd20 (run 51307499335). The closing check now prints what the app and the framework said, so the next failure names its cause. The canvas's own closing line passes on both processors: 62 and 63 ms.
+  - The second item stays open: the one failure in 63 runs has not come back.
+- 2026-12-23T12:54Z Nothing at work here: the change is on main (3d21dd205), and the task waits for a second occurrence, whose trace will say more than the first did.

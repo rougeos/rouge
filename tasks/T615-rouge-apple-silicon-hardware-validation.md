@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T06:45Z
+updated: 2026-12-23T11:08Z
 ---
 
 ## Goal
@@ -38,3 +38,5 @@ Tracks every applicable hardware feature on M1 (47 features, starting with J313)
   - Tightened sensors-aop (requires readable numeric lux/raw values, ENODATA -> PARTIAL), s2idle & deep-sleep (requires verified wake suspend_success>=1, advertised-only -> PARTIAL), and merged 11 Rouge-native rows (idle-power, hibernation, display-p3, auto-brightness, speaker-dsp-tuning, webcam-pipeline, haptics-palm, awdl, x86-compat, flatpak-gpu, rouge-only-install).
   - Matrix now tracks 69 features (60 automated probes + 9 manual): 58 applicable on M1 (j313), 69 on M5 (j813); 27/27 unit tests pass under python3 -IB -W error.
   - Live bare-metal M1 (j313, cee5fa24) uncompromising score: 38/58 PASS (65.5%), 9 PARTIAL, 4 FAIL (ane T605, hibernation T597, video T603, x86-compat T604), 7 UNTESTED — includes verified live bench-cpu (36.1 Mops/s, 27.25W, full 2064/3204 MHz boost), bench-gpu (58.0 GiB/s Honeykrisp Vulkan 1.4.354), idle-power (3.93W sys, 15 DARTs suspended), and haptics-palm.
+- 2026-12-23T11:08Z Completed read-only automated matrix regression sweep on landed main 253cc2fe (rouge-apple-7.4.0-rev2, bare-metal M1 J313):
+  - Zero regressions across all 49 automated probes: 35/49 automated PASS (38/58 total PASS = 65.5% with verified manual bench-cpu/bench-gpu/reboot), 9 PARTIAL, 4 FAIL (ane T605, hibernation T597, video T603, x86-compat T604), 1 automated UNTESTED (ext-display, no external monitor attached).

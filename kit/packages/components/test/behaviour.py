@@ -396,10 +396,11 @@ def slider_checks(a):
 
 
 def follow_slider_checks(a):
-    """A slider that follows the pointer (`follow`, T135, docs/drags.md), its app answering each
-    change 40 ms late: in every frame the knob is where the pointer was when the frame began, and
-    the fill ends at the knob's center in the same frame; the release ends where the app put it,
-    with no frame going back; Escape gives the value and the place back."""
+    """A slider's knob is a Draggable (T135, docs/drags.md). Its app answering each change 40 ms
+    late: in every frame the knob is where the pointer was when the frame began, and the fill ends
+    at the knob's center in the same frame; the release ends where the app put it, with no frame
+    going back; Escape gives the value and the place back; a press on the track has the knob and
+    the fill at the pointer before the app has answered it."""
     o = window_rect(a.p.pid)
     root, kb = bounds(a, "fs"), bounds(a, "fs-knob")
     # 0 to 100, 218 pt wide, an 18 pt knob: 200 pt of travel, 2 pt a unit; it starts at 50.
@@ -457,6 +458,25 @@ def follow_slider_checks(a):
     time.sleep(0.5)
     kb3 = bounds(a, "fs-knob")
     check("follow-slider.cancel", moved == "50" and out(a, "fs") == "80" and abs(kb3[0] - kb2[0]) < 0.51, [moved, out(a, "fs"), kb2[0], kb3[0]])
+    # A press on the track, 100 pt before the knob: every frame begun after the press was handled
+    # has the knob centered on the pointer and the fill ending there, those drawn before the app's
+    # answer (40 ms and more later) included.
+    pointer("move", x1 - 100, y0)
+    a.inspect.call("lists", record=True)
+    raw("down")
+    time.sleep(0.4)
+    fr = frames()
+    press = [m for m in a.inspect.call("drags").get("inputs", []) if m.get("phase") == "down"][-1]
+    pressed = press["input"] + press["ui"]
+    raw("up")
+    time.sleep(0.3)
+    want = kb3[0] - 100
+    due = [(at, k, f) for at, k, f in fr if at - 5 > pressed]
+    off = [[round(at - pressed, 1), round(k[0] - want, 2), f and round(f[0] + f[2] - k[0] - k[2] / 2, 2)] for at, k, f in due
+           if abs(k[0] - want) > 0.51 or not f or abs((f[0] + f[2]) - (k[0] + k[2] / 2)) > 0.51]
+    early = [at for at, _, _ in fr if pressed < at < pressed + 40]
+    check("follow-slider.press-on-track", bool(early) and not off and out(a, "fs") == "30",
+          {"frames": len(fr), "before the answer": len(early), "off": off[:6], "value": out(a, "fs")})
 
 
 def submenu_checks(a):

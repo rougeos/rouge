@@ -125,6 +125,16 @@ test("motion: transitions become springs, our utilities map", () => {
   assert.equal(resolve("group").style.group, true);
 });
 
+test("an entrance's delay is a time, in milliseconds or in brackets (T744)", () => {
+  assert.deepEqual(resolve("motion-appear enter-scale enter-delay-40"), { style: { motion: { d: 0.25, b: 0 }, enter: "scale", enter_delay: 0.04 }, issues: [] });
+  assert.equal(resolve("enter-delay-[40ms]").style.enter_delay, 0.04);
+  assert.equal(resolve("enter-delay-[0.04s]").style.enter_delay, 0.04);
+  assert.equal(resolve("enter-delay-40 enter-delay-0").style.enter_delay, 0, "the later one wins, and 0 is none");
+  for (const c of ["enter-delay", "enter-delay-1.5", "-enter-delay-40", "enter-delay-[-40ms]", "enter-delay-[40]", "enter-delay-[soon]", "exit-delay-40"]) {
+    assert.deepEqual(errorsOf(c), [c]);
+  }
+});
+
 test("a curve that leaves 0..1 plays exactly, not as a spring (defect 3, T147)", () => {
   assert.deepEqual(resolve("transition ease-[cubic-bezier(0.34,1.4,0.64,1)]").style.motion, { d: 0.15, e: [0.34, 1.4, 0.64, 1] });
   // The design's token, as the switch's thumb writes it.

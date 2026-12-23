@@ -3,6 +3,8 @@
 //
 //   <Icon icon={folder} />            outline
 //   <Icon icon={folder} isFilled />   the filled twin; a type error for an icon without one
+//   <Icon icon={wifiLow} />           a drawing that is only filled is drawn so by itself, with
+//                                     the parts that are not lit faint
 //
 // Controls set the size and stroke for the icons inside them through IconContext (14 px, 1.75 in
 // most controls; components.md, 0.3), so a caller never repeats them.

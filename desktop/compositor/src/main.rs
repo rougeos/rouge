@@ -11,6 +11,7 @@ mod decorations;
 mod display_props;
 mod feed;
 mod frames;
+mod globals;
 mod grips;
 mod grips_show;
 mod mode;
@@ -19,6 +20,7 @@ mod painter;
 mod pieces;
 mod recognize;
 mod render;
+mod sandbox;
 mod scale;
 mod schedule;
 mod scroll;
@@ -326,7 +328,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     }
     .map_err(|e| format!("Wayland socket: {e}"))?;
     let socket_name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
-    clients::listen(&handle, socket).map_err(|e| format!("Wayland socket: {e}"))?;
+    clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
             // SAFETY: the display is not dropped while the loop runs.

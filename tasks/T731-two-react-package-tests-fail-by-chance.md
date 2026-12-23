@@ -1,11 +1,11 @@
 ---
 id: T731
 title: Two React package tests fail by chance on a busy machine
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:44Z
+updated: 2026-12-23T13:01Z
 ---
 
 ## Goal
@@ -20,7 +20,7 @@ A test that fails by chance costs a whole run each time it does. Either the test
 ## Done when
 
 - [x] It is known whether the fault is the test's or the framework's, shown by a run that fails on purpose
-- [ ] Both tests pass 200 of 200 under load, with no timer added as a wait
+- [x] Both tests pass 200 of 200 under load, with no timer added as a wait
 
 ## Log
 
@@ -31,3 +31,20 @@ A test that fails by chance costs a whole run each time it does. Either the test
   - The repair: a `<Window>` that was told it is closed claims a closed window when its effects run again, and the release test drives a mocked clock.
   - Found on the way, not part of this task: React's reconciler calls suspendOnActiveViewTransition, which our renderer does not define, so a commit of startTransition or of a Suspense boundary's data throws. Told to the kit coordinator.
 - 2026-12-23T10:44Z checked: It is known whether the fault is the test's or the framework's, shown by a run that fails on purpose
+- 2026-12-23T11:07Z Repaired, and both tests pass 200 of 200 under load. No timer is waited for.
+  - The framework: a `<Window>` remembers that it was told it is closed, and claims a closed window when React runs its effects again.
+  - early-close.test.mjs has the slow effect as a case for each of the four orders, and a closed window that a Suspense boundary brings back, in both of React's builds. Without the repair exactly these six fail.
+  - release.test.mjs has its own clock. It still fails for a release that is 2 ms early or late, is not taken back, or comes twice.
+  - The load: 40 runs at once on 4 processors of the arm64 machine, load 35 to 51, in batches through the short lock. main's tests under it: early-close failed 39 of 40, release 29 of 40. Repaired: 200 of 200 each. The two tests of T733 as well: 200 of 200 each.
+- 2026-12-23T11:07Z checked: Both tests pass 200 of 200 under load, with no timer added as a wait
+- 2026-12-23T11:27Z main has T705's repair of release.test.mjs, made at the same time. It is the better one and stays; mine is dropped.
+  - Under my load it still failed about 1 run in 100, always in its one case on the real clock, and that is a second fault of the framework:
+  - The collection at rest looks once, 50 ms after the close. If React has not yet given the window's elements back by then, it waited for the next commit, and a closed app makes none: the memory was never given back. My own version of the test, on a stopped clock, hid this.
+  - Repaired: it is asked again when the last element is given back. A case in release.test.mjs makes it happen every time, and failed before the repair.
+  - The loaded series runs again on the final tree, 600 runs of release and 200 of early-close.
+- 2026-12-23T11:48Z Done on the final tree, head f3407fec9, main merged in: the type check and the React package's whole suite pass (77 of 77). Under load, release passed 600 of 600 and early-close 200 of 200.
+- 2026-12-23T13:01Z done
+
+## Result
+
+On main as 012c0c6a5: the two chance failures were traced and repaired, with no timer added as a wait. Green on arm64, x86_64 and macOS.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T10:16Z
+updated: 2026-12-23T13:00Z
 ---
 
 ## Goal
@@ -176,3 +176,36 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - snapshots: the centering of one sample's row. The first rename did not help; the sample has another name now, and the next job prints every row's reading.
   - first-frame: the thumbnail was decoded after the first frame while it was a file's bytes. It is decoded pixels now; the next job runs the part three times.
   - Pushed at c2c317997, with the panel on decoded pixels. Short job 20261223-101615-b74a is in line.
+- 2026-12-23T10:53Z Short job 20261223-101615-b74a at c2c317997 is green, and its pictures were looked at
+  - quick-look and snapshots: 0 failures. first-frame: green three times of three.
+  - The renamed sample's row reads the same as the rows around it: 0.24 to 0.27 pt at scale 1, 0.25 at scale 2.
+  - The samples as decoded pixels are right in light and dark.
+  - Not covered: arm64 and macOS at this head, the 100 ms bar, a file's picture through the confined decoder (T681).
+  - Next: main is merged once T706 and T690 are on it, then the head goes to the coordinator for the full run.
+- 2026-12-23T10:54Z Correction: the remote jobs ran on arm64, not on x86_64 as logged above
+  - The build machine is arm64 only (kit/docs/remote.md). This holds for all the remote jobs of this task.
+  - Not covered at c2c317997: x86_64 and macOS, which the full run checks.
+  - Waiting for T690, T706 and T707 on main; then one merge, and the head goes to the coordinator.
+- 2026-12-23T11:12Z The head for the full run is b68b1d7c6, on main with T690, T706 and T707
+  - The open file is now the type of @rouge-kit/fs; the panel's own code that runs is unchanged since the green short job.
+  - Type check clean, 174 Node tests pass, 21 need the native module. It merges and type-checks with the Files branch (T709).
+  - Seen, not of this task: early-close.test.mjs under StrictMode (T569) fails at times on a loaded machine; told to the coordinator.
+  - Not run on this head: anything native. The full run is the coordinator's to start.
+- 2026-12-23T12:30Z The full run 51318282845 is green: 26 jobs, none failed.
+  - The joined list and table selection (T763 with this task) was read: Space and type-select are whole, and T763's memory of the app's selection replaces the one written here.
+  - On the joined code 270 Node tests pass and the type check is clean.
+  - A fault found: with an app that answers late, a quick Down and Up leaves the app on the wrong row, and the next Down does nothing.
+  - Reported to the coordinator and to T763's agent, with a suggested fix; nothing changed yet.
+- 2026-12-23T12:58Z The owner's words on the motion (T650, 12:56Z) read, and the Files agent answered; nothing changed here.
+  - By reading: the design branch still gives the panel a picture file's bytes, which are decoded only after the panel is mounted. Decoded pixels are drawn in the first frame.
+  - Closing: the framework's exit classes draw a removed panel until its exit ends, so the interface can stay as it is.
+  - Not checked anywhere yet: a picture in a leaving panel, and an exit on an overlay in a real window.
+  - The landing of this task does not wait for the new round.
+- 2026-12-23T12:59Z The coordinator's word on the new motion round (12:59Z), for after the owner says the motion is right:
+  - This task writes the waiting rule and two checks in a real window: a picture inside a leaving panel, and a first frame that is never empty.
+  - If the owner keeps a start smaller than 96%, this task adds the scale as a value of the panel, not as a new class.
+  - The first frame shows the picture or its thumbnail. Waiting at most 200 ms and then showing the icon is a proposal to feel, not settled.
+  - Until then nothing changes here.
+- 2026-12-23T13:00Z The Files agent's trial of the motion was looked at, in two still pictures from the canvas: the picture stays whole in the panel, opening and leaving.
+  - The preview runs an older framework, where the exit shrinks to 85%; on main it is 96%. The Files agent is asked to record both sizes with the owner's answer, so that what is approved is what lands.
+  - Not shown yet: the exit on an overlay in a real window.

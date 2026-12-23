@@ -5,7 +5,7 @@ status: queued
 owner: kit coordinator
 area: kit
 created: 2026-12-18
-updated: 2026-12-18T01:09Z
+updated: 2026-12-23T11:01Z
 ---
 
 ## Goal
@@ -36,3 +36,4 @@ The references the owner named are to be studied first; the coordinator has not 
 
 - 2026-12-18T01:09Z The owner, 2026-12-17: "i think we should let the user decide whether the agent can also reply with voice, in addition to taking actions on screen. Or just provide feedback through the overlay."
   - Added to D89 as a refinement and to Q204: the design says where the user chooses and what the default is.
+- 2026-12-23T11:01Z The owner, 2026-12-23 (T607): "We will have quick modes to go into agent mode and even skydive mode". The quick ways in have a task of their own, beside this design.

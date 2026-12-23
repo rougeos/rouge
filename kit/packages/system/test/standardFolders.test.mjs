@@ -77,8 +77,21 @@ const watched = () => readdirSync("/proc/self/fdinfo").flatMap((fd) => {
   }
 }).length;
 
-/** How often the main thread has slept and woken. */
-const wakeups = () => Number(/^voluntary_ctxt_switches:\s*(\d+)/m.exec(readFileSync("/proc/self/status", "utf8"))[1]);
+/** Counts the source's reads and its looks at a name, from its next watch on. Its own work, not the
+ *  process's wakeups: each write beside a folder on the way (the temporary folder, for these
+ *  accounts) wakes the process, whoever makes it, and is passed over. */
+function counting(t) {
+  const files = process.getBuiltinModule("node:fs/promises");
+  const { open, lstat } = files;
+  t.after(() => Object.assign(files, { open, lstat }));
+  const count = { reads: 0, looks: 0 };
+  files.open = (...given) => (count.reads++, open(...given));
+  files.lstat = (...given) => (count.looks++, lstat(...given));
+  return count;
+}
+
+/** The process's timers set now. */
+const timers = () => process.getActiveResourcesInfo().filter((kind) => kind === "Timeout").length;
 
 /** The one value an account gives: these folders, the others none. */
 async function gives(t, setup, value) {
@@ -246,7 +259,10 @@ test("changes are followed: the file, the folder, one above it, a link; and the 
 
 test("a burst of changes is read at most ten times a second, its last one included; nothing runs at rest", async (t) => {
   const it = account({ file: lines("$HOME/user/A", undefined), make: ["A", "B"] });
+  const before = timers();
+  const count = counting(t);
   const { seen } = await watching(t);
+  assert.equal(count.reads, 1, "the first read");
   const from = performance.now();
   for (let i = 0; performance.now() - from < 1000; i++) {
     writeFileSync(`${it.file}.new`, lines(i % 2 ? "$HOME/user/A" : "$HOME/user/B", undefined));
@@ -255,14 +271,18 @@ test("a burst of changes is read at most ten times a second, its last one includ
   }
   writeFileSync(it.file, lines("$HOME/user/B", "$HOME/user/A"));
   await becomes(seen, { documents: "B", downloads: "A" }, "the last change");
-  assert.ok(seen.length <= 13, `${seen.length} values in a second of changes`);
-  // Reading every 100 ms would be 20 wakeups and more; this wait is one or two of its own.
+  const reads = count.reads - 1;
+  t.diagnostic(`${reads} reads and ${seen.length - 1} values in a second of changes`);
+  assert.ok(reads >= 2 && reads <= 12, `${reads} reads in a second of changes`);
+  // At rest: no read, no look and no timer, while another program writes beside a folder on the way.
   await sleep(300);
-  const before = wakeups();
-  await sleep(2000);
-  const woke = wakeups() - before;
-  t.diagnostic(`${seen.length} values in a second of changes; ${woke} wakeups in 2 s at rest`);
-  assert.ok(woke <= 6, `${woke} wakeups in 2 s at rest`);
+  const { reads: r, looks: l } = count;
+  for (let i = 0; i < 20; i++) {
+    writeFileSync(join(top, "other"), `${i}`);
+    await sleep(50);
+  }
+  assert.deepEqual(count, { reads: r, looks: l });
+  assert.equal(timers(), before, "no timer of the source's");
 });
 
 test("the last watch's end closes every watch, and what is read again starts unknown", async (t) => {
