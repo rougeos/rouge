@@ -12,16 +12,29 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const FONT_DIR = resolve(here, "../../../fonts/files");
-/** The files of each role, as the launcher sets them (KIT_FONT_INTERFACE, KIT_FONT_CODE). */
+/** The files of each role, as the launcher sets them. KIT_FONT_SCRIPTS has the interface font's
+ *  files for one script each, after the script's tag (D232); they are opened only for a text in
+ *  that script. */
 export const FONT_FILES = {
   KIT_FONT_INTERFACE: ["InterVariable.ttf", "InterVariable-Italic.ttf"],
   KIT_FONT_CODE: ["FiraCode-VF.ttf"],
+  KIT_FONT_SCRIPTS: ["Hang=RougeSystemKorean.ttf"],
 };
-/** The files a role uses: the environment's, or ours when they are there. */
+/** What the renderer draws with where a role has no file. */
+const WITHOUT = {
+  KIT_FONT_INTERFACE: "interface: the renderer's default",
+  KIT_FONT_CODE: "code: the renderer's default",
+  KIT_FONT_SCRIPTS: "scripts: the system's fonts",
+};
+/** An entry's path, without the tag of its script. */
+const pathOf = (entry) => entry.replace(/^[A-Z][a-z]{3}=/, "");
+/** One of FONT_FILES as the launcher passes it: its path whole. */
+const placed = (entry) => entry.replace(/[^=]+$/, (file) => resolve(FONT_DIR, file));
+/** The files a role uses, as in its variable: the environment's, or ours when they are there. */
 export function fontsOf(role) {
   const env = process.env[role];
   if (env !== undefined) return env.split(":").filter(Boolean);
-  return FONT_FILES[role].map((f) => resolve(FONT_DIR, f)).filter((p) => existsSync(p));
+  return FONT_FILES[role].map(placed).filter((p) => existsSync(pathOf(p)));
 }
 
 /** Our font files that are missing, for the roles the environment does not set. */
@@ -29,7 +42,7 @@ export function missingFonts() {
   const out = [];
   for (const [role, files] of Object.entries(FONT_FILES)) {
     if (process.env[role] !== undefined) continue;
-    for (const f of files) if (!existsSync(resolve(FONT_DIR, f))) out.push(f);
+    for (const f of files) if (!existsSync(pathOf(placed(f)))) out.push(pathOf(f));
   }
   return out;
 }
@@ -38,8 +51,8 @@ export function missingFonts() {
 export function describeFonts() {
   const parts = [];
   for (const role of Object.keys(FONT_FILES)) {
-    const files = fontsOf(role).filter((p) => existsSync(p));
-    if (!files.length) parts.push(`${role === "KIT_FONT_CODE" ? "code" : "interface"}: the renderer's default`);
+    const files = fontsOf(role).map(pathOf).filter((p) => existsSync(p));
+    if (!files.length) parts.push(WITHOUT[role]);
     for (const p of files) parts.push(`${basename(p)} ${createHash("sha256").update(readFileSync(p)).digest("hex").slice(0, 12)}`);
   }
   return `fonts: ${parts.join(", ")}`;
