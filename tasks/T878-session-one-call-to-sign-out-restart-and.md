@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T17:41Z
+updated: 2026-12-23T23:27Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -97,3 +97,6 @@ A firmware update being written always holds a restart, whatever you choose here
   - With today's limits the same trial takes 90.2 s, and 100.5 s with the compositor.
   - A unit that states 70 s of its own is ended at 30.2 s.
   - Waiting for the coordinator to read it.
+- 2026-12-23T23:27Z The coordinator read the draft and accepts the three limits: 5 s, 5 s and 30 s.
+  - Now: commit on today's main, one push for LV1, then the timeline.
+  - Then: what the 5 s means for a container of a dev environment (written, not built), and the service itself.

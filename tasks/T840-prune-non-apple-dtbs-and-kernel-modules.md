@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T17:47Z
+updated: 2026-12-23T23:27Z
 ---
 
 ## Goal
@@ -17,7 +17,7 @@ Measured in T835: /usr/lib/modules/7.4.0-rouge-apple is 399 MiB (144 MiB DTBs ac
 ## Done when
 
 - [ ] Prune non-Apple DTBs to dtbs/apple only (-140 MiB) and trim non-Apple arm64 SoC modules (3,027 -> ~400-600) while passing kernel-check and QEMU/M1 boot
-- [ ] Measure cold compile time, image size, initramfs/UKI size, and sealing time before vs after in variant=apple CI
+- [x] Measure cold compile time, image size, initramfs/UKI size, and sealing time before vs after in variant=apple CI
 
 ## Log
 
@@ -41,3 +41,6 @@ Measured in T835: /usr/lib/modules/7.4.0-rouge-apple is 399 MiB (144 MiB DTBs ac
   - variant-check apple: pass (189,400 variant files vs 196,995); service-check users: pass; kernel-check: 0 missing (16 KiB, 4,459 options); bootc lint: pass; Seal with throwaway TEST keys: pass
   - dtbs/apple compatible driver-coverage check against rev2 (modules.alias + modules.builtin.modinfo across all 1,627 unique strings): strings with a driver before: 591, strings that lost it: 0 (gained 3: apple,h7-display-pipe -> adpdrm, apple,h7-display-pipe-mipi -> adpdrm_mipi, pci1d6a,04c0 -> atlantic)
   - Handed to os-coordinator for merge onto main.
+- 2026-12-23T23:26Z checked: Measure cold compile time, image size, initramfs/UKI size, and sealing time before vs after in variant=apple CI
+- 2026-12-23T23:26Z Merged on main by os-coordinator at fcc9cf08b (pushed as 54f3f3153, #8604); main's variant run is queued to seed the new rev3 vkernel cache. Keeping item 1 open until rev3 boots on bare-metal M1.
+- 2026-12-23T23:27Z On main in fcc9cf08b, read whole by the OS coordinator. The variant's build on main is asked for once (run 51463244035).

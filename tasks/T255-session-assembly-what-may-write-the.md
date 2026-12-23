@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T16:08Z
+updated: 2026-12-23T23:35Z
 ---
 
 ## Goal
@@ -76,3 +76,4 @@ Then a proposal
 - 2026-12-23T16:08Z OS coordinator: the test is written (F16, 8bc7b002f, on the branch of T756's second half) and tried on the build machine. It runs on an image with that branch's next push, after the desktop's pin.
   - An app that asks for every file permission there is, in its manifest, by the person's override or on the command line, writes to none of the nine places a session is put together from.
   - With the image's own override alone, and no ceiling, eight of the nine were open. So the ceiling (D190) is what closes them, and the test says so if it ever stops doing that.
+- 2026-12-23T23:35Z F16 is in base run 51464638652 (base/image-app-folders at 61b12794c), its first on an image. The trial on the merge with main gave the same results as before
