@@ -38,7 +38,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [another-kernel.md](docs/another-kernel.md) | `os/tools/swap-kernel`: putting a kernel that is not ours into one of our images, and making a disk you can start. |
 | [cargo-source.md](docs/cargo-source.md) | The `cargo-vendor` source: how an element gets the crates of a Cargo workspace. |
 | [ci.md](docs/ci.md) | How to get, wait for and read a run of the OS workflows, and what GitHub's cache holds. |
-| [desktop-entries.md](docs/desktop-entries.md) | The desktop entries' MIME cache: where `update-desktop-database` comes from, where the cache is built, and how it is checked (T564). |
+| [desktop-entries.md](docs/desktop-entries.md) | The desktop entries' MIME cache: where `update-desktop-database` comes from, where the cache is built, and how it is checked (T564); the image's list of defaults, with the kinds no app opens by a click (T576). |
 | [dev-image.md](docs/dev-image.md) | The development image (T216): SSH by a key given when the disk is made, a user already signed in. |
 | [flatpak-ceiling.md](docs/flatpak-ceiling.md) | The Flatpak permission ceiling (T277). |
 | [fonts.md](docs/fonts.md) | The fonts each image carries, where their preferences live, and how to check them (T373). |
@@ -64,6 +64,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `ci-prepare` | Prepares a hosted runner: frees disk, chooses where BuildStream's cache lives (`BST_CACHE`), and prints the starting point for measurements. |
 | `ci-wait` | Reads or waits for a run of the OS workflows within the shared API budget (`status`, `wait`, `latest`): one call per pass, every two minutes at the soonest ([docs/ci.md](docs/ci.md)). |
 | `coverage` | How much of a target's dependency graph the configured remote caches hold, before a build. |
+| `not-opened-kinds` | The kinds no app opens by a click: `write` derives the image's list of defaults from its MIME database when the image is composed (`rouge/not-opened.bst`), `check` derives it again in the lint job, `self-test` tries both on made-up databases ([docs/desktop-entries.md](docs/desktop-entries.md), task T576). |
 | `desktop-entries-check` | The desktop entries' MIME cache of an image, checked inside it in the lint job: the tool runs, the cache is what it gives over the image's entries, GIO finds each declared kind and a person's own entry ([docs/desktop-entries.md](docs/desktop-entries.md), task T564). |
 | `dev-publish` | Publishes the TEST/dev image `ghcr.io/rougeos/rouge-dev` and its installer disks (`push`, `pull`, `index`, `release`, `prune`, `check-size`, `self-test`; D189, task T214). It writes to ghcr.io and the Release only from a run of `main`. |
 | `disk-sampler` | Records peak disk use, and the least memory available, while a job runs (`start`, `stop`). |
@@ -179,7 +180,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 | `updates.py` | `updates.yml` | `P` | T270 | `P-a`, `P-b`, `P-c`: power cuts after `bootc switch`, after `bootc rollback`, and inside the finalize of an update restart |
 | `dev-start.py` | `dev.yml` | `dev start` (aarch64) | D189, T214 | none: the arm64 installer disk starts to a login with a clean `bootc status`, on the name and digest pushed |
 | `layer-series.py` | `layers-series.yml` | by hand | [29](../specs/29-image-layers.md) 13.5 | a measurement, no pass or fail |
-| (shell in the workflow) | `base.yml` | lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 | none: `bootc container lint`, no test files or Nvidia files in `rouge`, Nvidia's licence, crash-log settings, enable links, the font preferences and caches in every image, the desktop entries' MIME cache in every image (`os/tools/desktop-entries-check`, T564) |
+| (shell in the workflow) | `base.yml` | lint job, "Lint and measure" | [08](../specs/08-base-build.md) 2.2, [28](../specs/28-hardware-profiles.md) 9, [22](../specs/22-sleep-and-power.md) 11.3 | none: `bootc container lint`, no test files or Nvidia files in `rouge`, Nvidia's licence, crash-log settings, enable links, the font preferences and caches in every image, the desktop entries' MIME cache in every image (`os/tools/desktop-entries-check`, T564), the kinds no app opens by a click in every image (`os/tools/not-opened-kinds`, T576) |
 | `repro-compare` | `repro.yml` | `compare` | [08](../specs/08-base-build.md) 11, [21](../specs/21-boot-integrity.md) 6.4 | none: a comparison report |
 
 Helpers in `os/tests/`: `integrity_groups.py` (which group runs which test, and the merge of their results), `verity-repro.py` (pushed into the VM for `V1`), `oci-registry.py` and `make-variant.py` (for `updates.py`). The lab tools `sleep-soak.sh` and `graphics-test.sh` test the real machine and are not run in CI.

@@ -1667,14 +1667,24 @@ def part_fp():
         else:
             inside_reg = False
     cache_ok = "application/x-rouge-test=org.rouge.Test.desktop;" in (kd.get("cache") or "").splitlines()
-    kinds_ok = gio_rc == 0 and "org.rouge.Test.desktop" in listed and cache_ok
-    record("F10", "After an app is installed for the user, the kind of file it declares is found for it",
+    # It declares programs too (T576): the image's list keeps them from it.
+    prog = (kd.get("gio_program") or [1, ""])[1]
+    opened = (kd.get("open_program") or [1, ""])[1]
+    kept = (prog.splitlines() or [""])[0].endswith(": rouge-not-opened.desktop") and "org.rouge.Test.desktop" in prog
+    refused = ("rc=0" in opened.splitlines() and "a file was not opened: no app opens this kind by a click" in opened
+               and "hello from" not in opened)
+    kinds_ok = gio_rc == 0 and "org.rouge.Test.desktop" in listed and cache_ok and kept and refused
+    record("F10", "After an app is installed for the user, the kind of file it declares is found for it, and a "
+           "program is not opened by it",
            "the app's exported desktop entry declares application/x-rouge-test; after the install, the user "
            "installation's exports/share/applications holds a mimeinfo.cache (written by Flatpak's trigger with "
            "the image's update-desktop-database) that names the entry for that kind, and gio mime for that kind, "
-           "run in the user's session, lists org.rouge.Test.desktop among the registered applications",
+           "run in the user's session, lists org.rouge.Test.desktop among the registered applications; the entry also "
+           "declares application/x-executable: gio mime registers it for that kind and names rouge-not-opened.desktop "
+           "as the default, and gio open of a program runs that entry's program and not the app",
            kinds_ok,
-           f"cache names it {cache_ok}; gio rc {gio_rc}, registered {listed}\n" + json.dumps(kd, indent=1)[:4000])
+           f"cache names it {cache_ok}; gio rc {gio_rc}, registered {listed}; programs kept from it {kept}, "
+           f"gio open refused {refused}\n" + json.dumps(kd, indent=1)[:4000])
 
     # F3: run with the patch; remove.
     ru = r.get("run", {})

@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""The kinds of file that no app opens by a click, and the image's list that
+gives them to our refusing entry (task T576; os/docs/desktop-entries.md; the
+design: kit/docs/proposals/default-apps.md, "What no app opens by a click").
+
+    not-opened-kinds write [ROOT]
+    not-opened-kinds check
+    not-opened-kinds self-test
+
+The kinds are derived from the image's own MIME database, never written by
+hand:
+
+1. programs: application/x-executable, application/x-sharedlib and
+   application/x-desktop, and every kind that is a subclass of one already in,
+   again until nothing is added, but never a text kind (one under text/, or
+   with text/plain among its own parents), nor anything through one;
+2. every inode/ kind but inode/directory and its subclasses;
+3. application/octet-stream, a file nobody can name.
+
+Aliases are resolved first: the list holds canonical names only.
+
+Beside them the list names Files for folders (inode/directory), only in an
+image where Files' own entry declares that kind.
+
+write: run by rouge/not-opened.bst's integration command when an image is
+composed, after update-mime-database; writes ROOT's (default /)
+/usr/share/applications/mimeapps.list.
+
+check: run as root inside a finished image (in lint: podman run with this
+file mounted, under the image's python3). It derives the list again from the
+database and the entries the image carries, and compares it with the list
+the image carries. Prints key=value lines for the lint report. Exit 0 when the image
+passes, 1 when it does not.
+
+self-test: the derivation and the check's verdicts on made-up databases and
+images, with no image; it runs anywhere.
+
+Standard library only.
+"""
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+MIME = "usr/share/mime"
+APPS = "usr/share/applications"
+LIST = f"{APPS}/mimeapps.list"
+ENTRY_ID = "rouge-not-opened.desktop"
+PROGRAM = "usr/libexec/rouge/not-opened"
+GIO = "/usr/bin/gio"
+GROUP = "[Default Applications]"
+
+PROGRAMS = ("application/x-executable", "application/x-sharedlib", "application/x-desktop")
+UNNAMED = "application/octet-stream"
+FOLDER = "inode/directory"
+FILES_ID = "com.rougeos.Files.desktop"
+TEXT = "text/plain"
+
+# The entry's keys, all of them: a MimeType=, a DBusActivatable= or a
+# Hidden= is a fault (the design says why of each).
+ENTRY = {
+    "Type": "Application",
+    "Name": "Not Opened",
+    "Comment": "Stands for the kinds of file that no app opens by a click",
+    "Exec": "/usr/libexec/rouge/not-opened %F",
+    "NoDisplay": "true",
+    "Terminal": "false",
+    "StartupNotify": "false",
+}
+
+
+class Fault(Exception):
+    pass
+
+
+def lines(path):
+    with open(path, encoding="utf-8") as fh:
+        return [l.strip() for l in fh if l.strip() and not l.startswith("#")]
+
+
+def derive(mime):
+    """The set, from the database's types, subclasses and aliases files."""
+    aliases = dict(l.split() for l in lines(os.path.join(mime, "aliases")))
+
+    def real(kind):
+        return aliases.get(kind, kind)
+
+    parents = {}
+    for l in lines(os.path.join(mime, "subclasses")):
+        child, parent = l.split()
+        parents.setdefault(real(child), set()).add(real(parent))
+    types = {real(l) for l in lines(os.path.join(mime, "types"))} | set(parents)
+
+    # An empty or partial database must not give a short list in silence.
+    missing = [k for k in PROGRAMS + (UNNAMED, FOLDER) if k not in types]
+    if missing:
+        raise Fault(f"the MIME database {mime} lacks {', '.join(missing)}")
+
+    def below(start, stop=lambda kind: False):
+        found = set(start)
+        while True:
+            more = {k for k, ps in parents.items() if k not in found and ps & found and not stop(k)}
+            if not more:
+                return found
+            found |= more
+
+    def is_text(kind):
+        return kind.startswith("text/") or TEXT in parents.get(kind, ())
+
+    inodes = {k for k in types if k.startswith("inode/")} - below([FOLDER])
+    return below(PROGRAMS, is_text) | inodes | {UNNAMED}
+
+
+def groups(path):
+    """[(group, [(key, value)])] of a key file."""
+    found = []
+    for l in lines(path):
+        if l.startswith("["):
+            found.append((l, []))
+        elif not found or "=" not in l:
+            raise Fault(f"{path}: a line of no group, or with no '=': {l!r}")
+        else:
+            key, value = l.split("=", 1)
+            found[-1][1].append((key.strip(), value.strip()))
+    return found
+
+
+def defaults(root):
+    """{kind: entry} of the list an image must carry."""
+    want = {k: ENTRY_ID for k in derive(os.path.join(root, MIME))}
+    files = os.path.join(root, APPS, FILES_ID)
+    if os.path.exists(files):
+        opens = [v for g, ps in groups(files) if g == "[Desktop Entry]" for k, v in ps if k == "MimeType"]
+        if FOLDER in ";".join(opens).split(";"):
+            want[FOLDER] = FILES_ID
+    return want
+
+
+def write(root):
+    want = defaults(root)
+    path = os.path.join(root, LIST)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# The image's defaults. Written when the image is composed, from its MIME\n"
+                "# database, by os/tools/not-opened-kinds. A person's own choice comes first.\n"
+                f"{GROUP}\n" + "".join(f"{k}={v}\n" for k, v in sorted(want.items())))
+    os.chmod(path, 0o644)
+    return want
+
+
+def check_list(root):
+    """({kind: entry} expected, what is wrong): the list, the entry and the
+    program's file."""
+    bad = []
+    want = defaults(root)
+
+    # The list: one group, each kind once, exactly the kinds expected.
+    try:
+        found = groups(os.path.join(root, LIST))
+    except (OSError, Fault) as e:
+        return want, [f"the image's list cannot be read: {e}"]
+    if [g for g, _ in found] != [GROUP]:
+        bad.append(f"/{LIST}: its groups are {[g for g, _ in found]}, {GROUP} alone expected")
+    pairs = [p for _, ps in found for p in ps]
+    names = [k for k, _ in pairs]
+    for k in sorted({k for k in names if names.count(k) > 1}):
+        bad.append(f"/{LIST}: {k} is there more than once")
+    have = {k: v.rstrip(";") for k, v in pairs}
+    for k in sorted(want.keys() | have.keys()):
+        if k not in have:
+            bad.append(f"/{LIST}: {k} is missing ({want[k]}): an installed app could take it")
+        elif k not in want:
+            bad.append(f"/{LIST}: {k} is given to {have[k]}, and no rule names it")
+        elif have[k] != want[k]:
+            bad.append(f"/{LIST}: {k} is given to {have[k]}, not to {want[k]}")
+
+    # The entry, key by key.
+    path = os.path.join(root, APPS, ENTRY_ID)
+    try:
+        entry = groups(path)
+        if len(entry) != 1 or entry[0][0] != "[Desktop Entry]" or sorted(entry[0][1]) != sorted(ENTRY.items()):
+            bad.append(f"/{APPS}/{ENTRY_ID}: not the entry of the design: {entry}")
+    except (OSError, Fault) as e:
+        bad.append(f"the refusing entry cannot be read: {e}")
+    try:
+        mode = os.stat(os.path.join(root, PROGRAM)).st_mode
+        if not stat.S_ISREG(mode) or mode & 0o555 != 0o555:
+            bad.append(f"/{PROGRAM}: not a file everyone can run ({stat.filemode(mode)})")
+    except OSError as e:
+        bad.append(f"the refusing entry's program: {e}: GIO passes over an entry whose program is missing")
+
+    # No other list: one in /etc/xdg, one with a desktop's name, or an old
+    # defaults.list. Anywhere under /etc and /usr, so that a folder a session
+    # adds to its search path is covered.
+    for top in ("etc", "usr"):
+        for d, _, files in os.walk(os.path.join(root, top)):
+            for f in sorted(files):
+                p = os.path.relpath(os.path.join(d, f), root)
+                if p != LIST and (f in ("mimeapps.list", "defaults.list") or f.endswith("-mimeapps.list")):
+                    bad.append(f"/{p}: another list of defaults, which could come before /{LIST}")
+    return want, bad
+
+
+def run(cmd, env):
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
+    return r.returncode, r.stdout, r.stderr
+
+
+def check():
+    try:
+        want, bad = check_list("/")
+    except (OSError, ValueError, Fault) as e:
+        print(f"the kinds cannot be derived: {e}")
+        return 1
+    kinds = sorted(k for k, v in want.items() if v == ENTRY_ID)
+    print(f"not_opened_kinds={len(kinds)} {' '.join(kinds)}")
+    print(f"folders={want.get(FOLDER, 'no default')}")
+
+    home = tempfile.mkdtemp()
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8", "HOME": home, "XDG_CURRENT_DESKTOP": "Rouge",
+           "XDG_DATA_HOME": f"{home}/data", "XDG_CONFIG_HOME": f"{home}/config"}
+    try:
+        # The program: status 0, one line that does not name the file.
+        name = f"{home}/a name to keep quiet"
+        try:
+            rc, out, err = run([f"/{PROGRAM}", name], env)
+            if rc != 0 or out or len(err.splitlines()) != 1 or name in err:
+                bad.append(f"/{PROGRAM}: status {rc}, output {out!r}, error output {err!r}")
+        except OSError as e:
+            bad.append(f"/{PROGRAM} does not run: {e}")
+        # What GIO answers.
+        named = 0
+        for kind in sorted(want):
+            rc, out, err = run([GIO, "mime", kind], env)
+            first = (out.splitlines() or [""])[0]
+            if rc == 0 and first.startswith("Default application") and first.endswith(f": {want[kind]}"):
+                named += 1
+            else:
+                bad.append(f"gio mime {kind} does not name {want[kind]}: {(out + err).strip()!r}")
+        print(f"defaults_named_by_gio={named}")
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+    for b in bad:
+        print(b)
+    return 1 if bad else 0
+
+
+# A small database: what each kind is there for is in self_test's `want`.
+TYPES = """application/octet-stream application/x-executable application/x-sharedlib application/x-desktop
+application/x-theme application/x-bundle application/x-bundle-two application/x-script application/x-data
+application/pdf application/x-old-image text/plain text/x-python text/x-python3 inode/directory
+inode/mount-point inode/socket inode/fifo""".split()
+SUBCLASSES = """application/x-desktop text/plain
+application/x-theme application/x-desktop
+application/x-bundle application/x-executable
+application/x-bundle-two application/x-bundle
+application/x-script application/x-executable
+application/x-script text/plain
+application/x-data application/x-script
+application/x-old-image application/x-program-alias
+text/x-python application/x-executable
+text/x-python text/plain
+text/x-python3 text/x-python
+inode/mount-point inode/directory
+"""
+ALIASES = """application/x-program-alias application/x-executable
+application/x-gnome-app-info application/x-desktop
+"""
+WANT = {
+    "application/x-executable", "application/x-sharedlib", "application/x-desktop",  # the start
+    "application/x-theme",  # below a start kind that is text itself
+    "application/x-bundle", "application/x-bundle-two",  # below a program, and below that
+    "application/x-old-image",  # its parent is named by an alias
+    "inode/socket", "inode/fifo", "application/octet-stream",
+    # Not: x-script (text/plain is a parent), x-data (only through x-script),
+    # text/x-python and python3, inode/directory and mount-point, pdf.
+}
+
+
+def self_test():
+    failed = 0
+    top = tempfile.mkdtemp()
+
+    def put(root, path, text, mode=0o644):
+        p = os.path.join(root, path)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(p, mode)
+
+    def edit(root, path, old, new):
+        with open(os.path.join(root, path), encoding="utf-8") as f:
+            text = f.read()
+        assert old in text, (path, old)
+        put(root, path, text.replace(old, new), os.stat(os.path.join(root, path)).st_mode & 0o777)
+
+    def image(n, files=None):
+        root = os.path.join(top, str(n))
+        put(root, f"{MIME}/types", "\n".join(TYPES) + "\n")
+        put(root, f"{MIME}/subclasses", SUBCLASSES)
+        put(root, f"{MIME}/aliases", ALIASES)
+        put(root, f"{APPS}/{ENTRY_ID}", "[Desktop Entry]\n" + "".join(f"{k}={v}\n" for k, v in ENTRY.items()))
+        put(root, PROGRAM, "#!/bin/sh\n", 0o755)
+        os.makedirs(os.path.join(root, "etc/xdg"))
+        if files:
+            put(root, f"{APPS}/{FILES_ID}", f"[Desktop Entry]\nExec=files %F\nMimeType={files}\n")
+        write(root)
+        return root
+
+    def say(ok, what, detail):
+        nonlocal failed
+        failed += not ok
+        print(f"not-opened-kinds self-test: {'ok ' if ok else 'BAD'} {what}: {detail}")
+
+    line = f"={ENTRY_ID}\n"
+    entry = f"{APPS}/{ENTRY_ID}"
+    cases = [
+        # (what, the change to a good image, a part of the line expected or None)
+        ("the image as written", lambda r: None, None),
+        ("a missing kind", lambda r: edit(r, LIST, f"application/x-bundle-two{line}", ""),
+         "application/x-bundle-two is missing"),
+        ("an extra kind", lambda r: edit(r, LIST, f"{GROUP}\n", f"{GROUP}\napplication/pdf{line}"),
+         "application/pdf is given to"),
+        ("folders given to Files in an image without it",
+         lambda r: edit(r, LIST, f"{GROUP}\n", f"{GROUP}\n{FOLDER}={FILES_ID}\n"), f"{FOLDER} is given to"),
+        ("a text kind below a program", lambda r: edit(r, LIST, f"{GROUP}\n", f"{GROUP}\ntext/x-python{line}"),
+         "text/x-python is given to"),
+        ("an alias in place of the kind",
+         lambda r: edit(r, LIST, f"application/x-desktop{line}", f"application/x-gnome-app-info{line}"),
+         "application/x-desktop is missing"),
+        ("a kind the database gained after the list was written",
+         lambda r: put(r, f"{MIME}/subclasses", SUBCLASSES + "application/x-new application/x-bundle\n"),
+         "application/x-new is missing"),
+        ("a kind twice", lambda r: edit(r, LIST, f"{GROUP}\n", f"{GROUP}\ninode/fifo{line}"), "more than once"),
+        ("a kind given to another app", lambda r: edit(r, LIST, f"inode/fifo{line}", "inode/fifo=other.desktop\n"),
+         "inode/fifo is given to other.desktop"),
+        ("another group", lambda r: put(r, LIST, open(os.path.join(r, LIST)).read()
+                                        + "[Added Associations]\napplication/pdf=other.desktop;\n"), "its groups are"),
+        ("no list", lambda r: os.unlink(os.path.join(r, LIST)), "cannot be read"),
+        ("a list in /etc/xdg", lambda r: put(r, "etc/xdg/mimeapps.list", f"{GROUP}\n"),
+         "/etc/xdg/mimeapps.list: another list"),
+        ("a list with the desktop's name", lambda r: put(r, f"{APPS}/rouge-mimeapps.list", f"{GROUP}\n"),
+         "rouge-mimeapps.list: another list"),
+        ("the entry declares a kind", lambda r: edit(r, entry, "Terminal=false\n", "Terminal=false\nMimeType=a/b;\n"),
+         "not the entry of the design"),
+        ("the entry is hidden", lambda r: edit(r, entry, "NoDisplay=", "Hidden="), "not the entry of the design"),
+        ("no entry", lambda r: os.unlink(os.path.join(r, entry)), "the refusing entry cannot be read"),
+        ("no program", lambda r: os.unlink(os.path.join(r, PROGRAM)), "program is missing"),
+        ("a program nobody can run", lambda r: os.chmod(os.path.join(r, PROGRAM), 0o644), "everyone can run"),
+    ]
+    try:
+        for n, (what, change, expected) in enumerate(cases):
+            root = image(n)
+            if n == 0:
+                got = derive(os.path.join(root, MIME))
+                say(got == WANT, "the set of the made-up database",
+                    f"missing {sorted(WANT - got)}, extra {sorted(got - WANT)}")
+            change(root)
+            _, bad = check_list(root)
+            ok = not bad if expected is None else any(expected in b for b in bad)
+            say(ok, what, "accepted" if not bad else "refused (" + "; ".join(bad) + ")")
+        for n, (what, files, given) in enumerate([("Files that declares folders", f"a/b;{FOLDER};", True),
+                                                  ("Files that declares another kind", "a/b;", False)]):
+            root = image(f"files-{n}", files)
+            _, bad = check_list(root)
+            with open(os.path.join(root, LIST), encoding="utf-8") as f:
+                has = f"{FOLDER}={FILES_ID}\n" in f.read()
+            say(has == given and not bad, what, f"folders {'given to it' if has else 'not given'}; {bad or 'accepted'}")
+        root = image("files-line-gone", f"{FOLDER};")
+        edit(root, LIST, f"{FOLDER}={FILES_ID}\n", "")
+        _, bad = check_list(root)
+        say(any(f"{FOLDER} is missing" in b for b in bad), "Files in the image and no line for folders", bad)
+        root = image("partial")
+        put(root, f"{MIME}/types", "text/plain\n")
+        put(root, f"{MIME}/subclasses", "")
+        try:
+            say(False, "a database without the kinds", f"gave {derive(os.path.join(root, MIME))}")
+        except Fault as e:
+            say(True, "a database without the kinds", f"refused ({e})")
+    finally:
+        shutil.rmtree(top, ignore_errors=True)
+    print(f"not-opened-kinds self-test: {'pass' if not failed else f'{failed} case(s) wrong'}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args[:1] == ["write"] and len(args) <= 2:
+        try:
+            root = args[1] if len(args) == 2 else "/"
+            for k, v in sorted(write(root).items()):
+                print(f"{k}={v}")
+        except (OSError, ValueError, Fault) as e:
+            sys.exit(f"not-opened-kinds: {e}")
+    elif args == ["check"]:
+        sys.exit(check())
+    elif args == ["self-test"]:
+        sys.exit(self_test())
+    else:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        sys.exit(2)
