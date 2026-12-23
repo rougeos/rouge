@@ -5,9 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-19
-updated: 2026-12-23T06:02Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T06:31Z
 ---
 
 ## Goal
@@ -43,11 +41,15 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
 3. 3: the OCI registry as it works today
 4. Run both against real servers first, then I choose
 
+## Answer
+
+- 2026-12-23T06:27Z option 1: 1: native format as files on Cloudflare (Recommended); Native format + keys directly in image.
+
 ## Done when
 
 - [x] The form is chosen from a comparison with measurements: a whole Flatpak runtime of ours built from our freedesktop-sdk pin, against the framework as a shared Flatpak extension over the stock platform;
   - sizes, who carries the platform's security updates, the graphics extensions on Nvidia and on a hardware variant
-- [ ] Where it is served from (an OCI remote on our registry or an ostree repository), how it is signed and with which key, and how an installed machine trusts it: proposed to the owner, with the name
+- [x] Where it is served from (an OCI remote on our registry or an ostree repository), how it is signed and with which key, and how an installed machine trusts it: proposed to the owner, with the name
 - [ ] Built by BuildStream from the same Node element as the image, published by the workflow, and an app installed per user from it starts in the session
 
 ## Log
@@ -120,3 +122,8 @@ On C ('double sign'), one thing to know and one thing to tell me when you answer
   - what it does not do: the source's settings stay in the account's own folder, so a program running as the person can turn the check off there, or put a keyring file of its own beside it; both were tried and both let a version signed with a key the image does not hold through. That is so with a copied key too.
   - Not tried: aarch64; an OCI source (read in the source: no such fallback there); the folder also being trusted by every other source that has no key of its own.
   - Outputs in the untracked build/app-delivery/ (key-in-image-1.txt, -2.txt)
+- 2026-12-23T06:27Z answered: option 1 (1: native format as files on Cloudflare (Recommended)); Native format + keys directly in image.
+- 2026-12-23T06:31Z Coordinator: the owner chose (2026-12-23) the native format as plain files on Cloudflare, with the keys in the image. Recorded as D406; the specs and the plan are updated.
+  - Stage 2, next: the elements that build the framework's extension and a first app into a repository, the source added to each account with checking on and no key, and an image test that installs, updates and refuses with TEST keys.
+  - Not settled and asked only when a real publication is near: where the second private key lives, who makes the keys and the storage
+- 2026-12-23T06:31Z checked: Where it is served from (an OCI remote on our registry or an ostree repository), how it is signed and with which key, and how an installed machine trusts it: proposed to the owner, with the name
