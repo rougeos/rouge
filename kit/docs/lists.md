@@ -221,7 +221,7 @@ Nothing of the renderer appears here (spec 13, section 2).
 | batch field `trace` | Diagnostics only (timings of the commit); a backend may ignore it. |
 | kind `tlist` | A list whose rows the core builds. Props: `template`, `key` (the record field that names a record), `estimate`. |
 | op `["rd", id, start, delete, records]` | Splice records into a `tlist`. A field drawn as an icon names its drawing by a shared id, `{"gls": id}` (protocol.md, "Shared styles and glyphs"); the React renderer writes it so by itself. |
-| prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), or `{"row": key}`. Its first frame is already there. |
+| prop `scroll_start` | Where the list is built showing: `"start"`, `"end"` (a thread opening at its newest message), `{"row": key}`, or `{"top": {"key": key, "inset": 8}}` (that row first in view). Its first frame is already there. |
 | prop `follow_end` | The list follows its end (a conversation): it opens there, and while it is there, records added at the end are drawn in view in their first frame, with no glide; scrolled up, the view stays. When its viewport changes height (a compose field below it grows) and it was at its end, its end stays in view in the frame of the change. React: `shouldFollowEnd` on `<TemplateList>`. Checked by `lists.follow-end`. |
 | op `["sh", id, place]` | Show a place now, in the frame that draws this batch (the same places). React: `native.show(node, place)` from a layout effect travels with the commit that changed the records, so a list given new content (another folder) shows its start, or the row asked for, in its first frame. |
 | a record's field `{"pixels": N}` | A picture decoded elsewhere, by its number (`docs/images.md`, "Decoded pixels"): the list keeps its pixels while one of its records names them. |
@@ -270,6 +270,31 @@ the new rows. A keyboard move in a list, table or sidebar sends `{"visible": key
 effect of the commit that changes the selection, so the selected row is never drawn outside
 the list (`table.held-down-row-always-in-view` in the components' behaviour suite). Checked frame by frame by `lists.place-first-frame` and `lists.show-same-frame`
 in the conformance suite.
+
+### A row at the list's top
+
+`native.show(list, { top: key })` makes one row the first in view, such as a section's header
+(T874); `initialScroll={{ top: key }}` opens the list there. The row is placed from the rows as they
+are laid out, not from `rowHeight`, so rows of several heights and a padding above them are right,
+also for a row that was not built yet.
+
+```tsx
+useLayoutEffect(() => {
+  if (list.current && section) {
+    native.show(list.current, { top: `h:${section}` });
+  }
+}, [section]);
+```
+
+- **In a list with a `scroll-fade`** the row stands clear of the whole fade: 40 pt below the edge
+  with the default fade, where the end of the row before it shows, faded.
+- **`{ top: key, inset: 8 }`** puts the row's top 8 pt below the edge instead, whatever the fade: for
+  a header with room of its own above its words.
+- **Always a move:** a row already in view goes to the top too. `{ visible: key }` is the place that
+  leaves it.
+- **Near the end** the list goes as far as it scrolls. A key that no item has moves nothing.
+
+Checked frame by frame by `list-top.*` in the behaviour suite.
 
 ## No asynchronous loading: the rule for apps
 

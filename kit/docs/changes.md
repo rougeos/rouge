@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A list can show a given row at its top** (T874; [lists.md](lists.md), "A row at the list's top").
+  `native.show(list, { top: key })` makes a template list's row, such as a section's header, the first
+  in view, and `initialScroll={{ top: key }}` opens the list there.
+  - The row stands clear of the list's `scroll-fade`. `{ top: key, inset: 8 }` puts its top 8 pt below
+    the edge instead.
+  - It is right for rows of several heights, so an app no longer works the offset out itself.
+
 - **Note. A curve or a duration of its own in an app fails the checks** (T291; [motion.md](motion.md)).
   No app has one today. Name a purpose instead: `motion-resize` for a change of size, `motion-state`
   for a color, `enter-scale exit-scale` for something that appears and leaves.

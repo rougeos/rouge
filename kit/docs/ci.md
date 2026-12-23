@@ -510,6 +510,8 @@ every other check's starts of one app are processes of their own; `launches` uns
 `scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
 takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
 
+`list-top` (T874: a list shown with one row first in view) is in shard 1.
+
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
 the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
 the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.

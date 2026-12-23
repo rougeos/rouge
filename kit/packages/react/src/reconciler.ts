@@ -648,7 +648,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.panning === "free") w.panning = "free";
   if (p.scrollBar === false) w.no_scroll_bar = true;
   if (p.scrollValue) w.scroll_value = p.scrollValue;
-  if (p.initialScroll != null) w.scroll_start = p.initialScroll;
+  if (p.initialScroll != null) w.scroll_start = wirePlace(p.initialScroll);
   if (p.followEnd) w.follow_end = true;
   // Dev mode: where the element was written, and where the component that rendered it was used
   // (jsx-dev-runtime.ts); the core keeps it for review tools. A production build defines
@@ -1032,6 +1032,11 @@ function releaseBytes(b: Uint8Array | undefined) {
 function dropBytes() {
   for (const id of bytesToDrop) host.dropBytes?.(id);
   bytesToDrop = [];
+}
+
+/** A place as the core reads it: one key says which kind it is (crates/core/src/props.rs). */
+function wirePlace(place: ScrollPlace) {
+  return typeof place === "object" && "top" in place ? { top: { key: place.top, inset: place.inset } } : place;
 }
 
 function wireImage(image: Props): Props {
@@ -1542,9 +1547,9 @@ export const native = {
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
   /** Shows a place in a list or scroll area at once, in the frame that draws this update: its
-   *  start, its end, or a template list's row by key (centred unless already in view). Called
+   *  start, its end, or a template list's row by key (`ScrollPlace` says how each lands). Called
    *  from a layout effect, it travels with the commit that changed the rows. */
-  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, place]); scheduleFlush(); },
+  show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, wirePlace(place)]); scheduleFlush(); },
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
    *  fully visible. At once, in the frame that draws this update: called from a layout effect, it
