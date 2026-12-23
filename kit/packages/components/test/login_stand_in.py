@@ -60,9 +60,9 @@ def fields_of(b):
 
 
 class Login:
-    def __init__(self, work, name, refuses=False):
+    def __init__(self, work, name):
         self.address = f"unix:path={os.path.join(work, name + '.bus')}"
-        self.refuses = refuses
+        self.refuses = False
         # Each call: when, its four arguments, how many lines were open as it came, and our end.
         self.calls = []
         self.bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address=1", "--address=" + self.address],

@@ -58,8 +58,8 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     last, no two lines asked for within a second.
   - `over`: the work over, the line is gone and the app goes on. `killed`: the app killed, it is gone.
     `gone`: so it is once the app's thread has ended, its window still open.
-  - `refused`: a service that gives none is asked again with the next summary, the log says so once,
-    and a Quit still asks the app.
+  - `refused`: a service that refuses a new summary leaves the line there was, and is asked again with
+    the next one. The log says so once, and a Quit still asks the app.
   - `sandboxed`: an app in a sandbox asks for none.
 - **windowless**: started with `--windowless`, it has no window until it renders one.
 - **refused**: `--windowless` for an app that does not declare it, and the interface thread for
@@ -938,21 +938,22 @@ def line_on_sway(work):
             check("lifetime.sway.line.sandboxed", asked and len(login.calls) == before, {"asked": asked, "calls": len(login.calls) - before})
         finally:
             s.stop()
-    finally:
-        login.stop()
-    login = Login(work, "login-refuses", refuses=True)
-    try:
         s = started("refused", login)
         try:
-            for n, summary in enumerate(("Copying 214 photos", "Copying 213 photos"), 1):
+            before = len(login.calls)
+            said(s, "Copying 214 photos")
+            taken = bool(wait_for(lambda: len(login.lines()) == 1, 5, 0.02))
+            login.refuses = True
+            for n, summary in enumerate(("Copying 213 photos", "Copying 212 photos"), 2):
                 said(s, summary)
-                wait_for(lambda: len(login.calls) == n, 5, 0.02)
+                wait_for(lambda: len(login.calls) - before == n, 5, 0.02)
             s.cmd("askquit")
             asked = bool(wait_for(lambda: count(s, "quit-request") == 1, 5, 0.02))
             log = lambda: [l.strip() for l in open(s.a.err_path, errors="replace") if "login service" in l]
             lines = wait_for(log, 5, 0.02) or []
-            check("lifetime.sway.line.refused", len(login.calls) == 2 and asked and s.alive() and len(lines) == 1 and "not allowed here" in lines[0],
-                  {"calls": len(login.calls), "asked": asked, "alive": s.alive(), "log": lines})
+            check("lifetime.sway.line.refused", taken and len(login.calls) - before == 3 and login.lines() == [a_line("Copying 214 photos")]
+                  and asked and s.alive() and len(lines) == 1 and "not allowed here" in lines[0],
+                  {"calls": len(login.calls) - before, "lines": login.lines(), "asked": asked, "alive": s.alive(), "log": lines})
         finally:
             s.stop()
     finally:
