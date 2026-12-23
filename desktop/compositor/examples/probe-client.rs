@@ -75,6 +75,10 @@
 //!   popup-told                                   "fractional F": the fractional scale (120ths) last
 //!                                                told to the popup (0: none, or no such object)
 //!   popup-destroy                                destroy it
+//!   popup-exit HOW [submenu]                     rouge_popup_exit_v1 for it, or for its submenu: none,
+//!                                                standard or fade, or a number the protocol has not
+//!   popup-flood N W H RRGGBB                     N popups side by side, each asking for the standard
+//!                                                exit, shown, then all destroyed in one batch
 //!   popup-parents HOW                            popups asked for with these parents, in one batch, none shown:
 //!                                                "ok" or "dead ..."; every one destroyed after. own: the
 //!                                                popup's own xdg_surface; round: P2 from P1, P1 gone, and P1's
@@ -89,6 +93,8 @@
 //!   popup-hide                                   hide it as Chromium and GTK 4 do: the xdg_popup and its
 //!                                                xdg_surface destroyed, then no buffer attached to the bare
 //!                                                surface and a commit; the surface is kept (T683)
+//!   popup-blink N                                on the kept surface, N times: a popup, committed with no
+//!                                                buffer, and hidden once it is configured
 //!   popup-over W H RRGGBB [grab SERIAL]          `popup` on the kept surface; with a popup still open, that
 //!                                                one hidden and the new one asked for in one batch
 //!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
@@ -301,6 +307,22 @@ use material_proto::{
     rouge_material_manager_v1::{self, RougeMaterialManagerV1},
     rouge_material_v1::RougeMaterialV1,
 };
+
+#[allow(non_upper_case_globals, non_camel_case_types, dead_code, unused_imports, clippy::all)]
+mod exit_proto {
+    use wayland_client;
+    use wayland_client::protocol::*;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/rouge-popup-exit-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/rouge-popup-exit-v1.xml");
+}
+use exit_proto::rouge_popup_exit_manager_v1::{Exit, RougePopupExitManagerV1};
+
+const _EXIT_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-popup-exit-v1.xml");
 
 const _MATERIAL_PROTOCOL: &[u8] = include_bytes!("../protocols/rouge-material-v1.xml");
 
@@ -1645,6 +1667,58 @@ fn main() {
                 let _ = cx.queue.roundtrip(&mut cx.state);
                 answer
             }
+            ["popup-exit", how, of @ ..] => {
+                let mgr: RougePopupExitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("popup exit manager");
+                let of = if of.is_empty() { &popup } else { &submenu };
+                let surface = &of.as_ref().expect("a popup first").surface;
+                match *how {
+                    "none" => mgr.set_exit(surface, Exit::None),
+                    "standard" => mgr.set_exit(surface, Exit::Standard),
+                    "fade" => mgr.set_exit(surface, Exit::Fade),
+                    n => mgr
+                        .send_request(exit_proto::rouge_popup_exit_manager_v1::Request::SetExit { surface: surface.clone(), exit: WEnum::Unknown(n.parse().unwrap()) })
+                        .expect("sent"),
+                }
+                match cx.queue.roundtrip(&mut cx.state) {
+                    Ok(_) => "ok".into(),
+                    Err(e) => format!("dead {e}"),
+                }
+            }
+            ["popup-flood", n, w, h, rgb] => {
+                let mgr: RougePopupExitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("popup exit manager");
+                let (w, h, rgb): (i32, i32, u32) = (w.parse().unwrap(), h.parse().unwrap(), u32::from_str_radix(rgb, 16).unwrap());
+                let mut all = Vec::new();
+                for i in 0..n.parse::<i32>().unwrap() {
+                    let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                    pos.set_size(w, h);
+                    pos.set_anchor_rect(10, 10, 1, 1);
+                    // Each a little to the left of and above the one before, which so stays seen.
+                    pos.set_offset(-i * 6, -i * 2);
+                    let surface = cx.compositor.create_surface(&cx.qh, ());
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    let p = xdg.get_popup(Some(&win.as_ref().unwrap().xdg), &pos, &cx.qh, ());
+                    mgr.set_exit(&surface, Exit::Standard);
+                    surface.commit();
+                    cx.state.popup_configured = false;
+                    while !cx.state.popup_configured {
+                        cx.dispatch_for(Duration::from_millis(20));
+                    }
+                    let buf = cx.buffer(w, h, rgb);
+                    surface.attach(Some(&buf), 0, 0);
+                    surface.damage_buffer(0, 0, w, h);
+                    surface.commit();
+                    all.push(Popup { surface, xdg, popup: p, fractional: None });
+                }
+                // Each on the screen before any goes.
+                cx.dispatch_for(Duration::from_millis(400));
+                for p in all.into_iter().rev() {
+                    p.popup.destroy();
+                    p.xdg.destroy();
+                    p.surface.destroy();
+                }
+                cx.roundtrip();
+                "ok".into()
+            }
             ["popup-parents", how] => {
                 let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
                 pos.set_size(20, 20);
@@ -1754,6 +1828,28 @@ fn main() {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead ({e})"),
                 }
+            }
+            ["popup-blink", n] => {
+                let surface = kept.take().expect("a hidden popup");
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(20, 20);
+                pos.set_anchor_rect(10, 10, 1, 1);
+                for _ in 0..n.parse::<usize>().unwrap() {
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    let p = xdg.get_popup(Some(&win.as_ref().unwrap().xdg), &pos, &cx.qh, ());
+                    surface.commit();
+                    cx.state.popup_configured = false;
+                    while !cx.state.popup_configured {
+                        cx.dispatch_for(Duration::from_millis(20));
+                    }
+                    p.destroy();
+                    xdg.destroy();
+                    surface.attach(None, 0, 0);
+                    surface.commit();
+                }
+                kept = Some(surface);
+                cx.roundtrip();
+                "ok".into()
             }
             ["popup-destroy"] => {
                 // Its material object outlives it, inert (material.rs); a new
@@ -3281,6 +3377,7 @@ impl Dispatch<XdgPopup, ()> for State {
 
 delegate_noop!(State: RougeWindowShapeManagerV1);
 delegate_noop!(State: RougeMaterialV1);
+delegate_noop!(State: RougePopupExitManagerV1);
 impl Dispatch<RougeMaterialManagerV1, ()> for State {
     fn event(st: &mut Self, _: &RougeMaterialManagerV1, ev: rouge_material_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         let rouge_material_manager_v1::Event::State { drawn } = ev;
