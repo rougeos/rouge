@@ -39,7 +39,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::launch::{self, Refusal};
-use crate::stuck::{Late, MAX_STUCK, Stuck};
+use crate::stuck::{Late, Stuck};
 
 /// A folder's kind.
 pub const FOLDER: &str = "inode/directory";
@@ -555,6 +555,7 @@ impl Judge {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stuck::MAX_STUCK;
     use std::io::{Error, ErrorKind};
 
     const GLOBS: &str = "# This file was automatically generated\n\
@@ -909,7 +910,7 @@ mod tests {
         assert!(t.elapsed() < Duration::from_millis(50));
         assert!(refused.unwrap_err().message().contains("do not answer"));
         std::thread::sleep(Duration::from_millis(1800));
-        assert!(judge.check_uris_with(vec!["file:///a".into()], Duration::from_secs(1), fs).is_ok());
+        assert!(judge.check_uris_with(vec!["file:///d/".into()], Duration::from_secs(1), fs).is_ok());
     }
 
     #[test]

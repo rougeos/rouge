@@ -89,7 +89,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from behaviour import check, failures, not_judged  # noqa: E402
 from kitapp import CLI, NODE, PAINTER_ENV, window_rect  # noqa: E402
 from painter import wait_for  # noqa: E402
 from lifetime import sway_close  # noqa: E402
@@ -1497,17 +1497,30 @@ def not_dumpable():
 
 
 def in_chroot(folder):
-    """A root of the caller's own: a user namespace of its own (so that it may chroot), in our
-    mount namespace."""
+    """A root of the caller's own, in our mount namespace: chrooted as it is (the checks' container
+    runs as root, with the right to chroot), or else in a user namespace of its own."""
     def prep():
-        os.unshare(os.CLONE_NEWUSER)
-        os.chroot(folder)
+        try:
+            os.chroot(folder)
+        except PermissionError:
+            os.unshare(os.CLONE_NEWUSER)
+            os.chroot(folder)
         os.chdir("/")
     return prep
 
 
 def own_mounts():
-    os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
+    """A mount namespace of the caller's own: as it is, or else in a user namespace of its own."""
+    try:
+        os.unshare(os.CLONE_NEWNS)
+    except PermissionError:
+        os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
+
+
+def refused_here(call):
+    """Why a call_as child could not make its call here, when it is that the machine does not allow
+    it (a container with no user namespaces and no right to make mount namespaces)."""
+    return call.get("error", "") if "PermissionError" in call.get("error", "") else None
 
 
 def traced(started, what):
@@ -1583,12 +1596,20 @@ def serving(work):
         pause()
         empty = os.path.join(work, "serving-root")
         os.makedirs(empty, exist_ok=True)
-        before = len(traced(s, "root"))
-        chrooted = call_as(in_chroot(empty))
-        namespaced = call_as(own_mounts)
-        roots = [r["how"] for r in traced(s, "root")[before:]]
-        check("launches.serving.chroot", chrooted.get("taken") is True and roots[:1] == ["looked"], {"call": chrooted, "roots": roots})
-        check("launches.serving.own-namespace", namespaced.get("taken") is True and roots[1:2] == ["looked"], {"call": namespaced, "roots": roots})
+        sandbox = os.path.join(work, "serving-sandbox")
+        os.makedirs(sandbox, exist_ok=True)
+        open(os.path.join(sandbox, ".flatpak-info"), "w").close()
+        for label, prep, want in (("chroot", in_chroot(empty), "taken"), ("chroot-sandbox", in_chroot(sandbox), "Sandboxed"), ("own-namespace", own_mounts, "taken")):
+            before = len(traced(s, "root"))
+            call = call_as(prep)
+            roots = [r["how"] for r in traced(s, "root")[before:]]
+            name = f"launches.serving.{label}"
+            if refused_here(call):
+                not_judged(name, "this machine lets no process make that root (kit_core's unit case covers the decision)", {"call": call})
+                continue
+            got = call.get("taken") is True if want == "taken" else f"com.rougeos.Launch.{want}" in call.get("said", "")
+            check(name, got and roots == ["looked"], {"call": call, "roots": roots})
+            pause()
     finally:
         s.stop()
     wait_for(lambda: owner_pid() is None, 10, 0.05)
@@ -1605,6 +1626,10 @@ def serving(work):
         pause()
         empty = os.path.join(work, "serving-root")
         stalled = [call_as(in_chroot(empty)) for _ in range(4)]
+        if refused_here(stalled[0]):
+            for name in ("root-stalls", "stuck-cap", "stuck-come-back"):
+                not_judged(f"launches.serving.{name}", "this machine lets no process make a root of its own", {"call": stalled[0]})
+            return
         t = time.monotonic()
         code, said = gdbus("Activate", "{}")
         activate_ms = round((time.monotonic() - t) * 1000)

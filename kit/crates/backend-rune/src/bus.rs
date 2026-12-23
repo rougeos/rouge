@@ -969,7 +969,7 @@ fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
         }
     };
     if let Some((our_ns, ours)) = our_root() {
-        if ns == *our_ns && root == Path::new("/") {
+        if launch::is_our_root(&ns, &root, Some(our_ns)) {
             trace("ours");
             return Ok(*ours);
         }

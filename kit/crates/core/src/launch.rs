@@ -300,6 +300,14 @@ pub fn is_remembered(read: &Read) -> bool {
     matches!(read, Read::Known(_))
 }
 
+/// Whether a caller sees our root, from two links under `/proc` (T584): its mount namespace
+/// (`/proc/PID/ns/mnt`) is ours (`ours`, None when ours could not be read), and its root
+/// (`/proc/PID/root`) is `/`. A caller in a chroot, or in a mount namespace of its own (whose root
+/// may also read as `/`), does not: its root is looked under.
+pub fn is_our_root(ns: &std::path::Path, root: &std::path::Path, ours: Option<&std::path::Path>) -> bool {
+    ours == Some(ns) && root == std::path::Path::new("/")
+}
+
 /// Rules 1 to 3 for what reading a caller came to: [`check_caller`], and a read whose look under
 /// the caller's root did not answer in time refused as that (`CallerStalled`).
 pub fn check_read(read: &Read, own_uid: u32) -> Result<(), Refusal> {
@@ -1203,6 +1211,19 @@ mod tests {
         // Read at last, the caller is known by that read from then on.
         v.note(":1.6", &ok, &check_read(&ok, 1000), later);
         assert_eq!(v.known(":1.6", later), Known::Allowed(TERMINAL.into()));
+    }
+
+    #[test]
+    fn a_caller_sees_our_root_only_in_our_mount_namespace_at_its_root() {
+        use std::path::Path;
+        let ours = Path::new("mnt:[4026531841]");
+        assert!(is_our_root(ours, Path::new("/"), Some(ours)));
+        // A chroot in our namespace.
+        assert!(!is_our_root(ours, Path::new("/home/u/jail"), Some(ours)));
+        // A namespace of its own, whose root reads as `/` from ours.
+        assert!(!is_our_root(Path::new("mnt:[4026532999]"), Path::new("/"), Some(ours)));
+        // Ours not read: every caller's root is looked under.
+        assert!(!is_our_root(ours, Path::new("/"), None));
     }
 
     #[test]
