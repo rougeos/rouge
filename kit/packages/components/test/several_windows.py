@@ -1,0 +1,577 @@
+#!/usr/bin/env python3
+"""An app of several windows (T820; docs/app-structure.md, "Several windows"), on sway and on our
+compositor. The app (test/app/severalWindows.tsx, built by behaviour.sh) renders the windows a check
+names, each with a title bar of its own, a button, a field and a menu; it runs without a window
+(`kit.runsWithoutWindow`) but where a name says `plain`. `SIDE` is `sway` or `ours`.
+
+Two windows, `a` the app's first and `b` opened after it:
+
+- `several.SIDE.open`: each opens at its own first size, with its own title and content, and `a` is as
+  it was. `.minimum`: each has its own smallest size.
+- `.keys`: a key goes to the window that has the keyboard, and no other hears it. `.field`: so does
+  what is typed into a field. `.press`: a press is of the window under the pointer.
+- `.menu`: a menu opens in its own window, is of that one to the display server and to the inspect
+  interface, and Escape closes it alone.
+- `.frames`: what changes in `b` draws no frame in `a`, and the other way round. `.title`: a title is
+  its own window's.
+- `.resized` (ours): a drag of `b`'s corner is told of `b`, with its size. `.moved`: a drag of its title
+  bar moves it and not `a`. `.shape`: each has a radius, and a part that moves it, of its own.
+- `.close`: the person's close of `b` is told of `b`, once; `a` stays. `.again`: `b` opened again is a
+  new window, at its first size, with its content as new.
+
+The app's own window, the first, closed while `b` stays (nothing may lean on it):
+
+- `.own-first`: `a` goes, is told, and the process stays. `.own-first.goes-on`: `b` draws what changes.
+  `.own-first.keys`: it hears the keyboard. `.own-first.launch`: a launch brings it forward and opens
+  none. `.own-first.new-window`: another opens beside it. `.own-first.reader` (sway): assistive
+  technology reads it, and presses its button. `.own-first.work`: with work under way its close is
+  held, and answered. `.own-first.last`: the app goes on with none, and opens one again.
+- `.own-first.sign-out`: with only `b` open, SIGTERM ends the app, told `ended`, with 0.
+
+A window that is another's (a file dialog, in an app that is asked for one):
+
+- `.dialog.no-window`: in an app started with none, it is the first; one opened after it stays as it
+  closes. `.dialog.alone`: it closes with nothing else open, and the app goes on.
+
+An app that ends with its last window (`plain`):
+
+- `.plain.first-closed`: its first window closes, told, while another stays: no `closing`.
+- `.plain.taken-away`: the app renders none: the window used last stays, empty, and the next one is
+  drawn in it. `.plain.last`: the person's close of the last ends it, told `closed`, with 0.
+
+`several.sway.cost`: what a second and a third window take, in private memory and in time from the
+command to their first frame, and what is kept of a first window that closed.
+
+Our compositor's half prints UNJUDGED without its binary, except where the run must have one
+(painter.py). Linux, in the shard's sway session:
+
+    python3 packages/components/test/several_windows.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, re, signal, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+import shape  # noqa: E402
+from atspi import Client  # noqa: E402
+from checks import check, failures  # noqa: E402
+from kitapp import App, InspectError, find, line_call, pointer, send_input  # noqa: E402
+from lifetime import activate, folder  # noqa: E402
+from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "severalWindows.mjs")
+KEPT = {"id": "com.rougeos.test.Several", "runsWithoutWindow": True, "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
+PLAIN = {"id": "com.rougeos.test.SeveralPlain", "titleBar": "hidden", "size": [380, 280], "minSize": [280, 180]}
+# As the app has them (severalWindows.tsx).
+SIZES = {"a": [420, 300], "b": [520, 360], "c": [460, 330]}
+MINIMUMS = {"a": [300, 200], "b": [340, 240]}
+KEY = {"z": 44, "k": 37, "Escape": 1}
+# The window's trace in the log, for a line that fails.
+TRACED = {"KIT_TRACE_WINDOW": "1"}
+# How long something that must not happen is waited for.
+QUIET_S = 0.4
+
+
+class Sway:
+    name = "sway"
+    env = {}
+
+    def windows(self, a):
+        """The app's windows by title."""
+        tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
+        out, stack = {}, [tree]
+        while stack:
+            n = stack.pop()
+            if n.get("pid") == a.p.pid and n.get("type") in ("con", "floating_con"):
+                r = n["rect"]
+                out[n["name"]] = {"id": n["id"], "x": r["x"], "y": r["y"], "size": [r["width"], r["height"]], "focused": n["focused"]}
+            stack += n.get("nodes", []) + n.get("floating_nodes", [])
+        return out
+
+    def on(self, w, *what):
+        subprocess.run(["swaymsg", f"[con_id={w['id']}]", *what], capture_output=True, timeout=5)
+
+    def close(self, w):
+        self.on(w, "kill")
+
+    def focus(self, w):
+        self.on(w, "focus")
+
+    def key(self, name):
+        send_input(f"key {KEY[name]} down\nkey {KEY[name]} up\n")
+
+    def click(self, x, y):
+        pointer("move", int(x), int(y))
+        pointer("click")
+
+    def end(self):
+        pass
+
+
+class Ours:
+    name = "ours"
+
+    def __init__(self, work):
+        self.comp, self.log, self.log_path, rt, self.ctl = shape.start(1, work, "several")
+        self.env = {"XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": "several"}
+
+    def windows(self, a):
+        # One app at a time here.
+        ws = [w for w in ask(self.ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
+        return {w["title"]: {"id": w["id"], "x": w["x"], "y": w["y"], "size": [w["width"], w["height"]], "focused": w["focused"], "shape": w["shape"]} for w in ws}
+
+    def close(self, w):
+        ask(self.ctl, {"cmd": "close", "id": w["id"]})
+
+    def focus(self, w):
+        ask(self.ctl, {"cmd": "test_focus", "id": w["id"]})
+
+    def key(self, name):
+        ask(self.ctl, {"cmd": "test_key", "code": KEY[name]})
+
+    def click(self, x, y):
+        ask(self.ctl, {"cmd": "test_click", "x": x, "y": y})
+
+    def drag(self, x, y, by):
+        ask(self.ctl, {"cmd": "test_drag", "x": x, "y": y, "to_x": x + by[0], "to_y": y + by[1]})
+
+    def end(self):
+        shape.stop(self.comp, self.log, self.log_path, "several.log")
+
+
+class Several:
+    """The app, started on one side."""
+
+    def __init__(self, work, side, label, kit=KEPT, ids="a", args=(), env=None):
+        self.side = side
+        where = folder(work, f"{side.name}-{label}", kit)
+        self.out, self.sock = os.path.join(where, "events.jsonl"), os.path.join(where, "app.sock")
+        extra = {"SEVERAL_OUT": self.out, "SEVERAL_SOCK": self.sock, "SEVERAL_IDS": ids, "WAYLAND_DEBUG": "client", **TRACED, **side.env, **(env or {})}
+        # It owns its name on the bus, for a launch that reaches it.
+        self.a = App(bundle=BUNDLE, size=None, n=0, painter="cpu", cwd=where, args=args, env={"KIT_NEW_INSTANCE": None, **extra})
+        if ids and not args:
+            self.a.wait_first_frame(30)
+        if not wait_for(lambda: os.path.exists(self.sock) or self.a.p.poll() is not None, 30, 0.01) or self.a.p.poll() is not None:
+            raise RuntimeError("the app did not start: " + open(self.a.err_path, errors="replace").read()[-1500:])
+        self.a.wait_sockets()
+
+    def cmd(self, cmd, **more):
+        return line_call(self.sock, {"cmd": cmd, **more}, 10)
+
+    def set(self, *ids):
+        """Renders these windows; returns once they are what the display server has, with the answer."""
+        r = self.cmd("set", ids=list(ids))
+        self.opened(*ids)
+        return r
+
+    def opened(self, *ids):
+        return wait_for(lambda: sorted(self.windows()) == sorted(f"Window {i}" for i in ids), 5, 0.02)
+
+    def windows(self):
+        return self.side.windows(self.a)
+
+    def window(self, id):
+        return self.windows().get(f"Window {id}")
+
+    def events(self, kind, **want):
+        try:
+            all_ = [json.loads(l) for l in open(self.out).read().splitlines() if l.endswith("}")]
+        except OSError:
+            return []
+        return [e for e in all_ if e["event"] == kind and all(e.get(k) == v for k, v in want.items())]
+
+    def closed(self):
+        return [e["id"] for e in self.events("window-closed")]
+
+    def tree(self, id):
+        return self.a.inspect.call("tree", surface=id)
+
+    def said(self, id, of):
+        """The label or the value of a node, in the window `id`."""
+        n = find(self.tree(id), of) or {}
+        return n.get("value") or n.get("label")
+
+    def frames(self, id):
+        return self.a.inspect.call("frames", surface=id)
+
+    def rest(self, *ids):
+        for id in ids:
+            self.a.inspect.idle(5, surface=id)
+
+    def click(self, id, of):
+        w, b = self.window(id), find(self.tree(id), of)["bounds"]
+        self.side.click(w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+
+    def focus(self, id):
+        self.side.focus(self.window(id))
+        return wait_for(lambda: (self.window(id) or {}).get("focused"), 3, 0.02)
+
+    def asked(self):
+        return shape.requests(self.a.err_path)
+
+    def alive(self):
+        return self.a.p.poll() is None
+
+    def ended(self, timeout=8):
+        try:
+            return self.a.p.wait(timeout)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def private_kb(self):
+        return sum(int(l.split()[1]) for l in open(f"/proc/{self.a.p.pid}/smaps_rollup") if l.startswith("Private_Dirty:"))
+
+    def trace(self):
+        """The end of its log, without the requests, for a check that fails."""
+        lines = [l for l in open(self.a.err_path, errors="replace").read().splitlines() if not re.match(r"\[ *\d+[.:]\d+", l)]
+        return lines[-25:]
+
+    def stop(self):
+        self.a.stop()
+
+
+def judge(name, ok, seen, s=None):
+    check(name, bool(ok), seen if ok or s is None else {**seen, "log": s.trace()})
+
+
+def two_windows(s, at):
+    """`a` and `b`, one after the other."""
+    before = s.window("a")
+    s.set("a", "b")
+    s.rest("a", "b")
+    now = s.windows()
+    a, b = s.window("a"), s.window("b")
+    named = s.a.inspect.call("window").get("windows")
+    trees = {i: [bool(find(s.tree(i), f"line-{j}")) for j in "ab"] for i in "ab"}
+    judge(f"{at}.open", a and b and a["size"] == SIZES["a"] and b["size"] == SIZES["b"] and a["id"] == before["id"] and len(now) == 2
+          and sorted(named) == ["a", "b"] and trees == {"a": [True, False], "b": [False, True]},
+          {"windows": now, "named": named, "content": trees}, s)
+
+    titles, minimum = {}, {}
+    for kind, id_, what, args in s.asked():
+        if kind == "xdg_toplevel" and what == "set_title":
+            titles[id_] = args.strip('"')
+        elif kind == "xdg_toplevel" and what == "set_min_size":
+            minimum[id_] = [int(n) for n in re.findall(r"\d+", args)]
+    got = {titles.get(i): m for i, m in minimum.items()}
+    judge(f"{at}.minimum", got == {f"Window {i}": m for i, m in MINIMUMS.items()}, {"told": got}, s)
+
+
+def input_goes_to_its_window(s, at):
+    heard = {}
+    for id in "ba":
+        s.focus(id)
+        before = len(s.events("key"))
+        s.side.key("z")
+        wait_for(lambda: len(s.events("key")) > before, 3, 0.02)
+        time.sleep(QUIET_S)
+        heard[id] = [[e["id"], e["key"]] for e in s.events("key")[before:]]
+    judge(f"{at}.keys", heard == {i: [[i, "z"]] for i in "ab"}, {"heard": heard}, s)
+
+    values = {}
+    for id in "ab":
+        s.focus(id)
+        s.click(id, f"field-{id}")
+        wait_for(lambda: "focused" in (find(s.tree(id), f"field-{id}") or {}).get("states", []), 3, 0.02)
+        for _ in range(1 if id == "a" else 2):
+            s.side.key("k")
+        wait_for(lambda: s.said(id, f"field-{id}") in ("k", "kk"), 3, 0.05)
+        time.sleep(QUIET_S)
+        values[id] = [s.said(i, f"field-{i}") for i in "ab"]
+    judge(f"{at}.field", values["a"][0] == "k" and values["b"] == ["k", "kk"] and len(s.events("key")) == 2, {"after": values}, s)
+
+    s.focus("b")
+    s.click("b", "press-b")
+    wait_for(lambda: s.events("press"), 3, 0.02)
+    s.rest("a", "b")
+    labels = [s.said(i, f"press-{i}") for i in "ab"]
+    judge(f"{at}.press", [e["id"] for e in s.events("press")] == ["b"] and labels == ["pressed 0", "pressed 1"], {"labels": labels}, s)
+
+
+def menu(s, at):
+    s.focus("b")
+    s.click("b", "menu-b")
+    is_open = lambda id: find(s.tree(id), "menu-b-menu") is not None
+    opened = wait_for(lambda: is_open("b"), 3, 0.05)
+    in_a = is_open("a")
+    # The popup's parent, to the display server, is the surface of the toplevel called "Window b".
+    title, toplevel_of, parent = {}, {}, None
+    for kind, id_, what, args in s.asked():
+        named = dict(shape.OBJECT.findall(args))
+        if what == "get_toplevel":
+            toplevel_of[id_] = named.get("xdg_toplevel")
+        elif what == "set_title":
+            title[id_] = args.strip('"')
+        elif what == "get_popup":
+            parent = next((i for k, i in shape.OBJECT.findall(args) if k == "xdg_surface"), None)
+    keys = len(s.events("key"))
+    s.side.key("Escape")
+    gone = wait_for(lambda: not is_open("b"), 3, 0.05)
+    time.sleep(QUIET_S)
+    # A menu that the window draws itself has no popup.
+    is_of_b = parent is None or title.get(toplevel_of.get(parent)) == "Window b"
+    judge(f"{at}.menu", opened and not in_a and gone and is_of_b
+          and len(s.events("key")) == keys and s.window("a") and s.window("b"),
+          {"opened": bool(opened), "in_a": in_a, "parent": title.get(toplevel_of.get(parent)), "popup": parent is not None, "gone": bool(gone),
+           "keys_heard": len(s.events("key")) - keys}, s)
+
+
+def each_draws_its_own(s, at):
+    s.side.click(1, 1)  # the pointer off both, where the output has room for that
+    drawn = {}
+    for id in "ba":
+        s.rest("a", "b")
+        time.sleep(QUIET_S)
+        before = {i: s.frames(i) for i in "ab"}
+        for _ in range(5):
+            s.cmd("tick", id=id)
+        s.rest("a", "b")
+        drawn[id] = {i: s.frames(i) - before[i] for i in "ab"}
+    lines = [s.said(i, f"line-{i}") for i in "ab"]
+    judge(f"{at}.frames", drawn["b"]["a"] == 0 and drawn["b"]["b"] >= 5 and drawn["a"]["b"] == 0 and drawn["a"]["a"] >= 5 and lines == ["a at 5", "b at 5"],
+          {"drawn": drawn, "lines": lines}, s)
+
+    s.cmd("title", id="b", to="Renamed")
+    renamed = wait_for(lambda: sorted(s.windows()) == ["Renamed", "Window a"], 3, 0.02)
+    s.cmd("title", id="b", to="Window b")
+    back = s.opened("a", "b")
+    judge(f"{at}.title", renamed and back, {"windows": sorted(s.windows())}, s)
+
+
+def by_the_mouse(s, at):
+    """Our compositor's: what a person does at a window's frame."""
+    a, b = s.window("a"), s.window("b")
+    of = {i: w["shape"] or {} for i, w in (("a", a), ("b", b))}
+    bars = {i: next(([r[1], r[3]] for r in (o.get("drag") or []) if r[0] == "add"), None) for i, o in of.items()}
+    judge(f"{at}.shape", all(o.get("radius") for o in of.values()) and all(bars[i] and bars[i][0] == 0 and bars[i][1] == w["size"][0] for i, w in (("a", a), ("b", b))),
+          {"radius": [o.get("radius") for o in of.values()], "bars": bars}, s)
+
+    s.focus("b")
+    s.side.drag(b["x"] + 300, b["y"] + 12, (60, 40))
+    wait_for(lambda: s.window("b")["x"] != b["x"], 3, 0.02)
+    a2, b2 = s.window("a"), s.window("b")
+    judge(f"{at}.moved", [b2["x"] - b["x"], b2["y"] - b["y"]] == [60, 40] and (a2["x"], a2["y"]) == (a["x"], a["y"]), {"b": [b["x"], b["y"], b2["x"], b2["y"]]}, s)
+
+    s.side.drag(b2["x"] + b2["size"][0] - 1, b2["y"] + b2["size"][1] - 1, (50, 30))
+    wait_for(lambda: s.events("resized"), 3, 0.02)
+    time.sleep(QUIET_S)
+    told, size = [[e["id"], e["size"]] for e in s.events("resized")], s.window("b")["size"]
+    judge(f"{at}.resized", told == [["b", size]] and size != SIZES["b"] and s.window("a")["size"] == SIZES["a"], {"told": told, "size": size}, s)
+
+
+def closes(s, at):
+    was = s.window("b")["id"]
+    s.side.close(s.window("b"))
+    gone = s.opened("a")
+    time.sleep(QUIET_S)
+    judge(f"{at}.close", gone and s.closed() == ["b"] and s.cmd("state")["ids"] == ["a"] and s.alive() and not s.events("closing"),
+          {"closed": s.closed(), "windows": sorted(s.windows())}, s)
+    s.set("a", "b")
+    s.rest("a", "b")
+    b = s.window("b")
+    judge(f"{at}.again", b and b["id"] != was and b["size"] == SIZES["b"] and s.said("b", "line-b") == "b at 0" and s.said("b", "field-b") != "kk",
+          {"window": b, "line": s.said("b", "line-b")}, s)
+
+
+def own_first(s, at):
+    told = len(s.closed())
+    s.side.close(s.window("a"))
+    gone = s.opened("b")
+    time.sleep(QUIET_S)
+    judge(f"{at}.own-first", gone and s.closed()[told:] == ["a"] and s.alive() and not s.events("closing"), {"closed": s.closed()[told:]}, s)
+
+    shown = s.cmd("tick", id="b")
+    s.rest("b")
+    judge(f"{at}.own-first.goes-on", s.said("b", "line-b") == "b at 1", {"line": s.said("b", "line-b"), "shown_ms": shown.get("ms")}, s)
+    s.focus("b")
+    keys = len(s.events("key"))
+    s.side.key("z")
+    heard = wait_for(lambda: s.events("key")[keys:], 3, 0.02)
+    judge(f"{at}.own-first.keys", heard and [[e["id"], e["key"]] for e in heard] == [["b", "z"]], {"heard": heard}, s)
+
+    launches = len(s.events("launch"))
+    code = activate(KEPT["id"])
+    came = wait_for(lambda: len(s.events("launch")) > launches, 5, 0.02)
+    front = wait_for(lambda: (s.window("b") or {}).get("focused"), 3, 0.02)
+    judge(f"{at}.own-first.launch", code == 0 and came and front and len(s.windows()) == 1, {"status": code, "windows": s.windows()}, s)
+
+    s.set("b", "c")
+    s.rest("b", "c")
+    c = s.window("c")
+    judge(f"{at}.own-first.new-window", c and c["size"] == SIZES["c"] and s.said("c", "line-c") == "c at 0" and s.window("b"), {"windows": s.windows()}, s)
+
+    if s.side.name == "sway":
+        try:
+            reader = Client(s.a.p.pid)
+            line = wait_for(lambda: reader.find("b at 1"), 5, 0.2)
+            buttons = [n for n in reader.walk() if n["name"] == "pressed 0"]
+            presses = len(s.events("press"))
+            for n in buttons:
+                reader.call(n["path"], "org.a11y.atspi.Action.DoAction", "0")
+            pressed = wait_for(lambda: len(s.events("press")) - presses == 2, 3, 0.05)
+            judge(f"{at}.own-first.reader", line and len(buttons) == 2 and pressed and sorted(e["id"] for e in s.events("press")[presses:]) == ["b", "c"],
+                  {"line": bool(line), "buttons": len(buttons), "pressed": [e["id"] for e in s.events("press")[presses:]]}, s)
+        except (LookupError, RuntimeError) as e:
+            judge(f"{at}.own-first.reader", False, {"error": str(e)[:400]}, s)
+
+    s.cmd("work")
+    told = len(s.closed())
+    s.side.close(s.window("c"))
+    went = s.opened("b")
+    s.cmd("done")
+    judge(f"{at}.own-first.work", went and s.closed()[told:] == ["c"] and any('"close-held"' in l for l in s.trace()) and s.alive(), {"closed": s.closed()[told:]}, s)
+
+    s.side.close(s.window("b"))
+    none = wait_for(lambda: not s.windows(), 5, 0.02)
+    time.sleep(QUIET_S)
+    goes_on = s.alive() and not s.events("closing")
+    if goes_on:
+        s.set("a")
+        s.rest("a")
+    judge(f"{at}.own-first.last", none and goes_on and s.window("a") and s.window("a")["size"] == SIZES["a"] and s.said("a", "line-a") == "a at 0",
+          {"none": bool(none), "goes_on": goes_on, "windows": s.windows()}, s)
+
+
+def series(work, side):
+    at = f"several.{side.name}"
+    s = Several(work, side, "series")
+    try:
+        two_windows(s, at)
+        input_goes_to_its_window(s, at)
+        menu(s, at)
+        each_draws_its_own(s, at)
+        if side.name == "ours":
+            by_the_mouse(s, at)
+        closes(s, at)
+        own_first(s, at)
+    except (InspectError, OSError, RuntimeError, TypeError, KeyError) as e:
+        judge(f"{at}.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
+    finally:
+        s.stop()
+
+
+def sign_out(work, side):
+    s = Several(work, side, "sign-out", ids="a,b")
+    try:
+        both = s.opened("a", "b")
+        s.side.close(s.window("a"))
+        s.opened("b")
+        s.a.p.send_signal(signal.SIGTERM)
+        code = s.ended()
+        reasons = [e["reason"] for e in s.events("closing")]
+        judge(f"several.{side.name}.own-first.sign-out", both and code == 0 and reasons == ["ended"], {"status": code, "closing": reasons}, s)
+    finally:
+        s.stop()
+
+
+def dialog(work, side):
+    at = f"several.{side.name}.dialog"
+    s = Several(work, side, "dialog", ids="", args=("--windowless",))
+    try:
+        none = not s.windows()
+        s.set("b")
+        alone = s.window("b")
+        s.set("b", "a")
+        s.rest("b", "a")
+        beside = s.window("a")
+        s.side.close(s.window("b"))
+        left = s.opened("a")
+        s.cmd("tick", id="a")
+        s.rest("a")
+        judge(f"{at}.no-window", none and alone and alone["size"] == SIZES["b"] and beside and beside["size"] == SIZES["a"] and left and s.closed() == ["b"]
+              and s.said("a", "line-a") == "a at 1", {"alone": alone, "beside": beside, "left": sorted(s.windows())}, s)
+        s.side.close(s.window("a"))
+        wait_for(lambda: not s.windows(), 5, 0.02)
+        s.set("b")
+        s.side.close(s.window("b"))
+        gone = wait_for(lambda: not s.windows(), 5, 0.02)
+        time.sleep(QUIET_S)
+        judge(f"{at}.alone", gone and s.closed() == ["b", "a", "b"] and s.alive() and not s.events("closing"), {"closed": s.closed()}, s)
+    finally:
+        s.stop()
+
+
+def plain(work, side):
+    """An app that ends with its last window."""
+    at = f"several.{side.name}.plain"
+    s = Several(work, side, "plain", kit=PLAIN, ids="a,b")
+    try:
+        both = s.opened("a", "b")
+        s.side.close(s.window("a"))
+        left = s.opened("b")
+        time.sleep(QUIET_S)
+        judge(f"{at}.first-closed", both and left and s.closed() == ["a"] and s.alive() and not s.events("closing"), {"closed": s.closed()}, s)
+        was = s.window("b")["id"]
+        s.cmd("set", ids=[])
+        time.sleep(QUIET_S)
+        kept = s.windows()
+        s.set("c")
+        s.rest("c")
+        judge(f"{at}.taken-away", [w["id"] for w in kept.values()] == [was] and s.window("c") and s.window("c")["id"] == was and s.said("c", "line-c") == "c at 0",
+              {"kept": kept, "after": s.windows()}, s)
+        s.side.close(s.window("c"))
+        code = s.ended()
+        reasons = [e["reason"] for e in s.events("closing")]
+        judge(f"{at}.last", code == 0 and reasons == ["closed"], {"status": code, "closing": reasons}, s)
+    except (InspectError, TypeError) as e:
+        judge(f"{at}.ran", False, {"error": f"{type(e).__name__}: {e}"[:600]}, s)
+    finally:
+        s.stop()
+
+
+def cost(work, side):
+    """What a second and a third take, and what the first leaves, in an app of each kind."""
+    seen = {}
+    for name, kit in (("kept", KEPT), ("plain", PLAIN)):
+        s = Several(work, side, f"cost-{name}", kit=kit)
+        try:
+            mb = lambda: round(s.private_kb() / 1024, 1)
+            s.rest("a")
+            time.sleep(QUIET_S)
+            memory, ms = [mb()], []
+            for ids in ("ab", "abc"):
+                ms.append(s.set(*ids).get("ms"))
+                s.rest(*ids)
+                time.sleep(QUIET_S)
+                memory.append(mb())
+            s.side.close(s.window("a"))
+            s.opened("b", "c")
+            time.sleep(1)
+            seen[name] = {"mb": memory, "ms": ms, "first_closed_mb": mb()}
+        finally:
+            s.stop()
+    # Room for a loaded runner: 17 to 33 ms and a few MB were read there (docs/ci.md).
+    ok = all(max(r["ms"]) < 150 and r["mb"][2] - r["mb"][0] < 40 for r in seen.values())
+    judge("several.sway.cost", ok, seen)
+
+
+def run(work, side):
+    series(work, side)
+    sign_out(work, side)
+    dialog(work, side)
+    plain(work, side)
+
+
+def main():
+    os.chdir(KIT)
+    os.makedirs(os.path.join(KIT, "build"), exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="sw-", dir=os.path.join(KIT, "build")) as work:
+        run(work, Sway())
+        cost(work, Sway())
+        if os.access(COMPOSITOR, os.X_OK):
+            side = Ours(work)
+            try:
+                run(work, side)
+            finally:
+                side.end()
+        elif os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
+            check("several.ours", False, {"error": "no compositor, and this run must have one"})
+        else:
+            print("UNJUDGED several.ours: SKIPPED, no compositor (KIT_COMPOSITOR)", flush=True)
+    return len(failures)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

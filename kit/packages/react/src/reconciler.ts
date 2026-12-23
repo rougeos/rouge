@@ -401,6 +401,12 @@ let saidFragmentRef = false;
 /** The window closed since the last collection at rest (release.ts): one is asked once its tree
  *  is released. */
 let releaseDue = false;
+/** The elements at the top of the tree that are in no `<Window>`: the first one draws them. */
+const loose = new Set<number>();
+let saidLoose = false;
+const addLoose = (child: Instance) => {
+  if (!(child instanceof HostNode && (child.type === "window" || child.type === "shell_surface"))) loose.add(child.id);
+};
 
 /** With KIT_TRACE_WINDOW, a line on the app's log for each step of the window's state here
  *  (docs/environment.md); the backend writes its own. */
@@ -525,6 +531,10 @@ export function releaseWindow(claim: WindowClaim) {
 }
 
 function syncWindow() {
+  if (process.env.NODE_ENV !== "production" && !saidLoose && loose.size && [...thread.windows].filter((c) => c.isOpen).length > 1) {
+    log("[react] an element at the top of the tree is in no <Window>, and the app has several: it is drawn in the first (docs/app-structure.md, \"Several windows\")");
+    saidLoose = true;
+  }
   if (!keepsProcess) return;
   // The window a visible start opened waits for the app's first `<Window>`: a commit before it
   // (a first render of nothing, while the app reads its data) neither hides it nor gives away a
@@ -1426,6 +1436,7 @@ export const hostConfig: any = {
     ops.push(["a", parent.id, child.id, 0]);
   },
   appendChildToContainer(_c: unknown, child: Instance) {
+    addLoose(child);
     send(child);
     ops.push(["a", 0, child.id, 0]);
   },
@@ -1435,6 +1446,7 @@ export const hostConfig: any = {
     ops.push(["a", parent.id, child.id, before.id]);
   },
   insertInContainerBefore(_c: unknown, child: Instance, before: Instance) {
+    addLoose(child);
     send(child);
     ops.push(["a", 0, child.id, before.id]);
   },
@@ -1443,6 +1455,7 @@ export const hostConfig: any = {
     ops.push(["d", parent.id, child.id]);
   },
   removeChildFromContainer(_c: unknown, child: Instance) {
+    loose.delete(child.id);
     forget(child);
     ops.push(["d", 0, child.id]);
   },

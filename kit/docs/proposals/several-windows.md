@@ -321,10 +321,16 @@ Under our compositor and on macOS, each seen to fail on today's code first:
    asks reaches it by that root. Nothing to see. Its time to the first frame and its memory are held to
    today's. `<Window>` takes `id` and `title` from here on, so an app with one window can already be
    written to section 1.
-2. **Several**: the table of section 5, `id`, `title`, closing. Then the reading on the test PC (section 4).
-3. **Launches, `bringForward`, commands by window.**
-4. **macOS**, and one graphics device for an app's windows, if the reading asks for it.
-5. **The pages for authors**, with the example of section 2, and `changes.md`. Files moves to it.
+2. **Several**, in four parts that land one by one:
+   - 2a. A second window and any number: the table of section 5, the settings and the close of each, the
+     app's own window closed before the others, and the page for authors with its example. A launch brings
+     forward the window used last. This is what the file dialogs wait for.
+   - 2b. `presented` for each window and the keyboard's coming and going, for T949.
+   - 2c. The rest of closing: one window handing over to another in one commit while others are open
+     (section 3), and unfinished work that names its window.
+   - 2d. Launches by the app's answer, `bringForward`, commands by window.
+3. **macOS** (the window's buttons differ), then the reading on the test PC (section 4), and one graphics
+   device for an app's windows, if it asks for that.
 
 ## Ruled
 

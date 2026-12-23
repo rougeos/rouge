@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. An app may show several windows** (T820; [app-structure.md](app-structure.md), "Several windows"):
+  each `<Window>` at the top of the tree is a window of its own, with its own `id`, title, sizes, focus,
+  menus and close.
+  - They open and close as they are rendered and removed, in any order, the app's first too.
+  - A second `<Window>` was not drawn until now. It is, when it has an `id` that no open one has. Two without
+    an `id` still count as one.
+  - The page says what a view keeps and loses when it moves into a window of its own.
+  - A launch brings the window used last forward, as before. Choosing another, and bringing one forward from
+    the app, come next.
+  - The checks name a window by its `id` in the inspect interface (`"surface"`).
+
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

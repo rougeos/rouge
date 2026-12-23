@@ -27,7 +27,7 @@ use crate::host::{Host, Left, OWN_WINDOW, Program, Share, Slot, unanswered};
 
 /// The app's windows. Changed on the drawing thread, but for [`start`]; read on any. Never held while
 /// the app is told something.
-static TABLE: Mutex<Table> = Mutex::new(Table { windows: Vec::new(), last_slot: OWN_WINDOW, uses: 0, closed: Vec::new(), seconds: Vec::new() });
+static TABLE: Mutex<Table> = Mutex::new(Table { windows: Vec::new(), last_slot: OWN_WINDOW, uses: 0, closed: Vec::new(), seconds: Vec::new(), first: None });
 
 struct Table {
     /// The app's own first, open or not, then the others in the order they were opened.
@@ -40,6 +40,8 @@ struct Table {
     closed: Vec<NodeId>,
     /// The nodes that are not drawn, as another before them has their `id`: said once.
     seconds: Vec<NodeId>,
+    /// The first node of a window in the tree: what is at the top in none is drawn with it.
+    first: Option<NodeId>,
 }
 
 struct Window {
@@ -348,6 +350,11 @@ pub(crate) fn after_batch(h: &mut Host, mut batch: Left) {
         }
         closes = placed.closes;
         changed = t.redraw(!asked.is_empty());
+        let first = asked.first().map(|(node, _)| *node);
+        let was_first = std::mem::replace(&mut t.first, first);
+        if was_first != first && first.is_some_and(|node| program.tree().drawn_in(node).nth(1).is_some()) {
+            batch.touched.extend(was_first.into_iter().chain(first));
+        }
         after = t.drawing();
     }
     for slot in answered {

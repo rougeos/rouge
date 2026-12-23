@@ -20,7 +20,7 @@ process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 // second window are kept here.
 const lines = [];
 const writeSync = fs.writeSync;
-fs.writeSync = (fd, text, ...rest) => (fd === 2 && String(text).includes("a <Window> is not drawn") ? lines.push(String(text)) : writeSync(fd, text, ...rest));
+fs.writeSync = (fd, text, ...rest) => (fd === 2 && /a <Window> is not drawn|is in no <Window>/.test(String(text)) ? lines.push(String(text)) : writeSync(fd, text, ...rest));
 syncBuiltinESMExports();
 
 let send;
@@ -258,6 +258,17 @@ test("an app that ends with its last window: the others close as in any app, and
   assert.deepEqual([seen, names()], [["close a"], ["b", "c"]]);
   await set([]);
   assert.deepEqual([names(), requests], [[], []], "it asks for no window to close: the backend keeps the one used last");
+});
+
+test("an element in no <Window> is said once there are two", async () => {
+  const kit = await load();
+  const of = (...ids) => [h("view", { key: 0 }), ...ids.map((id) => h(kit.Window, { key: id, id, onClose() {} }))];
+  await show(kit, of("a"));
+  assert.deepEqual(lines, []);
+  await show(kit, of("a", "b"));
+  await show(kit, of("a", "b", "c"));
+  assert.equal(lines.length, 1, lines.join(""));
+  assert.match(lines[0], /in no <Window>/);
 });
 
 test("a start's own --size is of the window that opens alone, for as long as it is there", async () => {
