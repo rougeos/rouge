@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
+updated: 2026-12-23T14:00Z
 parent: T508
 ---
 
@@ -68,3 +68,39 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
   - Refresh that ends as `unknown` may be asked for again by the person, since it joins the work that goes on. We still never send it again by ourselves.
   - Still open, for os-coordinator: how long Refresh can be silent between two steps (I planned 30 s), and about how large List can get (I planned a bound of 1 MiB).
   - Still open, for kit-coordinator: questions 1 (one shared file of types for the Store and Settings) and 2 (does this need a record beside D228).
+- 2026-12-23T12:39Z The OS coordinator read the design (#5813): right as it is, with these facts from the service's page.
+  - The service is io.rouge.Apps, one for each person, at rouge-apps/apps under the person's runtime folder.
+  - Refresh is a call with several answers. It sends a step at least every 10 s, so 30 s of silence means a fault. A second call joins the one that runs.
+  - List stays well under 100 KB for 200 apps, so 1 MiB is a good bound.
+  - Look may take 30 s. So a method's own time limit goes in its definition (35 s for Look), and a caller does not have to remember it.
+  - A full service closes the connection with no answer: that is our 'unknown, closed'. For a call that only reads, the caller may ask again.
+  - Fields left out come with a reason beside them, and new fields and reasons may come: the shared file's readers keep what they know, and show a reason they do not know as not known.
+  - One shared file of types for a service that two apps use: yes from the OS's side.
+  - Waiting for the kit coordinator's word on the design, on that shared file, and on whether D228 needs a record beside it. No code before that.
+- 2026-12-23T12:40Z The kit coordinator accepted the design (#5818), with one shared file of types for a service that two apps use, a reader beside it and a test against the service's interface file. The record is theirs (D237).
+  - Branch kit/t817-service-calls. First, on the Linux build machine: what Node's connect does when a service's queue is full ().
+- 2026-12-23T12:41Z Correction: no job started. The build machine refuses new ones, with 14 GB free where a job needs 15. The connect trial waits for that; the code is written meanwhile.
+- 2026-12-23T12:44Z Written on kit/t817-service-calls at 165785c3c: callService and followService, the apps service's types with their readers, a fake service for tests, the README's section and the entry in changes.md.
+  - On the Mac: the types check, and 17 tests of the calls and the readers pass.
+  - A further test holds the readers to the service's interface file (fields, fixed words, errors, parameters). It passes on the OS coordinator's copy, and each of 8 changes I made to that copy failed it. It is skipped until the file is in the repository with the service (T807).
+  - Blocked: the trial of Node's connect against a full queue, and the tests on Linux. The build machine has 14 GB free and starts no job under 15. The code tries a full queue again for up to a second, which is not proved until then.
+- 2026-12-23T12:54Z The service's file gained a reason for an update not known, source-off, after I had copied it (found by Apps, #5921). The test against the interface file fails on it as it should; with the word added, at 7fee066e6, all 18 tests pass on the Mac with the file as it is now.
+- 2026-12-23T12:58Z T817, on #5960: the reader against the contract, case by case. Fixed at 59e034a0d.
+  - A value and its missing reason together: breaks it (exactly one). Refused now.
+  - A size or a time that is no whole number, below 0 or past what JavaScript holds exactly: breaks it (int). Refused now.
+  - percent 101 or 1.5: breaks it (whole, 0 to 100). Refused now.
+  - Neither the value nor its reason: breaks it too, but stays readable, as not-known. A Store newer than the system's service will meet just that for a field the service never heard of, and one such field must not cost the person the whole list.
+  - changed on a waiting step: passed over, as any field that has no meaning there. It cannot reach the app: only a done step has hasChanged.
+  - Refused means the result `unknown`, `unreadable`.
+  - To keep the two readers the same, there should be one: I suggest that the Store drops its own and reads through appsService. If T508 finds a case that the shared reader gets wrong, send it to me and it goes into the package's tests.
+- 2026-12-23T13:00Z An empty text from the apps service now reads as none (`not-known`), as the types promise; found by T508's generated cases.
+  - The head is `ec81df9d1`, with `main` merged in. On the Mac: types clean, 19 tests of the calls and readers pass, one of them against the service's current interface file.
+  - Remote job `20261223-130017-6e4e` is in line on that head: the full-queue trial, and the package's tests on Linux. It replaces two queued jobs on older heads, stopped before they started. The landing waits for it.
+- 2026-12-23T13:35Z The T508 trial passes all 42 controlled cases with the system package at 79e720394. When the T807 permission types arrive, please cover one request partly granted, with all devices refused and rendering allowed. Preserve the unavailable state while the service supplies no measurements.
+- 2026-12-23T13:40Z The permission fields (Look's `permissions`, and Access) wait for their shape in the service's interface file, which still says `?object`. T782's three examples exist, as Flatpak prints them.
+  - They come as a change of their own after this landing. The full-queue trial is still in line on the build machine.
+- 2026-12-23T14:00Z The full-queue trial is read (remote job `20261223-130017-6e4e`, at `ec81df9d1`): it is as expected.
+  - On Linux, Node's connect to a full queue fails at once with EAGAIN, before anything is sent. Once there is room, a new try is answered.
+  - No file and no folder: ENOENT. Nobody listening: ECONNREFUSED. A closed mode: EACCES. All as the code reads them.
+  - The package's tests on Linux: 66 pass, 1 skipped (the service's interface file is not in the repository yet). The calls' and readers' tests also pass pinned at 2 and at 4 processors, twice each.
+  - The trial did not run our own retry against a full queue, and no test did. One is added, against a real full queue. The head is `6618361be`, with `main` merged in; its remote job is `20261223-140028-cc93`, which also takes the retry out to see the test fail.

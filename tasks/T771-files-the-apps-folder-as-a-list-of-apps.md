@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:44Z
+updated: 2026-12-23T14:27Z
 waiting: the owner
 preview: canvas kit/t771-files-apps: Apps
 ---
@@ -78,3 +78,8 @@ What the base brings, and points for the design (from the OS coordinator):
   - The two normal drawings are identical to iteration 3 and the Files typecheck passed. No real data handling. The future app platform will handle removal separately from ordinary Trash.
 - 2026-12-23T12:25Z Signed the six Apps-only files for the third design in local f3285162b1468f59346990ffd889ddf80afb8f56. No push. Keep the two overlays in its registered worktree. Reproduce them from 2aef81344 for kit/packages/components/src/table.tsx and 235667e48 for kit/apps/canvas/dev/addon-prebuilt, each compared with its parent.
 - 2026-12-23T12:44Z The design uses generated rows. Before the live service is connected, T818 must bind confirmation to the original app and discard it if the selected row changes. An interrupted removal cannot be retried automatically.
+- 2026-12-23T12:48Z The proposed T807 removal call checks a separate installation ID. An update keeps it, a reinstall changes it. An app with an unknown data size still gets both choices when it has a record. Without a record only keeping data is supported. The current design is a simulation.
+- 2026-12-23T13:22Z The owner’s 12:20 UTC instruction supersedes the earlier proposal in the goal to remove data with every app. Move to Trash asks which to remove. The preview defaults to Cancel. OS T770 and the installation check in T818 use the updated choice.
+- 2026-12-23T13:47Z T836 is building the confirmation logic separately from this preview. A reinstalled app cannot inherit the original choice and a missing data size cannot authorize deletion. T807 still owns the actual removal.
+- 2026-12-23T14:10Z OS confirmed D410. Removal in the App Store always keeps data. The explicit choice to remove an app and its data belongs in Files or Settings. The Files action still requires installation evidence at confirmation and at removal.
+- 2026-12-23T14:27Z Reviewed both choices and Cancel in T854. Lead with the difference between keeping and deleting data. Keep the selected installation, size and final button explicit. Model a successful uninstall followed by unsuccessful data deletion in the next example.

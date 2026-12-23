@@ -184,6 +184,7 @@
             54 name="out-sort=name:ascending" states=8,24,25,30 ifaces=Accessible,Component
             54 name="out-long=" states=8,24,25,30 ifaces=Accessible,Component
             54 name="out-lsel=" states=8,24,25,30 ifaces=Accessible,Component
+            54 name="out-space=0" states=8,24,25,30 ifaces=Accessible,Component
         39 name="" states=8,24,25,30 ifaces=Accessible,Component
           39 name="" states=8,24,25,30 ifaces=Accessible,Component
             55 name="Documents" states=8,11,18,24,25,30 ifaces=Accessible,Component,Selection,Table

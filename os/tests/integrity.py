@@ -2059,6 +2059,7 @@ def t_memory():
         _, f = v.run("/usr/libexec/rouge/test-memory forkbomb", timeout=180)
         fk = kv(f)
         f_ok = (fk.get("bomb_tasks_max") not in (None, "infinity")
+                and fk.get("service_tasks_max") == fk.get("bomb_tasks_max")
                 and 0 < int(fk.get("bomb_tasks_peak", 0)) <= int(fk.get("bomb_tasks_max", 0))
                 and fk.get("session_can_start") == "yes"
                 and fk.get("bomb_left") == "0"
@@ -2866,6 +2867,10 @@ done
 # first starts through the user's manager; then, for each app-*.service, a
 # line `unit|NAME|PrivateTmp|its main process's TMPDIR|that folder's mode,
 # owner and type`; then the two stopped, and what is left of their folders.
+# And what a start of the second one does besides its program, as
+# `start|Restart|ExecCondition, ExecStartPre and ExecStartPost`: nothing in
+# the image may add to it, or the document an app is opened with is opened
+# twice (kit T625, which starts apps under such names).
 G8_TMP = r"""T=$XDG_RUNTIME_DIR/app-tmp
 systemd-run --user --quiet --collect --slice=app.slice --unit='app-org.example.t\x2dmp@1.service' \
   sh -c 'systemd-run --user --quiet --collect --slice=app.slice --unit=app-org.example.kid@1.service sleep 120; exec sleep 120'
@@ -2875,6 +2880,9 @@ systemctl --user list-units --plain --no-legend --state=active 'app-*.service' |
   d=$(tr '\0' '\n' < "/proc/$p/environ" | sed -n 's/^TMPDIR=//p')
   printf 'unit|%s|%s|%s|%s\n' "$n" "$(systemctl --user show -P PrivateTmp "$n")" "$d" "$(stat -c '%a %U %F' "$d" 2>&1)"
 done
+k=app-org.example.kid@1.service
+printf 'start|%s|%s\n' "$(systemctl --user show -P Restart $k)" \
+  "$(systemctl --user show -P ExecCondition -P ExecStartPre -P ExecStartPost $k | tr -d '\n')"
 systemctl --user stop 'app-org.example.t\x2dmp@1.service' app-org.example.kid@1.service
 echo "left=$(ls -A "$T" | grep -c '^app-org[.]example[.]')"
 """
@@ -3448,6 +3456,27 @@ def t_play():
               "and 75 s after the refusal (the framework ends a bus start whose calls were all refused after 60 s "
               "with none taken), Files' journal lines of the refusals, and every reading")
     checks10, ev10 = {}, []
+    # G11, recorded from the same machine, in G7's first session (task T675,
+    # os/docs/picture-helper.md): os/tests/picture-guest.py holds the checks.
+    title11 = "A picture decoded with the picture helper: the right pixels, from a decoder that reaches nothing of the user's"
+    crit11 = ("os/tests/picture-guest.py, as root in the signed-in user's session, runs /usr/libexec/rouge/picture-helper as that user. "
+              "Pictures: a JPEG (also smaller, filling a square, from a camera on its side, and in CMYK), a PNG, an AVIF in Display P3, a WebP, a GIF, "
+              "a JPEG XL, a BMP, a TIFF, an SVG, two pages of a PDF and one whose title is longer than 64 KiB give exactly the line, the size and the number of bytes asked for, with the colors of their four "
+              "quarters within 6 of 255; --facts gives the facts alone; a page that is not there (of a PDF, a JPEG and a PNG), a file that is no picture, a kind left out of --kinds, "
+              "a source over --max-source, a JPEG, a PNG and a PDF cut short, a PDF with a password, a pipe and a file open for writing each give their own error, exit "
+              "status 1 and no pixels. Limits of the caller's that are lower than the helper's own are no fault. Confinement: a probe mounted over the JPEG decoder, over the picture library's loader and over pdftoppm "
+              "reaches none of a file of the user's, the home folder, the session bus, the system bus, a TCP port of the machine, a file to write in the user's "
+              "runtime folder, one in memory (/dev/shm or /), other processes and the user's environment, and the last two places can start no process and name none to change its limits; the same probe run plainly by "
+              "the user reaches all of them. The JPEG decoder, stopped before it reads the file, has Seccomp 2, NoNewPrivs 1 and 1 GiB of address space. "
+              "In the loader's place 64 threads with memory of their own leave 700 MiB of that, and it is told of four processors, whatever the machine has. "
+              "A decoder that answers a size that was not asked for, a wrong count of pages, a page missing that is there, or a word that is not a decoder's gives failed. "
+              "With --in-flatpak, in a sandbox like Flatpak's, a JPEG, a PNG and an SVG give a picture; in the same with Landlock's first call refused, and outside of "
+              "any, cannotConfine and no pixels. "
+              "In a unit of the user's manager the helper gives a picture; in one with RestrictNamespaces=yes it gives cannotConfine and no pixels "
+              "for a JPEG, a PNG and a PDF. Ends: a decoder that never ends is stopped by --max-seconds 1 (outOfTime, in under 3 s), and within 1 s of that, "
+              "of its reader closing the output while it decodes or after ten bytes of a 16 MB answer, and of its caller being killed (each with a pipe and with a "
+              "pair of sockets), no process of the request is left; a file the caller had open is closed in the helper. The programs are root's, mode 0755, and the helper links glibc and libgcc_s only")
+    checks11, ev11 = {}, []
     files_unit = "app-com.rougeos.Files.service"
     # Every process running Files, the start a launcher makes included
     # (rouge-dev-app's ends with the folder): pgrep's extended pattern.
@@ -3565,6 +3594,7 @@ def t_play():
             record("G8", title8, crit8, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G9", title9, crit9, False, f"the TEST image lacks the play set or the painter:\n{out}")
             record("G10", title10, crit10, False, f"the TEST image lacks the play set or the painter:\n{out}")
+            record("G11", title11, crit11, False, f"the TEST image lacks the play set or the painter:\n{out}")
             return
         v.run("mkdir -p /run/g7 && chmod 755 /run/g7", check=True)
 
@@ -3723,6 +3753,16 @@ def t_play():
                      f"echo pipewire=$({mgr} systemctl --user is-active pipewire.service pipewire.socket wireplumber.service "
                      f"| tr '\\n' ' ')", timeout=60)
         ev9.append(f"--- the services it reads (recorded)\n{o}")
+
+        # G11: the picture helper, in this user's session.
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "picture-guest.py"), "/run/g7/picture-guest.py")
+        _, o = v.run(f"python3 -I /run/g7/picture-guest.py {u} 2>&1 | tail -1", timeout=300)
+        try:
+            r = json.loads(o.strip().splitlines()[-1])
+            checks11 = {str(k): x is True for k, x in r["checks"].items()}
+            ev11.append(json.dumps(r["seen"], indent=1)[:20000])
+        except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+            ev11.append(f"no result from the guest:\n{o[-3000:]}")
 
         # The pieces of the shell: the strip and the painter.
         strip, painter = piece("dev-strip"), piece("painter")
@@ -4338,6 +4378,8 @@ def t_play():
             and all(x == ["no", f"/run/user/{uid}/app-tmp/{n.removesuffix('.service')}", f"700 {u} directory"]
                     for n, x in tmp_units.items())
             and re.search(r"^left=0$", o_t, re.M) is not None)
+        checks8["the image adds no restart and no command to the start of an app"] = (
+            re.search(r"^start\|no\|$", o_t, re.M) is not None)
         ev8.append(f"--- temporary folders, in {round(time.time() - t_tmp, 1)} s\n{o_t}")
 
         # G8, its opens (apps T557, T576): Files declares inode/directory, and
@@ -4822,6 +4864,7 @@ def t_play():
     record("G8", title8, crit8, all(checks8.values()) and bool(checks8), f"checks: {checks8}\n" + "\n".join(ev8))
     record("G9", title9, crit9, all(checks9.values()) and bool(checks9), f"checks: {checks9}\n" + "\n".join(ev9))
     record("G10", title10, crit10, all(checks10.values()) and bool(checks10), f"checks: {checks10}\n" + "\n".join(ev10))
+    record("G11", title11, crit11, all(checks11.values()) and bool(checks11), f"checks: {checks11}\n" + "\n".join(ev11))
 
 
 # --- the development door (task T216, os/docs/dev-image.md) --------------------

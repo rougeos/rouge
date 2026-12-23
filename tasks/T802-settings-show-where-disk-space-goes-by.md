@@ -2,11 +2,11 @@
 id: T802
 title: Settings — Show where disk space goes by app, file and user
 status: in-progress
-owner: apps-t498
+owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
-blocked: Waiting for the owner’s review of iteration 1. T813 integration follows its landing. T803 and T817 cover live measurements.
+updated: 2026-12-23T14:29Z
+blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
 preview: canvas kit/t802-storage-preview: Storage; Storage with account totals; Storage with missing figures
@@ -28,6 +28,11 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - Switch to Storage with account totals to see separate totals for other people, or Storage with missing figures for a partial reading.
   - All names and sizes are made up. This preview can’t clean up space or open real files.
   - your turn: When space runs low, does this show you where to look first?
+- 2026-12-23T13:49Z agent, iteration 2: App Data ranks apps by space used in your account. The bar shows your 314 GB account within a 512 GB disk.
+  - Choose Show All for the 64 GB breakdown and two separate installation estimates, 10 GB for programs and 12 GB for shared runtimes and extensions.
+  - Open Photo Editor for its 20 GB of data and 4 GB program estimate, or Trail Maps for retained data.
+  - In Storage with missing figures, measured sizes stay visible and missing ones say Unknown. The examples are read-only and made up.
+  - Is it clear which numbers count toward your account?
 
 ## Done when
 
@@ -70,3 +75,19 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-23T12:39Z Signed local integration 043efca6d on kit/t802-settings-integration combines 506b17638 and 23251e6d6. The targeted strict type check passed for the storage pane and battery controller together.
   - All three T802 worktrees are clean. The design round remains on ad297a3b7.
 - 2026-12-23T12:39Z blocked: Waiting for the owner’s review of iteration 1. T813 integration follows its landing. T803 and T817 cover live measurements.
+- 2026-12-23T13:24Z For live totals, withhold the app sum until the private usage inventory and active program list agree. Do not collapse duplicate app IDs, treat missing measurements as zero, or count an image program as account space. OS T803 has the coverage question. The visual sample is unchanged.
+- 2026-12-23T13:26Z OS confirmed the T803 requirements. A measured empty set differs from partial coverage. An app installed over an image copy has two locations and one active copy. Only measured whole categories get totals. Shared runtimes and unmatched space remain separate. The form of the fields is pending.
+- 2026-12-23T13:36Z The 74 GB combined sample in this design is superseded. T803 separates 10 GB of estimated installed files from 64 GB of allocated account data. Keep both visible separately. T813 is correcting the independent model before another design iteration.
+- 2026-12-23T13:41Z assigned: Files actions agent
+- 2026-12-23T13:41Z Preparing the next generated preview to correct mixed measurements. Keep the same three entries. The private data ranking can stay visible even when an installed size estimate is unavailable. The live calculation and verification remain separate.
+- 2026-12-23T13:42Z unblocked: Checked the registered ad297a3b7 worktree. No local edits. Canvas matches main and the loader matches 235667e48. The local module is absent, but addon-inputs found an exact match for offscreen work. Staging the correction separately before registration review.
+- 2026-12-23T13:44Z The registered branch is still clean. Using a matching local host for offscreen drawings of a separate generated copy. The original nine samples drew after shortening the temporary socket path under build.
+  - The updated ranking is 20, 16, 14, 6, 5 and 3 GB of app data. The two installation estimates are 10 GB of programs and 12 GB of shared runtimes and extensions. The partial report keeps measured apps visible even when a program estimate or an app’s data total is missing.
+- 2026-12-23T13:47Z Staged the three generated previews and their detail pages for review. App Data ranks 20, 16, 14, 6, 5 and 3 GB. The 64 GB total excludes the two installation estimates of 10 and 12 GB.
+  - Focused types and offscreen draws passed in both themes on a matching existing host. Nine states plus two partial drilldowns keep measured data visible when the program or cache size is missing. Awaiting review before changing the registered sample.
+- 2026-12-23T13:49Z Signed local a8348a58c on kit/t802-storage-preview. Iteration 2 labels the 314 GB account bar separately from disk capacity and formats 0 bytes with the localized long byte unit.
+  - Focused types passed. Nine registered-source examples drew in light and dark on the matching host. Reviewed the small window and both additional partial drilldowns offscreen. Preview --print lists the three original entries in order.
+  - No live data or owner windows. T813 is separate. Verification awaits design approval.
+- 2026-12-23T13:49Z blocked: Waiting for the owner’s review of iteration 2.
+- 2026-12-23T14:25Z The overview puts 512 GB disk next to a bar whose segments add up to 314 GB for this account, with another 72 GB of possible growth. Label what the bar represents and separate disk capacity. Preserve the distinctions between retained data, estimates, missing measurements and occupied bytes.
+- 2026-12-23T14:29Z Correction to the preceding entry. That drawing was from a superseded pass. The registered a8348a58c iteration already labels Your account · 314 GB and Disk capacity · 512 GB separately. Confirmed in storageCapacity and the current overview and partial render. Keep the distinction.

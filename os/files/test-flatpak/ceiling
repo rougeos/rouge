@@ -10,12 +10,13 @@ rouge-flatpak-ceiling 1
 #     (through the app's grant file); here, given to every app, since no
 #     dialog can say yes yet.
 # Each app owns its own id and its own MPRIS name
-# (org.mpris.MediaPlayer2.<id>) without a line here; no line gives one
-# app another's. The portal lines also give the desktop portal's
-# Properties.Get and GetAll, which read every property of every portal
-# interface (which portals exist, their versions, a camera's presence,
-# the screen-cast source types): a read-only leak the proxy cannot
-# filter.
+# (org.mpris.MediaPlayer2.<id>) without a line here. The one line on MPRIS
+# lets an app own the other player names its package declares, one by one:
+# never all of them at once, whoever asks (patch 0003). The portal lines
+# also give the desktop portal's Properties.Get and GetAll, which read
+# every property of every portal interface (which portals exist, their
+# versions, a camera's presence, the screen-cast source types): a
+# read-only leak the proxy cannot filter.
 
 # Given (D190).
 shared network
@@ -27,6 +28,9 @@ portal-service org.freedesktop.portal.Documents
 portal-service org.freedesktop.portal.Flatpak
 portal org.freedesktop.portal.FileChooser
 portal org.freedesktop.portal.NetworkMonitor
+
+# Given (D408): a media player is seen under the names its package declares.
+own org.mpris.MediaPlayer2.*
 
 #yes
 filesystem ~/user

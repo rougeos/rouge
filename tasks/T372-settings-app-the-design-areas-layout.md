@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T12:29Z
+updated: 2026-12-23T13:02Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -157,3 +157,8 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
   - To correct: the partial state contradicts itself (64 GB with no owner in the bar, 56 GB given to apps below).
   - To simplify: one look for a list on both pages, and an app's storage on the app's own page.
   - No change on this branch.
+- 2026-12-23T12:37Z T802's storage pages reviewed again: they fit this design and are ready to show from this side. Advice: register them on T802, not here, and say there that the page around them still waits on iteration 5.
+  - They come into this screen after the owner has answered iteration 5.
+- 2026-12-23T13:02Z The Wi-Fi icon of the shared set (T676, on main) replaces this prototype's own at the next merge of main, with the iteration after the owner's answer.
+  - Then the networks list also shows each network's strength, with the set's weaker-signal versions.
+  - Not taken now: it touches the renderer's icon code, so the native module has to match, and it would change the pictures of the round.

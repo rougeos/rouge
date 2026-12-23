@@ -130,7 +130,7 @@ def back_on_ours(ends, bundle):
     log_path = os.path.join(work, "compositor.log")
     log = open(log_path, "w")
     comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", "1200x800", "--scale", "1", "--renderer", "pixman", "--socket", name, "--control",
-                             "--no-shell-folders", "--shell-reserving", f"{NODE} {CLI} start --app {SHELL} --bundle {bundle}"],
+                             "--no-shell-folders", "--wallpaper", "none", "--shell-reserving", f"{NODE} {CLI} start --app {SHELL} --bundle {bundle}"],
                             cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
     ctl = os.path.join(work, name + ".control")
     ours = {"XDG_RUNTIME_DIR": work, "WAYLAND_DISPLAY": name}

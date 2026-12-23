@@ -1,4 +1,4 @@
-export { render, native, request, stats, notifyOnNextCommit, HostNode, addKeyListener, instantly, recordInputs } from "./reconciler.ts";
+export { render, native, request, stats, notifyOnNextCommit, HostNode, addKeyListener, passKey, instantly, recordInputs } from "./reconciler.ts";
 export type { InputTiming } from "./reconciler.ts";
 export type { KeyPress } from "./reconciler.ts";
 export { VirtualList } from "./virtualList.tsx";
@@ -32,6 +32,6 @@ export { log, runtimeName, heapBytes, shellFeed, isWindowlessStart } from "./pla
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { onClosing } from "./closing.ts";
 export type { ClosingReason, ClosingHandler } from "./closing.ts";
-export { onLaunch } from "./launch.ts";
+export { launchEnvironment, onLaunch } from "./launch.ts";
 export type { Launch, LaunchHandler } from "./launch.ts";
 export type { Fake } from "./fakes.tsx";

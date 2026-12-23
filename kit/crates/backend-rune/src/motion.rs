@@ -74,15 +74,7 @@ pub fn apply(mut e: El, plan: &Plan, matched: bool) -> El {
         let effect = |p| paint::transition(p).unwrap_or_else(Transition::identity);
         let insertion = enter.map(effect).unwrap_or_else(Transition::identity);
         let removal = exit.map(effect).unwrap_or_else(Transition::identity);
-        e = e.transition(Transition::asymmetric(insertion, removal)).transition_motion(
-            enter.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
-            exit.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
-        );
-        // Held on the renderer's clock, from the frame that adds the element: a timer of the
-        // app's would add its own commit, and would wait for whatever else the app is doing.
-        if plan.enter_delay > 0.0 {
-            e = e.enter_delay(plan.enter_delay);
-        }
+        e = presence_timing(e.transition(Transition::asymmetric(insertion, removal)), plan);
     }
     // How the children this batch removes leave, whatever their own exit (a counter's digits),
     // on this element's curve: the renderer otherwise keeps a removed child's own exit curve,
@@ -91,6 +83,26 @@ pub fn apply(mut e: El, plan: &Plan, matched: bool) -> El {
         && let Some(t) = paint::transition(p)
     {
         e = e.child_exit(t).child_exit_motion(anim(p.curve));
+    }
+    e
+}
+
+/// The curves an element appears and leaves on, and how long its entrance waits; nothing for an
+/// element that does neither. Apart from the effect itself because a scroll bar's wrapper takes
+/// the effect from the element it wraps, and these not: without them it plays on the renderer's
+/// own curve, at once.
+pub fn presence_timing(mut e: El, plan: &Plan) -> El {
+    if plan.enter.is_none() && plan.exit.is_none() {
+        return e;
+    }
+    e = e.transition_motion(
+        plan.enter.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
+        plan.exit.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
+    );
+    // Held on the renderer's clock, from the frame that adds the element: a timer of the app's
+    // would add its own commit, and would wait for whatever else the app is doing.
+    if plan.enter.is_some() && plan.enter_delay > 0.0 {
+        e = e.enter_delay(plan.enter_delay);
     }
     e
 }
