@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:30Z
+updated: 2026-12-23T15:35Z
 blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
 ---
 
@@ -96,3 +96,7 @@ Two steps:
   - One comment corrected since (42d84b5cc).
   - The fourteen faults are waiting for a place on the build machine. After them: the numbers and the as-built notes in the documents.
 - 2026-12-23T15:30Z The documents now hold the green run's figures and what was built otherwise (ea1557da7). The faults still wait for a place on the build machine.
+- 2026-12-23T15:35Z Main is merged in (8fa84d907). It had gained the running apps (T788) under the same family as the names.
+  - A fault found by the apps coordinator and here: the package runs one reader a family, so the second of the two to be watched never started. The running apps have a family of their own now, with a test in both orders that fails when the fault is put back.
+  - The type of the names is AppNames, as the coordinator ruled; InstalledApps stays the store service's.
+  - Lands after the pin and the tree with T817, with main merged once more; the fourteen faults still wait for the build machine.

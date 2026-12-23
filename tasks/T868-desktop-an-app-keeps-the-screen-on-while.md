@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:30Z
+updated: 2026-12-23T15:35Z
 waiting: the owner
 preview: canvas kit/t868-sign: Screen kept on: what to choose; Screen kept on: to try
 ---
@@ -93,3 +93,6 @@ A closed lid, or choosing Sleep, always wins.
   - Lint is not yet seen green: it stopped on one unused import on 41229fc3b, and the hosted run is the first to read it since.
   - The 12 breaks have not run. The build machine refused the job for space (14 GB free, 15 needed); it is tried again every ten minutes.
 - 2026-12-23T15:30Z The build machine has room again: the 12 breaks are queued there on ad1654ecb (job 20261223-152949-2c43), behind other agents' jobs. The hosted run 51367761400 is still going.
+- 2026-12-23T15:35Z Hosted desktop run 51367761400 on ad1654ecb read: green in all four compositor parts and the touchpad part, 3,554 lines pass and none fails, lint included.
+  - kept_awake takes 6.5 s with each renderer there; 48 lines of the run are this task's.
+  - The coordinator has read awake.rs and started the two outside readers on ad1654ecb. The code stays as it is until their answers, except for what the 12 breaks show (still queued on the build machine).

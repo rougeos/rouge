@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:32Z
+updated: 2026-12-23T15:36Z
 parent: T797
 ---
 
@@ -93,3 +93,7 @@ Propose the smallest cancellable Kit operation. Detect conflicts, preserve exist
   - Not run on macOS: that new check. It is one of the core's, and the macOS part runs only the package's tests. macOS does take the way with the hidden file, so there the repair is shown only not to break an ordinary copy.
   - Still going: one behavior part on arm64, then x86_64.
   - The repeats with the deliberate faults, on the build machine, were third in line at 15:32Z.
+- 2026-12-23T15:36Z Read build machine job 20261223-150626-ee65 (at 84849d11e, whose file operations of the core are those of c2f135484, compared): passed.
+  - File checks 87 of 87, and the copy's checks 30 times more without a failure.
+  - The new check catches both faults it is for, each by its name: the hidden file given the copy's name without a look, and removed without a look.
+  - A third fault, a hidden file that is never found, fails nine checks.
