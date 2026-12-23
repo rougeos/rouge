@@ -213,6 +213,14 @@ const Group = tiwi(Column)`
   gap-1.5
 `;
 
+// In the column, a group has no header of its own (the owner, 2026-12-23: "I don't understand the
+// categories headers for notifications. One says "Notifications", the other "messages"?"):
+// each notice already names its app; a group is its newest notice, held 6 pt from the others in
+// the group against 12 pt between groups, and under it the button that shows the rest.
+const GroupMore = tiwi(Row)`
+  justify-end
+`;
+
 const GroupHeader = tiwi(Row)`
   items-center
   gap-1
@@ -483,6 +491,18 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
         const isSingle = g.notices.length === 1;
         if (isSingle && !isUnderApp) return card(g.notices[0]!);
         const isOpen = openSources.includes(g.source);
+        if (isBlack && !isUnderApp) {
+          return (
+            <Group key={g.source} role="group" aria-label={S.groupOf(name, g.notices.length)} testID={`${testID}-group-${g.source}`}>
+              {(isOpen ? g.notices : g.notices.slice(0, 1)).map(card)}
+              <GroupMore role="none">
+                <Button size="small" variant="light" testID={`${testID}-group-${g.source}-toggle`} onPress={() => onToggleGroup(g.source)}>
+                  {isOpen ? S.showLess : S.moreFrom(name, g.notices.length - 1)}
+                </Button>
+              </GroupMore>
+            </Group>
+          );
+        }
         return (
           <Group key={g.source} role="group" aria-label={S.groupOf(name, g.notices.length)} testID={`${testID}-group-${g.source}`}>
             <GroupHeader role="none" $gutter={isBlack}>

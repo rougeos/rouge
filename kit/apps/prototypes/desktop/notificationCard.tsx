@@ -341,22 +341,22 @@ const ReplyField = tiwi.view`
 // The controls under the pointer (the owner, 2026-12-21: "The controls on hover shouldn't change
 // the layout. Let's have them be on the right, and have them fade the last line of text to their
 // left."; then, 2026-12-22: "The button placement doesn't work. Maybe fade two lines like macOS
-// does?"): laid over the card's end, in its padding's line (12 pt from the end): the close control
-// centered on the header's line (14 pt, over the time), the actions centered on the text's last
-// two lines (36 pt), which fade out under them. Nothing under them moves. The controls are 20 pt
-// tall: the close control's top 9 pt from the card's top, the actions' bottom 20 pt from its
-// bottom (12 of padding and the 8 by which the two lines are taller than a control).
+// does?"; then, 2026-12-23: "Buttons on hover should be placed relative to the notifications
+// border. Right now they float randomly."): laid over the card's corners, each 10 pt from the
+// border on both sides, whatever the text: the close control in the top end corner, over the time
+// and the unread dot, which give way to it; the actions in the bottom end corner, over the text's
+// last lines, which fade out under them. Nothing under them moves.
 const OverTop = tiwi(Row)`
   absolute
-  top-[9px]
-  end-3
+  top-2.5
+  end-2.5
   items-center
 `;
 
 const OverBottom = tiwi(Row)`
   absolute
-  bottom-5
-  end-3
+  bottom-2.5
+  end-2.5
   items-center
 `;
 

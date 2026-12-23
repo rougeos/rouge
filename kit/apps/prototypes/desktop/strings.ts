@@ -85,6 +85,7 @@ export const strings = {
     clearOne: (title: string) => `Clear ${title}`,
     clearGroup: (app: string) => `Clear ${app} notifications`,
     showAll: (count: number) => `${count} more`,
+    moreFrom: (app: string, count: number) => `${count} more from ${app}`,
     showLess: "Show Less",
     groupOf: (app: string, count: number) => `${app}, ${count} notifications`,
     /** A banner's and a center row's name: its app and its title. */

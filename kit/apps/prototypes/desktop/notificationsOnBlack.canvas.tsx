@@ -83,6 +83,11 @@ const SLIDERS: { value: LevelBarLook; label: string }[] = [
   { value: "bar", label: "Filled bar" },
 ];
 
+const CLOCKS: { value: string; label: string }[] = [
+  { value: "time", label: "Time only (proposed)" },
+  { value: "icon", label: "With the Control Center's icon" },
+];
+
 const ORDERS: { value: string; label: string }[] = [
   { value: "controls", label: "Controls first (proposed)" },
   { value: "notices", label: "Notifications first" },
@@ -114,13 +119,14 @@ const MAX_BANNERS = 3;
 const BANNER_TIME = 6000;
 
 const NOTES = [
-  "Decided by the owner (2026-12-21, T203 and T225): banners at the top end, under the status items; the clock, with the Control Center's icon before it in one button, opens this column on the black. Opening it crops the rounded area from its end edge: the edge, with its two corners, moves in by the column's width; the wallpaper, the windows and the dock stay exactly where they are and are clipped. That button opens and closes it, and so does Super+N (the button stands in for the key). Escape, or a press anywhere on the desktop (the wallpaper, a window, the dock), closes it, and that press goes to nothing under it: the owner's \"Escape and click anywhere on desktop closes: yes (doesn't give the click to an app)\".",
+  "Decided by the owner (2026-12-21, T203 and T225): banners at the top end, under the status items; the clock opens this column on the black (the owner, 2026-12-23: \"Let's try with just the time at the top, without the control center icon.\"; the Clock switch shows the icon again). Opening it crops the rounded area from its end edge: the edge, with its two corners, moves in by the column's width; the wallpaper, the windows and the dock stay exactly where they are and are clipped. That button opens and closes it, and so does Super+N (the button stands in for the key). Escape, or a press anywhere on the desktop (the wallpaper, a window, the dock), closes it, and that press goes to nothing under it: the owner's \"Escape and click anywhere on desktop closes: yes (doesn't give the click to an app)\".",
   "The column (the owner, 2026-12-21, round three): the bar's own black in both appearances, always in the dark treatment; the sections straight on it with no box (the Control Center, the Notifications heading), each notice in a box of its own (\"The notifications themselves should have their background and box around\"). Each notice with its app's tile, laid out exactly as a banner, 360 pt wide, only the material differing (\"The goal is that the notification layout is 100% the same in notification center and when showed standalone. Which is why we won't allow resizing this panel.\"): so the column is fixed at 392 pt, 16 pt each side. A notice not yet seen has an accent dot before its time. The whole column is one scroll, its height, the controls with the notices, its ends fading and bouncing even when everything fits (\"The scroll area is going to be the full height of the black side panel\").",
-  "Controls under the pointer (the owner: \"The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left.\", then \"the overlay buttons alignments/margins are bad\"): a notice's close control and its actions show only while the pointer is over it or the keyboard is in it, and nothing moves. They are laid over the box's end, 12 pt from it as the text is from the start. Then (2026-12-22): \"The button placement doesn't work. Maybe fade two lines like macOS does?\" So the close control takes the place of the time and the unread dot, which give way to it whole; the actions are centered on the text's last two lines, which fade out under the system's edge fade (24 pt) to their left; the title and the body above stay clear. Buttons, never a menu: one press does the action. Up to three; at this width three short labels fit, and past that they cover more of the lines.",
+  "Controls under the pointer (the owner: \"The controls on hover shouldn't change the layout. Let's have them be on the right, and have them fade the last line of text to their left.\", then \"the overlay buttons alignments/margins are bad\"): a notice's close control and its actions show only while the pointer is over it or the keyboard is in it, and nothing moves. Then (2026-12-22): \"The button placement doesn't work. Maybe fade two lines like macOS does?\", and (2026-12-23): \"Buttons on hover should be placed relative to the notifications border. Right now they float randomly.\" So they sit in the box's corners, 10 pt from its border on both sides whatever the text: the close control in the top end corner, where the time and the unread dot give way to it whole; the actions in the bottom end corner, over the text's last lines, which fade out under the system's edge fade (24 pt) to their left. Buttons, never a menu: one press does the action. Up to three; at this width three short labels fit, and past that they cover more of the lines.",
   "The notice's text (2026-12-22: \"The various texts need more space in between them. Is it just one font size?\"): three steps, proposed: the app's name and the time 11 pt over 14 (the name medium), 4 pt, the title 13 pt semibold, 2 pt, the body 13 pt, lines of 17; 12 pt between the app's tile and the text. The Notification Settings button is a regular button (\"The notification settings button should be a regular size button.\").",
-  "The motion (proposed values; the curve is provisional until the system's standard curves, T291). The owner: \"The animation is good, and the blur fade works. We can even try 0.25s IMO.\" The edge moves on a critically damped spring of 0.25 s, easing into rest with no visible stop. The column's content zooms from 96% on the same spring and comes in with the system's blur fade of 0.25 s, 60 ms behind the edge; closing, it blurs out while the edge returns. The sliders set the edge's duration, the zoom's start and the fade's delay; None makes everything land at once.",
+  "Groups (the owner, 2026-12-23: \"I don't understand the categories headers for notifications. One says \"Notifications\", the other \"messages\"?\"): the column has one heading, Notifications, with Clear All. An app's notices have no header of their own, since each one names its app: a group shows its newest notice, 6 pt from the others in it against 12 pt between groups, and under it a button, \"2 more from Messages\", that shows the rest (Show Less folds them again). Clearing a group is clearing its notices one by one, or Clear All.",
+  "The motion (proposed values; the curve is provisional until the system's standard curves, T291). The owner: \"The animation is good, and the blur fade works. We can even try 0.25s IMO.\" The edge moves on a critically damped spring of 0.25 s, easing into rest with no visible stop. The column's content zooms from 96% on the same spring and comes in with the system's blur fade of 0.25 s, 40 ms behind the edge (the owner, 2026-12-23: \"Let's move the delay to 40ms.\"); closing, it blurs out while the edge returns. The sliders set the edge's duration, the zoom's start and the fade's delay; None makes everything land at once.",
   "Still the owner's: controls or notifications first, the cropped edge's corners, the dock (stays and is clipped, or centers in what remains), banners inside the area at its top end (proposed, the decided place) or in a black bay from the bar, and the screen's corners.",
-  "The Control Center (T203; T193's option 2, layout A chosen there): tiles that toggle in one press, after Android's quick settings. A tile's chevron, and the round button beside the volume, open the setting's menu under it, the same menu as its item in the bar (the owner: \"For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI.\"). One way in (\"Let's have a combined center + clock button\"): the Control Center's icon and the clock are one button, and the column takes the focus at its top, the first tile; with notifications first, on the notifications. The brightness and volume bars are the system overlay turned over (\"The inverted overlays work.\"); the Sliders switch keeps the filled bar for comparison. The tiles alone and their menus: \"Desktop: Control Center (compare)\" and the two entries after it.",
+  "The Control Center (T203; T193's option 2, layout A chosen there): tiles that toggle in one press, after Android's quick settings. A tile's chevron, and the round button beside the volume, open the setting's menu under it, the same menu as its item in the bar (the owner: \"For the Wifi/Bluetooth/etc menus, we'll just use the same dropdowns/popovers that we'll use for the status icons. This way we don't introduce different UI.\"). One way in (\"Let's have a combined center + clock button\"): the clock is that button, and the column takes the focus at its top, the first tile; with notifications first, on the notifications. The brightness and volume bars are the system overlay turned over (\"The inverted overlays work.\"); the Sliders switch keeps the filled bar for comparison. The tiles alone and their menus: \"Desktop: Control Center (compare)\" and the two entries after it.",
 ];
 
 //
@@ -143,6 +149,8 @@ interface SceneProps {
   readonly noticeLook: NotificationNoticeLook;
   readonly controls: NotificationCardControls;
   readonly fade: NotificationCardFade;
+  /** The Control Center's icon before the time on the clock's button. */
+  readonly hasClockIcon: boolean;
   readonly quickLayout: QuickControlsLayout;
   readonly sliderLook: LevelBarLook;
   readonly banners: ReactNode;
@@ -288,7 +296,7 @@ const Caption = tiwi.text`
 /** The screen: the desktop cropped (or not) with the column on its black, and the banners. */
 const Scene: FC<SceneProps> = props => {
   const {
-    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, motion, isDockRecentered, isControlsFirst, bannerPlace, noticeLook, controls, fade, quickLayout, sliderLook, banners,
+    screenW, screenH, hasCorners, width, isOpen, isFilesAlone, edge, motion, isDockRecentered, isControlsFirst, bannerPlace, noticeLook, controls, fade, hasClockIcon, quickLayout, sliderLook, banners,
     notices, openSources, isDoNotDisturb, clockRef, panelRef, tilesRef, testID,
     onToggle, onClose, onReveal, onOpenNotice, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction,
   } = props;
@@ -326,7 +334,7 @@ const Scene: FC<SceneProps> = props => {
         initialFocus={isFilesAlone ? "files" : "messages"}
         showsFocusedOnly={isFilesAlone}
         barFrame={frame}
-        clock={{ isOpen, isDoNotDisturb, hasControls: true, focusRef: clockRef, onPress: onToggle }}
+        clock={{ isOpen, isDoNotDisturb, hasControls: true, hasControlsIcon: hasClockIcon, focusRef: clockRef, onPress: onToggle }}
         crop={{
           width,
           isOpen,
@@ -360,6 +368,7 @@ const Compare: FC = () => {
   const [isOpen, setIsOpen] = useState(true);
   const [motion, setMotion] = useState<Motion>("slide");
   const [fade, setFade] = useState<NotificationCardFade>("edge");
+  const [clockLook, setClockLook] = useState("time");
   const [duration, setDuration] = useState(CROP_MOTION.edge[0]);
   const [zoomFrom, setZoomFrom] = useState(CROP_MOTION.zoomFrom);
   const [revealDelay, setRevealDelay] = useState(CROP_MOTION.revealDelay);
@@ -462,6 +471,8 @@ const Compare: FC = () => {
           <SegmentedControl label="Text under the controls" options={FADES} value={fade} size="small" testID="nb-fade" onChange={setFade} />
         </Control>
         <Control>
+          <ControlLabel>Clock</ControlLabel>
+          <SegmentedControl label="Clock" options={CLOCKS} value={clockLook} size="small" testID="nb-clock" onChange={setClockLook} />
           <ControlLabel>Order</ControlLabel>
           <SegmentedControl label="Order" options={ORDERS} value={order} size="small" testID="nb-order" onChange={setOrder} />
           <ControlLabel>Dock</ControlLabel>
@@ -476,7 +487,7 @@ const Compare: FC = () => {
           {POSTS.map(p => <Button key={p.kind} size="small" testID={`nb-post-${p.kind}`} onPress={() => post(p.kind)}>{p.label}</Button>)}
           <Button size="small" variant="light" testID="nb-key" onPress={desktopKey}>Super+N</Button>
         </Control>
-        <Feedback testID="nb-feedback">{feedback || "The button with the Control Center's icon and the clock opens the column; Escape, or a press anywhere on the desktop, closes it."}</Feedback>
+        <Feedback testID="nb-feedback">{feedback || "The clock opens the column; Escape, or a press anywhere on the desktop, closes it."}</Feedback>
         <Scene
           screenW={1440}
           screenH={900}
@@ -492,6 +503,7 @@ const Compare: FC = () => {
           noticeLook="tiles"
           controls="hover"
           fade={fade}
+          hasClockIcon={clockLook === "icon"}
           quickLayout={quickLayout}
           sliderLook={sliderLook}
           banners={banners.length ? banners.map(b => (
@@ -561,6 +573,7 @@ const Case: FC<CaseProps> = props => {
         noticeLook={noticeLook}
         controls={controls}
         fade={fade}
+        hasClockIcon={false}
         quickLayout={quickLayout}
         sliderLook={sliderLook}
         banners={banners.length ? banners.map(n => (

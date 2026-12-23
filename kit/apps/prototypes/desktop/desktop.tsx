@@ -51,7 +51,7 @@ const ICON: Record<AppId, IconProps["icon"]> = { files: folder, messages: messag
  *  0.25s IMO." A critically damped spring of 0.25 s: the edge leaves at once and eases into rest,
  *  its steps shrinking to nothing; the content zooms from 96% on the same spring and comes in
  *  with a blur fade of 0.25 s, 60 ms behind. */
-export const CROP_MOTION: DesktopCropMotion = { edge: [0.25, 0], zoomFrom: 0.96, revealDelay: 60 };
+export const CROP_MOTION: DesktopCropMotion = { edge: [0.25, 0], zoomFrom: 0.96, revealDelay: 40 };
 
 // On the black bar, the menu titles and the status take the dark appearance's inks: primary
 // (white at 90%), the open title on fill-2 (white at 12%).
@@ -106,6 +106,9 @@ export interface DesktopClock {
    *  combined center + clock button"): the Control Center's icon before the time, opening the
    *  one column of the controls and the notifications. Without it, the clock alone. */
   readonly hasControls?: boolean;
+  /** The Control Center's icon before the time, on that button (the owner, 2026-12-23: "Let's
+   *  try with just the time at the top, without the control center icon."). */
+  readonly hasControlsIcon?: boolean;
   /** The clock's control, for the focus to go back to when its panel closes (T225). */
   readonly focusRef?: RefObject<HostNode | null>;
   readonly onPress: () => void;
@@ -581,7 +584,7 @@ const Status: FC<StatusProps> = props => {
       {clock?.isDoNotDisturb ? <view role="image" aria-label={strings.notifications.doNotDisturbOn}><Icon icon={bellOff} size={16} stroke={1.75} /></view> : null}
       {clock ? (
         <MenuTitleBox ref={clock.focusRef} label={clock.hasControls ? strings.notifications.centerAndControls : strings.notifications.center} isOpen={clock.isOpen} popup="dialog" testID={`${testID}-clock`} $look={isBlack ? "black" : "plain"} onPress={clock.onPress}>
-          {clock.hasControls ? <ClockIcon role="none"><Icon icon={slidersHorizontal} size={16} stroke={1.75} /></ClockIcon> : null}
+          {clock.hasControls && clock.hasControlsIcon ? <ClockIcon role="none"><Icon icon={slidersHorizontal} size={16} stroke={1.75} /></ClockIcon> : null}
           <Text $tone={isBlack ? "inherit" : undefined}>{strings.clockText}</Text>
         </MenuTitleBox>
       ) : (
