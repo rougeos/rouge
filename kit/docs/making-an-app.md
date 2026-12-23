@@ -43,8 +43,8 @@ folder that is neither in `apps/` nor inside `kit/` (below), an id that is not a
 (`declaration.mjs`), and a name that is not words of letters and digits or that the template's
 code already uses (`Button`, `List`).
 
-Ids of our apps are `com.rougeos.<Name>`; the build warns about an id outside that namespace
-(`APP_ID_NAMESPACE` in `declaration.mjs`).
+Ids of our apps are `com.rougeos.<Name>`; `kit-react build` warns about an id outside that namespace
+(`APP_ID_NAMESPACE` in `declaration.mjs`). A start and a package say nothing about it.
 
 The template is a real app, checked like the others: kit's type check covers it, the canvas
 shows its entries in **Apps/Template**, and the behaviour part `template`

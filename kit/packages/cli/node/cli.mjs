@@ -82,7 +82,11 @@ switch (cmd) {
   case "build": {
     const { bundle } = await import("./build.mjs");
     // An invalid declaration fails the build, not the start.
-    (await import("./declaration.mjs")).readDeclaration();
+    const { APP_ID_NAMESPACE, readDeclaration } = await import("./declaration.mjs");
+    const { id } = readDeclaration();
+    // Said here alone, where an app is made: a trial package's id is outside on purpose (T883),
+    // and every start of it reads the declaration again.
+    if (id && !id.startsWith(`${APP_ID_NAMESPACE}.`)) process.stderr.write(`kit-react build: kit.id ${id} is outside ${APP_ID_NAMESPACE}, our apps' namespace\n`);
     await bundle({ entry: opt("--entry", "src/main.tsx"), outfile: opt("--out", "dist/app.mjs"), css: opt("--css", "src/app.css") });
     break;
   }
