@@ -42,11 +42,13 @@ const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", ca
 // including answers already on their way when a request is retired.
 async function session(t, useController = useAppAccess) {
   const calls = [];
-  function call(method, parameters, { signal }) {
-    assert.ok(method === appsService.list || method === appsService.look || method === appsService.access);
+  function call(method, parameters, { signal, onProgress }) {
+    if (onProgress) assert.equal(method, appsService.refresh);
+    else assert.ok(method === appsService.list || method === appsService.look || method === appsService.access);
     const { promise, resolve } = Promise.withResolvers();
     calls.push({
       method: method.method, parameters, signal,
+      progress: async fields => act(() => onProgress(method.read(fields))),
       finish: async result => act(async () => resolve(result)),
       answer: async fields => act(async () => resolve({ kind: "done", value: method.read(fields) })),
     });
@@ -54,7 +56,7 @@ async function session(t, useController = useAppAccess) {
   }
   const views = [];
   function Probe({ selection }) {
-    views.push(useController(selection, call));
+    views.push(useController(selection, call, call));
     return null;
   }
   let root;
@@ -63,6 +65,7 @@ async function session(t, useController = useAppAccess) {
   assert.deepEqual(calls.map(c => c.method), useController === useStoreInventory ? ["List"] : []);
   return {
     calls,
+    unmount: () => act(() => root.unmount()),
     get current() { return views.at(-1); },
     async select(selection) {
       const first = views.length;
@@ -271,6 +274,7 @@ test("missing and disabled offer sources do not redirect the page to the install
   await act(() => s.current.reload());
   await s.calls[2].answer({ apps: [image], sources: [fromImage, { ...source, state: "off" }] });
   assert.equal(s.current.page.source.isOn, false);
+  assert.equal(s.current.page.isLookDeferred, false);
   assert.equal(s.current.page.offered, undefined);
   assert.deepEqual(s.calls.map(c => c.method), ["List", "Access", "List", "Access"]);
 });
@@ -364,4 +368,155 @@ test("a failed newer List keeps stale rows only, ignores older replies and waits
   assert.equal(s.current.page.installed, undefined);
   assert.equal(s.current.page.offered.kind, "loading");
   assert.deepEqual(s.calls.slice(6).map(c => c.method), ["List", "Look"]);
+});
+
+test("only an explicit enabled source starts Refresh, and only the last reply ends it", async t => {
+  const s = await session(t, useStoreInventory);
+  await act(() => s.current.refresh("store"));
+  await s.calls[0].answer({ ...inventory, sources: [source, { ...source, name: "off", state: "off" }] });
+  const original = s.current.inventory;
+  await act(() => {
+    s.current.refresh("missing");
+    s.current.refresh("off");
+    s.current.refresh("store");
+    s.current.refresh("store");
+  });
+  assert.deepEqual(s.calls.map(c => [c.method, c.parameters]), [["List", {}], ["Refresh", { source: "store" }]]);
+  const watch = s.calls[1];
+  for (const progress of [
+    { step: "waiting" }, { step: "asking" }, { step: "fetching", percent: 5 },
+    { step: "fetching", percent: 5 }, { step: "fetching", percent: 100 },
+  ]) {
+    await watch.progress(progress);
+    assert.deepEqual(s.current.refreshState, { source: "store", status: { kind: "following", progress } });
+    assert.equal(s.current.inventory, original);
+    assert.ok(s.current.isStale);
+  }
+  await act(() => s.current.refresh("store"));
+  assert.equal(s.calls.length, 2);
+  await watch.answer({ step: "done", changed: true });
+  assert.equal(s.current.refreshState.status.value.hasChanged, true);
+  assert.equal(s.current.inventory, original);
+  assert.ok(s.current.isStale);
+  await s.calls[2].answer(inventory);
+  assert.equal(s.current.isStale, false);
+  await watch.progress({ step: "asking" });
+  assert.equal(s.current.refreshState.status.kind, "done");
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Refresh", "List"]);
+});
+
+test("switching watches drops old notices and preserves the chosen page without another network Look", async t => {
+  const s = await session(t, useStoreInventory);
+  const both = { ...inventory, sources: [source, { ...source, name: "other" }] };
+  await s.calls[0].answer(both);
+  await s.select(page);
+  await act(() => s.current.refresh("store"));
+  assert.ok(s.calls[1].signal.aborted && s.calls[2].signal.aborted);
+  const old = s.calls[3];
+  await old.progress({ step: "asking" });
+  const chosen = { id, offer: { source: "other" } };
+  await s.select(chosen);
+  await act(() => s.current.refresh("other"));
+  assert.ok(old.signal.aborted);
+  const watch = s.calls[4];
+  assert.deepEqual(watch.parameters, { source: "other" });
+  assert.deepEqual(s.current.refreshState, { source: "other", status: { kind: "following" } });
+  await watch.progress({ step: "waiting" });
+  await old.progress({ step: "fetching", percent: 99 });
+  await old.answer({ step: "done", changed: true });
+  assert.deepEqual(s.current.refreshState, { source: "other", status: { kind: "following", progress: { step: "waiting" } } });
+  assert.equal(s.current.page.selection, chosen);
+  assert.equal(s.current.page.access, undefined);
+  await watch.answer({ step: "done", changed: false });
+  assert.equal(s.current.refreshState.status.value.hasChanged, false);
+  assert.equal(s.current.page.selection, chosen);
+  const replacement = { ...active, update_missing: undefined, update: true, commit: "replacement" };
+  await s.calls[5].answer({ ...both, apps: [replacement] });
+  await s.calls[2].answer({ ...installed, access: empty });
+  assert.equal(s.current.page.access.kind, "loading");
+  await s.calls[6].answer({ ...installed, commit: "replacement", access: empty });
+  assert.equal(s.current.page.access.value.commit, "replacement");
+  assert.equal(s.current.page.installed.hasUpdate.value, true);
+  assert.equal(s.current.page.source.name, "other");
+  assert.equal(s.current.page.isLookDeferred, true);
+  assert.equal(s.current.page.offered, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Look", "Access", "Refresh", "Refresh", "List", "Access"]);
+  await s.select(page);
+  assert.deepEqual(s.calls[7].parameters, { id, source: "store" });
+});
+
+test("a lost reply or service error rereads local state once and keeps its own outcome", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  await s.select(page);
+  for (const outcome of [offline, { kind: "unknown", reason: "closed" }, { kind: "notSent", reason: "noService" }]) {
+    const start = s.calls.length;
+    await act(() => s.current.refresh("store"));
+    await s.calls[start].finish(outcome);
+    await s.calls[start + 1].answer(inventory);
+    assert.deepEqual(s.current.refreshState.status, outcome);
+    assert.deepEqual(s.calls.slice(start).map(c => c.method), ["Refresh", "List", "Access"]);
+  }
+  const previous = s.current.inventory;
+  await act(() => s.current.refresh("store"));
+  await s.calls.at(-1).answer({ step: "fetching", percent: 100 });
+  assert.deepEqual(s.current.refreshState.status, { kind: "unknown", reason: "unreadable" });
+  assert.equal(s.calls.at(-1).method, "List");
+  await s.calls.at(-1).finish(offline);
+  assert.equal(s.current.inventory, previous);
+  assert.ok(s.current.isStale);
+  assert.equal(s.current.page.selection, page);
+  assert.equal(s.current.page.access, undefined);
+  const count = s.calls.length;
+  await act(() => s.current.refresh("store"));
+  assert.equal(s.calls.length, count);
+});
+
+test("only an explicit reload asks for deferred details on the same page", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  await s.select(page);
+  await act(() => s.current.refresh("store"));
+  await s.calls[3].answer({ step: "done", changed: true });
+  await s.calls[4].answer(inventory);
+  await s.select({ id, offer: { ...offer, commit: "updated" } });
+  assert.equal(s.current.page.isLookDeferred, true);
+  assert.equal(s.current.page.offered, undefined);
+  await act(() => s.current.reload());
+  await s.calls[6].answer(inventory);
+  assert.equal(s.current.page.isLookDeferred, false);
+  assert.equal(s.current.page.offered.kind, "loading");
+  await s.calls[7].answer({ ...listing, commit: "updated", permissions: empty });
+  assert.equal(s.current.page.offered.value.commit, "updated");
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Look", "Access", "Refresh", "List", "Access", "List", "Look", "Access"]);
+});
+
+test("a saved action cannot replace a live watch after the old source is disabled", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const saved = s.current.refresh;
+  await act(() => {
+    s.current.reload();
+    saved("store");
+  });
+  assert.equal(s.calls.length, 2);
+  const other = { ...source, name: "other" };
+  await s.calls[1].answer({ ...inventory, sources: [{ ...source, state: "off" }, other, { ...source, name: "third" }] });
+  await act(() => s.current.refresh("other"));
+  const watch = s.calls[2];
+  await act(() => saved("store"));
+  assert.equal(watch.signal.aborted, false);
+  assert.equal(s.calls.length, 3);
+  await act(() => s.current.refresh("third"));
+  assert.ok(watch.signal.aborted);
+  assert.equal(s.calls[3].parameters.source, "third");
+});
+
+test("a saved refresh action cannot start work after unmount", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  const saved = s.current.refresh;
+  await s.unmount();
+  await act(() => saved("store"));
+  assert.equal(s.calls.length, 1);
 });
