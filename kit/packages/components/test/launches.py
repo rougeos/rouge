@@ -1428,7 +1428,10 @@ def from_bus(work):
 
         # A refused open, the app not running. The bus starts it for the call, which is answered;
         # the start stays, with none of the app's code run, QUIET_MS after the call, not less, and
-        # then ends, status 0, having evaluated nothing.
+        # then ends, status 0, having evaluated nothing. Not less is counted from the call's send:
+        # the quiet time begins as the refusal is noted, before its answer has come back, so from
+        # the answer's return it may be a few milliseconds less (1999 ms in run 51248683862).
+        called_at = time.monotonic()
         code, said = quiet.call("Open", f"['file://{note}']", "{}")
         refused_at = time.monotonic()
         quiet_pid = quiet.owner()
@@ -1438,12 +1441,13 @@ def from_bus(work):
         alive_before = quiet.owner() == quiet_pid
         wait_for(lambda: quiet.owner() is None, QUIET_MS / 1000 + 35, 0.01)
         gone_after = round((time.monotonic() - refused_at) * 1000)
+        since_call = round((time.monotonic() - called_at) * 1000)
         wait_for(lambda: quiet.lines(quiet.status), 5, 0.05)
         fc = quiet.first_calls()[-1:]
         hooked = bool(fc) and fc[0].get("quiet_ms") == QUIET_MS
-        check("launches.from-bus.quiet-end", hooked and alive_before and QUIET_MS <= gone_after <= QUIET_MS + 1500 and quiet.lines(quiet.status) == ["0"]
+        check("launches.from-bus.quiet-end", hooked and alive_before and QUIET_MS <= since_call and gone_after <= QUIET_MS + 1500 and quiet.lines(quiet.status) == ["0"]
               and quiet.lines(quiet.starts) == ["start"] and quiet.events() == [] and fc[0].get("outcome") == "Refused" and fc[0].get("refused") == 1,
-              {"alive_before": alive_before, "gone_after_ms": gone_after, "status": quiet.lines(quiet.status), "starts": quiet.lines(quiet.starts),
+              {"alive_before": alive_before, "gone_after_ms": gone_after, "gone_since_call_ms": since_call, "status": quiet.lines(quiet.status), "starts": quiet.lines(quiet.starts),
                "app": quiet.events(), "first_call": fc, "hooks": None if hooked else NO_HOOKS})
 
         # Valid opens sent across the end, each to a folder of its own, 3 ms apart from an offset
