@@ -16,7 +16,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 FIELD_LINE = float(re.search(r"regular: \{[^}]*\bline: ([\d.]+)", open(os.path.join(KIT, "packages", "components", "src", "scale.ts")).read()).group(1))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "packages", "components", "test"))
-from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, Others, bar_grab, blurred, find, centre, pointer, window_rect, send_input  # noqa: E402
 from behaviour import check, not_judged, key, typed, click, node, walk, focused, modclick, chord, in_view, bounds, failures, item_rows, MENU_ROW, wait_for, out  # noqa: E402
 import rings  # noqa: E402
 
@@ -1100,7 +1100,7 @@ def materials_checks(a):
     """The Materials desktop example (materials/materialsDesktop.tsx): windows move by their title bars,
     with real pointer input; the window pressed comes to the front; a drag ends where the pointer
     took it, never past it, also when the app answers each move late (T115)."""
-    from kitapp import window_rect, SESSION
+    from kitapp import window_rect
 
     def place(id):
         return bounds(a, f"mat-desk-{id}")
@@ -1121,8 +1121,7 @@ def materials_checks(a):
         return int(o["x"] + b[0] + b[2] * (0.5 if id == "files" else 0.85)), int(o["y"] + b[1] + 4)
 
     def raw(*cmd):
-        with open(os.path.join(SESSION, "vinput"), "w") as f:
-            f.write(" ".join(str(c) for c in cmd) + "\n")
+        send_input(" ".join(str(c) for c in cmd) + "\n")
 
     def drag(id, by, steps=12, pause=0.016):
         """Presses `id`'s title bar, moves by `by` in `steps`, releases; the frames drawn meanwhile."""
@@ -1581,12 +1580,11 @@ def blur_keep():
     window mid-drag and after each drag. The shots must be byte-identical, and with the keep on
     the frames must cost less (the still window's blurs are not computed again while the other
     moves under nothing of theirs): a timing check, not judged on a busy machine."""
-    from kitapp import SESSION, screenshot, Others
+    from kitapp import screenshot, Others
     import filecmp, shutil, tempfile
 
     def raw(*c):
-        with open(os.path.join(SESSION, "vinput"), "w") as f:
-            f.write(" ".join(str(x) for x in c) + "\n")
+        send_input(" ".join(str(x) for x in c) + "\n")
 
     def run(keep, out):
         os.makedirs(out, exist_ok=True)
