@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A picture shown twice stays when one of the two goes** (T102). Two `Image`s with the same
+  `bytes` array share them. When one that had rendered more than once was removed, the other lost
+  them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
+  another panel with the same one, or a row's after the panel closed and the row changed size.
+
 - **Act. Every Sidebar has the scroll fade, and its `scrollFade` prop is gone** (T539;
   `packages/components/src/sidebar.tsx`). The rows fade out toward the list's top and bottom
   instead of meeting a hard edge, with nothing to ask for.
