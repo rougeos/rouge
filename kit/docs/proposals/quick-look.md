@@ -29,8 +29,9 @@ export interface QuickLookItem {
   readonly name: string;
   /** Its MIME type as the caller knows it: a hint. The decoder trusts only the bytes. */
   readonly kind: string;
-  /** A small picture the caller already holds, shown until the file's own is ready. */
-  readonly thumbnail: QuickLookPicture | undefined;
+  /** A small picture the caller already holds, shown until the file's own is ready. It stays the
+   *  caller's: the panel never releases it. */
+  readonly thumbnail: DecodedImage | undefined;
   /** Opens the file, read only. Called at most once each time the item is shown; the framework
    *  closes the file, also when it comes after the item or the panel has gone. `signal` fires when
    *  the item is no longer shown: an open that is still waiting can stop. */
@@ -68,9 +69,9 @@ useCommandHandler(ShowQuickLook, () => setLooking(!isLooking), { isEnabled: item
 - **An open file, never a path.** `open` returns a file that is already open. It is a function and
   not a handle, so that holding an arrow key opens nothing for the items passed over, and so that
   one side, the framework, always closes it. Anything but a regular file is refused.
-- **The thumbnail is a picture the caller holds.** `QuickLookPicture` is a picture file's bytes today
-  and takes T642's decoded pixels when they land. Files' stored thumbnails are private to Files
-  (T636), so no cache path is ever handed over.
+- **The thumbnail is pixels,** T642's `DecodedImage`, which the caller holds and the panel never
+  releases. Files' stored thumbnails are private to Files (T636), so no cache path is ever handed
+  over.
 - **The sample needs no file.** Reading and decoding sit in a controller of the framework's. A
   canvas entry replaces it with `<Fakes>` and gives generated pictures; the interface is the same.
 
@@ -130,7 +131,7 @@ when the window loses the focus (`overlay.rs:48`). Gaps 1, 2 and 10 are all the 
 
 | | Gap | Where | Smallest fix |
 | --- | --- | --- | --- |
-| 1 | An `Image` takes a path or a file's bytes, not decoded pixels | `react/src/image.tsx:15` | T642, being built |
+| 1 | An `Image` takes a path or a file's bytes, not decoded pixels | `react/src/image.tsx:15` | Done (T642). The panel takes them (T102); the file's own picture is still decoded in the app until T681 |
 | 2 | Holding Space shows and hides the panel at each repeat | The `key` event had no repeat bit (`keys.rs:13`); the match already honors one (`stroke.ts:51`) | Done (T102, step c): the renderer tells a key handler (`key_repeat`), so the event carries it and no patch was needed |
 | 3 | A panel that leaves its window takes the keyboard | A window's popup always asks for a grab (`popups.rs:458`) | A field on `overlay` that asks for none. Not `modal: false`: a menu held open is that too |
 | 4 | It cannot be centered over the window | An overlay with no anchor stays inside (`popups.rs:237`), and no side means "over" (`popups.rs:399`) | A centered placement; the renderer has one |

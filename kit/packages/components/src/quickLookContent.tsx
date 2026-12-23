@@ -10,7 +10,7 @@ import { useEffect, useState, type FC } from "react";
 import { Icon } from "./icon.tsx";
 import { Pressable } from "./pressable.tsx";
 import type { QuickLookItem } from "./quickLook.tsx";
-import { useQuickLookPicture } from "./useQuickLookPicture.ts";
+import { useQuickLookPicture, type PictureSize } from "./useQuickLookPicture.ts";
 
 //
 // Constants.
@@ -125,10 +125,13 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
   const { item, testID, onStep, onOpen, onClose } = props;
   const { name, kind, thumbnail } = item;
   const { picture, failure: readFailure } = useQuickLookPicture(item);
-  const [size, setSize] = useState<{ readonly width: number; readonly height: number }>();
+  const [loadedSize, setLoadedSize] = useState<PictureSize>();
   const [drawFailure, setDrawFailure] = useState<ImageErrorKind>();
   const [isSlow, setIsSlow] = useState(false);
   const failure = readFailure ?? drawFailure;
+  // Known once the picture is on screen: pixels are in the frame that is given them, a file's bytes
+  // when they are decoded.
+  const size = picture && "pixels" in picture ? picture.originalSize : loadedSize;
 
   useEffect(() => {
     const timer = setTimeout(() => setIsSlow(true), SLOW_MS);
@@ -160,9 +163,9 @@ export const QuickLookContent: FC<QuickLookContentProps> = props => {
           </Reason>
         ) : undefined}
         {/* Under the picture until that is on screen: an image draws nothing while it decodes. */}
-        {thumbnail && !size && !failure ? <Picture source={thumbnail} isDecorative testID={testID && `${testID}-thumbnail`} /> : undefined}
+        {thumbnail && !size && !failure ? <Picture source={{ pixels: thumbnail }} isDecorative testID={testID && `${testID}-thumbnail`} /> : undefined}
         {picture && !failure ? (
-          <Picture source={picture} label={name} onLoad={setSize} onError={error => setDrawFailure(error.kind)} testID={testID && `${testID}-picture`} />
+          <Picture source={picture} label={name} onLoad={setLoadedSize} onError={error => setDrawFailure(error.kind)} testID={testID && `${testID}-picture`} />
         ) : undefined}
       </Stage>
     </>

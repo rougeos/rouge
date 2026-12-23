@@ -23,6 +23,8 @@ await build({
   stdin: {
     contents: `
       export { QuickLook } from "./src/quickLook.tsx";
+      export { useQuickLookPicture } from "./src/useQuickLookPicture.ts";
+      export { fake, Fakes } from "@rouge-kit/react";
       export { CloseQuickLook, CommandPlaceContext, CommandRegistry, defineShortcuts } from "@rouge-kit/commands";`,
     resolveDir: pkg,
     loader: "ts",
@@ -42,7 +44,8 @@ await build({
 const m = await import(pathToFileURL(join(dir, "quickLook.mjs")).href);
 
 const KEYMAP = m.defineShortcuts([m.CloseQuickLook], { "file.closeQuickLook": "Escape" });
-const THUMBNAIL = { bytes: new Uint8Array([0]) };
+// Decoded pixels are only named by the panel: any object stands for them here.
+const THUMBNAIL = { width: 1, height: 1 };
 let written = 0;
 
 /** Files that open when the test says so: real ones, given as an `OpenFile` alone. `asked` has one
@@ -79,13 +82,15 @@ function files() {
   return all;
 }
 
-/** The panel over a caller that records what it is told, and does not remove the panel. */
-function shown(item) {
+/** The panel over a caller that records what it is told, and does not remove the panel. With
+ *  `pictureOf`, an item's picture is what that answers, in place of the reading of its file. */
+function shown(item, pictureOf) {
   const said = [];
   const registry = new m.CommandRegistry({ keymap: KEYMAP, onError: (e) => { throw new Error(e.message); } });
-  const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, it && h(m.QuickLook, {
+  const fakes = pictureOf ? [m.fake(m.useQuickLookPicture, (it) => ({ picture: pictureOf(it), failure: undefined }))] : [];
+  const tree = (it) => h(m.CommandPlaceContext.Provider, { value: { registry, scope: registry.root } }, h(m.Fakes, { fakes }, it && h(m.QuickLook, {
     item: it, testID: "ql", onStep: (by) => said.push(by), onOpen: () => said.push(`open ${it.id}`), onClose: () => said.push("close"),
-  }));
+  })));
   let r;
   act(() => { r = create(tree(item)); });
   const part = (id) => r.root.findAll((n) => typeof n.type === "string" && n.props.testID === `ql-${id}`)[0];
@@ -100,6 +105,7 @@ function shown(item) {
     /** The text of the picture's bytes, or undefined while none is drawn. */
     picture: () => part("picture") && new TextDecoder().decode(part("picture").props.image.source.bytes),
     name: () => part("name").children.join(""),
+    text: (id) => part(id).findAll((n) => n.children.some((c) => typeof c === "string")).at(-1).children.join(""),
     isEmpty: () => r.toJSON() === null,
     unmount: () => act(() => r.unmount()),
   };
@@ -116,6 +122,23 @@ test("the first frame has the name and the thumbnail, and the picture takes the 
   act(() => p.part("picture").props.onLoad({ width: 40, height: 30 }));
   assert.ok(!p.has("thumbnail"));
   assert.ok(p.has("size"));
+  p.unmount();
+});
+
+test("decoded pixels take the thumbnail's place in the frame that is given them, with the size of the file's picture", () => {
+  const f = files();
+  const pixels = { width: 1040, height: 650 };
+  let picture;
+  const p = shown(f.item("a"), () => picture);
+  assert.equal(p.part("thumbnail").props.image.source.pixels, THUMBNAIL);
+  assert.ok(!p.has("picture") && !p.has("size"));
+  picture = { pixels, originalSize: { width: 6000, height: 3750 } };
+  p.show(f.item("a"));
+  assert.equal(p.part("picture").props.image.source.pixels, pixels);
+  assert.ok(!p.has("thumbnail"), "no frame has both: a clear picture would show the thumbnail through it");
+  assert.match(p.text("size"), /6,000 × 3,750/);
+  act(() => p.part("picture").props.onLoad({ width: 1040, height: 650 }));
+  assert.match(p.text("size"), /6,000 × 3,750/, "not the size drawn");
   p.unmount();
 });
 

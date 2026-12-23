@@ -4,10 +4,10 @@
 // the panel keys the part that calls it by the item's id, so a file that comes late has nowhere
 // to go, and here it is only closed.
 //
-// The bytes are decoded by `Image`, in this process, until the base system's confined decoder is
-// there (T675) and its pixels reach an `Image` (T642). Before that, the panel is not for files that
-// the person did not make.
-import { controller, type ImageErrorKind } from "@rouge-kit/react";
+// The file's bytes are decoded by `Image`, in this process, until the base system's confined decoder
+// (T675) is called here (T681) and gives pixels. Before that, the panel is not for files that the
+// person did not make.
+import { controller, type DecodedImage, type ImageErrorKind } from "@rouge-kit/react";
 import { fstat, readFile } from "node:fs";
 import { promisify } from "node:util";
 import { useEffect, useState } from "react";
@@ -17,10 +17,17 @@ import type { QuickLookItem } from "./quickLook.tsx";
 // Types.
 //
 
-/** A picture as `Image` takes it: the bytes of a picture file. The object is kept between renders,
- *  since another array is another picture (docs/images.md). */
-export interface QuickLookPicture {
-  readonly bytes: Uint8Array;
+/** The file's own picture: pixels decoded for the panel's size, with the size of the file's picture;
+ *  or, until the confined decoder is called here (T681), the bytes of the file. The object is kept
+ *  between renders, since another one is another picture (docs/images.md). */
+export type QuickLookPicture =
+  | { readonly pixels: DecodedImage; readonly originalSize: PictureSize }
+  | { readonly bytes: Uint8Array };
+
+/** In pixels. */
+export interface PictureSize {
+  readonly width: number;
+  readonly height: number;
 }
 
 export interface QuickLookPictureController {

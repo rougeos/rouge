@@ -5,12 +5,12 @@
 // caller's list. Its look is plain until the round with the owner decides it (T650).
 import { CloseQuickLook, useCommandHandler } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
+import type { DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useState, type FC } from "react";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { QuickLookContent } from "./quickLookContent.tsx";
-import type { QuickLookPicture } from "./useQuickLookPicture.ts";
 
 //
 // Types.
@@ -33,8 +33,9 @@ export interface QuickLookItem {
   /** Its MIME type as the caller knows it: a hint, for the icon and for whether there is a
    *  picture to read. */
   readonly kind: string;
-  /** A small picture the caller already holds, shown until the file's own is ready. */
-  readonly thumbnail: QuickLookPicture | undefined;
+  /** A small picture the caller already holds, shown until the file's own is ready. It stays the
+   *  caller's: the panel never releases it. */
+  readonly thumbnail: DecodedImage | undefined;
   /** Opens the file, read only. Called at most once each time the item is shown; the framework
    *  closes the file, also when it comes after the item or the panel has gone. `signal` fires when
    *  the item is no longer shown: an open that is still waiting can stop. */

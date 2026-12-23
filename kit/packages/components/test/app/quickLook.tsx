@@ -9,7 +9,7 @@ import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { useEffect, useState, type FC } from "react";
 import { CloseQuickLook, CommandScope, CommandWindow, defineShortcuts, ShowQuickLook, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
-import { addKeyListener, render } from "@rouge-kit/react";
+import { addKeyListener, decodedImage, render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { List, QuickLook, Table, type QuickLookItem, type TableColumn } from "../../src/index.ts";
 
@@ -30,6 +30,12 @@ const handles = { open: 0, listeners: new Set<() => void>() };
 
 const square = (color: string) => new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="${color}"/></svg>`);
 
+const thumbnail = () => {
+  const made = decodedImage({ width: 16, height: 16, rgba: new Uint8Array(16 * 16 * 4).map((_, i) => [48, 160, 64, 255][i % 4]!) });
+  if (made.kind !== "decoded") throw new Error(`refused: ${made.kind}`);
+  return made.image;
+};
+
 const ITEMS: readonly QuickLookItem[] = Array.from({ length: 20 }, (_, i) => {
   const path = join(DIR, `${i}.svg`);
   writeFileSync(path, square(COLORS[i % 2]!));
@@ -37,7 +43,7 @@ const ITEMS: readonly QuickLookItem[] = Array.from({ length: 20 }, (_, i) => {
     id: `f${i}`,
     name: `Picture ${i}.svg`,
     kind: "image/svg+xml",
-    thumbnail: { bytes: square("#30a040") },
+    thumbnail: thumbnail(),
     open: async () => {
       await new Promise(done => setTimeout(done, i === 0 || i >= 18 ? LATE_MS : 100));
       const file = await open(path, "r");
