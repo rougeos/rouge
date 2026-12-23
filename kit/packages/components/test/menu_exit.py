@@ -25,8 +25,8 @@ KIT_WATCH_DRAWN, read through the inspect request `lists`).
 - `menu-exit.popover`: a popover fades in as it grows from 96%, about the same middle from its
   first frame to its last, and leaves as a menu does.
 - `menu-exit.reduced`: with reduced motion a menu fades where it is, at its size.
-- `menu-exit.settled`: 0.6 s after a menu has closed, the window's picture is the one from before it
-  opened, byte for byte.
+- `menu-exit.settled`: 0.6 s after a menu has closed, the window's picture is the one from before any
+  had opened, byte for byte.
 
 UNJUDGED, not a pass: the machine drew too few frames of the fade to see what is asked.
 
@@ -381,20 +381,24 @@ def reduced(w):
 
 
 def settled(w):
-    def once():
-        w.click("menu")
-        wait(lambda: w.has(MENU))
-        time.sleep(0.2)
-        w.key("-k", "Escape")
-        w.move(700, 490)
-        time.sleep(0.6)
-    # Once before the first picture: the focus is on the menu's button in both.
+    """The first to run: nothing has opened before the first picture. The focus is on the menu's
+    button in both, brought there and opened with the keys."""
+    w.move(700, 490)
+    for _ in range(20):
+        if "focused" in (find(w.a.tree(), "menu").get("states") or []):
+            break
+        w.key("-k", "Tab")
+        time.sleep(0.05)
     w.settle()
-    once()
     before = w.picture("settled-before.png")
-    once()
+    w.key("-k", "Return")
+    has_opened = bool(wait(lambda: w.has(MENU)))
+    time.sleep(0.2)
+    w.key("-k", "Escape")
+    has_closed = bool(wait(lambda: not w.has(MENU)))
+    time.sleep(0.6)
     after = w.picture("settled-after.png")
-    check("menu-exit.settled", before.tobytes() == after.tobytes(), {"before": before.size, "after": after.size})
+    check("menu-exit.settled", has_opened and has_closed and before.tobytes() == after.tobytes(), {"opened": has_opened, "closed": has_closed})
 
 
 def main():
@@ -406,7 +410,7 @@ def main():
         a.inspect.idle(5)
         time.sleep(0.4)
         w = Window(a)
-        for part in (fades, submenu, dialog, behind, replaced, under, with_its_page, popover, reduced, settled):
+        for part in (settled, fades, submenu, dialog, behind, replaced, under, with_its_page, popover, reduced):
             part(w)
     finally:
         a.stop()
