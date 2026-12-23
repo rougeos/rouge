@@ -969,7 +969,7 @@ fn flatpak_info_of(pid: i32, stuck: &Stuck) -> Result<bool, Read> {
         }
     };
     if let Some((our_ns, ours)) = our_root() {
-        if launch::is_our_root(&ns, &root, Some(our_ns)) {
+        if launch::is_our_root(&ns, &root, Some(our_ns)) && !is_made_foreign(pid) {
             trace("ours");
             return Ok(*ours);
         }
@@ -1000,6 +1000,19 @@ fn our_root() -> Option<&'static (std::path::PathBuf, bool)> {
         Some((ns, ours))
     })
     .as_ref()
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_FOREIGN_COMM, a caller whose process name
+/// (`/proc/PID/comm`) is that is looked under as if its root were not ours, so that the look's
+/// bound and the count of stuck reads are checked on a machine that lets no process make a root of
+/// its own (no chroot, no user namespace). Whether a root is ours is kit_core's unit case.
+fn is_made_foreign(pid: i32) -> bool {
+    #[cfg(feature = "test-hooks")]
+    if let Some(name) = std::env::var_os("KIT_TEST_FOREIGN_COMM") {
+        return std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|c| std::ffi::OsStr::new(c.trim_end()) == name);
+    }
+    let _ = pid;
+    false
 }
 
 /// In the behaviour checks' build only: with KIT_TEST_SLOW_ROOT_MS, the look under a caller's root

@@ -1517,6 +1517,33 @@ def own_mounts():
         os.unshare(os.CLONE_NEWUSER | os.CLONE_NEWNS)
 
 
+FOREIGN_COMM = "kit-foreign"
+
+
+def as_foreign():
+    """The checks' hook's caller (KIT_TEST_FOREIGN_COMM): named so that the app looks under its root
+    as if it were not ours."""
+    import ctypes
+    ctypes.CDLL(None).prctl(15, FOREIGN_COMM.encode(), 0, 0, 0)  # PR_SET_NAME
+
+
+def what_this_machine_makes():
+    """Whether a process here can chroot as it is, make a user namespace, or a mount namespace: each
+    tried in a child of its own."""
+    made = {"uid": os.getuid()}
+    for label, act in (("chroot", lambda: os.chroot("/")), ("user-namespace", lambda: os.unshare(os.CLONE_NEWUSER)),
+                       ("mount-namespace", lambda: os.unshare(os.CLONE_NEWNS))):
+        pid = os.fork()
+        if pid == 0:
+            try:
+                act()
+                os._exit(0)
+            except BaseException:
+                os._exit(1)
+        made[label] = os.waitpid(pid, 0)[1] == 0
+    return made
+
+
 def refused_here(call):
     """Why a call_as child could not make its call here, when it is that the machine does not allow
     it (a container with no user namespaces and no right to make mount namespaces)."""
@@ -1605,7 +1632,8 @@ def serving(work):
             roots = [r["how"] for r in traced(s, "root")[before:]]
             name = f"launches.serving.{label}"
             if refused_here(call):
-                not_judged(name, "this machine lets no process make that root (kit_core's unit case covers the decision)", {"call": call})
+                not_judged(name, "this machine lets no process make that root (kit_core's unit case covers the decision)",
+                           {"call": call, "machine": what_this_machine_makes()})
                 continue
             got = call.get("taken") is True if want == "taken" else f"com.rougeos.Launch.{want}" in call.get("said", "")
             check(name, got and roots == ["looked"], {"call": call, "roots": roots})
@@ -1614,22 +1642,19 @@ def serving(work):
         s.stop()
     wait_for(lambda: owner_pid() is None, 10, 0.05)
 
-    # A root that does not answer (the checks' hook, KIT_TEST_SLOW_ROOT_MS: each look under a
-    # root not ours waits 3 s): each such caller is refused at 200 ms, the serving thread is free
+    # A root that does not answer (the checks' hooks: KIT_TEST_FOREIGN_COMM makes a caller's root
+    # looked under, KIT_TEST_SLOW_ROOT_MS makes each look wait 3 s first): each such caller is refused at 200 ms, the serving thread is free
     # meanwhile, at four stuck the next is refused at once, and so is an open's judging (one count
     # for both), until they come back.
-    slow = Started(work, "serving-slow", PLAIN, extra={"KIT_TRACE_LAUNCH": "1", "KIT_TEST_SLOW_ROOT_MS": "3000"})
+    slow = Started(work, "serving-slow", PLAIN, extra={"KIT_TRACE_LAUNCH": "1", "KIT_TEST_SLOW_ROOT_MS": "3000", "KIT_TEST_FOREIGN_COMM": FOREIGN_COMM})
     try:
         if not (wait_for(lambda: owner_pid() == slow.p.pid, 30, 0.05) and slow.wait_launches(1)):
             check("launches.serving.slow-owns", False, {"stderr": slow.stderr()})
             return
         pause()
-        empty = os.path.join(work, "serving-root")
-        stalled = [call_as(in_chroot(empty)) for _ in range(4)]
-        if refused_here(stalled[0]):
-            for name in ("root-stalls", "stuck-cap", "stuck-come-back"):
-                not_judged(f"launches.serving.{name}", "this machine lets no process make a root of its own", {"call": stalled[0]})
-            return
+        # The callers are named for the hook (KIT_TEST_FOREIGN_COMM), so that this runs on any
+        # machine: the look under their root is the real one, past the bound the hook adds.
+        stalled = [call_as(as_foreign) for _ in range(4)]
         t = time.monotonic()
         code, said = gdbus("Activate", "{}")
         activate_ms = round((time.monotonic() - t) * 1000)
@@ -1638,7 +1663,7 @@ def serving(work):
         check("launches.serving.root-stalls", ok and code == 0 and activate_ms < 1000,
               {"stalled": [[c.get("ms"), c.get("said", c.get("error", ""))[-90:]] for c in stalled], "activate": [code, said[-120:]],
                "activate_ms": activate_ms, "hooks": None if hooked else NO_HOOKS})
-        fifth = call_as(in_chroot(empty))
+        fifth = call_as(as_foreign)
         code, said = gdbus("Open", f"['file://{work}']", "{}")
         check("launches.serving.stuck-cap", "com.rougeos.Launch.Stalled" in fifth.get("said", "") and fifth.get("ms", 9999) < 100
               and code != 0 and "com.rougeos.Launch.Stalled" in said and "earlier reads" in said,
