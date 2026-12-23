@@ -59,7 +59,12 @@ await build({
           export const isWindowlessStart = () => host.windowless ?? false;
           export const render = element => host.render(element);
           export const log = () => {};
-          export const Window = ({ children, onClose }) => { host.close = onClose; return children; };
+          export const Window = ({ children, initialSize, onResizeEnd, onClose }) => {
+            host.initialSize = initialSize;
+            host.resize = onResizeEnd;
+            host.close = onClose;
+            return children;
+          };
           export function Files() {
             const view = useWindowState();
             const navigation = useNavigation(view);
@@ -127,6 +132,109 @@ for (const [name, launches, expected] of [
     } finally {
       reopened.raw.close();
     }
+  });
+}
+
+async function sizeSession(t, { restore = false, windowless = false } = {}) {
+  const home = await mkdtemp(join(dir, "size-"));
+  const user = join(home, "user");
+  await mkdir(join(user, "Work"), { recursive: true });
+  const db = await openFilesDb(home);
+  const windows = new FilesWindows(db);
+  const key = windows.create();
+  const saved = { width: 2700.5, height: 1520.25 };
+  windows.resize(key, saved);
+  let renderer;
+  let session;
+  host.windowless = windowless;
+  delete host.initialSize;
+  delete host.resize;
+  t.after(async () => {
+    delete host.windowless;
+    await act(() => renderer.unmount());
+    host.finish("quit");
+  });
+  await act(async () => {
+    renderer = create(null);
+    host.render = element => renderer.update(element);
+    session = await startFiles(user, db, restore ? key : undefined);
+  });
+  const shown = Promise.withResolvers();
+  host.render = element => { renderer.update(element); shown.resolve(); };
+  return { db, windows, key, saved, session, user, shown: shown.promise };
+}
+
+test("a visible restore has its size before launch and keeps a resize while its folder loads", async t => {
+  const { db, windows, key, saved, session, shown } = await sizeSession(t, { restore: true });
+  const other = windows.create();
+  // Kit alone fits this preference to the display.
+  assert.deepEqual(host.initialSize, saved);
+  const released = { width: 874.75, height: 516.5 };
+  await act(async () => {
+    host.launch(activate);
+    assert.deepEqual(host.initialSize, saved);
+    host.resize(released);
+    assert.deepEqual(windows.size(key), released);
+    await shown;
+  });
+  assert.deepEqual(host.initialSize, released);
+  assert.equal(windows.size(other), undefined);
+  db.raw.exec(`CREATE TRIGGER fail_size BEFORE UPDATE OF window_width ON open_windows
+    BEGIN SELECT RAISE(ABORT, 'no room'); END;`);
+  assert.doesNotThrow(() => host.resize(saved));
+  assert.deepEqual(windows.size(key), released);
+  db.raw.exec("DROP TRIGGER fail_size");
+
+  const staleResize = host.resize;
+  const staleClose = host.close;
+  await act(() => host.close());
+  assert.deepEqual(windows.keys(), [other]);
+  await act(() => session.open());
+  const fresh = windows.keys().at(-1);
+  assert.notEqual(fresh, other);
+  assert.equal(host.initialSize, undefined);
+  staleResize(saved);
+  staleClose();
+  assert.deepEqual(windows.keys(), [other, fresh]);
+  assert.equal(windows.size(fresh), undefined);
+  host.resize(released);
+  assert.deepEqual(windows.size(fresh), released);
+});
+
+test("a fresh launch keeps a resize before its first folder without borrowing another window's size", async t => {
+  const { windows, key, saved, shown } = await sizeSession(t);
+  assert.equal(host.initialSize, undefined);
+  const released = { width: 916, height: 670 };
+  host.resize(released);
+  assert.deepEqual(windows.keys(), [key]);
+  await act(async () => { host.launch(activate); await shown; });
+  assert.deepEqual(windows.size(key), saved);
+  assert.deepEqual(windows.size(windows.keys()[1]), released);
+});
+
+test("a windowless restore gives the first visible window its saved size", async t => {
+  const { windows, key, saved, shown } = await sizeSession(t, { restore: true, windowless: true });
+  assert.equal(host.resize, undefined);
+  await act(async () => { host.launch(activate); await shown; });
+  assert.deepEqual(host.initialSize, saved);
+  assert.deepEqual(windows.keys(), [key]);
+});
+
+for (const windowless of [false, true]) {
+  test(`an external folder instead of activation creates an independent size, windowless ${windowless}`, async t => {
+    const { windows, key, saved, user, shown } = await sizeSession(t, { restore: true, windowless });
+    await act(async () => {
+      host.launch({ kind: "open", paths: [join(user, "Work")] });
+      await shown;
+    });
+    const fresh = windows.keys()[1];
+    assert.equal(windows.get(fresh).path, "Work");
+    assert.equal(host.initialSize, undefined);
+    assert.equal(windows.size(fresh), undefined);
+    const released = { width: 1040, height: 800 };
+    host.resize(released);
+    assert.deepEqual(windows.size(fresh), released);
+    assert.deepEqual(windows.size(key), saved);
   });
 }
 
