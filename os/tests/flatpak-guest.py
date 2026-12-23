@@ -900,7 +900,7 @@ def ceiling(user):
 
 # --- F13: what an app would get, before it is installed (patch 0006; T782) -----
 
-LOOK_APPS = ([GREEDY] + [f"org.rouge.Test.Ceil.{k}" for k in ("None", "Wild", "Cond", "Every")]
+LOOK_APPS = ([GREEDY] + [f"org.rouge.Test.Ceil.{k}" for k in ("None", "Wild", "Cond", "Every", "GetsAll", "GetsPart", "GetsNone")]
              + ["org.freedesktop.portal.CeilOwn", "org.rouge.Test.Ask.PipeWire"])
 
 
@@ -955,7 +955,7 @@ def would_get(user):
             res["wrote"] = seen != files()
         state = "granted"
         sh(f"mkdir -p {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
-        for a in (every, GREEDY):
+        for a in (every, GREEDY, "org.rouge.Test.Ceil.GetsPart"):
             with open(f"{CEIL_GRANTS}/{a}", "w") as f:
                 f.write("rouge-flatpak-grant 1\ndevice all\ntalk org.freedesktop.Notifications\nsocket cups\n")
             os.chmod(f"{CEIL_GRANTS}/{a}", 0o644)

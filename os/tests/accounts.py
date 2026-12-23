@@ -1629,8 +1629,23 @@ def judge_would_get(lo):
     names = {"unknown_app": "org.rouge.Test.Nobody", "unknown_source": "look-nowhere", "source_down": "look-down",
             "cached": "rouge-test"}
     errors = lo.get("errors") or {}
+    # The examples the App Store's reader is written from, as files.
+    examples = []
+    for name, app in (("all", "GetsAll"), ("part", "GetsPart"), ("none", "GetsNone")):
+        app = f"org.rouge.Test.Ceil.{app}"
+        real = {"asks": (answers.get("asked") or {}).get(app, "").partition("\n\n")[2],
+                "at-install.gets": body(got("strict", app)), "at-install.refused": body(got("strict", app, "refused"))}
+        if name == "part":
+            now = (states["granted"].get(app) or {})
+            real |= {"installed-with-grant.gets": body(now.get("after_permissions", "")),
+                     "installed-with-grant.refused": body(now.get("after_refused", ""))}
+        for kind, text in real.items():
+            with open(os.path.join(HERE, "flatpak-would-get", f"{name}.{kind}")) as f:
+                if text is None or f.read().strip() != text.strip():
+                    examples.append(f"{name}.{kind}")
     return {
-        "not installed at first": len(asked) == 7 and not set(asked) & set(lo.get("installed_before") or asked),
+        "the examples are what is printed": not examples or examples,
+        "not installed at first": len(asked) == 10 and not set(asked) & set(lo.get("installed_before") or asked),
         "the answer before is the answer after": not same or same,
         "refused is what was asked less what is given": not refused or refused,
         "a grant and an override are in it": (
@@ -2011,12 +2026,12 @@ def part_fp():
     lo = r.get("would_get", {})
     f13 = judge_would_get(lo)
     record("F13", "What an app would get here is known before it is installed, with what is refused",
-           "for seven apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
+           "for ten apps that are not installed, flatpak remote-info --show-permissions and --show-refused print, byte "
            "for byte, what flatpak info prints once they are: under the TEST image's ceiling, a strict one, the strict one "
            "with a grant, and with the person's override. What is refused is what the metadata asks for less what is given. "
            "An unknown app, an unknown source, a source that is down and a source not read yet (--cached) are each an "
            "error that names it, with nothing on standard output; an app that is installed is answered. Nothing in the "
-           "account is written but the cache",
+           "account is written but the cache. The examples in os/tests/flatpak-would-get are what is printed",
            all(v is True for v in f13.values()), ", ".join(f"{k}: {v}" for k, v in f13.items())
            + f"; {lo.get('before_ms_each')} ms a question before, {lo.get('after_ms_each')} ms after\n" + json.dumps(lo, indent=1)[:9000])
 

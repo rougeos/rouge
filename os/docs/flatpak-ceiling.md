@@ -292,8 +292,9 @@ A program calls `flatpak_get_permissions_here()` in Flatpak's library,
 with the id from the app's ref and the metadata the library has already
 read (`flatpak_remote_ref_get_metadata`, or
 `flatpak_transaction_operation_get_metadata` at an install). Test F13 of
-`os/tests/accounts.py` compares the two answers for seven apps, under four
-sets of rules.
+`os/tests/accounts.py` compares the two answers for ten apps, under four
+sets of rules; three of them, with their real answers, are the examples in
+`os/tests/flatpak-would-get/`.
 
 ## What the ceiling does not do
 
