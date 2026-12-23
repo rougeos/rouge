@@ -110,7 +110,7 @@ impl<K: Clone + PartialEq> Rule<K> {
     /// The person did something: who is told that someone is back.
     fn input(&mut self, now: Duration) -> Vec<K> {
         self.last_input = now;
-        self.asked.iter_mut().filter(|a| std::mem::take(&mut a.idle)).map(|a| a.key.clone()).collect()
+        self.asked.iter_mut().filter_map(|a| std::mem::take(&mut a.idle).then(|| a.key.clone())).collect()
     }
 
     /// Something keeps the screen on, or nothing does any more; whether that
