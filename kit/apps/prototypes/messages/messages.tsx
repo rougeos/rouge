@@ -442,6 +442,7 @@ export const Messages: FC<MessagesProps> = props => {
             onSelectionChange={(ids) => select(ids[0] != null ? Number(ids[0]) : null)}
             accessoryPlacement="title"
             look="accent"
+            isInSidebar
             emptyText={strings.noMatches}
             testID={`${testID}-list`}
           />

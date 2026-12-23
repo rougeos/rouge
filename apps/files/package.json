@@ -14,6 +14,7 @@
     "hasWindow": true,
     "runsWithoutWindow": true,
     "opens": ["inode/directory"],
+    "opensWithin": "home",
     "size": [
       980,
       600
@@ -39,7 +40,8 @@
     "@rouge-kit/intl": "*",
     "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
   },
   "devDependencies": {
     "@rouge-kit/cli": "*",

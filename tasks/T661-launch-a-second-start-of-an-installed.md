@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:36Z
+updated: 2026-12-23T10:57Z
 ---
 
 ## Goal
@@ -123,3 +123,8 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - GetId gets a time limit; the end of the name is confirmed before the file goes.
   - More checks: the rate of one copy and of all, a listed caller of another app, one owner left listed.
   - Three more things for the image's list.
+- 2026-12-23T10:57Z The readers' findings are in, on the branch at d95cdf43b.
+  - A copy holds a lock on its own file for its life, so files left by a crash go at once and a living copy's never does.
+  - The core's unit tests pass on Linux arm64; seven breaks of the new rules each fail a test; the backend type-checks.
+  - Not run yet: the behaviour checks, which are sharper now. The coordinator starts that run.
+  - Three more checks for the image: 17 to 19 of the note.
