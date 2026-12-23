@@ -64,8 +64,8 @@ FAILURE_LINE = re.compile(r"kit-react (start|dev): ")
 
 def start(name, args, cwd=WORK, cli=CLI, env=None, failure=FAILURE_LINE, hang_s=HANG_S):
     """Runs the launcher with `args` until it ends (or `hang_s`). Returns what was seen: its exit
-    code, its standard error, the seconds to its exit from the start, and from the first line of
-    the launcher's failure (`failure`)."""
+    code, the end of its standard error, whether it said that its first frame was shown, and the
+    seconds to its exit from the start, and from the first line of its failure (`failure`)."""
     err_path = os.path.join(WORK, f"{name}.err")
     env = dict(os.environ, **PAINTER_ENV["cpu"], **(env or {}))
     env.pop("KIT_INSPECT", None)
@@ -87,7 +87,8 @@ def start(name, args, cwd=WORK, cli=CLI, env=None, failure=FAILURE_LINE, hang_s=
     if failed_at is None and failure.search(text):
         failed_at = t1
     return {"code": p.returncode if ended else "hung", "s": round(t1 - t0, 2),
-            "after_error_s": round(t1 - failed_at, 2) if failed_at else None, "stderr": text[-600:]}
+            "after_error_s": round(t1 - failed_at, 2) if failed_at else None,
+            "first_frame": '"event":"first-frame"' in text, "stderr": text[-600:]}
 
 
 def failed_loudly(name, args, path, window, cwd=WORK, cli=CLI, env=None):
@@ -162,8 +163,10 @@ def main():
         failed_unseen("kept.windowless-render", "render", "thrown in the first render", ("--windowless",), kept)
         failed_unseen("kept.later-render", "update", "thrown in a later render", (), kept)
         # On screen for a second, then its error, then well past the limit: still there.
-        seen = start("later-render", ["start", "--bundle", FAILING], env={"KIT_TEST_FAILS": "update"}, hang_s=6)
-        check("start-failures.later-render", seen["code"] == "hung" and "first-frame" in seen["stderr"] and "thrown in a later render" in seen["stderr"], seen)
+        seen = start("later-render", ["start", "--bundle", FAILING], env={"KIT_TEST_FAILS": "update"},
+                     failure=re.compile("thrown in a later render"), hang_s=6)
+        check("start-failures.later-render", seen["code"] == "hung" and seen["first_frame"]
+              and seen["after_error_s"] is not None and seen["after_error_s"] > LIMIT_S, seen)
     else:
         check("start-failures.built-failing", False, {"missing": FAILING, "hint": "behaviour.sh builds it first"})
 
