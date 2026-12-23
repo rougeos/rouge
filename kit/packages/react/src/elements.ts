@@ -376,9 +376,13 @@ export interface InputProps extends BaseProps {
 /** A place in a list or scroll area: its start, its end (left and right for an area that scrolls
  *  sideways only, top and bottom for any other), a template list's row by its record's
  *  key (centred unless already in view), that row brought into view by the smallest move
- *  (`visible`: none if it is already fully visible; the keyboard moving a selection), or so many
- *  points from its start (`offset`: a document shown where the person left it). */
-export type ScrollPlace = "start" | "end" | { row: string } | { visible: string } | { offset: number };
+ *  (`visible`: none if it is already fully visible; the keyboard moving a selection), that row
+ *  as the first in view (`top`: a section's header), clear of the list's whole `scroll-fade`, or
+ *  with its top `inset` points below the list's edge, or so many points from its start (`offset`:
+ *  a document shown where the person left it). Near its end, a list goes as far as it scrolls. A
+ *  key that no item has moves nothing. */
+export type ScrollPlace =
+  | "start" | "end" | { row: string } | { visible: string } | { top: string; inset?: number } | { offset: number };
 
 export interface ScrollProps extends BaseProps {
   /** Scrolls horizontally; with `vertical` too, both ways (alone, a scroll area scrolls vertically). */

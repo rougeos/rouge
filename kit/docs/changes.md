@@ -117,6 +117,12 @@ Each entry says what changed, and one of:
   - An app that has stopped answering has no say: its window can be closed.
   - On a Mac the buttons are grey. Our compositor still draws them live; that comes later.
   - A drawn `WindowFrame` takes the same two props and shows the two controls disabled.
+- **New. A list can show a given row at its top** (T874; [lists.md](lists.md), "A row at the list's top").
+  `native.show(list, { top: key })` makes a template list's row, such as a section's header, the first
+  in view, and `initialScroll={{ top: key }}` opens the list there.
+  - The row stands clear of the list's `scroll-fade`. `{ top: key, inset: 8 }` puts its top 8 pt below
+    the edge instead.
+  - It is right for rows of several heights, so an app no longer works the offset out itself.
 
 - **New. An element can appear from, and leave to, a size you choose** (T310; docs/protocol.md,
   "From and to a size").
