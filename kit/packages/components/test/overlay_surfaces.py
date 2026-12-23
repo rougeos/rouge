@@ -18,11 +18,11 @@ What it reports, for each path:
 - `os.<path>.outside`: a press on a button of the window closes it, and the button is not pressed;
 - `os.<path>.desktop`: a press on the desktop outside the window closes it;
 - `os.<path>.focus-away`: a press on another app's window while it is open closes it. In the
-  window, that window gets the press and the keyboard and ours is drawn inactive. In a popup
-  (KNOWN until T583 lands, FIXED then): `os.surface.focus-away-consumed`, the press reaches no
-  window and ours keeps the keyboard and its active look (D63), and
-  `os.surface.focus-away-second`, a second press gives the other window the keyboard, and ours
-  is drawn inactive; `os.surface.right-click`, no right-click had to be made again;
+  window, that window gets the press and the keyboard and ours is drawn inactive. In a popup:
+  `os.surface.focus-away-consumed` (KNOWN until T583 lands, FIXED then), the press reaches no
+  window and ours keeps the keyboard and its active look (D63); `os.surface.focus-away-second`,
+  a second press gives the other window the keyboard, and ours is drawn inactive;
+  `os.surface.right-click` (KNOWN until T583), no right-click had to be made again;
   `os.<path>.reactivated`: its window, inactive then, pressed again: it is drawn active;
 - `os.<path>.longer`: rows added while it is open: it grows to show them;
 - `os.<path>.submenu`: the context menu's submenu, at the window's right edge, leaves the window
@@ -592,9 +592,8 @@ def run(work, surfaces, offsets):
                     click(ctl, *spot)
                     moved = wait_for(lambda: focused(ow["id"]) and looks() is True, 3)
                     settle(a)
-                    known_or_check(f"os.{path}.focus-away-second", bool(moved),
-                                   {"other has the keyboard": focused(ow["id"]), "ours has it": focused(w["id"]), "ours inactive": looks()},
-                                   "T583: the second press should give the other window the keyboard, and ours its inactive look")
+                    check(f"os.{path}.focus-away-second", bool(moved),
+                          {"other has the keyboard": focused(ow["id"]), "ours has it": focused(w["id"]), "ours inactive": looks()})
                 else:
                     gone = wait_for(lambda: focused(ow["id"]) and looks() is True, 3)
                     check(f"os.{path}.focus-away", opened and not is_open(a) and bool(gone),
