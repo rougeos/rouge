@@ -141,9 +141,7 @@ fn answer(mut s: TcpStream, repo: &Path) -> std::io::Result<()> {
     while lines.next().transpose()?.is_some_and(|l| !l.is_empty()) {}
     let path = request.split(' ').nth(1).unwrap_or("/");
     let (how, file) = path.trim_start_matches('/').split_once('/').unwrap_or(("", ""));
-    let is_list = file.starts_with("summar");
-    let is_silent = how == "hang" || (how == "stall" && !is_list);
-    if is_silent {
+    if how == "hang" {
         // Until the other end gives up.
         let _ = s.read(&mut [0; 1]);
         return Ok(());
@@ -155,6 +153,13 @@ fn answer(mut s: TcpStream, repo: &Path) -> std::io::Result<()> {
         None => ("404 No", Vec::new()),
     };
     write!(s, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len())?;
+    if how == "stall" && file.ends_with(".filez") {
+        // Half of a file of the catalogue, noted beside the repository, and nothing more.
+        s.write_all(&body[..body.len() / 2])?;
+        std::fs::write(repo.with_file_name("half"), file)?;
+        let _ = s.read(&mut [0; 1]);
+        return Ok(());
+    }
     s.write_all(&body)
 }
 
@@ -372,6 +377,36 @@ fn a_source_that_hangs_is_heard_of_and_ends() {
         sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"{SOURCE}\"' url {server}/ok"));
         assert_eq!(refresh(&apps), Ok(true));
     }
+}
+
+// The process that fetches is killed in the middle of a new catalogue. The
+// old one is whole, List answers from it, and the next refresh ends well.
+#[test]
+fn a_refresh_that_is_killed_leaves_the_old_catalogue() {
+    let dir = fresh("killed");
+    sh(&dir, &format!("cp -a {} repo", base().join("repo").display()));
+    let server = serve(dir.join("repo"));
+    let apps = account(&format!("{server}/ok"));
+    assert_eq!(refresh(&apps), Ok(true));
+    let read = || {
+        let c = apps.list().unwrap().sources.remove(0).catalogue.unwrap();
+        (std::fs::canonicalize(&c.path).unwrap(), std::fs::read(Path::new(&c.path).join("appstream.xml.gz")).unwrap())
+    };
+    let old = read();
+
+    publish(&dir.join("repo"), "app org.example.Editor org.example.Platform 2");
+    let from = |how: &str| sh(&apps.account, &format!("ostree --repo=repo config set --group='remote \"{SOURCE}\"' url {server}/{how}"));
+    from("stall");
+    let answers = call(&service(apps.clone(), 1500, 1500), REFRESH);
+    let half = std::fs::read_to_string(dir.join("half")).unwrap();
+    assert!(half.starts_with("objects/"), "{half}");
+    assert!(answers.last().unwrap().0["error"].is_string(), "{answers:?}");
+    assert_eq!(read(), old);
+    sh(&apps.account, "ostree --repo=repo fsck --quiet");
+
+    from("ok");
+    assert_eq!(refresh(&apps), Ok(true));
+    assert_ne!(read(), old);
 }
 
 #[test]

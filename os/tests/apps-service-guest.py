@@ -43,6 +43,21 @@ except OSError as e:
 answers = [json.loads(a) for a in rest.split(b"\0") if a] + answers
 print(json.dumps({"answers": answers, "seconds": round(time.time() - start, 1)}))
 """
+# A runtime whose translations are an extension of their own, and an app on
+# it, added to the test's repository.
+WORDS = r"""
+dir=$1 repo=$2/repo arch=$(flatpak --default-arch) r=org.rouge.Test.WordsRt
+sign=(--gpg-sign="$(gpg --homedir "$2/gnupg" --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')" --gpg-homedir="$2/gnupg")
+put() { # ID METADATA BRANCH OPTIONS...
+  mkdir -p "$dir/$1/files" "$dir/$1/export"; head -c 100000 /dev/urandom > "$dir/$1/files/data"; printf "$2" > "$dir/$1/metadata"
+  flatpak build-export "${@:4}" "${sign[@]}" "$repo" "$dir/$1" "$3" >/dev/null
+}
+put $r "[Runtime]\nname=$r\nruntime=$r/$arch/1\nsdk=$r/$arch/1\n\n[Extension $r.Locale]\ndirectory=share/locale\nversion=1\nlocale-subset=true\n" 1 --runtime --files=files
+put $r.Locale "[Runtime]\nname=$r.Locale\n\n[ExtensionOf]\nref=runtime/$r/$arch/1\n" 1 --runtime --files=files
+put org.rouge.Test.Words "[Application]\nname=org.rouge.Test.Words\nruntime=$r/$arch/1\nsdk=$r/$arch/1\ncommand=x\n" stable
+flatpak build-update-repo "${sign[@]}" "$repo" >/dev/null
+chmod -R a+rX "$repo"
+"""
 checks, evidence = {}, []
 
 
@@ -131,6 +146,9 @@ def run(user):
     note("it runs hardened, and can write in Flatpak's folder only",
          status.get("NoNewPrivs") == "1" and status.get("Seccomp") == "2" and can.pop(f"{home}/config/flatpak") and not any(can.values()),
          (status.get("NoNewPrivs"), status.get("Seccomp"), can))
+    with open(f"/proc/{pid}/environ") as f:
+        env = dict(x.split("=", 1) for x in f.read().split("\0") if "=" in x)
+    note("it has the image's language", env.get("LANG", "").startswith("en_US"), env.get("LANG"))
     note("it sees nothing else of the person's", list(sees.values()) == [[user], ["config"], ["flatpak"], [".flatpak"]], sees)
 
     # Root's own manager has no person's folder: the socket is left out, and
@@ -160,12 +178,36 @@ def run(user):
     note("an unknown app is UnknownApp", s.one("Look", {"id": "org.rouge.Nothing", **test})[1] == "io.rouge.Apps.UnknownApp", "")
     note("a source the image does not name is UnknownSource", s.one("Look", {"id": APP, "source": "elsewhere"})[1] == "io.rouge.Apps.UnknownSource", "")
 
+    # Translations: a runtime with its languages apart, as Flathub's are.
+    words = fg.sh(["bash", "-euc", WORDS, "words", f"{WORK}/words", REPO], timeout=120)
+    look = s.one("Look", {"id": "org.rouge.Test.Words", **test})[0]
+    brings = {b["id"]: b.get("partial", False) for b in look.get("brings", [])}
+    note("Look says that translations come in part", brings == {"org.rouge.Test.WordsRt": False, "org.rouge.Test.WordsRt.Locale": True}, (words, look))
+
     r = s.ask("Refresh", test, more=True)
     steps = [a.get("parameters", {}).get("step") for a in r["answers"]]
     note("Refresh fetches the catalogue, step by step", r["answers"] and r["answers"][-1] == {"parameters": {"step": "done", "changed": True}}
          and all(a.get("continues") for a in r["answers"][:-1]) and set(steps[:-1]) <= {"waiting", "asking", "fetching"}, r)
     path = {x["name"]: x for x in s.one("List")[0].get("sources", [])}.get(SOURCE, {}).get("catalogue", {}).get("path", "")
     note("List says where the catalogue is", path.startswith(f"{home}/config/flatpak/appstream/") and os.path.exists(f"{path}/appstream.xml.gz"), path)
+
+    # The source falls silent in a refresh, and the service is killed in it:
+    # nothing of it is left, and the next one finds the catalogue whole.
+    def workers():
+        return fg.sh(f"pgrep -u {user} -f '^/usr/libexec/rouge-apps/'")[1].split()
+    fg.sh("systemctl kill -s STOP as-web")
+    fg.as_user(user, f"systemd-run --user --quiet --unit=as-refresh {s.client('Refresh', test)}")
+    time.sleep(3)
+    during, main = workers(), s.show("MainPID")
+    fg.sh(f"kill -9 {main}")
+    time.sleep(3)
+    left = [p for p in workers() if p in during]
+    fg.sh("systemctl kill -s CONT as-web")
+    after = {x["name"]: x for x in s.one("List")[0].get("sources", [])}.get(SOURCE, {}).get("catalogue", {}).get("path", "")
+    again = s.one("Refresh", test)
+    note("the service killed in a refresh leaves no process and the catalogue whole", main in during and len(during) == 2 and not left
+         and after == path and os.path.exists(f"{after}/appstream.xml.gz") and again == ({"step": "done", "changed": False}, None),
+         (during, main, left, after, again))
 
     installed = fg.as_user(user, f"flatpak install --user -y --noninteractive {SOURCE} {APP}", timeout=900)
     listed = s.one("List")[0]

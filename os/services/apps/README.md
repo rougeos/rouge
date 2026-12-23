@@ -33,11 +33,13 @@ Flatpak's functions are declared by hand. The published bindings (`libflatpak` 0
   - The catalogue's texts, which strangers wrote. They are read by `rouge-apps-names`, a separate process that can only read its input, write its output and take 256 MB (seccomp). Its answer is one line of at most 200 characters without control characters. The App Store still shows it as text and nothing else.
   - An app's own file of what it asks for. The service reads one line of it, the runtime's name.
 - **Time.** A call's process is ended after 28 seconds. A refresh's is ended after two minutes without a byte from the source, and after an hour in all. The caller then gets `Offline` or `SourceDown`.
+- **What a call's process gets.** The call, after its caller was checked and it was parsed, and where the apps are. It is a new start of the program, never a copy of the service with its threads, and the caller's connection is closed to it.
+- **What ends with it.** Everything the library started from it: the whole process group is killed. If the service itself is killed, the process ends too, and systemd ends whatever is left of the unit.
 - **A fault in the library**, on what a source sent, ends that one call's process. The service and the other calls go on.
 - **What others on the machine see.** Nothing of what is asked: a call goes to its process on standard input, never as an argument, which every account can read.
 - **Limits.** Eight connections at once. A refresh is shared by its callers, so many callers do not start many. The unit bounds memory and tasks.
 - **When it cannot tell.** A caller it cannot place is refused. A source whose settings cannot be read is `BadSignature` and is not asked. A field it cannot fill is left out, with a word that says why.
-- **What is written.** The account's Flatpak folder only, by Flatpak's library: a source's list and its catalogue. Both are replaced whole, so a crash leaves the old one. The unit hides everything else of the person's: their files, and their session's sockets. So a fault in what reads a source's bytes finds neither.
+- **What is written.** The account's Flatpak folder only, by Flatpak's library: a source's list and its catalogue. Both are replaced whole, so a crash, or a refresh that is killed, leaves the old one. The unit hides everything else of the person's: their files, and their session's sockets. So a fault in what reads a source's bytes finds neither.
 - **The journal.** One line for each failure, with the library's words on one line. Refusals and calls that are not calls are logged once in a hundred.
 
 Not covered: another unsandboxed program of the same person can change the account's Flatpak folder at any time, also between the check of a source and its use. It could do the same without this service.

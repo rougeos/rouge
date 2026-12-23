@@ -164,6 +164,8 @@ It asks the source, so that what it says is what an install would bring now.
 | `can` | `yes`, or why an install would be refused |
 | `permissions` | `{"gets": …, "refused": …}`: what the app would get here before the person has answered anything, and what it asks for and does not get |
 
+The person's languages are what `LANG` says in their service manager: today `en_US.UTF-8`, the image's `/etc/locale.conf`. When Settings gets a choice of language, it must reach Flatpak too, there or as Flatpak's own `xa.languages`.
+
 `can` is one of:
 
 | | |

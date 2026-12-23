@@ -41,8 +41,9 @@ SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 LimitCORE=0
 # GLib's own file and settings code, not a desktop's modules in this process.
-# One heap for all threads: on aarch64 the C library gives each thread's heap
-# a page of 2 MB, 35 MB for a service at rest and 2 MB with this.
+# One heap for all threads. Without it the service at rest held 35 MB, in 17
+# pages of 2 MB, one for each thread's heap; with it, 1 MB (measured on
+# aarch64 with glibc 2.43, 2026-12-23).
 Environment=GIO_USE_VFS=local GSETTINGS_BACKEND=memory MALLOC_ARENA_MAX=1
 # Measured with Flathub (2026-12-23, aarch64), each call's process and the
 # kernel's file cache included: 181 MB in a Refresh, 1 MB at rest; 81 tasks

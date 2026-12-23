@@ -3,12 +3,19 @@
 //! (it looks at its cancellable only when bytes come; a minute a try, six
 //! tries), and a process can. What the library does wrong, or keeps in
 //! memory, is that one call's.
+//!
+//! The caller is checked and the call is parsed before the process is made.
+//! It is a new start of the program, not a copy of this one with its
+//! threads. It gets the parsed call and where the apps are, on its standard
+//! input, and has no way to the caller: the connections and the socket are
+//! closed to it.
 
 use crate::apps::Apps;
 use crate::failure::{is_offline, of_network};
 use crate::wire::{Call, Reason};
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -55,7 +62,7 @@ impl Worker {
     fn run(&self, call: &Call, limits: Limits, on_percent: &dyn Fn(u32)) -> Result<Said, String> {
         let text = |e: std::io::Error| e.to_string();
         let work = serde_json::to_string(&(&self.apps, call)).map_err(|e| e.to_string())?;
-        let mut child = Command::new(&self.program).arg("--answer").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().map_err(text)?;
+        let mut child = Command::new(&self.program).arg("--answer").stdin(Stdio::piped()).stdout(Stdio::piped()).process_group(0).spawn().map_err(text)?;
         // Not as an argument: those are open to every account of the machine.
         // It fits in the pipe, and closing it is the end of it. One that
         // cannot be written ends the worker, which is seen below.
@@ -84,9 +91,13 @@ impl Worker {
                     }
                 }
             };
-            // It has nothing more to do, whatever it was at. A refresh cut
-            // here is as one cut by a power failure: the old catalogue stays.
-            let _ = child.kill();
+            // It has nothing more to do, whatever it was at, nor has what
+            // the library started from it (gpg, or our reader of names): the
+            // whole group ends. A refresh cut here is as one cut by a power
+            // failure: the old catalogue stays.
+            // SAFETY: a number and a signal. The group is the child's, whose
+            // number is not free before the wait below.
+            unsafe { libc::killpg(child.id() as i32, libc::SIGKILL) };
             let _ = child.wait();
             said
         });
@@ -97,6 +108,10 @@ impl Worker {
 /// The worker itself: one call on its standard input, what it says of it on
 /// its standard output.
 pub fn work() -> Result<(), String> {
+    // It ends with the service, even one that was killed. When the unit
+    // stops, systemd ends all of its processes besides.
+    // SAFETY: a signal's number, for this process.
+    unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) };
     let (apps, call): (Apps, Call) = serde_json::from_reader(std::io::stdin()).map_err(|e| e.to_string())?;
     let say = |said: &Said| {
         let mut line = serde_json::to_vec(said).map_err(|e| e.to_string())?;
@@ -119,5 +134,43 @@ fn said<T: Serialize>(result: Result<T, Reason>) -> Said {
     match result {
         Ok(answer) => Said::Answer(String::from_utf8_lossy(&crate::wire::answer(&answer, false)).into_owned()),
         Err(reason) => Said::Failed(reason),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// Whether a process is there and not only waiting to be counted.
+    fn is_alive(pid: &str) -> bool {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        stat.rsplit(") ").next().is_some_and(|s| !s.is_empty() && !s.starts_with('Z'))
+    }
+
+    // A worker that starts another process: both end, when the time is up
+    // and when the worker has answered.
+    #[test]
+    fn what_a_worker_started_ends_with_it() {
+        let dir = std::env::temp_dir().join(format!("rouge-apps-worker-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (last, is_answer) in [("sleep 300", false), ("echo '{\"Answer\":\"x\"}'", true)] {
+            let program = dir.join(if is_answer { "answers" } else { "hangs" });
+            // Its output is not the pipe's, or the end would wait for it.
+            std::fs::write(&program, format!("#!/bin/sh\nsleep 300 >/dev/null & echo $! > \"$0.pid\"\n{last}\n")).unwrap();
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let s = Duration::from_secs(1);
+            let limits = Limits { silence: s, total: s };
+            let worker = Worker { program: program.clone(), apps: Apps::of_account(dir.clone()), one: limits, refresh: limits };
+            let said = worker.answer(&Call::List, &|_| {});
+            assert_eq!(matches!(said, Said::Answer(_)), is_answer, "{said:?}");
+            let pid = std::fs::read_to_string(program.with_extension("pid")).unwrap();
+            let end = Instant::now() + Duration::from_secs(5);
+            while is_alive(pid.trim()) {
+                assert!(Instant::now() < end, "{last}: what it started is still there");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
