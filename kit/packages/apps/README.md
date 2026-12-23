@@ -45,8 +45,6 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 - **Show that it waits.** The answer comes when the app has taken the file, usually well within a
   second, but it can take about 35 seconds: 10 for a disk that does not answer, 10 for the app to
   start and 12 for its answer. Do not send the same open twice meanwhile.
-- **Several files** are opened one after the other for now, each answer awaited. An app of ours takes at most
-  10 calls a second from one caller and refuses more (`refused`, `byApp`).
 - **`options.signal`** gives the request up, and the promise settles at once: `canceled` if nothing
   was handed over, which then never is, else `noAnswer`. An app that was being started for the file may
   open all the same, without it.

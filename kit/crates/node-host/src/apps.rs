@@ -149,11 +149,10 @@ impl OpenRequest {
     }
 }
 
-/// Reads left waiting on a dead disk, counted over the process's requests. Many files may be opened
-/// at one moment, so each read waits its turn.
+/// Reads left waiting on a dead disk, counted over the process's requests.
 fn stuck() -> &'static Stuck {
     static STUCK: OnceLock<Stuck> = OnceLock::new();
-    STUCK.get_or_init(Stuck::in_turn)
+    STUCK.get_or_init(Stuck::default)
 }
 
 /// `ask` on a thread of its own, its answer the promise's. The session's variables are read here,

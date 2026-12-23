@@ -59,9 +59,7 @@ export type AppsResult =
 - **A name that is not text** is passed as bytes: Files already builds that `Buffer` from its row's
   key (`nameBytes`). No result repeats the path, so two names that look the same are never confused:
   the caller knows which call it made. A string with half of a surrogate pair is refused.
-- **One file a call,** for now. Several files are opened one after the other, each answer awaited: an app of
-  ours takes at most 10 calls a second from one caller, and refuses more (`byApp`). One call for several
-  files is a task of its own, next (T850).
+- **One file a call.** Several selected files are several calls, for now.
 - **A folder** has a kind too (`inode/directory`), and Files goes on handling folders itself.
 - **The promise rejects only for a mistake in the code**: a relative path, a NUL, a wrong type.
 - **Nothing is asked of the caller for bringing the app forward.** The framework will take the
@@ -187,9 +185,6 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
 - A name that is not text gives `nameNotCarried`, also where its address would be text; without a user
   manager it reaches an `Exec` app byte for byte.
 - A file in a temporary folder, or reached through one by a link, is refused and starts nothing.
-- Sixteen files opened at one moment, on two processors, all reach a program started for them. At most four
-  files are read at once, so that a dead disk leaves no more threads than that; the others wait their turn
-  within their 10 seconds. A file is refused at once only when all four have gone past theirs.
 - Every result in the table but `canceled`, each by a case that causes it.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
@@ -260,9 +255,11 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 
 ## Known limits
 
-- **A sandboxed app can change the file it is opened with,** as the owner has decided (D239). For an app that
-  only shows files, the next section says how it gets reading alone. Until that is built, no app may say
-  that it cannot change the file.
+- **A sandboxed app can change the file it is opened with.** Flatpak's file forwarding always asks for
+  reading and writing, and nothing in the app or its entry changes that (tried on the image by the OS
+  coordinator, T701). Reading alone is possible: this code would give the document itself, with that right
+  only, and start the app with the path it got. Which apps get which right is the owner's question on T625,
+  the same as for an Open dialog. Until it is answered, no app may say that it cannot change the file.
 - **A name that is not text goes to no app where there is a user manager:** the bus carries only text. The
   answer is `nameNotCarried`, and nothing starts. An app that takes an address (`%u`) could be given one,
   since an address is always plain letters; it is held to the same rule, so that the answer for a file does
@@ -277,112 +274,6 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
   opening (T690) replaces this.
 - **Only shells are known by name.** An entry that gives the file's name to another program as its code
   (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
-
-## Several files in one call (T850, proposed, not built)
-
-A person selects sixteen photographs and presses Return. The kit coordinator, 2026-12-23: that "is not a corner
-case".
-
-```ts
-/** Opens each file in the default app for its kind. Files that go to the same app go together, in their order.
- *  One answer for each path, in the order of `paths`. */
-export function openFiles(paths: readonly FilePath[], options?: OpenOptions): Promise<readonly OpenResult[]>;
-
-/** The same, all in this app, once. */
-export function openFilesWith(paths: readonly FilePath[], appId: string, options?: OpenOptions): Promise<readonly OpenResult[]>;
-
-/** The most files that one call takes. */
-export const MAX_FILES: number;
-```
-
-- **One handoff for each app.** An app of ours gets one launch, `{ kind: "open", paths }`, as today for one
-  file, and it counts as one of the 10 calls a second. So the app knows that the files came together. How many
-  windows it opens for them is its own choice.
-- **An app started by its `Exec` line** gets them in one start if the line takes several (`%F`, `%U`). A line
-  that takes one (`%f`, `%u`) is started once for each file, one after the other: there is no other way to
-  give it a second one.
-- **Each file is judged by itself first.** One that is missing, cannot be read, has no app or needs a choice has
-  that answer, and the others go. Files then asks once for a kind and calls `openFilesWith` with its files.
-- **An app takes or refuses its launch whole,** so its answer is the answer of each of its files. A file outside
-  Home, sent to an app that opens only what is in Home, thus keeps that app's other files from opening. Nothing
-  is sent a second time.
-- **The promise settles when every app has answered,** after about 35 seconds at most for apps that get one
-  start. The apps are asked at the same time, so one that hangs does not hold up another.
-- **`signal`** gives up the whole request. Each file is `canceled`, or `noAnswer` if it was on its way.
-- **`openFile(path)`** stays, and is the same code with one path.
-
-**To settle:**
-
-1. **How many.** A launch carries at most 64 files today (`MAX_URIS`), a bound against a flood from another
-   program. A person can select 200 photographs. Lean: 256 for both. A launch could then be about 3 MB at
-   worst instead of 0.8; how long 256 files take to judge is to be measured before the number is fixed.
-2. **Past the bound.** Lean: nothing opens, and every file's answer is `refused` with `tooMany`. Opening the first
-   256 would look like all of them. Files knows `MAX_FILES` and can say so before it asks.
-3. **Many starts of an app that takes one file each.** Sixteen starts are what every desktop does; 256 would fill
-   the screen. Lean: at most 16 starts for one app in one call. With more, none of that app's files opens, and
-   each is answered `tooMany`.
-
-**Checks when it is built:** sixteen files in one launch and in their order, on two processors; two kinds and two
-apps, one launch each; one missing, one unreadable and one with no app among others that open; `%F` in one start
-and `%f` in as many as there are files; one file too many opens nothing; an app that hangs beside one that
-answers; a request given up between two apps.
-
-## An app that only shows files (D239; decided, not built)
-
-The owner's ruling of 2026-12-23: a file that a person gives to an app, from Files or in an Open dialog, is the
-app's to read and to save. "An app that says it only shows files gets reading only."
-
-**How it says so:** one word beside the kinds it opens.
-
-```json
-"kit": { "id": "com.rougeos.Preview", "opens": ["image/png", "application/pdf"], "opensReadOnly": true }
-```
-
-- It is for the whole app and every file it opens. Left out: reading and saving. An app that later learns to
-  save takes the word out.
-- It does not need `opens`: Mail only reads what a person attaches, whatever kinds it opens itself.
-- It says nothing about a Save dialog. The file a person names there is the app's to write.
-- **Where it is read:** `kit-react package` and `service-files` write it into the desktop entry as
-  `X-Rouge-OpensReadOnly=true`. Flatpak keeps the line when it installs the app (read in its source, 1.18.6).
-  Both ways read the installed entry named after the app's id. Nobody asks the running app.
-
-**What each way does with it:**
-
-| | An app in a sandbox that has the word | Any other app in a sandbox |
-| --- | --- | --- |
-| From Files, and any `openFile` | Our code gives the document to the app itself, with the right to read alone (`AddFull` of the document portal), and starts the entry with the path it got, without Flatpak's forwarding marks | the entry as it is: Flatpak gives both |
-| An Open dialog | the backend answers `writable: false` | it answers `writable: true` |
-
-- **If the document cannot be given with reading alone, nothing starts** (`startFailed`). It never falls back to
-  both rights.
-- Tried on the image by the OS coordinator (T701, T576): the app reads the file, and cannot write, remove
-  or change it. No patch of Flatpak is needed, and no new dependency: our bus client can pass an open file.
-
-**What the word does not do:**
-
-- **An app outside a sandbox is not held to it.** It runs as the person, who can write the file.
-- **An app that may see the file's folder anyway** can write there by the file's own path.
-- **It takes nothing back.** A file given with saving before the app had the word can stay so.
-- **A third way in is the portal's own.** When a sandboxed app asks the portal to open a file in another app,
-  the *asking* app says whether it may be written, and by default it may not (read in the portal's source,
-  1.22.1). So an attachment opened from a sandboxed Mail in an editor cannot be saved over, and Mail could
-  give a viewer the right to write. Neither is what D239 says of the other two ways. It matters once
-  `OpenURI` is served.
-- **Files dropped or pasted into an app,** and a folder picked in a dialog, are not in the ruling.
-
-**Decided by the kit coordinator, 2026-12-23:**
-
-- The spelling. It stands with `opens` and `opensWithin`, and is right for Mail too, which
-  `onlyShowsFiles` is not.
-- An app that is not ours and has the line in its entry is held to it like ours. It only gives a right up.
-  Whether we tell other authors about it is D239's open point.
-- Files opened through the portal by another app, dropped or pasted files and a picked folder: the owner is
-  asked before any of them is served.
-
-**Checks when it is built:** the declaration's (not a boolean, an app with no window); the word in the
-package's entry and in the service files' one; a stand-in for the document portal that sees `read` alone for
-an app with the word, no call for one without, and no start when it refuses. On the image, by the OS
-coordinator: a viewer cannot save, an editor can, and neither sees the file beside it.
 
 ## The chooser, and Files drawing it (step 2, not built)
 

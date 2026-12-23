@@ -10,13 +10,9 @@
 //! one more, waiting on nothing (its channel is unbounded). One local client on a
 //! mount of its own that never answers holds the thread that serves the app's launches for at
 //! most [`MAX_STUCK`] bounds in all, and then not at all while they stay stuck.
-//!
-//! An app that asks for itself, on threads of its own, may begin many reads at one moment (the files
-//! a person has selected), and none of them is stuck. Its count is made with [`Stuck::in_turn`]: a
-//! read waits for a place within its own bound, and is refused at once only when every place is held
-//! by a read already past its bound.
 
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 /// How many reads may be under way at once, in flight or past their bound and still waiting in
@@ -25,37 +21,12 @@ pub const MAX_STUCK: usize = 4;
 
 /// The reads of one app whose threads have not ended: in flight, or past their bound.
 #[derive(Clone, Default)]
-pub struct Stuck {
-    reads: Arc<Reads>,
-    is_in_turn: bool,
-}
-
-#[derive(Default)]
-struct Reads {
-    under_way: Mutex<UnderWay>,
-    /// A read ended, or went past its bound.
-    changed: Condvar,
-}
-
-#[derive(Default)]
-struct UnderWay {
-    /// The next read's number.
-    next: u64,
-    /// Each read's number, and whether its caller has given it up at its bound.
-    reads: Vec<(u64, bool)>,
-}
-
-impl Reads {
-    fn lock(&self) -> MutexGuard<'_, UnderWay> {
-        self.under_way.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
+pub struct Stuck(Arc<AtomicUsize>);
 
 /// Why a read gave no answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Late {
-    /// It was not begun: [`MAX_STUCK`] are under way already (and, in turn, no place came free in
-    /// time or can be expected to), or no thread could be started. The
+    /// It was not begun: [`MAX_STUCK`] are under way already, or no thread could be started. The
     /// caller cannot tell the two apart, and reports both as a stall (the bus's `Stalled`, whose
     /// message speaks of earlier reads that still wait; for a thread that would not start, that
     /// says more than is known).
@@ -72,86 +43,59 @@ pub enum Late {
 pub struct Running<T> {
     rx: mpsc::Receiver<T>,
     began: Instant,
-    reads: Arc<Reads>,
-    number: u64,
 }
 
 /// A place in the count, given back when it is dropped: by the read's thread as it ends, on every
 /// way out of it, a panic included, or with the thread's work when no thread could be started.
-struct Place {
-    reads: Arc<Reads>,
-    number: u64,
-}
+struct Place(Arc<AtomicUsize>);
 
 impl Drop for Place {
     fn drop(&mut self) {
-        self.reads.lock().reads.retain(|r| r.0 != self.number);
-        self.reads.changed.notify_all();
+        self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
 impl Stuck {
-    /// A count whose [`run`](Self::run) waits for a place: for a caller that may wait, never for a
-    /// thread that serves others.
-    pub fn in_turn() -> Stuck {
-        Stuck { is_in_turn: true, ..Stuck::default() }
-    }
-
     /// How many are under way now.
     pub fn count(&self) -> usize {
-        self.reads.lock().reads.len()
+        self.0.load(Ordering::Acquire)
     }
 
-    /// `read` on a thread named `name`, waited for within `within`, its turn included.
+    /// `read` on a thread named `name`, waited for within `within`.
     pub fn run<T: Send + 'static>(&self, name: &str, within: Duration, read: impl FnOnce() -> T + Send + 'static) -> Result<T, Late> {
-        let began = Instant::now();
-        let place = self.place(if self.is_in_turn { within } else { Duration::ZERO })?;
-        start(place, began, name, read)?.wait(within)
+        self.begin(name, read)?.wait(within)
     }
 
     /// `read` begun on a thread named `name`, not waited for yet; refused at once ([`Late::Full`])
     /// when [`MAX_STUCK`] are under way already or no thread could be started. Its place is taken
     /// before its thread is started, so the count never passes the cap, whoever begins reads.
     pub fn begin<T: Send + 'static>(&self, name: &str, read: impl FnOnce() -> T + Send + 'static) -> Result<Running<T>, Late> {
-        start(self.place(Duration::ZERO)?, Instant::now(), name, read)
-    }
-
-    /// A place in the count, waited for within `wait` while a read that is not past its bound holds
-    /// one.
-    fn place(&self, wait: Duration) -> Result<Place, Late> {
-        let began = Instant::now();
-        let mut now = self.reads.lock();
-        while now.reads.len() >= MAX_STUCK {
-            let rest = wait.saturating_sub(began.elapsed());
-            if rest.is_zero() || now.reads.iter().all(|r| r.1) {
+        let mut n = self.count();
+        loop {
+            if n >= MAX_STUCK {
                 return Err(Late::Full);
             }
-            now = self.reads.changed.wait_timeout(now, rest).unwrap_or_else(PoisonError::into_inner).0;
+            match self.0.compare_exchange_weak(n, n + 1, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => break,
+                Err(now) => n = now,
+            }
         }
-        let number = now.next;
-        now.next += 1;
-        now.reads.push((number, false));
-        Ok(Place { reads: Arc::clone(&self.reads), number })
+        let place = Place(Arc::clone(&self.0));
+        let (tx, rx) = mpsc::channel();
+        // Not started: the work is dropped with its place, which is given back.
+        let spawned = std::thread::Builder::new().name(name.into()).spawn(move || {
+            let place = place;
+            let answer = read();
+            // Given back before the answer is sent, so that a caller that has the answer finds
+            // its place free.
+            drop(place);
+            let _ = tx.send(answer);
+        });
+        if spawned.is_err() {
+            return Err(Late::Full);
+        }
+        Ok(Running { rx, began: Instant::now() })
     }
-}
-
-/// `read` on a thread of its own, which holds `place`.
-fn start<T: Send + 'static>(place: Place, began: Instant, name: &str, read: impl FnOnce() -> T + Send + 'static) -> Result<Running<T>, Late> {
-    let (reads, number) = (Arc::clone(&place.reads), place.number);
-    let (tx, rx) = mpsc::channel();
-    // Not started: the work is dropped with its place, which is given back.
-    let spawned = std::thread::Builder::new().name(name.into()).spawn(move || {
-        let place = place;
-        let answer = read();
-        // Given back before the answer is sent, so that a caller that has the answer finds
-        // its place free.
-        drop(place);
-        let _ = tx.send(answer);
-    });
-    if spawned.is_err() {
-        return Err(Late::Full);
-    }
-    Ok(Running { rx, began, reads, number })
 }
 
 impl<T> Running<T> {
@@ -174,28 +118,16 @@ impl<T> Running<T> {
             Err(mpsc::RecvTimeoutError::Disconnected) => Err(Late::Ended),
             // It may have answered between the wait and now.
             Err(mpsc::RecvTimeoutError::Timeout) => self.rx.try_recv().map_err(|e| match e {
-                mpsc::TryRecvError::Empty => {
-                    self.mark_past();
-                    Late::Past
-                }
+                mpsc::TryRecvError::Empty => Late::Past,
                 mpsc::TryRecvError::Disconnected => Late::Ended,
             }),
         }
-    }
-
-    /// Its place is not waited for any more, unless its thread has just given it back.
-    fn mark_past(&self) {
-        if let Some(read) = self.reads.lock().reads.iter_mut().find(|r| r.0 == self.number) {
-            read.1 = true;
-        }
-        self.reads.changed.notify_all();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Instant;
 
     #[test]
@@ -268,65 +200,6 @@ mod tests {
         assert_eq!(stuck.count(), MAX_STUCK);
         std::thread::sleep(Duration::from_millis(800));
         assert_eq!(stuck.count(), 0);
-    }
-
-    #[test]
-    fn in_turn_a_read_waits_for_healthy_ones_and_not_for_those_past_their_bound() {
-        let stuck = Stuck::in_turn();
-        // Many at one moment, each answered: never more than the cap under way.
-        let most = Arc::new(AtomicUsize::new(0));
-        let asked: Vec<_> = (0..MAX_STUCK * 5)
-            .map(|i| {
-                let (stuck, most) = (stuck.clone(), Arc::clone(&most));
-                std::thread::spawn(move || {
-                    let of = stuck.clone();
-                    stuck.run("t", Duration::from_secs(20), move || {
-                        most.fetch_max(of.count(), Ordering::AcqRel);
-                        std::thread::sleep(Duration::from_millis(30));
-                        i
-                    })
-                })
-            })
-            .collect();
-        for (i, a) in asked.into_iter().enumerate() {
-            assert_eq!(a.join().unwrap(), Ok(i));
-        }
-        assert_eq!((most.load(Ordering::Acquire), stuck.count()), (MAX_STUCK, 0));
-
-        // Its turn is within its own bound, not beside it.
-        let (hold, held) = mpsc::channel::<()>();
-        let held = Arc::new(Mutex::new(held));
-        let holders: Vec<_> = (0..MAX_STUCK)
-            .map(|_| {
-                let (stuck, held) = (stuck.clone(), Arc::clone(&held));
-                std::thread::spawn(move || stuck.run("t", Duration::from_secs(2), move || drop(held.lock().unwrap().recv())))
-            })
-            .collect();
-        while stuck.count() < MAX_STUCK {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let t = Instant::now();
-        assert_eq!(stuck.run("t", Duration::from_millis(200), || ()), Err(Late::Full));
-        assert!(t.elapsed() >= Duration::from_millis(200) && t.elapsed() < Duration::from_millis(1500), "{:?}", t.elapsed());
-
-        // One that waits is told as soon as the last of them is past its bound, and later ones at once.
-        assert_eq!(stuck.run("t", Duration::from_secs(60), || ()), Err(Late::Full));
-        assert!(t.elapsed() < Duration::from_secs(30));
-        for h in holders {
-            assert_eq!(h.join().unwrap(), Err(Late::Past));
-        }
-        let t = Instant::now();
-        assert_eq!(stuck.run("t", Duration::from_secs(60), || ()), Err(Late::Full));
-        assert!(t.elapsed() < Duration::from_millis(500));
-
-        // A place that comes back is taken again, though the others stay stuck.
-        hold.send(()).unwrap();
-        let t = Instant::now();
-        while stuck.count() == MAX_STUCK && t.elapsed() < Duration::from_secs(20) {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert_eq!(stuck.run("t", Duration::from_secs(20), || 9), Ok(9));
-        drop(hold);
     }
 
     #[test]
