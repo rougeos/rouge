@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:12Z
+updated: 2026-12-23T15:07Z
 ---
 
 ## Goal
@@ -70,6 +70,11 @@ By reading: the check asks for a strip of the window and for the offset in turn.
   - The two readings lie 0.08 to 0.13 s apart. With one picture's time the widest is 0.17 s, and the limit is 0.25 s. The runs that gave no verdict on hosted x86_64 were 0.24 to 0.29 s apart before.
   - The whole scroll bar group passes, 29 of 29, on all processors and on two.
   - Next: the one hosted x86_64 run, on the same commit.
+- 2026-12-23T14:50Z On it again after the restart. The hosted run 51352743000 is green on arm64; its x86_64 half was still running at 14:50Z.
+- 2026-12-23T15:07Z The hosted run is good on both architectures: 51352743000, on cb3a70293. Every arm64 and x86_64 job passed; macOS was not part of it (no Rust changed).
+  - holds-after-glide gave its verdict on the first try on both. x86_64: PASS, held 0.670 to 0.758 s. arm64: PASS, 0.679 to 0.763 s. Wanted: 0.7 s.
+  - That x86_64 runner was a slow one, 1.58 times slower than its reference by the run's own measure. The readings lay 0.09 s apart there, against 0.24 to 0.29 s in the runs that gave no verdict.
+  - Not covered by the run's pictures: the Scroll bar entry, which has a new element around the long list's rows. It is compared with and without it in T860's next batch.
 
 ## Result
 
