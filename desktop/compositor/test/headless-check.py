@@ -2741,8 +2741,9 @@ def stage1(renderer, target, work):
 def painter(renderer, target, work):
     """T120 stage 2 (i): rouge_painter_v1 and the piece store, with the test
     painter (examples/test-painter.rs), after the outside reviews' smaller
-    model: one painter, a violation is a protocol error, only pictures
-    complete a set. Each check names its point (README, the table)."""
+    model: one painter, a violation is a protocol error, a set comes in at
+    once when every piece shown is answered. Each check names its point
+    (README, the table)."""
     rt = os.path.join(work, renderer + "-painter")
     os.mkdir(rt, 0o700)
     tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
@@ -2872,24 +2873,130 @@ def painter(renderer, target, work):
     finally:
         stop(comp, log)
 
-    # --- What abandons a coming set and keeps the one shown: a failed, a
-    # question left unanswered (late answers dropped, no error), a hello
-    # of the set shown.
-    for mode, extra, why in (("fail", "", "failed"), ("normal", " --slow 1200", "in time"), ("back", " --back a", "cancelled")):
-        name = "wayland-abandon-" + mode
-        comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", f"--set b --color cc3333 --wait 1000 --mode {mode}{extra}",
-                                         extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "500"})
+    # --- What does not take the shown set's place: a set of which nothing
+    # could be painted, and one its painter takes back (a hello of the set
+    # shown).
+    for mode, extra, said in (("fail", "", "could not paint"), ("back", " --back a", "cancelled")):
+        name = "wayland-kept-" + mode
+        comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", f"--set b --color cc3333 --wait 1000 --mode {mode}{extra}")
         try:
             show(ctl)
             wait_for(lambda: all_of(ctl, BLUE), 5)
-            wait_for(lambda: lines(name, "set `b`", "abandoned") or lines(name, "set `b`", "cancelled"), 5)
-            time.sleep(2.0)
-            said = lines(name, "set `b`", "abandoned") + lines(name, "set `b`", "cancelled")
-            escaped = mode != "fail" or any("on purpose\\nwith" in l for l in lines(name, "could not paint"))
-            check(said and all_of(ctl, BLUE) and not lines(name, "protocol error") and not lines(name, "switched to set `b`") and escaped,
-                  f"{renderer}: {mode}: the coming set is given up ({why}) and the one shown stays: {said[:1]} (A3, A4)")
+            got = wait_for(lambda: lines(name, "painter:", said), 5) or []
+            time.sleep(1.0)
+            escaped = mode != "fail" or any("on purpose\\nwith" in l for l in got)
+            check(got and all_of(ctl, BLUE) and not lines(name, "protocol error") and not lines(name, "switched to set `b`") and escaped,
+                  f"{renderer}: {mode}: the set shown stays: {got[:1]} (A3, A4)")
         finally:
             stop(comp, log)
+
+    # --- One picture that does not come (T867): refused, or later than a
+    # question stays open. It counts as answered: the set comes in whole but
+    # for that one, over a set shown and as the first, and the painter is
+    # asked for what is shown afterwards. A late picture is used when it
+    # comes; a refused one is not asked for again.
+    def later(ctl):
+        """A piece shown now, that nothing was asked for before: its color
+        once it is painted, or what it is after 3 s."""
+        at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 85, 132)
+        ask(ctl, {"cmd": "test_piece", "kind": 1, "state": 1, "width": 90, "height": 24, "x": 40, "y": 120})
+        wait_for(lambda: close(at(), RED), 3)
+        return at()
+
+    for how, mode in (("refused", "--mode fail-first --count 1"), ("late", "--mode late --first-delay 2500")):
+        for over in (True, False):
+            what = f"{how}, {'over a set shown' if over else 'the first set'}"
+            name = f"wayland-one-{how}-{'over' if over else 'first'}"
+            painters = (["--set a --color 3366cc"] if over else []) + [f"--set b --color cc3333 --wait 1000 {mode}"]
+            comp, ctl, cenv, log = comp_with(name, *painters, extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "700"})
+            try:
+                show(ctl)
+                if over:
+                    wait_for(lambda: all_of(ctl, BLUE), 5)
+                switched = wait_for(lambda: lines(name, "switched to set `b`"), 4)
+                time.sleep(0.2)
+                cs = colours(ctl)
+                check(switched and close(cs[0], FALLBACK[0]) and all(close(c, RED) for c in cs[1:]),
+                      f"{renderer}: {what}: the set comes in, the one picture its fallback: {switched and switched[0][-60:]} {cs} (T867)")
+                if how == "late":
+                    done = wait_for(lambda: all_of(ctl, RED), 4)
+                    check(done and not lines(name, "protocol error"), f"{renderer}: {what}: it is used when it comes: {colours(ctl)} (T867)")
+                c = later(ctl)
+                check(close(c, RED), f"{renderer}: {what}: a piece shown afterwards is painted: {c} (T867)")
+                if how == "refused":
+                    n = len(lines(name, "could not paint"))
+                    check(n == 1, f"{renderer}: {what}: it is asked for once: refused {n} times (T867)")
+            finally:
+                stop(comp, log)
+
+    # Nothing in time, over a set shown: that one stays until there is a
+    # picture to show, and every late picture is used.
+    name = "wayland-all-late"
+    comp, ctl, cenv, log = comp_with(name, "--set a --color 3366cc", "--set b --color cc3333 --wait 1000 --slow 1200",
+                                     extra_env={"ROUGE_COMPOSITOR_TEST_ASK_MS": "500"})
+    try:
+        show(ctl)
+        wait_for(lambda: all_of(ctl, BLUE), 5)
+        wait_for(lambda: lines(name, "not answered in time"), 5)
+        time.sleep(0.2)
+        kept = all_of(ctl, BLUE)
+        done = wait_for(lambda: all_of(ctl, RED), 6)
+        check(kept and done and not lines(name, "protocol error"),
+              f"{renderer}: every answer late: the set shown stays until one comes ({kept}), then all are used: {colours(ctl)} (T867)")
+    finally:
+        stop(comp, log)
+
+    # No room for one of the pictures (the store cut to 14,000 bytes; the
+    # title takes 15,360): the same.
+    name = "wayland-no-room"
+    comp, ctl, cenv, log = comp_with(name, "--set b --color cc3333 --wait 1000", extra_env={"ROUGE_COMPOSITOR_TEST_STORE_BYTES": "14000"})
+    try:
+        show(ctl)
+        switched = wait_for(lambda: lines(name, "switched to set `b`"), 4)
+        time.sleep(0.2)
+        cs = colours(ctl)
+        ask(ctl, {"cmd": "test_piece", "kind": 3, "state": 4, "width": 12, "height": 12, "x": 40, "y": 120})
+        at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 46, 126)
+        wait_for(lambda: close(at(), RED), 3)
+        check(switched and close(cs[0], RED) and close(cs[1], RED) and close(cs[2], FALLBACK[2]) and close(at(), RED),
+              f"{renderer}: no room for one picture: the set comes in without it, and a piece shown afterwards is painted: {cs} {at()} (T867)")
+    finally:
+        stop(comp, log)
+
+    # A refusal is remembered while its painter lives, also of a piece that
+    # leaves the screen and comes back.
+    name = "wayland-refused-back"
+    comp, ctl, cenv, log = comp_with(name, "--set a --mode fail")
+    try:
+        show(ctl)
+        wait_for(lambda: len(lines(name, "could not paint")) >= 3, 4)
+        for _ in range(3):
+            ask(ctl, {"cmd": "test_piece_clear"})
+            time.sleep(0.2)
+            show(ctl)
+            time.sleep(0.3)
+        n = len(lines(name, "could not paint"))
+        check(n == 3, f"{renderer}: three refused pieces that leave the screen and come back three times are asked for once each: {n} refusals (T867)")
+    finally:
+        stop(comp, log)
+
+    # Titles that change without end cannot hold every open question: a
+    # painter that answers no title still paints a button at once.
+    name = "wayland-titles"
+    comp, ctl, cenv, log = comp_with(name, "--set b --color cc3333 --mode no-titles")
+    try:
+        wait_for(lambda: lines(name, "switched to set `b`"), 3)
+        for turn in range(3):
+            ask(ctl, {"cmd": "test_piece_clear"})
+            for i in range(40):
+                ask(ctl, {"cmd": "test_piece", "kind": 6, "state": 0, "width": 40, "height": 10, "text": f"{turn} {i}",
+                          "x": 40 + (i % 10) * 70, "y": 300 + (i // 10) * 40})
+        ask(ctl, {"cmd": "test_piece", "kind": 3, "state": 0, "width": 20, "height": 20, "x": 200, "y": 42})
+        at = lambda: pixel(png_rgba(ask(ctl, {"cmd": "picture"})["png"])[2], 210, 52)
+        ok = wait_for(lambda: close(at(), RED), 2)
+        check(ok, f"{renderer}: with 120 titles asked and none answered, a button is painted at once: {at()} (T867)")
+    finally:
+        stop(comp, log)
 
     # --- Bound once for a client's whole life: after a destroy, and after
     # being replaced (the new painter's coming set untouched).
@@ -2955,6 +3062,46 @@ def painter(renderer, target, work):
         ok = wait_for(lambda: lines(name, "switched to set `b` (0 pieces"), 4)
         check(ok, f"{renderer}: once nothing is shown, a new set asks for nothing and switches at once (A5)")
     finally:
+        stop(comp, log)
+
+
+def painter_front(renderer, target, work):
+    """T867: more pieces than are painted (WANTED_MAX, 48): the pointer and
+    the windows in front keep theirs, those furthest behind go without. 42
+    windows with our bar, each with a title of its own (55 pieces)."""
+    rt = os.path.join(work, renderer + "-painter-front")
+    os.mkdir(rt, 0o700)
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    env = {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-front", env, ("--no-shell-folders", "--shell", f"{tp} --set s --styled"))
+    probes = []
+    try:
+        for i in range(42):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            pr("toplevel 300 200 3355aa")
+            pr(f"title window {i}")
+            pr("decoration server")
+        ws = ask(ctl, {"cmd": "windows"})["windows"]
+        w = next(w for w in ws if w["title"] == "window 41")
+        # A place that is nobody's, for the pointer.
+        px, py = next((x, y) for y in range(SIZE[1] - 60, 0, -20) for x in range(SIZE[0] - 60, 0, -20)
+                      if not any(o["x"] - 40 < x < o["x"] + o["width"] + 40 and o["y"] - 70 < y < o["y"] + o["height"] + 40 for o in ws))
+        ask(ctl, {"cmd": "test_motion", "x": px, "y": py})
+
+        def seen():
+            _, _, rows = png_rgba(ask(ctl, {"cmd": "picture"})["png"])
+            x, y = w["x"], w["y"]
+            return {"bar": pixel(rows, x + 66, y - 14), "close": pixel(rows, x + 15, y - 14), "title": pixel(rows, x + 182, y - 14),
+                    "pointer": pixel(rows, px + 5, py + 5)}
+        want = {"bar": (0x33, 0x66, 0xcc), "close": (0xcc, 0x88, 0x00), "title": (0x22, 0x22, 0x22), "pointer": cursor_color("default")}
+        ok = wait_for(lambda: all(close(c, want[k]) for k, c in seen().items()), 5)
+        got = seen()
+        check(ok and w["focused"], f"{renderer}: with 42 titled windows, the front one and the pointer are painted: "
+              + ", ".join(f"{k} {got[k]}" + ("" if close(got[k], want[k]) else f" not {want[k]}") for k in want) + " (T867)")
+    finally:
+        for pr in probes:
+            pr.close()
         stop(comp, log)
 
 
@@ -13353,7 +13500,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed, nobody_there]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed, nobody_there]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

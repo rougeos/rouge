@@ -38,8 +38,10 @@
 //! Modes: `normal`; `silent` (answers nothing); `fail` (answers `failed`);
 //! `back` (names its set, then within 300 ms the set `--back`, then answers
 //! the first set's questions); `fail-first` (its first `--count` answers
-//! are `failed`); `twice` (answers each question twice); `rebind` (binds
-//! the global again `--rebind` ms after its hello); and, each a protocol
+//! are `failed`); `late` (its first question is answered `--first-delay` ms
+//! after it came, those after it at once); `no-titles` (answers no title);
+//! `twice` (answers each question twice); `rebind` (binds the global again
+//! `--rebind` ms after its hello); and, each a protocol
 //! error: `bind-twice`, `destroy-rebind`, `wrong-size`, `over-bound`,
 //! `unasked`, `low-serial` (a piece for serial 1 right after its hello),
 //! `bad-numbers`, `bad-name`, `hello-flood`, `truncate` (its pool's file
@@ -78,6 +80,7 @@ const SHADOW: u32 = mgr::Kind::Shadow as u32;
 const CORNER_MASK: u32 = mgr::Kind::CornerMask as u32;
 const SPINNER: u32 = mgr::Kind::Spinner as u32;
 const CURSOR: u32 = mgr::Kind::Cursor as u32;
+const TITLE: u32 = mgr::Kind::Title as u32;
 
 struct Paint {
     serial: u32,
@@ -212,7 +215,6 @@ fn cursor_color(name: &str) -> [u8; 3] {
 
 fn styled_color(kind: u32, state: u32, bar: [u8; 3]) -> [u8; 3] {
     const BUTTON: u32 = mgr::Kind::Button as u32;
-    const TITLE: u32 = mgr::Kind::Title as u32;
     match (kind, state) {
         (BUTTON, s) => match s % 4 {
             2 => [0x66, 0x44, 0x00],
@@ -226,11 +228,33 @@ fn styled_color(kind: u32, state: u32, bar: [u8; 3]) -> [u8; 3] {
     }
 }
 
+fn disconnected(e: impl std::fmt::Display) -> ! {
+    eprintln!("test-painter: disconnected: {e}");
+    let code = std::env::args().skip_while(|a| a != "--exit-on-error").nth(1).and_then(|v| v.parse().ok()).unwrap_or(1);
+    std::process::exit(code);
+}
+
 fn dispatch(queue: &mut EventQueue<State>, st: &mut State) {
     if let Err(e) = queue.blocking_dispatch(st) {
-        eprintln!("test-painter: disconnected: {e}");
-        let code = std::env::args().skip_while(|a| a != "--exit-on-error").nth(1).and_then(|v| v.parse().ok()).unwrap_or(1);
-        std::process::exit(code);
+        disconnected(e);
+    }
+}
+
+/// As `dispatch`, but it returns at `until` if nothing comes.
+fn dispatch_until(queue: &mut EventQueue<State>, st: &mut State, until: Instant) {
+    // None: events were read already, and are dispatched without waiting.
+    let Some(guard) = queue.prepare_read() else { return dispatch(queue, st) };
+    let left = until.saturating_duration_since(Instant::now()).as_millis() as i32 + 1;
+    let mut fd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    // SAFETY: one pollfd, for the socket that `guard` borrows.
+    if unsafe { libc::poll(&mut fd, 1, left) } <= 0 {
+        return;
+    }
+    if let Err(e) = guard.read() {
+        disconnected(e);
+    }
+    if let Err(e) = queue.dispatch_pending(st) {
+        disconnected(e);
     }
 }
 
@@ -294,19 +318,32 @@ fn main() {
         painter.hello(opt("--back").expect("--back NAME"));
         conn.flush().ok();
     }
+    // `late`: the first question, and when it is answered.
+    let mut late: Option<(Instant, Paint)> = None;
+    let mut holds_first = mode == "late";
     loop {
         if st.asked.is_empty() {
-            dispatch(&mut queue, &mut st);
+            match &late {
+                Some((due, _)) => dispatch_until(&mut queue, &mut st, *due),
+                None => dispatch(&mut queue, &mut st),
+            }
         }
-        let asked = std::mem::take(&mut st.asked);
+        let mut asked = std::mem::take(&mut st.asked);
+        if let Some((_, p)) = late.take_if(|(due, _)| Instant::now() >= *due) {
+            asked.push(p);
+        }
         for p in asked {
-            if mode == "silent" {
+            if mode == "silent" || (mode == "no-titles" && p.kind == TITLE) {
+                continue;
+            }
+            if std::mem::take(&mut holds_first) {
+                late = Some((Instant::now() + first_delay, p));
                 continue;
             }
             if !slow.is_zero() {
                 std::thread::sleep(slow);
             }
-            if answered == 0 {
+            if answered == 0 && mode != "late" {
                 std::thread::sleep(first_delay);
                 // What came in meanwhile is answered in the same pass.
                 while queue.dispatch_pending(&mut st).unwrap_or(0) > 0 {}
