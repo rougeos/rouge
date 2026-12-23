@@ -41,6 +41,20 @@ def sh(*cmd, check=True, timeout=60):
     return p.stdout
 
 
+# Two writers of the unit's stderr can cut into each other's lines, as each is
+# written in pieces: only a whole line of the two wanted is read, wherever it
+# stands, and a cut one is passed over (both are printed more than once).
+LINE = re.compile(r'\{"event":"trace-launch","what":"(first-commit|first-frame)","ms":([0-9.]+)[^{}]*\}')
+
+
+def times(log):
+    """The first figure of each of the two moments, from the unit's journal."""
+    got = {}
+    for m in LINE.finditer(log):
+        got.setdefault(m.group(1), float(m.group(2)))
+    return got
+
+
 class Files:
     def __init__(self, user):
         self.p = pwd.getpwnam(user)
@@ -90,10 +104,7 @@ class Files:
         while "first-frame" not in got and time.time() < end:
             time.sleep(0.2)
             log = sh("journalctl", "-b", f"_UID={self.p.pw_uid}", f"_SYSTEMD_USER_UNIT={UNIT}", since, "--no-pager", "-o", "cat")
-            for m in re.finditer(r'\{"event":"trace-launch".*\}', log):
-                j = json.loads(m.group())
-                if j.get("what") in ("first-commit", "first-frame"):
-                    got.setdefault(j["what"], j.get("ms"))
+            got = times(log)
         on = re.findall(r"the window is drawn on: (\S+)", log)
         # The rest of its start is not left to the next one.
         time.sleep(0.5)
@@ -118,7 +129,12 @@ def main(user, n, tar=None):
                       "uncounted": f.start(s), "first-commit": [], "first-frame": [], "on": []}
         for _ in range(n):
             for s in sides:
-                for k, v in zip(("first-commit", "first-frame", "on"), f.start(s)):
+                # A start whose figure could not be read is made again, once.
+                r = f.start(s)
+                if r[1] is None:
+                    res[s]["made again"] = res[s].get("made again", 0) + 1
+                    r = f.start(s)
+                for k, v in zip(("first-commit", "first-frame", "on"), r):
                     res[s][k].append(v)
         for s in sides:
             ms = [v for v in res[s]["first-frame"] if v is not None]

@@ -87,6 +87,24 @@ class Answers(unittest.TestCase):
         self.assertEqual(vmtest.answer("a\r\n$ b\r\n$ \r\n__END20__ 0", "__END20__"), "a\n$ b")
 
 
+class FirstFrameLines(unittest.TestCase):
+    """first-frame-guest.py's reading of the unit's journal (T704)."""
+    WHOLE = ('{"event":"trace-launch","what":"first-commit","ms":390.1,"hold":"held"}\n'
+             '{"event":"trace-launch","what":"first-commit","ms":390.3,"hold":"released"}\n'
+             '{"event":"trace-launch","what":"first-frame","ms":495.5,"hold":"released"}\n')
+
+    def setUp(self):
+        self.times = load("first_frame_guest", "first-frame-guest.py").times
+
+    def test_the_first_of_each(self):
+        self.assertEqual(self.times(self.WHOLE), {"first-commit": 390.1, "first-frame": 495.5})
+
+    def test_a_line_cut_by_another(self):
+        cut = '{"event":"trace-launch","what":"{"event":"trace-launch","what":"claimed","ms":10.6}first-commit","ms":389.9,"hold":"held"}\n'
+        self.assertEqual(self.times(cut + self.WHOLE), {"first-commit": 390.1, "first-frame": 495.5})
+        self.assertEqual(self.times(cut), {})
+
+
 class NoTpmWaits(unittest.TestCase):
     """D3's limit on the waits (integrity.py, no_tpm_waits_ok)."""
 

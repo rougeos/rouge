@@ -4934,7 +4934,8 @@ def t_play():
             r = five.get(side)
             if r:
                 five_c.append(f"{side} ({r['commit']}): median {r.get('median')}, frames {r['first-frame']}, "
-                              f"first commits {r['first-commit']}, drawn on {sorted(set(r['on']))}, one start before them {r['uncounted']}")
+                              f"first commits {r['first-commit']}, drawn on {sorted(set(r['on']))}, one start before them {r['uncounted']}"
+                              + (f", {r['made again']} made again (its figure not readable)" if r.get("made again") else ""))
         if all((five.get(x) or {}).get("median") for x in ("image", "main")):
             five_c.append(f"the image's median is {five['image']['median'] / five['main']['median']:.2f} times main's")
         five_c += [f"{k}: {five[k]}" for k in ("failed", "not put back", "seconds") if k in five]
