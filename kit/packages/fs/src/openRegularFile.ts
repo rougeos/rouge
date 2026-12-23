@@ -29,7 +29,8 @@ export type OpenResult =
   | { readonly kind: "opened"; readonly file: OpenFile; readonly facts: FileFacts }
   /** The entry is a link (even to a file), a folder, a pipe, a socket or a device. */
   | { readonly kind: "notRegular" }
-  /** No entry has the name. */
+  /** No entry has the name, or the file was withdrawn before it was open (a document shared through
+   *  a portal). */
   | { readonly kind: "missing" }
   /** The name is not one entry's name: refused before any call. */
   | { readonly kind: "invalidName" }
