@@ -18,12 +18,12 @@
 // the newest, with a button for the others; its header clears the group. Clear All clears
 // everything. Nothing in it changes on hover except a row's controls (its close control and its
 // actions) when that is chosen (notificationCard.tsx).
-import type { FC, ReactNode, RefObject } from "react";
+import { useEffect, useState, type FC, type ReactNode, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { chevronLeft, chevronRight, x } from "@rouge-kit/icons";
 import { Button, Column, Icon, IconButton, Row, Slider, Switch } from "@rouge-kit/components";
-import { NotificationCard, type NotificationCardControls, type NotificationCardFade } from "./notificationCard.tsx";
+import { NotificationCard, type NotificationCardControls, type NotificationCardMotion } from "./notificationCard.tsx";
 import { SOURCES, bySource, type Notice, type NoticeSource } from "./notifications.ts";
 import { strings } from "./strings.ts";
 
@@ -66,8 +66,11 @@ interface NotificationCenterProps {
   readonly isDoNotDisturb: boolean;
   /** When a notice's controls (its close control and its actions) show. */
   readonly noticeControls: NotificationCardControls;
-  /** How a notice's text gives way under its controls. Default: the edge fade. */
-  readonly noticeFade?: NotificationCardFade;
+  /** How long a notice's text fades beside its actions, in points. Default: the card's. */
+  readonly noticeFade?: number;
+  /** The column only: its notices come and go on the standard motion, and the rest closes the gap.
+   *  Default: at once. */
+  readonly isAnimated?: boolean;
   /** The column only (T225); the other designs have tiles. */
   readonly noticeLook?: NotificationNoticeLook;
   /** The column only: the Control Center (quickControls.tsx, T203) in place of the rows of
@@ -87,6 +90,25 @@ interface NotificationCenterProps {
   readonly onToggleGroup: (source: NoticeSource) => void;
   readonly onDoNotDisturb: (isOn: boolean) => void;
   readonly onAction: (id: string, action: string, reply: string | undefined) => void;
+}
+
+interface ColumnGroupProps {
+  readonly source: NoticeSource;
+  readonly notices: readonly Notice[];
+  readonly isOpen: boolean;
+  readonly motion: NotificationCardMotion;
+  readonly testID: string;
+  readonly card: (notice: Notice, motion: NotificationCardMotion) => ReactNode;
+  readonly onToggle: () => void;
+}
+
+interface ColumnListProps {
+  readonly notices: readonly Notice[];
+  readonly openSources: readonly NoticeSource[];
+  readonly motion: NotificationCardMotion;
+  readonly testID: string;
+  readonly card: (notice: Notice, motion: NotificationCardMotion) => ReactNode;
+  readonly onToggleGroup: (source: NoticeSource) => void;
 }
 
 //
@@ -137,6 +159,7 @@ const Panel = tiwi(Row)`
   }}
 `;
 
+// In the column, what a notice pushes as it comes or goes follows on the standard's Resize.
 const ListSide = tiwi(Column)`
   gap-2
   min-h-0
@@ -151,7 +174,16 @@ const ListSide = tiwi(Column)`
         gap-1
       `,
     },
+    moves: `
+      motion-resize
+    `,
   }}
+`;
+
+// Around the moving list, still: a box that moves lends its spring to those beside it, and the
+// level bars above would trail the pointer.
+const ListPlace = tiwi(Column)`
+  grow
 `;
 
 // On the black, every line starts after the notices' gutter (their unread mark): `$gutter`.
@@ -206,11 +238,32 @@ const Items = tiwi(Column)`
     spaced: `
       gap-3
     `,
+    motion: {
+      leaves: `
+        exit-scale
+      `,
+      both: `
+        enter-scale
+        exit-scale
+      `,
+    },
   }}
 `;
 
 const Group = tiwi(Column)`
   gap-1.5
+
+  ${{
+    motion: {
+      leaves: `
+        exit-scale
+      `,
+      both: `
+        enter-scale
+        exit-scale
+      `,
+    },
+  }}
 `;
 
 // In the column, a group has no header of its own (the owner, 2026-12-23: "I don't understand the
@@ -219,6 +272,12 @@ const Group = tiwi(Column)`
 // the group against 12 pt between groups, and under it the button that shows the rest.
 const GroupMore = tiwi(Row)`
   justify-end
+
+  ${{
+    leaves: `
+      exit-scale
+    `,
+  }}
 `;
 
 const GroupHeader = tiwi(Row)`
@@ -271,6 +330,13 @@ const Empty = tiwi(Column)`
   grow
   gap-1
   py-10
+
+  ${{
+    comes: `
+      enter-scale
+      exit-scale
+    `,
+  }}
 `;
 
 const EmptyText = tiwi.text`
@@ -462,19 +528,75 @@ const EventTitle = tiwi.text`
 // Component.
 //
 
+/** False while what holds it comes in, true after: what is there from the start comes in with the
+ *  whole, and only what is added later has an entrance of its own. */
+const useIsSettled = (): boolean => {
+  const [isSettled, setIsSettled] = useState(false);
+  useEffect(() => setIsSettled(true), []);
+  return isSettled;
+};
+
+/** One app's notices in the column: the newest, or all of them, and the button that shows the rest. */
+const ColumnGroup: FC<ColumnGroupProps> = props => {
+  const { source, notices, isOpen, motion, testID, card, onToggle } = props;
+  const isSettled = useIsSettled();
+  const name = SOURCES[source].name;
+  const hasMore = notices.length > 1;
+  const cardMotion = motion === "none" ? "none" : isSettled ? "both" : "leaves";
+
+  return (
+    <Group role={hasMore ? "group" : "none"} aria-label={hasMore ? S.groupOf(name, notices.length) : undefined} testID={hasMore ? testID : undefined} $motion={motion === "none" ? undefined : motion}>
+      {(isOpen ? notices : notices.slice(0, 1)).map(n => card(n, cardMotion))}
+      {hasMore ? (
+        <GroupMore role="none" $leaves={motion !== "none"}>
+          <Button size="small" variant="light" testID={`${testID}-toggle`} onPress={onToggle}>
+            {isOpen ? S.showLess : S.moreFrom(name, notices.length - 1)}
+          </Button>
+        </GroupMore>
+      ) : null}
+    </Group>
+  );
+};
+
+/** The column's list: every app's notices, newest first. */
+const ColumnList: FC<ColumnListProps> = props => {
+  const { notices, openSources, motion, testID, card, onToggleGroup } = props;
+  const isSettled = useIsSettled();
+
+  return (
+    <Items role="list" aria-label={S.notifications} testID={`${testID}-list`} $spaced $motion={motion === "none" ? undefined : motion}>
+      {bySource(notices).map(g => (
+        <ColumnGroup
+          key={g.source}
+          source={g.source}
+          notices={g.notices}
+          isOpen={openSources.includes(g.source)}
+          motion={motion === "none" ? "none" : isSettled ? "both" : "leaves"}
+          testID={`${testID}-group-${g.source}`}
+          card={card}
+          onToggle={() => onToggleGroup(g.source)}
+        />
+      ))}
+    </Items>
+  );
+};
+
 export const NotificationCenter: FC<NotificationCenterProps> = props => {
-  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeFade, noticeLook = "tiles", quickControls, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
+  const { design, isControlsFirst = true, notices, openSources, isDoNotDisturb, noticeControls, noticeFade, isAnimated = false, noticeLook = "tiles", quickControls, height, testID, focusRef, onEscape, onOpen, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction } = props;
   const groups = bySource(notices);
   const isBlack = design === "column";
   const isUnderApp = isBlack && noticeLook === "under-app";
+  const isMoving = isBlack && isAnimated;
+  const isSettled = useIsSettled();
 
-  const card = (n: Notice) => (
+  const card = (n: Notice, motion: NotificationCardMotion) => (
     <NotificationCard
       key={n.id}
       notice={n}
       place={isBlack ? "column" : "center"}
       controls={noticeControls}
       fade={noticeFade}
+      motion={motion}
       isSourceHidden={isUnderApp}
       isAnnounced={false}
       testID={`${testID}-${n.id}`}
@@ -484,25 +606,15 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
     />
   );
 
-  const items = (
+  const items = isBlack && !isUnderApp ? (
+    <ColumnList notices={notices} openSources={openSources} motion={!isMoving ? "none" : isSettled ? "both" : "leaves"} testID={testID} card={card} onToggleGroup={onToggleGroup} />
+  ) : (
     <Items role="list" aria-label={S.notifications} testID={`${testID}-list`} $spaced={isBlack}>
       {groups.map(g => {
         const name = SOURCES[g.source].name;
         const isSingle = g.notices.length === 1;
-        if (isSingle && !isUnderApp) return card(g.notices[0]!);
+        if (isSingle && !isUnderApp) return card(g.notices[0]!, "none");
         const isOpen = openSources.includes(g.source);
-        if (isBlack && !isUnderApp) {
-          return (
-            <Group key={g.source} role="group" aria-label={S.groupOf(name, g.notices.length)} testID={`${testID}-group-${g.source}`}>
-              {(isOpen ? g.notices : g.notices.slice(0, 1)).map(card)}
-              <GroupMore role="none">
-                <Button size="small" variant="light" testID={`${testID}-group-${g.source}-toggle`} onPress={() => onToggleGroup(g.source)}>
-                  {isOpen ? S.showLess : S.moreFrom(name, g.notices.length - 1)}
-                </Button>
-              </GroupMore>
-            </Group>
-          );
-        }
         return (
           <Group key={g.source} role="group" aria-label={S.groupOf(name, g.notices.length)} testID={`${testID}-group-${g.source}`}>
             <GroupHeader role="none" $gutter={isBlack}>
@@ -519,7 +631,7 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
                 </>
               )}
             </GroupHeader>
-            {(isOpen ? g.notices : g.notices.slice(0, 1)).map(card)}
+            {(isOpen ? g.notices : g.notices.slice(0, 1)).map(n => card(n, "none"))}
           </Group>
         );
       })}
@@ -527,13 +639,13 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
   );
 
   const list = (
-    <ListSide role="none" $design={design}>
+    <ListSide role="none" $design={design} $moves={isMoving}>
       <Heading role="group" aria-label={S.notifications} $gutter={isBlack}>
         <HeadingText role="heading">{S.notifications}</HeadingText>
         {notices.length ? <Button size="small" variant="light" testID={`${testID}-clear-all`} onPress={onClearAll}>{S.clearAll}</Button> : null}
       </Heading>
       {notices.length === 0 ? (
-        <Empty role="none" testID={`${testID}-empty`}>
+        <Empty role="none" testID={`${testID}-empty`} $comes={isMoving && isSettled}>
           <EmptyText>{S.empty}</EmptyText>
         </Empty>
       ) : (
@@ -598,8 +710,9 @@ export const NotificationCenter: FC<NotificationCenterProps> = props => {
       ) : design === "column" ? (
         <ColumnScroller scrollBar testID={`${testID}-scroll`}>
           <ColumnStack role="none">
-            {isControlsFirst ? controls : list}
-            {isControlsFirst ? list : controls}
+            {isControlsFirst ? controls : null}
+            <ListPlace role="none">{list}</ListPlace>
+            {isControlsFirst ? null : controls}
           </ColumnStack>
         </ColumnScroller>
       ) : list}

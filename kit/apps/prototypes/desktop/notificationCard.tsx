@@ -43,10 +43,9 @@ export type NotificationCardPlace = "banner" | "center" | "column";
  *  or laid over as under the pointer, for a still picture (`shown`). */
 export type NotificationCardControls = "always" | "hover" | "shown";
 
-/** How the text gives way under the controls laid over it: the system's edge fade, an alpha fade
- *  of the text itself, right over a see-through banner (`edge`, T315); or the first stand-in, a
- *  ramp in the card's color laid over the text (`ramp`), kept one iteration to compare. */
-export type NotificationCardFade = "edge" | "ramp";
+/** How a notice comes and goes: at once; leaving on the standard's exit only (it was there with its
+ *  list, which comes in as a whole); or on the standard both ways. */
+export type NotificationCardMotion = "none" | "leaves" | "both";
 
 //
 // Constants.
@@ -56,11 +55,12 @@ const S = strings.notifications;
 
 const PICTURE = 48;
 
-/** The edge fade under the actions (pt): its length, and the band of the text it applies to (its
+/** The edge fade under the actions (pt): its length (it was 24; the owner, 2026-12-23: "Can we have a
+ *  softer blur for the notification hover state."), and the band of the text it applies to (its
  *  last two lines of 17 pt and the 2 pt between the title and the body). The header's, under the
- *  close control, is in its style: 24 pt long, clear for the last 24 pt (the control's 20 and a
+ *  close control, is in its style: 48 pt long, clear for the last 24 pt (the control's 20 and a
  *  4 pt gap). */
-const FADE = 24;
+export const NOTIFICATION_FADE = 72;
 const LAST_LINES = 36;
 
 /** The actions' width before they are measured: about 7 pt a letter and a button's padding. */
@@ -74,8 +74,10 @@ interface NotificationCardProps {
   readonly notice: Notice;
   readonly place: NotificationCardPlace;
   readonly controls: NotificationCardControls;
-  /** How the text gives way under the controls laid over it. Default: the edge fade. */
-  readonly fade?: NotificationCardFade;
+  /** How long the text's fade is beside the actions laid over it, in points. Default: 72. */
+  readonly fade?: number;
+  /** Default: at once. */
+  readonly motion?: NotificationCardMotion;
   /** The column's notices under their app's name (T225): no tile and no app name of their own,
    *  the time beside the title. */
   readonly isSourceHidden?: boolean;
@@ -131,6 +133,15 @@ const Card = tiwi(Column)`
     critical: `
       border-danger
     `,
+    motion: {
+      leaves: `
+        exit-scale
+      `,
+      both: `
+        enter-scale
+        exit-scale
+      `,
+    },
   }}
 `;
 
@@ -197,7 +208,7 @@ const Header = tiwi(Row)`
 
   ${{
     faded: `
-      edge-fade-e-6
+      edge-fade-e-12
       edge-fade-inset-e-6
     `,
   }}
@@ -360,45 +371,7 @@ const OverBottom = tiwi(Row)`
   items-center
 `;
 
-const Ramp = tiwi.view`
-  self-stretch
-  w-8
-
-  ${{
-    place: {
-      banner: `
-        bg-linear-to-r
-        from-material/0
-        to-material
-      `,
-      center: `
-        bg-linear-to-r
-        from-material/0
-        to-material
-      `,
-      column: `
-        bg-linear-to-r
-        from-surface-2/0
-        to-surface-2
-      `,
-    },
-  }}
-`;
-
-const Cover = tiwi(Row)`
-  items-center
-  gap-1.5
-
-  ${{
-    place: {
-      banner: `bg-material`,
-      center: `bg-material`,
-      column: `bg-surface-2`,
-    },
-  }}
-`;
-
-// With the edge fade, the controls sit on nothing of their own: the text under them is faded out.
+// They sit on nothing of their own: the text under them is faded out.
 const Bare = tiwi(Row)`
   items-center
   gap-1.5
@@ -409,7 +382,7 @@ const Bare = tiwi(Row)`
 //
 
 export const NotificationCard: FC<NotificationCardProps> = props => {
-  const { notice, place, controls, fade = "edge", isSourceHidden, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
+  const { notice, place, controls, fade = NOTIFICATION_FADE, motion = "none", isSourceHidden, isAnnounced, focusRef, testID, onOpen, onClose, onAction, onPointerOver } = props;
   const [isOver, setIsOver] = useState(false);
   // The focus anywhere in the card: its body, an action, the close control.
   const [hasKeyboard, setHasKeyboard] = useState(false);
@@ -422,7 +395,6 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
   const isShown = controls !== "hover" || isOver || hasKeyboard || isReplying;
   const hasActions = isShown && isOverlaid && !isReplying && notice.actions.length > 0;
   const isCovered = isShown && isOverlaid;
-  const isEdge = isOverlaid && fade === "edge";
   // The actions' width, for the body's last line to fade clear of them: guessed, then measured.
   const actionsRef = useRef<HostNode | null>(null);
   const [actionsWidth, setActionsWidth] = useState(() => guessWidth(notice.actions.map(a => a.label)));
@@ -430,8 +402,8 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
     const r = hasActions && actionsRef.current ? native.rect(actionsRef.current) : null;
     if (r && Math.abs(r[2] - actionsWidth) > 0.5) setActionsWidth(r[2]);
   }, [hasActions]);
-  const bodyFade = isEdge && hasActions
-    ? { edge_fade: true, edge_fade_e: FADE, edge_fade_inset_e: actionsWidth + 4, edge_fade_band_e: LAST_LINES, edge_fade_band_from_e: "b" }
+  const bodyFade = hasActions
+    ? { edge_fade: true, edge_fade_e: fade, edge_fade_inset_e: actionsWidth + 4, edge_fade_band_e: LAST_LINES, edge_fade_band_from_e: "b" }
     : undefined;
   const act = (id: string) => (id === "reply" && notice.replyTo !== undefined ? setIsReplying(true) : onAction(id, undefined));
   const send = (text: string) => { if (text.trim()) onAction("reply", text.trim()); };
@@ -447,8 +419,10 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
       testID={testID}
       onHoverChange={(over: boolean) => { setIsOver(over); onPointerOver?.(over); }}
       onFocusWithin={setHasKeyboard}
+      style={place === "banner" ? { transformOrigin: "top right" } : undefined}
       $place={place}
       $critical={!!notice.isCritical}
+      $motion={motion === "none" ? undefined : motion}
     >
       <Main
         ref={focusRef}
@@ -466,7 +440,7 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
         )}
         <Texts role="none">
           {isSourceHidden ? null : (
-            <Header role="none" $faded={isEdge && isShown}>
+            <Header role="none" $faded={isCovered}>
               <AppName>{source.name}</AppName>
               {place === "column" && notice.isUnread ? <Unread role="none" testID={`${testID}-unread`} $covered={isCovered} /> : null}
               <Time $covered={isCovered}>{notice.time}</Time>
@@ -507,34 +481,16 @@ export const NotificationCard: FC<NotificationCardProps> = props => {
       ) : null}
       {hasActions ? (
         <OverBottom role="none" testID={`${testID}-actions`}>
-          {isEdge ? (
-            <Bare ref={actionsRef} role="none" measure>
-              {notice.actions.map(a => (
-                <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
-              ))}
-            </Bare>
-          ) : (
-            <>
-              <Ramp role="none" $place={place} />
-              <Cover role="none" $place={place}>
-                {notice.actions.map(a => (
-                  <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
-                ))}
-              </Cover>
-            </>
-          )}
+          <Bare ref={actionsRef} role="none" measure>
+            {notice.actions.map(a => (
+              <Button key={a.id} size="small" testID={`${testID}-action-${a.id}`} onPress={() => act(a.id)}>{a.label}</Button>
+            ))}
+          </Bare>
         </OverBottom>
       ) : null}
       {isShown && isOverlaid ? (
         <OverTop role="none">
-          {isEdge ? null : <Ramp role="none" $place={place} />}
-          {isEdge ? (
-            <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
-          ) : (
-            <Cover role="none" $place={place}>
-              <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
-            </Cover>
-          )}
+          <IconButton label={place === "banner" ? S.close(notice.title) : S.clearOne(notice.title)} icon={x} size="small" isRound testID={`${testID}-close`} onPress={onClose} />
         </OverTop>
       ) : null}
     </Card>

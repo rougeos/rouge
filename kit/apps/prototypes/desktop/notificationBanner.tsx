@@ -5,7 +5,7 @@
 // notificationsOnBlack.canvas.tsx).
 import { useEffect, useRef, useState, type FC, type RefObject } from "react";
 import type { HostNode } from "@rouge-kit/react";
-import { NotificationCard, type NotificationCardControls, type NotificationCardFade } from "./notificationCard.tsx";
+import { NotificationCard, type NotificationCardControls, type NotificationCardMotion } from "./notificationCard.tsx";
 import type { Notice } from "./notifications.ts";
 
 //
@@ -17,7 +17,10 @@ interface NotificationBannerProps {
   readonly bannerKey: string;
   readonly notice: Notice;
   readonly controls: NotificationCardControls;
-  readonly fade?: NotificationCardFade;
+  /** How long the text's fade is beside the actions, in points. Default: the card's. */
+  readonly fade?: number;
+  /** Default: at once. */
+  readonly motion?: NotificationCardMotion;
   /** How long it stays, in milliseconds. */
   readonly time: number;
   readonly focusRef: RefObject<HostNode | null>;
@@ -32,7 +35,7 @@ interface NotificationBannerProps {
 //
 
 export const NotificationBanner: FC<NotificationBannerProps> = props => {
-  const { bannerKey, notice, controls, fade, time, focusRef, onExpire, onOpen, onClose, onAction } = props;
+  const { bannerKey, notice, controls, fade, motion, time, focusRef, onExpire, onOpen, onClose, onAction } = props;
   const [isOver, setIsOver] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
@@ -46,6 +49,7 @@ export const NotificationBanner: FC<NotificationBannerProps> = props => {
       place="banner"
       controls={controls}
       fade={fade}
+      motion={motion}
       isAnnounced
       focusRef={focusRef}
       testID={`banner-${bannerKey}`}

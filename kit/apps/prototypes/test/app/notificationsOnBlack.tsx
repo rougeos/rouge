@@ -75,6 +75,7 @@ const App: FC = () => {
       openSources={openSources}
       isDoNotDisturb={isDoNotDisturb}
       noticeControls="always"
+      isAnimated
       noticeLook="tiles"
       quickControls={<QuickControls layout="pairs" sliderLook="overlay" isDoNotDisturb={isDoNotDisturb} tilesRef={tilesRef} testID="ob-cc" onDoNotDisturb={setIsDoNotDisturb} />}
       height={H - FRAME.h}

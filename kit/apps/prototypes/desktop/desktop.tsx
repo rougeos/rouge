@@ -126,6 +126,8 @@ export interface DesktopCrop {
   readonly edgeRadius: number;
   /** The edge and the panel's content move, on the standard motion; otherwise they land at once. */
   readonly isAnimated: boolean;
+  /** The panel's content also blurs as it fades, as it did before the owner's word of 2026-12-23. */
+  readonly isBlurred?: boolean;
   /** The dock centers itself in what remains of the area; otherwise it stays, cropped if it reaches. */
   readonly isDockRecentered: boolean;
   /** Drawn on the black beside the area, under the bar, while open. */
@@ -228,11 +230,13 @@ const AreaContent = tiwi.view`
 
 // The panel on the black beside a cropped area (T225), behind the area.
 // It moves on the system's standard (D229, kit/docs/motion.md; the owner, 2026-12-23: "Yes, let's use
-// the standard motion."), as the edge beside it does: the edge on Move, the panel on Appear, growing
-// from 96% from its top, under the bar, with a blur fade (the owner, 2026-12-21, T193: "let's try
-// using a blur-fade on the content instead of just fade"). It starts 40 ms after the edge (the
-// owner, 2026-12-23: "Let's move the delay to 40ms."). It names no motion of its own: Appear, 0.25 s
-// in and 0.2 s out, is what an entrance and an exit play by default.
+// the standard motion."), as the edge beside it does: the edge on Move, the panel on Appear, fading
+// and growing from 96% from its top, under the bar. It starts 40 ms after the edge (the owner,
+// 2026-12-23: "Let's move the delay to 40ms."). It names no motion of its own: Appear, 0.25 s in and
+// 0.2 s out, is what an entrance and an exit play by default. The blur it had as it faded (the owner,
+// 2026-12-21, T193: "let's try using a blur-fade on the content instead of just fade") is not in the
+// standard as its preview shows it (the owner, 2026-12-23: "The enter exit animations in the black
+// panel are not the standard animations."): kept one iteration to compare.
 const CropPanel = tiwi.view`
   absolute
 
@@ -241,6 +245,8 @@ const CropPanel = tiwi.view`
       enter-scale
       exit-scale
       enter-delay-40
+    `,
+    blurred: `
       blur-fade
     `,
   }}
@@ -615,7 +621,7 @@ const Status: FC<StatusProps> = props => {
 /** The panel beside the cropped area, on the black under the bar. */
 const CropColumn: FC<CropColumnProps> = props => {
   const { crop, top, testID } = props;
-  const { width, isOpen, screenWidth, screenHeight, isAnimated, panel, onReveal } = crop;
+  const { width, isOpen, screenWidth, screenHeight, isAnimated, isBlurred, panel, onReveal } = crop;
   useEffect(() => {
     if (isOpen) {
       onReveal?.();
@@ -626,7 +632,7 @@ const CropColumn: FC<CropColumnProps> = props => {
   }
 
   return (
-    <CropPanel role="none" testID={`${testID}-reveal`} style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top, transformOrigin: "top" }} $moves={isAnimated}>{panel}</CropPanel>
+    <CropPanel role="none" testID={`${testID}-reveal`} style={{ abs: [screenWidth - width, top], w: width, h: screenHeight - top, transformOrigin: "top" }} $moves={isAnimated} $blurred={isBlurred}>{panel}</CropPanel>
   );
 };
 
