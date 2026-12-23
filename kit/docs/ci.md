@@ -31,11 +31,14 @@ with its next piece of work, and reads the result when it is ready. The workflow
    ```
 
    `status` lists every job with its result and time and, for a failed job, its FAIL lines
-   pulled from the job's log. `wait` asks GitHub once every two minutes, no faster: the API allows 5,000 calls an hour
-   for the one account every agent shares, and when they are spent every call fails for everyone
-   (it happened on 2026-12-18). So do not loop on `status` yourself and never use `gh run watch`;
-   use `wait`. When GitHub cannot be asked, the tool says `not known` and exits 3 (`wait` keeps
-   waiting): a failed call is never a finished or a failed run.
+   pulled from the job's log. The API allows 5,000 calls an hour for the one account every agent shares, and when
+   they are spent every call fails for everyone (it happened on 2026-12-18 and 2026-12-23). So the
+   runs' states come from one answer that all waits share, at most a minute old
+   (`kit/tests/tools/github_runs.py`, T918), and a run's jobs are asked for once it has ended, or on
+   `status`. Do not loop on `status` yourself and never use `gh run watch`; use `wait`. Straight
+   after a push `status` may still show the run before it, and says as of when; `wait` takes only an
+   answer asked for after it began. When GitHub cannot be asked, `status` says `not known` and
+   exits 3, and `wait` says so once and goes on: a failed call is never a finished or a failed run.
 3. Every job also writes a short summary on the run's page (counts of PASS, FAIL, KNOWN and
    FIXED per stage, and every FAIL line verbatim) and uploads its logs as an artifact
    (`kit-logs-<job>-<arch>`): `gh run download <run id> --name kit-logs-behaviour-1-ARM64 --dir build/...`.
