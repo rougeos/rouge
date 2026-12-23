@@ -10,8 +10,9 @@ compositor sets the window's size; every frame drawn from then on is read (the f
 - `list-ends.wraps.*`: a row is taller in the narrow window than in the wide one, and the layout moves
   the list with its rows; without that the others would pass whatever the rule.
 - `list-ends.away.*`: the list short of its end stays short of it, with the same first row, when both
-  get smaller. `near`: short by exactly what the layout then moves it by, which made it look as if
-  it had been at its end.
+  get smaller. `near`: short by exactly what the layout then moves it by, and by a row less and a row
+  more. FAIL without the same rule: the moved list looks as if it had been at its end, and is taken
+  there.
 
 At scale 1 and 2, on the CPU painter and as shipped. Linux, in the headless session. Exit status: the
 number of failures."""
@@ -30,8 +31,6 @@ BUNDLE = os.path.join(HERE, "app", "dist", "listEnds.mjs")
 WIDE, NARROW = 700, 400
 KIT_SECTION = {"id": "com.rougeos.test.ListEnds", "size": [WIDE, 500], "minSize": [300, 200]}
 NEAR = 1.0
-# How far short of its end the list stands, in points: one of them is what the layout then moves it by.
-SHORT = range(20, 620, 20)
 STEPS = {
     "both-smaller": [(NARROW, 340)],
     "both-larger": [(WIDE, 500)],
@@ -75,6 +74,15 @@ class Window:
         while time.time() < end and abs(self.list()["offset"] - min(y, self.list()["max"])) > 0.5:
             time.sleep(0.02)
         self.a.inspect.idle(5)
+
+    def stand_short(self, points):
+        """The list this far short of its end. Rows built on the way are measured, which moves the end,
+        so it is asked for again until it is so."""
+        for _ in range(10):
+            self.scroll(self.list()["max"] - points)
+            if abs(self.short() - points) <= NEAR:
+                break
+        return self.short()
 
     def short(self):
         now = self.list()
@@ -124,20 +132,17 @@ def run(folder, painter, scale):
         moved = round(w.list()["offset"] - before, 2)
         heights = [tall, height(places(w.a))]
         check(f"list-ends.wraps.{where}", heights[1] > heights[0] + NEAR and moved > NEAR, {"row_heights": heights, "layout_moves": moved})
-        for name, distances in (("far", [900]), ("near", SHORT)):
-            held, seen = [], []
+        for name, distances in (("far", [900]), ("near", [moved - 20, moved, moved + 20])):
+            seen = []
             for short in distances:
                 w.resize([(WIDE, 500)])
-                w.scroll(w.list()["max"] - short)
-                was, at = w.short(), first_row(places(w.a))
+                was, at = w.stand_short(short), first_row(places(w.a))
                 frames = w.resize([(NARROW, 340)])
                 tops = [round(f[at[1]]["rect"][1] - f["ends"]["rect"][1], 2) if at[1] in f else None for f in frames]
-                if was <= NEAR:
-                    continue
-                held.append(bool(tops) and all(t is not None and abs(t - at[0]) <= NEAR for t in tops) and w.short() > NEAR)
-                seen.append({"short_by": [was, w.short()], "row": at, "its_top": tops[:3]})
-            lost = [s for s, ok in zip(seen, held) if not ok]
-            check(f"list-ends.away.{name}.{where}", bool(held) and all(held), {"tried": [s["short_by"][0] for s in seen], "moved": lost[:4]})
+                stood = abs(was - short) <= NEAR and was > NEAR
+                stayed = bool(tops) and all(t is not None and abs(t - at[0]) <= NEAR for t in tops) and w.short() > NEAR
+                seen.append({"ok": stood and stayed, "asked": short, "short_by": [was, w.short()], "row": at, "its_top": tops[:3]})
+            check(f"list-ends.away.{name}.{where}", all(s["ok"] for s in seen), {"layout_moves": moved, "tried": seen})
     except Exception as e:
         check(f"list-ends.{where}", False, {"error": repr(e)[:600], "status": w.a.p.poll()})
     finally:

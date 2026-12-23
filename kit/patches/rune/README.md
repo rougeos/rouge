@@ -826,13 +826,17 @@ This is the renderer's part of the running list of patches that their own projec
 - **What**: `proposed/kept-end-before-layout-shift.patch`, against `ebdc7cf0`. The rule of
   `El::keep_end_in_view` reads where the viewport was before the layout moved its offset with a
   virtual list's rows (`ScrollState::shift_anchor`). An offset that something else moved since is read
-  as it is, as before.
+  as it is, as before. When the rule moves a viewport to its end, the rows there are built in the same
+  frame (`build_kept_end_cold`), and the rule is applied again to what measuring them changed.
 - **Why**: rows that wrap anew at another width change height, and the layout moves the offset by what
   changed above the first row in view. The rule read the moved offset against the old end: a list at its
   end looked past it and was let go, and one short of its end by that same amount looked at it and was
-  taken there.
+  taken there. The rows had been built around the old place, so without the second half the first frame
+  at the end does not draw them.
 - **Used by**: template lists with `follow_end`. No viewport that does not keep its end changes.
-- **Tests**: none in the renderer. Behaviour `list-ends`.
+- **Tests**: none in the renderer. Behaviour `list-ends`, `at-end.*` (each frame drawn) and `away.*`;
+  without the patch `both-smaller`, `narrower-taller`, `height`, `many` and `away.near` fail, on both
+  painters at scale 1 and 2.
 - **Upstream**: goes with the rule it mends, which is ours.
 - **Status**: proposed, not in the pin.
 
