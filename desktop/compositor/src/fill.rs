@@ -45,6 +45,7 @@ use smithay::{
 };
 
 use crate::blur::{MaterialDraw, PIECES_MAX, PxPart, clip, covered, cpu, cut_to, guard_of, once, pieces, rects, rows, usual};
+use crate::damage::{App, Claims};
 use crate::render::{OutElem, OutElems, RoundDraw};
 use crate::state::Comp;
 
@@ -175,6 +176,9 @@ impl Look {
 /// A surface's fill in the scene, drawn once its prepass has given it its pieces.
 pub struct FillElement<T> {
     key: ObjectId,
+    /// Whom it is counted with, and what is looked at of where it is opaque (damage.rs).
+    pub app: App,
+    pub claims: Claims,
     fill: Tone,
     tint: Tint,
     parts: Vec<PxPart>,
@@ -197,6 +201,8 @@ impl<T> FillElement<T> {
         let fill = crate::material::fill_of(surface)?;
         (!parts.is_empty()).then(|| FillElement {
             key: surface.id(),
+            app: App::of(surface),
+            claims: Claims::default(),
             fill,
             tint,
             parts,
@@ -216,6 +222,12 @@ impl<T> FillElement<T> {
         (self.parts, self.outline) = (parts, outline);
         self.geo = geo.unwrap_or_default();
         geo.is_some()
+    }
+
+    /// Where it is opaque, relative to its place. (In steps it may be many rows: nothing claimed
+    /// of them, only more drawn behind.)
+    pub fn claimed(&self) -> &[Rect] {
+        if self.fill.a == 255 && self.inside.len() <= PIECES_MAX { &self.inside } else { &[] }
     }
 
     /// The color it comes to, premultiplied.
@@ -258,8 +270,7 @@ impl<T: Texture> Element for FillElement<T> {
     }
 
     fn opaque_regions(&self, _scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        // (In steps it may be many rows: nothing claimed of them, only more drawn behind.)
-        if self.fill.a == 255 && self.inside.len() <= PIECES_MAX { OpaqueRegions::from_slice(&self.inside) } else { OpaqueRegions::default() }
+        self.claims.of(self.claimed())
     }
 
     fn kind(&self) -> Kind {

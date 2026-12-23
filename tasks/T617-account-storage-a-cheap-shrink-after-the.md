@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:11Z
+updated: 2026-12-23T17:55Z
 ---
 
 ## Goal
@@ -285,3 +285,27 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - Checked before the push: both test programs compile. The job itself has never run before, so its first fault may be its own. Not known until it runs: whether the runner's kernel has dm-crypt and btrfs
 - 2026-12-23T16:11Z OS coordinator: pushed once at 50563eb95, with a hosted job of its own for the tests that need root (33 of the 48 that ran only on the owner's Mac). Two runs answer the question of the slow held sign-out: main's program and the branch's, in turn, on the same machine.
   - The 15 tests in folder.rs, session.rs and record.rs still run nowhere hosted. They follow once this job has proven itself.
+- 2026-12-23T16:24Z base/signout-cut, in the source, on the newer full-mark (not committed until that has landed; kept in build/t617)
+  - Found while joining the two: with a folder that refused and a partition nearly full, the 5 s pass committed the partition at every pass (12 commits in 10 passes), for the half-reserve check and for a plan it then did not carry out. Now it commits only when it will act: 0 in 10. The check was seen to fail first
+  - Unit 124 of 124; the three root tests this touches pass. The race commit compiles, its tests have not run yet
+  - My unit run took 292 s of the short slot's 300 (the machine was loaded): it goes on heavy or to the hosted job from now on
+- 2026-12-23T16:44Z The hosted job (run 51377534470, commit 50563eb95): it failed, 32 of 33, and not on the held sign-out
+  - The held sign-out passes on both, 30 s allowed: main 12.4 and 11.9 s, mine 11.8 and 11.7 s, 12.0 s in the suite. About 11 s of it are in dm_suspend, the retirement of the mapping, which waits for the writes already on their way; the flush 0.5 s, the shrink not run. So the failures on the Mac were its disk
+  - The one failure is a test of this branch, a_sign_out_taken_back_leaves_the_folder_writable, at its own guard ("the pass had a plan of its own: the test proves nothing"): the 5 s pass saw 831 MiB less free space on the partition than it should. Not explained yet; being tried on a scratch file system: whether the free space btrfs reports dips while it removes an empty chunk (819 MiB on 8 GiB)
+  - The suite takes 25.8 min there, over the ten allowed. Two tests take 18.5 of them: two_folders_share_and_hand_back (682 s) and a_full_partition_cannot_reach_an_open_folder (426 s). The other 31 take 7.3 min
+- 2026-12-23T16:50Z The hosted suite's one failure: the likely cause is a moment in which btrfs reports one chunk too little free space while it removes an empty one. Seen on a scratch 8 GiB file system: 832 MiB missing, one chunk; the failed pass had planned on 831. Not seen on the runner itself. The lines are main's; the test stopped at its guard, so it judged nothing
+  - Asked the coordinator: a second push with the test made to repeat when the pass had a plan of its own, and which tests stay in the hosted job
+- 2026-12-23T16:54Z Ready and committed, not pushed (base run 51377534304 still goes): the taken-back sign-out's test in up to three attempts, each printed; tried with a forced shortage: attempt 1 turned down, attempt 2 clean. The hosted job in three parts side by side: a new test falls into the part others by itself, a name that is no test fails the job; both tried
+- 2026-12-23T16:58Z Base run 51377534304 on 50563eb95 is green: the image with 121 unit tests, and the five accounts jobs
+  - Pushed base/full-mark again: 3d0e80932, with main merged in (nothing of the service changed by it), the test in up to three attempts, the hosted job in three parts, the comparison with main taken out. Runs: accounts-root 51388073962 and base 51388074141 ([accounts])
+- 2026-12-23T17:12Z accounts-root 51388073962 on 3d0e80932 is green, and it did run them: 33 of 33 root tests of the space manager passed (31 in 576 s, two_folders_share_and_hand_back 805 s, a_full_partition_cannot_reach_an_open_folder 426 s), 14 min in all. The first whole pass of the suite
+  - The held sign-out: 19.4 s this time (12.0 in the run before, 30 allowed), all but 0.5 s of it again in the close
+  - The taken-back sign-out needed its second attempt: the pass had a plan of its own in the first, 831 MiB as before (T922)
+  - Waiting for base 51388074141
+- 2026-12-23T17:51Z Base run 51388074141 on 3d0e80932 is red: accounts short-1, part F4. P-power and A in it passed, and the four other accounts jobs
+  - Not Flathub: the service refused to create the second account, "Busy: the space of the partition is being rearranged", after waiting its full 30 s for the space lock. Nobody was signed in then, so this branch's code had nothing to do (its list was empty). T216 logged the same refusal on 2026-12-18, before this branch existed
+  - Who held the lock for 30 s is not known. In that state main's 5 s pass still commits the partition under the lock; whether such a commit can stall is being tried on a scratch disk. First try: no stall in 12453 commits, with other writers beside it
+- 2026-12-23T17:55Z Found, and it is main's: the service's commit (space::commit, BTRFS_IOC_START_SYNC, there since 2026-12-16) can stall for 30 s. It only asks btrfs's own thread to commit; when another commit comes at the same moment the request can be lost, and the caller waits for that thread's next regular round
+  - Seen on a scratch disk made to race: 2 of 81 commits took 30.2 and 30.3 s, both waiting inside START_SYNC. With other writers going on all the time: none of 12453, since the next commit frees it
+  - The service holds the space lock meanwhile, and a creation or a sign-in gives up on that lock after 30 s with Busy. That this is what refused the account in F4 is inferred from the 30 s and the quiet machine; it was not recorded there
+  - Asked the coordinator what is to be done with the red run, and where the repair goes

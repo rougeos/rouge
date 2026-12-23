@@ -14,13 +14,13 @@
 //! - macOS: the item's 64-bit number and its volume's UUID, on APFS, which does not use a number
 //!   again. Not the date of birth: setting an old modification time moves it.
 //!
-//! Only on the file systems listed here ([`sys`]): any other answers [`Unavailable::FileSystem`],
-//! also when it gives a handle. FAT and exFAT make their numbers up at each mount, and those of a
-//! file system that is another program (FUSE: a portal's documents) can be used again.
+//! Only on the file systems listed here ([`sys`]): any other answers [`Unavailable::FileSystem`] for
+//! what is there, also when it gives a handle. FAT and exFAT make their numbers up at each mount,
+//! and those of a file system that is another program (FUSE: a portal's documents) can be used again.
 //!
 //! It blocks, as `std::fs` does.
 
-use std::ffi::OsStr;
+use std::ffi::{CStr, OsStr};
 use std::fmt;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
@@ -87,15 +87,34 @@ pub struct Identities {
 }
 
 /// Identifies `directory` and the entries `names` of it. Where the directory has no identity, no
-/// entry has one either, for the same reason, whether or not it is there.
+/// entry has one either, for the same reason. One that is not there is [`IdentityError::Missing`]
+/// there too: which item has a name needs a proof, and whether one has it does not.
 pub fn identify_entries<N: AsRef<OsStr>>(directory: BorrowedFd<'_>, names: impl IntoIterator<Item = N>) -> Identities {
-    let volume = sys::Volume::of(directory.as_raw_fd());
+    let fd = directory.as_raw_fd();
+    let volume = sys::Volume::of(fd);
+    let is_missing = |name: &CStr| super::stat_at(fd, name).is_err_and(|e| e.raw_os_error() == Some(libc::ENOENT));
     let entries = names.into_iter().map(|name| {
         let name = super::entry_name(name.as_ref()).ok_or(IdentityError::InvalidName)?;
-        volume.as_ref().map_err(again)?.identify(&name)
+        match &volume {
+            Ok(volume) => volume.identify(&name),
+            Err(IdentityError::Unavailable(_)) if is_missing(&name) => Err(IdentityError::Missing),
+            Err(e) => Err(again(e)),
+        }
     });
     let entries = entries.collect();
-    Identities { directory: volume.map(|v| v.directory), entries }
+    Identities { directory: volume.map(|v| v.opened), entries }
+}
+
+/// Identifies the item that is open as `file`, whatever its name leads to by now.
+pub fn identify_open(file: BorrowedFd<'_>) -> Result<Identity, IdentityError> {
+    sys::Volume::of(file.as_raw_fd()).map(|v| v.opened)
+}
+
+/// Identifies the item that is open as `item`, reached from the open `directory`. Unlike [`identify_open`] it does
+/// for a descriptor that only leads there (`O_PATH`), of which the volume cannot be asked.
+#[cfg(target_os = "linux")]
+pub fn identify_pinned(directory: BorrowedFd<'_>, item: BorrowedFd<'_>) -> Result<Identity, IdentityError> {
+    sys::Volume::of(directory.as_raw_fd())?.identify_pinned(item.as_raw_fd())
 }
 
 /// The same reason again, for the next entry.
@@ -169,14 +188,14 @@ mod sys {
     }
 
     pub struct Volume {
-        pub directory: Identity,
+        pub opened: Identity,
         fd: libc::c_int,
         uuid: [u8; 16],
         mount: libc::c_int,
     }
 
     impl Volume {
-        /// The volume the directory `fd` is on, through the mount it was opened by.
+        /// The volume the open item `fd` is on, through the mount it was opened by.
         pub fn of(fd: libc::c_int) -> Result<Volume, IdentityError> {
             let file_system = super::super::sys::file_system(fd).map_err(IdentityError::Other)?;
             if !PROVING.contains(&file_system) {
@@ -184,11 +203,19 @@ mod sys {
             }
             let uuid = uuid(fd, file_system)?;
             let (handle, mount) = handle(fd, c"", libc::AT_EMPTY_PATH).map_err(classify)?;
-            Ok(Volume { directory: identity(&uuid, &handle), fd, uuid, mount })
+            Ok(Volume { opened: identity(&uuid, &handle), fd, uuid, mount })
         }
 
         pub fn identify(&self, name: &CStr) -> Result<Identity, IdentityError> {
-            let (handle, mount) = handle(self.fd, name, 0).map_err(classify)?;
+            self.own(handle(self.fd, name, 0))
+        }
+
+        pub fn identify_pinned(&self, item: libc::c_int) -> Result<Identity, IdentityError> {
+            self.own(handle(item, c"", libc::AT_EMPTY_PATH))
+        }
+
+        fn own(&self, found: io::Result<(Handle, libc::c_int)>) -> Result<Identity, IdentityError> {
+            let (handle, mount) = found.map_err(classify)?;
             // One call says both, so the UUID of this volume never goes with a handle of another.
             // The open directory holds its mount, whose number is not given again meanwhile.
             if mount != self.mount {
@@ -254,26 +281,26 @@ mod sys {
     const KIND: u8 = 2;
 
     pub struct Volume {
-        pub directory: Identity,
+        pub opened: Identity,
         fd: libc::c_int,
         uuid: [u8; 16],
         device: u32,
     }
 
     impl Volume {
-        /// The volume the directory `fd` is on.
+        /// The volume the open item `fd` is on.
         pub fn of(fd: libc::c_int) -> Result<Volume, IdentityError> {
             if !is_apfs(fd).map_err(IdentityError::Other)? {
                 return Err(IdentityError::Unavailable(Unavailable::FileSystem));
             }
             // A volume's attribute is asked for together with `ATTR_VOL_INFO` (getattrlist(2)).
-            let uuid: [u8; 16] = attributes(fd, c".", 0, libc::ATTR_VOL_INFO | libc::ATTR_VOL_UUID).map_err(classify)?;
-            let (device, number) = item(fd, c".").map_err(classify)?;
-            Ok(Volume { directory: identity(&uuid, number), fd, uuid, device })
+            let uuid: [u8; 16] = attributes(fd, None, 0, libc::ATTR_VOL_INFO | libc::ATTR_VOL_UUID).map_err(classify)?;
+            let (device, number) = item(fd, None).map_err(classify)?;
+            Ok(Volume { opened: identity(&uuid, number), fd, uuid, device })
         }
 
         pub fn identify(&self, name: &CStr) -> Result<Identity, IdentityError> {
-            let (device, number) = item(self.fd, name).map_err(classify)?;
+            let (device, number) = item(self.fd, Some(name)).map_err(classify)?;
             if device != self.device {
                 return Err(IdentityError::Unavailable(Unavailable::OtherMount));
             }
@@ -296,9 +323,9 @@ mod sys {
         Ok(name.iter().map(|&c| c as u8).take_while(|&c| c != 0).eq(*b"apfs"))
     }
 
-    /// The device and the number of what `path` leads to, a link at its end not followed.
-    fn item(directory: libc::c_int, path: &CStr) -> io::Result<(u32, u64)> {
-        let both: [u8; 12] = attributes(directory, path, libc::ATTR_CMN_DEVID | libc::ATTR_CMN_FILEID, 0)?;
+    /// The device and the number of what `attributes` is about.
+    fn item(fd: libc::c_int, name: Option<&CStr>) -> io::Result<(u32, u64)> {
+        let both: [u8; 12] = attributes(fd, name, libc::ATTR_CMN_DEVID | libc::ATTR_CMN_FILEID, 0)?;
         let (device, number) = both.split_at(4);
         Ok((u32::from_ne_bytes(device.try_into().expect("4 bytes")), u64::from_ne_bytes(number.try_into().expect("8 bytes"))))
     }
@@ -310,8 +337,9 @@ mod sys {
         bytes: [u8; N],
     }
 
-    /// Attributes of what `path` leads to: `N` bytes, in the order of getattrlist(2).
-    fn attributes<const N: usize>(directory: libc::c_int, path: &CStr, common: libc::attrgroup_t, volume: libc::attrgroup_t) -> io::Result<[u8; N]> {
+    /// Attributes of the open item `fd`, or of its entry `name`, a link not followed: `N` bytes, in
+    /// the order of getattrlist(2).
+    fn attributes<const N: usize>(fd: libc::c_int, name: Option<&CStr>, common: libc::attrgroup_t, volume: libc::attrgroup_t) -> io::Result<[u8; N]> {
         let mut list = libc::attrlist {
             bitmapcount: libc::ATTR_BIT_MAP_COUNT,
             reserved: 0,
@@ -322,17 +350,14 @@ mod sys {
             forkattr: 0,
         };
         let mut answer = Answer { len: 0, bytes: [0; N] };
-        // SAFETY: the path is NUL-terminated; it and the list live through the call, which writes at
+        let (list, bytes, size) = ((&raw mut list).cast(), (&raw mut answer).cast(), size_of::<Answer<N>>());
+        // SAFETY: the name is NUL-terminated; it and the list live through the call, which writes at
         // most the size given to the answer.
         let r = unsafe {
-            libc::getattrlistat(
-                directory,
-                path.as_ptr(),
-                (&raw mut list).cast(),
-                (&raw mut answer).cast(),
-                size_of::<Answer<N>>(),
-                libc::c_ulong::from(libc::FSOPT_NOFOLLOW),
-            )
+            match name {
+                Some(name) => libc::getattrlistat(fd, name.as_ptr(), list, bytes, size, libc::c_ulong::from(libc::FSOPT_NOFOLLOW)),
+                None => libc::fgetattrlist(fd, list, bytes, size, 0),
+            }
         };
         if r != 0 {
             return Err(io::Error::last_os_error());
@@ -348,7 +373,7 @@ mod sys {
     use std::ffi::CStr;
 
     pub struct Volume {
-        pub directory: Identity,
+        pub opened: Identity,
     }
 
     impl Volume {
@@ -431,6 +456,39 @@ mod tests {
             let as_itself = identify_entries(d.as_fd(), [""; 0]).directory.unwrap();
             assert_eq!(known(&s, b"d"), as_itself);
         }
+    }
+
+    #[test]
+    fn an_open_item_is_identified_whatever_has_its_name() {
+        for v in volumes() {
+            let s = Scratch::within(&v, "open");
+            s.write(b"a", "one");
+            let a = known(&s, b"a");
+            let file = File::open(s.path(b"a")).unwrap();
+            assert_eq!(identify_open(file.as_fd()).unwrap(), a);
+            s.write(b"b", "two");
+            fs::rename(s.path(b"b"), s.path(b"a")).unwrap();
+            assert_eq!(identify_open(file.as_fd()).unwrap(), a, "its name is another's, and it has none");
+            assert_ne!(known(&s, b"a"), a);
+            assert_eq!(identify_open(s.dir().as_fd()).unwrap(), identify_entries(s.dir().as_fd(), [""; 0]).directory.unwrap());
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_descriptor_that_only_leads_to_an_item_identifies_it() {
+        use std::os::unix::fs::OpenOptionsExt;
+        let pinned = |path: &Path| File::options().read(true).custom_flags(libc::O_PATH | libc::O_NOFOLLOW).open(path).unwrap();
+        for v in volumes() {
+            let s = Scratch::within(&v, "pinned");
+            s.write(b"a", "one");
+            let (a, file) = (known(&s, b"a"), pinned(&s.path(b"a")));
+            s.write(b"b", "two");
+            fs::rename(s.path(b"b"), s.path(b"a")).unwrap();
+            assert_eq!(identify_pinned(s.dir().as_fd(), file.as_fd()).unwrap(), a, "its name is another's");
+        }
+        let shm = identify_pinned(File::open("/dev").unwrap().as_fd(), pinned(Path::new("/dev/shm")).as_fd());
+        assert!(matches!(shm, Err(IdentityError::Unavailable(Unavailable::OtherMount))), "{shm:?}");
     }
 
     #[test]
@@ -534,7 +592,7 @@ mod tests {
         }
     }
 
-    /// Linux: `/proc` is no volume at all. A file system that is not listed says so for every entry.
+    /// Linux: `/proc` is no volume at all. A file system that is not listed says so for every entry it has.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_file_system_that_is_not_listed_is_unavailable() {
@@ -542,8 +600,29 @@ mod tests {
         let Identities { directory, entries } = identify_entries(d.as_fd(), ["status", "none", ".."]);
         assert!(matches!(directory, Err(IdentityError::Unavailable(Unavailable::FileSystem))), "{directory:?}");
         assert!(matches!(entries[0], Err(IdentityError::Unavailable(Unavailable::FileSystem))), "{entries:?}");
-        assert!(matches!(entries[1], Err(IdentityError::Unavailable(Unavailable::FileSystem))), "{entries:?}");
+        assert!(matches!(entries[1], Err(IdentityError::Missing)), "{entries:?}");
         assert!(matches!(entries[2], Err(IdentityError::InvalidName)), "{entries:?}");
+    }
+
+    /// Whether or not the disk proves an item. A container's temporary folder is on one that does not, and so are
+    /// the sticks a runner mounts (tests/ci/fs-volumes.sh).
+    #[test]
+    fn a_name_that_is_not_there_is_missing_on_any_disk() {
+        let sticks = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
+        let sticks = std::env::split_paths(&sticks).filter(|p| !p.as_os_str().is_empty());
+        for v in volumes().into_iter().chain([std::env::temp_dir()]).chain(sticks) {
+            let s = Scratch::within(&v, "missing");
+            s.write(b"a", "a");
+            let _ = symlink("nowhere", s.path(b"dangling"));
+            let Identities { directory, entries } = identify_entries(s.dir().as_fd(), ["a", "none", "dangling"]);
+            println!("{}: {}", v.display(), directory.as_ref().map_or_else(ToString::to_string, |_| "proves an item".into()));
+            assert_eq!(entries[0].is_ok(), directory.is_ok(), "{entries:?}");
+            assert!(matches!(entries[1], Err(IdentityError::Missing)), "{entries:?}");
+            // The link is there, whatever it leads to. FAT has none.
+            assert_eq!(matches!(entries[2], Err(IdentityError::Missing)), s.names().len() == 1, "{entries:?}");
+            fs::remove_file(s.path(b"a")).unwrap();
+            assert!(matches!(one(&s, b"a"), Err(IdentityError::Missing)));
+        }
     }
 
     /// `/dev/shm` is a volume of its own in `/dev`, which is one that gives identities; on macOS

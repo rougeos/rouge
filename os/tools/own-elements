@@ -73,19 +73,27 @@ cache_elements() {
   printf '%s\n' rouge/bootc.bst rouge/bootc-config.bst
   if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
   else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
-  printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst rouge/not-opened.bst \
-    rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
-    test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
+  printf '%s\n' rouge/machine-area.bst rouge/bluetooth.bst rouge/upower-config.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst rouge/desktop-fonts.bst rouge/not-opened.bst \
+    rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/xdg-desktop-portal-files.bst \
+    test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst test/btvirt.bst
+  # test/btvirt.bst, the last of these, is in the TEST image only and never in
+  # the product (T896): os/files/product-absent names it, and the build fails
+  # if a product image holds it. It is listed here to be kept in the cache.
   # The service skeleton with its tests, and two test elements of the TEST
   # image's stack: missing from this list until the review of 2026-12-21
   # (T411), so built again in every run (`check` below now says so).
   printf '%s\n' services/example/example.bst services/audio-dsp/audio-dsp.bst test/flatpak-ceiling.bst test/machine-secret-none.bst
+  # The App Store's service (task T807), TEST/dev image only for now.
+  echo services/apps/apps.bst
   # The graphics test tools (task T069), TEST image only.
   printf '%s\n' test/anvil.bst test/gfx-client.bst test/kmscube.bst test/graphics-helper.bst test/graphics.bst
   # Our own compositor (task T240), TEST/dev image only for now.
   echo rouge/compositor.bst
-  # The framework's launcher and the background app (task T257), TEST/dev
+  # The desktop's portal backend (task T341), TEST/dev image only: a small
+  # Rust build.
+  echo services/portal/portal.bst
+  # The framework's launcher and the desktop's program (T257, T809), TEST/dev
   # image only; small, so in this entry.
   echo kit/launcher.bst
   # The play set (task T299): TEST/dev image only, small too.

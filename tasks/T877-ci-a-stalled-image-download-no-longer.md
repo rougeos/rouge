@@ -5,7 +5,7 @@ status: in-progress
 owner: os-artifacts
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:18Z
+updated: 2026-12-23T16:20Z
 ---
 
 ## Goal
@@ -60,3 +60,5 @@ What is wanted: one small tool of ours in place of the ready-made download step.
   - No part was started again in 36 fetches, 101 GB: the way out of a slow connection is shown by the self-test only.
   - Not run on the branch: the fetch steps of lab, repro and layers-series.
   - The text is in os/docs/ci.md, committed on the branch and not pushed. The note for Kit is drafted.
+- 2026-12-23T16:20Z OS coordinator: on main as 7519854a0. The reproducibility check's own workflow is left out: a change to it starts a check that cannot finish. It changes with T264.
+  - The note for Kit is sent. The first run on main that uses it decides whether this task is done.

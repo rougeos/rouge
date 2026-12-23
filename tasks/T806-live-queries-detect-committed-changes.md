@@ -5,7 +5,7 @@ status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:00Z
+updated: 2026-12-23T16:21Z
 parent: T497
 ---
 
@@ -44,6 +44,13 @@ T497 observed an external SQLite commit with data_version advancing from 2 to 3.
   - One x86_64 line failed, decoded-pixels.many.gone. It is not from this change: that test's app uses no live query, and the board has it as a check that fails by chance, handled elsewhere.
   - Not on main yet. The later joint runs carry it as well. Still not tried: an app with a window.
 - 2026-12-23T15:00Z done
+- 2026-12-23T16:17Z Its test with another process failed once on x86_64, in another task's run (51368569000): the first commit was not seen in 30 s. Looking at it.
+  - Likely the test and not the watch: the test's clock runs much faster than real time, so its checks can all be over before a slow disk has taken the commit. An app has 4 s.
+  - kit/t806-slow-commit (5381ef599) keeps the test's clock to real time. The hosted job gh-51379483627 runs both tests with the disk's sync made slower, to prove or refute this.
+- 2026-12-23T16:19Z The coordinator lands 5381ef599 once the hosted job shows main's test failing with the same words and the new one passing. No task of its own.
+- 2026-12-23T16:21Z Proved in the hosted job gh-51379483627 (x86_64). With each disk sync 100, 400 or 1000 ms slower, main's test fails each time with the same words as in the run, and the new one passes at all three.
+  - With the disk as it is, both pass, 25 times each under load: the failure did not come by itself. That a slow disk was the cause in that run is likely, not shown.
+  - 5381ef599 on kit/t806-slow-commit is ready to land: the test only.
 
 ## Result
 

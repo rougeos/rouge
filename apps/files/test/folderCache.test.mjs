@@ -399,6 +399,14 @@ test("a folder request accepts one existing Home folder and never follows a link
   ]) {
     assert.equal(await request(paths), undefined, JSON.stringify(paths));
   }
+  assert.equal(await request([new Uint8Array(Buffer.from(child))]), "drafts/.hidden");
+  for (const path of [root + "-other", child + "/..", root + "/alias", child + "/note", child + "/missing", root + "/\0ff"]) {
+    assert.equal(await request([Buffer.from(path)]), undefined);
+  }
+  const bytes = Buffer.from(child);
+  for (const paths of [null, bytes, [bytes, child], [null], [{}], [[...bytes]], [Uint16Array.from(bytes)]]) {
+    assert.equal(await request(paths), undefined);
+  }
   // The warm entry must not authorize a later request through a new link.
   native.renameSync(join(root, "drafts"), join(root, "moved"));
   native.symlinkSync("moved", join(root, "drafts"));
@@ -646,6 +654,33 @@ test("a Kit success publishes the refreshed listing before returning, without a 
   await eventually(() => cache.get("new/nested")?.entries[0]?.name === "new.txt");
 });
 
+test("a transfer catches a replacement before any directory watch fires", linux, async t => {
+  const { root, cache } = await fixture(t);
+  disableWatches(t);
+  await writeFile(join(root, "note"), "first");
+  await writeFile(join(root, "new"), "second");
+  await cache.preload("");
+  const listing = cache.get("");
+  const entry = listing.entries.find(item => item.name === "note");
+  const previous = globalThis.__kitHost;
+  t.after(() => { globalThis.__kitHost = previous; });
+  let reads = 0;
+  globalThis.__kitHost = {
+    async identifyEntries() {
+      reads++;
+      await delay(20);
+      await rename(join(root, "new"), join(root, "note"));
+      return { kinds: [0, 0], values: [1, 1], identities: Buffer.of(7, 8) };
+    },
+  };
+  const view = { path: "", listing };
+  const result = await cache.startTransfer("copy", { ...view, entry }, view, new AbortController().signal);
+  assert.equal(reads, 1);
+  assert.equal(cache.get(""), listing);
+  assert.deepEqual(result, { kind: "staleListing" });
+  assert.deepEqual(cache.transfers.snapshot().transfers, []);
+});
+
 test("a move hands Kit both listed folders and the exact key, preserving every refusal", linux, async t => {
   let result;
   const move = t.mock.fn(async (from, to) => {
@@ -722,7 +757,10 @@ test("moving a folder into itself reports Kit's refusal without touching its con
   assert.equal(await fs.readFile(join(root, "folder/child/file"), "utf8"), "keep");
 });
 
-test("a successful move refreshes both listings and cached descendants without watches", linux, async t => {
+test("a successful move refreshes both listings and cached descendants without watches", linux, t => refreshMove(t, false));
+test("a queued move refreshes both listings and cached descendants without watches", linux, t => refreshMove(t, true));
+
+async function refreshMove(t, isQueued) {
   // Simulate the two states of the directory reader. No ordinary rename
   // stands in for the exclusive move, which requires the actual module.
   let moved = false;
@@ -738,7 +776,9 @@ test("a successful move refreshes both listings and cached descendants without w
     await writeFile(join(root, parent, "folder/deep", parent + ".txt"), "");
     await writeFile(join(root, parent, parent), "");
   }
-  interceptReads(t, items => {
+  const reads = Promise.withResolvers();
+  interceptReads(t, async items => {
+    if (isQueued && moved) await reads.promise;
     const visible = moved ? "right" : "left";
     if (items.some(item => item.name === "folder")) {
       return items.some(item => item.name === visible) ? items : items.filter(item => item.name !== "folder");
@@ -756,11 +796,37 @@ test("a successful move refreshes both listings and cached descendants without w
   }
   assert.equal(cache.get("left/folder/deep").entries[0].name, "left.txt");
   assert.equal(cache.get("right/folder/deep").error, "ENOENT");
-  assert.deepEqual(await cache.move("left", "folder", "right"), { kind: "moved" });
+  if (isQueued) {
+    const previous = globalThis.__kitHost;
+    t.after(() => { globalThis.__kitHost = previous; });
+    const identity = Buffer.of(7);
+    globalThis.__kitHost = {
+      identifyEntries: () => ({ kinds: [0, 0], values: [1, 1], identities: Buffer.of(7, 8) }),
+      moveWithoutReplacing() {
+        moved = true;
+        return { kind: "moved" };
+      },
+    };
+    const queue = cache.transfers;
+    queue.enqueue({ operation: "move", source: "left", destination: "right", name: "folder" },
+      { sourceParent: identity, destinationParent: identity, item: identity });
+    try {
+      await eventually(() => queue.snapshot().transfers[0].result);
+      assert.deepEqual(queue.snapshot().transfers[0].result, { kind: "moved", destinationStatus: "changed" });
+      // A new reader cannot see the old listings while the refresh is pending.
+      assert.equal(cache.get("left"), undefined);
+      assert.equal(cache.get("right"), undefined);
+    } finally {
+      reads.resolve();
+    }
+    await eventually(() => seen.left.length === 2 && seen.right.length === 2);
+  } else {
+    assert.deepEqual(await cache.move("left", "folder", "right"), { kind: "moved" });
+  }
   assert.deepEqual(seen, { left: [true, false], right: [false, true] });
   await eventually(() => cache.get("left/folder/deep")?.error === "ENOENT");
   await eventually(() => cache.get("right/folder/deep")?.entries[0]?.name === "right.txt");
-});
+}
 
 // A source-only checkout can exercise the cache without building Kit. On
 // Linux in CI a missing or old native module must fail the operation checks.

@@ -87,6 +87,10 @@ depends:
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# Paired Bluetooth devices, kept in that area (T896).
+- rouge/bluetooth.bst
+# UPower does not set the keyboard's light (T896).
+- rouge/upower-config.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 - rouge/presets.bst

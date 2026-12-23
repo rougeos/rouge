@@ -46,7 +46,7 @@ fn a_node_for_a_record() {
         "styles": [{"by": {"f": "unread"}, "cases": {"true": {"weight": 600}, "false": {"weight": 400}}}],
         "on": {"press": 0},
         "children": [
-            {"kind": "text", "bind": {"text": {"f": "subject"}}},
+            {"kind": "text", "bind": {"text": {"f": "subject"}}, "on": {"longPress": 1}},
             {"kind": "view", "bind": {"shown": {"f": "unread"}}}
         ]
     }))
@@ -56,11 +56,43 @@ fn a_node_for_a_record() {
     let p = t.props_for(&read, 0.0).unwrap();
     assert_eq!(p.id.as_deref(), Some("msg-7"));
     assert_eq!(p.label.as_deref(), Some("Hello"));
-    assert!(p.listens(kit_core::protocol::listen::PRESS));
-    assert_eq!(t.children[0].props_for(&read, 0.0).unwrap().text.as_deref(), Some("Hello"));
+    use kit_core::protocol::listen::{LONG_PRESS, PRESS};
+    assert!(p.listens(PRESS) && !p.listens(LONG_PRESS));
+    let part = t.children[0].props_for(&read, 0.0).unwrap();
+    assert_eq!(part.text.as_deref(), Some("Hello"));
+    assert!(part.listens(LONG_PRESS) && !part.listens(PRESS), "a part of the row that only a held press acts on");
     assert!(t.children[1].props_for(&read, 0.0).is_none(), "the unread dot is hidden for a read message");
     assert!(t.children[1].props_for(&json!({"unread": true}), 0.0).is_some());
     assert!(TNode::decode(&json!({"kind": "input"})).is_err(), "a template row holds views, texts, icons and images");
+}
+
+#[test]
+fn a_row_with_named_actions_that_a_record_disables() {
+    let t = TNode::decode(&json!({
+        "kind": "view", "props": {"role": "row", "actions": ["Open", "Remove"], "press_selects": true},
+        "bind": {"disabled": {"eq": [{"f": "sel"}, {"lit": "off"}]}, "selected": {"f": "isSelected"}},
+        "on": {"press": 0, "actions": [1, 2]}
+    }))
+    .unwrap();
+    assert_eq!(t.on_actions, [1, 2]);
+    let of = |sel: &str| t.props_for(&json!({"sel": sel, "isSelected": false}), 0.0).unwrap();
+    assert!(of("off").disabled && !of("rest").disabled);
+    assert_eq!(of("rest").actions, [Some("Open".to_string()), Some("Remove".to_string())]);
+    assert!(of("rest").press_selects && !of("rest").selected);
+}
+
+#[test]
+fn a_row_without_one_of_its_named_actions() {
+    let t = TNode::decode(&json!({
+        "kind": "view", "props": {"role": "row", "actions": ["Open", "Remove", null]},
+        "bind": {"actionsDisabled": [{"f": "cannotOpen"}, null, null]}, "on": {"actions": [1, 2, 3]}
+    }))
+    .unwrap();
+    let of = |rec: serde_json::Value| t.props_for(&rec, 0.0).unwrap().actions;
+    let (open, remove) = (Some("Open".to_string()), Some("Remove".to_string()));
+    assert_eq!(of(json!({"cannotOpen": true})), [None, remove.clone(), None], "the others keep their places");
+    assert_eq!(of(json!({"cannotOpen": false})), [open.clone(), remove.clone(), None]);
+    assert_eq!(of(json!({})), [open, remove, None], "a record that does not say has the action");
 }
 
 #[test]

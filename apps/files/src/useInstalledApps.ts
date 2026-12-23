@@ -1,0 +1,89 @@
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { startApp, type StartResult } from "@rouge-kit/apps";
+import { controller } from "@rouge-kit/react";
+import { apps, current, watch, type AppIconFile, type SystemValue } from "@rouge-kit/system";
+
+export interface InstalledApp {
+  readonly id: string;
+  readonly name: string;
+  readonly icon: AppIconFile | undefined;
+  readonly isSystemApp: boolean;
+}
+
+interface Launch {
+  readonly id: string;
+  readonly result: StartResult | { readonly kind: "starting"; readonly cancel: () => void } | { readonly kind: "unavailable" };
+}
+
+export interface InstalledAppsController {
+  readonly rows: SystemValue<readonly InstalledApp[]>;
+  readonly launch: Launch | undefined;
+  readonly start: (row: InstalledApp) => Promise<void>;
+}
+
+// This list can start with the image alone. Absence says nothing about
+// removal or saved data. Selection belongs to the table, keyed by id.
+export const useInstalledApps = controller(function useInstalledApps(): InstalledAppsController {
+  const [launch, setLaunch] = useState<Launch>();
+  const active = useRef<{ launch?: Launch } | undefined>(undefined);
+  // An id can disappear and return between two renders. Retire its reply
+  // at the first missing report, even if React combines both updates.
+  const subscribe = useCallback((notify: () => void) => {
+    const session: { launch?: Launch } = {};
+    active.current = session;
+    const stop = watch(apps.names, () => {
+      const next = current(apps.names);
+      if (session.launch && (next.kind !== "value" || next.value.apps.get(session.launch.id)?.isUnlisted !== false)) {
+        session.launch = undefined;
+        setLaunch(undefined);
+      }
+      notify();
+    });
+    return () => {
+      active.current = undefined;
+      stop();
+    };
+  }, []);
+  const source = useSyncExternalStore(subscribe, () => current(apps.names));
+  const rows = useMemo<SystemValue<readonly InstalledApp[]>>(() => {
+    if (source.kind !== "value") return source;
+    const { apps, names, icons } = source.value;
+    const listed: InstalledApp[] = [];
+    for (const [id, app] of apps) {
+      if (!app.isUnlisted) {
+        listed.push(Object.freeze({ id, name: names.get(id) || id, icon: icons.get(id), isSystemApp: app.isSystem }));
+      }
+    }
+    return { kind: "value", value: Object.freeze(listed) };
+  }, [source]);
+
+  // A double press supplies the row itself, even before selection renders.
+  // A newer press retires the older reply without canceling its delivery.
+  const start = async (row: InstalledApp) => {
+    const session = active.current;
+    if (!session || current(apps.names) !== source || rows.kind !== "value" || !rows.value.includes(row)
+      || session.launch !== launch || (launch?.id === row.id && launch.result.kind === "starting")) {
+      return;
+    }
+    const { id } = row;
+    const abort = new AbortController();
+    const cancel = () => {
+      if (active.current === session && session.launch === job) abort.abort();
+    };
+    const job: Launch = { id, result: { kind: "starting", cancel } };
+    session.launch = job;
+    setLaunch(job);
+    let result: Launch["result"];
+    try {
+      result = await startApp(id, { signal: abort.signal });
+    } catch {
+      result = { kind: "unavailable" };
+    }
+    if (active.current === session && session.launch === job) {
+      session.launch = { id, result };
+      setLaunch(session.launch);
+    }
+  };
+
+  return { rows, launch, start };
+});

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:11Z
+updated: 2026-12-23T22:30Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -69,6 +69,7 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - For a slow load, I’m trying a small, cancellable Loading… message after 200 ms. The picture still gets its own entrance once it’s ready.
   - I saw the picture during both motions in the offscreen canvas. The actual window overlay still needs verification. Try Space to open and close, or Escape to dismiss. How does the timing feel now?
 - 2026-12-23T15:18Z agent: Known issue in this preview. If you press Space again while Quick Look is closing, two pictures can briefly overlap. Kit is tracking the fix in T102. The opening and closing motion is unchanged in this iteration.
+- 2026-12-23T22:30Z agent: Quick Look gets its shadow back with a repair to the framework, so the panel will stand out more from the window under it. This preview does not show it yet.
 
 ## Done when
 
@@ -232,3 +233,14 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T15:18Z Kit confirmed the cause in the exit drawing and will address it in the shared component. It added immediate reopen to the planned real window checks after the owner confirms the motion.
 - 2026-12-23T16:11Z Read Kit T102’s three lab runs on a scale 1 display. The panel appeared in 13–15 ms at the median. A 24 MP photo took 91 ms and a progressive photo about 240 ms.
   - On arrow steps near the bottom of the window, 21 of 60 pictures took over 100 ms. Checking where Files adds time before the request. The trial used the Kit harness, so the installed Files check stays open.
+- 2026-12-23T16:22Z T906 measured 1,800 changes through the Linux Files controller. The slowest picture request started 2.108 ms after selection. Changing one of 20 visible rows took about 0.045 ms extra at the median for 12,000 entries. Kit T389 has the measurements for its separate frame investigation. OS T907 tracks progressive JPEG decoding.
+- 2026-12-23T16:30Z Checked the arm64 log of 51375569159. Files passed 275 tests with the no-helper case skipped. The Kit Quick Look test expected no more reads after closing but observed one. The next joint run includes the T102 correction verified in isolation. No x86_64 result in this run.
+- 2026-12-23T16:44Z Kit measured the scrolling case separately. Each step requiring the list to scroll cost an extra 22 ms before the frame was reported shown. The selection reached the reader quickly. Whether presentation itself or only its report was late remains open. The owner review and installed checks remain separate.
+- 2026-12-23T17:09Z Kit T908 confirmed the late arrow step was visible. The test pressed every 700 ms, during the scrollbar fade. With a spinner, key-to-screen latency on a 60 Hz test display was 40 ms, versus 3 ms at rest. Dispatching input immediately brought the moving case to 25 ms. Kit is testing the shared setting. No change in Files yet.
+- 2026-12-23T19:27Z T988 included 128 sessions with Files, native file identities and the sandboxed decoder. All 64 busy first reads started with two thumbnails in flight. Median time to the result before drawing was 11.4 ms for a 1200 × 900 JPEG and 90.6 ms for a progressive 12 MP photo under load. OS and Kit have the timing breakdown.
+- 2026-12-23T19:45Z T997 found sample callbacks that do nothing in the panel and chooser. Verify each action against the real caller when integrating T659. Keep the current samples for owner review.
+- 2026-12-23T20:14Z T1010 confirmed the existing Quick Look panel declines PDFs before opening them. Keep the current design available for review.
+  - A separate check passed the selected item to the Preview reader. All 128 first pages arrived. All 96 interruptions stopped without showing an old page. The heavy photo page took over 100 ms before drawing on every read. Median time to the first byte alone was 113 ms. Told Kit for T102.
+- 2026-12-23T20:47Z T1030 kept the selected picture through 1,800 offscreen checks. Scrolling a row away or switching between 32 and 192 pixel thumbnails must leave the current Quick Look picture valid.
+  - No old image reached another selection in the headless trial. The running renderer, display latency and visible design still need separate review.
+- 2026-12-23T21:34Z T1057 returned all 128 first pages in an isolated Quick Look trial. The existing reader suffices. In the 64 photo-heavy reads, the controller received the page after 115 to 196 ms, before drawing. The release scope is in T1062. The image motion round is unchanged.

@@ -1,11 +1,11 @@
 ---
 id: T442
 title: Motion across a stalled frame: an entering element barely moves while a leaving one jumps to its end
-status: queued
-owner: unassigned
+status: in-progress
+owner: t291-motion-round
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T06:22Z
+updated: 2026-12-23T23:12Z
 ---
 
 ## Goal
@@ -26,3 +26,8 @@ The first step is to find where the two clocks differ (our core or the renderer)
 - [ ] Both move by the same clock across a stall; a check with a stall made on purpose was seen to fail first.
 - [ ] The animated number's burst check judges its stalled repetitions again, with no known failure left.
 - [ ] Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-23T23:11Z assigned: t291-motion-round
+- 2026-12-23T23:12Z started

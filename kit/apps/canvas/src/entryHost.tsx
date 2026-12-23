@@ -1,7 +1,9 @@
 // The entry on the stage: its fake data (its fixture's database and its time) around it, and an
-// error boundary, so an entry that throws shows its error and the canvas goes on.
+// error boundary, so an entry that throws shows its error and the canvas goes on. Its Quit and Close
+// Window commands do nothing: the window is the canvas's.
 import { Component, useEffect, useMemo, useRef, type FC, type ReactNode } from "react";
 import { setDb, type LiveDb } from "@rouge-kit/live-query";
+import { WindowActionsContext } from "@rouge-kit/react";
 import { StageContext, fixtureDbSync, fixtureKey, toDate } from "@rouge-kit/canvas";
 import type { Item } from "./entries.ts";
 import { ErrorView } from "./errorView.tsx";
@@ -120,9 +122,11 @@ export const EntryHost: FC<EntryHostProps> = props => {
   if (error) return <ErrorView error={error} title="This entry's fixture failed" />;
   return (
     <StageContext.Provider value={data}>
-      <Boundary key={item.id} version={version} onError={onError}>
-        <EntryBody render={item.entry.render} />
-      </Boundary>
+      <WindowActionsContext.Provider value={undefined}>
+        <Boundary key={item.id} version={version} onError={onError}>
+          <EntryBody render={item.entry.render} />
+        </Boundary>
+      </WindowActionsContext.Provider>
     </StageContext.Provider>
   );
 };

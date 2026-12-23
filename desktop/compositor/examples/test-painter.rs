@@ -5,7 +5,7 @@
 //!   test-painter [--set NAME] [--color RRGGBB] [--wait MS] [--slow MS]
 //!                [--mode MODE] [--back NAME] [--count N] [--rebind MS]
 //!                [--exit-on-error CODE] [--first-delay MS] [--shadow-reach PT]
-//!                [--no-shadow] [--design-shadow]
+//!                [--no-shadow] [--design-shadow] [--shadow-under]
 //!
 //! --styled: each kind and state its own color (a bar's `--color` when
 //! active, a0a8b0 inactive; a button cc8800, 664400 pressed, 999999
@@ -29,9 +29,12 @@
 //! T155): black, 0 18 41 at 42% active, 0 7 17 at 24% inactive (offset
 //! down, CSS blur), around the continuous corner, the window's edge
 //! `SHADOW_REACH_MAX` (59 points) in from the picture's, and clear inside
-//! that edge, as kit's painter draws it: a translucent window shows no
-//! shadow of its own. For pictures that should read as the product's
-//! without kit's painter.
+//! that edge. For pictures that should read as the product's without kit's
+//! painter.
+//!
+//! --shadow-under: the band's shadow is painted under its window too, as
+//! kit's painter does (a box with no fill casts it): the compositor clears it
+//! there (frames.rs, `clear_under`).
 //!
 //! A cursor is its box in a color of its name's own (FNV-1a of the name,
 //! each channel 64 to 191), its hot spot a quarter of the way in on each
@@ -282,6 +285,7 @@ fn main() {
     let mode = opt("--mode").unwrap_or_else(|| "normal".into());
     let no_shadow = args.iter().any(|a| a == "--no-shadow");
     let design = args.iter().any(|a| a == "--design-shadow");
+    let under = args.iter().any(|a| a == "--shadow-under");
     let shadow_reach: u32 = opt("--shadow-reach").map_or(24, |v| v.parse().expect("--shadow-reach PT"));
     let styled = args.iter().any(|a| a == "--styled");
     let line = args.iter().any(|a| a == "--line");
@@ -400,7 +404,8 @@ fn main() {
                     let (off, blur, alpha) = if inactive { (7.0, 17.0, 0.24) } else { (18.0, 41.0, 0.42) };
                     let a = design_shadow(w, b, radius as f64, f(off), f(blur) / 2.0, alpha);
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| [0, 0, 0, a[(y * w + x) as usize]]);
-                    (buf, file, b + radius, b)
+                    // One pixel is stretched along the window, as the shell's painter has it.
+                    (buf, file, (w - 1) / 2, b)
                 }
                 SHADOW => {
                     let inactive = p.state & 1 == 1;
@@ -410,7 +415,7 @@ fn main() {
                     let blue = if styled && p.dark { 0x80 } else { c };
                     let n = w;
                     let (buf, file) = buffer(&shm, &qh, w.max(1), h.max(1), |x, y| {
-                        if x < e || y < e || x >= n - e || y >= n - e { [blue, c, c, 255] } else { [0, 0, 0, 0] }
+                        if under || x < e || y < e || x >= n - e || y >= n - e { [blue, c, c, 255] } else { [0, 0, 0, 0] }
                     });
                     (buf, file, e + radius, e)
                 }

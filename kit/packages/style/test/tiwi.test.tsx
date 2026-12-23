@@ -298,6 +298,26 @@ test("context: gradient stops and ring colour in variants", () => {
   eq(styleOf(<Bar $tone="cool" />), tw`bg-linear-to-r from-violet-500 to-sky-500 focus:ring-2 ring-sky-500`);
 });
 
+test("context: a gradient's positions in variants, for the base's gradient (T700)", () => {
+  const Bar = tiwi.view`bg-linear-to-r from-violet-500 via-sky-500 to-pink-500 ${{ at: { from: `from-10%`, via: `dark:via-45%`, to: `to-90%` } }}`;
+  eq(styleOf(<Bar $at="from" />), tw`bg-linear-to-r from-violet-500 via-sky-500 to-pink-500 from-10%`);
+  eq(styleOf(<Bar $at="via" />), tw`bg-linear-to-r from-violet-500 via-sky-500 to-pink-500 dark:via-45%`);
+  eq(styleOf(<Bar $at="to" />), tw`bg-linear-to-r from-violet-500 via-sky-500 to-pink-500 to-90%`);
+});
+
+test("context: a dark ring color in a variant, for the base's ring (T679)", () => {
+  const Field = tiwi.view`focus:ring-2 ring-sky-500 ${{ isWrong: `ring-red-500 dark:ring-red-300` }}`;
+  eq(styleOf(<Field $isWrong />), tw`focus:ring-2 ring-red-500 dark:ring-red-300`);
+});
+
+test("context: a spring in a variant wins over the base's transition, and the reverse (T614)", () => {
+  const A = tiwi.view`transition duration-300 ${{ isSprung: `spring-bouncy` }}`;
+  eq(styleOf(<A $isSprung />), tw`spring-bouncy`);
+  const B = tiwi.view`spring-bouncy ${{ isMoving: `transition`, isStill: `transition-none` }}`;
+  eq(styleOf(<B $isMoving />), tw`spring-bouncy`);
+  eq(styleOf(<B $isStill />), tw`transition-none`);
+});
+
 test("state and dark parts merge per property", () => {
   const B = tiwi.view`bg-surface hover:bg-raised dark:bg-black ${{ isPrimary: `bg-accent hover:bg-violet-600` }}`;
   eq(styleOf(<B $isPrimary />), tw`bg-surface hover:bg-raised dark:bg-black bg-accent hover:bg-violet-600`);

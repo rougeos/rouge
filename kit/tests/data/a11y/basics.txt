@@ -1,4 +1,4 @@
-75 name="node" states= ifaces=Accessible,Application
+75 name="Demo" states= ifaces=Accessible,Application
   23 name="Demo" states=1,8,12,24,25,30 ifaces=Accessible,Collection,Component
     39 name="" states=8,24,25,30 ifaces=Accessible,Component
       39 name="" states=8,24,25,30 ifaces=Accessible,Component
