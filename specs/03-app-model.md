@@ -173,7 +173,11 @@ The open upstream pull request flatpak#6230 (a configured default data directory
 
 ### 4.5 Host session XDG locations
 
-Set for host processes (our desktop, the portal frontend, Flatpak's own state) as specified in [04](04-state-model.md) section 9.3: `XDG_CONFIG_HOME=~/config/xdg/config`, `XDG_DATA_HOME=~/config/xdg/data`, `XDG_STATE_HOME=~/config/xdg/state`, `XDG_CACHE_HOME=~/config/cache`, plus `FLATPAK_USER_DIR=~/config/flatpak` (section 4.1). The portal permission store and document database are therefore at `~/config/xdg/data/flatpak/db`, outside the installation. `~/config/xdg/config/user-dirs.dirs` points the XDG user directories into `~/user` (`XDG_DOCUMENTS_DIR=$HOME/user/documents`, `XDG_DOWNLOAD_DIR=$HOME/user/downloads`, and so on). Flatpak resolves `xdg-documents`-style permissions through it, so an app asking for "Documents" gets `~/user/documents` (confirmed, proof step 3). The session also sets the extra variables the proof found necessary for host tools (`GNUPGHOME`, `HISTFILE` and others), through `pam_env` and a user environment generator ([04](04-state-model.md) section 9.3).
+Set for host processes (our desktop, the portal frontend, Flatpak's own state) as specified in [04](04-state-model.md) section 9.3: `XDG_CONFIG_HOME=~/config/xdg/config`, `XDG_DATA_HOME=~/config/xdg/data`, `XDG_STATE_HOME=~/config/xdg/state`, `XDG_CACHE_HOME=~/config/cache`, plus `FLATPAK_USER_DIR=~/config/flatpak` (section 4.1). The portal permission store and document database are therefore at `~/config/xdg/data/flatpak/db`, outside the installation. `~/config/xdg/config/user-dirs.dirs` points the XDG user directories into `~/user` (`XDG_DOCUMENTS_DIR="$HOME/user/Documents"`, `XDG_DOWNLOAD_DIR="$HOME/user/Downloads"`, `XDG_PROJECTS_DIR="$HOME/user/Projects"`; D407). Flatpak resolves `xdg-documents`-style permissions through it, but the permission ceiling refuses those names today, and a sandboxed app is not told where Documents is (recorded by the image test F3); it reaches the files through `~/user`, or through the file dialog. The session also sets the extra variables the proof found necessary for host tools (`GNUPGHOME`, `HISTFILE` and others), through `pam_env` and a user environment generator ([04](04-state-model.md) section 9.3).
+
+### 4.6 Temporary files
+
+A sandboxed app has a private `/tmp`, in memory, and a private `/var/tmp` in its cache. An app that runs as a plain program of the image gets a folder of its own at each start, `$XDG_RUNTIME_DIR/app-tmp/<unit>`, mode 0700, named in `TMPDIR` and removed when the app stops. Apps use the system's calls for temporary files and never write a `/tmp` path themselves: in an image app, that still reaches the system's `/tmp`. Both are in memory, so large work goes in the app's cache folder. This is not a barrier between image apps, which are not sandboxed.
 
 ## 5. Access rules (D24, D26)
 
@@ -204,6 +208,7 @@ Set for host processes (our desktop, the portal frontend, Flatpak's own state) a
 
 **Decided since (D196, the owner, the same day), the five points that were left:**
 
+- Media players' names (D408, the owner, 2026-12-23): an app may publish its media controls under the player names its own package declares, one name or a family of them, and never under all of them. Whoever shows a player shows the app behind it, found from the process that holds the name.
 - Other bus names: a short list that we serve ourselves (the lean: the app menu, the tray, media keys, "do not sleep", "show this file in the file manager", the portals) and nothing else; an app that names anything else starts and loses that one feature. The owner reviews the full list before it is final (Q179).
 - X11 apps: one X server per app, so that X11 apps cannot read each other's keys and windows.
 - Secrets: the per-app secret store is kept (the system gives each app a key of its own). Smart cards will be needed at some point. A synchronized keychain, "an equivalent of iCloud Keychain", is to exist, and apps may store data in it if they want (Q180).

@@ -2385,6 +2385,65 @@ def cmd_prep(user, how):
     return {"ok": True, "already": True}
 
 
+# What GLib answers for the standard folders. Run as a service of the user's
+# systemd manager, so with the session's environment.
+SPECIAL_DIRS = r'''
+import ctypes, json
+g = ctypes.CDLL("libglib-2.0.so.0")
+g.g_get_user_special_dir.restype = ctypes.c_char_p
+names = ["desktop", "documents", "download", "music", "pictures", "public", "templates", "videos"]
+dirs = [g.g_get_user_special_dir(i) for i in range(len(names))]
+print(json.dumps(dict(zip(names, [d and d.decode() for d in dirs]))))
+'''
+
+
+def _standard_folders(user):
+    """Home's entries, user-dirs.dirs and GLib's answers, of a signed-in user."""
+    home, uid = f"/home/{user}", S["users"][user]["uid"]
+    st = lambda p: "{0.st_mode:o} {0.st_uid} {0.st_gid}".format(os.lstat(p))
+    gid = os.lstat(f"{home}/user").st_gid
+    res = {"ids": f"{uid} {gid}",
+           "home": {n: st(f"{home}/user/{n}") for n in sorted(os.listdir(f"{home}/user"))}}
+    conf = f"{home}/config/xdg/config/user-dirs.dirs"
+    res["file"] = st(conf) if os.path.lexists(conf) else None
+    res["text"] = open(conf).read() if res["file"] else None
+    manager = f"user@{uid}.service"
+    subprocess.run(["systemctl", "start", manager], timeout=120)
+    r = subprocess.run(["setpriv", f"--reuid={uid}", f"--regid={gid}", "--init-groups", "--",
+                        "systemd-run", "--user", "--wait", "--pipe", "--quiet", "--collect",
+                        "python3", "-I", "-c", SPECIAL_DIRS], capture_output=True, text=True, timeout=120,
+                       env={"PATH": "/usr/bin:/bin", "HOME": home, "XDG_RUNTIME_DIR": f"/run/user/{uid}",
+                            "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus"})
+    # The rest of the part runs as before, with no manager of the user's.
+    subprocess.run(["systemctl", "stop", manager], timeout=120)
+    try:
+        res["glib"] = json.loads(r.stdout)
+    except ValueError:
+        res["glib_error"] = (r.stdout + r.stderr)[-1000:]
+    return res
+
+
+def cmd_standardfolders(new, old):
+    """T493 (D407). `new` is signed in for the first time. `old` is made to
+    look like an account from before the standard folders (none of them, no
+    user-dirs.dirs), signed out and in again, and left signed out."""
+    res = {"new": _standard_folders(new)}
+    cmd_prep(old, "in")
+
+    def strip():
+        for d in ("Documents", "Downloads", "Projects"):
+            os.rmdir(f"/home/{old}/user/{d}")
+        os.unlink(f"/home/{old}/config/xdg/config/user-dirs.dirs")
+        os.mkdir(f"/home/{old}/user/documents")
+    res["stripped"] = as_user(old, strip)
+    res["out"] = cmd_prep(old, "out")
+    res["in"] = cmd_prep(old, "in")
+    res["old"] = _standard_folders(old)
+    as_user(old, lambda: os.rmdir(f"/home/{old}/user/documents"))
+    cmd_prep(old, "out")
+    return res
+
+
 def cmd_calibrate():
     """How long each request kind takes here, for Part B's random moments."""
     user = sorted(S["users"])[-1]
@@ -3376,6 +3435,8 @@ def main():
         res = cmd_sharedwritable()
     elif cmd == "prep":
         res = cmd_prep(*args)
+    elif cmd == "standardfolders":
+        res = cmd_standardfolders(*args)
     elif cmd == "calibrate":
         res = cmd_calibrate()
     elif cmd == "partA":

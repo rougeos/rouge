@@ -301,6 +301,7 @@ def install(user):
 
 
 KIND = "application/x-rouge-test"
+PROGRAM_KIND = "application/x-executable"
 
 
 def kinds(user):
@@ -308,12 +309,18 @@ def kinds(user):
     declares (flatpak-repo.sh) is found for it. Flatpak's trigger ran
     update-desktop-database over the user's exported entries at the install;
     GIO reads that cache through XDG_DATA_DIRS, where Flatpak's generator
-    put the exports (F1)."""
+    put the exports (F1). The entry declares programs too (task T576): the
+    image's list of defaults gives them to the refusing entry, so `gio open`
+    of a program runs that and not the app. Whichever ran writes one line."""
     apps = f"/home/{user}/config/flatpak/exports/share/applications"
     rc, exported = sh(f"ls -l {apps}")
     rc, cache = sh(f"cat {apps}/mimeinfo.cache")
     return {"exported": exported, "cache": cache,
             "gio": as_user(user, f"LC_ALL=C gio mime {KIND}"),
+            "gio_program": as_user(user, f"LC_ALL=C gio mime {PROGRAM_KIND}"),
+            "open_program": as_user(user, "d=$(mktemp -d) && cp /usr/bin/true $d/prog && gio open $d/prog > $d/out 2>&1; "
+                                          "echo rc=$?; i=0; while [ ! -s $d/out ] && [ $i -lt 40 ]; do sleep 0.25; "
+                                          "i=$((i+1)); done; cat $d/out; rm -r $d"),
             "data_dirs": as_user(user, "echo \"$XDG_DATA_DIRS\"")}
 
 
@@ -335,6 +342,8 @@ echo "HOME=$HOME"
 echo "XDG_DATA_HOME=$XDG_DATA_HOME"
 echo "XDG_CONFIG_HOME=$XDG_CONFIG_HOME"
 for v in GNUPGHOME HISTFILE PYTHON_HISTORY SQLITE_HISTORY; do echo "passed_$v=${!v:-unset}"; done
+# Recorded: whether the app is told where Documents and Downloads are (T493).
+[ -e "$XDG_CONFIG_HOME/user-dirs.dirs" ] && echo "user_dirs=yes" || echo "user_dirs=no"
 echo from-the-app > "$XDG_DATA_HOME/proof" && echo "wrote_data=yes" || echo "wrote_data=no"
 echo from-the-app > "$HOME/user/fg-from-app" && echo "wrote_user=yes" || echo "wrote_user=no"
 for p in "$HOME/config" "$HOME/config/xdg" "$HOME/apps/APP/app.toml" "$HOME/apps/fg-other-app" "$HOME/.var" "$HOME/user" "$HOME/apps/APP/data"; do
@@ -378,7 +387,9 @@ fi
 
 # One request to the Flatpak portal to start a sub-sandbox, of the kind
 # given as $1 (plain, clear-env, or --sandbox with a folder exposed); the
-# sub-sandbox writes what it sees into the app's data folder. Made with
+# sub-sandbox writes what it sees into the app's data folder, and whether
+# Flatpak says it is a --sandbox one. The portal's flags: 1 a clear
+# environment, 4 a sandbox (2 is the app's latest version). Made with
 # busctl (sd-bus), not `gdbus call`: GLib's gdbus tool rebuilds each
 # argument from its children after dropping it, and since GLib keeps values
 # of up to 32 or 64 bytes inline, without a reference from their children,
@@ -390,11 +401,12 @@ SPAWN = r"""
 set -u
 app_dir=${XDG_DATA_HOME%/*}
 ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
-W='echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset}" > '
+# Flatpak writes sandbox=true in /.flatpak-info for a --sandbox start alone.
+W='s=no; while read -r l; do [ "$l" != "sandbox=true" ] || s=yes; done < /.flatpak-info; echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset} sandbox=$s" > '
 case "$1" in
   plain) f='$XDG_DATA_HOME/fg-spawn-plain'; flags=0; opts=(0) ;;
   clear) f="$app_dir/data/fg-spawn-clear"; flags=1; opts=(0) ;;
-  sandbox) f="$app_dir/sandbox/sub/fg-spawn-sandbox"; flags=2; opts=(1 sandbox-expose as 1 sub) ;;
+  sandbox) f="$app_dir/sandbox/sub/fg-spawn-sandbox"; flags=4; opts=(1 sandbox-expose as 1 sub) ;;
 esac
 busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
   'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W\"$f\"") 0 0 "$flags" "${opts[@]}"
@@ -615,7 +627,13 @@ r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesk
 r=${r//$'\n'/ }; echo "own_wild=${r:0:200}"
 r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.CeilTest 4 2>&1)
-r=${r//$'\n'/ }; echo "own_other_mpris=${r:0:200}"
+r=${r//$'\n'/ }; echo "own_declared_mpris=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.ceilmany.instance7 4 2>&1)
+r=${r//$'\n'/ }; echo "own_declared_many_mpris=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.CeilOther 4 2>&1)
+r=${r//$'\n'/ }; echo "own_undeclared_mpris=${r:0:200}"
 r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.RequestName "org.mpris.MediaPlayer2.$FLATPAK_ID" 4 2>&1)
 r=${r//$'\n'/ }; echo "own_own_mpris=${r:0:200}"
@@ -663,10 +681,14 @@ def ceiling(user):
             "org.freedesktop.portal.CeilOwn org.rouge.Test.Platform2")
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {apps}", timeout=600)
     # Under the TEST image's own list: an app keeps its own MPRIS name and
-    # does not get another player's.
+    # gets the player names its package declares, no other (D408); asking
+    # for every player's name at once gives it none more.
     rc, out = as_user(user, f"flatpak run --command=bash org.rouge.Test.Ceil.Wild -c \"$(cat {WORK}/ceil.sh)\" ceil image 2>&1",
                       timeout=180)
     res["image_list"] = {"out": out[-2500:]}
+    rc, out = as_user(user, "flatpak run --own-name='org.mpris.MediaPlayer2.*' --command=bash org.rouge.Test.Ceil.None "
+                            f"-c \"$(cat {WORK}/ceil.sh)\" ceil every 2>&1", timeout=180)
+    res["image_every_player"] = {"out": out[-2500:]}
     with open(f"{share}/ceiling", "w") as f:
         f.write(CEIL_STRICT)
     os.chmod(f"{share}/ceiling", 0o644)
@@ -833,6 +855,35 @@ def ceiling(user):
     r2["request_close_session_path"] = {"out": k.get("request_close_session_path", ""),
                                         "before": not any(x in k.get("request_close_session_path", "") for x in refused)}
 
+    # The folders other apps keep under xdg-run/app are given to no app: a
+    # line that names one, or a path that leads there, is refused in the
+    # ceiling and in a grant file; and OPEN-ANY does not give them.
+    never = ("xdg-run/app", "xdg-run/app/org.rouge.Test", "xdg-run//app/./org.rouge.Test:ro", "xdg-run", f"/run/user/{uid}/app",
+             "/run/user", "/run", "/var/run/user")
+    r2["never_dirs"] = {"before": [], "out": []}
+    for value in never:
+        ceil_file(CEIL_STRICT + f"filesystem {value}\n")
+        out = start(none)
+        ceil_file(CEIL_STRICT)
+        with open(f"{CEIL_GRANTS}/{none}", "w") as f:
+            f.write(f"rouge-flatpak-grant 1\nfilesystem {value}\n")
+        os.chmod(f"{CEIL_GRANTS}/{none}", 0o644)
+        out2 = start(none)
+        sh(f"rm -f {CEIL_GRANTS}/{none}")
+        r2["never_dirs"]["out"] += [out[:200], out2[:200]]
+        r2["never_dirs"]["before"] += [f"{value} ({where})" for where, o in (("ceiling", out), ("grant", out2))
+                                       if "Nothing is granted" not in o or "started" not in o]
+    r2["never_dirs"]["before"] = r2["never_dirs"]["before"] or False
+    ceil_file(CEIL_STRICT + "filesystem OPEN-ANY\n")
+    as_user(user, f"mkdir -p /run/user/{uid}/app/org.rouge.FgOther /run/user/{uid}/fg-plain && "
+                  f"echo x | tee /run/user/{uid}/app/org.rouge.FgOther/x > /run/user/{uid}/fg-plain/x")
+    out = start(none, "--filesystem=xdg-run/app/org.rouge.FgOther --filesystem=xdg-run/app --filesystem=xdg-run/fg-plain "
+                      f"--filesystem=/run/user/{uid}/app/org.rouge.FgOther",
+                "[ -e $XDG_RUNTIME_DIR/app/org.rouge.FgOther/x ] && echo other=seen; [ -e $XDG_RUNTIME_DIR/fg-plain/x ] && echo plain=seen; echo started")
+    r2["never_open_any"] = {"out": out[-400:], "before": "other=seen" in out or "plain=seen" not in out or "started" not in out}
+    as_user(user, f"rm -r /run/user/{uid}/app/org.rouge.FgOther /run/user/{uid}/fg-plain")
+    ceil_file(CEIL_STRICT)
+
     # Back as it was: the image's own ceiling, no grants.
     if res["grants_dir_before"]:
         sh(f"rm -f {CEIL_GRANTS}/* && chown root:root {CEIL_GRANTS} && chmod 755 {CEIL_GRANTS}")
@@ -843,6 +894,105 @@ def ceiling(user):
     res["uninstall"] = as_user(user, f"flatpak uninstall --user -y --noninteractive --delete-data {apps} org.rouge.Test.Ceil.Upd",
                                timeout=600)
     sh(f"GNUPGHOME={WORK}/repo-dir/gnupg gpgconf --kill all; rm -rf {home}/user/fg-ceil-* {gd}/ceil.sh {upd} {share}")
+    return res
+
+
+# --- F11: no scope, no start ------------------------------------------------------
+
+# Spawn from inside an app, N at once: $1 the flags, $2 how many. Each copy
+# holds the mark in its command line and waits (20 s, or until it is killed), so that its
+# control group can be read from outside.
+SCOPE_SPAWN = r"""
+set -u
+ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
+root=$(ay /) sh=$(ay bash) c=$(ay -c)
+for ((n = 0; n < $2; n++)); do
+  # Again when the call was not made: many at once find the queue of the
+  # app's own bus proxy full.
+  { for ((try = 0; try < 25; try++)); do
+    out=$(busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
+      'ayaaya{uh}a{ss}ua{sv}' $root 3 $sh $c $(ay ": MARK-$n; read -rt 20 _ <> <(:); :") 0 0 "$1" 0 2>&1) && break
+    case $out in *"Failed to connect"*) read -rt 0.2 _ <> <(:) ;; *) break ;; esac
+  done; echo "$out"; } &
+done
+wait
+"""
+
+
+def marked(mark):
+    """{n: control group} of the copies running inside a sandbox that hold
+    the mark: bash itself, not the flatpak and bwrap that start it."""
+    found = {}
+    host = os.readlink("/proc/1/ns/mnt")
+    for p in glob.glob("/proc/[0-9]*"):
+        try:
+            with open(f"{p}/cmdline", "rb") as f:
+                m = re.search(rb"^[^\0]*bash\0-c\0: " + mark.encode() + rb"-(\d+);", f.read())
+            if m and os.readlink(f"{p}/ns/mnt") != host:
+                with open(f"{p}/cgroup") as f:
+                    found.setdefault(int(m[1]), f.read().strip())
+        except OSError:
+            pass
+    return found
+
+
+def scope(user):
+    """Our Flatpak's patch 0004: an app that gets no scope of its own does
+    not start. The starts that must fail are made as root in a mount
+    namespace of their own, then as the user with the session's
+    environment."""
+    res = {}
+    uid = uid_of(user)
+    env = {k: v for k, v in kv(as_user(user, "env")[1]).items() if re.match(r"^[A-Z_]+$", k) and k not in ("INVOCATION_ID", "JOURNAL_STREAM")}
+    script = "echo started; while read -r l; do echo cgroup=$l; done < /proc/self/cgroup"
+
+    def start(before, *flatpak):
+        """`before` runs as root first, in the new mount namespace."""
+        t0 = time.time()
+        rc, out = sh(["unshare", "-m", "--propagation", "private", "sh", "-c", f"{before} && exec \"$@\"", "sh", *drop(user),
+                      "env", "-i", *[f"{k}={v}" for k, v in env.items()], *flatpak], timeout=180)
+        return {"rc": rc, "out": out[-1200:], "seconds": round(time.time() - t0, 1)}
+
+    app = ("flatpak", "run", "--command=bash", APP, "-c", script)
+    hide = f"mount -t tmpfs none /run/user/{uid}/systemd"
+    res["normal"] = start(":", *app)
+    # The service manager's private socket hidden (T213): nobody to ask.
+    res["hidden"] = start(hide, *app)
+    res["hidden_runtime"] = start(hide, "flatpak", "run", "--command=bash", f"{RUNTIME}//1", "-c", script)
+    # The manager answers and queues the job, and the job fails: no more
+    # control groups may be made below it. Upstream took this for a success.
+    group = f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
+    res["job_fails"] = start(f"echo 0 > {group}/cgroup.max.descendants", *app)
+    res["limit_off"] = sh(f"echo max > {group}/cgroup.max.descendants; cat {group}/cgroup.max.descendants")
+    # What still starts: a runtime by itself, one with a grant, the portal's.
+    res["runtime"] = start(":", "flatpak", "run", "--command=bash", f"{RUNTIME}//1", "-c", script)
+    had = os.path.exists(CEIL_GRANTS)
+    sh(f"mkdir -p {CEIL_GRANTS} /run/fg-granted && echo yes > /run/fg-granted/x && "
+       f"printf 'rouge-flatpak-grant 1\\nfilesystem /run/fg-granted:ro\\n' > {CEIL_GRANTS}/{APP} && chmod 644 {CEIL_GRANTS}/{APP}")
+    res["granted"] = start(":", "flatpak", "run", "--filesystem=/run/fg-granted:ro", "--command=bash", APP, "-c",
+                           "read -r l < /run/fg-granted/x; echo granted=$l; " + script)
+    sh(f"rm -rf {CEIL_GRANTS}/{APP} /run/fg-granted" + ("" if had else f" {CEIL_GRANTS}"))
+    # The portal: flags 1 (clear-env), 4 (sandbox), 12 (sandbox, no
+    # network), then twenty at once.
+    res["portal"] = {}
+    for name, flags, count in (("clear", 1, 1), ("sandbox", 4, 1), ("sandbox_no_network", 12, 1), ("many", 1, 20)):
+        mark = f"fgscope-{name}-{time.time_ns()}"  # no copy of an earlier call is taken for one
+        with open(f"{WORK}/scope-spawn.sh", "w") as f:
+            f.write(SCOPE_SPAWN.replace("MARK", mark))
+        os.chmod(f"{WORK}/scope-spawn.sh", 0o644)
+        calls = as_user(user, f"flatpak run --command=bash {GREEDY} -c \"$(cat {WORK}/scope-spawn.sh)\" spawn {flags} {count}",
+                        timeout=120)
+        seen = {}
+        for _ in range(40):
+            for n, group in marked(mark).items():
+                seen.setdefault(n, group)
+            if len(seen) == count:
+                break
+            time.sleep(0.2)
+        res["portal"][name] = {"asked": count, "seen": len(seen), "groups": sorted(set(seen.values()))[:25],
+                               "outside": [g for g in seen.values() if not re.search(rf"/app-flatpak-{re.escape(GREEDY)}-\d+\.scope$", g)],
+                               "calls": [calls[0], calls[1][-600:]]}
+        as_user(user, f"flatpak kill {GREEDY}")
     return res
 
 
@@ -1099,7 +1249,9 @@ def main():
     step("leaks", lambda: leaks(user, stamp, dirs_before))
     # Before the ceiling, which mounts over /usr/share, where GIO also looks.
     step("kinds", lambda: kinds(user))
-    # After leaks: it writes under /var/lib (the grants) and mounts over /usr/share.
+    # After leaks: both write under /var/lib (the grants), and the ceiling
+    # mounts over /usr/share.
+    step("scope", lambda: scope(user))
     step("ceiling", lambda: ceiling(user))
     step("delete_data", lambda: delete_data(user))
     step("remove", lambda: remove(user))

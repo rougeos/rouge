@@ -5,9 +5,9 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:10Z
+updated: 2026-12-23T13:22Z
 waiting: the owner
-preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
 
 ## Goal
@@ -36,6 +36,57 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Skin tones: one default tone, a tone for each emoji, or both (as now)?
   - Categories: at the foot (as now), or under the search?
   - With no text field focused, should the key open the picker to copy an emoji, or do nothing?
+- 2026-12-23T06:56Z owner: Good first draft.
+  - Should scrollfade the list.
+  - Should crossblurfade the select emoji on the bar at the bottom.
+  - Category icons are too small.
+- 2026-12-23T06:56Z agent, state: seen
+- 2026-12-23T06:56Z agent, state: working on it: the list's scroll fade, the foot's cross-blur-fade, larger category icons
+- 2026-12-23T07:24Z agent, iteration 2: Your three remarks are in.
+  - The list fades toward its top and bottom as it scrolls. The arrows' selection stops clear of the fade.
+  - At the foot, the selected emoji and its name each cross-blur-fade to the next one, with the library's standard effect.
+  - The category icons are 16 points instead of 12, in larger buttons.
+  - One fix of mine: a press on a category now puts its title at the top of the list. Before, it stopped halfway down, or did not move.
+  - Please close the preview and open it again: the branch has taken in the latest main.
+  - Your turn: are the fade, the foot's effect and the icon size right?
+  - Still open from the first look: the key, close or stay open after an insert, 8, 9 or 10 a row, how skin tones are chosen, where the categories sit, and what the key does with no text field.
+- 2026-12-23T11:36Z owner: This is better.
+  - The crossfadeblur is distracting. Let's go back to instant.
+  - There's a scale of controls problem. At least the emojis and their boxes and the categories should be the same size I think.
+  - The input can remain a little smaller, but I'd like to try with its sides aligned with the selected emoji bounding boxes.
+  - The order of frequently used should not change as we select emojis.
+  - Let's have the scrollfade only at the top.
+  - Do we do some virtualization/templating so that we don't load all emojis from the get go?
+  - Density: 8 a row, 40 pt.
+  - Let's also have a side by side with our own emoji font (check with the agent working on it).
+- 2026-12-23T11:36Z agent, state: seen
+- 2026-12-23T11:36Z agent, state: working on it: 8 a row at 40 points, one size for the emoji boxes and the categories, the search aligned, no cross-fade, the fade at the top only, a still Frequently Used; asking the emoji font's agent for the side by side
+- 2026-12-23T11:47Z agent, state: iteration 3 is written; the preview's list of entries is being updated before I post it
+- 2026-12-23T11:54Z agent, iteration 3: One size for everything, 8 a row at 40 points, and the two emoji fonts side by side
+  - The emoji, the categories, the emoji at the foot and the skin tones now share one 40-point box, lined up in the same eight columns.
+  - Ten categories do not fit at that size, so there are eight: people joined smileys, and flags joined symbols. Inside the list each keeps its own title.
+  - The search field is a little smaller, at 32 points high, and its sides line up with the outer boxes.
+  - The foot changes instantly again, and the list fades only at the top.
+  - Frequently Used stays still while you insert. An emoji also keeps its place the next time you open the picker, as long as it is still among your 16 most used.
+  - Virtualization: yes. Only the rows near the view are built, 12 to 18 of 486 with every emoji loaded. The rest is plain data.
+  - New entry, "the Mac's emoji and ours, side by side": ours is Noto 3D, the candidate font, not chosen yet. It appears in that entry only; the others use the Mac's emoji.
+  - Also changed: section titles have a little more room above them, and the panel is taller, at 437 points.
+  - Please press Open Preview again: your earlier window is closed.
+  - Your turn: are the sizes and the alignment right, and are eight categories fine?
+  - Still open: the key, close or stay open after an insert, how skin tones are chosen, where the categories sit, and what the key does with no text field.
+- 2026-12-23T13:07Z owner: - Ok I was wrong about the category sizes. Revert to a smaller size.
+  - For Noto, the emojis are too big. Not sure if that's a general issue with the font (in which case we'll need to scale it down at the system level) or just with the way you've displayed the images here. Let's have the standard faces be the same size as Apple's emojis as reference.
+- 2026-12-23T13:07Z agent, state: seen
+- 2026-12-23T13:07Z agent, state: working on it: the smaller categories back, and measuring Noto's faces against the Mac's
+- 2026-12-23T13:09Z agent, iteration 4: The small categories are back, and Noto's faces are the size of the Mac's
+  - All ten categories are back at the earlier size, and people and flags have their own buttons again.
+  - Noto: it is the font, not the way I showed it. At the same text size its faces are 31 points wide where the Mac's are 26, so they would look too big in every text field too.
+  - In the side by side I now draw Noto at 84% of the text size, and the faces measure 26 points in both.
+  - Look at the hearts and signs there: with the faces matched, Noto's red heart and check mark are a little smaller than the Mac's.
+  - Scaling it for the whole system is separate work, in the font or in how we draw text. I am passing the 84% to the coordinator and to the agent on the font.
+  - Please press Open Preview again: your window is closed.
+  - Your turn: are the category size and Noto's size right?
+  - Still open: the key, close or stay open after an insert, how skin tones are chosen, where the categories sit, and what the key does with no text field.
 
 ## Done when
 
@@ -70,3 +121,51 @@ Design first, with the owner, in the canvas (design rounds): research, a written
 - 2026-12-23T05:20Z Iteration 1 posted to the owner, after the coordinator looked at the pictures and set the preview.
   - Follow-up pushed (7257e3cd5): the default-tone button has its tooltip; the library's gaps written in the proposal's last section.
 - 2026-12-23T06:10Z Waiting on the owner's answer to iteration 1: no message in the thread after 50 minutes. Still waiting.
+- 2026-12-23T06:56Z The owner on iteration 1: "Good first draft."
+  - "Should scrollfade the list."
+  - "Should crossblurfade the select emoji on the bar at the bottom."
+  - "Category icons are too small."
+- 2026-12-23T07:01Z The three remarks are written; their off-screen pictures wait for the shared native-build lock, held by another agent's build.
+- 2026-12-23T07:24Z Iteration 2 posted, for the owner's three remarks (a4326659b, pushed, no workflow run).
+  - The grid has the library's scroll fade; the foot's emoji and name are each in the library's CrossFade; the category icons go from 12 to 16 points.
+  - Found on the way: a pressed category's title was centered in the list, not put at its top. Fixed from the rows' heights; a list has no way to ask for it, so it is a fourth library gap in the proposal.
+  - Checked: ten entries pictured off-screen, 109 plain tests, the type check. Not seen: the cross-fade in motion.
+- 2026-12-23T08:14Z Waiting on the owner's answer to iteration 2: no message in the thread after 50 minutes. Still waiting.
+- 2026-12-23T11:32Z The canvas fix for a zoomed page (T674) taken from main into the branch (cae93a8f0), at the coordinator's request.
+  - The hot reload left the open preview blank for a few minutes: the changed hook made React drop the tree. A second reload brought it back, without closing the window; its entry, zoom and appearance went back to the defaults.
+  - No new iteration.
+- 2026-12-23T11:32Z Correction: the preview was blank for about one minute, not a few (11:30:57 to 11:31:53 UTC).
+- 2026-12-23T11:36Z The owner on iteration 2: "This is better."
+  - "The crossfadeblur is distracting. Let's go back to instant."
+  - "There's a scale of controls problem. At least the emojis and their boxes and the categories should be the same size I think."
+  - "The input can remain a little smaller, but I'd like to try with its sides aligned with the selected emoji bounding boxes."
+  - "The order of frequently used should not change as we select emojis."
+  - "Let's have the scrollfade only at the top."
+  - "Do we do some virtualization/templating so that we don't load all emojis from the get go?"
+  - Settled: "Density: 8 a row, 40 pt."
+  - "Let's also have a side by side with our own emoji font (check with the agent working on it)."
+- 2026-12-23T11:47Z Iteration 3 is written and pushed (737ca9444, signed, no workflow run); it is not posted yet: the preview's list of entries has to change first, which is the coordinator's.
+  - Done, for the owner's remarks: 8 a row at 40 points; every box one size, under the grid's columns; the search field's sides on the outer cells; the foot instant again; Frequently Used keeps its order; the fade at the top only.
+  - Eight category buttons instead of ten, because ten at 40 points do not fit: people go with smileys, flags with symbols.
+  - A new entry shows the picker with the Mac's emoji and with Noto 3D, the candidate font (T131), side by side. The density comparison is gone, its question being settled.
+  - Checked: ten entries pictured off-screen, 110 plain tests, the type check. Not seen: the live window, and the search's speed at 8 a row on a quiet machine.
+- 2026-12-23T11:47Z preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: the Mac's emoji and ours, side by side; Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+- 2026-12-23T11:54Z Iteration 3 posted (578e7726d, pushed, no workflow run), after the coordinator looked at the pictures and set the preview's entries.
+  - Checked in a canvas started off-screen by the preview's own script: the candidate font loads; 48 inserts leave Frequently Used in the same order; each of five pressed categories lands at the same place, 8 points under the list's top.
+  - Found and fixed there: a pressed category landed too low, by 12 points for each section title above it. Titles are now as high as a row.
+  - The emoji were drawn at 90% opacity, the text color's; they are now fully opaque in the picker.
+  - Not checked: the owner's own window, the pointer and the keyboard by hand, and the search's speed on a quiet machine.
+- 2026-12-23T11:54Z Correction: the check of Frequently Used made 49 inserts, not 48.
+- 2026-12-23T12:46Z Waiting on the owner's answer to iteration 3: no message in the thread after 50 minutes. Still waiting.
+  - The search's speed at 8 a row is not measured yet: the machine is still busy with other work.
+- 2026-12-23T13:07Z The owner on iteration 3: "Ok I was wrong about the category sizes. Revert to a smaller size."
+  - "For Noto, the emojis are too big. Not sure if that's a general issue with the font (in which case we'll need to scale it down at the system level) or just with the way you've displayed the images here."
+  - "Let's have the standard faces be the same size as Apple's emojis as reference."
+- 2026-12-23T13:09Z Iteration 4 posted (30588ad03, pushed, no workflow run).
+  - The ten categories are back at 16-point icons in 28-point buttons.
+  - Measured at 28 points: a standard face is 31 by 30.25 points in Noto 3D and 25.75 by 25.75 in the Mac's font. The cause is the font: its emoji are 1.245 times as wide as the text's size.
+  - The side by side sets Noto at 23.5 points for 28 (84%), and its faces then measure 26.5 by 25.5 against 26 by 26.
+  - Scaling the font for the whole system goes to the coordinator and T131.
+  - Checked: ten entries pictured off-screen, 110 plain tests, the type check. Not checked: the owner's own window.
+- 2026-12-23T13:22Z The size of Noto 3D will be corrected in the font itself, T131 answers: at 84%, with each emoji as wide as the text's size.
+  - Until a corrected font is loaded, the picker's side by side keeps its own 84% and its 2-point start padding. Both come out then, or the emoji would shrink twice.

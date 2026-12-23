@@ -195,6 +195,8 @@ On the machine, under the checkout's gitignored `build/` and nowhere else:
   (cargo's home), each slot and its target folder, and the image. The bounds, each applied by a
   run before its command:
   - A slot's target folder: emptied when it has grown past 8 GB (`KR_TARGET_MAX_GB`).
+  - The compiler's incremental caches in it and in the compositor's: each goes when it has grown past
+    800 MB (`KR_INCREMENTAL_MAX_MB`). Cargo never empties them, and the crates already built stay.
   - A slot's leftovers: what agents' commands wrote under its `build/` (cargo output folders,
     renderer checkouts, pictures), `kit/build`, `kit/tests/results` and the compositor's target.
     An entry where nothing was written for 3 days goes (`KR_SCRATCH_DAYS`); then, the least

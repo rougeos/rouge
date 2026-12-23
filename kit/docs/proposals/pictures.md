@@ -1,0 +1,174 @@
+# Pictures an app did not make: `readPicture`
+
+Task T681. One call for every app that shows a picture or a PDF page nobody vouches for: Quick Look,
+Files' thumbnails, Preview. It starts the base's picture helper (T675, `os/docs/picture-helper.md`)
+with an open file and gives back pixels, or one word for why there are none. No app starts the
+helper itself, and nothing is decoded in the app's process.
+
+**Status: agreed with the kit coordinator (2026-12-23), and step 1 of section 8 is written:**
+[`packages/pictures`](../../packages/pictures/README.md). Nothing uses it yet.
+
+## 1. The interface
+
+In a package of its own, `@rouge-kit/pictures`, beside `@rouge-kit/fs`: an app that only opens files
+takes no picture code.
+
+```ts
+import type { OpenFile } from "@rouge-kit/fs";
+import type { DecodedImage } from "@rouge-kit/react";
+
+export type PictureFormat = "jpeg" | "png" | "webp" | "avif" | "gif" | "jxl" | "tiff" | "bmp" | "svg" | "pdf";
+
+/** Every format, for a viewer. A list of files names the ones it wants. */
+export const PICTURE_FORMATS: readonly PictureFormat[];
+
+export interface PictureRequest {
+  /** Open for reading. It stays the caller's: never closed here, and kept open until the call settles. */
+  readonly file: OpenFile;
+  /** Display pixels: points times the window's scale. Rounded up to whole pixels. */
+  readonly size: { readonly width: number; readonly height: number };
+  readonly fit: "contain" | "cover";
+  /** From 1, which is the default. */
+  readonly page?: number;
+  /** The formats taken. Another one is `unsupported`, judged by the file's first bytes. */
+  readonly formats: readonly PictureFormat[];
+  /** True for every thumbnail, false for the picture being looked at. */
+  readonly isBackground: boolean;
+  readonly signal: AbortSignal;
+}
+
+export type PictureResult =
+  | {
+      readonly kind: "picture";
+      /** The caller's, to release when nothing shows it. */
+      readonly image: DecodedImage;
+      readonly format: PictureFormat;
+      /** The file's own size, upright. A PDF page is in points. */
+      readonly original: { readonly width: number; readonly height: number; readonly unit: "pixels" | "points" };
+      readonly page: number;
+      readonly pages: number;
+    }
+  | { readonly kind: "noSuchPage"; readonly pages: number }
+  | { readonly kind: "noRoom" }
+  | { readonly kind: "unsupported" | "damaged" | "locked" | "tooLarge" | "outOfTime" | "failed" | "canceled" };
+
+export function readPicture(request: PictureRequest): Promise<PictureResult>;
+```
+
+- **It answers, and does not throw, for a fault of the file or of the helper.** It throws for a
+  mistake in the caller's code: a page of 0, no format, a size that is not above 0, a closed file.
+- **`failed`** is everything that says nothing sure about the file: no sandbox could be made
+  (`cannotConfine`), the helper refused the request, or its answer did not check out. The call logs
+  which, and never the file's name or path. The helper's `detail` can repeat a part of the file's
+  content, so it is logged in development only.
+- **`noRoom`: the app already holds 256 MiB of decoded pictures,** so these pixels are refused. It is
+  no fault of the file, and `failed` would read as one. The caller shows nothing about it: it releases
+  pictures that nothing shows and asks again. One picture is never over the limit by itself, since an
+  answer has at most 128 MiB.
+- **Sizes.** With `contain`, a side over 8,192 is lowered to it. With `cover` the size is exact, so
+  one over the helper's limits is the caller's mistake.
+- **On macOS and in the canvas** there is no helper: `unsupported`. A canvas entry fakes the
+  controller that calls it (D209).
+
+**Later, only if asked:** the facts alone, without pixels, if Preview measures that the facts with the
+first picture come too late; and `readPixels`, the same request with the checked bytes in place of a
+`DecodedImage`, for a thumbnail store (T758).
+
+## 2. What an app cannot do yet: know its window's scale
+
+`size` is in display pixels, and **an app cannot read its window's scale** (found by T668; read again
+for this note: nothing in `packages/react` or `protocol.md` gives it). T668 builds `useDisplayScale`
+only if the owner's answer on T685 is screen pixels. Every caller of this one needs it whatever that
+answer is: asked at scale 1, a picture is soft on a Retina screen; always asked at 2, it costs four
+times the memory at scale 1. **So `useDisplayScale` is built in any case, as a task of its own, before
+the panel uses this call.**
+
+## 3. How it works
+
+1. The helper is started with `child_process.spawn`: `/usr/libexec/rouge/picture-helper`, the open
+   file as its standard input, `--fit` or `--fill`, `--page`, `--kinds` always, `--background` for a
+   thumbnail. The app's JavaScript runs in a worker, so this holds up no frame.
+2. The first line is read, 1,024 bytes at most. It must be JSON with `protocol` 1, `color` `srgb`, a
+   format that was asked for, whole sizes above 0 and no larger than asked (equal, with `cover`).
+3. One buffer of exactly width × height × 4 bytes is made, and the pieces are written into it as they
+   come. A byte too many ends the helper at once: nothing grows with what it sends.
+4. The pixels are believed when the output has ended with exactly that many bytes and the exit status
+   is 0. Then `decodedImage()` checks and copies them.
+
+**Canceling.** When `signal` fires, the helper is ended and the call answers `canceled` once it has
+gone. A signal that has already fired starts nothing. If the answer came just before the signal, the
+picture is the caller's: it looks at its signal before showing it, and releases what it does not show.
+
+**A helper that hangs.** Its limit of 10 s, from its start to the last byte taken, is kept by the
+helper itself; the kernel ends a decoder only by its processor time, so nothing outside ends one that
+sleeps. So the call has a limit of its own, **15 s**: the helper is killed and the answer is `failed`,
+or `canceled` if the signal had fired. The 5 s between are for a machine too busy to start the helper
+or to end it in time: a shorter margin would take the helper's own `outOfTime`, which says more, from
+the caller. At that limit the call does not wait for the helper's end, which may be what never comes.
+
+**How many at once** is the caller's to keep, for each process: one for each picture being looked at,
+which never waits, and two in the background for rows. The call holds no queue.
+
+**The file.** The call rechecks nothing. The helper opens the file again for itself, so the reader's
+position does not matter, and two calls may use one open file, in turn or at the same time.
+
+## 4. The panel (Quick Look)
+
+- `useQuickLookPicture` calls `readPicture` with `isBackground: false` and the showing's signal, in
+  place of reading the bytes. `QuickLookPicture` loses its `bytes` case.
+- **A file that changes while it is decoded.** The open file's size, `mtimeNs` and `ctimeNs` are read
+  before and after. The same: the picture is shown. Changed once: the thumbnail stays and it is
+  decoded once more. Changed both times: the icon and the ordinary line for a file that cannot be
+  shown, until the item has another id.
+- In a folder that sends no change events, the panel shows what it read until it is opened again. One
+  line in the component's doc says so.
+- The picture is released when its showing ends.
+- After this step the panel may be used on a person's own files, and `changes.md` says so.
+
+## 5. In a Flatpak
+
+There the call asks Flatpak's portal to start the helper that our framework extension carries
+(`--in-flatpak`, with no network, which must be asked for). The app writes the same code. It is a step
+of its own: the extension must carry the helper, and nothing in `kit/` calls that portal today or
+hands an open file to the bus from JavaScript. Until then an app in a Flatpak gets `unsupported`,
+never a decode without a sandbox. Files is not a Flatpak; **Preview will be one (D402), so it needs
+this step before it is installed that way.** A PDF there also waits for Poppler in the extension.
+
+## 6. The checks
+
+| Check | With |
+| --- | --- |
+| Each word, each field, each caller's mistake | A stand-in helper, in Node, on every platform |
+| A line too long, no JSON, another protocol, a size larger than asked, a byte too few, a byte too many, output that never ends, a status of 1 after good pixels: all `failed`, and no picture is left held | The stand-in |
+| Canceled before the start, in the line, in the pixels: `canceled`, and only once the child has gone | The stand-in, slow to end |
+| A helper that never answers, stops in the middle or never ends; a process it leaves behind that keeps the output open: given up at our limit, and no caller waits for good | The stand-in |
+| Two calls on one open file, in turn and at once, and one on a file already read to its end: the same picture | The real helper |
+| One panel, twenty quick changes: never two helpers that both go on, the last item shown, no file left open | The real helper |
+| A file changed during one decode, and during both | The stand-in |
+| No helper on the machine: `failed`, and the log says that it is missing | None |
+
+The stand-in is a parameter inside the package, which only its tests reach. An app's environment
+cannot choose which program decodes. The real helper is only in the base's image, so its rows are a
+script of kit's, `packages/pictures/test/realHelper.mjs`, that takes the helper's path and is run by
+the base's image tests (agreed with the OS coordinator).
+
+## 7. What is measured
+
+- **The bar: 100 ms from the key press to the picture on screen**, a 24-megapixel JPEG at the panel's
+  size. The helper takes 84 ms of it (975 × 650, x86_64 test machine, a Node process), so about 16 ms
+  are left for the open, the message to the worker and the frame. **Not shown to be met.** If the
+  panel misses it, the coordinator is told before anything is built around it.
+- **A list of thumbnails** through Node's pipe: the worker's time for each, and whether a scroll or an
+  arrow key waits. A native thread is proposed only if this asks for it.
+
+## 8. In order
+
+1. `readPicture` with the stand-in's checks (done). Preview and Files can write against it.
+2. `useDisplayScale` (section 2).
+3. The panel on it, the real helper's checks, the bar measured.
+4. In a Flatpak (section 5), with the base's side.
+
+## 9. Open
+
+- Whether the panel shows a PDF's first page. The helper can; the panel today reads only `image/`
+  kinds. It is for the round on its look (T650).

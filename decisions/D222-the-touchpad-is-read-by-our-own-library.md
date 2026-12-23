@@ -67,6 +67,14 @@ The two the owner changed:
 - **Scroll distance in other toolkits.** The same movement scrolls a Qt list 1 point, a GTK 4 list 2.5 and a browser up to 12. The design leaned to accepting that for apps we do not ship. The owner asked for solutions instead; they are looked for in stage 2 and put to the owner before stage 3.
 - **Tap to click.** The design leaned to off, as on macOS. It is on by default. (It already was on `main` from the interim work, and the owner had tried it on a laptop: "Tap to click works.")
 
+### Stage 2's answer (2026-12-23)
+
+Stage 2 tried both points on real windows (T479), and the owner answered: "Yes, build both". The build is stage 3 (task T755).
+
+- **The glide.** Apps of other toolkits get the compositor's glide. When a finger catches it, the compositor sends the stop at once, then the event that says fingers rest on the touchpad. GTK 4, Firefox, Chromium and Electron then add no glide of their own. GTK 3 ignores that event, so for its apps alone the stop is sent 300 ms after the last movement; the page stands still at the touch, and the one visible trace is a scroll bar that fades later. Qt never glides by itself.
+- **The distance.** A preset for each toolkit, in the compositor, for the touchpad only. The owner had proposed "presets by framework", and asked whether a variable could set the multiplier instead. Only two toolkits take one, each at a cost: Firefox's slows its mouse wheel to about an eighth, and Chromium's replaces options its own start script sets.
+- **What stays inexact.** Qt Widgets and GTK 3 have no single factor, so a preset brings them close and no more.
+
 ## Why
 
 The owner's reason for a library of our own, given when the design was asked for (2026-12-21): "we'll probably go for our own lib for max control. But we can take some inspiration from Google's and from the macOS timings in a cleanroom fashion."
@@ -83,10 +91,10 @@ The owner gave no further reasons with the answer. The design's recommendation r
 ## Open
 
 - Whether curves measured on macOS through its public interfaces may be recorded as numbers in this public repository. The owner was asked with the design and has not said; until then such numbers stay out of tracked files.
-- The solution for other toolkits' scroll distance (stage 2).
+- Whether the presets hold in apps installed from a store, and on a real touchpad. Stage 2 tried neither.
 
 ## Links
 
 - `desktop/compositor/docs/proposals/touchpad.md` (the design).
-- Tasks T271 (the design), T478 (stage 1), T479 (stage 2).
+- Tasks T271 (the design), T478 (stage 1), T479 (stage 2), T755 (stage 3).
 - [D200](D200-trackpad-and-scrolling-owned-by-the-compositor.md).

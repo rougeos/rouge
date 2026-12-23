@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:21Z
+updated: 2026-12-23T11:55Z
 blocked: waiting for the owner's answer
 waiting: the owner
 parent: T117
@@ -55,3 +55,4 @@ Lean: 1
 - 2026-12-23T07:20Z asked: You sort Downloads by newest first to find a file. What should Files remember? I recommend one default. A click changes only Downloads in this window. Visit Documents and it uses the default. Return to Downloads in this window and it is still newest first. A new window starts from the default. Restoring your window after a restart keeps your work. When the order differs, the Sort menu beside the column offers “Use as Default for All Folders” and “Reset to Default”. Changing the default affects future visits without moving rows in other open windows. Finder and GNOME Files remember ordinary folder sorts automatically. Windows uses folder types. Dolphin and Directory Opus offer explicit ways to save a broader view. I would keep the explicit action and save just the sort. (1: One default. Remember changes per folder in this window until it closes.; 2: Same, plus “Remember for This Folder” across windows when I ask.; 3: Remember only the current visit. Back restores it, a fresh visit resets it.; 4: Use one sort throughout this window, including when I change folders.)
 - 2026-12-23T07:21Z The original answer is preserved on main at 6283a4209. The follow-up compares per-window, explicit folder, per-visit and window-wide behavior. Check two windows, Back, a fresh visit, relaunch, an explicit close, a rename and a new folder reusing the old name.
 - 2026-12-23T07:21Z checked: Identify the behavior to verify on reopening and renaming a folder.
+- 2026-12-23T11:55Z The owner requested large icons, list and columns on 2026-12-23 (T775). Icon positions follow the grid. The request does not settle how broadly a view preference should be remembered. The current question covers sorting.

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T07:11Z
+updated: 2026-12-23T10:14Z
 ---
 
 ## Goal
@@ -19,9 +19,9 @@ Three readings on an image that has the desktop entries' cache (T564), which the
 - [x] Tried on the image and sent: what GIO answers for a kind with two capable apps and no saved choice, and with the chosen app removed
 - [x] Tried on the image and sent: what a sandboxed app's OpenURI and OpenFile do with no portal backend
 - [x] Tried and sent: that Flatpak exports only files named after the app's id, so an app cannot ship a defaults list
-- [ ] The lint refuses executables, shared libraries and desktop entries as kinds an image app opens
+- [x] The lint refuses executables, shared libraries and desktop entries as kinds an image app opens
 - [ ] The portal frontend's configuration names the desktop's chooser, once the chooser's backend exists
-- [ ] An image-wide defaults list with its two lint lines, when two apps of the image declare one kind
+- [x] An image-wide defaults list with its two lint lines, when two apps of the image declare one kind
 
 ## Log
 
@@ -133,3 +133,20 @@ Three readings on an image that has the desktop entries' cache (T564), which the
   - 2. Alias lines: the list holds for programs. An alias for pdf alone leaves pdf to the app that declares it. One package with aliases for a program and for pdf makes pdf the refusing entry's, over an app that declares pdf: the design lacks this case.
   - 3. https given a parent, or an alias: with no browser the app is the default and is handed the whole address. An app that declares https comes first.
   - 4. Folders: with the line Files stays the default beside an installed handler, the person's choice wins, and without the line the installed app is the default. No Files, no line.
+- 2026-12-23T07:36Z Delegated agent: run 51270015438 (d90f740c, aarch64 and lint named) is green, read job by job. In every image on both architectures the list has the design's 20 kinds and gio names the refusing entry for each; rouge-test also gives folders to Files, the product images do not. The integrity, updates and accounts jobs did not run, so F10 is not seen yet.
+  - The trial the desktop coordinator asked for, in the same container: a MIME package that names text/plain first for the 37 text kinds sends all 37 to an installed text entry, keeps programs refused, and refuses all 37 with no text entry. Its name must sort before freedesktop.org.xml.
+  - Asked the OS coordinator whether to build it on this branch.
+- 2026-12-23T07:36Z Coordinator: the text-first MIME package is built on this branch, before the full run (the desktop coordinator agrees). The lint names the sorting rule; the 37 kinds are written where the default-apps design can read them
+- 2026-12-23T08:16Z Delegated agent: the text-first MIME package is built on the branch, on the coordinator's word, and the full run is started (no job named).
+  - Derived in the same integration command as the list, from the image's database; the 37 kinds are in the image as /usr/share/rouge/default-apps/text-kinds.list and named in os/docs/desktop-entries.md.
+  - The lint holds the exact set, that no refused kind is in it, that text/plain is the first parent, and what gio answers with and without an editor. With the file under a name that sorts late it fails and says why (tried in a container).
+  - One script for the four readings, for the booted image: 33 checks, all pass in 25 s in a container with a stand-in for Files. Its account part has not run on a booted machine.
+- 2026-12-23T08:17Z OS coordinator: the branch at a3e71249d is read whole: the elements, the tool, the tests and the script for the lab PC (its encoded part is os/tests/flatpak-repo.sh, byte for byte). Good to land once the full run 51284612933 is green and the readings have passed on the lab PC with the real Files
+- 2026-12-23T08:58Z OS coordinator: landed on main at c972fac7a, after the green full run 51284612933 on a3e71249d. The four readings with the real Files run on the lab PC from the published image
+- 2026-12-23T10:14Z OS coordinator: the readings on the lab PC, from main's published image c972fac7a, with a throwaway account: 33 of 33 pass (16 s).
+  - With no text editor a script or a JSON file opens nothing; with one, all 37 text kinds reach it. A program and a desktop entry open nothing, also when an installed app claims them
+  - Folders go to Files; the person's own choice comes first
+  - The two limits accepted before are as described: an app's own alias for a kind, and a parent it declares for itself
+  - The first try failed on the script's own mistakes: it wrote beside the Home and not in it, and its account was too small for the test runtime
+- 2026-12-23T10:14Z checked: The lint refuses executables, shared libraries and desktop entries as kinds an image app opens
+- 2026-12-23T10:14Z checked: An image-wide defaults list with its two lint lines, when two apps of the image declare one kind

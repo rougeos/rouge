@@ -54,7 +54,16 @@ The reason given is the owner's eye on the running preview, and the choice is st
 
 - Whether a little bounce is used anywhere (the owner will look again after some use; the canvas keeps A+).
 - The blur fade's radius (an eighth of the element's smaller side, 2 to 12 pt, as proposed; not asked in this round).
-- Which places adopt the set first: asked of the owner separately (the notification center named first, 2026-12-23: "Let's explore that parts of the system could benefits from these curves today. I'm thinking probably the notification center worker for example.").
+- Which places adopt the set first: asked of the owner separately (the notification center named first, 2026-12-23: "Let's explore that parts of the system could benefits from these curves today. I'm thinking probably the notification center worker for example."). Answered the same day; see the next section.
+
+## Where it is used (added 2026-12-23)
+
+The owner, in T291's thread, asked about four places: "1. Notification column: the agent working on it already picked the standard spring. Coordinate with it. I believe the delay and maybe other values to be lower. 2. For appearing and leaving, yes let's move to the spring. For dropdowns and menus: instant entrance, and standard exit. 3. Motion: yes. 4. Resize: yes."
+
+- The notification column keeps what its own round settles (T203).
+- What appears and leaves, a dragged thing's return and changes of size take the set (T291).
+- Dropdowns and menus open at once and leave with the standard exit (T760). Until it is built they also close at once.
+- Tooltips and dialogs were not asked about and stay as they are.
 
 ## Links
 

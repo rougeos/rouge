@@ -302,3 +302,13 @@ Decisions D40 to D99, and D200 onward, cover the desktop and its UI framework. D
 | [D197](D197-out-of-memory-nothing-ended-without-an-answer.md) | When memory runs out, agents and development environments are paused and listed with the apps, and everything stays paused until the person answers | decided | 2026-12-21 |
 | [D198](D198-subordinate-ids-from-a-fixed-rule.md) | An account's subordinate IDs, for its rootless containers, come from a fixed rule on its ID and are stored nowhere; 1,023 accounts on a machine | decided | 2026-12-22 |
 | [D199](D199-virtual-input-devices-stay-with-their-app.md) | An app allowed input devices may create virtual ones; they stay with the app that made them; no separate line in the first-launch dialog | decided | 2026-12-22 |
+| [D400](D400-containers-first-choices.md) | Containers are for dev environments first, per person, with Docker's tools working, and no terminal on the desktop is assumed | decided | 2026-12-22 |
+| [D401](D401-github-enterprise-plan.md) | The GitHub organization is on the Enterprise plan, for 500 jobs at once | decided | 2026-12-22 |
+| [D402](D402-first-party-apps-shared-framework-own-platform.md) | First-party apps share the stock platform and one framework extension, the platform is hosted by us too, and the first signing key is a workflow secret with a second signature | decided | 2026-12-22 |
+| [D403](D403-older-account-copy-deleted-at-sign-in.md) | An account's copy of a core app that is not newer than the image's is deleted at sign-in; Flatpak is not changed | decided | 2026-12-22 |
+| [D404](D404-a-folders-shrink-is-made-cheap-and-leaves-the-sign-out.md) | A folder's resizing is kept and made cheap, the giving back leaves the sign-out, and the limit by quota keeps being tested | decided | 2026-12-23 |
+| [D405](D405-only-the-protection-service-unlocks-the-speakers.md) | On the Mac variant only the sound protection service may unlock the speakers, by a small check in our kernel fork | decided | 2026-12-23 |
+| [D406](D406-app-source-native-format-keys-in-the-image.md) | First-party apps are served in Flatpak's native format as plain files on Cloudflare, and the keys that machines trust live in the OS image only | decided | 2026-12-23 |
+| [D407](D407-the-standard-folders-of-a-person.md) | A new account has Documents, Downloads and Projects, with capitalized English names on disk | decided | 2026-12-23 |
+| [D408](D408-player-names-an-app-declares.md) | A media app may use the player names its own package declares | decided | 2026-12-23 |
+| [D409](D409-apps-and-dev-environments.md) | An app is linked to a dev environment by being given that environment's own container engine | decided | 2026-12-23 |

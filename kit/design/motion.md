@@ -122,6 +122,8 @@ Durations, with Carbon's own uses: fast-01 70 ms (button, toggle), fast-02 110 m
 
 Every curve, spring and duration in the tokens, the core's defaults, the components and the prototypes, read on `main` at bd752914 and on the branches named.
 
+This is the reading of that day. Since then the core's defaults, CrossFade's box and the bar item's title have moved onto the standard set (T291, D229); what is on it is kept in [docs/motion.md](../docs/motion.md), "Appendix: where motion is today".
+
 | Where | What moves | Duration | Curve | Token or one-off | Judged by the owner |
 | --- | --- | --- | --- | --- | --- |
 | tokens.md, theme.css | dialog in | 150 ms | ease-out (0, 0, 0.2, 1), opacity and 2% scale | token (`--motion-enter`); the core's default entrance (`ENTER_CURVE`) | D62: "a little more motion" for dialogs, to be tuned |
@@ -173,7 +175,7 @@ What it cannot run today, and where it would go:
 | **An accelerating curve on a change** (ease-in, Material's accelerate) is a build error | B's and C's "out" on an element that stays mounted | the same resolvers; the backend can play it (it plays ease-in on exits) |
 | **A different curve for an element's exit than for its changes** | every purpose has an in and an out; today one element has one curve for both, or the dialog defaults | `crates/core/src/motion.rs` (`plan`): an exit curve beside the change curve |
 | **Handing a gesture's speed to a spring from app code** | a notification flicked away, a panel thrown shut: Apple's reason for springs | the protocol: a starting velocity on a change in an animated batch (the renderer's springs take one) |
-| **A delay or a stagger** | the column's content "slightly behind the moving edge" (T225, today a timer in the page); list rows one after another | the protocol and the style resolvers (`delay-*` is an error today) |
+| **A delay on an exit or on a change, and a stagger** (an entrance has its delay since T744: `enter-delay-40`) | list rows leaving one after another | the protocol and the style resolvers (`delay-*` is an error) |
 | **Knowing that reduced motion is on** | an app that draws its own motion (a scene, a page that steps a value) cannot honor it; nor can a test | the core's environment, as the appearance is |
 | **Purpose classes** | so that a developer writes `motion-move`, not numbers | `packages/style/utilities.css` and both resolvers (section 6) |
 | **A fault, found by this work's check:** an `instantly` commit that changes nothing leaves the next commit instant too, so the next motion jumps | any page or app that steps a value itself (the windows page, this one) can lose its next motion | `packages/react/src/reconciler.ts`: `flush` returns before it clears `pendingAnimate` when there are no ops; clearing it there is the fix (not made here) |
@@ -282,7 +284,7 @@ const Panel = tiwi.view`
 const Popover = tiwi.view`
   motion-appear
   enter-scale
-  exit-fade
+  exit-scale
 `;
 
 const Card = tiwi.view`
@@ -295,13 +297,14 @@ The same names in Rust:
 ```rust
 tiwi! {
     Panel = view "absolute end-0 motion-move enter-slide-end exit-slide-end"
-    Popover = view "motion-appear enter-scale exit-fade"
+    Popover = view "motion-appear enter-scale exit-scale"
     Card = view "motion-resize"
 }
 ```
 
 - `motion-appear`, `motion-move`, `motion-resize`, `motion-state`, `motion-dismiss` as classes; `motion-follow` is what a `drag` returns on when it names nothing (`drag={{ axis: "x" }}`).
 - A change moves on the purpose's "in"; an exit plays its "out". A change that takes something away while it stays mounted (a panel slid shut by an offset) writes `motion-move-out`.
+- `enter-scale` and `exit-scale` are Appear's 4%: from 96% and back to it, about the element's center, or about `transformOrigin` when its `style` names one (the trigger's corner, for a popover).
 - The tokens in `theme.css`: `--motion-appear: 0.25 0.2;` and so on (duration in, duration out, with the bounce), read by both resolvers, so that the set can be changed in one place.
 - The existing `spring-*`, `duration-*` and `ease-*` classes stay for the cases the set does not cover, and a check lists every use outside the set (the fourth item of T291's "Done when").
 - `enter-slide-end` and `exit-slide-end` are named here as they would be needed; today's slides are `slide-up`, `slide-down` and `slide-left`, 16 pt.

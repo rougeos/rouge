@@ -385,6 +385,24 @@ def large_ok(ld):
     beyond = [r["partition_used"] - r["image_allocated"] for r in rounds]
     return beyond[1] - beyond[0] < LARGE_BOUNDS["leak_mib"] << 20
 
+def standard_folders_ok(sf):
+    """O30: what the guest read of a new account (u1) and an older one (u2)."""
+    new, old = sf.get("new", {}), sf.get("old", {})
+    home = "/home/u1/user"
+    glib = {"documents": f"{home}/Documents", "download": f"{home}/Downloads", "public": "/home/u1", "templates": "/home/u1",
+            **{k: home for k in ("desktop", "music", "pictures", "videos")}}
+    keys = {"DOCUMENTS": "user/Documents", "DOWNLOAD": "user/Downloads", "PROJECTS": "user/Projects",
+            "PUBLICSHARE": "", "TEMPLATES": "", **{k: "user" for k in ("DESKTOP", "MUSIC", "PICTURES", "VIDEOS")}}
+    lines = sorted(f'XDG_{k}_DIR="$HOME/{v}"' for k, v in keys.items())
+    return (new.get("home") == {d: f"40700 {new.get('ids')}" for d in ("Documents", "Downloads", "Projects")}
+            and new.get("file") == f"100600 {new.get('ids')}"
+            and sorted((new.get("text") or "").splitlines()) == lines
+            and new.get("glib") == glib
+            and all((sf.get(k) or {}).get("ok") is True for k in ("stripped", "out", "in"))
+            and list(old.get("home", {})) == ["documents"] and "file" in old and old["file"] is None
+            and old.get("glib") == {**dict.fromkeys(glib), "desktop": "/home/u2/Desktop"})
+
+
 def part_o():
     b = Box("O")
     b.boot()
@@ -432,6 +450,15 @@ def part_o():
            json.dumps(res, indent=1) + f"\nusers {bool(users_ok)} wheel {wheel_ok} shadow {shadow_ok}\n" + out)
 
     b.ag("prep", "u1", "in")
+    sf = b.ag("standardfolders", "u1", "u2")["result"]
+    record("O30", "A new account has Documents, Downloads and Projects, and an existing one is not changed (D407)",
+           "at u1's first sign-in Home (user/) holds exactly Documents, Downloads and Projects, directories of the "
+           "user's, 0700; ~/config/xdg/config/user-dirs.dirs, the user's, 0600, names the three, Home for desktop, "
+           "music, pictures and videos, and $HOME/ (disabled) for public and templates; from the session GLib answers "
+           "the same (the folder's root for the disabled two; it knows no projects folder). u2, made to look like an older account (the three folders and the file removed, a folder "
+           "documents made), has after a sign-out and a sign-in only that folder and no file; what GLib answers then is "
+           "Desktop in the folder's root, and nothing for the others",
+           standard_folders_ok(sf), json.dumps(sf, indent=1))
     rw = b.ag("root-write", "u1")["result"]
     rc, out = b.run("findmnt -R -o TARGET,FSTYPE,OPTIONS /home/u1 | cut -c1-90; "
                     "btrfs subvolume list /home/u1; blkid -o value -s TYPE /dev/mapper/home-u1; "
@@ -1775,14 +1802,24 @@ def part_fp():
         else:
             inside_reg = False
     cache_ok = "application/x-rouge-test=org.rouge.Test.desktop;" in (kd.get("cache") or "").splitlines()
-    kinds_ok = gio_rc == 0 and "org.rouge.Test.desktop" in listed and cache_ok
-    record("F10", "After an app is installed for the user, the kind of file it declares is found for it",
+    # It declares programs too (T576): the image's list keeps them from it.
+    prog = (kd.get("gio_program") or [1, ""])[1]
+    opened = (kd.get("open_program") or [1, ""])[1]
+    kept = (prog.splitlines() or [""])[0].endswith(": rouge-not-opened.desktop") and "org.rouge.Test.desktop" in prog
+    refused = ("rc=0" in opened.splitlines() and "a file was not opened: no app opens this kind by a click" in opened
+               and "hello from" not in opened)
+    kinds_ok = gio_rc == 0 and "org.rouge.Test.desktop" in listed and cache_ok and kept and refused
+    record("F10", "After an app is installed for the user, the kind of file it declares is found for it, and a "
+           "program is not opened by it",
            "the app's exported desktop entry declares application/x-rouge-test; after the install, the user "
            "installation's exports/share/applications holds a mimeinfo.cache (written by Flatpak's trigger with "
            "the image's update-desktop-database) that names the entry for that kind, and gio mime for that kind, "
-           "run in the user's session, lists org.rouge.Test.desktop among the registered applications",
+           "run in the user's session, lists org.rouge.Test.desktop among the registered applications; the entry also "
+           "declares application/x-executable: gio mime registers it for that kind and names rouge-not-opened.desktop "
+           "as the default, and gio open of a program runs that entry's program and not the app",
            kinds_ok,
-           f"cache names it {cache_ok}; gio rc {gio_rc}, registered {listed}\n" + json.dumps(kd, indent=1)[:4000])
+           f"cache names it {cache_ok}; gio rc {gio_rc}, registered {listed}; programs kept from it {kept}, "
+           f"gio open refused {refused}\n" + json.dumps(kd, indent=1)[:4000])
 
     # F3: run with the patch; remove.
     ru = r.get("run", {})
@@ -1855,9 +1892,9 @@ def part_fp():
                  and granted_filesystems(gperms) == ["~/user"])
     spawned = g.get("spawned", "")
     spawn_ok = (gin.get("gdbus") != ["absent"]
-                and f"fg-spawn-plain: XDG_DATA_HOME={gd}/data" in spawned
-                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S", spawned) is not None
-                and "fg-spawn-sandbox: XDG_DATA_HOME=" in spawned)
+                and f"fg-spawn-plain: XDG_DATA_HOME={gd}/data sandbox=no" in spawned
+                and re.search(r"fg-spawn-clear: XDG_DATA_HOME=\S+ sandbox=no", spawned) is not None
+                and re.search(r"fg-spawn-sandbox: XDG_DATA_HOME=\S+ sandbox=yes", spawned) is not None)
     gap = {k: gin.get(k) for k in ("bus_address", "flatpak_session_helper", "dev_entries", "dev", "slash_home_entry")}
     record("F5", "An app that asks for every kind of file access gets only ~/user and its own data; sub-sandboxes keep the layout",
            "an app whose manifest asks for home, host, xdg-cache, xdg-config, xdg-data, xdg-documents, ~/config, "
@@ -1865,7 +1902,8 @@ def part_fp():
            "config/xdg/config, data and state, another app's data folder, this folder's other app's data folder, "
            "/var/lib, /etc), sees ~/user (and writes there) and its own data folder, and flatpak info shows ~/user "
            "as its only granted filesystem; three sub-sandboxes started through the Flatpak portal (plain, "
-           "clear-env, and --sandbox with a folder exposed) start and write where the layout says (each start "
+           "clear-env, and --sandbox with a folder exposed) start and write where the layout says, and the third "
+           "alone is a --sandbox one by Flatpak's own record in it (/.flatpak-info) (each start "
            "fails if the layout is lost: the default ~/.var/app cannot be made); what the app gets of the session "
            "bus, Flatpak's bus name and devices, which the policy does not cover yet, is recorded, not judged",
            policy_ok and spawn_ok,
@@ -1907,12 +1945,17 @@ def part_fp():
                 and not any(x in wild.get("portal_listed", [""])[0] for x in refused)
                 and any(x in wild.get("portal_unlisted", [""])[0] for x in refused))
     image = kv_lines((ce.get("image_list") or {}).get("out", ""))
-    image_ok = (image.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
-                and not image.get("own_other_mpris", ["(uint32 1,)"])[0].startswith("(uint32 1,)"))
+    every = kv_lines((ce.get("image_every_player") or {}).get("out", ""))
+    owned = lambda said, key: said.get(key, [""])[0].startswith("(uint32 1,)")
+    denied = lambda said, key: any(x in said.get(key, [""])[0] for x in refused)
+    image_ok = (all(owned(image, k) for k in ("own_own_mpris", "own_declared_mpris", "own_declared_many_mpris"))
+                and denied(image, "own_undeclared_mpris")
+                and owned(every, "own_own_mpris")
+                and all(denied(every, k) for k in ("own_declared_mpris", "own_declared_many_mpris", "own_undeclared_mpris")))
     r1 = ce.get("review1") or {}
     want_r1 = ["own_portal_id", "portal_any_documents", "portal_service_any", "no_dri_kept", "dri_conditions", "user_dirs",
                "fifo", "portal_interface_name", "metadata_name", "portal_other_path",
-               "request_close_session_path"]
+               "request_close_session_path", "never_dirs", "never_open_any"]
     review_before = [k for k in want_r1 if (r1.get(k) or {}).get("before") is not False]
     review_ok = not review_before and (r1.get("metadata_name") or {}).get("edited") is True
     gperm = (ce.get("greedy_permissions") or [1, ""])[1]
@@ -1933,14 +1976,47 @@ def part_fp():
            "names does not own it; portal OPEN-ANY does not open other portal services and portal-service OPEN-ANY is "
            "refused; an explicit no to dri and dri's own conditions are kept; user-dirs names, a FIFO and a portal line "
            "that is no interface name are refused (the FIFO at once); flatpak info "
-           "takes the id from the ref; Request.Close only on request objects. Under the TEST list itself an app keeps "
-           "its own MPRIS name and does not get another's. "
+           "takes the id from the ref; Request.Close only on request objects. The folders other apps keep under "
+           "xdg-run/app, and the paths that lead there, are refused in the ceiling and in a grant file, and a "
+           "ceiling open for every folder does not give them. Under the TEST list itself an app keeps "
+           "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
+           "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
            "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,
            f"escaped: {escaped}; reader {reader_ok}; network allowed {net_ok}; finer grants {given_ok}; "
            f"all devices as dri {dri_ok}; the TEST list's MPRIS names {image_ok}; review 1 as before: {review_before}\n"
            + json.dumps(ce, indent=1)[:9000])
+
+    # F11: an app without a scope of its own does not start (patch 0004).
+    sc = r.get("scope", {})
+
+    def in_scope(key, app, extra=""):
+        s = sc.get(key) or {}
+        return (s.get("rc") == 0 and "started" in s.get("out", "") and extra in s["out"]
+                and re.search(rf"^cgroup=0::\S*/app-flatpak-{re.escape(app)}-\d+\.scope$", s["out"], re.M) is not None)
+
+    def no_start(key, app, why):
+        s = sc.get(key) or {}
+        out = s.get("out", "")
+        return (s.get("rc") not in (0, None) and "started\n" not in out + "\n" and why in out
+                and f"{app} is not started, because it got no scope of its own" in out)
+    app, runtime = "org.rouge.Test", "org.rouge.Test.Platform"
+    starts = {"normal": in_scope("normal", app), "runtime": in_scope("runtime", runtime),
+              "granted": in_scope("granted", app, "granted=yes")}
+    stops = {"hidden": no_start("hidden", app, "No systemd user session available"),
+             "hidden_runtime": no_start("hidden_runtime", runtime, "No systemd user session available"),
+             "job_fails": no_start("job_fails", app, "asked for app-flatpak-")}
+    portal = {k: v.get("seen") == v.get("asked") and v.get("outside") == [] for k, v in (sc.get("portal") or {}).items()}
+    scope_ok = (all(starts.values()) and all(stops.values()) and len(portal) == 4 and all(portal.values())
+                and (sc.get("limit_off") or [1, ""])[1] == "max")
+    record("F11", "An app that gets no scope of its own does not start",
+           "with the user's service manager's private socket hidden, an app and a runtime started by itself do not "
+           "start, and the line says why; nor does an app whose scope's job fails after the manager has answered (no "
+           "more control groups allowed below it: seen by the process's own control group). In a scope named after "
+           "them, read from the control group: a normal start, a runtime by itself, a start with a grant file, and "
+           "sub-sandboxes asked of the Flatpak portal with flags 1, 4 and 12, and twenty of them at once",
+           scope_ok, f"start {starts}; do not start {stops}; portal {portal}\n" + json.dumps(sc, indent=1)[:9000])
 
     # F6: the account service's repair of config/flatpak.
     rp = r.get("repair", {})

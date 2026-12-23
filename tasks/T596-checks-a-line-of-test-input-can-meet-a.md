@@ -1,11 +1,11 @@
 ---
 id: T596
 title: Checks: a line of test input can meet a broken pipe
-status: in-progress
+status: done
 owner: t448-resize-corners
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:05Z
+updated: 2026-12-23T08:35Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ The fix belongs in the tool or in the one sending function the scripts share, no
 
 ## Done when
 
-- [ ] The cause is shown by a reproduction (a loop of sends at the build machine, pinned at 2 processors), not assumed
+- [x] The cause is shown by a reproduction (a loop of sends at the build machine, pinned at 2 processors), not assumed
 - [x] The tool never sees its pipe end while it runs (it holds a writing end itself, or the like), and a send that fails says so as a FAIL line and does not end the script
-- [ ] The behaviour parts that send test input pass ten rounds at 2 and at 4 processors on the build machine, and a hosted run on both architectures is read
+- [x] The behaviour parts that send test input pass ten rounds at 2 and at 4 processors on the build machine, and a hosted run on both architectures is read
 
 ## Log
 
@@ -65,3 +65,15 @@ The fix belongs in the tool or in the one sending function the scripts share, no
   - The one FAIL is the back-to-back loss again (pointer-control, round 9): older than this change (main's tool does it too), not the pipe's; described to the coordinator for a task of its own.
   - Left for the coordinator: the hosted run on both architectures, on 5aac5949c. Nothing of this task is left on the build machine.
 - 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.
+- 2026-12-23T08:35Z checked: The cause is shown by a reproduction (a loop of sends at the build machine, pinned at 2 processors), not assumed
+- 2026-12-23T08:35Z checked: The behaviour parts that send test input pass ten rounds at 2 and at 4 processors on the build machine, and a hosted run on both architectures is read
+- 2026-12-23T08:35Z done
+
+## Result
+
+The test input tool never loses its pipe any more, and a send that fails now says so.
+
+- The cause: the tool closed and reopened its pipe, and a send in that moment was lost. Unaltered it never showed in 630,000 sends; with the moment widened by 1 ms, up to 251 of 5,000 lines were lost.
+- With the fix: 0 lost in the same 630,000.
+- Ten rounds pass at 2 and at 4 processors but for one older fault, a second click lost now and then in a burst. That one is not the pipe's; it is T627.
