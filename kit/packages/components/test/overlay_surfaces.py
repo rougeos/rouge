@@ -61,9 +61,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+sys.path.append(os.path.join(KIT, "tests", "conformance"))
+# The verdicts' lines, from a module that needs no pictures: the macOS check imports this file,
+# and the macOS runner's python has no PIL (behaviour.py's pictures need it).
+from verdicts import check, failures, known_or_check  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from painter import COMPOSITOR, ask, rss_of, wait_for  # noqa: E402
+if sys.platform != "darwin":
+    # Our compositor's helpers, which need pictures; the macOS check takes only the shared names.
+    from painter import COMPOSITOR, ask, rss_of, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "overlay_surfaces.mjs")
 OUT = os.path.join(KIT, "tests", "results", "overlay-surfaces")
@@ -256,16 +261,6 @@ def learn(a, menu, rows, offsets, prefix):
         b = (find(t, f"{menu}-{v}") or {}).get("bounds")
         if m and b:
             offsets[f"{prefix}-{v}"] = (b[0] + b[2] / 2 - m[0], b[1] + b[3] / 2 - m[1])
-
-
-def known_or_check(name, ok, seen, known):
-    """A line that waits on a fix elsewhere (`known`: the task and what differs): failing, it
-    prints KNOWN, counted apart, neither a pass nor a failure; passing, it prints FIXED as well,
-    so that its mark is removed (as tests/conformance/verdicts.py)."""
-    if ok:
-        print(f"FIXED {name}: passes; remove its known mark ({known})", flush=True)
-        return check(name, ok, seen)
-    print(f"KNOWN {name}: {known} {json.dumps(seen, ensure_ascii=False, default=str)[:400]}", flush=True)
 
 
 # Right-clicks made, and those made again because the first opened nothing (T583: after Escape

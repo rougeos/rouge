@@ -25,7 +25,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+sys.path.append(os.path.join(KIT, "tests", "conformance"))
+# No pictures here: the macOS runner's python has no PIL, which behaviour.py imports.
+from verdicts import check, failures  # noqa: E402
 from kitapp import find, line_call  # noqa: E402
 from overlay_surfaces import BUNDLE, CONTEXT, MENU, TRIES, fields, lines, opened_ids, placed, readout  # noqa: E402
 
