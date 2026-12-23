@@ -1,0 +1,65 @@
+# What the computer itself remembers
+
+The computer keeps four answers of its own: its language, its keyboard, its time zone and its name. The setup screen asks for them before anybody has an account; Settings changes them later; the sign-in screen needs the first two before any account is open. Task T863, stage 1.
+
+A person's own language and keyboard are on their account, not here (D111).
+
+## Where they are kept
+
+In the machine area, in `/var/lib/rouge/area/shared/computer/`, which is root's alone. systemd's own services write them:
+
+| Answer | Set and read through | File |
+| --- | --- | --- |
+| Language | `org.freedesktop.locale1`, `SetLocale` | `locale.conf` |
+| Keyboard | `org.freedesktop.locale1`, `SetX11Keyboard` | `vconsole.conf` |
+| Time zone | `org.freedesktop.timedate1`, `SetTimezone` | `localtime`, a link |
+| Name | `org.freedesktop.hostname1`, `SetStaticHostname` | `hostname` |
+
+`/etc` is new at every start, so a drop-in for each service (`50-rouge-computer.conf`) names the folder instead. Reading needs no right. Setting asks for an administrator, as before.
+
+## What our program does
+
+`rouge-computer.service` runs `/usr/libexec/rouge/computer` once the area is open, and again when the folder changes (`rouge-computer.path`). It:
+
+- moves a bad file aside as `NAME.refused` and names it in the journal: one that is empty, over 4 KiB, a link or a folder where a file is meant, or that names a language, layout or zone this image does not have. The other answers hold. The question then counts as not answered;
+- writes the good files through to the disk;
+- points `/etc/localtime` at the zone, and gives the running system the name;
+- writes the list of answered questions.
+
+The three services wait for it at a start, so they never read a file it has not checked.
+
+**What it runs as:** root, because the folder, `/etc` and the running name belong to root. It has no capability, no network and no device, and may write in those three places only.
+
+## Which questions are answered
+
+`/run/rouge-computer/answered.json`, for example:
+
+```json
+{"answered": ["language", "keyboard", "timeZone", "name"]}
+```
+
+- Do not ask the services whether a question was answered: with nothing chosen they say `en_US.UTF-8` and `UTC`.
+- Anyone may read the list (mode 0644). It holds no value, and the values are public through the services.
+- **No file means "not known"**, for example when the machine area did not open. It never means "nothing answered".
+- After a change, the list follows within about half a second.
+
+## What the image can offer
+
+No service lists languages or layouts, so a program reads the image:
+
+- **Languages:** the folders of `/usr/lib/locale`, or `localectl list-locales`, which reads the same. Use those whose character set is UTF-8. A folder's name does not say: `hi_IN.UTF-8` is in `hi_IN`. Names to show come from the framework (`Intl.DisplayNames`).
+- **Keyboards:** `/usr/share/X11/xkb/rules/evdev.xml`. It has each layout and variant with an English name, its countries and its languages, so a layout can be proposed from the language. `localectl list-x11-keymap-layouts` and `list-x11-keymap-variants` give the bare names. Translated names are in `xkeyboard-config-2.mo` of each language under `/usr/share/locale`.
+- **Time zones:** `ListTimezones` on `org.freedesktop.timedate1`. `/usr/share/zoneinfo/zone1970.tab` has their countries and places.
+
+**The image has every language the C library knows** (counted on the aarch64 development image, 2026-12-23): 500 entries, 326 of them UTF-8, in 211 languages, 233 MB in all. The other 174 use older character sets and take 24 MB. Beyond English, French adds almost nothing, German 0.4 MB, Spanish 2.6, Japanese 1.1, Korean 1.4 and Chinese 3.2. This is what programs need to sort, count and write dates in a language; whether our own apps are translated is another matter.
+
+## What to know
+
+- **With an area that does not open**, the services answer as the image does. A new language, time zone or name is refused with an error.
+- **A new keyboard never gives an error:** localed says yes even when it could not write the file, and the layout is gone at the next start. To know that it is kept, look for `keyboard` in the list.
+- **The text console keeps the US layout.** systemd sets it from `/etc/vconsole.conf`, before the area is open.
+- **The network may see the image's name first:** the network starts before the area is open.
+- **A change is missed** if it lands in the few milliseconds between the program's last look and systemd watching the folder again. It is kept all the same, and applied at the next change or start.
+- **A name with spaces** ("Marie's laptop", hostnamed's pretty name) is not kept yet.
+
+Tests: `os/tests/test_computer.py`, and CA1 to CA3 in `os/tests/integrity.py`.

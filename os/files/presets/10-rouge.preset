@@ -104,6 +104,10 @@ enable systemd-journald-audit.socket
 # The machine area (D110) and the account service (D114, D134). Their
 # elements also ship static links; enabling them here keeps them on the list.
 enable rouge-machine-area.service
+# The computer's language, keyboard, time zone and name, kept in the area
+# (T863, os/docs/computer-answers.md).
+enable rouge-computer.service
+enable rouge-computer.path
 # The machine ID of a machine without a TPM, kept on @machine (T260).
 enable rouge-machine-id-keep.service
 enable rouge-accounts.service

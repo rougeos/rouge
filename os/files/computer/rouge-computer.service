@@ -1,0 +1,50 @@
+# What the computer itself remembers: its language, keyboard, time zone and
+# name (T863; os/docs/computer-answers.md). Runs once the machine area is
+# open, and again when the folder changes (rouge-computer.path).
+[Unit]
+Description=The computer's language, keyboard, time zone and name
+Wants=rouge-machine-area.service
+After=rouge-machine-area.service
+# With no area there is nothing to read, and nothing is said: the list of
+# answers is not there, which means "not known".
+ConditionPathIsMountPoint=/var/lib/rouge/area
+# A person who changes several settings in a row starts this each time.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/rouge/computer
+RuntimeDirectory=rouge-computer
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=30s
+# As root, because the folder, /etc and the running name are root's; with no
+# capability, because being their owner is enough.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/rouge/area/shared /etc /proc/sys/kernel/hostname
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=4
+
+[Install]
+WantedBy=multi-user.target

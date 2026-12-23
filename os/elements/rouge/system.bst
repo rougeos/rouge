@@ -87,6 +87,8 @@ depends:
 # kernel in the image can ask for (rouge/firmware.bst).
 - rouge/firmware.bst
 - rouge/machine-area.bst
+# The computer's language, keyboard, time zone and name (T863).
+- rouge/computer.bst
 # Compressed swap (zram) and the session's layout under pressure (T085).
 - rouge/memory.bst
 - rouge/presets.bst

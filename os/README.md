@@ -50,6 +50,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [mac-vm.md](docs/mac-vm.md) | `os/tools/mac-vm`: the aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (T209). |
 | [node.md](docs/node.md) | Node from source: what is shared, what it costs, how to move its version. |
 | [picture-helper.md](docs/picture-helper.md) | The picture helper: how a program gets the pixels of a picture or a PDF page it does not trust. The interface, and what it costs (T675). |
+| [computer-answers.md](docs/computer-answers.md) | The computer's own language, keyboard, time zone and name: where they are kept, how to set them, which are answered, and what the image can offer (T863). |
 | [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
 | [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
 | [upstream.md](docs/upstream.md) | The running list of changes we carry that their projects should have. |
@@ -171,7 +172,7 @@ Spec 22's promises are also called P1 to P10; they are not test IDs.
 
 | Suite file | Workflow | CI job or group | Spec or task | Test IDs |
 | --- | --- | --- | --- | --- |
-| `integrity.py` | `integrity.yml`, the TEST half | `boot` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 7.2, 7.3, 10; [24](../specs/24-performance.md) 12; [28](../specs/28-hardware-profiles.md) 8.10; [22](../specs/22-sleep-and-power.md) 11.3 | `B0`, `S1`, `E1`, `T10`, `U1`, `SL1`, `SL2`, `S2` (`U1` also records `U2`; `S2` records `S3` and `S4`: the ESP's check hung, failed, and the ESP dirty after a reset, T308) |
+| `integrity.py` | `integrity.yml`, the TEST half | `boot` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 7.2, 7.3, 10; [24](../specs/24-performance.md) 12; [28](../specs/28-hardware-profiles.md) 8.10; [22](../specs/22-sleep-and-power.md) 11.3 | `B0`, `S1`, `E1`, `T10`, `U1`, `SL1`, `SL2`, `S2`, `CA1` (`CA1` to `CA3`: the computer's own language, keyboard, time zone and name over a restart, through power cuts and with a closed area, T863; `U1` also records `U2`; `S2` records `S3` and `S4`: the ESP's check hung, failed, and the ESP dirty after a reset, T308) |
 | `integrity.py` | `integrity.yml`, the TEST half | `machine`, which also seals and installs the image of the newest green run on `main` | T260, T362 | `U3` (an update from `main`'s image keeps the machine area and an account), `MS1` (the machine area through `machine-secret`), `MS2` (a variant's keeper through the hook), `MS3` (a keeper that crashes leaves no core dump) |
 | `integrity.py` | `integrity.yml`, the product half | `product`, on the product images only, with no TEST disk | [08](../specs/08-base-build.md) 10; [28](../specs/28-hardware-profiles.md) 8.10 | `P0` (also records `P1`, `P2`), `PN`, `PD` (the product image refuses the development door) |
 | `integrity.py` | `integrity.yml`, the TEST half | `tamper-1` | [21](../specs/21-boot-integrity.md) 9.1, [08](../specs/08-base-build.md) 9, 9.1 | `T1`, `T4`, `T2`, `T8`, `V1` |

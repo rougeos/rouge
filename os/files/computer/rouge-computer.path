@@ -1,0 +1,15 @@
+# Starts rouge-computer.service when systemd's services have written the
+# computer's language, keyboard, time zone or name.
+[Unit]
+Description=Watch the computer's language, keyboard, time zone and name
+# Not after rouge-computer.service: systemd starts a path unit before the
+# service it starts, so that would be a loop, and one of the two is dropped.
+After=rouge-machine-area.service
+ConditionPathIsMountPoint=/var/lib/rouge/area
+
+[Path]
+PathChanged=/var/lib/rouge/area/shared/computer
+Unit=rouge-computer.service
+
+[Install]
+WantedBy=multi-user.target

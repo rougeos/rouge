@@ -1,0 +1,333 @@
+#!/usr/bin/python3 -I
+"""rouge-computer: what the computer itself remembers (task T863, stage 1).
+
+The language, the keyboard, the time zone and the name of the computer are
+kept by systemd's own services (localed, timedated, hostnamed) in a folder of
+the machine area, through the drop-ins 50-rouge-computer.conf. This program
+does what those services do not, once the area is open and again each time the
+folder changes (rouge-computer.path):
+
+- it makes the folder, root's alone;
+- it checks the four files, since systemd reads them as root at every start.
+  One that is empty, too large, a link where a file is meant, or that names
+  something this image does not have is moved aside (NAME.refused), so that
+  nobody reads it, and is named in the journal;
+- it writes the good ones through to the disk, so that a power cut later does
+  not leave them empty;
+- it points /etc/localtime, in memory, at the zone that is kept;
+- it gives the running system the name that is kept;
+- it writes the list of the questions already answered.
+
+The copy goes one way only: nothing is ever written from /etc to the area.
+
+The list is /run/rouge-computer/answered.json, for example
+{"answered": ["language", "keyboard", "timeZone", "name"]}. Anyone may read
+it: it holds no value, and the values are public through the three services.
+It is there only once the folder was read: no file means "not known", never
+"nothing answered".
+
+os/docs/computer-answers.md has the whole of it.
+"""
+import json
+import locale
+import os
+import re
+import shutil
+import stat
+import sys
+import time
+
+FOLDER = "/var/lib/rouge/area/shared/computer"
+ANSWERED = "/run/rouge-computer/answered.json"
+LOCALTIME = "/etc/localtime"
+HOSTNAME = "/proc/sys/kernel/hostname"
+ZONES = "/usr/share/zoneinfo"
+SYMBOLS = "/usr/share/X11/xkb/symbols"
+
+# systemd writes a few hundred bytes at most (vconsole.conf, with its comment).
+MAX_BYTES = 4096
+# Looks at the folder in one run, at most: a folder that never stops changing
+# must not keep this running.
+MAX_LOOKS = 20
+# When started by a change, how long the folder must have been still.
+STILL_SECONDS = 0.2
+
+
+class Refused(Exception):
+    """The file is not used; the text says why."""
+
+
+def log(text, priority=6):
+    print(f"<{priority}>rouge-computer: {text}", flush=True)
+
+
+def values(text):
+    """The assignments of a file systemd wrote (KEY=value, maybe quoted)."""
+    out = {}
+    for line in text.split("\n"):
+        line = line.strip()
+        if not line or line[0] in "#;":
+            continue
+        key, eq, value = line.partition("=")
+        if not eq or not re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
+            raise Refused(f"it has a line that is no assignment: {line[:60]!r}")
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        out[key] = value
+    return out
+
+
+def charset(name):
+    """The character set of a language as the C library finds it, or None when
+    this image does not have it. Asked of the library, as systemd does: its
+    folders' names do not say (hi_IN.UTF-8 is in a folder named hi_IN)."""
+    try:
+        locale.setlocale(locale.LC_CTYPE, name)
+        locale.setlocale(locale.LC_MESSAGES, name)
+        return locale.nl_langinfo(locale.CODESET)
+    except locale.Error:
+        return None
+    finally:
+        locale.setlocale(locale.LC_CTYPE, "C")
+        locale.setlocale(locale.LC_MESSAGES, "C")
+
+
+def check_language(text):
+    lang = values(text).get("LANG", "")
+    if not lang:
+        raise Refused("it names no language (LANG)")
+    if not re.fullmatch(r"[A-Za-z0-9_]{1,32}(\.[A-Za-z0-9-]{1,16})?(@[A-Za-z0-9]{1,16})?", lang):
+        raise Refused("it is not the name of a language")
+    found = charset(lang)
+    if found is None:
+        raise Refused(f"this image has no language {lang!r}")
+    if found != "UTF-8":
+        raise Refused(f"{lang!r} does not use UTF-8")
+
+
+def check_keyboard(text):
+    v = values(text)
+    layouts = v.get("XKBLAYOUT", "")
+    if not layouts:
+        raise Refused("it names no keyboard layout (XKBLAYOUT)")
+    for key in ("XKBLAYOUT", "XKBVARIANT", "XKBMODEL", "XKBOPTIONS"):
+        if not re.fullmatch(r"[A-Za-z0-9_:,()+-]{0,256}", v.get(key, "")):
+            raise Refused(f"{key} has characters no layout has")
+    names, variants = layouts.split(","), v.get("XKBVARIANT", "").split(",")
+    if len(variants) > len(names):
+        raise Refused("it has more variants than layouts")
+    # A compositor that is given a layout it cannot find does not start, so
+    # each must be there: its file, and in it the variant's name.
+    for i, name in enumerate(names):
+        path = os.path.join(SYMBOLS, name)
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", name) or not os.path.isfile(path):
+            raise Refused(f"this image has no keyboard layout {name[:60]!r}")
+        variant = variants[i] if i < len(variants) else ""
+        if variant:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                if f'"{variant}"' not in f.read():
+                    raise Refused(f"the layout {name!r} has no variant {variant[:60]!r}")
+
+
+def check_name(text):
+    name = text[:-1] if text.endswith("\n") else text
+    # hostnamed would also take '?', which it replaces with digits of the
+    # machine ID; a person's name for the computer has none.
+    if len(name) > 64 or not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*", name):
+        raise Refused("it is not a computer's name")
+    return name
+
+
+def check_zone(target):
+    m = re.fullmatch(r"(?:\.\.)?/usr/share/zoneinfo/([A-Za-z0-9_+-]+(?:/[A-Za-z0-9_+-]+){0,2})", target)
+    if not m:
+        raise Refused("it does not point at a time zone")
+    zone = m.group(1)
+    try:
+        with open(os.path.join(ZONES, zone), "rb") as f:
+            good = f.read(4) == b"TZif"
+    except OSError:
+        good = False
+    if not good:
+        raise Refused(f"this image has no time zone {zone[:60]!r}")
+    return zone
+
+
+class Folder:
+    def __init__(self, path):
+        parent = os.open(os.path.dirname(path), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        name = os.path.basename(path)
+        try:
+            try:
+                os.mkdir(name, 0o700, dir_fd=parent)
+                os.fsync(parent)
+            except FileExistsError:
+                pass
+            self.fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+        finally:
+            os.close(parent)
+        os.fchmod(self.fd, 0o700)
+
+    def stat(self, name):
+        try:
+            return os.stat(name, dir_fd=self.fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return None
+
+    def look(self):
+        """What the folder holds, to tell a change."""
+        out = []
+        for name in sorted(os.listdir(self.fd)):
+            s = self.stat(name)
+            if s is not None:
+                out.append((name, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns))
+        return out
+
+    def text(self, name, s):
+        """The text of a small regular file, never through a link."""
+        if not stat.S_ISREG(s.st_mode):
+            raise Refused("it is not a plain file")
+        if s.st_size == 0:
+            raise Refused("it is empty")
+        if s.st_size > MAX_BYTES:
+            raise Refused(f"it is too large ({s.st_size} bytes)")
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=self.fd)
+        try:
+            data = os.read(fd, MAX_BYTES + 1)
+            if len(data) > MAX_BYTES:
+                raise Refused("it is too large")
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise Refused("it is not text") from None
+        if "\0" in text:
+            raise Refused("it is not text")
+        return text
+
+    def set_aside(self, name, s):
+        """Out of the way of the service that reads it. Only the file that was
+        looked at: a new one may have taken its place meanwhile."""
+        now = self.stat(name)
+        if now is None or (now.st_ino, now.st_ctime_ns) != (s.st_ino, s.st_ctime_ns):
+            return
+        aside = name + ".refused"
+        old = self.stat(aside)
+        if old is not None and stat.S_ISDIR(old.st_mode):
+            shutil.rmtree(aside, dir_fd=self.fd)
+        elif old is not None:
+            os.unlink(aside, dir_fd=self.fd)
+        os.rename(name, aside, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+
+
+def write_whole(path, data):
+    tmp = path + ".new"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    try:
+        os.write(fd, data)
+        os.fchmod(fd, 0o644)
+    finally:
+        os.close(fd)
+    os.rename(tmp, path)
+
+
+def apply_zone(zone):
+    want = f"{ZONES}/{zone}"
+    try:
+        if os.readlink(LOCALTIME) == want:
+            return
+    except OSError:
+        pass
+    tmp = LOCALTIME + ".rouge-new"
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    os.symlink(want, tmp)
+    os.rename(tmp, LOCALTIME)
+    log(f"the time zone is {zone}")
+
+
+def apply_name(name):
+    with open(HOSTNAME) as f:
+        if f.read().strip() == name:
+            return
+    with open(HOSTNAME, "w") as f:
+        f.write(name + "\n")
+    log(f"the computer's name is {name}")
+
+
+# The answer's word in the list, its file, its check, what is done with it.
+FILES = (
+    ("language", "locale.conf", check_language, None),
+    ("keyboard", "vconsole.conf", check_keyboard, None),
+    ("timeZone", "localtime", check_zone, apply_zone),
+    ("name", "hostname", check_name, apply_name),
+)
+
+
+def once(folder):
+    """One look at the four files. Returns the answers that hold."""
+    answered = []
+    for word, name, check, apply in FILES:
+        s = folder.stat(name)
+        if s is None:
+            continue
+        try:
+            if name == "localtime":
+                if not stat.S_ISLNK(s.st_mode):
+                    raise Refused("it is not a link to a time zone")
+                got = check(os.readlink(name, dir_fd=folder.fd))
+            else:
+                got = check(folder.text(name, s))
+        except Refused as e:
+            log(f"{name} is not used and is moved aside as {name}.refused: {e}", 4)
+            folder.set_aside(name, s)
+            continue
+        except FileNotFoundError:
+            # Replaced or removed while it was read: the next look has it.
+            continue
+        if apply:
+            apply(got)
+        answered.append(word)
+    os.fsync(folder.fd)
+    return answered
+
+
+def run(changed):
+    # Until the folder has been read, the list is not known.
+    try:
+        folder = Folder(FOLDER)
+        if not changed:
+            # Left by a write that a power cut stopped. Only at a start, when
+            # none of the services has begun: later it could be a write under way.
+            for name in os.listdir(folder.fd):
+                if name.startswith(".#"):
+                    os.unlink(name, dir_fd=folder.fd)
+        for _ in range(MAX_LOOKS):
+            if changed:
+                time.sleep(STILL_SECONDS)
+            before = folder.look()
+            answered = once(folder)
+            # What came while this looked would not start it again: a path
+            # unit does not watch while its service runs.
+            if folder.look() == before:
+                break
+        else:
+            log("the folder keeps changing; this is what it held last", 4)
+    except BaseException:
+        try:
+            os.unlink(ANSWERED)
+        except OSError:
+            pass
+        raise
+    write_whole(ANSWERED, (json.dumps({"answered": answered}) + "\n").encode())
+    log("answered: " + (", ".join(answered) or "nothing yet"))
+    return 0
+
+
+if __name__ == "__main__":
+    # systemd says so when the path unit started this.
+    sys.exit(run(changed="TRIGGER_UNIT" in os.environ))

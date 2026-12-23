@@ -32,6 +32,7 @@ rouge-audio-dsp          853     services/audio-dsp/audio-dsp.bst
 reserved rouge-accounts
 reserved rouge-apple
 reserved rouge-compositor
+reserved rouge-computer
 reserved rouge-crash-logs
 reserved rouge-dev-apps
 reserved rouge-dev-keys
