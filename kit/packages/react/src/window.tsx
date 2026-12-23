@@ -179,6 +179,5 @@ export const Window: FC<WindowProps> = props => {
 
   if (!isOpen || !isShown) return null;
   const saysNothing = id === undefined && title === undefined && !parent;
-  const said = { id, title, parent: parent?.handle, modal: parent && isModal };
-  return <window window={saysNothing ? undefined : said}>{children}</window>;
+  return <window window={saysNothing ? undefined : { id, title, parent: parent?.handle, modal: isModal }}>{children}</window>;
 };

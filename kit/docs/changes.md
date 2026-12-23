@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. `<Window parent isModal>` puts a window over another app's** (T1070;
+  [app-structure.md](app-structure.md), "A dialog that another app asked for"): for an app that shows file
+  dialogs for others, with what a `FileRequest` has under the same two names. The dialog stands over the
+  window that asked and, with `isModal`, holds it until it closes. Without a parent, or where the desktop
+  cannot do it, it is an ordinary window and the app does nothing about it.
+- **Note. The type `WindowParent` is `@rouge-kit/react`'s** (T1070): `@rouge-kit/apps` still exports it.
 - **New. `<Window title>` says what the window is called** (T820; [app-structure.md](app-structure.md),
   "What the window is called"): a folder's name or a document's, where the desktop lists windows and to a
   screen reader. Without it the window has the app's name, as before. `id` is there too, for an app of

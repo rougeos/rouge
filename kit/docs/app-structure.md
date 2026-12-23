@@ -458,6 +458,28 @@ A window has the app's name until its `<Window>` says another:
 - A `<Window>` is at the top of the app's tree, under components and contexts only. Inside a `<Column>` or
   any other element it is refused: nothing of it is drawn, and a line in the log says why.
 
+## A dialog that another app asked for
+
+An app that shows Open and Save dialogs for others (`serveFileRequests`, `@rouge-kit/apps`) opens an
+ordinary window for each, over the window that asked:
+
+```tsx
+<Window key={request.id} title={request.title ?? t`Open`} parent={request.parent} isModal={request.isModal} onClose={cancel}>
+```
+
+- `parent` is the window that asked, as the request gives it: the dialog opens over it and stays over it.
+  It is handed on and nothing else, never shown or logged.
+- `isModal` holds that window while the dialog is open: it takes no press and no key. It is let go when the
+  dialog closes, when the app ends, and while the app has answered nothing for 3 seconds.
+- The app does not ask whether it worked. Without a parent, with one that has gone, from an X11 app, or on
+  a desktop that cannot do it, the window is an ordinary one and holds nothing, and a line in the log says
+  which. On a Mac both are left alone.
+- The window has a size of its own and content like any other: it is not a `<Dialog>`, which is for a
+  question. Give the focus to the list (`shouldAutoFocus`), and make Cancel a `<Button isCancel>`: Escape
+  goes to what is open in the window first, a Quick Look panel or a menu, and to Cancel after that.
+
+A whole one, with a list and Quick Look, is `packages/components/test/app/fileDialog.tsx`.
+
 ## The window's first size and its title bar
 
 An app states them in its declaration, beside its minimum size (T561;

@@ -5,16 +5,17 @@ dialog of and what holds it (its control socket).
 The asking app is a small Wayland client in this file: windows of one color, each with a handle that it
 gives out (xdg-foreign). The dialog is the only window of an app that runs without one
 (test/app/windowParent.tsx). Its requests, in the order it sent them, are read from its own trace of the
-display's protocol.
+display's protocol. The example (test/app/fileDialog.tsx) is a dialog as a file app writes it, used with
+real keys.
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow,
 where a missing one is a FAIL. Linux:
 
-    python3 packages/components/test/window_parent.py     # after building test/app/windowParent.tsx
+    python3 packages/components/test/window_parent.py     # after building test/app/windowParent.tsx and fileDialog.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import contextlib, json, os, shutil, socket, struct, sys, tempfile, threading, time
+import contextlib, json, os, shutil, socket, struct, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -27,11 +28,16 @@ from painter import COMPOSITOR, ask, wait_for  # noqa: E402
 from shape import OBJECT, REQUEST  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "windowParent.mjs")
-KIT_SECTION = {"id": "com.rougeos.test.WindowParent", "runsWithoutWindow": True, "size": [420, 260]}
+EXAMPLE = os.path.join(HERE, "app", "dist", "fileDialog.mjs")
+EXAMPLE_SIZE = (860, 560)
+# The one app that is asked for dialogs, by its id (crates/backend-rune/src/bus/dialogs.rs).
+FILES, ASKER = "com.rougeos.Files", "com.rougeos.test.Asker"
+KIT_SECTION = {"id": "com.rougeos.test.WindowParent", "runsWithoutWindow": True, "size": [420, 260], "titleBar": "hidden"}
 # Of the framework (crates/backend-rune/src/busy.rs) and of the fixture.
-LETS_GO_S, STUCK_S = 3.0, 6.0
+LETS_GO_S, STUCK_S, LATER_S = 3.0, 6.0, 1.0
 ALONE = "a window is shown on its own"
 NOBODY = "wayland:" + "Z" * 32
+DOWN, SPACE, RETURN, ESCAPE = 108, 57, 28, 1  # as the kernel numbers the keys
 
 
 class Asker:
@@ -117,7 +123,7 @@ class Asker:
         self.send(self.bound["xdg_wm_base"], 2, struct.pack("=II", xdg, surface))
         self.send(xdg, 1, struct.pack("=I", toplevel))
         self.send(toplevel, 2, self.text(title))
-        self.send(toplevel, 3, self.text("com.rougeos.test.Asker"))
+        self.send(toplevel, 3, self.text(ASKER))
         self.send(surface, 6)
         if not wait_for(lambda: self.kinds[xdg] == "configured", 5, 0.02):
             raise RuntimeError(f"the asking window is not configured: {self.error}")
@@ -180,10 +186,14 @@ def by_title(session, title):
     return next((w for w in windows(session) if w["title"] == title), None)
 
 
+def dialogs(session):
+    return [w for w in windows(session) if w["app_id"] != ASKER]
+
+
 def stand(session, over):
     """What the compositor says of the dialog and of the window that asked: the dialog is over it, it is
     held by the dialog, both or neither."""
-    dialog, asker = next((w for w in windows(session) if w["app_id"] == KIT_SECTION["id"]), None), by_title(session, over)
+    dialog, asker = next(iter(dialogs(session)), None), by_title(session, over)
     return {"shown": dialog is not None, "over": bool(dialog and asker and dialog["dialog"]["parent"] == asker["id"]),
             "held": bool(dialog and asker and asker["dialog"]["held_by"] == dialog["id"])}
 
@@ -214,8 +224,8 @@ def before_first_frame(log):
 
 
 @contextlib.contextmanager
-def dialog(work, session, painter="cpu", n=0, **env):
-    a = App(bundle=BUNDLE, size=None, n=n, painter=painter, cwd=work,
+def dialog(work, session, painter="cpu", n=0, bundle=BUNDLE, args=(), **env):
+    a = App(bundle=bundle, size=None, n=n, painter=painter, cwd=work, args=args,
             env={"KIT_NEW_INSTANCE": "test", "WAYLAND_DEBUG": "client", **session.env, **env})
     try:
         a.wait_sockets(30)
@@ -286,7 +296,7 @@ def ends(work, session, asker):
         held = becomes(session, "one", (True, True, True), 30)
         asker.close_window(one)
         wait_for(lambda: by_title(session, "one") is None, 5)
-        left = next((w["dialog"] for w in windows(session) if w["app_id"] == KIT_SECTION["id"]), None)
+        left = next((w["dialog"] for w in dialogs(session)), None)
         a.inspect.call("drawn", ids=["wp-page"])
         check("window-parent.asker-closes", held[0] and left is not None and left["parent"] is None and a.p.poll() is None, {"before": held[1], "after": left})
 
@@ -324,7 +334,7 @@ def two_at_once(work, session, asker):
     def pairs():
         seen = {w["id"]: w for w in windows(session)}
         return sorted((seen[w["dialog"]["parent"]]["title"], seen[w["dialog"]["parent"]]["dialog"]["held_by"] == w["id"])
-                      for w in seen.values() if w["app_id"] == KIT_SECTION["id"] and w["dialog"]["parent"] in seen)
+                      for w in seen.values() if w["app_id"] != ASKER and w["dialog"]["parent"] in seen)
 
     with dialog(work, session, n=0, PARENT=one["handle"], PARENT_MODAL="1") as a, dialog(work, session, n=1, PARENT=two["handle"], PARENT_MODAL="1"):
         both = wait_for(lambda: pairs() == [("one", True), ("two", True)], 30) and pairs()
@@ -334,10 +344,110 @@ def two_at_once(work, session, asker):
         check("window-parent.two-at-once", bool(both) and bool(left) and free, {"both": both or pairs(), "after_one_closed": left or pairs(), "the_first_is_free": free})
 
 
+class Portal:
+    """The desktop's portal service, as it asks Files for a dialog (packages/apps/test/standIn.py)."""
+
+    def __init__(self):
+        self.p = subprocess.Popen(["python3", os.path.join(KIT, "packages", "apps", "test", "standIn.py"), "service"],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.answers = []
+        self.p.stdout.readline()
+        threading.Thread(target=self.read, daemon=True).start()
+        self.tell({"owns": True})
+        wait_for(lambda: self.answers, 5, 0.02)
+
+    def read(self):
+        for line in self.p.stdout:
+            self.answers.append(json.loads(line))
+
+    def tell(self, line):
+        self.p.stdin.write(json.dumps(line) + "\n")
+        self.p.stdin.flush()
+
+    def choose(self, n, title, handle):
+        self.tell({"n": n, "member": "Choose", "args": f"('{n}', 'open', {{'title': <'{title}'>, 'parent': <'{handle}'>, 'modal': <true>}})"})
+
+    def answer(self, n, timeout=5):
+        return wait_for(lambda: next((a for a in self.answers if a.get("n") == n), None), timeout, 0.05)
+
+    def close(self):
+        self.p.kill()
+        self.p.wait()
+
+
+def asked_when_stuck(files, session, asker, portal):
+    """Nothing waits for an answer but the portal's question: the dialog lets go all the same."""
+    one = asker.window("one")
+    with dialog(files, session, PARENT=one["handle"], PARENT_MODAL="1", PARENT_SERVES="1", KIT_NEW_INSTANCE=None) as a:
+        held = becomes(session, "one", (True, True, True), 30)
+        a.action("wp-stuck-later")
+        time.sleep(LATER_S + 0.5)
+        portal.tell({"n": 100, "member": "Alive", "args": "()"})
+        at = time.monotonic()
+        let_go = wait_for(lambda: not stand(session, "one")["held"], STUCK_S - 1, 0.05) and time.monotonic() - at
+        back = wait_for(lambda: stand(session, "one")["held"], STUCK_S, 0.05)
+        check("window-parent.stuck-when-asked", held[0] and bool(let_go) and LETS_GO_S - 0.3 <= let_go <= LETS_GO_S + 1 and bool(back),
+              {"before": held[1], "let_go_after_s": let_go and round(let_go, 2), "held_again": bool(back), "answer": portal.answer(100)})
+    asker.close_window(one)
+
+
+def as_an_app_writes_it(files, session, asker, portal):
+    """The example, asked for a dialog as Files is: as wide as a file window, with a list and Quick Look, by
+    real keys."""
+    one = asker.window("one")
+
+    def key(code):
+        ask(session.ctl, {"cmd": "test_key", "code": code})
+
+    def looks(a, name=None):
+        tree = json.dumps(a.tree())
+        return "fd-look" in tree and (name is None or tree.count(name) > 1)
+
+    with dialog(files, session, bundle=EXAMPLE, args=("--windowless",), KIT_NEW_INSTANCE=None) as a:
+        portal.tell({"n": 200, "member": "Alive", "args": "()"})
+        portal.answer(200, 20)
+        portal.choose(1, "Attach a picture", one["handle"])
+        opened = becomes(session, "one", (True, True, True), 20)
+        window = next(iter(dialogs(session)), {})
+        a.inspect.idle()
+        size = (window.get("width"), window.get("height"))
+        check("window-parent.example.opens", opened[0] and size == EXAMPLE_SIZE and window["focused"] and window["title"] == "Attach a picture",
+              {**opened[1], "size": size, "focused": window.get("focused"), "title": window.get("title"), **({} if opened[0] else {"answer": portal.answer(1, 0.1), "stderr": said(a)})})
+        # Nothing was pressed or clicked: the list has the keyboard from the start.
+        key(DOWN)
+        key(DOWN)
+        key(SPACE)
+        shown = wait_for(lambda: looks(a, "Picture 3.png"), 5)
+        a.inspect.idle()
+        saved = os.path.join(KIT, "tests", "results", "window-parent")
+        os.makedirs(saved, exist_ok=True)
+        a.inspect.snapshot(os.path.join(saved, "file-dialog.png"))
+        key(ESCAPE)
+        dismissed = wait_for(lambda: not looks(a), 5)
+        time.sleep(0.3)
+        still, early = stand(session, "one"), portal.answer(1, 0.1)
+        key(ESCAPE)
+        closed, said_so = becomes(session, "one", (False, False, False)), portal.answer(1)
+        check("window-parent.example.escape-one-at-a-time", bool(shown) and bool(dismissed) and all(still.values()) and not early and closed[0] and "Cancel" in json.dumps(said_so),
+              {"panel_shown": bool(shown), "panel_dismissed": bool(dismissed), "then": still, "answered_early": early, "after_the_second": closed[1], "answered": said_so})
+        free = by_title(session, "one")
+        # The app goes on without a window, and is asked again.
+        portal.choose(2, "Another", one["handle"])
+        again = becomes(session, "one", (True, True, True))
+        a.inspect.idle()
+        key(DOWN)
+        key(RETURN)
+        closed, said_so = becomes(session, "one", (False, False, False)), portal.answer(2)
+        check("window-parent.example.again", free["focused"] and again[0] and closed[0] and bool(said_so),
+              {"the_window_that_asked_has_the_keyboard": free["focused"], "again": again[1], "after_return": closed[1], "answered": said_so})
+    asker.close_window(one)
+
+
 def main():
-    if not os.path.exists(BUNDLE):
-        check("window-parent.app", False, f"no bundle at {os.path.relpath(BUNDLE, KIT)} (behaviour.sh builds it)")
-        return len(failures)
+    for bundle in (BUNDLE, EXAMPLE):
+        if not os.path.exists(bundle):
+            check("window-parent.app", False, f"no bundle at {os.path.relpath(bundle, KIT)} (behaviour.sh builds it)")
+            return len(failures)
     if not os.access(COMPOSITOR, os.X_OK):
         if os.path.exists(os.path.join(KIT, "target", "compositor", "required")):
             check("window-parent.compositor", False, f"no compositor at {os.path.relpath(COMPOSITOR, KIT)}, and this run must have one (arm64 in the workflow)")
@@ -346,10 +456,14 @@ def main():
         return len(failures)
     work = tempfile.mkdtemp(prefix="kit-window-parent-", dir="/tmp")
     try:
-        with open(os.path.join(work, "package.json"), "w") as f:
-            json.dump({"name": "window-parent", "private": True, "kit": KIT_SECTION}, f)
+        files = os.path.join(work, "files")
+        os.mkdir(files)
+        for folder, section in ((work, KIT_SECTION), (files, {**KIT_SECTION, "id": FILES})):
+            with open(os.path.join(folder, "package.json"), "w") as f:
+                json.dump({"name": "window-parent", "private": True, "kit": section}, f)
+        os.environ["ROUGE_COMPOSITOR_TEST_INPUT"] = "1"
         session = Session(work, 1)
-        asker = None
+        asker = portal = None
         try:
             if not session.started():
                 check("window-parent.session", False, open(session.log_path, errors="replace").read()[-1500:])
@@ -360,9 +474,13 @@ def main():
             ends(work, session, asker)
             on_its_own(work, session, asker)
             two_at_once(work, session, asker)
+            portal = Portal()
+            asked_when_stuck(files, session, asker, portal)
+            as_an_app_writes_it(files, session, asker, portal)
         finally:
-            if asker:
-                asker.close()
+            for one in (portal, asker):
+                if one:
+                    one.close()
             session.stop()
     finally:
         shutil.rmtree(work, ignore_errors=True)
