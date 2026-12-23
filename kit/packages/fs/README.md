@@ -161,6 +161,9 @@ all. In two places it is of what was written, and `finalizing` can last minutes:
 
 So show `finalizing` as a wait without an end in sight, never as done.
 
+To show a speed, take it over a second or more, never between two calls: the one at 0 bytes and the
+next can come at the same moment, and the count grows in steps.
+
 **`signal`** stops the copy. Wait for the result, which alone tells how it ended: a copy that has its
 name already is `copied`, and a cancel can take a moment, in `finalizing` and on a slow stick.
 
