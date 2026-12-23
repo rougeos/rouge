@@ -39,6 +39,7 @@ T1018 follows the next Kit changes through the existing screens. Check scrolling
    - T911 corrects the first speed reading when Kit reports zero and the current byte count together. Check individual and combined speeds against elapsed copy time.
    - In T962 replay Kit’s measurements on slow disks (T914). Check what people see between updates and when the last write is waiting for confirmation.
    - In T1020 read live speeds from the same queue in the collapsed summary, the combined window and each separate view. An empty file must never hide the speed of another transfer. Keep the example windows in T797 available for review.
+   - In T1096 follow the speed of simultaneous copies when moving one job to its own window and closing the browser. Check that each view counts only its own work and that the last result survives the switch.
    - In T1024 try Keep Both with two views and a change in the destination folder. A name in the confirmation may already be taken by the time someone answers. Keep existing files intact and check what happens to a second answer.
    - In T1027 keep one proposed destination for the same conflict across all views. Retire the old proposal when it changes. A displayed filename can contain escapes, so carry the original bytes through confirmation.
    - T927 found that the first copy could change the destination before the rest were checked. In T930 validate the original selection together, then queue one job per file before dispatch.
@@ -63,6 +64,7 @@ T1018 follows the next Kit changes through the existing screens. Check scrolling
    - In T1075 compare the full destination shown in Save with the folder and name sent to the caller. Include two folders whose names look alike when the dialog opens without a parent listing.
    - In T1077 follow Quick Look through the active Open and Save requests. Previewing a different file must preserve the draft, and a filter that hides a file must never bypass Replace.
    - T1078 shares the filtered rows between the chooser and Quick Look. A picture excluded by the filter must disappear. A filter change alone must leave the retry for a changed thumbnail available.
+   - In T1095 compare pictures from a multiple selection in Attach. Check that inspecting a picture can leave the chosen attachments and their order intact.
    - In T1079 show the full Save destination while the person compares pictures. Review the name and the destination together in T659, including a folder name that resembles an escaped byte.
    - In T1081 make Select All in a multiple-file request choose the files in view, in their displayed order. Folders remain available for navigation. Never shorten a selection to fit the desktop limit.
    - In T1083 let Attach explain when the selection exceeds 1,000 files. Share the check with confirmation. If filtering alone brings the count within the limit without checking the files, tell the person to select them again.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:51Z
+updated: 2026-12-23T22:56Z
 blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 parent: T659
 ---
@@ -38,3 +38,4 @@ Keep a failed read from authorizing any write. Reuse the explicit destination re
 - 2026-12-23T22:51Z Signed 1732b50fc6be491408bf1413cce3b6138df7e201 locally on kit/t1090-save-retry with [skip ci]. Verified the SSH signature, parent 160170240, exact reviewed patch and all three tested file hashes. The worktree is clean.
 - 2026-12-23T22:51Z blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 - 2026-12-23T22:51Z Confirmed both failures on the T1087 base and replayed with T1088. The corrected controller passed 217 checks on Linux arm64 with one macOS-only skip. Verified the signature and exact three-file patch at 1732b50fc. Sent to Kit for the next available combined run.
+- 2026-12-23T22:56Z Kit included the reviewed 1732b50fc change in the sixth combined tree with T1087 and T1088. Keep both target checks open.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:46Z
+updated: 2026-12-23T22:55Z
 blocked: Waiting for joint Kit verification on both Linux targets. Real Table, input timing, design and installed desktop checks remain with T659.
 parent: T659
 ---
@@ -46,3 +46,4 @@ Route folder activation and confirmation through the committed selection. Keep e
   - The separate Kit workflow 51450202634 is still running. Keep Linux verification open until its two unit logs are available.
 - 2026-12-23T22:42Z Read unit job 158994356154 on d04917fda. Linux arm64 passed 442 Files tests, including the selected folder refusing Save and Replace in the parent. The missing-helper test skipped. All five Apps suites passed 544 tests in total with two skips. Still waiting for x86_64.
 - 2026-12-23T22:46Z Verified the Apps tree on main at b93445ce6 matches d04917fda from 51450202634. All arm64 jobs passed. The x86_64 build was in progress at 22:45 UTC. Keeping verification open.
+- 2026-12-23T22:55Z The previous full comparison took 68 minutes, with the x86_64 checks after arm64. The next follow-up for 51450202634 is at 23:30 UTC if those results have not arrived. Continuing the Save checks independently.
