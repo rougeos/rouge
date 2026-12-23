@@ -112,7 +112,7 @@ Size of the map:
 **When it is read:**
 - the first subscriber starts the family, which scans every folder;
 - then inotify watches each folder for files created, written, moved or deleted, and re-reads
-  only those files;
+  only those files (built otherwise: section 10);
 - changes in one bound (100 ms) are coalesced into one new map;
 - a folder that does not exist yet (the person's before their first install) is watched from its
   nearest parent, and scanned once it appears;
@@ -264,28 +264,35 @@ step 1. Two conditions, set by the coordinator:
 
 What was built otherwise than written above:
 
-- **All folders are read again at each change,** not the one file that changed. One path through the
-  code, and an order between the folders that cannot drift from what a fresh start would give.
+- **A folder with a change in it is read again whole,** not the one file that changed. One path
+  through the code, and what is named cannot drift from what a fresh start would give.
+- **Each folder has a thread of its own,** the only one that touches it, so that a file system that
+  never answers stops its own folder and nothing else.
+- **Every folder is read again every five minutes.** No watch sees all that can change what a folder
+  says, a folder above it replaced among them. It is the one thing done by the clock.
 - **Flatpak's folders are found by the helper itself.** The compositor starts the bar without
   `XDG_DATA_DIRS`, so the list the session has never reaches it.
 - **`/usr/lib/rouge/apps` is not watched.** The image does not change while it runs.
 - **No crate is added for inotify.** The calls are `rustix`'s (Apache-2.0 WITH LLVM-exception, or
   Apache-2.0, or MIT), which zbus already brings and the artwork program already uses.
 
-**Measured** on 2026-12-23 on the remote build machine (aarch64), by `kit/system/tests/apps.py` run
-twice and the helper's unit tests:
+**Measured** on 2026-12-23 by `kit/system/tests/apps.py` on a hosted runner (aarch64, the
+workflow's unit job, run 51361166153):
 
 | What | Time | Memory |
 | --- | --- | --- |
-| 500 entries of 7.9 KB, from the helper's start to the names | 4 to 7 ms | 5.3 MB resident, 2.4 MB anonymous |
-| One more entry installed among them, until its name is told | 110 to 115 ms, 100 of them the wait for the end of a burst | the same |
-| 200 entries written at once | one line, after 100 to 110 ms | |
-| A folder of hostile files, from the start to the names | 2 ms | 5.7 MB at most, against 5.1 MB without them |
-| More files than are read, 1,000 of them named | 13 to 15 ms | 6.7 to 7.7 MB at most |
-| Entries written without end | 2% of a core, 37 or 38 lines in 4 s | |
-| At rest, 10 s | no wakeup | |
+| 500 entries of 7.9 KB, from the helper's start to the names | 10 ms (11 ms of a core) | 5.4 MB resident, 2.7 MB anonymous |
+| The same 500, read again with nothing changed | 8.4 ms of a core and 26 switches | the same |
+| One more entry installed among them, until its name is told | 110 ms, 100 of them the wait for the end of a burst; 9 ms of a core | the same |
+| 200 entries written at once | one line, after 100 ms | |
+| A folder that never answers, until the others' names | 101 ms | |
+| A folder of hostile files, from the start to the names | 7 ms | 5.8 MB at most, against 5.1 MB without them |
+| More files than are read, 1,000 of them named | 36 ms | 7.4 MB at most |
+| Entries written without end | 1.4% of a core, 9 lines in 20 s | |
+| Written to without end, with nothing in it changed | 1.2% of a core | |
+| At rest, 10 s, 8 threads | no wakeup | 5.3 MB resident, 2.5 MB anonymous |
+
+The reading by the clock is 8.4 ms of a core in every five minutes with 500 apps: 0.003% of it.
 
 One hostile entry alone is parsed in under 1 ms: a line with no end, a name with no end, keys and
 groups without end, empty lines, zeros.
-
-A folder above one of them moved away is not seen by itself, as `kit/system/README.md` says.
