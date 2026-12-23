@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A picture's checked pixels, to show and to keep with one decoding: `readPixels` in
+  `@rouge-kit/pictures`** (T768; [packages/pictures/README.md](../packages/pictures/README.md)). For a
+  store of thumbnails. It takes `readPicture`'s request and gives its answers.
+  - Make the picture with `decodedImage(read.pixels)`, which copies them. After that the bytes are
+    yours alone, and their buffer can go to a worker.
+  - Look at the signal before storing. `noRoom` comes from `decodedImage`, as `tooLarge`.
+  - `readPicture` is unchanged: use it where the picture is only shown.
+
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".
