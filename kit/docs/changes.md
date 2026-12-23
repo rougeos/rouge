@@ -38,6 +38,16 @@ Each entry says what changed, and one of:
   - An overlay of your own can have an exit too (`exit-scale`, `exit-fade`). It is drawn under what
     opens after it, and goes at once when a menu opens in the same change.
 
+- **Note. The compositor draws the wallpaper itself, a gradient** (T810;
+  [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
+  and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
+  `kit/` that does so has it. Behind see-through material the gradient shows, as on the desktop.
+
+- **Note. An app that closes a window and opens another no longer ends by itself, on our
+  compositor** (T668, T766). An app that runs without a window could end as its window closed, or
+  as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
+  the framework. Nothing to change in an app.
+
 - **New. A piece of the shell that starts a program lets it come forward: `launchEnvironment()`**
   (T511; [app-structure.md](app-structure.md), "Launches"). Ask first thing in the press's handler
   and pass what it gives on in the program's environment:

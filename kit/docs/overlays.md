@@ -152,9 +152,9 @@ Checked by `packages/components/test/menu_exit.py`.
   captured by the title, which the modal menu then covers.
 - Select: over its trigger, as AppKit's pop-up button: a zero-size point inside the trigger, there
   while the list is open, at the place where the chosen row's top-start corner must go, is the
-  anchor, with `side: end, align: start, gap: 0`; the list then has the chosen row over the trigger, its label exactly on
-  the trigger's label, and is as wide as the trigger plus the room to line the labels up. Near
-  the window's top or bottom edge it shifts to stay 8 pt inside, and the chosen row is then no
+  anchor, with `side: end, align: start, gap: 0`; the list then has the chosen row over the
+  trigger, its label exactly on the trigger's label, and is as wide as the trigger plus the room to
+  line the labels up. Near the window's top or bottom edge it shifts to stay 8 pt inside, and the chosen row is then no
   longer over the trigger, as AppKit moves a pop-up menu onto the screen (it scrolls one taller
   than the screen; ours cannot scroll yet, below). The placement below the trigger was put to the
   owner beside it and is gone (T125: "The select should be over the trigger, like on macOS").

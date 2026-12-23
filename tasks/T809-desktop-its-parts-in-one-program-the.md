@@ -5,7 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:01Z
+updated: 2026-12-23T14:07Z
 ---
 
 ## Goal
@@ -54,3 +54,11 @@ It is one unit of the session. If it crashes, the session starts it again and wi
 - 2026-12-23T13:01Z The compositor's half of the exit is checked: run 51336601307 on 92cca997e is green, both renderers.
   - A piece killed five times in a row came back after 0.1, 0.2, 0.4, 0.8 and 1.6 s.
   - The kit half has not run yet: a kit run is asked of the coordinator, and a remote job is queued.
+- 2026-12-23T13:57Z The exit is ready to land: kit/t809-exit, 56dcbd750.
+  - Its kit run (51338623867) and its compositor run (51336601307) are green, x86_64 and macOS included. The four new lines ran and passed on both processors.
+  - The remote job for the program and the part's boundary is running now.
+- 2026-12-23T14:01Z The remote run on 23e84c08f read: shell, lifetime and menubar all pass with the program; 99 checks pass, 2 fail.
+  - Both failures were mistakes in the program's own check: it looked for an empty surface in the wrong way, and it took so long over each picture that it never saw the bar gone.
+  - Fixed, and one case added: the program's JavaScript thread ends under our compositor, and the compositor starts it again. Second remote run started.
+- 2026-12-23T14:07Z The coordinator started hosted runs of the program's head 50c4cb575: kit 51351669049 and desktop 51351685650.
+  - They do all that my queued run on the build machine was for, so I stopped that one (it was 15th in line).

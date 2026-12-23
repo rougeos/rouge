@@ -57,6 +57,10 @@ depends:
 # beside the native module: what an app reads the battery and the sound
 # output through. dev/TEST image only, with the framework.
 - kit/system.bst
+# The picture helper (task T675, os/docs/picture-helper.md): how the
+# framework, Files and Quick Look get the pixels of a picture or a PDF page
+# they do not trust. dev/TEST image only, with them.
+- rouge/picture-helper.bst
 # Files, the first app of ours in the image (task T519, D203, D225), started
 # at sign-in with no window, and the list of our own system apps that may
 # run with no window (Files alone). TEST/dev image only for now, as the

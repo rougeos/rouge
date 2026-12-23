@@ -51,6 +51,6 @@ dir="${best%/}/bst-cache"
 sudo mkdir -p "${dir}"
 echo "BST_CACHE=${dir}" >> "${GITHUB_ENV}"
 echo "BuildStream cache: ${dir}"
-command -v podman >/dev/null || { "$(dirname "$0")/ci-apt-update" && sudo apt-get install -y -q podman; }
+command -v podman >/dev/null || "$(dirname "$0")/ci-apt-install" podman
 sudo podman --version
 nproc; free -g
