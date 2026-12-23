@@ -331,6 +331,11 @@ pub trait Backend: Sync {
         Claim::First
     }
 
+    /// The app's code has loaded, or failed to, the process then ending at once (T714): the launches
+    /// that a start by the bus gave the app meanwhile are answered now, as taken or with
+    /// [`crate::launch::DID_NOT_START`].
+    fn app_loaded(&self, _is_loaded: bool) {}
+
     /// Run by an app's own unit as it stops (`kit-react did-not-start`, T714), in a process that is
     /// not the app and shows nothing: if the unit's last run never owned the app's name, every call
     /// the session's bus holds for it is answered [`crate::launch::DID_NOT_START`]. The name is

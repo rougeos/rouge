@@ -34,6 +34,8 @@ Each entry says what changed, and one of:
   name on the session's bus, whoever launched it waited two minutes for nothing. Now the call is
   answered at once with `com.rougeos.Launch.DidNotStart` and the app's id, and a start from a
   terminal says it and ends with status 1.
+  - It is the same when the app's code fails as it loads. A launch that had the app started is
+    answered once the code has loaded, 10 s at most; before, it was answered before the code ran.
   - An app that opens others (a launcher, Files) handles that error. How it is shown to the person
     is still to be designed.
   - The app's unit has one line more (`ExecStopPost=`), written by `kit-react service-files`.

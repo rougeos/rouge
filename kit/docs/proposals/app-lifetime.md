@@ -671,6 +671,12 @@ StartLimitIntervalSec=0
   - A start asked for while it runs is given the failure of the one before (the same trial): right
     for a double click, and why it waits for nothing.
   - A start from a terminal reads the same times, and says at once that the app did not start.
+- A start whose app fails while its code loads is told too (T714). The app has its name by then, and
+  its launch was answered before any of its code had run: the caller was told that all was well,
+  and nothing opened. A start by the bus now answers the launches it takes once the app's code has
+  loaded, `DidNotStart` if it fails to, and as taken after 10 s; if the process dies, the bus ends
+  the call. The window does not wait for the answer. A start from a terminal waits 12 s for it
+  where it waited 2, so it also takes that long to say that a stopped app does not answer.
 - A quit ends the process with 0 and the unit is inactive, not restarted; a stop by the user
   manager (the end of the session, an update) runs `closing` with its reason (section 6).
 - The unit has no `@instance`: one process per app. Whether spec 32's naming takes a unit without

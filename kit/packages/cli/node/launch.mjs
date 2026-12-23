@@ -63,9 +63,11 @@ const APP_WORKER = `
 const { workerData } = require("node:worker_threads");
 const { writeSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
-import(pathToFileURL(workerData.bundle).href).catch((e) => {
+const host = () => require(process.env.KIT_ADDON);
+import(pathToFileURL(workerData.bundle).href).then(() => host().appLoaded?.(true), (e) => {
   writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
-  require(process.env.KIT_ADDON).exitNow(1);
+  host().appLoaded?.(false);
+  host().exitNow(1);
 });
 `;
 
@@ -326,7 +328,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     const start = () => {
       delete process.env[TEST_SHOWS]; // read as the window was made (runHere), before this
       trace("importing the app");
-      import(url).then(() => trace("app loaded"), (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
+      import(url).then(() => { trace("app loaded"); host.appLoaded?.(true); }, (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
     };
     // Started from a tick, not from here: this code may be running inside a promise reaction
     // (an awaited import), and promise reactions cannot run while one is running, so the app's
@@ -348,6 +350,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     delete process.env[TEST_SHOWS]; // read as the call made the window's settings
     try {
       await import(pathToFileURL(file).href);
+      host.appLoaded?.(true);
     } catch (e) {
       failStart(host, "start", `the app's bundle ${file} failed to load`, e);
     }

@@ -28,5 +28,6 @@ export function unreadable(file) {
 export function failStart(host, command, message, error) {
   // Written at once: a write to a pipe may be asynchronous, and nothing runs after `exitNow`.
   writeSync(2, `kit-react ${command}: ${message}: ${error?.stack ?? error}\n`);
+  host.appLoaded?.(false); // told to the launches that wait for it (T714)
   host.exitNow(1);
 }

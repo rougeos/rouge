@@ -71,6 +71,9 @@ process of the session may make them. Checked:
   app owns its name. A start from a terminal says at once that the app did not start, and
   does not take the end of a run before it for its own. The container runs no user manager: a
   stand-in answers for it here, and that the manager runs the two in turn is the image's to show.
+- **loading** (T714): the launches a start by the bus gives the app while its code loads are
+  answered once it has loaded; with `DidNotStart` if it fails, a start from a terminal ending with
+  its line and status 1; by the bus if the process dies; and as taken once the wait's bound has passed.
 - **kept**: an app that runs without a window, started with none, opens it on an Activate; a
   second start with none (the session's) asks nothing of it; a second start's open reaches it. The time from the call to its window's first frame is in the
   PASS line, and the cold start's to its own.
@@ -2523,12 +2526,100 @@ def not_started(work):
             pass
 
 
+def loading(work):
+    """The answer to a launch given while the app's code loads (T714). The app's loading waits for
+    a file of the check, which says how it ends."""
+    services = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dbus-1", "services")
+    os.makedirs(services, exist_ok=True)
+    NAMES = {how: ID + "Load" + how.capitalize() for how in ("go", "throw", "kill", "bound")}
+    for how, name in NAMES.items():
+        d = os.path.join(work, f"loading-{how}")
+        os.makedirs(d)
+        with open(os.path.join(d, "package.json"), "w") as f:
+            json.dump({"name": "launches-loading", "private": True, "kit": {**PLAIN, "id": name}}, f)
+        with open(os.path.join(d, "start.sh"), "w") as f:
+            f.write("#!/bin/sh\n")
+            for k in ("WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "PATH", "HOME"):
+                f.write(f"export {k}='{os.environ.get(k, '')}'\n")
+            if how == "bound":
+                f.write("export KIT_TEST_LOADED_WITHIN_MS=1500\n")
+            f.write(f"export LAUNCHES_OUT='{d}/launches.jsonl' LAUNCHES_LOAD_WHEN='{d}/when' RUNE_CPU_FIRST=only KIT_TRACE_LAUNCH=1 KIT_TRACE_WINDOW=1\n"
+                    f"unset KIT_NEW_INSTANCE\ncd '{d}'\n'{NODE}' '{CLI}' start --bundle '{BUNDLE}' --size 400x300 --from-bus 2>>'{d}/app.err'\necho $? > '{d}/status'\n")
+        os.chmod(os.path.join(d, "start.sh"), 0o755)
+        with open(os.path.join(services, name + ".service"), "w") as f:
+            f.write(f"[D-BUS Service]\nName={name}\nExec={d}/start.sh\n")
+    subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
+                    "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
+
+    def lines(path, what):
+        try:
+            return [l.strip() for l in open(path, errors="replace") if what in l]
+        except OSError:
+            return []
+
+    for how, name in NAMES.items():
+        d, w, second = os.path.join(work, f"loading-{how}"), Wire(), None
+        try:
+            send = lambda: w.send(name, "/" + name.replace(".", "/"), "org.freedesktop.Application", "Activate", "a{sv}", b"\0" * 8)
+            held = lambda n: wait_for(lambda: len(lines(f"{d}/app.err", '"item":"launch:activate"')) >= n, 30, 0.01)
+            calls = [send()]
+            began = bool(wait_for(lambda: lines(f"{d}/launches.jsonl", '"evaluated"'), 30, 0.01))
+            calls.append(send())
+            began = began and bool(held(2))
+            if how == "throw":
+                second = subprocess.Popen([NODE, CLI, "start", "--bundle", BUNDLE], cwd=d, env=env(LAUNCHES_OUT=f"{d}/second.jsonl"),
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                began = began and bool(held(3))
+            w.settled()
+            before = [w.got.get(n) for n in calls]
+            t = time.monotonic()
+            if how != "bound":
+                with open(f"{d}/when.new", "w") as f:
+                    f.write(how)
+                os.rename(f"{d}/when.new", f"{d}/when")
+            answers = [w.reply(n, 15) for n in calls]
+            ms = round((time.monotonic() - t) * 1000)
+            said = None
+            if second:
+                _, err = second.communicate(timeout=20)
+                said = [second.returncode, err.strip()[-200:]]
+            if how == "bound":
+                with open(f"{d}/when.new", "w") as f:
+                    f.write("go")
+                os.rename(f"{d}/when.new", f"{d}/when")
+            if how in ("go", "bound"):
+                wait_for(lambda: len(lines(f"{d}/launches.jsonl", '"event":"launch"')) >= 2, 10, 0.02)
+            else:
+                wait_for(lambda: os.path.exists(f"{d}/status"), 10, 0.02)
+            launches = len(lines(f"{d}/launches.jsonl", '"event":"launch"'))
+            status = lines(f"{d}/status", "")
+            code = [json.loads(l) for l in lines(f"{d}/app.err", '"what":"code"')]
+            want = {"go": "return", "bound": "return", "throw": "com.rougeos.Launch.DidNotStart", "kill": "org.freedesktop.DBus.Error.NoReply"}[how]
+            ok = began and before == [None, None] and all(a and a[0] == want for a in answers)
+            if how in ("go", "bound"):
+                ok = ok and launches == 2 and [(c["how"], c["answered"]) for c in code] == [({"go": "loaded", "bound": "bound"}[how], 2)]
+            elif how == "throw":
+                ok = ok and [a[1] for a in answers] == [name] * 2 and status == ["1"] and launches == 0 and said[0] == 1 and f"{name} did not start" in said[1]
+            check(f"launches.loading.{how}", ok, {"began": began, "before": before, "answers": [a and [a[0], str(a[1])[-120:]] for a in answers], "answer_ms": ms,
+                                                  "launches": launches, "status": status, "code": code, "terminal": said,
+                                                  "stderr": None if ok else "".join(lines(f"{d}/app.err", ""))[-600:]})
+        finally:
+            w.close()
+            os.remove(os.path.join(services, name + ".service"))
+            pid = owner_pid(name)
+            if pid:
+                os.kill(pid, signal.SIGTERM)
+                wait_for(lambda: owner_pid(name) is None, 5, 0.05)
+            if second and second.poll() is None:
+                second.kill()
+
+
 def main():
     if not os.path.exists(BUNDLE):
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        parts = (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, not_started, private_tmp, serving)
+        parts = (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, not_started, loading, private_tmp, serving)
         only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]
         for part in parts:
             if only and part.__name__ not in only:

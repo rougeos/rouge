@@ -337,6 +337,13 @@ pub fn claim_instance(id: Option<String>, paths: Vec<String>, windowless: bool, 
     answer(backend().claim(id.as_deref(), kit_core::backend::Start::Own(own), is_single))
 }
 
+/// The thread that loads the app's code, once it has (`true`) or once it has failed to (`false`,
+/// before `exitNow`): the launches the bus handed this start meanwhile are answered (T714).
+#[napi]
+pub fn app_loaded(is_loaded: bool) {
+    backend().app_loaded(is_loaded)
+}
+
 /// Main thread, in the process an app's unit runs as it stops (`kit-react did-not-start`; T714):
 /// answers what the session's bus holds for `id` when the unit's last run never owned that name.
 /// How many calls were answered, or undefined when there was nothing to do; throws with the reason.

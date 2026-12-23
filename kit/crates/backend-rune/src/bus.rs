@@ -57,17 +57,22 @@ use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Inter
 /// How long connecting and asking for the name may take before the app starts without them.
 const SETUP_WITHIN: Duration = Duration::from_secs(2);
 /// How long a forwarded launch may wait for the owner's answer: past it, the owner is taken to
-/// hang, and the start says so with the app's id (section 7 of the proposal).
-const FORWARD_WITHIN: Duration = Duration::from_secs(2);
+/// hang, and the start says so with the app's id (section 7 of the proposal). A start by the bus
+/// answers once the app's code has loaded (LOADED_WITHIN), and room.
+const FORWARD_WITHIN: Duration = Duration::from_secs(LOADED_WITHIN.as_secs() + 2);
 /// The same for an open, which the owner judges for up to JUDGE_WITHIN (its paths read on a disk
 /// that spins up): the owner's answer, not a time-out, says what became of it.
-const FORWARD_OPEN_WITHIN: Duration = Duration::from_secs(kit_core::opens::JUDGE_WITHIN.as_secs() + FORWARD_WITHIN.as_secs());
+const FORWARD_OPEN_WITHIN: Duration = Duration::from_secs(kit_core::opens::JUDGE_WITHIN.as_secs() + 2);
 /// How long a credentials question may take: the bus answers it from what it holds.
 const CREDENTIALS_WITHIN: Duration = Duration::from_millis(200);
 /// How long a start keeps asking for the name while its owner ends (closing's bound is 200 ms).
 const HANDOVER_WITHIN: Duration = Duration::from_secs(1);
 /// How long a start through the unit waits for the app to own its name.
 const UNIT_WITHIN: Duration = Duration::from_secs(10);
+/// How long a launch that a start by the bus gave the app waits for its answer while the app's code
+/// loads (T714), counted from the start's own beginning. Past it the launch is answered as taken,
+/// which it was: an app that hangs as it loads is the desktop's to show, not the caller's to wait for.
+const LOADED_WITHIN: Duration = Duration::from_secs(10);
 /// How long `closing` waits for the name to be let go.
 const RELEASE_WITHIN: Duration = Duration::from_millis(50);
 /// How long each step of `did_not_start` may take, its connection to the bus and each question: well
@@ -225,10 +230,11 @@ fn free_of_locks(shared: &Shared) {
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| eprintln!(r#"{{"event":"trace-launch","what":"lock-watch"}}"#));
         let until = Instant::now() + Duration::from_secs(1);
-        for name in ["first", "ending", "pending"] {
+        for name in ["first", "ending", "pending", "loading"] {
             let is_held = || match name {
                 "first" => matches!(shared.first.0.try_lock(), Err(WouldBlock)),
                 "ending" => matches!(shared.ending.try_lock(), Err(WouldBlock)),
+                "loading" => matches!(shared.loading.try_lock(), Err(WouldBlock)),
                 _ => matches!(shared.pending.try_lock(), Err(WouldBlock)),
             };
             while is_held() {
@@ -255,6 +261,16 @@ fn let_go(shared: &Shared, reply: Option<Reply>) {
         free_of_locks(shared);
     }
     drop(reply);
+}
+
+/// LOADED_WITHIN, or in the behaviour checks' build (the `test-hooks` feature)
+/// KIT_TEST_LOADED_WITHIN_MS.
+fn loaded_within() -> Duration {
+    #[cfg(feature = "test-hooks")]
+    if let Some(ms) = std::env::var("KIT_TEST_LOADED_WITHIN_MS").ok().and_then(|v| v.parse().ok()) {
+        return Duration::from_millis(ms);
+    }
+    LOADED_WITHIN
 }
 
 /// QUIET_FOR, or in the behaviour checks' build (the `test-hooks` feature) KIT_QUIET_FOR_MS.
@@ -322,6 +338,8 @@ const SYSTEMD_MANAGER: &str = "org.freedesktop.systemd1.Manager";
 /// and refusing it would take down what still has to run after the panic, the release of the name
 /// and the process's own ending (`release`, from closing's cleanup) among them.
 struct Shared {
+    /// The app's id.
+    id: String,
     /// The name is owned, and the serving thread runs: calls are taken.
     serving: AtomicBool,
     /// The gate a launch is given to the app under (Gate).
@@ -347,6 +365,30 @@ struct Shared {
     /// (`ending`, then this lock), so that it is answered once, and no launch is given once the
     /// gate is shut.
     pending: Mutex<Option<Reply>>,
+    /// The answers that wait for the app's code to have loaded. Taken alone: none of the locks above
+    /// is held with it.
+    loading: Mutex<Loading>,
+}
+
+/// Where the app's code stands, for a start by the bus (T714).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Code {
+    /// It loads: a launch given is answered once it has.
+    Loads,
+    /// It has loaded, or nothing waits for it to (another kind of start, or LOADED_WITHIN has
+    /// passed): a launch given is answered at once.
+    Loaded,
+    /// It failed as it loaded, and the process is about to end: nothing opens.
+    Failed,
+}
+
+/// The launches given to the app before its code had loaded (T714): each is the app's already, and
+/// its caller is answered only once it is known that the app can act on it. Without this a caller
+/// was told that all was well, and nothing opened.
+struct Loading {
+    code: Code,
+    since: Instant,
+    held: Vec<Reply>,
 }
 
 /// One of [`Shared`]'s locks (or the record of what serves the name), poisoned or not: see
@@ -546,11 +588,13 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
     };
     let first = if from_bus.is_some() { First::Waiting } else { First::Over };
     let shared = Arc::new(Shared {
+        id: id.to_string(),
         serving: AtomicBool::new(false),
         ending: Mutex::new(Gate::default()),
         wakeup,
         released: (Mutex::new(false), Condvar::new()),
         first: (Mutex::new(first), Condvar::new()),
+        loading: Mutex::new(Loading { code: if from_bus.is_some() { Code::Loads } else { Code::Loaded }, since: Instant::now(), held: Vec::new() }),
         gone: AtomicBool::new(false),
         refused: AtomicUsize::new(0),
         calls: AtomicUsize::new(0),
@@ -629,6 +673,8 @@ impl Drop for Ended {
         if std::thread::panicking() {
             shut(&self.0);
         }
+        // Launches the app has, whose answers wait still: nothing can be sent once it is closed.
+        code_settled(&self.0, Code::Loaded, "ended");
         self.1.close();
         set_released(&self.0);
         self.0.set_gone();
@@ -648,6 +694,7 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
             return;
         }
         let mut is_released = false;
+        let loading_until = rune_core::time::now() + loaded_within();
         // A call the bus held until the name was owned may have been read with its answer.
         let mut gone = conn.pump_incoming().is_err();
         while !gone {
@@ -668,8 +715,12 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
             let mut sources = [PollSource::read(conn.as_fd()), PollSource::read(ours.wakeup.as_fd())];
             // An interrupted wait is retried inside poll_until (rune-dbus, src/poll.rs): an error
             // here is the descriptors' own.
-            if poll_until(&mut sources, None).is_err() {
+            let is_loading = held(&ours.loading).code == Code::Loads;
+            if poll_until(&mut sources, is_loading.then_some(loading_until)).is_err() {
                 break;
+            }
+            if is_loading && rune_core::time::now() >= loading_until {
+                code_settled(&ours, Code::Loaded, "bound");
             }
             if sources[1].is_readable() {
                 ours.wakeup.clear();
@@ -901,6 +952,55 @@ fn answer_ending(shared: &Shared, pending: Option<Reply>) {
     }
 }
 
+/// The app's code has loaded, or failed to (Backend::app_loaded): the launches that waited for it are
+/// answered.
+pub(crate) fn app_loaded(is_loaded: bool) {
+    let Some(shared) = held(&SERVING).clone() else { return };
+    if is_loaded {
+        code_settled(&shared, Code::Loaded, "loaded");
+    } else {
+        code_settled(&shared, Code::Failed, "failed");
+    }
+}
+
+/// Settles where the app's code stands, once, and answers what waited for it, no lock of ours held.
+/// `how`, for the trace.
+fn code_settled(shared: &Shared, code: Code, how: &str) {
+    let mut loading = held(&shared.loading);
+    if loading.code != Code::Loads {
+        return;
+    }
+    loading.code = code;
+    let (replies, ms) = (std::mem::take(&mut loading.held), loading.since.elapsed().as_secs_f64() * 1000.0);
+    drop(loading);
+    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+        eprintln!(r#"{{"event":"trace-launch","what":"code","how":"{how}","ms":{ms:.1},"answered":{}}}"#, replies.len());
+    }
+    for reply in replies {
+        send_reply(shared, reply, given(shared, code));
+    }
+}
+
+/// The answer to a launch the app was given, its code at `code`.
+fn given(shared: &Shared, code: Code) -> Result<EncodedBody, MethodError> {
+    match code {
+        Code::Failed => Err(MethodError::custom(launch::DID_NOT_START, shared.id.clone())),
+        Code::Loads | Code::Loaded => Ok(EncodedBody::empty()),
+    }
+}
+
+/// Answers a launch the app was given: now, or once its code has loaded.
+fn answer_given(shared: &Shared, reply: Reply) {
+    let mut loading = held(&shared.loading);
+    let code = loading.code;
+    if code == Code::Loads {
+        loading.held.push(reply);
+        return;
+    }
+    drop(loading);
+    send_reply(shared, reply, given(shared, code));
+}
+
 /// From the start of `closing`: calls are answered `Ending`, and the name is let go, waited for
 /// at most [`RELEASE_WITHIN`].
 pub(crate) fn release() {
@@ -1008,6 +1108,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
         AfterCall::Unknown if route == Route::ThroughUnit && shipped.and_then(|unit| unit_times(conn, unit)).is_some_and(|t| t.ended_unnamed_since(0)) => {
             did_not_start_line(id, shipped)
         }
+        AfterCall::Unknown if name.is_some() => format!("{id} was sent the launch and ended before it answered: it may have it; nothing is sent again"),
         AfterCall::Unknown => {
             let within = if matches!(own, Launch::Open { .. }) { FORWARD_OPEN_WITHIN } else { FORWARD_WITHIN };
             format!("{id} was sent the launch and did not answer within {} s: it may have it; nothing is sent again", within.as_secs())
@@ -1423,15 +1524,14 @@ impl Deferred {
             true
         });
         let Some(reply) = reply else { return };
-        let answer = match verdict {
-            Err(e) => Err(e),
-            Ok(()) if !is_given => Err(ending()),
+        match verdict {
+            Err(e) => send_reply(&self.shared, reply, Err(e)),
+            Ok(()) if !is_given => send_reply(&self.shared, reply, Err(ending())),
             Ok(()) => {
                 outcome.taken();
-                Ok(EncodedBody::empty())
+                answer_given(&self.shared, reply);
             }
-        };
-        send_reply(&self.shared, reply, answer);
+        }
     }
 }
 
@@ -1575,7 +1675,15 @@ impl Interface for Application {
         drop(gate);
         taken_after(&self.shared);
         outcome.taken();
-        Ok(EncodedBody::empty())
+        let code = held(&self.shared.loading).code;
+        if code == Code::Loads
+            && let Some(reply) = ctx.defer()
+        {
+            // The code may have settled meanwhile: asked again there, under the lock.
+            answer_given(&self.shared, reply);
+            return Ok(EncodedBody::empty());
+        }
+        given(&self.shared, code)
     }
 }
 
@@ -1799,6 +1907,8 @@ mod tests {
 
     fn shared() -> Shared {
         Shared {
+            id: "com.example.App".into(),
+            loading: Mutex::new(Loading { code: Code::Loaded, since: Instant::now(), held: Vec::new() }),
             serving: AtomicBool::new(true),
             ending: Mutex::new(Gate::default()),
             wakeup: Wakeup::new().expect("a wakeup descriptor"),
