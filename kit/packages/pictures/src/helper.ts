@@ -48,7 +48,7 @@ const GIVEN_UP_MS = 15_000;
  * in a Flatpak"). Flatpak's portal starts it, for this one file, in a sandbox inside the app's: with
  * nothing of the app's files and no network, which must be asked for. The helper refuses to decode in
  * any other. `flatpak-spawn` is the platform's own caller of that portal: it hands on the open file
- * and the output, ends with the helper's status, and as it is killed the portal ends the helper.
+ * and the output, and ends with the helper's status. If it dies the portal ends the helper.
  */
 export function helperInFlatpak(path: string): Helper {
   // From the root: the app's own folder may not be there in the new sandbox, and the start then fails.
@@ -153,8 +153,10 @@ function run(
       resolve(failed(error));
       return;
     }
+    // `flatpak-spawn` hands this signal on, also when it comes while the portal is still starting the
+    // helper. Killed at that moment, it would leave a helper that decodes to its end.
     const end = () => {
-      child.kill("SIGKILL");
+      child.kill(helper.isInFlatpak ? "SIGTERM" : "SIGKILL");
     };
     const settle = (answer: Answer) => {
       clearTimeout(limit);
@@ -163,7 +165,7 @@ function run(
     };
     const limit = setTimeout(() => {
       // Not waiting for its end, which may be what does not come.
-      end();
+      child.kill("SIGKILL");
       child.stdout.destroy();
       child.stderr?.destroy();
       settle({ kind: "broken", why: `it had not ended after ${givenUpMs / 1000} s` });
