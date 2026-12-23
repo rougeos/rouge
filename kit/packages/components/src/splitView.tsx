@@ -222,7 +222,8 @@ export const SplitView: FC<SplitViewProps> = props => {
       return;
     }
     setHeld(undefined);
-    if (!e.isCanceled && width !== held.start) {
+    // Back where it began is no change: in a narrow window the preferred width is another one.
+    if (!e.isCanceled && Math.round(width) !== Math.round(held.start)) {
       settle(pane, width);
     }
   };
