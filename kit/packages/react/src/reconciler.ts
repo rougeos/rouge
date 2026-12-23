@@ -12,6 +12,7 @@ import { runClosing } from "./closing.ts";
 import { PictureScale, setWindowScale } from "./displayScale.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
+import { uncaughtView } from "./uncaught.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -59,6 +60,14 @@ interface Mounted {
   unmount(): void;
   /** Mounts `element` again from nothing (the safety net below). */
   remount(why: string): void;
+  /** Whether the window is blank or shows the error, after an error that no boundary caught, and
+   *  whether the app has been mounted again since the last hot reload (below, "an error nothing
+   *  caught"). */
+  down: "no" | "blank" | "error";
+  hasRetried: boolean;
+  /** Called by dev mode's hot reload before it applies new code (packages/cli/node/dev-worker.mjs);
+   *  what it returns, after. */
+  reloading(): () => void;
 }
 interface ThreadWindow {
   nextId: number;
@@ -1305,18 +1314,24 @@ export function render(element: ReactNode) {
     thread.dispatch = dispatch;
     reconciler.injectIntoDevTools();
     const root = reconciler.createContainer({ id: 0 }, ConcurrentRoot, null, false, null, "",
-      (e: unknown) => log("uncaught", (e as Error)?.stack ?? e), (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
+      onUncaught, (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);
     const unmount = () => {
       reconciler.updateContainerSync(null, root, null, null);
       reconciler.flushSyncWork();
       flush();
     };
     thread.mounted = {
-      reconciler, root, element, unmount,
+      reconciler, root, element, unmount, down: "no", hasRetried: false,
       remount(why) {
-        log(JSON.stringify({ event: "remount", reason: `the host and the renderer disagree on the tree (${why})` }));
+        log(JSON.stringify({ event: "remount", reason: why }));
         unmount();
         instantly(() => reconciler.updateContainer(this.element, root, null, null));
+      },
+      reloading() {
+        this.hasRetried = false;
+        return () => {
+          if (this.down !== "no") retry(this);
+        };
       },
     };
   }
@@ -1353,8 +1368,34 @@ function outOfStep(message: string) {
     remountQueued = false;
     lastRemount = performance.now();
     gaveUp = false;
-    thread.mounted?.remount(message);
+    thread.mounted?.remount(`the host and the renderer disagree on the tree (${message})`);
   }, 100);
+}
+
+// ------------------------------------------------------------------ an error nothing caught
+// React takes the whole tree down when no boundary caught an error of a render or an effect, and
+// the window is blank. A built app only logs it, as before. In dev mode the window is never left
+// so (T823): the app is mounted again from nothing, once, since what threw is often only a
+// component that kept its state from before a hot reload under code that has other hooks; and if it
+// throws again, the window shows the error (uncaught.ts) until the next hot reload, which mounts the
+// app anew. Once for each reload, so that an app that throws at every mount is not mounted for ever.
+function onUncaught(e: unknown) {
+  log("uncaught", (e as Error)?.stack ?? e);
+  const mounted = thread.mounted;
+  if (!(globalThis as any).__kitDevMode || !mounted) return;
+  mounted.down = "blank";
+  // After React is done with the tree that it takes down; a reload may have come first.
+  setTimeout(() => {
+    if (thread.mounted !== mounted || mounted.down !== "blank") return;
+    if (!mounted.hasRetried) return retry(mounted);
+    mounted.down = "error";
+    instantly(() => reconciler.updateContainer(uncaughtView(e), mounted.root, null, null));
+  }, 0);
+}
+function retry(mounted: Mounted) {
+  mounted.down = "no";
+  mounted.hasRetried = true;
+  mounted.remount("an error that nothing caught");
 }
 
 /**
