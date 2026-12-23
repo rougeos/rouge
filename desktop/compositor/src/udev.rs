@@ -550,20 +550,26 @@ impl Udev {
 
 impl Comp {
     pub fn render_udev(&mut self) {
+        // Cleared before the frame is prepared, as the headless backend does:
+        // what asks for another frame meanwhile (the painter's new set, taken
+        // up as the pieces shown change) is not undone (T867). Put back when
+        // nothing is drawn.
+        let was_dirty = std::mem::take(&mut self.dirty);
         let pointer = self.scene_pointer();
         let input = scene_input!(self, pointer);
         let Backend::Udev(u) = &mut self.backend else { return };
         if !u.active {
             // The session's return draws it.
+            self.dirty |= was_dirty;
             return;
         }
         if u.flip.pending {
+            self.dirty |= was_dirty;
             // The page flip's completion draws it; if none comes, the
             // watchdog does (armed when the frame was queued).
             arm_flip_watchdog(u, &self.handle);
             return;
         }
-        self.dirty = false;
         let t = Instant::now();
         let (mut failed, mut spared) = (None, None);
         let result = match (&mut u.renderer, &mut u.screen) {
