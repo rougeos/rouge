@@ -62,7 +62,7 @@ mod sys {
     use std::ffi::{CStr, CString, OsStr, OsString};
     use std::io;
     use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
-    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+    use std::os::unix::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
     use std::rc::Rc;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -549,8 +549,8 @@ mod tests {
         assert_eq!(home.look(&[most.as_str(), over.as_str()]), [folder("Work"), LinkTarget::Other]);
     }
 
-    /// Links made up of folders, a file, other links and names that are not there, each compared with
-    /// where the system's own walk ends.
+    /// Made-up links, in every folder and by the same names, so that a way often goes through several.
+    /// Each is compared with where the system's own walk ends.
     #[test]
     fn the_answers_are_those_of_the_kernel() {
         let mut state = 0x2545_F491_4F6C_DD1D_u64;
@@ -562,34 +562,35 @@ mod tests {
         };
         for home in homes() {
             let (mut folders, mut others) = (0, 0);
-            for round in 0..20 {
+            for round in 0..40 {
                 let root = home.path.join(round.to_string());
                 let places = ["", "a", "a/b", "c"].map(|name| root.join(name));
                 places.iter().for_each(|place| fs::create_dir_all(place).unwrap());
                 fs::write(root.join("a/file"), "").unwrap();
-                let parts = ["a", "b", "c", "file", "none", "..", "..", ".", "", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+                let parts = ["a", "a", "b", "c", "c", "..", "..", ".", "", "file", "none", "0", "1", "2", "3"];
                 let mut links = Vec::new();
-                for n in 0..10 {
-                    let mut text = if pick(4) == 0 { root.clone().into_os_string() } else { OsString::from(".") };
-                    for _ in 0..=pick(4) {
-                        text.push("/");
-                        text.push(parts[pick(parts.len())]);
+                for place in &places {
+                    for name in ["0", "1", "2", "3"] {
+                        let mut text = if pick(4) == 0 { root.clone().into_os_string() } else { OsString::from(".") };
+                        for _ in 0..=pick(2) {
+                            text.push("/");
+                            text.push(parts[pick(parts.len())]);
+                        }
+                        symlink(&text, place.join(name)).unwrap();
+                        links.push((place, name, text));
                     }
-                    let place = &places[pick(places.len())];
-                    symlink(&text, place.join(n.to_string())).unwrap();
-                    links.push((place, n.to_string(), text));
                 }
                 for (place, name, text) in links {
-                    let end = place.join(&name).canonicalize().ok().filter(|end| end.is_dir());
+                    let end = place.join(name).canonicalize().ok().filter(|end| end.is_dir());
                     let wanted = match end.as_ref().and_then(|end| end.strip_prefix(&root).ok()) {
                         Some(end) => LinkTarget::Folder(end.iter().map(OsStr::to_owned).collect()),
                         None => LinkTarget::Other,
                     };
                     *if wanted == LinkTarget::Other { &mut others } else { &mut folders } += 1;
-                    assert_eq!(look(place, &root, &[&name]), [wanted], "round {round}: {name} -> {text:?}");
+                    assert_eq!(look(place, &root, &[name]), [wanted], "round {round}: {name} -> {text:?}");
                 }
             }
-            assert!(folders > 40 && others > 40, "{folders} folders and {others} others");
+            assert!(folders > 100 && others > 100, "{folders} folders and {others} others");
         }
     }
 
