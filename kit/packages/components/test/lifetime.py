@@ -68,6 +68,14 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     the same one throughout, with the new content. `handover.none`: it answers with none, and the
     window goes. `handover.ignored`: it does not answer, and the window goes within a second, the app
     told once.
+- **start** (T1055): the app's first work, announced after a quit was accepted and before the app is
+  told, an order the check forces (KIT_TEST_HOLD_CLOSING): the answer is no, the app starts nothing (no
+  file is made), and a second try after its line was cleared is told no as well. It then ends as always.
+  - Accepted by the Quit command (`quit`; `windowless`: with no window, after its close, which is no
+    quit), by the close of the one window of an app that ends with it (`close`), by the app's own
+    `quit()` (`own-quit`) and by SIGTERM (`ended`).
+  - Before that, in each: the first announcement is told yes, holds a Quit, and once that is canceled
+    and the work over, the next is told yes again.
 - **line** (T858): while that work lasts the app has one line in the login service's list, here a
   stand-in's (login_stand_in.py): of the kind `shutdown`, `block-weak`, with its id and its summary.
   - `text`: a new summary takes its line before the old one goes, and three in a row end with the
@@ -126,7 +134,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 from login_stand_in import Login  # noqa: E402
 from kitapp import App, CLI, NODE, PAINTER_ENV, find, line_call, window_rect  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
@@ -896,6 +904,50 @@ def work_on_sway(work):
             s.stop()
 
 
+def starts_on_sway(work):
+    """T1055: `start`, above."""
+    for name, kit, end, reason in (
+        ("quit", PLAIN, lambda s: s.cmd("askquit"), "quit"),
+        ("windowless", KEPT, lambda s: s.cmd("askquit"), "quit"),
+        ("close", PLAIN, lambda s: sway_close(s.pid), "closed"),
+        ("own-quit", PLAIN, lambda s: s.cmd("quit"), "quit"),
+        ("ended", PLAIN, lambda s: os.kill(s.pid, signal.SIGTERM), "ended"),
+    ):
+        told = os.path.join(work, f"start-{name}-told")
+        s = Started(work, "sway-start-" + name, kit, env={"KIT_TEST_HOLD_CLOSING": told})
+        made = os.path.join(s.dir, "transfer")
+
+        def start():
+            may = line_call(s.sock, {"cmd": "start", "to": made})["mayStart"]
+            is_made = os.path.exists(made)
+            if is_made:
+                os.remove(made)
+            s.cmd("done")
+            return [may, is_made]
+
+        try:
+            if kit is KEPT:
+                sway_close(s.pid)
+                wait_for(lambda: window_rect(s.pid) is None, 5, 0.02)
+            before = [start()]
+            s.cmd("work")
+            s.cmd("askquit")
+            wait_for(lambda: count(s, "quit-request") >= 1, 5, 0.02)
+            s.cmd("done")
+            before.append(start())
+            end(s)
+            is_held = bool(wait_for(lambda: "closing-held-back" in open(s.a.err_path, errors="replace").read(), 5, 0.01))
+            after = [start(), start()] if is_held else None
+            untold = s.closings()
+            open(told, "w").close()
+            code = s.ended()
+            check(f"lifetime.sway.start.{name}",
+                  before == [[True, True]] * 2 and after == [[False, False]] * 2 and count(s, "quit-request") == 1 and untold == [] and code == 0 and s.closings() == [reason],
+                  {"before": before, "after": after, "asked": count(s, "quit-request"), "status": code, "closing_before": untold, "closing": s.closings()})
+        finally:
+            s.stop()
+
+
 def line_on_sway(work):
     """T858: `line`, above."""
     def said(s, summary):
@@ -1467,6 +1519,7 @@ def main():
         gone_on_sway(work)
         stays_on_sway(work)
         work_on_sway(work)
+        starts_on_sway(work)
         line_on_sway(work)
         windowless_on_sway(work)
         declared_on_sway(work)

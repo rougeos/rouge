@@ -137,6 +137,8 @@ With an explicit restore key in T737, a different item at the exact same path in
 
 An edit in place can preserve the highlight. Some editors replace the item on save, which clears it. Do not assume every volume offers persistent identifiers. T785 covers older saved windows without enough evidence, large selections and checking the parent as well as the item. The desktop handoff of window keys remains open in T423 and T426.
 
+**Open for Back and Forward (Q528, T1052).** Returning to a folder in the same window can select a different item at the saved name and remember that replacement on the next launch. In T1049 even a folder replacing a file inherited its highlight. Checking the original identities kept four of seven selected items in a mixed folder. A large selection of 12,000 took a median 16 ms to confirm in a warm local trial. The window could show the folder before highlighting the items.
+
 ## Renaming without overwriting
 
 [Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.

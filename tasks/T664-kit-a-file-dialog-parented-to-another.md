@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur (the compositor's half); the wide content by a kit agent later
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:37Z
+updated: 2026-12-23T21:05Z
 parent: T659
 ---
 
@@ -49,3 +49,15 @@ Please advise how Kit can present wide content attached to the requesting window
 - 2026-12-23T20:37Z Real programs tried with the new protocols, all on the branch's page, section 8: GTK 4 and Qt 6 hold their windows by them; GTK 3 and Firefox are as before; Chromium's file dialog is now above its window. In a sandbox, with the importer missing, GTK, Qt and Firefox do the same.
   - All 51 deliberate breaks are noticed by the step.
   - kit/joint-e0 is merged in; the desktop workflow is started by hand on that head.
+- 2026-12-23T20:52Z The compositor's half is ready for both outside readers: bf35cbe4f, with kit/joint-e0 merged in.
+  - The desktop workflow on that head (51432480277): all parts green, 4,398 PASS, 0 FAIL, 284 unit tests, clippy clean.
+  - Not verified: Files with the portal end to end (it needs T935 and this in one tree), and a real touchpad or screen.
+- 2026-12-23T20:52Z Correction of the count of deliberate breaks: 52 in the first round, 45 noticed, seven not (my entry of 20:19Z said 46 and six).
+  - Of the seven, one was a line that did nothing (removed) and six were checks too weak. Those six were sharpened, run again and noticed.
+  - The 45 were not all run again after the check changed and the joint tree was merged.
+- 2026-12-23T20:57Z On the coordinator's word: a Space right after a Tab is not typing, so "Open…" reached with Tab and pressed quickly gets its dialog with the keyboard. In activation.rs, its table and a check; 7b31c5954.
+  - The steps dialogs and activation are green with both painters, 285 unit tests, clippy clean (build machine).
+  - The slow search for what is under the pointer is a task of its own: T1039.
+  - Next: all deliberate breaks again on this head, as soon as the build machine has room; then the readers' points.
+- 2026-12-23T21:04Z Read by an outside reader, repairs under way. The second reading is still going.
+- 2026-12-23T21:05Z The coordinator read it whole; the first outside reading is in and repairs are under way. The second reading is still going.

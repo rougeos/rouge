@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:14Z
+updated: 2026-12-23T20:49Z
 blocked: The controller and native trial passed. Waiting for T976 on main, the T659 design review, actual Table integration and the normal workflow.
 parent: T659
 ---
@@ -100,3 +100,5 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T19:45Z Integrate the default action from T659 on the focused table. Confirm folder links enter their current destination without granting the link or submitting a Save draft. Kit T1001 covers accessible availability.
 - 2026-12-23T20:06Z After T1001 lands, use isOpenable for a navigable folder link. Keep a file link disabled and a selectable document separate from an allowed confirmation. Retain the destination check on entry.
 - 2026-12-23T20:14Z Kit T976 now uses 408b0e57a on kit/e-linked-folders. Two checks waiting on the same mount were timing each other. Kit reported 15 passes in 15 attempts after separating the measurements. Waiting for the joint tree and the design review.
+- 2026-12-23T20:49Z Compared T976 at 408b0e57a with 11e5824d8 from the Files controller trials. The link lookup, binding and TypeScript interface match. The Rust changes in links.rs are confined to tests.
+  - Kit reports 102 checks each on btrfs and ext4 on arm64. The joint x86_64 run, T659 design and real table integration are still needed.

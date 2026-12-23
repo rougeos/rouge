@@ -158,7 +158,7 @@ def password(a, read):
         return
     sys.path.insert(0, HERE)
     from atspi import Client
-    from behaviour import click, key, typed
+    from driving import click, key, typed
     with Client(a.p.pid).events() as ev:
         click(a, "password")
         typed("Zebra")

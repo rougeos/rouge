@@ -287,9 +287,21 @@ impl Comp {
 
     /// A scroll from the seat, sent to the client under the pointer as one
     /// axis frame.
-    pub fn scroll_input(&mut self, s: Scroll) {
-        let mut frame = AxisFrame::new(s.time).source(s.source);
+    pub fn scroll_input(&mut self, mut s: Scroll) {
         let finger = matches!(s.source, AxisSource::Finger | AxisSource::Continuous);
+        // An old button's grab keeps the focus in a window that a dialog holds
+        // by now (dialogs.rs). Of a scroll only its end goes in, the fingers'
+        // stop: it may have begun before.
+        let focus = self.seat.get_pointer().and_then(|p| p.current_focus());
+        if focus.and_then(|f| self.window_of(&f)).is_some_and(|w| self.holder(&w).is_some()) {
+            s.amount = s.amount.map(|a| a.filter(|v| finger && *v == 0.0));
+            s.v120 = [None; 2];
+            if s.amount == [None; 2] {
+                return;
+            }
+            self.glide_forget();
+        }
+        let mut frame = AxisFrame::new(s.time).source(s.source);
         let mut amount = s.amount;
         if s.source != AxisSource::Finger {
             self.glide_end();

@@ -512,7 +512,9 @@ impl Comp {
                     if wf.shadow_from.as_ref().is_none_or(|(k, num)| k != key || *num != p.number) {
                         let a = p.a.clamp(1, (n - 1) / 2);
                         let b = p.b.clamp(0, a);
-                        wf.shadow = nine_slices(p.px().unwrap_or_default(), n, a);
+                        let mut picture = p.px().unwrap_or_default().to_vec();
+                        clear_under(&mut picture, n, f64::from(r) * scale, b);
+                        wf.shadow = nine_slices(&picture, n, a);
                         wf.shadow_a = a;
                         wf.shadow_b = b;
                         wf.shadow_from = Some((key.clone(), p.number));
@@ -562,24 +564,50 @@ impl Comp {
     }
 }
 
+/// How far a pixel of a shadow's picture is from the edge of the window it
+/// goes around, less than 0 inside: a picture of `n` pixels a side, the
+/// window's edges `b` in from its own, its continuous corners of radius `r`.
+fn from_window(n: i32, r: f64, b: i32) -> impl Fn(i32, i32) -> f32 {
+    // The window's rounded rectangle, centered: half its side.
+    let half = f64::from(n) / 2.0;
+    let side = half - f64::from(b);
+    move |x, y| crate::corners::sd_continuous(f64::from(x) + 0.5 - half, f64::from(y) + 0.5 - half, side, side, r) as f32
+}
+
+/// Up to this far from its edge, the window covers the whole pixel. No shadow
+/// is drawn there: a see-through window would show it, in a band as wide as the
+/// corners' curves (T1021). A pixel it covers in part, on a curve, keeps the
+/// shadow that is seen beside the window there.
+const COVERED: f32 = -0.5;
+
+/// The painter's shadow, cleared where the window covers the whole pixel: it
+/// is cast by a box with no fill, and is painted under it too.
+fn clear_under(px: &mut [u8], n: i32, r: f64, b: i32) {
+    let from_edge = from_window(n, r, b);
+    for y in b..n - b {
+        for x in b..n - b {
+            if from_edge(x, y) <= COVERED {
+                let i = ((y * n + x) * 4) as usize;
+                px[i..i + 4].fill(0);
+            }
+        }
+    }
+}
+
 /// A plain shadow made in code (premultiplied), `n` pixels a side, around a
 /// window whose continuous corners have radius `r` and whose edges are `b` in
 /// from the picture's: darkest at the window's edge and fading to nothing `b`
 /// pixels out, with a line `line` pixels wide over it just outside the edge.
-/// Clear where the window covers the whole pixel: a see-through window would
-/// show it, in a band as wide as the corners' curves (T1021). A pixel it covers
-/// in part, on a curve, keeps the shadow that is seen beside the window there.
+/// Clear where the window covers the whole pixel ([`COVERED`]).
 /// `look`: how dark it is at the edge, and the line's color ([`made_look`]).
 fn made_shadow(n: i32, r: i32, b: i32, look: (f32, [u8; 4]), line: f32) -> Vec<u8> {
     let mut px = vec![0u8; (n * n * 4) as usize];
     let (alpha, [red, green, blue, opacity]) = look;
-    // The window's rounded rectangle, centered: half its side.
-    let half = f64::from(n) / 2.0;
-    let side = half - f64::from(b);
+    let from_edge = from_window(n, f64::from(r), b);
     for y in 0..n {
         for x in 0..n {
-            let d = crate::corners::sd_continuous(f64::from(x) + 0.5 - half, f64::from(y) + 0.5 - half, side, side, f64::from(r)) as f32;
-            if d <= -0.5 {
+            let d = from_edge(x, y);
+            if d <= COVERED {
                 continue;
             }
             let t = (1.0 - d.max(0.0) / b.max(1) as f32).clamp(0.0, 1.0);
@@ -719,7 +747,7 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{SHADOW_REACH_MAX, Shadow, corner_run, made_look, made_shadow, nine_slices, place, shadow_key};
+    use super::{COVERED, SHADOW_REACH_MAX, Shadow, clear_under, corner_run, from_window, made_look, made_shadow, nine_slices, place, shadow_key};
     use crate::painter::{Appearance, RADIUS_MAX};
     use smithay::utils::Rectangle;
 
@@ -784,6 +812,28 @@ mod tests {
             // The first row inside a straight edge is clear, the last outside it is not.
             let at = |y: i32| px[((y * n + n / 2) * 4 + 3) as usize];
             assert!(at(b) == 0 && at(b - 1) > 0 && clear > 0, "radius {r}: {} inside, {} outside", at(b), at(b - 1));
+        }
+    }
+
+    /// The painter's shadow is cleared in the same pixels, also at a radius
+    /// between two pixels, and every other is as it was painted.
+    #[test]
+    fn a_painted_shadow_is_cleared_under_the_window_only() {
+        for (r, b) in [(12.0, 59), (16.5, 81), (18.0, 89), (54.0, 177)] {
+            let n = 2 * (b + 2 * r as i32) + 1;
+            let mut px = vec![200u8; (n * n * 4) as usize];
+            clear_under(&mut px, n, r, b);
+            let (from_edge, mut cleared) = (from_window(n, r, b), 0);
+            for y in 0..n {
+                for x in 0..n {
+                    let (i, under) = (((y * n + x) * 4) as usize, from_edge(x, y) <= COVERED);
+                    assert_eq!(px[i..i + 4], if under { [0; 4] } else { [200; 4] }, "radius {r}: {x},{y}, {} from the edge", from_edge(x, y));
+                    cleared += i32::from(under);
+                }
+            }
+            // All of the window but what its corners cut away.
+            let side = n - 2 * b;
+            assert!(cleared < side * side && cleared > side * side * 9 / 10, "radius {r}: {cleared} of {}", side * side);
         }
     }
 

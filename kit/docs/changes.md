@@ -29,11 +29,27 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
-- **Note. A box that clips its content keeps its own shadow** (T1047), as in CSS. A `<view>` with both
-  `overflow-hidden` and a `shadow-*` class drew no shadow at all. Nothing to change in an app, but look
-  at a box of yours that has both: its shadow is there now.
-  - Quick Look has the shadow it always asked for.
-  - The content has the places it had. To use it: build the native module again.
+- **Note. A box that clips its content shows its own shadow** (T1047), as in CSS. A `<view>` with both
+  `overflow-hidden` and a `shadow-*` class drew no shadow at all.
+  - An app that worked around it, with a box for the shadow around the box that clips, can take that out.
+  - Look at a box of yours that has both: its shadow is there now. Its content has the places it had.
+  - Quick Look has the shadow it always asked for. To use it: build the native module again.
+- **New. Saving the app that a person chose for a kind: `saveDefaultApp(kind, appId)`** of `@rouge-kit/apps`
+  (T625; [packages/apps/README.md](../packages/apps/README.md), "Saving the person's choice"). For Settings'
+  Default Apps and "Always open with…".
+  - `saved` was read back. The next file that is opened goes by it.
+  - `choicesUnreadable`: the person's list is damaged. Nothing is written, so that no other choice is lost.
+  - `https` saves the browser for http too.
+  - Two apps that save at the same moment wait for each other, and both choices are kept (T1051).
+    `didOthersChange` says that a program of another maker changed other choices meanwhile.
+  - No reset yet (T575). Build the native module again.
+
+- **Note. On macOS a select's list that we draw is a menu to a screen reader** (T1058), as the system's
+  own is. VoiceOver's press now chooses the row it has just said.
+  - The inspect tree on a Mac says the same: `menu`, `menuitem`, and `checked` on the chosen row. A check
+    there that looks for `listbox`, `option` or `selected` in a select's list has to follow. On Linux
+    nothing changes.
+  - Only an app started with `KIT_SYSTEM_MENUS=0` draws that list itself on a Mac.
 
 - **Act, in an app that opens files. `launch.paths` holds strings and Buffers: a file whose name is not
   text can be opened** (T663; [app-structure.md](app-structure.md), "Launches").
@@ -74,7 +90,7 @@ Each entry says what changed, and one of:
   Default Apps.
   - The apps, the default and the reason are what `appsForFile` says for a file of that kind.
   - Each kind has a name in the session's language and its endings. The web and mail are in groups of their own.
-  - They only read. Nothing saves a choice yet.
+  - They only read. `saveDefaultApp`, above, saves a choice.
   - Build the native module again.
 - **New. A pinch on the touchpad reaches `onZoom` on our desktop** (T1025). It did on macOS already.
   - Nothing changes in an app that has `onZoom`: a pinch comes as `begin`, `change`s whose `scale`
@@ -95,6 +111,11 @@ Each entry says what changed, and one of:
   - The answer is for the look of a row. When the person goes through the link, ask again for that one
     name and open the `path` of that answer, following no link.
   - A disk that does not answer delays a call by two seconds once, and later calls not at all.
+- **Act, if you start work that a quit would cut short. `setUnfinishedWork` answers whether you may
+  start** (T1055; [app-structure.md](app-structure.md), "Work under way"). Call it before each piece of
+  work, and start nothing on `false`: the app is quitting, perhaps before `onClosing` has said so.
+  - It is a plain `boolean`, there when the call returns. `undefined` always gives `true`.
+  - Before, work begun just after an accepted Quit was cut short.
 - **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
   "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
   - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,

@@ -493,7 +493,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         e = crate::view_size::followed(e, n, id);
     }
     // Semantics and events
-    if let Some(r) = p.role {
+    // On macOS a select's list is told as a menu, its chosen option as the item with the check.
+    let told = if cfg!(target_os = "macos") { tree.mac_role(id) } else { p.role };
+    let is_menu_choice = told == Some(Role::MenuItem) && p.role == Some(Role::Option);
+    if let Some(r) = told {
         e = e.role(role(r))
     }
     if let Some(l) = &p.label {
@@ -504,7 +507,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if p.mixed {
         e = e.checked_mixed()
-    } else if let Some(c) = p.checked {
+    } else if let Some(c) = p.checked.or(is_menu_choice.then_some(p.selected)) {
         e = e.checked(c)
     }
     if p.disabled {
@@ -542,7 +545,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A list box's chosen option, a selected tab or toolbar button (the selectable roles).
     // An option reports selected or not (Rune otherwise reads an option it cannot focus as a group).
     // So does what a press only selects, a table's row.
-    if p.selected || p.press_selects || p.role == Some(kit_core::role::Role::Option) {
+    if !is_menu_choice && (p.selected || p.press_selects || p.role == Some(Role::Option)) {
         e = e.a11y_selected(p.selected)
     }
     // The renderer turns a client's request to take an element out of the selection into a press,
