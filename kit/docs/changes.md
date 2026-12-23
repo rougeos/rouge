@@ -43,6 +43,9 @@ Each entry says what changed, and one of:
   [crates/intl/README.md](../crates/intl/README.md)). A system service says what happened as an id
   and values, and the program that shows it finds the text in the person's languages. The same
   message gives the same id and the same text as in TSX.
+  - It writes dates, times, relative times, lists, durations, percents, currencies and sizes of files
+    too, in the person's language and region, from one file of data that programs share. TSX gets the
+    same from it as `fmt` later (stage 5 of the localization plan).
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:
