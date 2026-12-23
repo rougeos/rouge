@@ -1,8 +1,12 @@
 # Several windows in one app (T820)
 
-**Status: accepted by the kit coordinator, 2026-12-23. Step 1 is being built** (section 8). Today an app
-draws one window; a second `<Window>` is not drawn, and the app's log says so. Files needs several: New
-Window, transfers in a window of their own, and one dialog for each app that asks for a file (T935).
+**Status: accepted by the kit coordinator, 2026-12-23. Step 1 is on `main`, step 2 is being built**
+(section 8). How an app uses several windows is in [app-structure.md](../app-structure.md), "Several
+windows"; this page is the design and its reasons.
+
+Before it an app drew one window; a second `<Window>` was not drawn, and the app's log said so. Files needs
+several: New Window, transfers in a window of their own, and one dialog for each app that asks for a file
+(T935).
 
 It stands on [several-surfaces.md](several-surfaces.md) (T808), which made the tree, the protocol and
 the state of the drawing side ready for several roots.
