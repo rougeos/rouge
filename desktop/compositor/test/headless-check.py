@@ -17404,6 +17404,11 @@ def opening(renderer, target, work):
         goes_back("and no window comes after that", ib, LIFE + 0.5)
         b(f"d activate more {b('token none').split()[-1]}")
         check(state() == ([more], [more]), f"{renderer}: once it has the keyboard again it does: {state()} (T820)")
+        desk("layer prompt overlay 100 60 ffff00 anchor=b keyboard=exclusive")
+        b(f"activate {b('token none').split()[-1]}")
+        desk("layer-destroy prompt")
+        marked = next(w["attention"] for w in windows() if w["id"] == ib)
+        check(state() == ([more], [more]) and marked, f"{renderer}: nor under a prompt that has the keyboard, or as it goes: {state()}, marked: {marked} (T820)")
         b("d close more")
         click(on_b)
         # So does a second one of the app that had the keyboard.
