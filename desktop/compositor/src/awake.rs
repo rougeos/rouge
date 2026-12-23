@@ -15,10 +15,11 @@
 //!   program the person runs outside a sandbox can put itself in a unit named
 //!   after any app, and is then shown, and stopped, as that app.
 //! - **A stop** goes by the id, for all of the app's windows, and ends when
-//!   the person allows the app again or the app has quit: its last sandbox
-//!   has ended and the units it ran in are gone. A window or a connection
-//!   closed and opened again changes nothing, and what the app starts while
-//!   it runs is stopped too.
+//!   the person allows the app again or the app has quit: none of its programs
+//!   is connected, no sandbox of its is open, and nothing runs in the units it
+//!   was seen in (`awake_quit_look`). A window or a connection closed and
+//!   opened again changes nothing, and what the app starts while it runs is
+//!   stopped too.
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -44,15 +45,18 @@ use crate::state::{ClientState, Comp};
 
 /// The surfaces of one app that may ask at once; one more is not counted.
 const MAX_PER_APP: usize = 64;
+/// The units of a stopped app that are remembered; one more is not.
+const MAX_UNITS: usize = 16;
 /// The longest `/proc/PID/cgroup` that is read; a real one has a few hundred
-/// bytes.
-const MAX_GROUP: u64 = 4096;
+/// bytes. A longer one names nobody.
+const MAX_GROUP: usize = 4096;
 /// The longest app id.
 const MAX_ID: usize = 255;
 /// `getsockopt`'s name for the peer's descriptor (asm-generic/socket.h).
 const SO_PEERPIDFD: libc::c_int = 77;
 
-/// The unit a program ran in when it connected, if it is named after an app.
+/// The unit or slice a program ran in when it connected, if it is named after
+/// an app of the image.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unit {
     id: String,
@@ -62,9 +66,11 @@ pub struct Unit {
 }
 
 impl Unit {
-    /// Whether it is there still, and not one made since with its name.
+    /// Whether something runs in it still, and it is not one made since with
+    /// its name. (A slice may stay when all that was in it has ended: the
+    /// kernel says then that it is empty.)
     fn runs(&self, groups: &Path) -> bool {
-        group_number(groups, &self.path) == Some(self.number)
+        group_number(groups, &self.path) == Some(self.number) && !is_empty(groups, &self.path)
     }
 }
 
@@ -91,22 +97,18 @@ enum Who {
     App(String),
 }
 
-/// A surface that asks, and how many times it did.
-struct Keeper {
-    times: u32,
-    who: Who,
-}
-
 /// An app in the list a piece is told: its id, and whether it is stopped.
 type Listed = (String, bool);
 
 pub struct Awake {
     _global: IdleInhibitManagerState,
-    /// The surfaces that ask, of who is counted. The library says when an
-    /// object goes by its client's request only: a surface that goes is
-    /// forgotten by `keeper_gone`.
-    keepers: HashMap<ObjectId, Keeper>,
-    /// The apps the person stopped, each with the units it ran in.
+    /// How many requests each surface has, counted or not: the library names
+    /// the surface when one goes, not which. It does so by the client's request
+    /// only: a surface that goes is forgotten by `keeper_gone`.
+    asked: HashMap<ObjectId, u32>,
+    /// The surfaces whose requests are counted, and for whom.
+    keepers: HashMap<ObjectId, Who>,
+    /// The apps the person stopped, each with the units it was seen in.
     stops: HashMap<String, Vec<Arc<Unit>>>,
     /// As the piece is told it.
     list: Vec<Listed>,
@@ -117,6 +119,7 @@ impl Awake {
     pub fn new(dh: &DisplayHandle) -> Self {
         Awake {
             _global: IdleInhibitManagerState::new::<Comp>(dh),
+            asked: HashMap::new(),
             keepers: HashMap::new(),
             stops: HashMap::new(),
             list: Vec::new(),
@@ -129,7 +132,7 @@ impl Awake {
         self.list.iter().map(|(id, stopped)| serde_json::json!({"id": id, "stopped": stopped})).collect()
     }
 
-    /// For the check: the surfaces that ask and are known, the apps stopped.
+    /// For the check: the surfaces that are counted, the apps stopped.
     pub fn report(&self) -> (usize, usize) {
         (self.keepers.len(), self.stops.len())
     }
@@ -154,15 +157,20 @@ fn is_app_id(id: &str) -> bool {
         && id.split('.').all(|e| !e.is_empty() && e.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'))
 }
 
-/// The app a control group is named after: that of the first slice under
-/// `app.slice` that has an app's name (a terminal gives each of its tabs a
-/// scope in its own), or of the first unit. What is inside a unit is the
-/// app's own to name, and is not read.
-fn app_of_group(path: &str) -> Option<String> {
-    for part in path.split('/').skip_while(|p| *p != "app.slice").skip(1) {
-        let id = app_of_unit(part);
-        if id.is_some() || !part.ends_with(".slice") {
-            return id;
+/// The app a control group is named after, and the group that has the name:
+/// the first slice under `app.slice` with an app's name (a terminal gives each
+/// of its tabs a scope in its own), or the first unit. What is inside is the
+/// app's own to name, to make and to remove, and is not read.
+fn app_of_group(path: &str) -> Option<(String, &str)> {
+    const SLICE: &str = "/app.slice/";
+    let mut end = path.find(SLICE)? + SLICE.len() - 1;
+    for part in path[end + 1..].split('/') {
+        end += 1 + part.len();
+        if let Some(id) = app_of_unit(part) {
+            return Some((id, &path[..end]));
+        }
+        if !part.ends_with(".slice") {
+            break;
         }
     }
     None
@@ -186,28 +194,58 @@ fn app_of_unit(unit: &str) -> Option<String> {
 
 /// The unit of who connected, read when it connects. The process is held by a
 /// descriptor of the kernel's meanwhile: if it still runs after its number
-/// was used, the number was its own.
+/// was used, the number was its own. None too if the image has no such app.
 pub fn unit_of(stream: &UnixStream, pid: libc::pid_t, places: &Places) -> Option<Arc<Unit>> {
-    let path = places.group.clone().or_else(|| group_of(stream, pid))?;
-    let id = app_of_group(&path)?;
-    let number = group_number(&places.groups, &path)?;
-    Some(Arc::new(Unit { id, path, number }))
+    let group = places.group.clone().or_else(|| group_of(stream, pid))?;
+    let (id, path) = app_of_group(&group)?;
+    if !places.entries.join(format!("{id}.desktop")).is_file() {
+        return None;
+    }
+    let number = group_number(&places.groups, path)?;
+    Some(Arc::new(Unit { id, path: path.into(), number }))
+}
+
+/// One more unit a stopped app is seen in; those that have ended make room.
+fn remember(units: &mut Vec<Arc<Unit>>, unit: &Arc<Unit>, groups: &Path) {
+    if units.contains(unit) {
+        return;
+    }
+    units.retain(|u| u.runs(groups));
+    if units.len() < MAX_UNITS {
+        units.push(unit.clone());
+    }
 }
 
 /// The control group of who connected, whose number is `pid`.
 fn group_of(stream: &UnixStream, pid: libc::pid_t) -> Option<String> {
     let process = process_of(stream)?;
     let mut text = String::new();
-    std::fs::File::open(format!("/proc/{pid}/cgroup")).ok()?.take(MAX_GROUP).read_to_string(&mut text).ok()?;
-    let path = text.lines().find_map(|l| l.strip_prefix("0::"))?.to_string();
+    std::fs::File::open(format!("/proc/{pid}/cgroup")).ok()?.take(MAX_GROUP as u64 + 1).read_to_string(&mut text).ok()?;
+    let path = group_in(&text)?.to_string();
     still_runs(&process).then_some(path)
 }
 
-fn group_number(groups: &Path, path: &str) -> Option<u64> {
+/// The control group in the text of `/proc/PID/cgroup`: its one line's, whole.
+fn group_in(text: &str) -> Option<&str> {
+    let path = text.strip_prefix("0::")?.strip_suffix('\n')?;
+    (text.len() <= MAX_GROUP && !path.contains('\n')).then_some(path)
+}
+
+/// Where a control group is.
+fn folder(groups: &Path, path: &str) -> Option<PathBuf> {
     // (No `..` is in a path of the kernel's; one would lead out of `groups`.)
     let path = Path::new(path.strip_prefix('/')?);
-    let is_plain = path.components().all(|c| matches!(c, std::path::Component::Normal(_)));
-    is_plain.then(|| std::fs::metadata(groups.join(path)).ok())?.map(|m| m.ino())
+    path.components().all(|c| matches!(c, std::path::Component::Normal(_))).then(|| groups.join(path))
+}
+
+fn group_number(groups: &Path, path: &str) -> Option<u64> {
+    Some(std::fs::metadata(folder(groups, path)?).ok()?.ino())
+}
+
+/// Whether the kernel says that nothing runs in the group, nor in one in it.
+fn is_empty(groups: &Path, path: &str) -> bool {
+    let events = folder(groups, path).and_then(|f| std::fs::read_to_string(f.join("cgroup.events")).ok());
+    events.is_some_and(|e| e.lines().any(|l| l == "populated 0"))
 }
 
 /// The kernel's descriptor of the process that connected.
@@ -244,13 +282,13 @@ enum Word {
 
 impl IdleInhibitHandler for Comp {
     fn inhibit(&mut self, surface: WlSurface) {
-        if let Some(k) = self.awake.keepers.get_mut(&surface.id()) {
-            k.times = k.times.saturating_add(1);
+        *self.awake.asked.entry(surface.id()).or_default() += 1;
+        if self.awake.keepers.contains_key(&surface.id()) {
             return;
         }
         let Some(who) = self.who_asks(&surface) else { return };
         if let Who::App(id) = &who {
-            let asking = self.awake.keepers.values().filter(|k| k.who == who).count();
+            let asking = self.awake.keepers.values().filter(|k| *k == who).count();
             if asking >= MAX_PER_APP {
                 if first_time_told(&surface) {
                     tracing::warn!("app {id}: {MAX_PER_APP} of its surfaces ask to keep the screen on: one more is not counted");
@@ -258,15 +296,15 @@ impl IdleInhibitHandler for Comp {
                 return;
             }
         }
-        self.awake.keepers.insert(surface.id(), Keeper { times: 1, who });
+        self.awake.keepers.insert(surface.id(), who);
         self.schedule_redraw();
     }
 
     fn uninhibit(&mut self, surface: WlSurface) {
-        // (None: not counted, or the surface went first.)
-        let Some(k) = self.awake.keepers.get_mut(&surface.id()) else { return };
-        k.times -= 1;
-        if k.times == 0 {
+        // (None: the surface went first.)
+        let Some(n) = self.awake.asked.get_mut(&surface.id()) else { return };
+        *n -= 1;
+        if *n == 0 {
             self.keeper_gone(&surface);
         }
     }
@@ -278,6 +316,14 @@ fn first_time_told(surface: &WlSurface) -> bool {
     surface.client().and_then(|c| c.get_data::<ClientState>().map(|d| !d.not_counted.swap(true, Ordering::Relaxed))).unwrap_or(false)
 }
 
+/// The app a program is, for all that is here: its sandbox's id, or its unit's.
+fn id_of(client: &ClientState) -> Option<&str> {
+    match (&client.app, &client.unit) {
+        (Some(app), _) => app.id.as_deref().filter(|id| is_app_id(id)),
+        (None, unit) => unit.as_ref().map(|u| u.id.as_str()),
+    }
+}
+
 impl Comp {
     /// None: nobody the person could be told of.
     fn who_asks(&self, surface: &WlSurface) -> Option<Who> {
@@ -286,31 +332,32 @@ impl Comp {
         if data.shell.is_some() {
             return Some(Who::Desktop);
         }
-        let id = match (&data.app, &data.unit) {
-            (Some(app), _) => app.id.as_ref().filter(|id| is_app_id(id)),
-            (None, Some(unit)) => Some(&unit.id).filter(|id| self.awake.places.entries.join(format!("{id}.desktop")).is_file()),
-            (None, None) => None,
-        };
+        let id = id_of(data);
         if id.is_none() && first_time_told(surface) {
             let peer = crate::clients::key_of(data).map(|k| k.to_string()).unwrap_or_default();
             tracing::info!("{peer} asks to keep the screen on: not counted, no installed app is known for it");
         }
-        id.cloned().map(Who::App)
+        id.map(|id| Who::App(id.into()))
     }
 
     /// A surface is destroyed, or asks no longer. (Any surface, while the
     /// screen is kept on: the one that asks may have been under it.)
     pub fn keeper_gone(&mut self, surface: &WlSurface) {
+        self.awake.asked.remove(&surface.id());
         if self.awake.keepers.remove(&surface.id()).is_some() || self.idle.is_kept_on() {
             self.schedule_redraw();
         }
     }
 
     /// Whether something on the screen keeps it on, looked at again: right
-    /// after a frame pass, drawn or not, when the screen is given back, and
-    /// when the person stopped an app. Not in between: until the next pass, a
-    /// surface that was hidden and is shown again still has its old answer.
-    /// So a request, its end and a surface that goes only ask for a pass.
+    /// after a frame pass, drawn or not, when the screen is given back, when
+    /// the person stopped an app, and when they can do so no more, or again
+    /// (feed.rs). Not in between: until the next pass, a surface that was
+    /// hidden and is shown again still has its old answer.
+    /// So a request, its end and a surface that goes only ask for a pass: one
+    /// always comes while the session has the screen, and without it nothing is
+    /// shown, whatever the last frame was. (Nothing here turns a display off
+    /// yet; with one off nothing is shown either, and that belongs here then.)
     pub fn keep_awake_look(&mut self) {
         if self.awake.keepers.is_empty() && self.awake.list.is_empty() && !self.idle.is_kept_on() {
             return;
@@ -334,7 +381,7 @@ impl Comp {
             if surface_primary_scanout_output(s, states).is_none_or(|o| o != self.output) {
                 return;
             }
-            match &k.who {
+            match k {
                 Who::Desktop => desktop = true,
                 Who::App(id) => apps.push(id.clone()),
             }
@@ -348,67 +395,86 @@ impl Comp {
         (desktop, apps)
     }
 
-    /// The person stopped an app, or allows it again, on the piece that shows
-    /// it. It only takes away what the app asked for, or gives that back. One
-    /// that asks for nothing now is no fault: it may just have gone.
-    pub fn awake_said(&mut self, say: Say) {
-        let Say { awake, id } = say;
-        match awake {
-            Word::Stop => {
-                let asks = self.awake.keepers.values().any(|k| matches!(&k.who, Who::App(i) if *i == id));
-                if !asks || self.awake.stops.contains_key(&id) {
-                    return;
+    /// The person stopped apps, or allows them again, on the piece that shows
+    /// them. It only takes away what an app asked for, or gives that back. One
+    /// that asks for nothing now is not stopped (it may just have gone), and one
+    /// that is stopped may be allowed at any time.
+    pub fn awake_said(&mut self, said: Vec<Say>) {
+        // The last word on each.
+        let said: BTreeMap<String, Word> = said.into_iter().map(|s| (s.id, s.awake)).collect();
+        for (id, word) in said {
+            match word {
+                Word::Stop => {
+                    let asks = self.awake.keepers.values().any(|k| matches!(k, Who::App(i) if *i == id));
+                    if asks && !self.awake.stops.contains_key(&id) {
+                        tracing::info!("app {id}: stopped from keeping the screen on");
+                        let (_, units) = self.connected(&id);
+                        self.awake.stops.insert(id, units);
+                    }
                 }
-                tracing::info!("app {id}: stopped from keeping the screen on");
-                let units = self.units_connected(&id);
-                self.awake.stops.insert(id, units);
-            }
-            Word::Allow => {
-                if self.awake.stops.remove(&id).is_none() {
-                    return;
+                Word::Allow => {
+                    if self.awake.stops.remove(&id).is_some() {
+                        tracing::info!("app {id}: may keep the screen on again");
+                    }
                 }
-                tracing::info!("app {id}: may keep the screen on again");
             }
         }
         self.keep_awake_look();
     }
 
-    /// The units an app runs in, of those with a connection.
-    fn units_connected(&self, id: &str) -> Vec<Arc<Unit>> {
+    /// Whether a program of the app is connected, and the units those are in.
+    fn connected(&self, id: &str) -> (bool, Vec<Arc<Unit>>) {
         let handle = self.dh.backend_handle();
         let mut clients = Vec::new();
         handle.with_all_clients(|c| clients.push(c));
-        let mut units: Vec<Arc<Unit>> = Vec::new();
+        let (mut is_any, mut units) = (false, Vec::new());
         for client in clients {
             let Ok(data) = handle.get_client_data(client) else { continue };
-            let Some(unit) = data.downcast_ref::<ClientState>().and_then(|d| d.unit.as_ref()) else { continue };
-            if unit.id == id && !units.contains(unit) {
+            let Some(client) = data.downcast_ref::<ClientState>() else { continue };
+            if client.gone.load(Ordering::Relaxed) || id_of(client) != Some(id) {
+                continue;
+            }
+            is_any = true;
+            if let Some(unit) = &client.unit
+                && units.len() < MAX_UNITS
+                && !units.contains(unit)
+            {
                 units.push(unit.clone());
             }
         }
-        units
+        (is_any, units)
     }
 
-    /// A program connected from a unit: a stop of its app holds for it too,
-    /// if the app has not quit since.
-    pub fn awake_connected(&mut self, unit: &Arc<Unit>) {
-        self.awake_ended(&unit.id);
-        let groups = &self.awake.places.groups;
-        if let Some(units) = self.awake.stops.get_mut(&unit.id)
-            && !units.contains(unit)
-        {
-            units.retain(|u| u.runs(groups));
-            units.push(unit.clone());
+    /// A program connects from a unit (it is not connected yet): a stop of its
+    /// app holds for it too, if the app has not quit since.
+    pub fn awake_connects(&mut self, unit: &Arc<Unit>) {
+        self.awake_quit_look(&unit.id);
+        if let Some(units) = self.awake.stops.get_mut(&unit.id) {
+            remember(units, unit, &self.awake.places.groups);
         }
     }
 
-    /// Something an app ran in has ended: a stop does not outlive the app.
-    pub fn awake_ended(&mut self, id: &str) {
+    /// Programs went, if any did: looked at after each turn of theirs.
+    pub fn awake_left(&mut self) {
+        if self.peers.left.swap(false, Ordering::Relaxed) {
+            let stopped: Vec<String> = self.awake.stops.keys().cloned().collect();
+            stopped.iter().for_each(|id| self.awake_quit_look(id));
+        }
+    }
+
+    /// A stop does not outlive the app. It has quit when no program of its is
+    /// connected, no sandbox of its is open, and nothing runs in the units it
+    /// was seen in: all three, looked at whenever one may have changed (a
+    /// program connects or goes, a sandbox opens or ends). Nobody says when a
+    /// unit ends; the app cannot start again without one of the others.
+    pub fn awake_quit_look(&mut self, id: &str) {
         let Some(units) = self.awake.stops.get(id) else { return };
-        if !self.contexts.has(id) && !units.iter().any(|u| u.runs(&self.awake.places.groups)) {
-            self.awake.stops.remove(id);
-            tracing::info!("app {id}: it has quit, and may keep the screen on when it runs again");
+        if self.contexts.has(id) || self.connected(id).0 || units.iter().any(|u| u.runs(&self.awake.places.groups)) {
+            return;
         }
+        self.awake.stops.remove(id);
+        tracing::info!("app {id}: it has quit, and may keep the screen on when it runs again");
+        self.keep_awake_look();
     }
 }
 
@@ -436,7 +502,15 @@ mod tests {
             // Named by who is outermost, not by what it makes inside.
             ("app-org.example.App-1.scope/app-org.example.Other-1.scope", "org.example.App"),
         ] {
-            assert_eq!(app_of_group(&format!("{SLICE}/{unit}")).as_deref(), Some(id), "{unit}");
+            assert_eq!(app_of_group(&format!("{SLICE}/{unit}")).map(|(i, _)| i).as_deref(), Some(id), "{unit}");
+        }
+        // The group is the one with the name, whatever is in it.
+        for (unit, inside) in [
+            ("app-org.example.App.service", ""), ("app-org.example.App.service", "/a/b"), ("app-org.example.Terminal.slice", "/tab-7.scope"),
+            ("app-shell.slice/app-shell-org.example.Terminal.slice", "/tab-7.scope"),
+        ] {
+            let named = format!("{SLICE}/{unit}");
+            assert_eq!(app_of_group(&format!("{named}{inside}")).map(|(_, p)| p), Some(named.as_str()), "{unit}{inside}");
         }
     }
 
@@ -476,13 +550,54 @@ mod tests {
     }
 
     #[test]
+    fn a_unit_runs_until_it_is_gone_or_empty_and_sixteen_are_remembered() {
+        let groups = std::env::temp_dir().join(format!("awake-units-{}", std::process::id()));
+        let unit = |n: usize| {
+            let path = format!("/app.slice/{n}");
+            std::fs::create_dir_all(groups.join(&path[1..])).unwrap();
+            let number = group_number(&groups, &path).unwrap();
+            Arc::new(Unit { id: "org.a.A".into(), path, number })
+        };
+        let events = |n: usize, text: &str| std::fs::write(groups.join(format!("app.slice/{n}/cgroup.events")), text).unwrap();
+        let mut units = Vec::new();
+        for n in 0..MAX_UNITS {
+            remember(&mut units, &unit(n), &groups);
+            remember(&mut units, &unit(n), &groups);
+        }
+        let more = unit(MAX_UNITS);
+        assert!(more.runs(&groups));
+        events(3, "populated 1\nfrozen 0\n");
+        remember(&mut units, &more, &groups);
+        assert!(units.len() == MAX_UNITS && !units.contains(&more), "one more is not remembered");
+        // A slice whose last program has ended; then there is room.
+        events(3, "populated 0\nfrozen 0\n");
+        assert!(!units[3].runs(&groups));
+        remember(&mut units, &more, &groups);
+        assert!(units.len() == MAX_UNITS && units.contains(&more));
+        std::fs::remove_dir_all(&groups).unwrap();
+        assert!(!more.runs(&groups));
+    }
+
+    #[test]
+    fn a_group_is_read_from_one_whole_line() {
+        assert_eq!(group_in("0::/a/b\n"), Some("/a/b"));
+        let long = |n: usize| format!("0::/{}\n", "a".repeat(n - 5));
+        assert_eq!(group_in(&long(MAX_GROUP)).map(str::len), Some(MAX_GROUP - 4));
+        for none in ["", "0::/a", "1:cpu:/a\n0::/a\n", "0::/a\n1:cpu:/a\n", "0::/a\nb\n", "1:cpu:/a\n", &long(MAX_GROUP + 1)] {
+            assert_eq!(group_in(none), None, "{none:.40}");
+        }
+    }
+
+    #[test]
     fn the_group_is_that_of_who_connected() {
         // (The peer of a pair is this very process.)
         let (a, _b) = UnixStream::pair().unwrap();
         let own = std::fs::read_to_string("/proc/self/cgroup").unwrap();
-        let own = own.lines().find_map(|l| l.strip_prefix("0::")).map(str::to_string);
-        assert!(own.is_some(), "no control groups of version 2 here");
+        let own = group_in(&own).map(str::to_string);
+        assert!(own.is_some(), "no control groups of version 2 alone here");
         assert_eq!(group_of(&a, std::process::id() as libc::pid_t), own);
+        // (By its number, not whoever asks: no process has this one.)
+        assert_eq!(group_of(&a, libc::pid_t::MAX), None);
         // One that has ended is nobody's group: its number may be another's.
         // The child connects and ends; its number stays until it is waited for.
         let path = std::env::temp_dir().join(format!("awake-peer-{}", std::process::id()));

@@ -931,9 +931,10 @@ shares no build with the renderer.
   - Any app may ask for it, with a surface (`zwp_idle_inhibit_manager_v1`). It holds only while the last
     frame showed that surface and the session has the screen. Hidden, covered whole, or gone, it
     holds nothing. One point of it left to see is seen.
-  - It holds only while the person can be told of it and stop it: while a piece with `awake = yes` runs
-    and is heard. Between two of its starts nothing holds, and the screen's time starts again when it
-    is back. A request of the shell's own pieces needs no such piece.
+  - It holds only while the person can be told of it and stop it: while a piece with `awake = yes` runs,
+    is heard, and has read what it was sent. So nothing holds between two of its starts, nor before it
+    has read its first state, nor once it has left its feed unread for 5 s, until it has read all of
+    it. A request of the shell's own pieces needs no such piece.
   - Which app it is, is never the app's own word. In a sandbox it is the id the sandbox gave. A program
     outside one is the app its unit is named after, if the image has a desktop entry of that id: the
     unit it ran in when it connected (`app-ID.service`, `app-ID@….service`, `app-ID-….scope` or, for
@@ -943,10 +944,12 @@ shares no build with the renderer.
   - The piece's state line carries `"awake":[{"id":"org.example.Video","stopped":false}]`: each app whose
     request holds now, or would if it were not stopped. It is the whole list at each change.
   - The piece says back, one line each, `{"awake":"stop","id":"…"}` or `{"awake":"allow","id":"…"}`. There is
-    no answer but the next state line. A line for an app that asks for nothing now does nothing.
+    no answer but the next state line. A stop for an app that asks for nothing now does nothing. An app
+    that is stopped can be allowed at any time.
   - A stop is for the app, not for a window: it holds for all of its windows and connections, and for
-    what it starts while it runs, until the person allows the app again or the app has quit (its last
-    sandbox has ended, and the units it ran in are gone). It outlives a restart of the piece.
+    what it starts while it runs, until the person allows the app again or the app has quit: none of its
+    programs is connected, no sandbox of its is open, and nothing runs in the units it was seen in (16
+    of them are remembered). It outlives a restart of the piece.
   - One app has 64 surfaces that ask, at most; one more is not counted.
   - It is about the screen only. A closed lid and the person's own Sleep win, whatever an app asked.
 - **The control socket** is a development and test tool, off unless `--control` is given. It is
@@ -1052,8 +1055,9 @@ What a client can and cannot do today:
   - The piece with `awake = yes` is the only one that can write to the compositor on its feed. What is
     read there can only take from an app what it asked for, or give that back: it cannot keep the
     screen on, and no other request is known there. Anything else, or a line of more than 512 bytes,
-    ends the piece's side for writing in one line of the log. No app keeps the screen on then until the
-    piece starts again, as nobody could stop it. 4 KiB are read in one turn of the loop at most.
+    ends the piece's side for writing in one line of the log, and nothing read together with it is done.
+    No app keeps the screen on then until the piece starts again, as nobody could stop it. 4 KiB are read
+    in one turn of the loop at most.
   - A unit's name is read from the kernel for the process that connected, held by a descriptor
     meanwhile (`SO_PEERPIDFD`), so a process number used again names nobody.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for

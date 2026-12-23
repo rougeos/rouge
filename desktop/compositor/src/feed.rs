@@ -103,8 +103,12 @@
 //!   give that back. Anything else, or a line of more than `HEARD_MAX` bytes,
 //!   ends the piece's side for writing, in one line of the log: it reads its
 //!   feed as before, and as nobody could stop an app then, no app keeps the
-//!   screen on until the piece starts again. At most a `CHUNK` is read in one
-//!   turn of the loop.
+//!   screen on until the piece starts again; nothing it said in the same read
+//!   is done. At most a `CHUNK` is read in one turn of the loop; what is left
+//!   when the piece ends is read then.
+//!   No app keeps the screen on either until the piece has read its first
+//!   state, nor once something sent has waited `TAKEN_WITHIN` for it to read,
+//!   until it has read all: what it shows is not what is.
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display
@@ -156,6 +160,14 @@ const EVENTS_MAX: usize = 32;
 const HEARD_MAX: usize = 512;
 /// What is read of a piece in one turn of the loop.
 const CHUNK: usize = 4096;
+/// The turns' worth that is read of a piece that ends: more than its socket
+/// holds.
+const CHUNKS_LEFT: usize = 128;
+/// How long a piece may leave what it is sent unread (T868).
+const TAKEN_WITHIN: Duration = Duration::from_secs(5);
+/// How soon a piece that starts is looked at, whether it has read its first
+/// state; then after twice the time, and so on up to `TAKEN_WITHIN`.
+const TAKEN_LOOK: Duration = Duration::from_millis(100);
 
 /// A key the compositor keeps for the system (T555): what a piece with
 /// `keys = system` is told, by the name on its line.
@@ -234,6 +246,8 @@ pub struct Feed {
     caps_lock: bool,
     /// The key lines built, for the control socket's `feed`.
     keys: u64,
+    /// `TAKEN_WITHIN`, or the check's (main.rs).
+    pub taken_within: Option<Duration>,
 }
 
 struct Conn {
@@ -251,6 +265,29 @@ struct Conn {
     /// What it says is read; the line not yet whole.
     is_heard: bool,
     heard: Vec<u8>,
+    /// It has read its first state, and nothing since has waited
+    /// `TAKEN_WITHIN`. (Followed only for `awake`, as the next.)
+    is_current: bool,
+    /// Since when something sent is not read, while a timer looks at it.
+    unread_since: Option<Instant>,
+}
+
+impl Conn {
+    /// What the piece said, a turn's at most. Err: it is not heard any more,
+    /// and why; nothing is given if it is ending, as its end says that.
+    fn hear(&mut self) -> Result<Vec<Say>, &'static str> {
+        let mut chunk = [0; CHUNK];
+        match (&self.stream).read(&mut chunk) {
+            Ok(n) if n > 0 => hear(&mut self.heard, &chunk[..n]),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => Ok(Vec::new()),
+            _ if hung_up(&self.stream) => Err(""),
+            _ => Err("nothing more"),
+        }
+    }
+
+    fn has_read_all(&self) -> bool {
+        self.watch.is_none() && !is_unread(&self.stream)
+    }
 }
 
 /// What waits for one piece: the rest of the line being sent, and the
@@ -411,24 +448,32 @@ fn on_writable(q: &mut Queue, stream: &UnixStream, error: bool) -> Wake {
     }
 }
 
+/// Whether the piece has not read all that was sent to it. (Of a Unix socket
+/// the kernel counts what its other end has not read.)
+fn is_unread(stream: &UnixStream) -> bool {
+    let mut n: libc::c_int = 0;
+    // SAFETY: writes one int into a value of its size.
+    let r = unsafe { libc::ioctl(stream.as_raw_fd(), libc::TIOCOUTQ, &raw mut n) };
+    r != 0 || n > 0
+}
+
 /// The lines in what was read, after the `rest` of what was read before, which
-/// then keeps the line not yet whole. Err: a line that is none of ours, or too
-/// long to be one, after those before it.
-fn hear(rest: &mut Vec<u8>, chunk: &[u8]) -> (Vec<Say>, Result<(), &'static str>) {
+/// then keeps the line not yet whole. Err: one is none of ours, or too long to
+/// be one; the others count for nothing then.
+fn hear(rest: &mut Vec<u8>, chunk: &[u8]) -> Result<Vec<Say>, &'static str> {
     rest.extend_from_slice(chunk);
     let mut said = Vec::new();
     while let Some(n) = rest.iter().position(|b| *b == b'\n') {
         let line: Vec<u8> = rest.drain(..=n).collect();
         if n > HEARD_MAX {
-            return (said, Err("a line that is too long"));
+            return Err("a line that is too long");
         }
         match serde_json::from_slice(&line) {
             Ok(say) => said.push(say),
-            Err(_) => return (said, Err("a line that is not known")),
+            Err(_) => return Err("a line that is not known"),
         }
     }
-    let end = if rest.len() > HEARD_MAX { Err("a line that is too long") } else { Ok(()) };
-    (said, end)
+    if rest.len() > HEARD_MAX { Err("a line that is too long") } else { Ok(said) }
 }
 
 /// The piece closed its end, or shut it both ways. (Shut for writing alone,
@@ -474,7 +519,7 @@ impl Comp {
         self.feed_detach(i);
         let (keys, awake) = (self.shell[i].keys, self.shell[i].awake);
         let queue = Queue::new(self.feed_line(keys, awake));
-        let conn = Conn { stream, queue, watch: None, generation, keys, awake, is_heard: false, heard: Vec::new() };
+        let conn = Conn { stream, queue, watch: None, generation, keys, awake, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
         if awake {
             self.feed_listen(i);
@@ -490,54 +535,91 @@ impl Comp {
         let generation = c.generation;
         let source = c.stream.try_clone().map_err(|e| e.to_string()).and_then(|fd| {
             self.handle
-                .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, stream, state: &mut Comp| {
-                    let is_ours = state.feed.conns.get(&i).is_some_and(|c| c.generation == generation && c.is_heard);
-                    Ok(if is_ours && state.feed_hear(i, stream) { PostAction::Continue } else { PostAction::Remove })
+                .insert_source(Generic::new(fd, Interest::READ, Mode::Level), move |_, _, state: &mut Comp| {
+                    let is_ours = state.feed.conns.get(&i).is_some_and(|c| c.generation == generation);
+                    Ok(if is_ours && state.feed_hear(i) { PostAction::Continue } else { PostAction::Remove })
                 })
                 .map_err(|e| e.to_string())
         });
         match source {
-            Ok(_) => {
-                c.is_heard = true;
-                // An app may keep the screen on from now: looked at again.
-                self.schedule_redraw();
-            }
+            Ok(_) => c.is_heard = true,
             Err(e) => tracing::warn!("shell process `{}`: what it says on its feed cannot be read ({e}): no app keeps the screen on", self.shell[i].name()),
         }
     }
 
     /// Reads what the piece said, a turn's at most, and does it; whether it is
     /// heard further.
-    fn feed_hear(&mut self, i: usize, mut stream: &UnixStream) -> bool {
-        let Some(c) = self.feed.conns.get_mut(&i) else { return false };
-        let mut chunk = [0; CHUNK];
-        let (said, end) = match stream.read(&mut chunk) {
-            Ok(n) if n > 0 => hear(&mut c.heard, &chunk[..n]),
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => return true,
-            // (Most often the piece is ending: that is said where its end is.)
-            _ if hung_up(&c.stream) => (Vec::new(), Err("")),
-            _ => (Vec::new(), Err("nothing more")),
+    fn feed_hear(&mut self, i: usize) -> bool {
+        let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.is_heard) else { return false };
+        let why = match c.hear() {
+            Ok(said) => {
+                if !said.is_empty() {
+                    self.awake_said(said);
+                }
+                return true;
+            }
+            Err(why) => why,
         };
-        said.into_iter().for_each(|say| self.awake_said(say));
-        let Err(why) = end else { return true };
-        if let Some(c) = self.feed.conns.get_mut(&i) {
-            c.is_heard = false;
-            c.heard = Vec::new();
-            let _ = c.stream.shutdown(Shutdown::Read);
-        }
+        c.is_heard = false;
+        c.heard = Vec::new();
+        let _ = c.stream.shutdown(Shutdown::Read);
         if !why.is_empty() {
             tracing::warn!("shell process `{}` says {why} on its feed: it is not heard any more, and no app keeps the screen on", self.shell[i].name());
         }
-        self.schedule_redraw();
+        self.keep_awake_look();
         false
     }
 
     /// Whether the person can be told which app keeps the screen on, and stop
-    /// it: the piece for that runs and is heard. Not between two of its starts:
-    /// one that keeps ending is never given up (shell.rs), and is away longer
-    /// than it runs.
+    /// it: the piece for that runs, has read what it was sent, and is heard.
+    /// Not between two of its starts: one that keeps ending is never given up
+    /// (shell.rs), and is away longer than it runs. Each change of this is
+    /// looked at there and then (`keep_awake_look`), and waits for no frame.
     pub fn awake_is_told(&self) -> bool {
-        self.feed.conns.values().any(|c| c.is_heard)
+        self.feed.conns.values().any(|c| c.is_heard && c.is_current)
+    }
+
+    /// Something goes to the piece: it is waited for from now, if what went
+    /// before is read.
+    fn feed_sent(&mut self, i: usize) {
+        let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.awake) else { return };
+        let is_timed = c.unread_since.is_some();
+        if !is_timed || c.has_read_all() {
+            c.unread_since = Some(Instant::now());
+        }
+        if is_timed {
+            return;
+        }
+        let (generation, within) = (c.generation, self.feed.taken_within.unwrap_or(TAKEN_WITHIN));
+        let first = Timer::from_duration(if c.is_current { within } else { TAKEN_LOOK });
+        if self.handle.insert_source(first, move |_, _, state| state.feed_read_look(i, generation, within)).is_err() {
+            (c.unread_since, c.is_current) = (None, false);
+            self.keep_awake_look();
+        }
+    }
+
+    /// Whether the piece has read all it was sent: looked at when it should
+    /// have, and from then on until it has.
+    fn feed_read_look(&mut self, i: usize, generation: u64, within: Duration) -> TimeoutAction {
+        let Some(c) = self.feed.conns.get_mut(&i).filter(|c| c.generation == generation) else { return TimeoutAction::Drop };
+        let was = c.is_current;
+        let waited = c.unread_since.map_or(Duration::ZERO, |t| t.elapsed());
+        let next = if c.has_read_all() {
+            (c.unread_since, c.is_current) = (None, true);
+            TimeoutAction::Drop
+        } else if was && waited < within {
+            TimeoutAction::ToDuration(within - waited)
+        } else {
+            c.is_current = false;
+            TimeoutAction::ToDuration(waited.max(TAKEN_LOOK).min(within))
+        };
+        if c.is_current != was {
+            if was {
+                tracing::warn!("shell process `{}` has not read its feed for {within:?}: no app keeps the screen on until it has", self.shell[i].name());
+            }
+            self.keep_awake_look();
+        }
+        next
     }
 
     /// The list of what keeps the screen on changed.
@@ -550,19 +632,25 @@ impl Comp {
     /// The piece's end closed (it stopped, or starts again). The repeat of a
     /// held system key ends with the feed of the piece that took it: a piece
     /// started again is told no repeat of a press it never saw.
+    /// What it said last is done still.
     pub fn feed_detach(&mut self, i: usize) {
-        if let Some(c) = self.feed.conns.remove(&i) {
-            if let Some(t) = c.watch {
-                self.handle.remove(t);
+        let Some(mut c) = self.feed.conns.remove(&i) else { return };
+        if let Some(t) = c.watch {
+            self.handle.remove(t);
+        }
+        let mut said = Vec::new();
+        for _ in 0..CHUNKS_LEFT {
+            match c.is_heard.then(|| c.hear()) {
+                Some(Ok(more)) if !more.is_empty() => said.extend(more),
+                _ => break,
             }
-            close(c.stream);
-            if c.keys {
-                self.key_repeat_stop();
-            }
-            // Whether an app may keep the screen on is looked at again.
-            if c.awake {
-                self.schedule_redraw();
-            }
+        }
+        close(c.stream);
+        if c.keys {
+            self.key_repeat_stop();
+        }
+        if c.awake {
+            self.awake_said(said);
         }
     }
 
@@ -788,6 +876,7 @@ impl Comp {
     /// it to take more, from one watch that stays until it has all; drops
     /// the piece's end on an error.
     fn feed_flush(&mut self, i: usize) {
+        self.feed_sent(i);
         let Some(c) = self.feed.conns.get_mut(&i) else { return };
         match c.queue.flush(&mut Sender(&c.stream)) {
             Ok(true) => {}
@@ -851,12 +940,11 @@ mod tests {
     fn heard(bytes: &[u8], n: usize) -> (usize, Result<(), &'static str>) {
         let (mut rest, mut said) = (Vec::new(), 0);
         for chunk in bytes.chunks(n) {
-            let (s, end) = hear(&mut rest, chunk);
-            said += s.len();
-            assert!(rest.len() <= HEARD_MAX + CHUNK);
-            if end.is_err() {
-                return (said, end);
+            match hear(&mut rest, chunk) {
+                Ok(s) => said += s.len(),
+                Err(why) => return (said, Err(why)),
             }
+            assert!(rest.len() <= HEARD_MAX);
         }
         (said, Ok(()))
     }
@@ -870,8 +958,9 @@ mod tests {
             assert_eq!(heard(&line.repeat(3), n), (3, Ok(())), "{n}");
             // Not whole yet: nothing said, nothing wrong.
             assert_eq!(heard(stop, n), (0, Ok(())), "{n}");
-            // What came before the bad line is done, what comes after is not.
-            assert_eq!(heard(&[&line[..], b"x\n", &line[..]].concat(), n), (1, Err("a line that is not known")), "{n}");
+            // What came before the bad line is done, unless it came with it; what comes after is not.
+            let before = if n == CHUNK { 0 } else { 1 };
+            assert_eq!(heard(&[&line[..], b"x\n", &line[..]].concat(), n), (before, Err("a line that is not known")), "{n}");
             assert_eq!(heard(b"\n", n), (0, Err("a line that is not known")), "{n}");
             assert_eq!(heard(b"\xff\n", n), (0, Err("a line that is not known")), "{n}");
         }
@@ -903,12 +992,33 @@ mod tests {
         assert!(!hung_up(&ours));
         ours.write_all(b"c").unwrap();
         assert_eq!(theirs.read(&mut b).unwrap(), 1);
+        // (Its close is a hang-up at the wake it brings: `woken`.)
+        fill(&ours);
         drop(theirs);
-        assert!(hung_up(&ours));
+        assert!(woken(&ours, 5000) && hung_up(&ours));
         // Not heard any more, it cannot write.
         let (ours, theirs) = pair(true).unwrap();
         ours.shutdown(Shutdown::Read).unwrap();
         assert_eq!(UnixStream::from(theirs).write(b"x").unwrap_err().kind(), ErrorKind::BrokenPipe);
+    }
+
+    #[test]
+    fn what_a_piece_has_not_read_is_known() {
+        // T868.
+        let (mut ours, theirs) = pair(true).unwrap();
+        let mut theirs = UnixStream::from(theirs);
+        let mut b = [0; 2];
+        assert!(!is_unread(&ours));
+        ours.write_all(b"abc").unwrap();
+        ours.write_all(b"d").unwrap();
+        for left in [true, false] {
+            assert!(is_unread(&ours));
+            assert_eq!(theirs.read(&mut b).unwrap(), 2);
+            assert_eq!(is_unread(&ours), left);
+        }
+        // What it says itself is no part of it.
+        theirs.write_all(b"x").unwrap();
+        assert!(!is_unread(&ours));
     }
 
     #[test]
@@ -1013,6 +1123,7 @@ mod tests {
         fill(&ours);
         // SAFETY: the child calls only signal, poll, send and _exit.
         let pid = unsafe { libc::fork() };
+        assert!(pid >= 0, "no fork: {}", std::io::Error::last_os_error());
         if pid == 0 {
             unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
             // The hang-up first, as the loop would see it (`woken`): another
@@ -1023,7 +1134,8 @@ mod tests {
         }
         let mut status = 0;
         // SAFETY: our own child.
-        unsafe { libc::waitpid(pid, &mut status, 0) };
+        let waited = unsafe { libc::waitpid(pid, &mut status, 0) };
+        assert_eq!(waited, pid, "not waited for: {}", std::io::Error::last_os_error());
         assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0, "the child: {status:#x} (signal {})", libc::WTERMSIG(status));
     }
 

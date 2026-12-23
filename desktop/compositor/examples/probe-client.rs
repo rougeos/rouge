@@ -156,6 +156,7 @@
 //!   keep-awake on|off                            zwp_idle_inhibit_manager_v1 on the window's surface: one
 //!                                                more object; every one destroyed
 //!   keep-awake many N                            N more surfaces that ask, never shown
+//!   keep-awake drop N                            the Nth object of those there are, from 0, destroyed
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material version N                           bind the manager up to version N from here on (1 if not said)
@@ -1898,6 +1899,11 @@ fn main() {
                     keepers.push(m.create_inhibitor(&surface, &cx.qh, ()));
                 }
                 m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "drop", n] => {
+                keepers.remove(n.parse().unwrap()).destroy();
                 cx.roundtrip();
                 "ok".into()
             }

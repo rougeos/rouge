@@ -181,6 +181,8 @@ pub struct Peer {
     told: AtomicBool,
     /// The buffers it destroyed that may still be held here.
     kept: Mutex<Kept>,
+    /// `Peers::left`, set when a connection of its goes.
+    pub left: Arc<AtomicBool>,
 }
 
 /// What a buffer holds of ours.
@@ -258,11 +260,13 @@ pub struct Peers {
     unknown: libc::pid_t,
     /// A client that has gone already, kept ready for `clear_away`.
     ghost: Option<UnixStream>,
+    /// A connection went since this was last asked (awake.rs).
+    pub left: Arc<AtomicBool>,
 }
 
 impl Peers {
     pub fn new(limit: libc::rlim_t) -> Self {
-        Peers { ceiling: ceiling(limit), known: HashMap::new(), unknown: 0, ghost: ghost().ok() }
+        Peers { ceiling: ceiling(limit), known: HashMap::new(), unknown: 0, ghost: ghost().ok(), left: Arc::default() }
     }
 
     /// The key of a process. One of another namespace has no number here
@@ -280,7 +284,7 @@ impl Peers {
         self.known.retain(|_, p| p.strong_count() > 0);
         let share = key.share();
         let Some(peer) = self.known.get(&key).and_then(Weak::upgrade) else {
-            let peer = Arc::new(Peer { key: key.clone(), told: AtomicBool::new(false), kept: Mutex::default() });
+            let peer = Arc::new(Peer { key: key.clone(), told: AtomicBool::new(false), kept: Mutex::default(), left: self.left.clone() });
             self.known.insert(key, Arc::downgrade(&peer));
             return Some(peer);
         };
@@ -392,12 +396,12 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted) => continue,
             Err(e) => return Err(e),
         };
-        let mut unit = None;
+        let mut process = None;
         let key = match app {
             Some(app) => Key::of_app(app),
             None => match pid_of(&stream) {
                 Ok(pid) => {
-                    unit = awake::unit_of(&stream, pid, &state.awake.places);
+                    process = Some(pid);
                     state.peers.process(pid)
                 }
                 Err(e) => {
@@ -407,8 +411,9 @@ fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> i
             },
         };
         let Some(peer) = state.peers.one_more(key) else { continue };
+        let unit = process.and_then(|pid| awake::unit_of(&stream, pid, &state.awake.places));
         if let Some(unit) = &unit {
-            state.awake_connected(unit);
+            state.awake_connects(unit);
         }
         let data = ClientState { peer: Some(peer), app: app.cloned(), unit, ..ClientState::default() };
         if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {

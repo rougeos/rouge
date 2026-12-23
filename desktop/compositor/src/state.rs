@@ -1853,7 +1853,7 @@ pub struct ClientState {
     /// The app it is, for one from a sandbox's socket (sandbox.rs).
     pub app: Option<Arc<crate::sandbox::App>>,
     /// The unit it ran in when it connected, for a program of the person's
-    /// whose unit is named after an app (awake.rs).
+    /// whose unit is named after an app of the image (awake.rs).
     pub unit: Option<Arc<crate::awake::Unit>>,
     /// The log says that a request of its to keep the screen on is not
     /// counted (awake.rs).
@@ -1870,6 +1870,9 @@ impl ClientData for ClientState {
     fn initialized(&self, _client_id: ClientId) {}
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {
         self.gone.store(true, Ordering::Relaxed);
+        if let Some(peer) = &self.peer {
+            peer.left.store(true, Ordering::Relaxed);
+        }
     }
 }
 

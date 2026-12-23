@@ -211,12 +211,15 @@ impl Comp {
             state.handle.remove(listener);
             state.contexts.gone(&counted);
             if let Key::App(_, id) = &counted {
-                state.awake_ended(id);
+                state.awake_quit_look(id);
             }
             Ok(PostAction::Remove)
         });
         match closed {
             Ok(_) => {
+                if let Key::App(_, id) = &key {
+                    self.awake_quit_look(id);
+                }
                 *self.contexts.listening.entry(key).or_default() += 1;
                 tracing::info!("a sandbox's socket is listened to: {app:?}");
             }
