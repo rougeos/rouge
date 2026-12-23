@@ -122,6 +122,7 @@ const App: FC = () => {
         <Button testID="focus-add" role="button" aria-label="focus and add" onPress={focusAndAdd} />
         <Button testID="start" role="button" aria-label="start" onPress={() => native.show(strip.current!, "start")} />
         <Button testID="end" role="button" aria-label="end" onPress={() => native.show(strip.current!, "end")} />
+        <Button testID="offset" role="button" aria-label="offset" onPress={() => native.show(strip.current!, { offset: 225 })} />
         {[0, 1, 2, 3].map((n) => (
           <Button key={n} testID={`reveal-${n}`} role="button" aria-label={`reveal ${n}`} onPress={() => native.reveal(panes.current.get(n)!)} />
         ))}

@@ -145,7 +145,7 @@ fn spelling_is_asked_for_and_never_for_a_secure_field() {
 fn focus_blur_and_scroll_become_effects_by_key() {
     let mut t = Tree::default();
     apply(&mut t, r#"[["c",1,"scroll",{"id":"feed"}],["f",1],["s",1,0,40],["b"],["f",99]]"#);
-    assert_eq!(t.take_effects(), vec![Effect::Focus("feed".into()), Effect::ScrollTo("feed".into(), 0.0, 40.0), Effect::Blur]);
+    assert_eq!(t.take_effects(), vec![Effect::Focus("feed".into()), Effect::ScrollTo("feed".into(), 1, 0.0, 40.0), Effect::Blur]);
 }
 
 #[test]
@@ -170,6 +170,20 @@ fn errors_name_the_problem() {
 }
 
 #[test]
+fn a_text_is_inserted_in_an_input_that_takes_typing() {
+    let mut t = Tree::default();
+    apply(&mut t, r#"[["c",1,"input",{"id":"a"}],["c",2,"input",{"id":"b","disabled":true}],["c",3,"view"],["c",4,"input",{"id":"d","secure":true}]]"#);
+    t.take_effects();
+    // Said to change the picture: an app that answers the edit with nothing still shows it.
+    assert_eq!(t.apply(Op::InsertText { id: 1, text: "x".into() }), Ok(true));
+    assert_eq!(t.take_effects(), vec![Effect::InsertText(1, "x".into())]);
+    for id in [2, 3, 4, 9] {
+        assert_eq!(t.apply(Op::InsertText { id, text: "x".into() }), Ok(false));
+    }
+    assert_eq!(t.take_effects(), vec![]);
+}
+
+#[test]
 fn a_list_is_built_at_its_place_and_shown_by_op() {
     use kit_core::props::ScrollPlace;
     let mut t = Tree::default();
@@ -178,6 +192,9 @@ fn a_list_is_built_at_its_place_and_shown_by_op() {
     assert_eq!(t.nodes[&1].props.scroll_start, Some(ScrollPlace::End));
     let k2 = t.nodes[&2].key.clone();
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::End), Effect::Show(k2, 2, ScrollPlace::Row("k7".into()))]);
+    // A multi-line input opens where the person left it, so many points from its start.
+    apply(&mut t, r#"[["c",4,"input",{"id":"body","multiline":true,"scroll_start":{"offset":240.5}}]]"#);
+    assert!(t.take_effects().contains(&Effect::Show("body".into(), 4, ScrollPlace::Offset(240.5))));
     // The `sh` op moves it later, in the batch that carries it; a missing node is ignored.
     apply(&mut t, r#"[["sh",1,"start"],["sh",9,"end"]]"#);
     assert_eq!(t.take_effects(), vec![Effect::Show("thread".into(), 1, ScrollPlace::Start)]);
