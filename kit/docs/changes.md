@@ -50,7 +50,7 @@ Each entry says what changed, and one of:
     object for a picture; a changed picture is a new object, and writing over the array of an old one
     does nothing.
   - `<Image source={{ pixels: image }} label="…" />` draws one at any size, for a preview.
-  - A border on any `Image` is now drawn over the picture, along the edge of the element's box; an opaque picture hid it.
+  - A border on any `Image` is now drawn over the picture, along its edge; an opaque picture hid it.
   - Pictures go when nothing holds them. For large ones, call `image.release()` in the handler that
     shows the next: what is on screen stays until that render.
   - With `onRowsInView` (below) Files writes: ask for the pictures of those keys, put each in a map

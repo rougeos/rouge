@@ -80,8 +80,7 @@ In Rust the constructor takes the name or says the picture is decorative
   style alone (`bg-*`, a border): that is the placeholder and the fallback. `onError` lets an app
   put something else there.
 - **Style.** Corners (`rounded-*`) clip the picture; opacity, shadows and blur apply as on any view.
-  A border is drawn over the picture, along the edge of the element's box (not of a picture fitted
-  inside it), and takes no room from it.
+  A border is drawn over the picture, along its edge, and takes no room from it.
 - **Off the frame's path.** Files are read and pictures decoded on the renderer's decoder threads.
   A frame draws what is ready. An app's first frame does not wait for its pictures.
 - **Held at the drawn size.** A fitted picture is decoded straight to its box at the display's

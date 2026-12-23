@@ -76,8 +76,9 @@
 // it takes no ink, and keeps its colors on a selected row. It comes as decoded pixels
 // (`decodedImage`), drawn by the frame that is given them: the icon stays until then, and there is
 // no frame with neither. Both are parts of the row's template, one shown by the record's `p0`, so a
-// picture that arrives sends its own row's record and no other. A corner or a hairline is the
-// owner's to choose (`pictureLook`, for the compare entry); the default has neither.
+// picture that arrives sends its own row's record and no other. It has a small corner and a hairline,
+// at its own shape (owner, 2026-12-23: "yes for the outlined look for images"): the core gives both to
+// the fitted picture where the box is set by classes alone, so `Picture` takes no size of its own.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import { Image, native, TemplateList, when, type AdjustEvent, type DecodedImage, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
@@ -124,12 +125,6 @@ export interface TableColumn<T> {
    *  picture up, make none here. To show one that has arrived, render the table again; the same
    *  object for the same picture keeps the row as it is, and another object replaces it. */
   readonly picture?: (row: T) => DecodedImage | undefined;
-  /** For the canvas's compare entry only, until the owner has chosen: how the picture's edge is
-   *  drawn. */
-  readonly pictureLook?: PictureLook;
-  /** For the canvas's compare entry only, until the owner has chosen: the box of the row's icon and
-   *  of its picture, in points. */
-  readonly iconSize?: 16 | 18 | 20;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -139,8 +134,6 @@ export interface TableColumn<T> {
   /** The widest a drag makes it. Default: as wide as the table leaves room for. */
   readonly maxWidth?: number;
 }
-
-export type PictureLook = "plain" | "rounded" | "outlined";
 
 export type SortDirection = "ascending" | "descending";
 
@@ -428,18 +421,9 @@ const Picture = tiwi(Image)`
   w-4
   h-4
   shrink-0
-
-  ${{
-    look: {
-      plain: "",
-      rounded: "rounded-[3px]",
-      outlined: `
-        rounded-[3px]
-        border-hairline
-        border-line-2
-      `,
-    },
-  }}
+  rounded-[3px]
+  border-hairline
+  border-line-2
 `;
 
 // The last header cell's 1 pt, where the others give theirs to the separator after them.
@@ -733,7 +717,6 @@ export function Table<T>(props: TableProps<T>) {
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
   const pictureOf = cols[0]?.picture;
-  const iconBox = { w: cols[0]?.iconSize ?? 16, h: cols[0]?.iconSize ?? 16 };
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef(onOpen);
@@ -1043,13 +1026,13 @@ export function Table<T>(props: TableProps<T>) {
                       <Cursor role="none" $cur={r.isCursor} />
                       {cols.map((c, i) => {
                         const T = c.isNumeric ? CellNumber : CellText;
-                        const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} style={iconBox} />;
+                        const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} />;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
                             {i === 0 && iconOf ? (
-                              <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)} style={{ w: iconBox.w + 6 }}>
+                              <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)}>
                                 {pictureOf ? when(r.p0.not(), icon) : icon}
-                                {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0 }} $look={c.pictureLook ?? "plain"} style={iconBox} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                                {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0 }} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
                               </CellIcon>
                             ) : undefined}
                             <T style={lower}>{(r as any)[CELLS[i]!]}</T>

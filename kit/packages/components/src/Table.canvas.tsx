@@ -5,7 +5,7 @@ import { entry } from "@rouge-kit/canvas";
 import { decodedImage, type DecodedImage } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { appWindow, file, fileImage, fileMusic, fileSpreadsheet, fileText, folder, image, music, video, type Icon as IconData } from "@rouge-kit/icons";
-import { Table, type PictureLook, type TableColumn, type TableSort } from "./table.tsx";
+import { Table, type TableColumn, type TableSort } from "./table.tsx";
 import type { ForcedState } from "./preview.tsx";
 import { List, type ListItem } from "./list.tsx";
 import { Preview } from "./preview.tsx";
@@ -160,8 +160,8 @@ const SAMPLES: readonly Sample[] = [
   { id: "broken", name: "Damaged Scan", kind: "Refused", size: "310 KB", pixels: { width: 32, height: 32, isCut: true, paint: () => [255, 0, 0, 255] } },
   { id: "waiting", name: "Not Here Yet", kind: "None so far", size: "3.3 MB" },
 ];
-const sampleColumns = (pictures: ReadonlyMap<string, DecodedImage>, pictureLook?: PictureLook): TableColumn<Sample>[] => [
-  { id: "name", title: "Name", value: (f) => f.name, icon: (f) => (f.id === "folder" ? folder : fileImage), picture: (f) => pictures.get(f.id), pictureLook },
+const sampleColumns = (pictures: ReadonlyMap<string, DecodedImage>): TableColumn<Sample>[] => [
+  { id: "name", title: "Name", value: (f) => f.name, icon: (f) => (f.id === "folder" ? folder : fileImage), picture: (f) => pictures.get(f.id) },
   { id: "kind", title: "Kind", value: (f) => f.kind, width: 110 },
   { id: "size", title: "Size", value: (f) => f.size, width: 70, isNumeric: true },
 ];
@@ -177,21 +177,11 @@ const FOCUS_CASES = [
   { focused: "table", caption: "The Table Has the Focus" },
   { focused: undefined, caption: "To Try: Click in One, Then in the Other, or Press Tab" },
 ] as const;
-const PICTURE_LOOKS = [
-  { look: "plain", caption: "Plain: Fitted, No Decoration (the Default)" },
-  { look: "rounded", caption: "Rounded: a 3 pt Corner" },
-  { look: "outlined", caption: "Outlined: the Corner and a Hairline" },
-] as const;
 // As Files draws its rows: 26 pt tall, filled icons, the folders in the accent.
-const iconSizeColumns = (pictures: ReadonlyMap<string, DecodedImage>, iconSize: 16 | 18 | 20): TableColumn<Sample>[] => {
-  const [name, ...others] = sampleColumns(pictures, "outlined");
-  return [{ ...name!, isIconFilled: true, iconTone: (f) => (f.id === "folder" ? "accent" : "secondary"), iconSize }, ...others];
+const filesColumns = (pictures: ReadonlyMap<string, DecodedImage>): TableColumn<Sample>[] => {
+  const [name, ...others] = sampleColumns(pictures);
+  return [{ ...name!, isIconFilled: true, iconTone: (f) => (f.id === "folder" ? "accent" : "secondary") }, ...others];
 };
-const ICON_SIZES = [
-  { iconSize: 16, caption: "16 pt, as Today" },
-  { iconSize: 18, caption: "18 pt" },
-  { iconSize: 20, caption: "20 pt" },
-] as const;
 const PICTURE_SIZES = [
   { size: "small", caption: "Small: Rows of 20 pt" },
   { size: "regular", caption: "Regular: 24 pt" },
@@ -235,16 +225,9 @@ interface FocusPairProps {
   readonly testID: string;
 }
 
-interface IconSizeTableProps {
-  readonly iconSize: 16 | 18 | 20;
-  readonly isFocused: boolean;
-  readonly testID: string;
-}
-
 interface PictureTableProps {
   readonly size?: "small" | "regular" | "large";
   readonly look?: "fill" | "accent" | "tint";
-  readonly pictureLook?: PictureLook;
   readonly testID: string;
 }
 
@@ -540,29 +523,27 @@ const IconTable: FC<IconTableProps> = props => {
 };
 
 
-/** The samples' pictures, by row: what an app keeps of those its decoder has handed over. `times`:
- *  how many times the samples' size they are painted, for a larger box. */
-function usePictures(times = 1): ReadonlyMap<string, DecodedImage> {
+/** The samples' pictures, by row: what an app keeps of those its decoder has handed over. */
+function usePictures(): ReadonlyMap<string, DecodedImage> {
   return useMemo(() => {
     const pictures = new Map<string, DecodedImage>();
     for (const { id, pixels } of SAMPLES) {
       if (!pixels) continue;
-      const { paint, isCut } = pixels;
-      const width = pixels.width * times, height = pixels.height * times;
+      const { width, height, paint, isCut } = pixels;
       const rgba = new Uint8Array(width * (isCut ? height - 1 : height) * 4);
       for (let i = 0; i < rgba.length / 4; i++) rgba.set(paint(((i % width) + 0.5) / width, (Math.floor(i / width) + 0.5) / height).map(Math.round), i * 4);
       const made = decodedImage({ width, height, rgba });
       if (made.kind === "decoded") pictures.set(id, made.image);
     }
     return pictures;
-  }, [times]);
+  }, []);
 }
 
 /** Messages' list and Files' table side by side, in the look they have by themselves. */
 const FocusPair: FC<FocusPairProps> = props => {
   const { focused, testID } = props;
   const pictures = usePictures();
-  const columns = useMemo(() => iconSizeColumns(pictures, 16), [pictures]);
+  const columns = useMemo(() => filesColumns(pictures), [pictures]);
   return (
     <Row4>
       <ConversationsPane>
@@ -577,22 +558,11 @@ const FocusPair: FC<FocusPairProps> = props => {
   );
 };
 
-/** The samples as Files draws its rows, with icons and pictures of a size. */
-const IconSizeTable: FC<IconSizeTableProps> = props => {
-  const { iconSize, isFocused, testID } = props;
-  const pictures = usePictures(2);
-  const columns = useMemo(() => iconSizeColumns(pictures, iconSize), [pictures, iconSize]);
-  return (
-    <Table label="Files" rows={SAMPLES} rowKey={(f) => f.id} columns={columns} defaultSelected={["tall", "square"]} rowHeight={26} look="accent"
-      isFramed forceState={isFocused ? ["focus"] : undefined} testID={testID} />
-  );
-};
-
 /** The samples in a table, those with a picture showing it in their icon's place. */
 const PictureTable: FC<PictureTableProps> = props => {
-  const { size, look, pictureLook, testID } = props;
+  const { size, look, testID } = props;
   const pictures = usePictures();
-  const columns = useMemo(() => sampleColumns(pictures, pictureLook), [pictures, pictureLook]);
+  const columns = useMemo(() => sampleColumns(pictures), [pictures]);
   return (
     <Table label="Files" rows={SAMPLES} rowKey={(f) => f.id} columns={columns} defaultSelected={["tall", "square"]} size={size} look={look}
       isFramed forceState={look ? ["focus"] : undefined} testID={testID} />
@@ -770,7 +740,7 @@ export const TableInset = entry("Table: the rows' inset", () => (
 
 export const TablePictures = entry("Table: pictures in rows", () => (
   <Stack3>
-    <PictureNote>A column with picture shows a row's picture in its icon's place, for the rows that have one. It is fitted whole in the icon's 16 pt box at its own shape and centered where the icon was: no row is taller and no text moves. It takes no ink and keeps its colors on a selection. The folder has none; the damaged scan's pixels were refused; the last has not arrived: each keeps its icon. Every picture here is painted in code.</PictureNote>
+    <PictureNote>A column with picture shows a row's picture in its icon's place, for the rows that have one. It is fitted whole in the icon's 16 pt box at its own shape, with a small corner and a hairline that follow that shape, and centered where the icon was: no row is taller and no text moves. It takes no ink and keeps its colors on a selection. The folder has none; the damaged scan's pixels were refused; the last has not arrived: each keeps its icon. Every picture here is painted in code.</PictureNote>
     <Row4>
       {PICTURE_SIZES.map((c) => (
         <Labeled key={c.size}>
@@ -780,42 +750,6 @@ export const TablePictures = entry("Table: pictures in rows", () => (
       ))}
     </Row4>
   </Stack3>
-), { group: "Components/List and Table", size: "content", padding: 24 });
-
-export const TablePictureLooks = entry("Table: pictures in rows, their edge (compare)", () => (
-  <Preview>
-    <Stack3>
-      <PictureNote>The edge of a picture in a row, to choose: none (the default until then), a small corner, or the corner with a hairline. The corner follows the picture's own shape; the hairline is around its 16 pt box. To look at: the white page on a light surface and the night sky on a dark one, whose edges nothing else draws; the transparent badge; the strip, 2 pt tall. Under each, the same on a selection in the accent.</PictureNote>
-      {([undefined, "accent"] as const).map((look) => (
-        <Row4 key={look ?? "gray"}>
-          {PICTURE_LOOKS.map((c) => (
-            <Labeled key={c.look}>
-              <Caption>{look ? `${c.caption}, on the Accent` : c.caption}</Caption>
-              <PictureBox><PictureTable pictureLook={c.look} look={look} testID={`tpl-${c.look}${look ? "-accent" : ""}`} /></PictureBox>
-            </Labeled>
-          ))}
-        </Row4>
-      ))}
-    </Stack3>
-  </Preview>
-), { group: "Components/List and Table", size: "content", padding: 24 });
-
-export const TableIconSizes = entry("Table: icon and picture size (compare)", () => (
-  <Preview>
-    <Stack3>
-      <PictureNote>Rows of 26 pt, as in Files, with the pictures outlined. To choose: how large the icons and the pictures are in them. Above, the table has the focus and its selection is in the accent; below, something else has the focus and the selection is gray.</PictureNote>
-      {([true, false] as const).map((isFocused) => (
-        <Row4 key={String(isFocused)}>
-          {ICON_SIZES.map((c) => (
-            <Labeled key={c.iconSize}>
-              <Caption>{`${c.caption}, ${isFocused ? "with the Focus" : "without It"}`}</Caption>
-              <PictureBox><IconSizeTable iconSize={c.iconSize} isFocused={isFocused} testID={`tis-${c.iconSize}${isFocused ? "" : "-rest"}`} /></PictureBox>
-            </Labeled>
-          ))}
-        </Row4>
-      ))}
-    </Stack3>
-  </Preview>
 ), { group: "Components/List and Table", size: "content", padding: 24 });
 
 export const ListsSelection = entry("Lists: the selection follows the focus", () => (
