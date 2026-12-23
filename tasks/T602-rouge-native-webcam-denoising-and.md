@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T14:51Z
+updated: 2026-12-23T15:15Z
 ---
 
 ## Goal
@@ -47,3 +47,6 @@ Integrates cleanly with the built-in camera ISP driver, Rouge's camera portal pe
   - First a fault to repair: a failure in the camera's part would throw away the Wi-Fi and Bluetooth files too, and still report success. Each part is to be staged by itself.
   - Touch ID's part can already do this on main, and is repaired in the same change.
   - Then both outside readings, once for the whole.
+- 2026-12-23T15:15Z OS coordinator: both outside readings of the firmware reader are done and the findings weighed.
+  - One change of form: the camera's files are read by a run of their own, after Wi-Fi's. In one process, the camera's part could use up the memory or the time and cost the laptop its Wi-Fi.
+  - Ten smaller changes went to the Mac coordinator, with the tests that prove them.
