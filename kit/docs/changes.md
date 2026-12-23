@@ -29,6 +29,14 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. A window's edge is a dark line outside and a light one inside, in light as in dark**
+  (T622; [design/tokens.md](../design/tokens.md), "A window's edge is two lines").
+  - Nothing to write. An app's own window on our desktop has both lines, over whatever the app
+    draws at its edge, and neither when it fills the screen. On macOS the system draws the edge.
+  - `WindowFrame`, drawn in a page, has a white line inside in light where it had a black one. A
+    picture of a drawn window changes along its edge.
+  - An app that draws a line of its own along its window's edge takes it out.
+
 - **New. An entrance can start a set time after its element appears: `enter-delay-40`** (T744;
   [motion.md](motion.md), "Writing it"). In milliseconds, beside the motion and the effect:
   `motion-appear enter-scale enter-delay-40`. For content that follows something else that moves.

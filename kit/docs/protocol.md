@@ -294,7 +294,9 @@ window's own controls go (`window_controls`), and says how round the window's co
   `desktop/compositor/protocols/rouge-window-shape-v1.xml`): the window opens with no frame of the
   compositor's, and the backend tells the compositor the window's shape, which the compositor
   keeps also when the app does not answer. Its corners are `window_radius` round, with the
-  compositor's shadow; the compositor's own three buttons go where `window_controls` asks (their
+  compositor's shadow and the dark line just outside the edge that is part of it; the backend draws
+  the light line just inside the edge, over the content, while the window does not fill the screen
+  (T622); the compositor's own three buttons go where `window_controls` asks (their
   start edge and center line; their size is the compositor's, and the `window_controls` node is as
   wide as the design's lights, 52 points); and a press in the `moves_window` nodes, less the nodes
   inside them that take presses (buttons, fields, anything that listens for a press, a drag or

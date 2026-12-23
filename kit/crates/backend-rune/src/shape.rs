@@ -16,6 +16,9 @@
 //!   presses, the `window_controls` node and the overlays (a menu drawn over the bar). A press
 //!   there is the compositor's: it moves the window with no round trip, also when we do not answer.
 //!
+//! The line just inside the window's edge is ours to draw ([`rim`]): the compositor draws the one
+//! just outside, with the window's shadow, and does not know the window's appearance.
+//!
 //! The requests take effect with the window's next commit, so after sending them we ask the
 //! renderer for one more frame. A maximized or fullscreen window keeps its declaration: the
 //! compositor decides what applies in each state (its README, "A window's shape"). The objects are
@@ -168,6 +171,20 @@ fn inside_mover(h: &Host, n: &Node) -> bool {
 /// The window's corner radius as told to the compositor, in whole points (0: square).
 pub(crate) fn radius() -> u32 {
     RADIUS.with(Cell::get).map_or(0, |(_, r)| r.clamp(0.0, RADIUS_MAX).round() as u32)
+}
+
+/// The line just inside the edge of a window the compositor frames, over the app's content, on the
+/// corners the compositor cuts. None on a window that fills the screen, which the compositor
+/// draws square and with no shadow; and none where the platform frames the window (macOS, another
+/// compositor), which draws an edge of its own. A press goes through it. Read as the view is
+/// built, so the view runs again when the window is maximized, made full screen, or put back.
+pub(crate) fn rim(cx: &rune::Cx<Host>, dark: bool) -> Option<El> {
+    let radius = radius();
+    if !active() || radius == 0 || cx.is_maximized() || cx.is_full_screen() {
+        return None;
+    }
+    let line = rune::el().key("kit-rim").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).radius(radius as f32).continuous_corners();
+    Some(line.border(kit_core::theme::WINDOW_RIM_WIDTH, crate::paint::cv(&kit_core::theme::window_rim(), dark)).motion(rune::Spring::NONE).inert())
 }
 
 /// After the window's tree is built: forget the nodes that left it.

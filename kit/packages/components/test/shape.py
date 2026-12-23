@@ -11,6 +11,10 @@ inspect tree:
   lights, 8 apart);
 - the drag region is the frame's bar less the controls' element and the toolbar's controls (its
   button and its search field), to within a point along their edges;
+- the window's edge (T622): a dark line one point wide just outside it, from the compositor (here
+  with no painter, so in the shadow it makes itself), and a light one just inside it, from the
+  framework; no line on the zoomed window, which fills the output; and a press on the toolbar's
+  button reaches it, the inside line lying over the whole window;
 - it is declared again when the bar changes: the toolbar's size switched, and the window zoomed by
   a double press in the region (as wide as the output);
 - the app stopped (SIGSTOP: it reads nothing), a drag in the region still moves the window, at
@@ -41,7 +45,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App, find  # noqa: E402
-from painter import COMPOSITOR, ask, wait_for  # noqa: E402
+from painter import COMPOSITOR, ask, near, pixel, png_rows, wait_for  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 OUTPUT = (1000, 700)  # points
@@ -204,6 +208,17 @@ def settled(a, ctl, size, want_width=None, timeout=10):
     return wait_for(ready, timeout, 0.2)
 
 
+def edge(ctl, scale, w, bar):
+    """The top edge in the compositor's picture, on a column 40 points in from the bar's end, by
+    rows: `beyond` the outside line, the line `outside`, the line `inside`, and the `body`."""
+    rows = png_rows(ask(ctl, {"cmd": "picture"})["png"])
+    x, y = round((w["x"] + bar[0] + bar[2] - 40) * scale), round(w["y"] * scale)
+    at = {"inside": y, "body": y + 3 * scale}
+    if y > scale:
+        at.update({"outside": y - 1, "beyond": y - scale - 1})
+    return {k: pixel(rows, x, v) for k, v in at.items()}
+
+
 def run(scale, work):
     name = f"kit-shape-{scale}"
     comp, log, log_path, rt, ctl = start(scale, work, name)
@@ -215,6 +230,21 @@ def run(scale, work):
         w, bar, holes = declared(a, ctl, tree, tag, "large")
         if not w or not bar:
             return
+        seen = {}
+
+        def both_lines():
+            seen.update(edge(ctl, scale, w, bar))
+            # Against the shadow a pixel further out, the line takes about a quarter of what is
+            # left of the ground.
+            return "outside" in seen and sum(seen["outside"]) < 0.85 * sum(seen["beyond"]) and sum(seen["inside"]) > sum(seen["body"]) + 30
+        check(f"{tag}.edge", bool(wait_for(both_lines, 5)), dict(seen))
+        new = (find(tree, "win-new") or {}).get("bounds")
+        if new:
+            ask(ctl, {"cmd": "test_click", "x": w["x"] + new[0] + new[2] / 2, "y": w["y"] + new[1] + new[3] / 2})
+
+        def pressed():
+            return (find(a.tree(), "win-presses") or {}).get("label") == "presses=1"
+        check(f"{tag}.press-reaches-button", new is not None and bool(wait_for(pressed, 5)), {"button": new, "presses": (find(a.tree(), "win-presses") or {}).get("label")})
         a.action("win-size-regular")
         tree = settled(a, ctl, "regular") or a.tree()
         w, bar, holes = declared(a, ctl, tree, tag, "regular")
@@ -261,7 +291,13 @@ def run(scale, work):
             w = the_window(ctl)
             check(f"{tag}.zoomed", tree is not None and w and abs(w["width"] - OUTPUT[0]) <= 1, {"width": w and w["width"], "output": OUTPUT[0]})
             if tree:
-                declared(a, ctl, tree, f"{tag}.zoomed", "regular")
+                w, bar, _ = declared(a, ctl, tree, f"{tag}.zoomed", "regular")
+                got = {}
+
+                def no_line():
+                    got.update(edge(ctl, scale, w, bar))
+                    return near(got["inside"], got["body"])
+                check(f"{tag}.zoomed.no-edge", bool(wait_for(no_line, 5)), {k: got.get(k) for k in ("inside", "body")})
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
     finally:

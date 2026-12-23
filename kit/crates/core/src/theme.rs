@@ -385,6 +385,27 @@ pub fn bar_pill_end_from(css: &str) -> CornerSmoothing {
     CornerSmoothing::from_smoothing(s)
 }
 
+/// The light line just inside the edge of a window the compositor frames: its width, in points,
+/// as the components' frame draws it (windowFrame.tsx).
+pub const WINDOW_RIM_WIDTH: f32 = 0.5;
+
+/// That line's color, from the design tokens (`--color-window-rim`). Read once.
+pub fn window_rim() -> ColorValue {
+    static RIM: std::sync::OnceLock<ColorValue> = std::sync::OnceLock::new();
+    *RIM.get_or_init(|| window_rim_from(DESIGN_THEME))
+}
+
+/// [`window_rim`] from a theme file's text. A token that is missing or that does not read falls
+/// back to white at 90% in light and 20% in dark, and says so on standard error.
+pub fn window_rim_from(css: &str) -> ColorValue {
+    let key = "--color-window-rim:";
+    let value = css.find(key).map(|at| &css[at + key.len()..]).and_then(|rest| rest.split_once(';')).map(|(v, _)| v.trim());
+    value.and_then(theme_color).unwrap_or_else(|| {
+        eprintln!("kit: the theme's --color-window-rim does not read; using white at 90% and 20%");
+        ColorValue::LightDark { l: Color { r: 255, g: 255, b: 255, a: 0xe6 }, d: Color { r: 255, g: 255, b: 255, a: 0x33 } }
+    })
+}
+
 /// A theme colour written `#hex` or `light-dark(#hex, #hex)`; other forms are not read here.
 fn theme_color(v: &str) -> Option<ColorValue> {
     if let Some(inner) = v.strip_prefix("light-dark(").and_then(|v| v.strip_suffix(')')) {

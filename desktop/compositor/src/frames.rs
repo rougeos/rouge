@@ -67,6 +67,10 @@ pub const SHADOW_REACH_MAX: u32 = 59;
 /// (points), and how dark it is at the window's edge, active and inactive.
 const MADE_SHADOW_REACH: u32 = 16;
 const MADE_SHADOW_ALPHA: (f32, f32) = (0.28, 0.14);
+/// The line just outside the window's edge, one point wide, that the shadow made in code has as
+/// the piece does (T622): red, green, blue and alpha. The design's `--window-outline`
+/// (kit/design/theme.css); `window-outline.test.mjs` in the kit keeps the two equal.
+const MADE_OUTLINE: [u8; 4] = [0, 0, 0, 56];
 
 /// The shadow piece for a window of radius `r` (points), as a frame asks
 /// it: a square with room for the largest reach around the radius. None
@@ -535,7 +539,7 @@ impl Comp {
                         let (rp, b, _) = made;
                         let n = 2 * (b + rp) + 1;
                         let alpha = if active { MADE_SHADOW_ALPHA.0 } else { MADE_SHADOW_ALPHA.1 };
-                        wf.shadow = nine_slices(&made_shadow(n, rp, b, alpha), n, b + rp);
+                        wf.shadow = nine_slices(&made_shadow(n, rp, b, alpha, scale as f32), n, b + rp);
                         wf.shadow_a = b + rp;
                         wf.shadow_b = b;
                         wf.shadow_made = Some(made);
@@ -629,12 +633,14 @@ impl Comp {
     }
 }
 
-/// A plain shadow made in code (premultiplied black), `n` pixels a side,
-/// around a window whose corners have radius `r` and whose edges are `b`
-/// in from the picture's: darkest at the window's edge, `alpha`, and fading
-/// to nothing `b` pixels out.
-fn made_shadow(n: i32, r: i32, b: i32, alpha: f32) -> Vec<u8> {
+/// A plain shadow made in code (premultiplied), `n` pixels a side, around a
+/// window whose corners have radius `r` and whose edges are `b` in from the
+/// picture's: darkest at the window's edge, `alpha`, and fading to nothing
+/// `b` pixels out, with [`MADE_OUTLINE`], `line` pixels wide, over it just
+/// outside the edge.
+fn made_shadow(n: i32, r: i32, b: i32, alpha: f32, line: f32) -> Vec<u8> {
     let mut px = vec![0u8; (n * n * 4) as usize];
+    let [red, green, blue, opacity] = MADE_OUTLINE;
     let half = n as f32 / 2.0;
     // The window's rounded rectangle, centered: half its side, less the
     // radius (the rest is the corner's arc).
@@ -644,7 +650,15 @@ fn made_shadow(n: i32, r: i32, b: i32, alpha: f32) -> Vec<u8> {
             let (qx, qy) = ((x as f32 + 0.5 - half).abs() - inner, (y as f32 + 0.5 - half).abs() - inner);
             let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - r as f32;
             let t = (1.0 - d.max(0.0) / b.max(1) as f32).clamp(0.0, 1.0);
-            px[((y * n + x) * 4 + 3) as usize] = (alpha * t * t * 255.0).round() as u8;
+            // How much of the pixel the line covers: whole, or in part on a
+            // corner and at a fractional scale.
+            let covered = (d + 0.5).clamp(0.0, 1.0) * (line + 0.5 - d).clamp(0.0, 1.0);
+            let over = covered * opacity as f32 / 255.0;
+            let i = ((y * n + x) * 4) as usize;
+            for (to, c) in px[i..i + 3].iter_mut().zip([blue, green, red]) {
+                *to = (c as f32 * over).round() as u8;
+            }
+            px[i + 3] = ((over + alpha * t * t * (1.0 - over)) * 255.0).round() as u8;
         }
     }
     px
@@ -899,7 +913,7 @@ fn still_ring(dst: &mut [u8], n: i32) {
 
 #[cfg(test)]
 mod tests {
-    use super::place;
+    use super::{MADE_OUTLINE, made_shadow, place};
     use smithay::utils::Rectangle;
 
     /// A of the second outside reading of T352: a part placed at the
@@ -911,6 +925,29 @@ mod tests {
             assert!(r.size.w >= 0 && r.size.h >= 0);
             let r = place((i32::MIN, i32::MAX).into(), (i32::MAX, i32::MIN).into(), Rectangle::new((i32::MIN, i32::MAX).into(), (5, 5).into()), scale);
             assert!(r.size.w >= 0 && r.size.h >= 0);
+        }
+    }
+
+    /// The shadow made in code has the design's line just outside the
+    /// window's edge, one point wide, over the shadow, and nothing of it
+    /// further out (T622).
+    #[test]
+    fn made_shadow_has_the_outline() {
+        for line in [1, 2] {
+            let (r, b, alpha) = (18 * line, 16 * line, 0.28);
+            let n = 2 * (b + r) + 1;
+            let px = made_shadow(n, r, b, alpha, line as f32);
+            // The opacity `out` pixels above the window's top edge, at its middle.
+            let at = |out: i32| f32::from(px[(((b - 1 - out) * n + n / 2) * 4 + 3) as usize]) / 255.0;
+            let shadow = |out: i32| alpha * (1.0 - (out as f32 + 0.5) / b as f32).powi(2);
+            let outline = f32::from(MADE_OUTLINE[3]) / 255.0;
+            for out in 0..line {
+                let want = outline + shadow(out) * (1.0 - outline);
+                assert!((at(out) - want).abs() < 0.01, "{line} px: {out} out: {} for {want}", at(out));
+            }
+            for out in line..b {
+                assert!((at(out) - shadow(out)).abs() < 0.01, "{line} px: {out} out: {} for {}", at(out), shadow(out));
+            }
         }
     }
 }

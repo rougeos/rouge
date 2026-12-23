@@ -109,7 +109,10 @@ export interface WindowFrameProps {
 //
 
 // The shadow is on an outer box: the frame clips its content, and a clipped box clips its shadow.
-// The frame's hairline edge is a ring: drawn on the edge, taking no room (a border would inset
+// The window's edge is two lines (T622): a dark one just outside, in the shadow tokens, and a
+// light one just inside, the frame's. An app's own window has the inside one from the framework
+// where our compositor frames it (crates/backend-rune/src/shape.rs), and none where the platform
+// does. The frame's is a ring: drawn on the edge, taking no room (a border would inset
 // the content by half a point). The bar's separator is a border, so the bar adds a point above
 // to keep its controls and title centred on the whole bar.
 // The window's own shadow tokens (theme.css), each with its dark value: in dark, on the model of a
@@ -151,7 +154,7 @@ const Frame = tiwi.view`
       rounded-window
       corner-continuous
       ring-[0.5px]
-      ring-line-2
+      ring-window-rim
     `,
     $defaultVariants: {
       layout: "divided",

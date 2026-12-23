@@ -510,7 +510,8 @@ shares no build with the renderer.
   `SHADOW_REACH_MAX` (59 points, the active window's token: `0 18px 41px`; T329, T155), in the
   protocol's 512 pixels a side (a radius up to 68 points at scale 2). Without a shadow piece (none
   yet, no painter, one refused, or a radius and scale over the bound), a plain shadow made in code,
-  16 points deep: a window is never left without one. The corners (T377) depend on the renderer:
+  16 points deep, with the design's line one point wide just outside the edge (T622), which is in
+  the piece too: a window is never left without one. The corners (T377) depend on the renderer:
   - On OpenGL ES, the window's surfaces (its subsurfaces too) are cut to its rounded rectangle as
     they are drawn, in a shader (`src/render.rs`, `Rounded`): the design's continuous corner
     (a superellipse spanning 1.25 times the radius, as `corner-continuous` draws it), at the

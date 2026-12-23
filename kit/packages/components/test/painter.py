@@ -15,7 +15,7 @@ at scale 1 and 2:
   refused on our side, with no protocol error.
 
 Then the desktop's own painter (apps/shell-painter), started as the shell starts it, at scale 1
-and 2: it names its set; its bar has the frame's hairline edge above the bar's tone and the line
+and 2: it names its set; its bar has the light line of the window's edge above the bar's tone and the line
 below it; the three controls are the accent, each a step darker, and grey when inactive; a title
 has ink; a corner mask is painted; its shadows, asked exactly as the compositor asks them for a
 window (`test_shadow`: the compositor's own size for the radius and the scale, not a copy of it
@@ -346,7 +346,7 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         top, bottom = int(by * scale), int((by + bh) * scale) - 1
         tone = pixel(rows, mid, top + bh * scale // 2)
         edge, line = pixel(rows, mid, top), pixel(rows, mid, bottom)
-        check(f"{t}.bar", sum(edge) < sum(tone) and sum(line) < sum(tone) and min(tone) > 200,
+        check(f"{t}.bar", sum(edge) > sum(tone) and sum(line) < sum(tone) and min(tone) > 200,
               {"top edge": edge, "tone": tone, "line under": line})
         lum = lambda c: 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
         sat = lambda c: max(c) - min(c)
