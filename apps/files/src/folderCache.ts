@@ -713,6 +713,15 @@ export class FolderCache {
     }
   }
 
+  // A confirmed chooser location belongs to this cache's Home. Keep each
+  // Linux component in its original bytes, even when its label is ambiguous.
+  folderBytes(path: string): Buffer {
+    if (!path) return Buffer.from(this.home);
+    const parts = path.split("/");
+    if (!parts.every(isNameKey)) throw new TypeError("Invalid folder key");
+    return Buffer.concat([Buffer.from(this.home), ...parts.flatMap(part => [Buffer.from("/"), entryBytes(part)])]);
+  }
+
   // A launch names exactly one folder, in text or its original bytes.
   async prepareRequest(paths: readonly FilePath[], signal: AbortSignal): Promise<string | undefined> {
     if (!Array.isArray(paths) || paths.length !== 1) return;
