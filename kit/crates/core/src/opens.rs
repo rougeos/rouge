@@ -1266,8 +1266,8 @@ mod tests {
                 _ => None,
             })
         };
-        let (account, inside) = (dir.to_string_lossy().into_owned(), [dir.join("user").to_string_lossy().into_owned()]);
-        let outside = [account.clone()];
+        let (account, inside) = (dir.to_string_lossy().into_owned(), [dir.join("user").into()]);
+        let outside = [account.clone().into()];
         assert_eq!(of(None, None).check(&outside), Ok(()));
         assert_eq!(of(Some("home"), Some(&account)).check(&inside), Ok(()));
         assert_eq!(of(Some("home"), Some(&account)).check(&outside), Err(Refusal::NotInHome));
