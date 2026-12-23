@@ -65,6 +65,7 @@ mod shell;
 mod start;
 mod template;
 mod view;
+mod view_size;
 mod window;
 
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
