@@ -689,7 +689,9 @@ shares no build with the renderer.
   [protocols/rouge-popup-exit-v1.xml](protocols/rouge-popup-exit-v1.xml), all of it in
   `src/leaving.rs`). A popup holds the keyboard and the next press until it is destroyed, so a
   client cannot keep one for the time of a fade. It destroys it at once, and the compositor shows
-  its last picture for a moment more. Nothing finds that picture under the pointer.
+  its last picture for a moment more. Nothing finds that picture under the pointer. A menu that a
+  press outside dismisses leaves the same way, from the next frame, before its client has
+  destroyed it.
   - A client asks for it on the popup's surface, when it opens one: `standard`, or `fade` for less
     motion. What was asked last holds when the popup goes, and `none` takes it back.
   - `standard` is the standard exit (D229): the spring of 0.2 s with no bounce, to 96% of the size
@@ -1426,9 +1428,9 @@ What a client can and cannot do today:
   its own popup.
   - It is of a popup that was on the screen, where it was, in its window's place in the order, for
     a quarter of a second. It takes no input, and it goes with the window.
-  - At most 16 are held, together at most one output's pixels. A popup past either goes at once,
-    and so does one that was not on the screen in the last frame. As a picture is held for as long
-    as it fades, this bounds how often a client can have one made too.
+  - In any quarter of a second at most 16 are made, together of at most one output's pixels, and
+    none is held longer than that. A popup past either goes at once, and so does one that the last
+    frame did not show. What was made counts for that time whatever becomes of the window.
   - The client names no time, size or place. The middle it shrinks about is that of the popup's
     window geometry, kept inside the picture.
 - **The pixman picture's `unsafe`** (`render.rs`, `compose_pixman`). Smithay at our pin has no
@@ -1819,7 +1821,9 @@ share of the popup and its size, on each of the four edges; with reduced motion,
 Left to run, it draws frames for about a quarter of a second and then none, and the screen is byte
 for byte what it was before the popup. A submenu and its menu gone one after the other, and in one
 batch, are both still seen in their places; meanwhile a press and a key there are the window's. The
-picture moves with the window, and is gone with its client. A popup that never asked, or took it
+picture moves with the window, and is gone with its client. A menu that a press on another app
+dismisses is seen leaving before its client destroys it, and has one picture, not two. A popup that
+is asked for again on the same surface and never shown has none. A popup that never asked, or took it
 back, is gone in the next frame. Twenty in one batch leave sixteen pictures; three of 700x500 leave
 one. A client killed with its menu open leaves none, and one that cut the menu's pool before it
 destroyed the menu is ended alone (T588's case, met as the picture is made). An exit the protocol

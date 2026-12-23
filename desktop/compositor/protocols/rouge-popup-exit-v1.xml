@@ -21,8 +21,9 @@
         second, in its own window's place in the order, where a popup of its own
         was on the screen, and showing what that popup last had. It moves with
         the window and goes with it.
-      - Make the compositor draw and hold pictures: at most 16, and together at
-        most one output's worth of pixels. A popup past that goes at once.
+      - Make the compositor draw and hold pictures: in any quarter of a second
+        at most 16, and together at most one output's worth of pixels, whatever
+        becomes of its windows. A popup past that goes at once.
     </description>
     <enum name="error">
       <entry name="bad_exit" value="0" summary="an exit that is not in the enum"/>
@@ -37,17 +38,18 @@
     </request>
     <request name="set_exit">
       <description summary="how this surface's popup leaves">
-        What was asked last holds when the surface's xdg_popup is destroyed. It
-        applies at once, not with a commit, and may be asked at any time in the
-        surface's life. A client asks for it when it opens the popup, since the
-        compositor may dismiss one at any time, and takes it back (none) before
-        a close that must show nothing in between: a menu that another replaces.
+        What was asked last holds when the popup goes: when its xdg_popup is
+        destroyed, or before that when the compositor dismisses it (popup_done).
+        It applies at once, not with a commit, and may be asked at any time in
+        the surface's life. A client asks for it when it opens the popup, since
+        one may be dismissed at any time, and takes it back (none) before a
+        close that must show nothing in between: a menu that another replaces.
 
         It is for an xdg_popup whose root is an xdg_toplevel. On any other
         surface it is kept and does nothing in this version.
 
-        The popup goes at once all the same when there is nothing to show: it
-        was not on the screen, its window is not either, or its picture is past
+        The popup goes at once all the same when there is nothing to show: the
+        last frame did not have it, its window is gone, or its picture is past
         the bounds above.
       </description>
       <arg name="surface" type="object" interface="wl_surface"/>

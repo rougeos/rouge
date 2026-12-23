@@ -79,6 +79,8 @@
 //!   popup-hide                                   hide it as Chromium and GTK 4 do: the xdg_popup and its
 //!                                                xdg_surface destroyed, then no buffer attached to the bare
 //!                                                surface and a commit; the surface is kept (T683)
+//!   popup-blink N                                on the kept surface, N times: a popup, committed with no
+//!                                                buffer, and hidden once it is configured
 //!   popup-over W H RRGGBB [grab SERIAL]          `popup` on the kept surface; with a popup still open, that
 //!                                                one hidden and the new one asked for in one batch
 //!   submenu-destroy                              destroy only its submenu (Escape in a submenu)
@@ -1576,6 +1578,28 @@ fn main() {
                     Ok(_) => "ok".into(),
                     Err(e) => format!("dead ({e})"),
                 }
+            }
+            ["popup-blink", n] => {
+                let surface = kept.take().expect("a hidden popup");
+                let pos: XdgPositioner = cx.wm.create_positioner(&cx.qh, ());
+                pos.set_size(20, 20);
+                pos.set_anchor_rect(10, 10, 1, 1);
+                for _ in 0..n.parse::<usize>().unwrap() {
+                    let xdg = cx.wm.get_xdg_surface(&surface, &cx.qh, ());
+                    let p = xdg.get_popup(Some(&win.as_ref().unwrap().xdg), &pos, &cx.qh, ());
+                    surface.commit();
+                    cx.state.popup_configured = false;
+                    while !cx.state.popup_configured {
+                        cx.dispatch_for(Duration::from_millis(20));
+                    }
+                    p.destroy();
+                    xdg.destroy();
+                    surface.attach(None, 0, 0);
+                    surface.commit();
+                }
+                kept = Some(surface);
+                cx.roundtrip();
+                "ok".into()
             }
             ["popup-destroy"] => {
                 // Its material object outlives it, inert (material.rs); a new

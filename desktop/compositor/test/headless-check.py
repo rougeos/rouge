@@ -13341,7 +13341,45 @@ def popup_exit(renderer, target, work):
         far, n = apart(shown, on.settled()), len(on.told()["leaving"])
         check(n == 2 and far[0] <= 2, f"{name}: a submenu and its menu gone in one batch: {n} leaving, the screen as with both open: {far} (submenu)")
 
+        # A press on another client's surface (the wall) dismisses the menu: it is seen leaving while
+        # its client still has it, and its client destroying it after makes no second picture.
+        on.hold(None)
+        on.gone()
+        ask(ctl, {"cmd": "test_click", "x": w["x"] + 380, "y": w["y"] + 270})
+        r = p("popup-at 160 110 200 120 22aa22 grab last")
+        p("popup-exit standard")
+        shown = on.settled()
+        on.hold(0)
+        s0 = on.told()["stats"]["made"]
+        ask(ctl, {"cmd": "test_click", "x": 2, "y": 2})
+        far1, n1 = apart(shown, on.settled()), on.told()["stats"]["made"] - s0
+        done = p("popup-done")
+        p("popup-destroy")
+        far2, n2 = apart(shown, on.settled()), on.told()["stats"]["made"] - s0
+        check(r == "ok done 0" and (n1, n2) == (1, 1) and far1[0] <= 2 and far2[0] <= 2,
+              f"{name}: a menu dismissed by a press outside: the screen as with it open, {far1} before its client destroys it "
+              f"and {far2} after; {n1} then {n2} pictures made ({r}, {done}) (dismissed)")
+
+        # Hidden, its surface kept, and asked for again on it without ever being shown.
+        on.hold(None)
+        on.gone()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        s0 = on.told()["stats"]["made"]
+        p("popup-hide")
+        r = p("popup-blink 5")
+        made = on.told()["stats"]["made"] - s0
+        check(r == "ok" and made == 1, f"{name}: a menu hidden, then five on its surface that are never shown: {made} picture made, want 1 ({r}) (reused)")
+
         # The window moved meanwhile: they go with it. Then its client gone: so are they.
+        on.hold(None)
+        on.gone()
+        p("popup-at 160 110 200 120 22aa22")
+        p("popup-exit standard")
+        on.settled()
+        on.hold(0)
+        p("popup-destroy")
         ask(ctl, {"cmd": "test_button", "x": w["x"] + 380, "y": w["y"] + 270, "state": "press"})
         p("serial")  # read, so that the move is asked for with this press
         p("move")
