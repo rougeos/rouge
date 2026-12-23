@@ -1247,6 +1247,30 @@ jobs:
     - *mac-scroll-into-view
     - *mac-description
     - *mac-fs
+    - name: A font registered from its file is in memory once (os.mac.font-memory, T653, T1080)
+      # In this job alone: a font copied into a second buffer costs twice its size on macOS 27, and
+      # on macOS 15 it does not. Uses the native module and the workspace above. UNJUDGED (2): the
+      # system has no such font.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0; log="$KIT_CI_LOGS/font-memory-mac.log"
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry tableOpen.tsx --css app.css --out dist/tableOpen.mjs) >"$log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          out="FAIL os.mac.font-memory: its app does not build (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+        else
+          # Three minutes at most (perl's alarm, as above).
+          out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+            perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 180 python3 kit/packages/components/test/font_memory_mac.py 2>>"$log") || code=$?
+          if ! printf '%s\n' "$out" | grep -qE '^(PASS|FAIL|UNJUDGED) '; then
+            [ "$code" != 0 ] || code=1
+            out="FAIL os.mac.font-memory: the check printed nothing (exit $code): $(tail -3 "$log" | tr '\n' ' ' | cut -c1-600)"
+          fi
+        fi
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.font-memory UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        { echo; echo "os.mac.font-memory: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+        exit "$code"
     - name: Upload logs
       if: ${{ !cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
