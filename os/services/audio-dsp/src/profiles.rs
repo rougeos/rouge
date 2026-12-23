@@ -303,8 +303,8 @@ pub fn load_profiles(override_dir: Option<&Path>) -> Result<Vec<SpeakerProfile>,
 
 /// Parse NUL-delimited Device Tree `compatible` bytes; rejects invalid UTF-8 or empty entries (F6).
 pub fn parse_dt_compatible_bytes(bytes: &[u8]) -> Result<Vec<String>, String> {
+    if bytes.is_empty() { return Ok(Vec::new()); }
     let body = bytes.strip_suffix(b"\0").unwrap_or(bytes);
-    if body.is_empty() { return Ok(Vec::new()); }
     let mut out = Vec::new();
     for part in body.split(|&b| b == 0) {
         let s = std::str::from_utf8(part).map_err(|_| "invalid UTF-8 in DT compatible".to_string())?;

@@ -18,7 +18,7 @@ use rouge_audio_dsp::alsa::{
 use rouge_audio_dsp::json::{self, parse_cdb_decimal};
 use rouge_audio_dsp::profiles::{
     collect_default_profile_dirs, load_profiles, load_profiles_from_dirs, match_profile,
-    read_machine_ids_from, read_system_machine_ids, DriverConfig,
+    parse_dt_compatible_bytes, read_machine_ids_from, read_system_machine_ids, DriverConfig,
     KernelGuardConfig, SpeakerProfile, KERNEL_GUARD_KIND_ALSA_VOLUME_LOCK, MAX_DMI_BYTES,
     MAX_DT_BYTES, MAX_PROFILE_BYTES,
 };
@@ -3293,6 +3293,27 @@ fn test_f6_oversized_identity_and_invalid_dt_compatible_entries_rejected() {
     assert!(
         read_machine_ids_from(&empty_mid_dt, &missing).is_err(),
         "F6: empty interior entry in DT compatible must be an error"
+    );
+
+    // Empty file b"" yields no entries (Ok([])), whereas a lone NUL b"\0" is one empty entry and MUST error!
+    assert_eq!(parse_dt_compatible_bytes(b"").unwrap(), Vec::<String>::new());
+    assert!(
+        parse_dt_compatible_bytes(b"\0").is_err(),
+        "F6: single NUL byte in DT compatible represents one empty entry and must be an error"
+    );
+    let single_nul_dt = dir.join("single_nul_dt");
+    let valid_dmi = dir.join("valid_dmi");
+    fs::write(&single_nul_dt, b"\0").unwrap();
+    fs::write(&valid_dmi, b"Generic DMI\n").unwrap();
+    assert!(
+        read_machine_ids_from(&single_nul_dt, &valid_dmi).is_err(),
+        "F6: single NUL DT compatible must fail closed even when DMI is valid"
+    );
+    let empty_dt = dir.join("empty_dt");
+    fs::write(&empty_dt, b"").unwrap();
+    assert_eq!(
+        read_machine_ids_from(&empty_dt, &valid_dmi).unwrap(),
+        vec!["Generic DMI".to_string()]
     );
 
     let _ = fs::remove_dir_all(&dir);
