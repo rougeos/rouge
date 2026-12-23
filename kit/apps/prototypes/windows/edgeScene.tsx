@@ -10,7 +10,7 @@ import { Files } from "../files/files.tsx";
 import { MATERIAL } from "../materials/material.ts";
 import { Poster } from "../materials/poster.tsx";
 import { Messages } from "../messages/messages.tsx";
-import { EdgeWindow, type WindowEdge } from "./edgeWindow.tsx";
+import { EdgeWindow, type EdgeOutline } from "./edgeWindow.tsx";
 
 //
 // Constants.
@@ -25,8 +25,8 @@ const CHROME = { material: MATERIAL };
 //
 
 interface EdgeSceneProps {
-  /** The edge of both windows. */
-  readonly edge: WindowEdge;
+  /** The line outside both windows, with the one inside; none: today's edge. */
+  readonly outline?: EdgeOutline;
   readonly testID: string;
 }
 
@@ -64,19 +64,19 @@ const Front = tiwi.view`
 //
 
 export const EdgeScene: FC<EdgeSceneProps> = props => {
-  const { edge, testID } = props;
+  const { outline, testID } = props;
 
   return (
     <Desk testID={testID}>
       <Poster w={SCENE_W} h={SCENE_H} seed={8} label="" />
       <WindowChromeContext.Provider value={CHROME}>
         <Back>
-          <EdgeWindow edge={edge}>
+          <EdgeWindow outline={outline}>
             <Files isAppWindow testID={`${testID}-back`} />
           </EdgeWindow>
         </Back>
         <Front>
-          <EdgeWindow edge={edge} isActive>
+          <EdgeWindow outline={outline} isActive>
             <Messages isAppWindow testID={`${testID}-front`} />
           </EdgeWindow>
         </Front>
