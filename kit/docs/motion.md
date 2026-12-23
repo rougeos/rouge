@@ -50,7 +50,7 @@ know that reduced motion is on (design/motion.md, section 4).
 const Popover = tiwi.view`
   motion-appear
   enter-scale
-  exit-fade
+  exit-scale
 `;
 
 const Panel = tiwi.view`
@@ -66,7 +66,7 @@ const Card = tiwi.view`
 
 ```rust
 tiwi! {
-    Popover = view "motion-appear enter-scale exit-fade"
+    Popover = view "motion-appear enter-scale exit-scale"
     Panel = view "absolute end-0 motion-move"
     Card = view "motion-resize"
 }
@@ -75,6 +75,12 @@ tiwi! {
 The class sets the element's spring for the changes of an animated batch. A change that takes the
 thing away while it stays mounted (a panel slid shut by an offset) uses the `-out` class for that
 change.
+
+`enter-scale` fades in from 96% of the element's size, and `exit-scale` fades out back to it:
+Appear's 4%. The scale turns about the element's center. For something that comes from its trigger,
+give the point in `style`: `transformOrigin: "top left"` for a popover under its trigger's left
+edge. The entrance and the exit both follow it (measured 2026-12-23). There is no class for it:
+`origin-*` is an error.
 
 ## What the framework cannot do yet
 

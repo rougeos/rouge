@@ -44,6 +44,7 @@ The second: a helper, behind that interface.
 - The helper is ours, in a Cargo workspace of its own, so that its dependencies never enter the renderer's build or the compositor's.
 - Its D-Bus library runs on a Tokio runtime.
 - A write is a request: the value shown is the one read back from the service, and a refusal comes back in the service's words. The framework adds no permission of its own.
+- Added on 2026-12-23 by the coordinator (task T660): a value that is only files may be read in the app's own process, with no helper. An author writes the same against it. The first is the account's standard folders (`folders.standard`): one small text file and a look at each folder it names, with no service and no library that could fail in the app.
 
 ## Why
 

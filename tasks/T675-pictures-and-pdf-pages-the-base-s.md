@@ -1,0 +1,86 @@
+---
+id: T675
+title: Pictures and PDF pages: the base's confined helper that gives pixels
+status: in-progress
+owner: coordinator
+area: os
+created: 2026-12-23
+updated: 2026-12-23T08:39Z
+---
+
+## Goal
+
+One small helper of the base turns a file nobody vouches for (a picture, or a page of a PDF) into raw pixels, always confined, and gives an error when it cannot confine.
+
+Quick Look, Files' thumbnails and the artwork of what is playing (T555) all use it, instead of each decoding on its own.
+
+Why, from T640: the image's picture library confines its decoders by default, but silently stops confining in a unit with RestrictNamespaces=yes or a system-call filter. It also reads a picture's color profile in the calling program, and it does not read PDF.
+
+The shape (T640's answer):
+
+- In: an open file, a page, the longest side wanted. Out: width, height, raw pixels. Never a PNG to parse again.
+- A fresh sandbox for each file, holding that file only: no network, no bus, a system-call filter, a memory limit and a time limit. The size is reduced inside.
+- The app starts it as its child and cancels by ending it.
+- A PDF page goes through Poppler's command, started and not linked (Poppler is GPL, our code is MIT).
+
+## Done when
+
+- [ ] A probe in the decoder's place reaches nothing of the account, no bus and no network, on both architectures; the same probe unconfined reaches them
+- [ ] In a unit where the sandbox cannot be made, the helper gives an error and no pixels
+- [ ] A JPEG, a PNG, an AVIF and a page of a PDF come out at the asked size, within the limits; a file made to run for ever is stopped
+- [ ] The start cost per file is measured on the x86_64 test machine, and a page of thumbnails with it
+- [ ] Both outside harnesses have read it
+- [ ] The apps and desktop coordinators have the interface in a doc
+
+## Log
+
+- 2026-12-23T07:19Z Coordinator, seen on the x86_64 test machine while running T640's check: Poppler's pdftocairo spins at full processor use for ever once its reader has closed the pipe
+  - Cause: a systemd unit ignores SIGPIPE by default (IgnoreSIGPIPE=yes), the program inherits that, and it retries a write that can only fail. Two minutes at 100 % when it was ended
+  - So the helper sets SIGPIPE back to its default before it starts a decoder, and its time limit is not optional. A test: the reader goes away in the middle, and no process of the helper is left a second later
+- 2026-12-23T07:23Z started
+- 2026-12-23T07:23Z Coordinator: started with the agent that did T640. First the interface as a document, sent to the apps and the desktop before any code
+  - Quick Look's need (T102): an open file and a target size; 100 ms for a 24-megapixel JPEG shown at about 1040 by 650. At full size it takes 131 to 144 ms, so decoding at a reduced size is looked at
+- 2026-12-23T07:23Z Taken: the interface first, as os/docs/picture-helper.md on base/picture-helper, sent to the coordinator before the program.
+  - Added from Quick Look (T102): an open file and the size of its picture area; 100 ms for a 24-megapixel JPEG at about 1040 by 650. So: can a JPEG be decoded at a reduced size directly, and at what cost.
+  - The x86_64 figures of T640's check are read.
+- 2026-12-23T07:28Z The desktop coordinator's bar is in: 100 ms for the first picture at the panel's own size, a 24-megapixel JPEG included.
+  - Found, and it settles the shape of the request: a sealed memory file cannot be bound into a sandbox (bwrap: no such file), but works as its standard input. So the open file is the helper's standard input, never a bind.
+  - The image has Python and libjpeg-turbo 3.2.1, whose decoder can give 1/2, 1/4 and 1/8 of the size directly. The x86_64 script needs no compiled program.
+- 2026-12-23T07:35Z The interface is written: os/docs/picture-helper.md on base/picture-helper, 78437a227. Nothing of the program is built; it waits for the coordinator's answer.
+  - The bar of 100 ms for a 24-megapixel JPEG at 1040 by 650 is missed through the picture library, which decodes a JPEG whole: 131 to 144 ms before any reduction.
+  - libjpeg-turbo, in the image already, decodes it at a quarter of the size directly. Expected about 55 ms on the x86_64 machine: an estimate, not measured.
+  - A progressive JPEG and an AVIF of that size probably miss the bar either way.
+  - The x86_64 script for this is ready: display size and full size, the kinds (WebP, GIF, JPEG XL, TIFF and BMP added), PDF facts and pages, 40 thumbnails with 1 to 16 at once. Tried on another aarch64 Linux system, not on our image.
+- 2026-12-23T07:38Z The interface is accepted by all its readers. Six points to settle with measurements before the program is built: scale 2 (1950 by 1300), the pipe, the start from a running Node process, held arrow keys, a picture opened among 40 thumbnails, and our own apps in a Flatpak.
+- 2026-12-23T07:38Z Coordinator: measured on the lab PC (24 processors, idle), the sandbox's start included
+  - 24-megapixel JPEG at 975x650: 92 ms with a reduced decode, 232 ms through the picture library; progressive 232 ms; 24-megapixel AVIF 261 ms
+  - 40 thumbnails of 24-megapixel JPEGs: 716 ms with 4 at once; of 1200x800 JPEGs: 55 ms
+  - All kinds asked for decode on x86_64 except HEIC
+  - The interface is accepted by the desktop, the apps, Quick Look and Files. To settle before code: a display at scale 2, the pipe, the start from Node, arrow keys held, and how our own sandboxed apps reach the helper
+- 2026-12-23T07:44Z A second measurement is written: a stand-in for the helper (JPEG alone) with its real sandbox and a tight filter that lets it start threads, driven from a running Node process of 200 MB. First trial on an aarch64 Linux system, not our image, few repeats:
+  - The large size, 1950 by 1300, costs about 10 ms more than the display size; the reduction is 2 ms on four threads.
+  - Ended helpers are gone in under a millisecond, 25 a second.
+  - The Flatpak part is being tried in a container before the script goes to the test machine.
+- 2026-12-23T07:52Z The page is brought up to the readers' answer: os/docs/picture-helper.md at e2da60c9a on base/picture-helper, with --kinds, the color field, the caller's checks, the bar as measured on the x86_64 machine, and a recommendation for our apps in a Flatpak. The second script for that machine is ready; the program waits for its figures.
+  - Trial figures, aarch64, not our image: the large size 91 ms against 82; the start holds JavaScript's thread 2 ms; an ended helper is gone in 0.5 ms; a sub-sandbox from Flatpak's portal starts in 37 ms, and a kept one answers in 0.6 ms a file.
+- 2026-12-23T07:52Z A mistake of mine in the shared Linux build machine: I cleaned up my trial container with a podman reset as root, and it also cleared podman's running state for everyone.
+  - Two containers of T106 (t106-box, t106-node) are now recorded as stopped, though their processes still run. Each only runs a sleep. Their files, the images and the volumes are still there.
+  - I have not touched them. Way back, not tried: end the two leftover sleep processes, then podman start both.
+- 2026-12-23T07:56Z The coordinator's answer: build it as the page describes. In a Flatpak one sub-sandbox for each file, by an explicit option of the helper, never by falling back. Added: --background, for thumbnails.
+  - Order: the lab figures in the page; the Flatpak test's wrong flag, as its own commit; the program, its element, its image test.
+- 2026-12-23T07:56Z Coordinator: second measurement on the lab PC read: 84 ms at the panel's size, 96 ms at the large one, 100 ms from inside a Flatpak with a sub-sandbox for each file
+  - The build is approved. Ruled: in a Flatpak one sub-sandbox a file, not a kept one; Poppler's command goes into our own framework extension as a later step; --background for thumbnails
+- 2026-12-23T08:05Z Two commits on the branch.
+  - The page has the test machine's figures, a sub-sandbox for each file in a Flatpak, and --background.
+  - The Flatpak test's sub-sandbox case asks for a sandbox (flag 4), and is judged on Flatpak's own record in it: only the third start may say it is one. The Flatpak tests alone run on GitHub, on main's image.
+  - Next: the program.
+- 2026-12-23T08:14Z The program's first draft is written: the helper, four decoders in the sandbox (JPEG, the picture library, its loader under a stricter filter, a PDF page), their limits and system-call lists. It is about to be built and tried in a container of my own.
+- 2026-12-23T08:19Z The program builds and runs in a container of our own aarch64 image.
+  - Every kind in the page's list comes out at the asked size and color, a turned PDF page, a camera's orientation and an AVIF in Display P3 included.
+  - The probe, in the place of the JPEG decoder, of the picture library's loader and of Poppler's command, reaches no file, bus, network, process or environment of the user; run plainly it reaches all of them.
+  - A decoder that never ends is stopped by the time limit. When the reader goes, or the caller is killed, nothing of it is left after 0.02 s.
+  - Not tried yet: in a unit, on x86_64, in a Flatpak, damaged files at random, timings.
+- 2026-12-23T08:23Z The program, its element (TEST image only) and the image test G11 are on the branch. A run builds both architectures and runs G7's machine, which holds G11.
+  - 1,500 files damaged at random, of every kind, each gave a picture or one line of error; none ended a decoder in an unexplained way.
+  - A bomb of a PNG, an SVG that expands for ever, a JPEG over 200 megapixels and a locked PDF each give their own error.
+- 2026-12-23T08:39Z The branch's first run is under way (51285949364). Meanwhile the program is tried in a VM of main's aarch64 TEST image, with the built files laid over: units, the font cache, a Flatpak.

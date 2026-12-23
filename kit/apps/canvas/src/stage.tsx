@@ -79,10 +79,14 @@ export const Stage: FC<StageProps> = props => {
         // design tool's canvas does. Its vertical bar ends clear of the window's rounded bottom
         // corner (16 points: kit/docs/scrolling.md). An entry sized to its content is in it too,
         // kept centred across the stage while it is narrower: one larger than the stage (a code
-        // example page) would otherwise be cut by it (T159).
+        // example page) would otherwise be cut by it (T159). Zoomed, it takes the room of its
+        // magnified size, so the stage scrolls to each of its edges (T674).
         <StageScroll ref={view.scroll} testID="canvas-stage" horizontal vertical panning="free" onScroll={view.onScroll}>
-          <StageContent $layout={view.sized ? "padded" : view.isFit && !view.isFreeZoom ? "centred" : "plain"}>
-            <Frame item={item} settings={settings} version={version} size={view.isFreeZoom ? view.freeSize : null} />
+          <StageContent
+            $layout={view.sized ? "padded" : view.isFit ? "centred" : "plain"}
+            style={view.glide ? { scale: view.glide.scale, off: [view.glide.x, view.glide.y], transformOrigin: "top left" } : undefined}
+          >
+            <Frame item={item} settings={settings} version={version} size={view.isFreeZoom ? view.freeSize : null} fitBox={view.fitBox} fitSize={view.fitSize} />
           </StageContent>
         </StageScroll>
       ) : (

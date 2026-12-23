@@ -1,0 +1,506 @@
+#!/usr/bin/env python3
+"""Which native module for macOS a worktree takes without compiling it (T673): the stamp and the
+name of its inputs (apps/canvas/dev/addon-inputs), the module main's workflow keeps
+(dev/addon-prebuilt), and the workflow's own limits. A small git repository stands in for ours, and
+`gh` for GitHub: it gives answers written in the form the API gave on 2026-12-23. Nothing is asked
+of GitHub and nothing is compiled.
+
+    python3 kit/tests/ci/unittest-lines.py ci.mac-module kit/tests/ci/mac_module_test.py
+"""
+import hashlib, json, os, platform, re, shutil, subprocess, tempfile, unittest, zipfile
+
+KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DEV = os.path.join(KIT, "apps/canvas/dev")
+WORKFLOW = os.path.join(KIT, "../.github/workflows/kit-mac-module.yml")
+HERE, ELSEWHERE = 1491958792, 1500000001
+NODE = "kit_node_host.node"
+GH = """#!/usr/bin/env bash
+# gh api repos/rougeos/rouge/PATH [...]: the file of that name in $ANSWERS, noted in $ANSWERS/asked
+p=${2#repos/rougeos/rouge/}; p=${p%%\\?*}; echo "$p" >> "$ANSWERS/asked"
+f=$ANSWERS/$(tr / _ <<<"$p"); [ -f "$f" ] || { echo "HTTP 404: $2" >&2; exit 1; }
+exec cat "$f"
+"""
+FILES = {
+    "kit/Cargo.toml": "[workspace]\n", "kit/Cargo.lock": "lock\n", "kit/rust-toolchain.toml": "1\n",
+    "kit/design/theme.css": "a{}\n", "kit/crates/node-host/build-addon.sh": "cargo build\n",
+    "kit/crates/node-host/Cargo.toml": 'default = ["hunspell"]\n', "kit/crates/node-host/src/lib.rs": "mod a;\n",
+    "kit/crates/core/Cargo.toml": "[package]\n", "kit/crates/core/src/lib.rs": "fn a() {}\n",
+    "kit/crates/core/src/linux.rs": "// Not in a Mac's build.\n",
+    "kit/crates/core/tests/a.rs": "#[test]\n", "kit/crates/core/README.md": "words\n",
+}
+READ = ["kit/crates/node-host/src/lib.rs", "kit/crates/core/src/lib.rs", "kit/design/theme.css"]
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.top, self.build, self.answers, bin_ = (os.path.join(self.dir, d) for d in ("repo", "build", "answers", "bin"))
+        for d in (self.top, self.build, self.answers, bin_):
+            os.mkdir(d)
+        with open(os.path.join(bin_, "gh"), "w") as f:
+            f.write(GH)
+        os.chmod(os.path.join(bin_, "gh"), 0o755)
+        drop = ("KIT_ADDON_FEATURES", "GITHUB_ACTIONS", "RUSTFLAGS")
+        self.env = {k: v for k, v in os.environ.items() if k not in drop and not k.startswith(("GIT_", "CARGO_"))}
+        self.env.update(PATH=bin_ + os.pathsep + self.env["PATH"], ANSWERS=self.answers, KIT_MAC_BUILD=self.build,
+                        GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+        for rel, text in FILES.items():
+            self.write(rel, text)
+        self.git("init", "-q", "-b", "main")
+        self.commit("first")
+        self.git("clone", "-q", "--bare", self.top, os.path.join(self.dir, "origin.git"))
+        self.git("remote", "add", "origin", os.path.join(self.dir, "origin.git"))
+        self.git("fetch", "-q", "origin")
+
+    # The stand-in repository.
+    def write(self, rel, text):
+        path = os.path.join(self.top, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(text)
+
+    def git(self, *args):
+        p = subprocess.run(["git", "-C", self.top, "-c", "user.name=a", "-c", "user.email=a@b", "-c", "commit.gpgsign=false", *args],
+                           capture_output=True, text=True, env=self.env)
+        if p.returncode:
+            raise AssertionError(p.stderr)
+        return p.stdout.strip()
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def run_(self, tool, *args, **env):
+        return subprocess.run([os.path.join(DEV, tool), *args], capture_output=True, text=True, env={**self.env, **env})
+
+    def key(self, *args, **env):
+        p = self.run_("addon-inputs", "key", self.top, *args, **env)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout.strip()
+
+    def module(self, folder, data=b"module", read=READ, **env):
+        """A module built from the repository as it is, with its stamp."""
+        os.makedirs(folder, exist_ok=True)
+        module, dep = os.path.join(folder, NODE), os.path.join(self.dir, "lib.d")
+        with open(module, "wb") as f:
+            f.write(data)
+        with open(dep, "w") as f:
+            f.write(f"{module}: " + " ".join(os.path.join(self.top, r) for r in read) + " /registry/src/x.rs\n")
+        p = self.run_("addon-inputs", "stamp", self.top, dep, module, **env)
+        return module, p
+
+    def matches(self, module, **env):
+        return self.run_("addon-inputs", "match", self.top, module, **env).returncode == 0
+
+    # What GitHub answers.
+    def kept(self, commit=None, change=None, artifact=None, run=None, by=None, facts=None, members=None, digest=None):
+        """main's workflow keeps the module of the repository as it is; each argument changes one thing."""
+        commit = commit or self.git("rev-parse", "HEAD")
+        folder = os.path.join(self.dir, "made")
+        module, p = self.module(folder, GITHUB_ACTIONS="true", GITHUB_RUN_ID="5")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        p = self.run_("addon-prebuilt", "pack", self.top, module, os.path.join(self.dir, "packed"))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        packed = os.path.join(self.dir, "packed")
+        said = json.load(open(os.path.join(packed, "facts.json")))
+        said.update({"commit": commit, **(facts or {})})
+        json.dump(said, open(os.path.join(packed, "facts.json"), "w"))
+        if change:
+            change(packed)
+        data = os.path.join(self.answers, "actions_artifacts_7_zip")
+        with zipfile.ZipFile(data, "w") as z:
+            for name in members or sorted(os.listdir(packed)):
+                z.write(os.path.join(packed, name), name) if os.path.exists(os.path.join(packed, name)) else z.writestr(name, "x")
+        made = {"id": 5, "repository_id": HERE, "head_repository_id": HERE, "head_branch": "main", "head_sha": commit, **(by or {})}
+        one = {"id": 7, "name": "kit-mac-module-" + self.key(), "size_in_bytes": os.path.getsize(data), "expired": False,
+               "digest": digest or "sha256:" + sha(open(data, "rb").read()), "created_at": "2026-12-23T07:02:01Z",
+               "expires_at": "2026-12-26T07:02:01Z", "workflow_run": made, **(artifact or {})}
+        its = {"id": 5, "path": ".github/workflows/kit-mac-module.yml", "event": "push", "head_branch": "main", "head_sha": commit,
+               "repository": {"id": HERE, "full_name": "rougeos/rouge"}, "head_repository": {"id": HERE}, **(run or {})}
+        json.dump({"total_count": 1, "artifacts": [one]}, open(os.path.join(self.answers, "actions_artifacts"), "w"))
+        json.dump(its, open(os.path.join(self.answers, "actions_runs_5"), "w"))
+
+    def fetch(self):
+        return self.run_("addon-prebuilt", "fetch", self.top)
+
+    def asked(self):
+        path = os.path.join(self.answers, "asked")
+        return open(path).read().split() if os.path.exists(path) else []
+
+    def refused(self, why):
+        p = self.fetch()
+        self.assertEqual((p.returncode, p.stdout), (1, ""), p.stderr)
+        self.assertIn(why, p.stderr)
+        root = os.path.join(self.build, "prebuilt")
+        self.assertEqual([d for d in os.listdir(root) if not d.startswith((".lock-", ".none-"))], [], "something was kept")
+
+
+class Stamp(Case):
+    def differs(self, rel, text, **env):
+        module, p = self.module(os.path.join(self.dir, "m"))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertTrue(self.matches(module))
+        self.write(rel, text)
+        self.assertFalse(self.matches(module), rel)
+
+    def test_stamp_source(self):
+        self.differs("kit/crates/core/src/lib.rs", "fn b() {}\n")
+
+    def test_stamp_crate_features(self):
+        self.differs("kit/crates/node-host/Cargo.toml", 'default = ["hunspell", "overlay-surfaces"]\n')
+
+    def test_stamp_build_script_appears(self):
+        self.differs("kit/crates/core/build.rs", "fn main() {}\n")
+
+    def test_stamp_cargo_settings_appear(self):
+        self.differs("kit/.cargo/config.toml", "[build]\n")
+
+    def test_stamp_build_command(self):
+        self.differs("kit/crates/node-host/build-addon.sh", "cargo build --features x\n")
+
+    def test_stamp_features_asked(self):
+        module, _ = self.module(os.path.join(self.dir, "m"), KIT_ADDON_FEATURES="test-hooks b")
+        self.assertFalse(self.matches(module))
+        self.assertTrue(self.matches(module, KIT_ADDON_FEATURES="b,test-hooks"))
+
+    def test_stamp_module_replaced(self):
+        module, _ = self.module(os.path.join(self.dir, "m"))
+        with open(module, "wb") as f:
+            f.write(b"another")
+        self.assertFalse(self.matches(module))
+
+    def test_stamp_older_form(self):
+        module, _ = self.module(os.path.join(self.dir, "m"))
+        lines = [l for l in open(module + ".inputs") if "  " in l and "absent" not in l and "node-host/Cargo.toml" not in l]
+        open(module + ".inputs", "w").writelines(lines)
+        self.assertFalse(self.matches(module))
+
+    def test_stamp_other_platforms_file(self):
+        module, _ = self.module(os.path.join(self.dir, "m"))
+        self.write("kit/crates/core/src/linux.rs", "// Changed.\n")
+        self.assertTrue(self.matches(module))
+
+    def test_stamp_refuses_settings_it_cannot_see(self):
+        module, p = self.module(os.path.join(self.dir, "m"), RUSTFLAGS="-C target-cpu=native")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertFalse(os.path.exists(module + ".inputs"))
+
+    def test_stamp_refuses_a_file_no_key_covers(self):
+        self.write("kit/crates/new/src/lib.rs", "\n")
+        module, p = self.module(os.path.join(self.dir, "m"), read=READ + ["kit/crates/new/src/lib.rs"])
+        self.assertIn("kit/crates/new/src/lib.rs", p.stderr)
+        self.assertFalse(os.path.exists(module + ".inputs"))
+
+    def test_first_built_here(self):
+        a, _ = self.module(os.path.join(self.dir, "a"), GITHUB_ACTIONS="true", GITHUB_RUN_ID="5")
+        b, _ = self.module(os.path.join(self.dir, "b"))
+        first = lambda *x: self.run_("addon-inputs", "first", self.top, *x).stdout.strip()
+        self.assertEqual(first("/none", a, b), a)
+        self.assertEqual(first("--built-here", a, b), b)
+        self.assertEqual(first("--built-here", a), "")
+
+
+class Key(Case):
+    def test_key_of_files_and_of_commit(self):
+        self.assertEqual(self.key(), self.key("--commit", "HEAD"))
+
+    def test_key_changes_with_an_input(self):
+        before = self.key()
+        for rel in ("kit/crates/core/src/lib.rs", "kit/crates/node-host/Cargo.toml", "kit/Cargo.lock", "kit/.cargo/config.toml", "kit/crates/core/src/new.rs"):
+            self.write(rel, "changed\n")
+            self.assertNotEqual(self.key(), before, rel)
+            self.assertEqual(self.key("--commit", "HEAD"), before)
+            before = self.key()
+            self.commit(rel)
+
+    def test_key_stays_for_what_is_not_built(self):
+        before = self.key()
+        for rel in ("kit/crates/core/tests/a.rs", "kit/crates/core/README.md", "apps/a.ts", "kit/crates/web/src/lib.rs"):
+            self.write(rel, "changed\n")
+        self.assertEqual(self.key(), before)
+
+
+class Fetch(Case):
+    def test_fetch_takes_mains(self):
+        self.kept()
+        p = self.fetch()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        module = p.stdout.strip()
+        self.assertEqual(open(module, "rb").read(), b"module")
+        self.assertTrue(self.matches(module) and os.access(module, os.X_OK))
+        asked = len(self.asked())
+        self.assertEqual(self.fetch().stdout.strip(), module)
+        self.assertEqual(len(self.asked()), asked, "GitHub was asked again for a module kept here")
+
+    def test_fetch_takes_one_started_by_hand(self):
+        self.kept(run={"event": "workflow_dispatch"})
+        self.assertEqual(self.fetch().returncode, 0)
+
+    def test_fetch_learns_of_a_new_main(self):
+        self.write("kit/crates/core/src/lib.rs", "fn c() {}\n")
+        self.commit("landed")
+        self.git("push", "-q", os.path.join(self.dir, "origin.git"), "main")
+        self.kept()
+        self.assertEqual(self.fetch().returncode, 0)
+
+    def test_fetch_none(self):
+        json.dump({"total_count": 0, "artifacts": []}, open(os.path.join(self.answers, "actions_artifacts"), "w"))
+        self.refused("kept none")
+        self.refused("less than two minutes ago")
+        self.assertEqual(self.asked(), ["actions/artifacts"], "asked more than once")
+
+    def test_fetch_no_answer(self):
+        self.refused("GitHub did not answer")
+
+    def test_fetch_refuses_another_branch(self):
+        self.kept(by={"head_branch": "kit/other"})
+        self.refused("kept none")
+
+    def test_fetch_refuses_another_repository(self):
+        self.kept(by={"head_repository_id": ELSEWHERE})
+        self.refused("kept none")
+
+    def test_fetch_refuses_a_run_of_another_repository(self):
+        self.kept(run={"head_repository": {"id": ELSEWHERE}})
+        self.refused("kept none")
+
+    def test_fetch_refuses_another_workflow(self):
+        self.kept(run={"path": ".github/workflows/kit.yml"})
+        self.refused("kept none")
+
+    def test_fetch_refuses_a_pull_request(self):
+        self.kept(run={"event": "pull_request"})
+        self.refused("kept none")
+
+    def test_fetch_refuses_expired_or_renamed(self):
+        self.kept(artifact={"expired": True})
+        self.refused("kept none")
+
+    def test_fetch_refuses_another_name(self):
+        self.kept(artifact={"name": "kit-mac-module-other"})
+        self.refused("kept none")
+
+    def test_fetch_refuses_a_commit_not_in_main(self):
+        self.write("note", "not landed\n")
+        self.kept(commit=self.commit("never landed"))
+        self.refused("is not in origin/main")
+
+    def test_fetch_refuses_a_commit_that_is_none(self):
+        self.kept(commit="refs/heads/main")
+        self.refused("is not in origin/main")
+
+    def test_fetch_refuses_a_commit_of_other_inputs(self):
+        first = self.git("rev-parse", "HEAD")
+        self.write("kit/crates/core/src/lib.rs", "fn c() {}\n")
+        self.commit("landed")
+        self.git("push", "-q", "origin", "main")
+        self.kept(commit=first)
+        self.refused("has other inputs")
+
+    def test_fetch_refuses_other_bytes(self):
+        self.kept(digest="sha256:" + "0" * 64)
+        self.refused("GitHub's digest")
+
+    def test_fetch_refuses_no_digest(self):
+        self.kept(artifact={"digest": None})
+        self.refused("no digest")
+
+    def test_fetch_refuses_a_module_its_facts_do_not_name(self):
+        self.kept(change=lambda d: open(os.path.join(d, NODE), "wb").write(b"other"))
+        self.refused("not the one its facts say")
+
+    def test_fetch_refuses_a_stamp_of_other_inputs(self):
+        def change(d):
+            path = os.path.join(d, NODE + ".inputs")
+            text = open(path).read()
+            open(path, "w").write(text.replace(sha(FILES["kit/crates/core/src/lib.rs"].encode()), "0" * 64))
+        self.kept(change=change)
+        self.refused("not this checkout's")
+
+    def test_fetch_refuses_facts_of_another_commit(self):
+        self.kept(facts={"commit": "0" * 40})
+        self.refused("another commit")
+
+    def test_fetch_refuses_more_files(self):
+        self.kept(members=[NODE, NODE + ".inputs", "facts.json", "../../escaped"])
+        self.refused("does not hold what")
+
+    def test_exists(self):
+        ask = lambda: self.run_("addon-prebuilt", "exists", self.top, "--commit", "HEAD").returncode
+        self.assertEqual(ask(), 3)
+        self.kept()
+        self.assertEqual(ask(), 0)
+        self.kept(by={"head_repository_id": ELSEWHERE})
+        self.assertEqual(ask(), 1)
+
+
+STUBS = {
+    "uname": "echo Darwin",
+    # lockf -k FILE COMMAND...
+    "lockf": 'shift; f=$1; shift; exec flock "$f" "$@"',
+    "shasum": 'shift 2; exec sha256sum "$@"',
+    "npm": 'mkdir -p node_modules; echo npm >> "$ANSWERS/ran"',
+    "cargo": '''[ "$1" = build ] || exit 0
+echo cargo >> "$ANSWERS/ran"; mkdir -p "$CARGO_TARGET_DIR/release"; top=$(git rev-parse --show-toplevel); c=$top/kit/crates
+echo "built from $(cat "$c/core/src/lib.rs")" > "$CARGO_TARGET_DIR/release/libkit_node_host.dylib"
+echo "x: $c/core/src/lib.rs $c/node-host/src/lib.rs $top/kit/design/theme.css" > "$CARGO_TARGET_DIR/release/libkit_node_host.d"''',
+}
+
+
+@unittest.skipIf(platform.system() == "Darwin", "on a Mac dev/mac-env.sh puts the installed rustup's folder before "
+                 "the stand-ins, so the real cargo would run; it is judged on Linux")
+class BuildMac(Case):
+    """The whole of dev/build-mac, with stand-ins for macOS's own commands, npm and cargo."""
+    def setUp(self):
+        super().setUp()
+        for name, body in STUBS.items():
+            path = os.path.join(self.dir, "bin", name)
+            with open(path, "w") as f:
+                f.write("#!/usr/bin/env bash\n" + body + "\n")
+            os.chmod(path, 0o755)
+        dev = os.path.join(self.top, "kit/apps/canvas/dev")
+        shutil.copytree(DEV, dev)
+        shutil.copy(os.path.join(KIT, "crates/node-host/build-addon.sh"), os.path.join(self.top, "kit/crates/node-host"))
+        self.write("package-lock.json", "{}\n")
+        self.write(".gitignore", "/build/\nnode_modules/\n__pycache__/\n")
+        self.commit("the scripts")
+        self.git("push", "-q", "origin", "main")
+        del self.env["KIT_MAC_BUILD"]
+        self.build = os.path.join(self.top, "build/kit-mac")
+        self.main, self.wt = self.top, os.path.join(self.dir, "wt")
+        self.git("worktree", "add", "-q", "-b", "mine", self.wt)
+
+    def build_mac(self, top=None, timeout=60, **env):
+        top = top or self.wt
+        p = subprocess.run([os.path.join(top, "kit/apps/canvas/dev/build-mac")], capture_output=True, text=True, timeout=timeout,
+                           env={**self.env, "KIT_ADDON_REUSE": "1", **env})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stderr
+
+    def ran(self):
+        path = os.path.join(self.answers, "ran")
+        said = open(path).read().split() if os.path.exists(path) else []
+        if said:
+            os.unlink(path)
+        return said
+
+    def placed(self, name="wt"):
+        folder = "target-main/addon-main" if name == "main" else f"target/addon-{name}"
+        return os.path.join(self.build, folder, NODE)
+
+    def test_build_takes_mains_without_a_compile(self):
+        self.kept()
+        # Another worktree compiles meanwhile: this one does not wait for it.
+        os.makedirs(os.path.join(self.build, "target"))
+        lock = os.path.join(self.build, "target/.addon.lock")
+        held = subprocess.Popen(["flock", lock, "sleep", "60"])
+        self.addCleanup(held.wait)
+        self.addCleanup(held.kill)
+        said = self.build_mac(timeout=30)
+        self.assertIn("made by main's workflow", said)
+        self.assertEqual(self.ran(), ["npm"])
+        self.assertEqual(open(self.placed(), "rb").read(), b"module")
+        self.assertIn("native module current", self.build_mac(timeout=30))
+        self.assertEqual(self.ran(), [])
+
+    def test_build_compiles_when_none_is_kept(self):
+        said = self.build_mac()
+        self.assertIn("no module of main's to use", said)
+        self.assertIn("no module is made of this checkout's Rust yet: a build of about", said)
+        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertIn("native module current", self.build_mac())
+        self.assertEqual(self.ran(), [])
+
+    def test_build_compiles_its_own_rust(self):
+        self.kept()
+        with open(os.path.join(self.wt, "kit/crates/core/src/lib.rs"), "w") as f:
+            f.write("fn mine() {}\n")
+        self.build_mac()
+        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertIn("fn mine", open(self.placed()).read())
+
+    def test_build_compiles_its_own_features(self):
+        self.kept()
+        self.build_mac()
+        self.ran()
+        with open(os.path.join(self.wt, "kit/crates/node-host/Cargo.toml"), "a") as f:
+            f.write("more = []\n")
+        self.build_mac()
+        self.assertEqual(self.ran(), ["cargo"])
+
+    def test_build_takes_another_worktrees(self):
+        self.git("worktree", "add", "-q", "-b", "other", os.path.join(self.dir, "other"))
+        self.build_mac(os.path.join(self.dir, "other"))
+        self.ran()
+        self.assertIn("native module from addon-other", self.build_mac())
+        self.assertEqual(self.ran(), ["npm"])
+
+    def test_build_main_checkout_takes_none_the_workflow_made(self):
+        self.kept()
+        self.build_mac()
+        self.ran()
+        # Neither from GitHub nor from the worktree that has it.
+        asked = len(self.asked())
+        self.build_mac(self.main)
+        self.assertEqual(self.ran(), ["npm", "cargo"])
+        self.assertEqual(len(self.asked()), asked)
+        self.assertIn("built from", open(self.placed("main")).read())
+
+    def test_build_without_reuse_asks_cargo(self):
+        self.kept()
+        self.build_mac(KIT_ADDON_REUSE="")
+        self.assertEqual((self.ran(), self.asked()), (["npm", "cargo"], []))
+
+    def test_build_says_what_it_waits_for(self):
+        os.makedirs(os.path.join(self.build, "target"))
+        lock = os.path.join(self.build, "target/.addon.lock")
+        # As builds look in the Mac's process list, whatever the age of their scripts.
+        ps = os.path.join(self.dir, "bin/ps")
+        with open(ps, "w") as f:
+            f.write(f"""#!/usr/bin/env bash
+echo "  100     1       12:30 lockf -k {lock} /x/worktrees/t1/kit/apps/canvas/dev/build-mac"
+echo "  101   100       02:10 bash /x/worktrees/t1/kit/apps/canvas/dev/build-mac"
+echo "  102     1       01:00 lockf -k {lock} /x/worktrees/t2/kit/apps/canvas/dev/build-mac"
+echo "  103     1    1-02:00:00 lockf -k /elsewhere/.addon.lock /x/worktrees/t3/kit/apps/canvas/dev/build-mac"
+""")
+        os.chmod(ps, 0o755)
+        said = self.build_mac()
+        self.assertIn("it waits for 2 builds", said)
+        self.assertIn("t1 (compiling, asked 12 min ago), t2 (waiting, asked 1 min ago)", said)
+
+
+class Workflow(unittest.TestCase):
+    text = open(WORKFLOW).read()
+
+    def test_workflow_runs_on_main_only(self):
+        on = self.text[self.text.index("\non:"):self.text.index("\npermissions:")]
+        self.assertEqual(re.findall(r"^  (\w+):", on, re.M), ["push", "workflow_dispatch"])
+        self.assertIn("branches: [main]", on)
+        self.assertIn("github.ref == 'refs/heads/main'", self.text)
+
+    def test_workflow_only_reads(self):
+        rights = re.findall(r"^ +([\w-]+): (read|write|none)$", self.text, re.M)
+        self.assertEqual(rights, [("contents", "read"), ("actions", "read")])
+        self.assertEqual(self.text.count("permissions:"), 1)
+
+    def test_workflow_pins_its_actions(self):
+        used = re.findall(r"uses: (\S+)", self.text)
+        self.assertTrue(used and all(re.fullmatch(r"actions/[\w-]+@[0-9a-f]{40}", u) for u in used), used)
+
+    def test_workflow_watches_every_input(self):
+        ns = {}
+        source = open(os.path.join(DEV, "addon-inputs")).read()
+        exec(source[source.index("FILES = ["):source.index("NOT_BUILT")], ns)
+        paths = re.findall(r"^      - ([^'\n]\S*)$", self.text, re.M)
+        covered = lambda f: any(f == p or (p.endswith("/**") and f.startswith(p[:-2])) for p in paths)
+        self.assertEqual([f for f in ns["FILES"] + [f"kit/crates/{c}/src/lib.rs" for c in ns["CRATES"]] if not covered(f)], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

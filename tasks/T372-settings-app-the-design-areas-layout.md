@@ -5,7 +5,7 @@ status: in-progress
 owner: settings design agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T06:30Z
+updated: 2026-12-23T06:41Z
 waiting: the owner
 preview: canvas kit/t372-settings-design: Settings: ten rooms; Settings: home first; Settings: by what you want to do; Settings: as macOS does it (reference); Settings: search; Settings: pane layout (compare); Settings: area icons (compare); Settings: Screen & Look; Settings: Wi-Fi & Bluetooth; Settings: Sound & Notifications; Settings: Keyboard & Mouse; Settings: Language & Time; Settings: Apps, Agents & Privacy; Settings: an app's page; Settings: You & Accounts; Settings: Updates & Backup; Settings: Battery & Storage; Settings: battery in each organization; Settings: battery: an afternoon, ten days, a desktop
 ---
@@ -128,3 +128,6 @@ The app itself, when it is built, is the apps coordinator's; this task is the de
 - 2026-12-23T06:30Z Restarted after the session ended; the thread was read first and the owner has not written since iteration 5.
   - Sent the agent on T646 the ids of the panes and of the default-app settings, as a proposal: a link names a thing or a setting, never a room, since the organization is not chosen.
   - Told it what is missing: the list of file types has no id or drawing yet, and the framework cannot scroll to a marked row.
+- 2026-12-23T06:41Z The keyboard backlight (T601) was missing from the design; it is now in AREAS.md, and not drawn.
+  - Level, automatic adjustment, and turning off when the keyboard is idle; each shown only where the hardware has it.
+  - The screens stay as they are until the owner answers iteration 5.

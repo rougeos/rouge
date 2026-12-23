@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T03:24Z
+updated: 2026-12-23T07:24Z
 ---
 
 ## Goal
@@ -30,3 +30,6 @@ Coordinate with kit-coordinator so desktop/compositor consumes these Linux inter
   - 'For the upstream aurora things we could benefit from: I don't want some of it, I want all of it. Everything that we can benefit from.'
   - 'And still priviledge our own solution. For things like the audio daemon, and auto brightness, we might want to just take inspiration rather than taking their code fully.'
   - 'But in many cases, it makes sense to just use their fixes/patches as is.'
+- 2026-12-23T07:24Z Verified live card1-eDP-1 properties on bare-metal M1 (7.4.0-rouge-apple) and handed exact values to kit-coordinator (#4132) for T606 and T529/T531:
+  - panel_geometry exposes 2560x1600, 286x179 mm, 227 ppi, safe_area, cutout, corner_radius, and camera_above_active_area=1.
+  - EDID synthesized by apple-drm (dcp-display-metadata.c) already reports calibrated Display P3 primaries (R 0.6797/0.3203, G 0.2646/0.6904, B 0.1504/0.0596, W 0.3125/0.3291, gamma 2.2) alongside DRM Colorspace property.

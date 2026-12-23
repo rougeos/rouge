@@ -22,6 +22,8 @@ export class HostNode {
   /** Last text and edit number the native field reported. */
   nativeValue: string | undefined;
   seq = 0;
+  /** React has said that it is gone (`detachDeletedInstance`). */
+  isGone = false;
   constructor(public id: number, public type: string, public props: Props) {}
 }
 class HostText {
@@ -540,6 +542,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
+    if (p.initialSelection) w.initial_selection = [p.initialSelection.start, p.initialSelection.end];
   }
   if (p.autoFocus) w.autofocus = true;
   if (type === "icon") {
@@ -1020,9 +1023,12 @@ const hostConfig: any = {
   // React calls this, after the commit, for every host node of a removed subtree, its root and
   // each descendant (react-reconciler 0.34: detachFiberAfterEffects, for each host component of
   // the deleted tree); removeChild sees only the root. So each is forgotten here, or a removed
-  // window's descendants would stay reachable with their props (T541).
+  // window's descendants would stay reachable with their props (T541). It calls twice for a node
+  // that rendered more than once, for each of the two fibers that share it: what the node held is
+  // given up once, or a picture's bytes would go while another element shows them (T102).
   detachDeletedInstance(node: Instance) {
-    if (!(node instanceof HostNode)) return;
+    if (!(node instanceof HostNode) || node.isGone) return;
+    node.isGone = true;
     forget(node);
     if (node.type === "image") releaseBytes(bytesOf(node.props));
   },

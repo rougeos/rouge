@@ -264,14 +264,14 @@ const Body = tiwi.view`
   min-h-0
 `;
 
-// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx).
+// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx). No room
+// above the sidebar: it starts on the content card's top line, where its scroll fade begins (T539).
 const SidePane = tiwi.view`
   flex
   flex-col
   w-[200px]
   shrink-0
   h-full
-  pt-1
 
   ${{
     layout: {

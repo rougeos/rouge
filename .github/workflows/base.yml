@@ -1427,6 +1427,14 @@ jobs:
     # every run and nobody sees it.
     - name: Every element is in os/tools/own-elements
       run: os/tools/own-elements check
+    # The desktop entries' check's refused kinds (task T576): its verdict on
+    # made-up entries, with no image; the image's own run is further down.
+    - name: Self-test of os/tools/desktop-entries-check
+      run: python3 -I os/tools/desktop-entries-check self-test
+    # The kinds no app opens by a click (task T576): the rule and the check
+    # on made-up databases; the images' own run is further down.
+    - name: Self-test of os/tools/not-opened-kinds
+      run: python3 -I os/tools/not-opened-kinds self-test
     # The Flatpak ceiling's lint (task T277): its verdict on each case.
     - name: Self-test of os/tools/flatpak-ceiling-lint
       run: python3 -I os/tools/flatpak-ceiling-lint self-test
@@ -1785,8 +1793,9 @@ jobs:
     # The desktop entries' MIME cache (task T564, os/docs/desktop-entries.md)
     # in every image: update-desktop-database runs; the cache built when the
     # image was composed is what the tool gives over the image's entries;
-    # GIO finds each entry for each kind it declares; and a person's own
-    # entry is found once they build their folder's cache with the tool.
+    # GIO finds each entry for each kind it declares; no entry declares an
+    # executable, a shared library or a desktop entry (T576); and a person's
+    # own entry is found once they build their folder's cache with the tool.
     # accounts.py's F10 checks the same after a Flatpak install.
     - name: Desktop entries' MIME cache of each image
       run: |
@@ -1795,6 +1804,20 @@ jobs:
             localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/desktop-entries-check \
             2>&1 | sed "s/^/desktop_entries_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its desktop entries' MIME cache" >&2; exit 1; }
+        done
+    # The kinds no app opens by a click (task T576, os/docs/desktop-entries.md)
+    # in every image: derived again from the image's MIME database, they are
+    # exactly what its list of defaults gives to the refusing entry; the entry
+    # and its program are the design's; no other list of defaults is there;
+    # the text kinds below programs have text/plain as their first parent;
+    # and gio mime answers so, with and without a text editor.
+    - name: Kinds no app opens by a click, in each image
+      run: |
+        for v in $PRODUCTS rouge-test; do
+          sudo podman run --rm --network none -v "$PWD/os/tools/not-opened-kinds:/tmp/not-opened-kinds:ro" \
+            localhost/$v:${{ matrix.arch }} /usr/bin/python3 -I /tmp/not-opened-kinds check \
+            2>&1 | sed "s/^/not_opened_$v: /" | tee -a out/image-${{ matrix.arch }}.txt
+          [ "${PIPESTATUS[0]}" = 0 ] || { echo "$v: its kinds that no app opens by a click" >&2; exit 1; }
         done
     # The play set and the painter (task T299, kit/play.bst and
     # kit/painter.bst) in the TEST/dev image only: by file, beside the

@@ -62,6 +62,11 @@ else
   run=(-- /usr/bin/kit-react start --app "$APPS/$name" "${opts[@]}")
 fi
 
+# The token with which the new window may take the keyboard (T511): passed on
+# by its name alone, so that its text is on no command line; systemd-run takes
+# the value from this script's environment. Unset stays unset, not empty.
+[ -z "${XDG_ACTIVATION_TOKEN:-}" ] || setenv+=("--setenv=XDG_ACTIVATION_TOKEN")
+
 instance=$(od -An -N4 -tx4 /dev/urandom | tr -d ' \n')
 exec systemd-run --user --quiet --collect --slice=app.slice \
   --unit="app-$id@$instance.service" "${setenv[@]}" "${run[@]}"

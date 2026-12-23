@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """What the scroll fade costs while a list scrolls (T149): the components' fade test app
-(packages/components/test/app/fade.tsx, built by behaviour.sh or by hand) has the same sidebar with
-the fade (fd-sidebar) and without (fd-flat). Each is glided from its top to 1,000 pt and back,
+(packages/components/test/app/fade.tsx, built by behaviour.sh or by hand) has the same scroller with
+the fade (fd-tall) and without (fd-plain). (T149 measured a sidebar with and without; every sidebar
+has the fade since T539.) Each is glided from its top to 1,000 pt and back,
 ROUNDS times, through the inspect interface; per side it reports the frames drawn and the process's
 CPU time per frame drawn, by thread (from /proc, 10 ms ticks, so the rounds are many), on the
 painter the app runs on (the CPU painter here). Interleaved rounds, so load drifts hit both sides.
@@ -58,13 +59,12 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         time.sleep(0.5)
-        tot = {k: {"frames": 0, "cpu": {}} for k in ("fd-sidebar", "fd-flat")}
+        tot = {k: {"frames": 0, "cpu": {}} for k in ("fd-tall", "fd-plain")}
         for r in range(args.rounds):
-            for lid in ("fd-sidebar", "fd-flat") if r % 2 == 0 else ("fd-flat", "fd-sidebar"):
-                key = f"{lid}-list"
+            for lid in ("fd-tall", "fd-plain") if r % 2 == 0 else ("fd-plain", "fd-tall"):
                 f0, c0 = a.frame(), thread_cpu(a.p.pid)
                 for y in (1000, 0):
-                    a.inspect.call("scroll", id=key, y=y, glide=400)
+                    a.inspect.call("scroll", id=lid, y=y, glide=400)
                     time.sleep(0.6)
                 a.inspect.idle(5)
                 f1, c1 = a.frame(), thread_cpu(a.p.pid)
@@ -77,7 +77,7 @@ def main():
         for lid, t in tot.items():
             n = max(t["frames"], 1)
             busy = sorted(t["cpu"].items(), key=lambda kv: -kv[1])
-            out["fade" if lid == "fd-sidebar" else "no fade"] = {
+            out["fade" if lid == "fd-tall" else "no fade"] = {
                 "frames": t["frames"],
                 "cpu_ms_per_frame": round(sum(t["cpu"].values()) / n, 2),
                 "by_thread": {k: round(v / n, 2) for k, v in busy[:4] if v > 0},

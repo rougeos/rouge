@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:49Z
+updated: 2026-12-23T08:54Z
 parent: T636
 ---
 
@@ -35,3 +35,16 @@ Please check what existing apps see, whether a system API for creating a tempora
   - Not a barrier: an image app is not sandboxed, so another program of the same person can still read its folder
 - 2026-12-23T06:49Z started
 - 2026-12-23T06:49Z Coordinator: the image apps' part started with an agent, on one branch with T493 (base/person-folders). The desktop's packaging agent adds, from the framework's code: a sandboxed app's second start is also refused by a rule, not only by the unreadable process; both are kit's to change
+- 2026-12-23T06:51Z Working in base/person-folders. First: where the desktop's launcher sets PrivateTmp for the apps it starts (Demo and Tasks have systemd-private folders in /var/tmp on the lab PC), and what that means beside the drop-in
+- 2026-12-23T07:06Z Built: the drop-in for app-*.service (os/files/presets/50-rouge-app-tmp.conf) and its check in G8, not pushed yet.
+  - Tried by hand under a unit prefix of its own in the build machine's user manager (systemd 259; the image has 261): an escaped name, two instances, a transient unit, a restart and a crash all behave; the folder is emptied at a restart and gone after a stop.
+  - On the Demo and Tasks folders in /var/tmp: PrivateTmp is set nowhere in the repository, for them or for any app, now or in the history of kit, the desktop and the play set. G8 now records PrivateTmp for every running app unit, so the image itself will answer.
+- 2026-12-23T07:12Z Pushed to base/person-folders: base run 51273430730, with G8's new check.
+- 2026-12-23T08:03Z Base run 51275291637 read: G8 failed on the new check alone, by a fault of the check. It expected Tasks among the running apps, and G7 closes Tasks before.
+  - What it measured is right for each app that ran (Files, the demo, a transient one with an escaped name, one started from it): a folder of its own, 0700, the user's, named in TMPDIR, gone after a stop. PrivateTmp is no for all four. It took 3 s.
+  - Fixed in a commit that is not pushed yet: the coordinator is told first.
+- 2026-12-23T08:05Z Pushed as 778c8ed7f for the full run, with the check corrected and the text on temporary files in spec 03 (section 4.6).
+  - PrivateTmp on the lab PC's Demo and Tasks was the coordinator's own trial there. Only the drop-in stays.
+- 2026-12-23T08:07Z OS coordinator: read on the lab PC: an app started with PrivateTmp=yes has the uid_map line '1000 1000 1'. T661's change makes such an app answer a second launch, so PrivateTmp can be tried on image apps after both have landed; TMPDIR stays the first step
+- 2026-12-23T08:54Z The full run is green: base run 51282533741 on 778c8ed7f. G8 passes with the corrected check, and the check takes 3 s. Ready for the coordinator to land.
+  - Not checked: G8 on aarch64, which Actions does not run.

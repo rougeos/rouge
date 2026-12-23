@@ -5,7 +5,7 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T06:10Z
+updated: 2026-12-23T08:14Z
 waiting: the owner
 preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
@@ -36,6 +36,20 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Skin tones: one default tone, a tone for each emoji, or both (as now)?
   - Categories: at the foot (as now), or under the search?
   - With no text field focused, should the key open the picker to copy an emoji, or do nothing?
+- 2026-12-23T06:56Z owner: Good first draft.
+  - Should scrollfade the list.
+  - Should crossblurfade the select emoji on the bar at the bottom.
+  - Category icons are too small.
+- 2026-12-23T06:56Z agent, state: seen
+- 2026-12-23T06:56Z agent, state: working on it: the list's scroll fade, the foot's cross-blur-fade, larger category icons
+- 2026-12-23T07:24Z agent, iteration 2: Your three remarks are in.
+  - The list fades toward its top and bottom as it scrolls. The arrows' selection stops clear of the fade.
+  - At the foot, the selected emoji and its name each cross-blur-fade to the next one, with the library's standard effect.
+  - The category icons are 16 points instead of 12, in larger buttons.
+  - One fix of mine: a press on a category now puts its title at the top of the list. Before, it stopped halfway down, or did not move.
+  - Please close the preview and open it again: the branch has taken in the latest main.
+  - Your turn: are the fade, the foot's effect and the icon size right?
+  - Still open from the first look: the key, close or stay open after an insert, 8, 9 or 10 a row, how skin tones are chosen, where the categories sit, and what the key does with no text field.
 
 ## Done when
 
@@ -70,3 +84,13 @@ Design first, with the owner, in the canvas (design rounds): research, a written
 - 2026-12-23T05:20Z Iteration 1 posted to the owner, after the coordinator looked at the pictures and set the preview.
   - Follow-up pushed (7257e3cd5): the default-tone button has its tooltip; the library's gaps written in the proposal's last section.
 - 2026-12-23T06:10Z Waiting on the owner's answer to iteration 1: no message in the thread after 50 minutes. Still waiting.
+- 2026-12-23T06:56Z The owner on iteration 1: "Good first draft."
+  - "Should scrollfade the list."
+  - "Should crossblurfade the select emoji on the bar at the bottom."
+  - "Category icons are too small."
+- 2026-12-23T07:01Z The three remarks are written; their off-screen pictures wait for the shared native-build lock, held by another agent's build.
+- 2026-12-23T07:24Z Iteration 2 posted, for the owner's three remarks (a4326659b, pushed, no workflow run).
+  - The grid has the library's scroll fade; the foot's emoji and name are each in the library's CrossFade; the category icons go from 12 to 16 points.
+  - Found on the way: a pressed category's title was centered in the list, not put at its top. Fixed from the rows' heights; a list has no way to ask for it, so it is a fourth library gap in the proposal.
+  - Checked: ten entries pictured off-screen, 109 plain tests, the type check. Not seen: the cross-fade in motion.
+- 2026-12-23T08:14Z Waiting on the owner's answer to iteration 2: no message in the thread after 50 minutes. Still waiting.
