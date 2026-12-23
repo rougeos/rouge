@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. `translucent:` and `isWindowMaterial`: the window's chrome over a blur of what is
+  behind it, on our compositor** (T530). An element marked `isWindowMaterial` is the window's
+  material: on our compositor the backend asks for a blur of what is behind the window behind it,
+  and when the compositor draws it the window is `translucent`, which the `translucent:` variant
+  reads (at the rank of `dark:` and `inactive:`). Paint the opaque form by default and the tint
+  only there: the app window's frame is now `bg-chrome translucent:bg-material`, marked by
+  `WindowFrame` itself. Never `backdrop-material` on such an element (the compositor blurs). An
+  app that paints its own root or sidebar with `bg-chrome` can add `translucent:bg-material` and
+  mark that element, where nothing opaque of the window's lies under it: the blur is behind the
+  whole window, so a sidebar drawn over an opaque frame shows the frame, not the blur. Elsewhere
+  (macOS, other compositors, the canvas) nothing changes.
+
 - **New. A launch whose caller cannot be read in time is refused `com.rougeos.Launch.Stalled`**
   (T584, step 1; [proposals/opens.md](proposals/opens.md), the limits). An app's launches are
   bounded against one local client:
@@ -72,16 +84,6 @@ Each entry says what changed, and one of:
   - Not on the image yet, as for the battery and the sound.
 
 ## 2026-12-22
-
-- **New. `translucent:` and `isWindowMaterial`: the window's chrome over a blur of what is
-  behind it, on our compositor** (T530). An element marked `isWindowMaterial` is the window's
-  material: on our compositor the backend asks for a blur of what is behind the window behind it,
-  and when the compositor draws it the window is `translucent`, which the `translucent:` variant
-  reads (at the rank of `dark:` and `inactive:`). Paint the opaque form by default and the tint
-  only there: the app window's frame is now `bg-chrome translucent:bg-material`, marked by
-  `WindowFrame` itself. Never `backdrop-material` on such an element (the compositor blurs). An
-  app that paints its own root or sidebar with `bg-chrome` can add `translucent:bg-material` and
-  mark that element; elsewhere (macOS, other compositors, the canvas) nothing changes.
 
 - **New. System values: the sound output, and setting it with `useSystemWrite`** (T570, D228).
   `useSystemValue(sound.output)` gives the default output: `name`, `volume` (1 is full, above 1

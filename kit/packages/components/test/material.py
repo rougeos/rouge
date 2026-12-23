@@ -19,7 +19,9 @@ What is opaque (the window opens with alpha on our compositor, and says what is 
 - translucent, the whole window the material: the compositor holds no opaque region for it;
 - the opaque form (the blur off): the whole window less its corners;
 - the divided layout (no material): the whole window less its corners, and a material window
-  wholly behind it is not seen (the compositor draws nothing of it).
+  wholly behind it costs no blur while it stays there (its picture is kept, not made again);
+- a panel of material that jumps 200 points in one frame, beside parts declared opaque: no frame
+  shows a stale or dark pixel where it lands.
 
 Then the same app in the session's compositor, which has no such protocol: nothing is asked
 (`window`'s `material` is null) and the frame is the opaque form.
@@ -97,8 +99,8 @@ def run(scale, work):
             # next commit.
             c = ask(ctl, {"cmd": "material"})
             st = c.get("stats") or {}
-            # Blurred and seen: not hidden by the window's own surface (an opaque window would).
-            return c if st.get("materials") == 1 and st.get("kept", 0) >= 1 and st.get("seen") == 1 and st.get("blurs", 0) >= 1 else None
+            # Blurred and admitted: given a part, not wholly covered (an opaque window would be).
+            return c if st.get("materials") == 1 and st.get("kept", 0) >= 1 and st.get("admitted") == 1 and st.get("blurs", 0) >= 1 else None
         comp_side = wait_for(planned, 5, 0.1) or ask(ctl, {"cmd": "material"})
         check(f"{tag}.told", got is not None and m.get("rects") == [[0, 0, w, h, 0]],
               {"material": m, "window": [w, h]})
@@ -106,7 +108,7 @@ def run(scale, work):
               {"fill": fill, "drawn": m.get("drawn")})
         stats = comp_side.get("stats") or {}
         check(f"{tag}.drawn", comp_side.get("drawn") is True and stats.get("materials") == 1 and stats.get("kept", 0) >= 1
-              and stats.get("seen") == 1 and stats.get("blurs", 0) >= 1,
+              and stats.get("admitted") == 1 and stats.get("blurs", 0) >= 1,
               {"compositor": comp_side})
         win = (window(ctl) or [{}])[0]
         check(f"{tag}.opaque-none", not win.get("opaque") and m.get("opaque") == [],
@@ -162,7 +164,7 @@ def run(scale, work):
 
 def run_divided(scale, work):
     """A window with no material in front of one with material: opaque but its corners, and the
-    one behind not seen."""
+    one behind costs no blur while it is hidden."""
     name = f"kit-material-divided-{scale}"
     comp, log, log_path, rt, ctl = start(scale, work, name)
     tag = f"material.divided.scale-{scale}"
@@ -193,15 +195,17 @@ def run_divided(scale, work):
             check(f"{tag}.opaque", region_area(ws[1].get("opaque")) == w * h - 4 * radius * radius,
                   {"opaque": ws[1].get("opaque"), "want_area": w * h - 4 * radius * radius,
                    "told": front.inspect.call("window").get("material")})
+            # The material behind costs no blur while it is hidden and nothing behind it changes:
+            # its picture is kept, not made again, over frames drawn. (The compositor gives no part
+            # only to a material that one opaque rectangle in front covers whole; a window's
+            # opaque region leaves its corners out, so the one behind keeps its part and its
+            # picture: desktop/compositor/README.md, "Security notes", "The material".)
             st0 = ask(ctl, {"cmd": "material"}).get("stats") or {}
-
-            def hidden():
-                st = ask(ctl, {"cmd": "material"}).get("stats") or {}
-                return st if st.get("materials") == 1 and st.get("seen") == 0 else None
-            st = wait_for(hidden, 5, 0.1) or (ask(ctl, {"cmd": "material"}).get("stats") or {})
-            check(f"{tag}.occludes", st.get("seen") == 0 and (ws[0]["x"], ws[0]["y"]) == (ws[1]["x"], ws[1]["y"]),
-                  {"stats": st, "before": st0, "back": [ws[0]["x"], ws[0]["y"]], "front": [ws[1]["x"], ws[1]["y"]]})
             t = ask(ctl, {"cmd": "bench", "frames": 20}).get("ms") or []
+            st = ask(ctl, {"cmd": "material"}).get("stats") or {}
+            check(f"{tag}.occludes", st.get("materials") == 1 and st.get("blurs") == st0.get("blurs") and st.get("failed") == 0
+                  and (ws[0]["x"], ws[0]["y"]) == (ws[1]["x"], ws[1]["y"]),
+                  {"stats": st, "before": st0, "frames": len(t), "back": [ws[0]["x"], ws[0]["y"]], "front": [ws[1]["x"], ws[1]["y"]]})
             print(f"NOTE {tag}: frames with the material window behind it: {sorted(t)[len(t) // 2] if t else None} ms (median of {len(t)})", flush=True)
     except Exception as e:  # noqa: BLE001
         check(f"{tag}.ran", False, repr(e))
@@ -245,11 +249,11 @@ def run_jump(scale, work):
         rest = shot()
         panel, content = px(rest, 140, 230), px(rest, 340, 230)
         check(f"{tag}.declared", bool(m.get("opaque")) and panel != content, {"material": m, "panel": panel, "content": content})
-        f0 = ask(ctl, {"cmd": "frames"}).get("frames", 0)
+        f0 = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
         a.inspect.act("win-new")
         bad, frames_seen, n, t_end = [], set(), 0, time.time() + 1.5
         while time.time() < t_end:
-            f = ask(ctl, {"cmd": "frames"}).get("frames", 0)
+            f = ask(ctl, {"cmd": "frames"})["frames"]["drawn"]
             rows = shot()
             n += 1
             frames_seen.add(f)

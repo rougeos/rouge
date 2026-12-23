@@ -6,7 +6,7 @@ import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { squarePen } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
-import { IconButton, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ControlSize } from "../../src/index.ts";
+import { Column, IconButton, Row, SearchField, SegmentedControl, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame, type ControlSize } from "../../src/index.ts";
 
 //
 // Constants.
@@ -36,26 +36,45 @@ const SearchBox = tiwi.view`
   shrink
 `;
 
-// The material check's panel (material.py, APP_WINDOW_LAYOUT=jump): a part of the window that
-// is the material, over the content, which jumps 200 points at each press of the bar's button.
-const JumpLeft = tiwi.view`
-  absolute
-  left-[40px]
-  top-[150px]
-  w-[200px]
+// The material check's window (material.py, APP_WINDOW_LAYOUT=jump): opaque but for a panel of
+// material, 200 by 120 points at (40, 195), which jumps 200 points to the right at each press of
+// the button and back. The panel lies beside opaque parts, never over one: the compositor's blur
+// is behind the whole window, so anything opaque of the window's under the panel would hide it.
+const JumpRoot = tiwi(Column)`
+  w-full
+  h-full
+`;
+
+const JumpTop = tiwi(Row)`
+  h-[195px]
+  items-start
+  p-4
+  bg-surface-1
+`;
+
+const JumpBand = tiwi(Row)`
   h-[120px]
+`;
+
+const JumpEdge = tiwi.view`
+  w-[40px]
+  bg-surface-1
+`;
+
+const JumpPanel = tiwi.view`
+  w-[200px]
   bg-chrome
   translucent:bg-material
 `;
 
-const JumpRight = tiwi.view`
-  absolute
-  left-[240px]
-  top-[150px]
+const JumpContent = tiwi.view`
   w-[200px]
-  h-[120px]
-  bg-chrome
-  translucent:bg-material
+  bg-surface-1
+`;
+
+const JumpRest = tiwi.view`
+  flex-1
+  bg-surface-1
 `;
 
 const Readout = tiwi.text`
@@ -68,14 +87,32 @@ const Readout = tiwi.text`
 //
 
 // A check's choice (material.py): the divided layout, whose frame is not the window's material;
-// `jump`, the same with a panel of material that jumps.
+// `jump`, the window with a panel of material that jumps (JumpRoot).
 const MODE = process.env.APP_WINDOW_LAYOUT ?? "unified";
-const LAYOUT = MODE === "divided" || MODE === "jump" ? "divided" : "unified";
+const LAYOUT = MODE === "divided" ? "divided" : "unified";
 
 const AppWindow: FC = () => {
   const [size, setSize] = useState<ControlSize>("large");
   const [presses, setPresses] = useState(0);
   const [search, setSearch] = useState("");
+
+  if (MODE === "jump") {
+    const isLeft = presses % 2 === 0;
+    return (
+      <JumpRoot>
+        <JumpTop>
+          <IconButton icon={squarePen} label="New" onPress={() => setPresses((n) => n + 1)} testID="win-new" />
+        </JumpTop>
+        <JumpBand>
+          <JumpEdge />
+          {isLeft ? <JumpPanel isWindowMaterial testID="jump" /> : <JumpContent />}
+          {isLeft ? <JumpContent /> : <JumpPanel isWindowMaterial testID="jump" />}
+          <JumpRest />
+        </JumpBand>
+        <JumpRest />
+      </JumpRoot>
+    );
+  }
 
   return (
     <WindowFrame title="Window" isAppWindow layout={LAYOUT} toolbarSize={size} testID="win"
@@ -93,7 +130,6 @@ const AppWindow: FC = () => {
           <Readout role="status" testID="win-presses" aria-label={`presses=${presses}`}>{`presses=${presses}`}</Readout>
           <Readout role="status" testID="win-searched" aria-label={`search=${search}`}>{`search=${search}`}</Readout>
         </Body>
-        {MODE === "jump" && (presses % 2 === 0 ? <JumpLeft isWindowMaterial testID="jump" /> : <JumpRight isWindowMaterial testID="jump" />)}
       </WindowContent>
     </WindowFrame>
   );
