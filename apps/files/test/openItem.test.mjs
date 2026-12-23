@@ -93,14 +93,14 @@ test("file open lists without launching and opens once in the chosen app", async
 });
 
 test("file open keeps Kit’s cancellation outcome and never retries an uncertain delivery", async t => {
-  let outcome = { kind: "cancelled" };
+  let outcome = { kind: "canceled" };
   const apps = {
     openFile: t.mock.fn((_, { signal }) => new Promise(resolve => {
       signal.addEventListener("abort", () => resolve(outcome), { once: true });
     })),
   };
   const browser = await openController(t, apps);
-  for (const reply of [{ kind: "cancelled" }, { kind: "noAnswer", app: imageApp }]) {
+  for (const reply of [{ kind: "canceled" }, { kind: "noAnswer", app: imageApp }]) {
     outcome = reply;
     let delivery;
     await act(() => {
@@ -271,7 +271,7 @@ test("Kit distinguishes an aborted request before handoff from one that may have
       browser.current.cancel();
       await opening;
     });
-    assert.equal(browser.current.state.kind, delivered ? "noAnswer" : "cancelled");
+    assert.equal(browser.current.state.kind, delivered ? "noAnswer" : "canceled");
   }
   await act(() => { late.resolve({ kind: "delivered", app: imageApp }); });
   assert.equal(browser.current.state.kind, "noAnswer");
