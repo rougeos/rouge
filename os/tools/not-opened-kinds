@@ -3,6 +3,7 @@
 gives them to our refusing entry (task T576; os/docs/desktop-entries.md; the
 design: kit/docs/proposals/default-apps.md, "What no app opens by a click").
 
+    not-opened-kinds write-text [ROOT]
     not-opened-kinds write [ROOT]
     not-opened-kinds check
     not-opened-kinds self-test
@@ -22,9 +23,18 @@ Aliases are resolved first: the list holds canonical names only.
 Beside them the list names Files for folders (inode/directory), only in an
 image where Files' own entry declares that kind.
 
-write: run by rouge/not-opened.bst's integration command when an image is
-composed, after update-mime-database; writes ROOT's (default /)
-/usr/share/applications/mimeapps.list.
+The text kinds that rule 1 leaves out (scripts, and JSON through JavaScript)
+would still end at the refusing entry in a person's session where the one
+editor declares text/plain alone: GIO climbs a kind's parents in the
+database's order, and meets application/x-executable first. So a MIME package
+of ours names text/plain for each of them. Its file name must sort before
+freedesktop.org.xml: only then is text/plain the first parent.
+
+write-text, write: run by rouge/not-opened.bst's integration command when an
+image is composed, after update-mime-database, over ROOT (default /).
+write-text writes that package and the same kinds as a plain list,
+/usr/share/rouge/default-apps/text-kinds.list; update-mime-database runs
+again after it; then write writes /usr/share/applications/mimeapps.list.
 
 check: run as root inside a finished image (in lint: podman run with this
 file mounted, under the image's python3). It derives the list again from the
@@ -43,19 +53,27 @@ import stat
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 
 MIME = "usr/share/mime"
 APPS = "usr/share/applications"
 LIST = f"{APPS}/mimeapps.list"
+PACKAGE = f"{MIME}/packages/00-rouge-text-first.xml"
+TEXT_LIST = "usr/share/rouge/default-apps/text-kinds.list"
+SORTS = ("the package's file name must sort before freedesktop.org.xml, or text/plain is not the first parent and "
+         "only 24 of the 37 kinds reach a text editor (tried 2026-12-23)")
 ENTRY_ID = "rouge-not-opened.desktop"
 PROGRAM = "usr/libexec/rouge/not-opened"
+TOOL = "usr/libexec/rouge/not-opened-kinds"
 GIO = "/usr/bin/gio"
+NS = "http://www.freedesktop.org/standards/shared-mime-info"
 GROUP = "[Default Applications]"
 
 PROGRAMS = ("application/x-executable", "application/x-sharedlib", "application/x-desktop")
 UNNAMED = "application/octet-stream"
 FOLDER = "inode/directory"
 FILES_ID = "com.rougeos.Files.desktop"
+EDITOR_ID = "com.rougeos.test.TextEditor.desktop"
 TEXT = "text/plain"
 
 # The entry's keys, all of them: a MimeType=, a DBusActivatable= or a
@@ -81,7 +99,8 @@ def lines(path):
 
 
 def derive(mime):
-    """The set, from the database's types, subclasses and aliases files."""
+    """(the kinds no app opens, the text kinds below programs), from the
+    database's types, subclasses and aliases files."""
     aliases = dict(l.split() for l in lines(os.path.join(mime, "aliases")))
 
     def real(kind):
@@ -110,7 +129,8 @@ def derive(mime):
         return kind.startswith("text/") or TEXT in parents.get(kind, ())
 
     inodes = {k for k in types if k.startswith("inode/")} - below([FOLDER])
-    return below(PROGRAMS, is_text) | inodes | {UNNAMED}
+    programs = below(PROGRAMS, is_text)
+    return programs | inodes | {UNNAMED}, below(PROGRAMS) - programs
 
 
 def groups(path):
@@ -129,7 +149,7 @@ def groups(path):
 
 def defaults(root):
     """{kind: entry} of the list an image must carry."""
-    want = {k: ENTRY_ID for k in derive(os.path.join(root, MIME))}
+    want = {k: ENTRY_ID for k in derive(os.path.join(root, MIME))[0]}
     files = os.path.join(root, APPS, FILES_ID)
     if os.path.exists(files):
         opens = [v for g, ps in groups(files) if g == "[Desktop Entry]" for k, v in ps if k == "MimeType"]
@@ -138,14 +158,31 @@ def defaults(root):
     return want
 
 
+def put(root, path, text):
+    path = os.path.join(root, path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path, 0o644)
+
+
+def write_text(root):
+    kinds = sorted(derive(os.path.join(root, MIME))[1])
+    put(root, PACKAGE, '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<!-- Written when the image is composed, by os/tools/not-opened-kinds: the text kinds below\n"
+        "     programs open as text first. This file's name must sort before freedesktop.org.xml. -->\n"
+        f'<mime-info xmlns="{NS}">\n'
+        + "".join(f'  <mime-type type="{k}"><sub-class-of type="{TEXT}"/></mime-type>\n' for k in kinds)
+        + "</mime-info>\n")
+    put(root, TEXT_LIST, "".join(f"{k}\n" for k in kinds))
+    return kinds
+
+
 def write(root):
     want = defaults(root)
-    path = os.path.join(root, LIST)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("# The image's defaults. Written when the image is composed, from its MIME\n"
-                "# database, by os/tools/not-opened-kinds. A person's own choice comes first.\n"
-                f"{GROUP}\n" + "".join(f"{k}={v}\n" for k, v in sorted(want.items())))
-    os.chmod(path, 0o644)
+    put(root, LIST, "# The image's defaults. Written when the image is composed, from its MIME\n"
+        "# database, by os/tools/not-opened-kinds. A person's own choice comes first.\n"
+        f"{GROUP}\n" + "".join(f"{k}={v}\n" for k, v in sorted(want.items())))
     return want
 
 
@@ -175,6 +212,8 @@ def check_list(root):
         elif have[k] != want[k]:
             bad.append(f"/{LIST}: {k} is given to {have[k]}, not to {want[k]}")
 
+    bad += check_text(root, {k for k, v in have.items() if v == ENTRY_ID} | {k for k in want if want[k] == ENTRY_ID})
+
     # The entry, key by key.
     path = os.path.join(root, APPS, ENTRY_ID)
     try:
@@ -190,6 +229,10 @@ def check_list(root):
     except OSError as e:
         bad.append(f"the refusing entry's program: {e}: GIO passes over an entry whose program is missing")
 
+    # This tool is removed by the command that ran it, when the image is composed.
+    if os.path.exists(os.path.join(root, TOOL)):
+        bad.append(f"/{TOOL}: the build's tool is in the image")
+
     # No other list: one in /etc/xdg, one with a desktop's name, or an old
     # defaults.list. Anywhere under /etc and /usr, so that a folder a session
     # adds to its search path is covered.
@@ -200,6 +243,38 @@ def check_list(root):
                 if p != LIST and (f in ("mimeapps.list", "defaults.list") or f.endswith("-mimeapps.list")):
                     bad.append(f"/{p}: another list of defaults, which could come before /{LIST}")
     return want, bad
+
+
+def check_text(root, refused):
+    """What is wrong with the text-first package and its list; `refused`, the
+    kinds no app opens."""
+    bad = []
+    mime = os.path.join(root, MIME)
+    want = derive(mime)[1]
+    try:
+        top = ET.parse(os.path.join(root, PACKAGE)).getroot()
+        kinds = [t.get("type") for t in top]
+        if any(t.tag != f"{{{NS}}}mime-type" or [(c.tag, c.attrib) for c in t] !=
+               [(f"{{{NS}}}sub-class-of", {"type": TEXT})] for t in top):
+            bad.append(f"/{PACKAGE}: says more of a kind than that {TEXT} is its parent")
+        listed = lines(os.path.join(root, TEXT_LIST))
+    except (OSError, ET.ParseError) as e:
+        return [f"the text-first package or its list cannot be read: {e}; {SORTS}"]
+    for path, got in ((PACKAGE, kinds), (TEXT_LIST, listed)):
+        if sorted(got) != sorted(want):
+            bad.append(f"/{path}: not the text kinds below programs: missing {sorted(want - set(got))}, "
+                       f"extra {sorted(set(got) - want)}, {len(got)} lines for {len(want)} kinds")
+        for k in sorted(set(got) & refused):
+            bad.append(f"/{path}: {k} is a kind no app opens by a click, and must not open as text")
+    first = {}
+    for l in lines(os.path.join(mime, "subclasses")):
+        child, parent = l.split()
+        first.setdefault(child, parent)
+    late = sorted(k for k in want if first.get(k) != TEXT)
+    if late:
+        bad.append(f"/{MIME}/subclasses: {TEXT} is not the first parent of {len(late)} of {len(want)} text kinds "
+                   f"({' '.join(late)}): {SORTS}")
+    return bad
 
 
 def run(cmd, env):
@@ -239,6 +314,30 @@ def check():
             else:
                 bad.append(f"gio mime {kind} does not name {want[kind]}: {(out + err).strip()!r}")
         print(f"defaults_named_by_gio={named}")
+        # The text kinds: refused with no editor, a text editor's with one
+        # that declares text/plain alone, and the programs refused still.
+        text = sorted(derive(f"/{MIME}")[1])
+        print(f"text_kinds={len(text)} {' '.join(text)}")
+
+        def default(kind):
+            first = (run([GIO, "mime", kind], env)[1].splitlines() or [""])[0]
+            return first.rsplit(": ", 1)[1] if first.startswith("Default application") else "none"
+
+        before = {k: default(k) for k in text}
+        put("/", f"{home}/data/applications/{EDITOR_ID}",
+            f"[Desktop Entry]\nType=Application\nName=Editor\nExec=true %f\nMimeType={TEXT};\n")
+        rc, out, err = run(["/usr/bin/update-desktop-database", f"{home}/data/applications"], env)
+        after = {k: default(k) for k in text}
+        still = {k: default(k) for k in kinds}
+        print(f"text_kinds_refused_without_editor={sum(v == ENTRY_ID for v in before.values())} "
+              f"text_kinds_to_editor={sum(v == EDITOR_ID for v in after.values())} "
+              f"programs_refused_with_editor={sum(v == ENTRY_ID for v in still.values())}")
+        for what, got, wanted in (("with no editor", before, ENTRY_ID), ("with a text/plain editor", after, EDITOR_ID),
+                                  ("with a text/plain editor", still, ENTRY_ID)):
+            wrong = sorted(f"{k} ({v})" for k, v in got.items() if v != wanted)
+            if wrong:
+                bad.append(f"{what}, gio does not name {wanted} for {len(wrong)} of {len(got)} kinds: "
+                           f"{' '.join(wrong)}" + (f"; {SORTS}" if wanted == EDITOR_ID else ""))
     finally:
         shutil.rmtree(home, ignore_errors=True)
     for b in bad:
@@ -276,6 +375,7 @@ WANT = {
     # Not: x-script (text/plain is a parent), x-data (only through x-script),
     # text/x-python and python3, inode/directory and mount-point, pdf.
 }
+WANT_TEXT = {"application/x-script", "application/x-data", "text/x-python", "text/x-python3"}
 
 
 def self_test():
@@ -283,11 +383,8 @@ def self_test():
     top = tempfile.mkdtemp()
 
     def put(root, path, text, mode=0o644):
-        p = os.path.join(root, path)
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.chmod(p, mode)
+        globals()["put"](root, path, text)
+        os.chmod(os.path.join(root, path), mode)
 
     def edit(root, path, old, new):
         with open(os.path.join(root, path), encoding="utf-8") as f:
@@ -305,6 +402,9 @@ def self_test():
         os.makedirs(os.path.join(root, "etc/xdg"))
         if files:
             put(root, f"{APPS}/{FILES_ID}", f"[Desktop Entry]\nExec=files %F\nMimeType={files}\n")
+        # What update-mime-database makes of the package, whose name sorts first.
+        first = "".join(f"{k} {TEXT}\n" for k in write_text(root))
+        put(root, f"{MIME}/subclasses", first + SUBCLASSES)
         write(root)
         return root
 
@@ -335,6 +435,16 @@ def self_test():
         ("a kind twice", lambda r: edit(r, LIST, f"{GROUP}\n", f"{GROUP}\ninode/fifo{line}"), "more than once"),
         ("a kind given to another app", lambda r: edit(r, LIST, f"inode/fifo{line}", "inode/fifo=other.desktop\n"),
          "inode/fifo is given to other.desktop"),
+        ("the text-first package read after the platform's",
+         lambda r: put(r, f"{MIME}/subclasses", SUBCLASSES + "".join(f"{k} {TEXT}\n" for k in sorted(WANT_TEXT))),
+         "must sort before freedesktop.org.xml"),
+        ("no text-first package", lambda r: os.unlink(os.path.join(r, PACKAGE)), "must sort before"),
+        ("a text kind missing from the package",
+         lambda r: edit(r, PACKAGE, "text/x-python3", "text/x-python"), "missing ['text/x-python3']"),
+        ("a program in the package", lambda r: edit(r, PACKAGE, "text/x-python3", "application/x-bundle"),
+         "application/x-bundle is a kind no app opens"),
+        ("a program in the plain list", lambda r: edit(r, TEXT_LIST, "text/x-python3", "application/x-theme"),
+         "application/x-theme is a kind no app opens"),
         ("another group", lambda r: put(r, LIST, open(os.path.join(r, LIST)).read()
                                         + "[Added Associations]\napplication/pdf=other.desktop;\n"), "its groups are"),
         ("no list", lambda r: os.unlink(os.path.join(r, LIST)), "cannot be read"),
@@ -347,13 +457,15 @@ def self_test():
         ("the entry is hidden", lambda r: edit(r, entry, "NoDisplay=", "Hidden="), "not the entry of the design"),
         ("no entry", lambda r: os.unlink(os.path.join(r, entry)), "the refusing entry cannot be read"),
         ("no program", lambda r: os.unlink(os.path.join(r, PROGRAM)), "program is missing"),
+        ("the build's tool left in the image", lambda r: put(r, TOOL, ""), "the build's tool is in the image"),
         ("a program nobody can run", lambda r: os.chmod(os.path.join(r, PROGRAM), 0o644), "everyone can run"),
     ]
     try:
         for n, (what, change, expected) in enumerate(cases):
             root = image(n)
             if n == 0:
-                got = derive(os.path.join(root, MIME))
+                got, text = derive(os.path.join(root, MIME))
+                say(text == WANT_TEXT, "its text kinds", sorted(text))
                 say(got == WANT, "the set of the made-up database",
                     f"missing {sorted(WANT - got)}, extra {sorted(got - WANT)}")
             change(root)
@@ -386,11 +498,14 @@ def self_test():
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if args[:1] == ["write"] and len(args) <= 2:
+    if args[:1] in (["write"], ["write-text"]) and len(args) <= 2:
         try:
             root = args[1] if len(args) == 2 else "/"
-            for k, v in sorted(write(root).items()):
-                print(f"{k}={v}")
+            if args[0] == "write-text":
+                print(f"{len(write_text(root))} text kinds in /{PACKAGE}")
+            else:
+                for k, v in sorted(write(root).items()):
+                    print(f"{k}={v}")
         except (OSError, ValueError, Fault) as e:
             sys.exit(f"not-opened-kinds: {e}")
     elif args == ["check"]:

@@ -10,7 +10,11 @@
 #                                                      and Files for folders
 #                                                      where Files is installed
 #
-# The list is not a file of this element: an integration command writes it
+#   /usr/share/mime/packages/00-rouge-text-first.xml   text/plain as the first parent of
+#                                                      the text kinds below programs
+#   /usr/share/rouge/default-apps/text-kinds.list      the same kinds, one a line
+#
+# The last three are not files of this element: an integration command writes them
 # when the image is composed. Only there is the MIME database whole: it is
 # made by shared-mime-info's own integration command from every package of
 # the image, those of elements built after this one included, and only there
@@ -52,5 +56,7 @@ public:
     integration-commands:
     - |
       set -e
+      python3 -I -B "%{tool}" write-text
+      PKGSYSTEM_ENABLE_FSYNC=0 update-mime-database "%{datadir}/mime"
       python3 -I -B "%{tool}" write
       rm "%{tool}"

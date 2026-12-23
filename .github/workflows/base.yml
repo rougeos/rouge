@@ -1809,7 +1809,8 @@ jobs:
     # in every image: derived again from the image's MIME database, they are
     # exactly what its list of defaults gives to the refusing entry; the entry
     # and its program are the design's; no other list of defaults is there;
-    # and gio mime answers as the list says.
+    # the text kinds below programs have text/plain as their first parent;
+    # and gio mime answers so, with and without a text editor.
     - name: Kinds no app opens by a click, in each image
       run: |
         for v in $PRODUCTS rouge-test; do

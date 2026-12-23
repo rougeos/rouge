@@ -29,14 +29,24 @@ The person's own choice (`$XDG_CONFIG_HOME/mimeapps.list`) comes before every li
 2. every `inode/` kind but folders and what is below them;
 3. `application/octet-stream`, a file nobody can name.
 
-**It is derived when the image is composed**, by an integration command of the element, and not in the element's own build. The MIME database is whole only there: shared-mime-info's integration command makes it from the packages of every element in the image. Whether the image carries Files is known only there too. BuildStream runs integration commands in the order of the dependencies, after every file is in place, so the element's dependency on `shared-mime-info` puts its command after that one. The tool is removed by the same command, and is not in the image.
+**Text kinds below programs open as text.** The database puts 37 text kinds below programs: scripts, and JSON through JavaScript. The list does not name them. But GIO climbs a kind's parents in the database's order, and for most of them meets `application/x-executable` before `text/plain`: with only an editor that declares `text/plain`, 36 of the 37 were refused (tried 2026-12-23).
 
-**What it costs a person**, in other people's apps that ask GIO (read in a container of the dev image, 2026-12-23, with real Flatpak installs):
+So the image has a MIME package of ours, `/usr/share/mime/packages/00-rouge-text-first.xml`, that names `text/plain` as a parent of each. With it, all 37 go to such an editor; with no editor they are still refused, and programs are refused either way.
 
-- *JSON and scripts with only a plain text editor.* When the one installed editor declares `text/plain` and nothing narrower, a JSON file, a Python or a Perl script is refused, as are 36 of the 37 text kinds that the database puts below programs. An app that declares the kind itself, or the person's own choice, opens it.
-- *An app that renames kinds.* An installed app whose MIME package makes both a program's kind and an ordinary one, such as PDF, other names of its own kind makes that ordinary kind refused too, even with an app installed that declares it. No program opens because of it, the person's own choice still wins, and removing the app undoes it.
+- **Its file name must sort before `freedesktop.org.xml`**, or `text/plain` is not the first parent: under a name that sorts after, 24 of the 37 reach the editor.
+- **The set is in the image**, one kind a line, sorted: `/usr/share/rouge/default-apps/text-kinds.list`. It is what a list of default apps shown to a person should read.
 
-A new kind of program that comes with a new freedesktop-sdk pin is therefore in the list with no step of ours.
+The 37 kinds with shared-mime-info 2.5.1 (freedesktop-sdk 26.08.6); the image's list is the one that counts after a new pin:
+
+- `application/`: `ecmascript`, `geo+json`, `har+json`, `jrd+json`, `json`, `json-patch+json`, `json5`, `ld+json`, `schema+json`, `spdx+json`, `typescript`, `vnd.cyclonedx+json`, `x-fishscript`, `x-gerber-job`, `x-ipynb+json`, `x-markaby`, `x-ns-proxy-autoconfig`, `x-nuscript`, `x-perl`, `x-ruby`;
+- `model/gltf+json`;
+- `text/`: `javascript`, `jscript.encode`, `vbscript.encode`, `x-awk`, `x-csh`, `x-gawk`, `x-lua`, `x-nawk`, `x-python`, `x-python2`, `x-python3`, `x-sagemath`, `x-scons`, `x-sed`, `x-shellscript`, `x-vala`.
+
+**All of it is derived when the image is composed**, by one integration command of the element, and not in the element's own build: the package and its list first, then `update-mime-database` again, then the defaults. The MIME database is whole only there: shared-mime-info's integration command makes it from the packages of every element in the image. Whether the image carries Files is known only there too. BuildStream runs integration commands in the order of the dependencies, after every file is in place, so the element's dependency on `shared-mime-info` puts its command after that one. The tool is removed by the same command, and is not in the image.
+
+**What it costs a person**, in other people's apps that ask GIO: an installed app whose MIME package makes both a program's kind and an ordinary one, such as PDF, other names of its own kind makes that ordinary kind refused too, even with an app installed that declares it. No program opens because of it, the person's own choice still wins, and removing the app undoes it.
+
+A new kind of program or script that comes with a new freedesktop-sdk pin is therefore in the right list with no step of ours.
 
 ## Checking it
 
@@ -46,7 +56,9 @@ A new kind of program that comes with a new freedesktop-sdk pin is therefore in 
   - the list is not exactly what the rule gives now over the image's database and entries: a kind missing, one more, an alias, or another default;
   - the refusing entry is not the design's, key by key, or its program is missing, cannot be run, or does more than its one line;
   - another list of defaults is anywhere under `/etc` or `/usr` (`mimeapps.list`, `*-mimeapps.list`, `defaults.list`);
-  - `gio mime` does not name the list's entry for each of its kinds.
+  - `gio mime` does not name the list's entry for each of its kinds;
+  - the text-first package or its list is not exactly the text kinds below programs, holds a kind of the refusing list, or does not come first in the database (the failure says how its name must sort);
+  - with an editor that declares `text/plain` alone, a text kind does not go to it or a program does; or, with none, a text kind is not refused.
 - `not-opened-kinds self-test` gives the check's verdicts on made-up databases and images. It needs no image, and the lint runs it first.
 - `os/tests/accounts.py` F10 (part `FP`): after the test app is installed for a user, the cache of their exports names its entry for the kind it declares (`application/x-rouge-test`), and `gio mime` in their session lists it. The app declares programs too: `gio open` of a program in their session runs the refusing entry's program, not the app (T576).
 
