@@ -7,6 +7,11 @@ We make no requests to Rune's maintainers for now (D67).
 
 This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
+Also proposed: `selection-lines-touch.patch` (T909, on the fork's `in-pin-e`; the file it changes is the
+same at `pin-2026-12-23d`). Between the whole scales, two neighboring lines of one selection touch: a row
+of pixels between them was left bare beside a blank line. Checked by `line-bands.*` with
+`caret_height.py --between`.
+
 ## Building with a proposed patch
 
 A proposed patch is checked before it is carried: kit is built against the fork at its pin with

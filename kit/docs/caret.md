@@ -422,6 +422,25 @@ interface's `input`) draws the caret the tokens describe; nothing in an app sets
 The core holds the caret as a plain description (`kit_core::theme::caret()`, read from the
 tokens); the renderer backend maps it to the renderer. The same caret is drawn on Linux and macOS.
 
+### Between the whole scales (T909)
+
+At 1.25, 1.5 and 1.75 a line's height is seldom a whole number of screen pixels.
+
+- **The caret's width** is drawn in whole pixels: 3 at 1.25 and at 1.5, 4 at 1.75. Three pixels cannot be
+  centered on a pixel's edge, so at 1.25 and 1.5 the caret's middle is half a pixel from the place where
+  a highlight begins. That is as near as whole pixels come, and is kept.
+- **Where a line is drawn** follows the renderer's rounding. The font's ascent and descent are whole
+  pixels, and so are each line's top in its paragraph and each paragraph's top. A line with text takes in
+  its letters where they reach past it, so it may be a pixel taller than a blank one. The caret and the
+  highlight are moved alike. The check computes these places (`drawn_lines`) and holds the caret to them as
+  closely as at a whole scale.
+  Only the text areas' lines are checked there (`--between`, in light). The other checks of
+  `caret_height.py` compute their places from points, so they are right at whole scales only.
+- **A selection over several lines** showed a light stripe, one pixel tall, beside a blank line: the two
+  lines' boxes were half a pixel apart, which rounds to a whole one. Seen in large text areas at 1.25 and
+  1.5 and in small ones at 1.5 and 1.75. `patches/rune/proposed/selection-lines-touch.patch` has the upper
+  line reach the lower.
+
 ## How it is checked
 
 - `crates/core/tests/caret.rs`: the tokens give the measured caret, and the cycle's opacity at the
