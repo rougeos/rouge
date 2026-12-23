@@ -5,7 +5,7 @@ status: in-progress
 owner: Apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:41Z
+updated: 2026-12-23T15:43Z
 parent: T508
 ---
 
@@ -37,3 +37,5 @@ Show when an update is installed while the earlier version is still running. Kee
 - 2026-12-23T15:41Z OS clarified stage B while this trial was underway. Install must pass the commit from Look. Changed requires a new Look and activation. Update takes the latest build, with an installation guard when available.
   - Job IDs never recur, including across service restarts. Repeating a finished call creates a new job. The trial will reconcile Watch and List before allowing an explicit retry.
 - 2026-12-23T15:41Z OS confirmed jobs keep unique IDs across restarts. A repeated call joins active work but creates a new job after it ends. Install requires the commit from Look. If it changed, refresh the app page before a fresh choice. Pass the current installation when requesting an update or removal. These are service plans, not live capabilities.
+- 2026-12-23T15:43Z Eight controlled cases and the model typecheck passed. Duplicate presses and an old action after a page change made no second request. Whole Watch replacement removed expired jobs and rejected old observers.
+  - A Cancel that raced installation left the job installing until completion. The update case followed the service restart flag through multiple open builds, unknown and finally false. Remove passed the installation ID only and had no erase path.

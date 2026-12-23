@@ -5,7 +5,7 @@ status: in-progress
 owner: t885-store-access
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:42Z
+updated: 2026-12-23T15:43Z
 blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 parent: T508
 ---
@@ -42,3 +42,5 @@ Make unavailable information clear. An app can have access from the system or th
 - 2026-12-23T15:34Z blocked: Kit shared run 51369992705 at 5dfa68d00 started at 15:32 UTC. Check the app results for both Linux architectures by 16:39 UTC.
 - 2026-12-23T15:41Z OS T807 has added the source’s default branch when given, and a required branch in both offered and installed access. Preparing the matching replies separately from the current joint run.
 - 2026-12-23T15:42Z Checking the required branch in both generated replies against the queued 5dfa68d00 reader and revised T817 at ad2c7b2fd. The original run stays untouched.
+- 2026-12-23T15:43Z Both generated replies now include a branch in the isolated trial. The listing offers beta and the installed answer uses stable. Six checks and strict types passed against both 5dfa68d00 and ad2c7b2fd. Updating the listing alone failed four checks in the installed access reader.
+  - One extra scratch check passed for a branch change at the same source and commit. Reload kept the selected source and current installation separate and rejected delayed replies. Call reload when the catalogue changes. Kit is taking both fixture lines. No change to the queued branch or its run.
