@@ -31,13 +31,18 @@ text-input-v3 protocol. All of it was read, and nothing was run. Section 9 lists
 | Part | What it is | New |
 | --- | --- | --- |
 | The key | Decided in the compositor's `key_input`, as the system keys are. No app sees it | yes |
-| The picker | A piece of the shell, started by the compositor from root's folders | the piece |
+| The picker | A part of the desktop's one program (D236), which the compositor starts from root's folders | the part |
 | `rouge_text_insert_v1` | Private protocol between the compositor and the picker | yes |
 | `zwp_text_input_manager_v3` | The standard protocol between the compositor and every app | yes, for us |
 
-**Who gets the private protocol.** A piece whose file says `inserts = emoji`, as `keys = system` does today (T555). Only
-the first piece that asks has it. The global's rule in `src/globals.rs` is then narrower than `Shell`: the bar and the
-dock are not offered it. It is decided by how the process was started, never by a name (D183).
+**Who gets the private protocol.** The desktop's one program: the menu bar, the dock, the notifications, the overlays, the
+launcher and the picker share a process (D236). Its piece file says `inserts = emoji`, as `keys = system` does today
+(T555), and only the first piece that asks has it. It is decided by how the process was started, never by a name (D183).
+
+**So the bar and the dock hold it too.** The compositor knows processes, not the parts inside one. A fault in any part can
+do what a fault in the picker can, and the notifications will show text that any app wrote. What bounds the harm is the
+compositor's own checks: one emoji from the list, once for each time the person presses the key, into the window in use.
+They were written not to trust the picker, so they hold for the whole program.
 
 **What goes over it.**
 
@@ -46,13 +51,16 @@ dock are not offered it. It is decided by how the process was started, never by 
 - From the picker: `insert(session, text)`, `copy(session, text)`, `close(session)`, and an answer to each key it was
   given (section 5).
 - A session number is good once. A request with another number is ignored: it can be an honest race. A request that is
-  wrong in itself (text that is not in the list, a copy in a session opened to insert) is a protocol error, and the
-  piece's connection ends, as the painter's does.
+  wrong in itself (text that is not in the list, a copy in a session opened to insert) ends the session, with one line in
+  the log. It is not a protocol error: that ends the connection, and the bar and the dock would go with it.
+- The picker's part makes the protocol's object when it is mounted, and destroys it when it goes. That is how the
+  compositor knows that there is a picker.
 
-**When the picker isn't running.** It is started with the session and, like every piece, started again when it ends: after
-100 ms, then twice as long each time, 30 s at most.
+**When the picker isn't running.** The program may be between two starts: it is started again after 100 ms, then twice as
+long each time, 30 s at most. Or it runs without the picker: a part that fails is mounted again, and left out after its
+fifth failure in a minute (T809).
 
-- A press of the key while it is away opens nothing. The compositor writes one line in its log, and starts the picker at
+- A press of the key while it is away opens nothing. The compositor writes one line in its log, and starts the program at
   once if it was waiting for its next try, so that the next press finds it. The first press is not kept for later: a
   panel that opens by itself some seconds on would take keys meant for the app.
 - The app does not get that press either, so that the key never means one thing now and another later.
@@ -61,11 +69,13 @@ dock are not offered it. It is decided by how the process was started, never by 
 - The person is told nothing on the screen in the first version. Notifications are decided (D207) but not built; once
   they are, a picker that keeps ending can say so there.
 
-**Between openings it sleeps.** The panel is not mounted, and there is no timer and no frame. Its memory is a cost paid
-all day for something opened a few times, so it is measured and written here before the picker lands. The one figure
-there is today is for another piece drawn on the GPU, the desktop's background: 291 MB resident
-(`kit/docs/shell-surfaces.md`), which is too much for this. The other way, to start it at the key, costs its start each
-time: 271 ms for that same piece.
+**Between openings it sleeps.** The panel is not mounted, and there is no timer and no frame. The engine, the drawing code
+and the driver's memory are there once for the whole program (D236). What the picker adds to them, asleep and after its
+first opening, is measured and written here before it lands. That needs several surfaces in one program first (T808).
+
+**When the desktop's own field has the keyboard,** such as the launcher's search, the key opens nothing in the first
+version. The picker and that field would be one client, and a client can't be told that two of its surfaces have the
+keyboard. The program could move its own keys and text without the compositor; that is a later step.
 
 **Why not the two standard ways to type for someone.** An input method (input-method-v2) reads the text around the caret
 in every field, and a virtual keyboard types anything anywhere. Both are more than a picker needs.
@@ -115,7 +125,8 @@ The picker is a grab, like an open menu, so the rules menus have today hold: a n
 | The caret moves, or the text changes | Nothing. The emoji goes where the caret is at the insert. The panel does not move |
 | The opening key is pressed again | Closes the picker, by the compositor alone |
 | The screen locks (there is no lock yet), or the session is paused | Closes the picker |
-| The picker ends or is started again | The session is over. New keys are the app's again at once |
+| The picker's part fails, or its panel goes away, and the program goes on | The session is over, as below |
+| The program ends or is started again | The session is over. New keys are the app's again at once |
 
 **The app gets no serial out of it.** With the serial of a key or a press, an app shows that the person acted in it, and
 some requests are granted only for one, such as coming forward or opening a menu that holds the keyboard. The opening
@@ -186,8 +197,8 @@ say something there?
 | An app, in a sandbox or not | Say that its caret is somewhere false: the panel opens elsewhere, within that app's own window. Notice that its keys paused | Open the picker, ask for an insert, learn the search or the recents, or get an emoji meant for another window |
 | An app that lies about its field | Say a field is active when none is, or call a password field an ordinary one. It then gets the emoji the person chose while in that app | Harm another app this way: the emoji only ever goes to the app that lied |
 | A program of the person, in no sandbox | Read or change the picker's file of recents. If the system lets it look into the picker's process: see what is typed there, and insert one emoji when the person opens it | Start a picker of its own that has the protocol: pieces come from root's folders only |
-| The picker, taken over | Insert one emoji of its choice per opening. See the search, and where the caret is | Insert other text, insert when the person did not open it, choose the window, or read a field |
-| Another piece of the shell | What it can do today | Bind the protocol, unless its file asks and it is the first |
+| The desktop's program, taken over through any of its parts | Insert one emoji of its choice per opening. See the search, and where the caret is | Insert other text, insert when the person did not open it, choose the window, or read a field |
+| Another piece of the shell, outside that program | What it can do today | Bind the protocol, unless its file asks and it is the first |
 
 **A program outside a sandbox is the person** (D183). It can already do more than this gives it, such as change the
 person's files. The design gives it nothing new, and does not claim to stop it. The feed's limit in the compositor's
@@ -204,13 +215,15 @@ an app cannot move the panel under the pointer. An app that gives none gets the 
 - **The app** tells the compositor its caret's place, its field's kind and, if it wants, the text around the caret.
   - The compositor drops that text as it arrives. It does not store it, log it or hand it on. If an input method needs it
     later (T332), that is a decision of its own.
-- **The picker** gets one rectangle and a mode. Not the app's name, its title, the field's kind or its text.
+- **The picker** gets one rectangle and a mode. Not the field's kind or its text. The app's name and title are not in the
+  protocol either, but its program knows them: the bar is told which window is in front.
 - **The log** never holds an emoji, a search, a caret's place or a field's kind. It says that a session opened, how it
   ended and which check failed. The control socket says the same.
 - **Recents** are a history of what the person writes. They stay in the picker's own file, without the app's name or the
   time, and a command clears them. What the picker reads back is checked against the list, since a program of the person
   can change the file.
-- **The picker answers no one else.** It has no name on the session bus and opens no socket. The compositor passes a piece
+- **The picker answers no one else.** It takes no request from the session bus and opens no socket. Other parts of the
+  program do answer on the bus, such as the notifications, and nothing there may reach it. The compositor passes a piece
   only a fixed set of variables, so the developer's inspect interface cannot be turned on through the environment.
 
 **Bounds on an app.** At most 32 text inputs a client; more are made but stay silent. Of each, only the latest state is
@@ -241,13 +254,16 @@ Input methods use the same one (T332), so it is a file by itself that knows noth
    None was tested. An app that sends `enable` again with no change of field would close the picker for no reason, and
    check 3 of section 3 would have to be softer for it.
 
-**Checks, each written first and seen to fail:** one for each row of section 4 and each check of section 3; a picker that
-sends a word, two emoji, an old session and nothing at all; an app that lies about its caret; a picker that hangs; keys
-typed right after Return, and typed when the window has changed meanwhile; an insert and a press on the panel whose serial
-the app then tries to use; an app that opens a menu by itself while the picker is open; the key with no picker running.
+**Checks, each written first and seen to fail:** one for each row of section 4 and each check of section 3; a picker
+that sends a word, two emoji, an old session and nothing at all; an app that lies about its caret; a picker that hangs;
+keys typed right after Return, and typed when the window has changed meanwhile; an insert and a press on the panel whose
+serial the app then tries to use; an app that opens a menu by itself while the picker is open; the key with no picker
+running, with the picker's part left out, and with the launcher's field in use; an ordinary app, and a piece of the
+shell that does not ask, refused the private protocol.
 
-**In the image's test of globals (T611):** the name and the version of each, in four rows: an ordinary app, an app in a
-sandbox, the bar, the picker. The image's build also checks that exactly one piece file says `inserts = emoji`.
+**In the image's test of globals (T611):** the name and the version of each, in a row for each kind of client: an
+ordinary app, an app in a sandbox, the desktop's program, and any piece of the shell that is not in it. The image's
+build also checks that exactly one piece file says `inserts = emoji`.
 
 **In the compositor's README when it is built:** the gap inside one window (section 4), which stays open in the first
 version.
