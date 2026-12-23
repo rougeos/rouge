@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and a reply to a bus call sent later (`dbus-deferred-reply.patch`, T584, written against `03710ffd`; its note is below).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork: a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and a reply to a bus call sent later (`dbus-deferred-reply.patch`, T584, written on `b6b84cf9`; its note is below).
 
 ## Moving to a newer upstream
 
@@ -1774,9 +1774,9 @@ This is the renderer's part of the running list of patches that their own projec
 
 ### D-Bus: a method call answered later
 
-- **What**: `dbus-deferred-reply.patch` (`proposed/`; T584), written against the pin `03710ffd`
-  (`pin-2026-12-22m`). In `rune-dbus` only, 95 lines in `src/server.rs`, one export in
-  `src/lib.rs`, a unit case in `src/bus_tests.rs` and a changelog fragment:
+- **What**: `dbus-deferred-reply.patch` (`proposed/`; T584), written on `b6b84cf9`
+  (`pin-2026-12-23a`). In `rune-dbus` only: 95 lines in `src/server.rs`, one export in
+  `src/lib.rs`, and a changelog fragment:
   - `CallContext::defer()` takes a call's reply out of the dispatcher's hands and returns a
     `Reply`, which is `Send`. The handler returns at once, so the thread that pumps the
     connection is free for other calls, and the answer is sent later, from any thread, with
@@ -1797,12 +1797,12 @@ This is the renderer's part of the running list of patches that their own projec
   launcher sends again (`docs/proposals/opens.md`, "The bounds").
 - **Used by**: `kit-backend-rune`'s `bus.rs`, `Application::call` for `Open`, and `release`,
   which answers a pending deferred open `Ending` before the name goes.
-- **Tests**: in the renderer, `deferred_reply_answers_later_from_another_thread_and_once_when_dropped_unsent`
-  (`src/bus_tests.rs`): a reply sent 50 ms later from another thread, one dropped unsent on the
-  handler's thread and on another, each answered `Failed` once, and the connection's later
-  answers still in order. The renderer's own suite is not run by us. In the framework, each
-  fails without the patch (they do not build): behaviour `launches`, part `serving`:
-  `opens.slow-open-activate`, `opens.second-slow-open-busy`, `opens.deferred-at-closing`.
+- **Tests**: none in the renderer: its own suite is never compiled or run, so a case there
+  would be no proof. In the framework, behaviour `launches`, part `serving` (they do not build
+  without the patch): `opens.slow-open-activate` (a slow open deferred, an activate answered
+  meanwhile), `opens.second-slow-open-busy`, `opens.deferred-at-closing` (`Ending` from
+  `release`), and a deferred reply dropped unsent, by a panic and by an early return, answered
+  `Failed` at once.
 - **To drop it**: `Application::call` judges an open inline again, holding the thread for up to
   `JUDGE_WITHIN`, and `Busy` is never answered.
 - **Upstream**: general (any service whose answer waits on slow work), opt-in, no change for a
