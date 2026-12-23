@@ -765,6 +765,10 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)
     }
+    // The window's edge, over the content and under what opens over it (shape.rs).
+    if let Some(rim) = crate::shape::rim(cx, env.dark) {
+        root = root.child(rim)
+    }
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
     root = root.child(overlay::layer());
     if crate::busy::shown() {

@@ -62,6 +62,13 @@ Each entry says what changed, and one of:
   - The inspect interface does not see such a menu. A check that opens one on a Mac starts the app
     with `KIT_SYSTEM_MENUS=0`.
   - A right-click in a text field opens the system's menu there too, with the app's own words.
+- **Note. A window's edge is a dark line outside and a light one inside, in light as in dark**
+  (T622; [design/tokens.md](../design/tokens.md), "A window's edge is two lines").
+  - Nothing to write. An app's own window on our desktop has both lines, over whatever the app
+    draws at its edge, and neither when it fills the screen. On macOS the system draws the edge.
+  - `WindowFrame`, drawn in a page, has a white line inside in light where it had a black one. A
+    picture of a drawn window changes along its edge.
+  - An app that draws a line of its own along its window's edge takes it out.
 
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or

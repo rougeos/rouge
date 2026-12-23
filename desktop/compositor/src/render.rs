@@ -1435,7 +1435,7 @@ where
         let origin = loc - geo.loc + frame.map(|f| f.offset).unwrap_or_default();
         let bbox = Rectangle::new(origin + wbox.loc, wbox.size);
         let reach = frame
-            .map(|f| f.shadow.iter().chain(&f.bar).fold(bbox, |b, (_, _, at)| b.merge(*at)))
+            .map(|f| f.bar.iter().fold(f.shadow.as_ref().map_or(bbox, |s| bbox.merge(s.bounds(scale))), |b, (_, _, at)| b.merge(*at)))
             .map(|b| frame.and_then(|f| f.backdrop.as_ref()).map_or(b, |(r, _)| b.merge(*r)))
             .unwrap_or(bbox);
         if !out_geo.overlaps(reach) {
@@ -1570,7 +1570,15 @@ fn window_framed<R>(
             out.len() - 1
         });
         let before = out.len();
-        memory(r, out, &f.shadow);
+        // By the pixel, not in points: its line beside the window's edge
+        // stays sharp and on it at a fractional scale (T622).
+        for (buf, src, geo) in f.shadow.iter().flat_map(|s| s.place(placed(s.around))) {
+            let size = geo.size.to_f64().to_logical(scale).to_i32_ceil();
+            match MemoryRenderBufferRenderElement::from_buffer(r, geo.loc.to_f64(), &buf, None, Some(src), Some(size), Kind::Unspecified) {
+                Ok(e) => out.push(OutElems::Snapped(Snapped { inner: e, geo })),
+                Err(e) => tracing::warn!("shadow: {e:?}"),
+            }
+        }
         let n = out.len() - before;
         if let Some(OutElems::Material(m)) = at.and_then(|i| out.get_mut(i)) {
             m.skip = n;

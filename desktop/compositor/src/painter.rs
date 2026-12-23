@@ -91,9 +91,10 @@ const HELLO_WINDOW: Duration = Duration::from_secs(10);
 /// Pieces shown at once (more are drawn by the fallback).
 pub const WANTED_MAX: usize = 48;
 /// The largest shadow piece, in pixels a side (the protocol's bound): the
-/// design's reach at scale 2 fits a radius up to 23 points (489 pixels at
-/// 18, a kit app's); a larger radius at that scale, or a larger scale, has
-/// the shadow made in code (frames.rs).
+/// design's reach at scale 2 fits every radius (329 pixels at 18, a kit
+/// app's, whose corners run 23 points), at scale 3 one up to 20 points; a
+/// larger radius there, or a larger scale, has the shadow made in code
+/// (frames.rs, `shadow_key`).
 pub const SHADOW_SIDE_MAX: u32 = 512;
 /// The largest piece but the spinner's sheet, in bytes: a shadow of 512x512
 /// or a title of 2048x128.

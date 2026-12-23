@@ -28,7 +28,10 @@ export function paint(request: PieceRequest): ReactElement | PieceAnswer {
       // a compositor that asks for a picture too small to hold it gets a refusal, not a cut shadow.
       const radius = request.radius ?? 0;
       const corner = Math.floor((request.pixelWidth - 1) / 2) / request.scale;
-      const reach = painter.shadowReach(<ShadowPiece isActive={isActive} radius={radius} reach={0} />, request.appearance);
+      const tokenReach = painter.shadowReach(<ShadowPiece isActive={isActive} radius={radius} reach={0} />, request.appearance);
+      // Out to a whole pixel, so that the window's edge is between two pixels of the picture at a
+      // fractional scale too: the line beside it is then sharp, and lies against the window.
+      const reach = Math.ceil(tokenReach * request.scale - 1e-6) / request.scale;
       return { element: <ShadowPiece isActive={isActive} radius={radius} reach={reach} />, corner, reach };
     }
     case "cursor": {
