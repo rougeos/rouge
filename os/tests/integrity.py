@@ -3403,7 +3403,7 @@ def t_play():
              "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
-             "did not come). Recorded: the unit's journal, the installed files, the data folder")
+             "did not come), and the same two of two starts more. Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -4772,7 +4772,7 @@ def t_play():
         def traced():
             """The unit's trace-launch lines in this boot, each a dict."""
             _, o = v.run(f"journalctl -b _UID={uid} _SYSTEMD_USER_UNIT={files_unit} --no-pager -o cat | "
-                         f"grep -a -F '\"event\":\"trace-launch\"' | cut -c1-300 | tail -20", timeout=60)
+                         f"grep -a -F '\"event\":\"trace-launch\"' | cut -c1-300 | tail -60", timeout=60)
             got = []
             for line in o.splitlines():
                 try:
@@ -4790,6 +4790,17 @@ def t_play():
             if any(t.get("what") == "first-frame" for t in trace_c) or time.time() >= end:
                 break
             time.sleep(2)
+        # Two starts more, recorded alone: one figure of a VM says little.
+        more_c = []
+        for _ in range(2):
+            n_c = len(traced())
+            rcrun(f"{mgr} systemctl --user stop {files_unit}; {mgr} busctl --user --timeout=30 call com.rougeos.Files "
+                  f"/com/rougeos/Files org.freedesktop.Application Activate 'a{{sv}}' 0", timeout=120, lines=3)
+            end = time.time() + 30
+            while not any(t.get("what") == "first-frame" for t in traced()[n_c:]) and time.time() < end:
+                time.sleep(2)
+            more_c.append({w: next((t.get("ms") for t in traced()[n_c:] if t.get("what") == w), None)
+                           for w in ("first-commit", "first-frame")})
         rc_cu, _ = rcrun(f"{mgr} systemctl --user unset-environment KIT_TRACE_LAUNCH", timeout=60, lines=3)
 
         def trace_ms(what):
@@ -4798,7 +4809,7 @@ def t_play():
         ev8.append(f"--- a cold start (T633): KIT_TRACE_LAUNCH set (rc {rc_ce}), the unit stopped (rc {rc_cs}): {f_cs}"
                    f"\n--- Activate (rc {rc_ca})\n{o_ca}\n--- then: {f_ca}"
                    f"\n--- the cold start's launch trace (recorded, not judged): first-commit {trace_ms('first-commit')}, "
-                   f"first-frame {trace_ms('first-frame')}, from the launcher's start"
+                   f"first-frame {trace_ms('first-frame')}, from the launcher's start; two starts more {json.dumps(more_c)}"
                    f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
                    f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
