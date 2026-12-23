@@ -160,17 +160,18 @@ impl MimeDb {
 
     /// The kinds a file of this name may be, as the shared MIME-info specification ranks globs:
     /// every glob competes, one that keeps case against the name as it is and the others against
-    /// it lowercased; the weightiest win, then the longest pattern among them, then, at the same
-    /// weight and length, one that keeps case (`main.C` is C++, not C). None when no glob matches.
+    /// it lowercased; the weightiest win, then a whole name (`Makefile`) before a pattern, then the
+    /// longest pattern, then, at the same weight and length, one that keeps case (`main.C` is C++,
+    /// not C). None when no glob matches.
     pub fn kinds_of_name(&self, name: &str) -> Vec<String> {
         let lower = name.to_lowercase();
-        let mut best: Option<(u32, usize, bool)> = None;
+        let mut best: Option<(u32, bool, usize, bool)> = None;
         let mut found: Vec<u32> = Vec::new();
         for g in &self.globs {
             if !glob_matches(&g.pattern, if g.is_case_sensitive { name } else { &lower }) {
                 continue;
             }
-            let rank = (g.weight, g.pattern.chars().count(), g.is_case_sensitive);
+            let rank = (g.weight, !g.pattern.contains(['*', '?', '[']), g.pattern.chars().count(), g.is_case_sensitive);
             match best {
                 Some(b) if rank < b => {}
                 Some(b) if rank == b => {
@@ -185,6 +186,19 @@ impl MimeDb {
             }
         }
         found.into_iter().map(|i| self.kinds[i as usize].to_string()).collect()
+    }
+
+    /// The database in the folder `dir`: its globs are needed, the rest may be missing.
+    pub fn read(dir: &Path) -> std::io::Result<MimeDb> {
+        let read = |f: &str| std::fs::read(dir.join(f));
+        Ok(MimeDb::parse(&read("globs2")?, &read("subclasses").unwrap_or_default(), &read("aliases").unwrap_or_default()))
+    }
+
+    /// The kinds a regular file of this name is, past aliases: at least one, [`ANY_FILE`] when no
+    /// glob matches.
+    pub fn file_kinds(&self, name: &str) -> Vec<String> {
+        let found = self.kinds_of_name(name);
+        if found.is_empty() { vec![ANY_FILE.to_string()] } else { found.iter().map(|k| self.canonical(k)).collect() }
     }
 
     /// The kinds `kind` is a subclass of, from the database and the two implicit rules.
@@ -338,8 +352,13 @@ pub enum PathKind {
     Other(&'static str),
 }
 
-/// What `path` is, read with `stat` (links followed); Err when it cannot be read.
+/// [`kind_at`], for a path that is text.
 pub fn path_kind(path: &str) -> std::io::Result<PathKind> {
+    kind_at(Path::new(path))
+}
+
+/// What `path` is, read with `stat` (links followed); Err when it cannot be read.
+pub fn kind_at(path: &Path) -> std::io::Result<PathKind> {
     let ty = std::fs::metadata(path)?.file_type();
     if ty.is_dir() {
         return Ok(PathKind::Folder);
@@ -493,17 +512,14 @@ impl Opens {
     /// The database, read the first time; None where it is missing (said once).
     fn db(&self) -> Option<&MimeDb> {
         self.db
-            .get_or_init(|| {
-                let read = |f: &str| std::fs::read(self.dir.join(f));
-                match read("globs2") {
-                    Ok(globs) => Some(MimeDb::parse(&globs, &read("subclasses").unwrap_or_default(), &read("aliases").unwrap_or_default())),
-                    Err(e) => {
-                        eprintln!(
-                            "kit: no MIME database at {} ({e}): every file is {ANY_FILE} to the check of what this app opens",
-                            launch::printable(&self.dir.join("globs2").to_string_lossy())
-                        );
-                        None
-                    }
+            .get_or_init(|| match MimeDb::read(&self.dir) {
+                Ok(db) => Some(db),
+                Err(e) => {
+                    eprintln!(
+                        "kit: no MIME database at {} ({e}): every file is {ANY_FILE} to the check of what this app opens",
+                        launch::printable(&self.dir.join("globs2").to_string_lossy())
+                    );
+                    None
                 }
             })
             .as_ref()
@@ -583,10 +599,7 @@ impl Opens {
             // An app that opens only folders: any file is refused, with no database read.
             Ok(PathKind::File) if !self.opens_files() => return Err(refused(None)),
             Ok(PathKind::File) => match self.db() {
-                Some(db) => {
-                    let found = db.kinds_of_name(name_of(path));
-                    if found.is_empty() { vec![ANY_FILE.to_string()] } else { found.iter().map(|k| db.canonical(k)).collect() }
-                }
+                Some(db) => db.file_kinds(name_of(path)),
                 None => vec![ANY_FILE.to_string()],
             },
         };
@@ -819,6 +832,9 @@ mod tests {
         assert_eq!(db.kinds_of_name("Makefile"), ["text/x-makefile"]);
         assert_eq!(db.kinds_of_name("readme.txt"), ["text/plain"]);
         assert_eq!(db.kinds_of_name("readme"), ["text/x-readme"]);
+        // A whole name comes before a longer pattern of its weight.
+        let whole = MimeDb::parse(b"50:a/whole:build\n50:a/pattern:build*\n60:a/heavy:heavy*\n50:a/light:heavy\n", b"", b"");
+        assert_eq!((whole.kinds_of_name("build"), whole.kinds_of_name("heavy")), (vec!["a/whole".to_string()], vec!["a/heavy".to_string()]));
         // Two kinds for one name: both are kept.
         assert_eq!(db.kinds_of_name("x.amb"), ["video/x-a", "video/x-b"]);
         // Nothing matches; bad lines and __NOGLOBS__ are left out.

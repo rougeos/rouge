@@ -669,4 +669,4 @@ export const DialogLow = entry("Dialog: a low window", () => (
     </LowStage>
     <Note>In a window of 680 by 360 the panel keeps 16 pt above and below. The title and the buttons stay in view; what is between them scrolls, and fades where there is more.</Note>
   </Preview>
-), { group: "Components/Dialog", size: [680, 420] });
+), { group: "Components/Dialog", size: [728, 480] });
