@@ -30,7 +30,7 @@ def stroke(total, steps=20, ms=12, dy=0.0, back=0.0, rest=0.1, glide=True):
     return out
 
 
-def on(a, tool, pointer):
+def on(a, tool, pointer, record):
     root = lambda: a.inspect.tree()
 
     def words(n):
@@ -57,9 +57,21 @@ def on(a, tool, pointer):
         time.sleep(1.0)
         a.inspect.idle(6)
         check(f"desktops.mac.{name}", state() == want and len(slots()) == 1, {"before": before, "after": state(), "want": want, "desktops": slots(), "said": said()})
+        drawn(name)
 
-    def settled():
-        return [json.loads(l)["frames"] for l in a.log().splitlines() if l.startswith('{"event":"settled"')]
+    def drawn(name):
+        """The frames the app drew in the half second after the lift, by the backend's recorder (scroll_record.rs)."""
+        lines = [json.loads(l) for l in open(record).read().splitlines() if l.endswith("}")]
+        lift = max((l["t"] for l in lines if l["k"] == "ev" and not l["os_momentum"]), default=None)
+        if lift is None:
+            print(f"NOTE {name}: the recorder has no stroke")
+            return
+        after = [l for l in lines if l["k"] == "enc" and lift <= l["t"] <= lift + 0.5]
+        shown = [l for l in after if l["outcome"] == "drawn"]
+        gaps = sorted(round((y["t"] - x["t"]) * 1000, 1) for x, y in zip(shown, shown[1:]))
+        kinds = {o: sum(1 for l in after if l["outcome"] == o) for o in ("drawn", "unchanged", "skipped")}
+        print(f"NOTE {name}: frames in 0.5 s after the lift {kinds}, over {round((shown[-1]['t'] - shown[0]['t']) * 1000) if shown else None} ms, "
+              f"middle gap {gaps[len(gaps) // 2] if gaps else None} ms, longest {gaps[-1] if gaps else None} ms, the display's rate {shown[0]['hz'] if shown else None}")
 
     case("far", ("Terminal", 3), stroke(-300))
     if state()[0] == "Notes" and "last swipe" not in said():
@@ -97,9 +109,6 @@ def on(a, tool, pointer):
     case("still-back", ("Terminal", 3), stroke(300))
     held("desktops-mac-still-held")
     case("still-quick-back", ("Terminal", 3), stroke(120, steps=6, ms=8, rest=0))
-    for f in settled():
-        gaps = sorted(y - x for x, y in zip(f, f[1:]))
-        print(f"NOTE frames of a motion: {len(f)} in {f[-1]} ms, the gaps' middle {gaps[len(gaps) // 2] if gaps else None} ms, the longest {gaps[-1] if gaps else None} ms")
     lines = [l for l in a.log().splitlines() if "rror" in l]
     check("desktops.mac.log", not lines, {"errors": lines[:4]})
 
@@ -141,10 +150,11 @@ def main():
             if r.returncode:
                 check("desktops.mac.helper", False, {"of": name, "error": r.stderr[-900:]})
                 return 1
-        a = Window(work, {})
+        record = os.path.join(OUT, "desktops-mac-frames.jsonl")
+        a = Window(work, {"KIT_SCROLL_RECORD": record})
         hand = bf.MacPointer(tools["pointer"], a.p.pid)
         hand.run("activate", a.p.pid)
-        on(a, tools["stroke"], hand)
+        on(a, tools["stroke"], hand, record)
         subprocess.run(["screencapture", "-x", os.path.join(OUT, "desktops-mac.png")], timeout=20)
     except Exception as e:
         check("desktops.mac.run", False, {"error": repr(e), "app": a and a.log()[-800:]})

@@ -2,7 +2,7 @@
 // "How it moves"): it follows them, resists past its ends, and at the lift goes to the desktop it
 // would reach, from the speed it has. The arrow keys and the dots go there as well.
 import { useEffect, useRef, useState } from "react";
-import { addKeyListener, instantly, notifyOnNextCommit, type SwipeEvent } from "@rouge-kit/react";
+import { addKeyListener, instantly, type SwipeEvent } from "@rouge-kit/react";
 
 //
 // Types.
@@ -49,6 +49,10 @@ const AHEAD = 0.15;
  *  have gone `GIVES_HALF` past. So it is stiff from the first point, five times what it is between. */
 const GIVES = 0.1;
 const GIVES_HALF = 0.5;
+
+/** How often a motion gives the row its place, in ms: twice for each frame at 120 Hz. It does not
+ *  wait to hear that a frame was shown: some displays never say, and the motion then stutters. */
+const STEP = 4;
 
 /** Closer than this, in desktops, and slower than this a second, the row is there. */
 const THERE = 0.0004;
@@ -102,20 +106,16 @@ export function useDesktopRow(count: number, distance: number): DesktopRow {
     motion.current = m;
     goal.current = to;
     setChosen(to);
-    // A step for each frame that is shown, at the place of its own time: as even at 60 as at 120 Hz.
-    const frames: number[] = [];
+    // Each step is at the place of its own time, so a late one does not slow the motion.
     while (motion.current === m) {
       const [p, v] = during(m, performance.now());
       const isThere = Math.abs(p - to) < THERE && Math.abs(v) < THERE * 100;
-      const shown = notifyOnNextCommit();
       draw(isThere ? to : p);
-      frames.push(Math.round(performance.now() - m.startedAt));
       if (isThere) {
         motion.current = undefined;
-        console.error(JSON.stringify({ event: "settled", to, frames }));
         return;
       }
-      await Promise.race([shown, new Promise(r => setTimeout(r, 50))]);
+      await new Promise(r => setTimeout(r, STEP));
     }
   };
 
