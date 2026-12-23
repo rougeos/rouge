@@ -1,11 +1,11 @@
 ---
 id: T493
 title: Accounts: the standard folders of a person (documents, downloads and so on) exist and are named in one place
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T06:48Z
+updated: 2026-12-23T06:49Z
 ---
 
 ## Goal
@@ -62,3 +62,5 @@ One thing this does not change: Home itself is the folder named user on disk and
 - 2026-12-23T06:44Z answered: option 2 (Those two, plus Projects for code)
 - 2026-12-23T06:48Z checked: The owner has confirmed the list of folders and their names on disk
 - 2026-12-23T06:48Z Coordinator: the owner chose Documents, Downloads and Projects, capitalized. Recorded as D407; specs 03 and 04 follow. Next: the account service makes them at an account's creation and writes user-dirs.dirs
+- 2026-12-23T06:49Z started
+- 2026-12-23T06:49Z Coordinator: started with an agent, on one branch with T657 (base/person-folders)

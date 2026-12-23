@@ -1,11 +1,11 @@
 ---
 id: T657
 title: App model — private temporary directories and standard temp APIs
-status: queued
+status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T06:48Z
+updated: 2026-12-23T06:49Z
 parent: T636
 ---
 
@@ -33,3 +33,5 @@ Please check what existing apps see, whether a system API for creating a tempora
   - One settings file that gives each app a folder of its own in the session's memory folder and names it in TMPDIR works: launches are answered, Node and mktemp use it, and it disappears when the app stops. A literal /tmp in an app's code still reaches the system's.
   - Proposal: the second now, for every image app; the first later, once the framework identifies its caller another way (which the sandboxed apps' second start needs too). Temporary folders are in memory (3.1 GB on a machine with 32 GB), so large work goes in the app's cache folder.
   - Not a barrier: an image app is not sandboxed, so another program of the same person can still read its folder
+- 2026-12-23T06:49Z started
+- 2026-12-23T06:49Z Coordinator: the image apps' part started with an agent, on one branch with T493 (base/person-folders). The desktop's packaging agent adds, from the framework's code: a sandboxed app's second start is also refused by a rule, not only by the unreadable process; both are kit's to change
