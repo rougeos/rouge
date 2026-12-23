@@ -1,7 +1,8 @@
 // A text field that opens with part of its text selected (test/initial_selection.py, T639): rename
 // fields in tree order, the first focused as it appears and the others reached with Tab. One is
 // rendered again every 100 ms with a new range object, one gets its text from the app after it
-// is made, one gets another text at Return, and the last is focused by a click. The render count is shown (test apps only).
+// is made, one gets another text at Return, and the last is focused by a click. The render count
+// is shown (test apps only).
 import { useEffect, useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
