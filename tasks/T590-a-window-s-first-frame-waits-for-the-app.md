@@ -1,11 +1,11 @@
 ---
 id: T590
 title: A window's first frame waits for the app's first content
-status: queued
-owner: coordinator
+status: in-progress
+owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T00:35Z
+updated: 2026-12-23T04:42Z
 ---
 
 ## Goal
@@ -18,7 +18,7 @@ To design first, short: what 'has content' means for the framework (the first co
 
 ## Done when
 
-- [ ] A short design, read by the coordinator: what the first presentation waits for, its bound, what an app can and need not say, the cases of a close and of a second launch during the wait
+- [x] A short design, read by the coordinator: what the first presentation waits for, its bound, what an app can and need not say, the cases of a close and of a second launch during the wait
 - [ ] A check that fails on main: the first frame presented of a started app holds its first content, on both painters and on macOS; a slow app's window is shown at the bound
 - [ ] The time from start to the first frame with content is no later than main's second frame, measured
 - [ ] changes.md says it; the apps coordinator is told
@@ -30,3 +30,16 @@ To design first, short: what 'has content' means for the framework (the first co
   - A reopen in a running Files showed the right rows in its first presentation 36 times of 36: the blank frame is a start's only.
   - Their finding for the design: the app claiming its window before the launch is handled cannot by itself guarantee content.
   - How they measured, for the check here: the scroll recording with named keys, matching encoded frames that were presented by sequence number, with no forced present. Their recipe and fixtures are in their worktree's build folder, untracked.
+- 2026-12-23T04:40Z assigned: t486-app-lifetime
+- 2026-12-23T04:41Z started
+- 2026-12-23T04:42Z The design written, with the kit coordinator's rulings: kit/docs/proposals/first-content.md on kit/t590-first-content.
+  - <Window isLoading>, fed by the app's own controller hook; none given, shown at the first commit as today.
+  - Bound 150 ms from the window's first commit, counted once; isLoading is for the first content only.
+  - The gate: the window opened at release (b), measured first on both painters and macOS; a renderer patch only if b fails.
+  - Next: the fixture and a check that fails on main, then the measurement of b.
+- 2026-12-23T04:42Z checked: A short design, read by the coordinator: what the first presentation waits for, its bound, what an app can and need not say, the cases of a close and of a second launch during the wait
+- 2026-12-23T04:42Z Done-when 1 ticked on the coordinator's reading of the outline and its rulings; the written proposal (9b0e60e32) is for it to read.
+- 2026-12-23T04:42Z The design is written (kit/docs/proposals/first-content.md on kit/t590-first-content) and read whole by the coordinator.
+  - The coordinator's rulings: the first build is an explicit sign from the app, <Window isLoading>, fed by the app's own controller hook; a window with no such sign is shown at its first commit as today; the sign is for the first content only; the bound is 150 ms from the window's first commit, counted once.
+  - Waiting on React's Suspense is written as a possible second step and not built: it changes how apps are told to load data (D209), to agree with the apps coordinator and to show the owner as developer experience first.
+  - The window is opened at release, with no renderer patch, if the measurement holds the Done-when; a patch only if it does not, and then it comes to the coordinator first.

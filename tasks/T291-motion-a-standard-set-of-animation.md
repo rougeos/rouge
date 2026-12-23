@@ -5,8 +5,9 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T04:39Z
-preview: canvas kit/t291-round: Motion: the standard set (compare); Motion: the curves, plotted (compare)
+updated: 2026-12-23T04:40Z
+waiting: the owner
+preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
 ## Goal
@@ -74,6 +75,19 @@ Lean: 1
 - 2026-12-23T04:07Z agent, state: seen
 - 2026-12-23T04:07Z agent: Noted: set A, no bounce, the switch left exactly as it is; A+ stays in the canvas to try again later.
   - Finding where the set helps first (the notification center first) is the next stage; I've passed it to the coordinator, who starts it.
+- 2026-12-23T04:40Z agent, iteration 3: The standard (set A, springs with no bounce) is written down, and four places are ready to compare: press Open Preview on this task.
+  - Notifications on black: set Motion to 'The standard motion', then press the clock to open and close the column.
+  - Appearing and leaving: switch 'Shown' to see a popover come and go, today's curves beside the standard.
+  - A drag's return: drag each card sideways and let go; today's returns with a bounce, the standard's without.
+  - Changes of size: switch 'Large'; today's card and pill pass their size and settle back, the standard's do not.
+  - Measured: the same pace to 90% of the way, no overshoot, at rest about 100 ms sooner; the popover leaves in 276 ms against 161 ms today.
+  - Nothing you have seen has changed its default. A fault was found and is not yet fixed (T614): 'transition' written beside a spring class wins over it.
+  - your turn: which of these places take the standard now?
+- 2026-12-23T04:40Z agent, iteration 4: A correction to the lines above: the controls are buttons, not switches.
+  - Appearing and leaving: press Open and Close at the top.
+  - Changes of size: press Grow and Shrink at the top.
+  - The rest stands (notifications: Motion to 'The standard motion', then the clock; the drag: drag each card and let go).
+  - your turn: which of these places take the standard now?
 
 ## Done when
 
@@ -183,3 +197,4 @@ Lean: 1
   - The pill: today passes its width (216.25 for 215.53), at rest by 715 ms; the standard does not, at rest by 610 ms.
   - Appearing and leaving, the popover's exit: today (the core's 120 ms ease-in) gone by 161 ms; the standard (Appear's 0.2 s way out) by 276 ms; both start after the entry's 34 ms delay.
   - Not probed (no knob drives them): the popover's entrance, the drag's return, the notification column's new Motion option.
+- 2026-12-23T04:40Z preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
