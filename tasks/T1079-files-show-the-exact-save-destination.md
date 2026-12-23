@@ -5,8 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:21Z
-blocked: Waiting for Apps review and T659 handoff. The combined design still needs a shared Quick Look sizing solution at smaller heights.
+updated: 2026-12-23T22:24Z
 parent: T659
 ---
 
@@ -35,3 +34,9 @@ Prepare a design comparison for T659. Keep the existing Attach and Save examples
 - 2026-12-23T22:21Z The nine focused entries drew again in both themes. The 980 × 660 Save samples stayed readable with and without Quick Look on Kit with T687. Clipping the panel to fit a smaller pane left almost no picture, so that experiment was discarded. Recommend Kit let the panel fit its available body. No preview registration or thread was changed.
 - 2026-12-23T22:21Z checked: Keep the filename, destination and buttons legible with and without Quick Look. Check the focused examples offscreen and check types. Keep the current preview available until coordinator review.
 - 2026-12-23T22:21Z blocked: Waiting for Apps review and T659 handoff. The combined design still needs a shared Quick Look sizing solution at smaller heights.
+- 2026-12-23T22:21Z unblocked: Comparing the centered panel from the registered design worktree and the existing T650 drawing trial in isolation. Earlier sizing results describe only the committed panel.
+- 2026-12-23T22:22Z Correction from the registered preview source. Its local centered T102 panel fits the available body at 980 × 600 and 680 × 360, clearing both Save and the destination. No containment change is needed. The earlier overlap used the fixed panel from the signed base alone.
+- 2026-12-23T22:24Z Compared the exact T659 and T650 centered drafts and the existing 52-point drawing variant. Each cleared the destination and buttons at 980 × 600, 800 × 600 and 680 × 360. Restored the 600-point design height. All three scoped type checks and offscreen runs passed.
+  - Only the Kit with T687 showed the full unbroken suffix. With the 52-point inset at minimum size the selected row is partly covered and the preview shrinks to about 128 × 80. The registered overlay also drew repeated shared picture bytes. No current preview or Kit files changed.
+- 2026-12-23T22:24Z blocked: Waiting for Apps review of the centered comparison and T659 handoff. The long unbroken sample requires Kit T687.
+- 2026-12-23T22:24Z unblocked: Checking title discovery and preparing a separate T687-capable design worktree for the Tasks launcher. Keeping the existing T659 registration unchanged.

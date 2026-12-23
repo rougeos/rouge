@@ -42,6 +42,8 @@ T659 starts with attaching a picture. Check the dialog above the caller with Fil
 
 **Decided in [D521](../decisions/D521-file-dialog-portal.md) (T692).** The shared desktop portal service forwards Open and Save requests to Files. If Files stops responding, the service returns an error to the caller without killing Files or interrupting a transfer. Keep a responsive dialog open as long as the person needs.
 
+**Open in [Q529](open-questions.md) (T1082).** An app can save in its own sandbox without ever asking Files. In the hosted arm64 trial in T935, gedit showed the new name and exited normally, but the file vanished. T1071 checks the actual image. Should Files offer a way to recover these documents after the app closes, or should saving to a temporary home fail visibly? Preserving private files would also affect how Settings reports storage and what removing the app can erase (T771).
+
 Kit handles routing and the parent window (T340, T625, T664). OS wires the service into the image (T341). In Files (T659), measure time to the first usable listing, memory and cancellation while another window is busy. If the caller cancels before the dialog appears, suppress the window. Ignore a late confirmation for a request that has ended.
 
 If Files crashes with two dialogs open, both callers must receive an error and the next request must be able to start Files. Verify that Save only grants access to the chosen destination.

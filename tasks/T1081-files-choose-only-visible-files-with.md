@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:20Z
+updated: 2026-12-23T22:24Z
 parent: T659
 ---
 
@@ -17,10 +17,15 @@ Keep navigation and deliberate mixed selections separate. Do not drop files sile
 
 ## Done when
 
-- [ ] Reproduce in an Open request for several files with a folder, regular files, a folder link and an unavailable row. Select All chooses only eligible visible files in displayed order, including after search, filter or sort changes.
+- [x] Reproduce in an Open request for several files with a folder, regular files, a folder link and an unavailable row. Select All chooses only eligible visible files in displayed order, including after search, filter or sort changes.
 - [ ] Check the exact ordered answer and the 1,000-file limit. No silent truncation, submission of a mixed selection or stale action. Retain folder navigation, single-file and Save behavior. Run focused controller checks and types.
 - [ ] Review the controller, verify both Linux targets and land with Kit. Real keyboard and menu wiring stays in T659.
 
 ## Log
 
 - 2026-12-23T22:20Z started: Reproducing Select All in multiple-file Open on the signed chooser controller. Checking order, filter, search, navigation and whether the complete selection fits the desktop limit.
+- 2026-12-23T22:23Z Reproduced on 6ab033e20 with a generated mixed folder. Select All included Notes and the navigable places link alongside all three files. The broken link was disabled.
+  - Single-file Open retained its mixed selection. In a folder of only files, 1,001 remained selected without a pin and 1,000 produced one complete ordered pin.
+- 2026-12-23T22:24Z Scoped Select All to regular files in the displayed order for requests allowing several files. The selection and confirmation guards stay in place.
+  - The two generated mixed listings failed against 6ab033e20. The corrected branch passed both and the single-file control, including the exact 1,000-file pin after search.
+- 2026-12-23T22:24Z checked: Reproduce in an Open request for several files with a folder, regular files, a folder link and an unavailable row. Select All chooses only eligible visible files in displayed order, including after search, filter or sort changes.

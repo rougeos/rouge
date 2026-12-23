@@ -131,6 +131,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q526 | Should Notes try a separate private recovery file after a failed database write? | owner | [Notes](apps-plan.md) (T977) | T974 protected ordinary Close in a trial. Forced exit can still lose a draft. A second file can help during a database lock but also holds private text and may fail on the same disk. |
 | Q527 | Should the Store read catalogs in a WebAssembly worker or a native helper? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T1003) | T1000 measured both with the same catalogs. The native reader was faster. The worker ends with the app and can use one module on both architectures. |
 | Q528 | Should Files check that an item is the same before highlighting it on Back and Forward? | owner | [Restoring a selection](16-files-app.md#restoring-a-selection) (T1052) | D517 covers reopening a window. In T1049 a replacement could inherit the highlight during navigation and keep it after restart. |
+| Q529 | What should happen to documents saved in an app’s private home outside the system dialog? | owner | [Files and native dialogs](16-files-app.md#quick-look-and-native-file-dialogs) (T1082) | gedit lost files on clean exit in the T935 hosted trial. OS checks the image in T1071. Keep the person’s Home permissions unchanged. |
 
 ## Resolved without a decision
 

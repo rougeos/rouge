@@ -5,7 +5,7 @@ status: queued
 owner: OS coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T21:59Z
+updated: 2026-12-23T22:25Z
 parent: T277
 ---
 
@@ -28,3 +28,8 @@ Check on the image with the actual permission rules. Files cannot catch a Save t
   - The hosted result is a warning. Normal exit and the installed image remain unverified.
 - 2026-12-23T21:59Z At 21:59 UTC the T807 agent confirmed both OS listeners were down and relayed the T1071 request directly to the OS session through its own reporting channel. No acknowledgment from the coordinator yet.
 - 2026-12-23T21:59Z Kit also reached the OS session directly. Asked the hosted trial team to check normal exit and relaunch independently under T935. The result on the installed image still belongs here.
+- 2026-12-23T22:22Z Kit repeated the hosted trial on arm64 in gh-51450850037. All three normal exits and three forced stops lost the generated documents. A normal close returned code 0 with no warning. The name remained in Recent, but reopening the editor could not find the saved bytes.
+  - The private app folder retained the control file in every case. An editor using the portal saved to Documents with the chooser available. gedit 51.1 requested no chooser in any of the six cases.
+  - See T935 and desktop/portal/docs/file-dialogs.md at a5aba1086. Stock Flatpak 1.18.6 was used. Check the patched image independently before any platform decision.
+- 2026-12-23T22:23Z The Store service agent relayed the normal exit results and image request directly to the OS session at 22:22 UTC. The OS coordinator has not acknowledged either relay. The hosted result does not cover the patched image.
+- 2026-12-23T22:25Z T1082 asks about the user experience if this occurs on the image. Continue the comparison while the question is open. No change to storage or access is approved.

@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:21Z
+updated: 2026-12-23T22:23Z
 waiting: the owner
 parent: T572
-preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
+preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
 ---
 
 ## Goal
@@ -32,6 +32,10 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - In Only One Viewer, use Open With, check Always and choose Set Default and Open. Reopen the chooser to see Preview marked as your default.
   - In Can’t Read Preferences, double-click a picture and choose an app. Open Once is available, and Always explains why saving is disabled.
   - Is it clear when you can save a choice and when you can only open once?
+- 2026-12-23T22:23Z agent, iteration 4: Start with “Open With: to try”. Choose Books for Lease.pdf, tick Always, then double-click Preview. Only Books had your permission to become the default, so this opens in Preview once. Ask Again shows what the chooser remembers.
+  - The sample uses invented apps and files. It never opens a document or changes your preferences. Find Apps in Store would pass only the file type.
+  - In the comparison, do you prefer the list with icons (A) or the radio buttons (B)?
+  - Separately, should Other Apps let you try a file once in an app that doesn’t list that type? I’d allow that and reserve Always for apps that do.
 
 ## Done when
 
@@ -114,3 +118,6 @@ Keep the current selection and folder on cancellation, failure or a missing app.
   - Kit confirms delivery only. Use Sent to Preview and avoid promising that the previous default survived a failed write. Asked for the prototype on the main runtime before changing the preview.
 - 2026-12-23T22:17Z Reviewed the updated Open With example at 113948fd6. The new wording distinguishes delivery from starting an app. Asked Kit to bind Always to the exact app selected even if a second press arrives on another row before a render. Hosted input checks are underway.
 - 2026-12-23T22:21Z Reviewed c41184fb4. The double press now checks that the app matches the one chosen for Always, and the app row reads the current selection. Keep the existing preview until the pointer and keyboard trial is complete.
+- 2026-12-23T22:23Z preview: canvas kit/t625-chooser-preview: Prototypes/Open With/Open With: to try; Prototypes/Open With/Open With: a list or radio buttons (compare); Prototypes/Open With/Open With: when it comes up; Prototypes/Open With/Open With: what Always can save; Prototypes/Open With/Open With: long names, many apps; Prototypes/Open With/Open With: Files’ smallest window; Prototypes/Open With/Open With: no app opens it; Prototypes/Open With/Open With: the file and the choice each have an answer
+- 2026-12-23T22:23Z Reviewed the eight entries for c41184fb4 against the hosted result gh-51451603249. The logs show 19 structural checks, 45 input checks and all eight drawings in both themes. I inspected the comparison, the normal chooser and the small window, including the two separate answers when the default cannot be saved.
+  - At 680 by 360 the old Files prototype behind the dialog hides Name. The actual application, the no-reply case and the order where a double press overtakes a render remain unverified. The preview stays in the existing T644 thread.
