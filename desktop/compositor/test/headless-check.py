@@ -14982,7 +14982,9 @@ def opening(renderer, target, work):
         check(state() == ([ib], [ib]), f"{renderer}: two windows, the second with the keyboard: {state()} (set-up) (T455)")
 
         # What is typed goes to nobody; the token's window comes forward.
-        n = [keys(a), keys(b)]
+        nobody = lambda: sum('"focus":null' in l for l in json.loads(desk("feed"))["lines"])
+        time.sleep(0.1)
+        n, said = [keys(a), keys(b)], nobody()
         click(on_bar)
         t = token(desk)
         check(state() == ([], []) and b("kfocus") == "kfocus none", f"{renderer}: an app opens from the bar: nobody has the keyboard, and no window is active: {state()} (T455)")
@@ -14991,6 +14993,8 @@ def opening(renderer, target, work):
             key(code)
         key(SHIFT, "release")
         key(KEY_A, "press")
+        time.sleep(0.1)
+        check(nobody() == said, f"{renderer}: the feed names the window behind meanwhile: {nobody() - said} times that there is none (T455)")
         a(f"activate {t}")
         there = wait_for(lambda: state() == ([ia], [ia]), 2)
         key(KEY_A, "release")
@@ -15125,6 +15129,19 @@ def opening(renderer, target, work):
         desk(f"feed-write {ask_open}")
         time.sleep(0.1)
         check(not ask(ctl, {"cmd": "launcher"})["launcher"]["open"], f"{renderer}: nor with nothing started (T455)")
+        # Asked for the first of two apps, with no panel ready; the second is waited for when it is.
+        chord()
+        key(RETURN)
+        token(desk)
+        desk(f"layer-keyboard {PANEL} none")
+        desk(f"feed-write {ask_open}")
+        click(on_bar)
+        token(desk)
+        desk(f"layer-keyboard {PANEL} exclusive")
+        time.sleep(0.1)
+        r = ask(ctl, {"cmd": "launcher"})["launcher"]["open"]
+        check(not r and state() == ([], []), f"{renderer}: nor over the next app that opens: {r}, {state()} (T455)")
+        key(ESC)
 
         # A prompt, and a menu of the bar's.
         click(on_bar)

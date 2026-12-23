@@ -18,7 +18,8 @@
 //!   `{"focus":{"app_id":"…","title":"…"}}`, or `{"focus":null}` when no
 //!   window has the focus. The window is the mapped toplevel the keyboard
 //!   is on (a popup or a subsurface is its window's); a surface found to be
-//!   a layer surface (the shell's own, or a popup of one) changes nothing;
+//!   a layer surface (the shell's own, or a popup of one) changes nothing,
+//!   nor does nobody having the keyboard while an app opens (opening.rs);
 //!   anything else (a window not mapped, a surface of no known role) is no
 //!   focus, and a window unmapped or gone is no longer the focus. A reader
 //!   ignores keys it does not know: later lines may carry more.
@@ -837,7 +838,8 @@ impl Comp {
     /// The keyboard went to `focused`: the mapped window it belongs to (a
     /// popup's or a subsurface's own) becomes the focus; a surface found to
     /// be a layer surface (the shell's own, or its popup) leaves it, if it is
-    /// still a mapped window; anything else (none, a window not mapped, a
+    /// still a mapped window, and so does nobody while an app opens
+    /// (opening.rs); anything else (none, a window not mapped, a
     /// popup whose root is not found, a surface of no known role) is no
     /// focus. A window that takes the focus when it maps is in the space by
     /// then (state.rs, `map_if_ready`: mapped, then focused, then
@@ -846,6 +848,7 @@ impl Comp {
         let now = match focused.map(|s| self.feed_owner(s)) {
             Some(Owner::Window(w)) => Some(w),
             Some(Owner::Layer) => self.feed.focus.clone().filter(|f| self.feed_is_mapped(f)),
+            None if self.is_opening() => self.feed.focus.clone().filter(|f| self.feed_is_mapped(f)),
             Some(Owner::Unknown) | None => None,
         };
         if now != self.feed.focus {

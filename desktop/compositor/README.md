@@ -1365,8 +1365,9 @@ What a client can and cannot do today:
 - **Nobody has the keyboard while an app opens** (T455, `src/opening.rs`): from a good token that a piece
   of the shell gets for a press on one of its own surfaces (the launcher, the strip), until the window
   that the token brings forward, for 5 s at most, counted from the press.
-  - The window behind is drawn as not active. What is typed goes to no window and is dropped. It is no
-    press, so the token stays good. The compositor's own keys act as always.
+  - The window behind is drawn as not active. The feed names it until another has the keyboard, so that the
+    bar does not change twice. What is typed goes to no window and is dropped. It is no press, so the
+    token stays good. The compositor's own keys act as always.
   - Escape, a button, the launcher's key, a VT switch, the session's pause and the end of the 5 s give the
     keyboard back to the window that had it, or to the one on top if that one went. A system prompt takes
     it at once, and it goes back after.
