@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Which links lead to a folder inside the person's home: `linkedFolders` in `@rouge-kit/fs`**
+  (T976; [packages/fs/README.md](../packages/fs/README.md)). `linkedFolders(directory, names,
+  { within, signal })` answers for up to 256 links of an open folder. Linux only: on macOS every answer
+  is `unknown`.
+  - `folder` comes with `path`, its real place from `within` down. `other`, `missing`, `unknown` and
+    `invalidName` lead nowhere.
+  - The answer is for the look of a row. When the person goes through the link, ask again for that one
+    name and open the `path` of that answer, following no link.
+  - A disk that does not answer delays a call by two seconds once, and later calls not at all.
 - **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
   "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
   - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,
