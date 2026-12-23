@@ -5,7 +5,8 @@ status: in-progress
 owner: emoji picker agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T05:16Z
+updated: 2026-12-23T05:19Z
+preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
 ---
 
 ## Goal
@@ -43,3 +44,8 @@ Design first, with the owner, in the canvas (design rounds): research, a written
   - Ten canvas entries under Prototypes/Emoji picker, all pictured off-screen and looked at.
   - Checks run: the prototypes' Node tests (48 pass), the components' tests (61 pass), the type check (clean).
   - Reported to the coordinator; the thread waits for their look at the pictures.
+- 2026-12-23T05:19Z preview: canvas kit/t616-emoji-picker: Emoji picker: at the caret in a message field; Emoji picker; Emoji picker: grid density (compare); Emoji picker: skin tones (compare); Emoji picker: where the categories sit (compare); Emoji picker: after an insert (compare); Emoji picker: every emoji, made-up names
+- 2026-12-23T05:19Z The design stage is delivered on kit/t616-emoji-picker (b4fde056): the study and proposal (kit/docs/proposals/emoji-picker.md) and ten canvas entries over invented data. The coordinator looked at the pictures and set the preview; the first iteration goes to the owner's thread.
+  - Measured by the agent: search over 3,813 emoji in 0.24 ms a keystroke (median), 0.46 ms at the 95th percentile.
+  - Owed by the coordinator: the question on the names' data set and its license, and on apps that have no text-input, with the security design of the compositor's half; and a spec row to correct (specs/03-app-model.md says the compositor already implements text-input, which it does not).
+  - Not verified: live use in the canvas, Linux, the stand-ins in CI.
