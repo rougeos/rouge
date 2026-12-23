@@ -131,6 +131,7 @@ Set by `kit-canvas` (`packages/canvas/node`) or the canvas's dev scripts for the
 | `KIT_TS_COMPONENTS` | `crates/kit-macros/tests/ts_equality.rs` | The TypeScript side's component styles; without it the test compares nothing. `tests/style-conformance/run.sh` sets it. |
 | `KIT_RESULTS` | `tests/style-conformance/run.sh` | Its output folder. |
 | `KIT_LISTS_TMP` | `tests/bench/lists_mac.py` | Its scratch folder. |
+| `KIT_HEAP`, `KIT_HEAP_V8` | `tests/bench/memory/heap.c`, `v8.mjs` | Where the memory bench's sampler and V8's own counts are written. `tests/bench/memory.py --heap` sets both. |
 | `KIT_PROBE_OUT`, `KIT_PROBE_SECONDS`, `KIT_PROBE_SKIP_MEMORY` | `tests/tools/web-probe` | The web view measurements' output folder, how long `show` stays open, and skipping the memory pass. |
 | `KIT_CI_LOGS` | `tests/ci/stage.sh`, `suite.sh` | The CI job's log folder. |
 | `KIT_BOX_IMAGE` | `tests/ci/box.sh` | A base image to install everything in, instead of the prepared image or the pinned Fedora 44 of `tests/ci/box-base` (`docs/ci.md`). |
