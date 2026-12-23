@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:39Z
+updated: 2026-12-23T09:33Z
 waiting: the owner
 parent: T651
 preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
@@ -132,3 +132,6 @@ A person should be able to attach a picture in another app, try several pictures
   - The largest timer delay across both arrival points fell from 15.95 to 7.81 ms. The slowest pair took 31.79 ms with yielding versus 18.68 ms directly. Ordering, interruption and small-list checks passed. These synthetic timings exclude real windows and the portal. Keep the direct path while comparing actual interactions. A lower typical delay here does not establish faster worst-case opening.
 - 2026-12-23T08:39Z Reviewed the 32 Linux arm64 samples. Splitting the sort improved the median for both requests by 3.54 ms when they arrived together at the start of the sort. It added 9.81 ms to browser completion and the worst wait for both requests rose from 18.68 to 31.79 ms.
   - Keep the current sort for now. Check the real window and caller along with Quick Look under load before revisiting the scheduling policy.
+- 2026-12-23T08:45Z Kit reproduced a launch problem on the lab image d2087c0bd (T693). Starting Files a fourth time within a minute can leave the caller waiting 120 seconds, even after clean quits.
+  - Include a dialog-only start after repeated clean stops and after crash recovery in the installed check. Opening another window in a running Files process does not exercise this limit.
+- 2026-12-23T09:33Z T625 now asks about access from both Open and Files. In OS T701 the ordinary launch allowed writes to the chosen file. A separate grant for reading worked. The sample dialog has no real grants and the policy remains open.

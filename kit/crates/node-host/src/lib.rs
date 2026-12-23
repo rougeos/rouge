@@ -57,6 +57,8 @@ fn window(title: String, width: f64, height: f64, args: Vec<String>) -> WindowSp
         shell: std::env::var("KIT_SHELL").is_ok_and(|v| v == "1"),
         runs_without_window: std::env::var("KIT_RUNS_WITHOUT_WINDOW").is_ok_and(|v| v == "1"),
         starts_windowless: std::env::var("KIT_WINDOWLESS").is_ok_and(|v| v == "1"),
+        // Our checks' only (docs/environment.md); the launcher keeps it from the app's code.
+        test_shows_before_content: std::env::var("KIT_TEST_SHOW_BEFORE_CONTENT").is_ok_and(|v| v == "1"),
     }
 }
 

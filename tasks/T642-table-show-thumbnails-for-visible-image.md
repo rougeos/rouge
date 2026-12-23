@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:18Z
+updated: 2026-12-23T09:06Z
 parent: T524
 ---
 
@@ -90,3 +90,15 @@ Please provide a way to show an already decoded picture in the icon slot and req
   - Committed, not pushed: it goes up with main once T672 has landed, for one full run.
 - 2026-12-23T08:18Z Main is merged in with T672 (landed as 44b754031), and the check's fix is pushed: head 632603607, 33 files, +1773 -52 against main. The coordinator is asked for the full run on it.
   - Checked on this head: types, the shard list, the react package's 42 tests, the picture check's own tests. Nothing native has run on it yet.
+- 2026-12-23T08:44Z The full run on the final head 632603607 (51285010459): every arm64 job and macOS passed. x86_64 has started and is not read yet.
+  - unit-pictures: 995 passed, 0 failed; it judged scale 2, the prototypes, the Tasks app and the examples this time.
+  - The two new parts: 44 checks passed (I wrote 40 for the run before; it was 44 there too).
+  - Both entries as Linux drew them at scale 2 are looked at: the same as on the Mac, the hairline seen around the night sky and the badge.
+  - Left for the coordinator: x86_64's result, landing, and the owner's choice of a picture's edge (none is the default).
+- 2026-12-23T08:45Z The coordinator looked at the run's own pictures of both entries, 2026-12-23: scale 2, one in light, one in dark.
+  - No row is taller and no text moves, in all three row sizes. A refused picture and one that has not arrived keep the icon.
+  - The edge is a real choice. Without a line, a white page on a light table shows only its text, and a night sky on a dark one nearly disappears. With the line both are seen, but a transparent picture gets a square around it.
+  - The owner is asked when this is on main, so that the preview opens at once.
+- 2026-12-23T08:54Z The head 632603607 is in the coordinator's joint tree (49e70324d), whose full run is going. Its join of this task's part with T590's in the batch is read and right; nothing was run on it here.
+  - This branch's own run (51285010459): arm64 and macOS green, x86_64's build green, its six test jobs still going at 08:54 UTC.
+- 2026-12-23T09:06Z The full run on 632603607 (51285010459) passed on every job: arm64, x86_64 and macOS. This task's work is not on main yet; it is in the coordinator's joint tree (49e70324d).

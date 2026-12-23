@@ -50,6 +50,11 @@ folder whose package.json declares `kit.runsWithoutWindow`, or one that does not
     the action reaches it after its onClose, and the close stands unless the action shows it;
   - an app that is not kept (`.plain`) is told as it renders (`closing`, `closed`), retires its
     key and ends, with 0.
+  A window is not shown before its content (T590): these cases run with that hold off, under the
+  checks' KIT_TEST_SHOW_BEFORE_CONTENT, and their names end `.unheld` (`.again` after it). With
+  the hold, `null-first.no-flash`: a first render of nothing, then the `<Window>`, and the window
+  is never mapped before that render (`mapped_before_render_ms` <= 0) and stays mapped after it;
+  `.unheld`, its old form: mapped well before the render, never unmapped. `hidden-start` runs held.
 - **declared** (T561): started with no `--size` and no `--title-bar`, the window takes the
   package.json's `kit.size` and `kit.titleBar`: at a plain start, after a start with no window,
   and at a reopen after the person's close; a flag goes over them. The size on sway and on ours,
@@ -332,7 +337,12 @@ class Early:
 def early_close(work, side, env, windows, close):
     """T569 on one compositor: the person closes the window a start opened before the app has
     rendered (it holds its first render HOLD_MS). `windows(e)` the app's mapped windows,
-    `close(e, w)` the person's close of one."""
+    `close(e, w)` the person's close of one.
+
+    A window is not shown before its content (T590), so a close before the first render can only
+    be staged with that hold off: those cases run under the checks' KIT_TEST_SHOW_BEFORE_CONTENT
+    and are named `.unheld`, for X11, Windows and any app the owner lets show a window first."""
+    unheld = dict(env, KIT_TEST_SHOW_BEFORE_CONTENT="1")
 
     def closed_early(e):
         """Waits for the window and for the app's window key (written before its first render, as
@@ -379,8 +389,8 @@ def early_close(work, side, env, windows, close):
 
     # Closed, then the app renders and is told; then a second launch (a start, or the bus's).
     for by_bus, how in ((False, "start"), (True, "bus")):
-        name = f"lifetime.{side}.early-close" + (".by-bus" if by_bus else "")
-        e = Early(work, f"{side}-early-{how}", EARLY, env, by_bus)
+        name = f"lifetime.{side}.early-close" + (".by-bus" if by_bus else "") + ".unheld"
+        e = Early(work, f"{side}-early-{how}", EARLY, unheld, by_bus)
         try:
             gone, closed_at = closed_early(e)
             kept_and_told(e, name, after_render(e, closed_at) if gone else None)
@@ -396,7 +406,7 @@ def early_close(work, side, env, windows, close):
     # Closed, and a second launch, both before the app renders: the window the app mounts is told
     # of the close first (onClose, once), then the launch shows it: one window.
     for how in ("start", "bus"):
-        e = Early(work, f"{side}-held-{how}", EARLY, env, False)
+        e = Early(work, f"{side}-held-{how}", EARLY, unheld, False)
         try:
             gone, closed_at = closed_early(e)
             code = again(e, how)
@@ -406,7 +416,7 @@ def early_close(work, side, env, windows, close):
             time.sleep(KEPT_WAIT_S)
             state = e.cmd("state") if e.alive() else {}
             rendered = e.rendered_at()
-            check(f"lifetime.{side}.early-close.held-{how}",
+            check(f"lifetime.{side}.early-close.held-{how}.unheld",
                   closed_ms is not None and closed_ms > 0 and rendered is not None and again_at < rendered and code == 0 and shown is not None
                   and len(windows(e)) == 1 and state.get("isRendered") is True and len(e.events("window-closed")) == 1
                   and launches_after(e) and os.path.exists(e.key),
@@ -421,7 +431,7 @@ def early_close(work, side, env, windows, close):
     # app (`show`) opens one window.
     for by_bus, how in ((False, "start"), (True, "bus")):
         for action, params, shows in (("echo", "[<'held'>]", False), ("show", "[]", True)):
-            e = Early(work, f"{side}-held-{action}-{how}", EARLY, env, by_bus)
+            e = Early(work, f"{side}-held-{action}-{how}", EARLY, unheld, by_bus)
             try:
                 gone, closed_at = closed_early(e)
                 p = subprocess.run(["gdbus", "call", "--session", "--dest", e.id, "--object-path", "/" + e.id.replace(".", "/"), "--method",
@@ -435,7 +445,7 @@ def early_close(work, side, env, windows, close):
                 state = e.cmd("state") if e.alive() else {}
                 actions = [x["launch"] for x in e.events("launch") if x["launch"]["kind"] == "action"]
                 want = [{"kind": "action", "name": action, **({"input": "held"} if action == "echo" else {})}]
-                check(f"lifetime.{side}.early-close.held-{action}" + (".by-bus" if by_bus else ""),
+                check(f"lifetime.{side}.early-close.held-{action}" + (".by-bus" if by_bus else "") + ".unheld",
                       closed_ms is not None and closed_ms > 0 and rendered is not None and again_at < rendered and p.returncode == 0
                       and actions == want and len(e.events("window-closed")) == 1 and launches_after(e) and e.alive()
                       and len(windows(e)) == (1 if shows else 0) and state.get("isRendered") is shows and os.path.exists(e.key) is shows,
@@ -455,19 +465,23 @@ def early_close(work, side, env, windows, close):
             time.sleep(0.02)
         return seen
 
-    e = Early(work, f"{side}-null-first", EARLY, dict(env, LIFETIME_NULL_FIRST="1"), False)
-    try:
-        first = wait_for(lambda: next(iter(windows(e)), None), 10, 0.002)
-        mapped_at = time.time() * 1000
-        seen = mapped_while(e, HOLD_MS / 1000 + 1.0)
-        rendered = e.rendered_at()
-        # Mapped well before the `<Window>` came, and never unmapped from then on.
-        check(f"lifetime.{side}.early-close.null-first.no-flash",
-              bool(first) and all(seen) and rendered is not None and rendered - mapped_at > HOLD_MS / 2,
-              {"trace": traced(e.err_path), "mapped_first": bool(first), "samples": len(seen), "mapped_samples": sum(seen),
-               "mapped_before_render_ms": round(rendered - mapped_at) if rendered else None})
-    finally:
-        e.stop()
+    # Held (the default): the window is never mapped before its first render, and once mapped it
+    # stays. Unheld: the start window is mapped well before the `<Window>` came, and never
+    # unmapped from then on.
+    for is_held in (True, False):
+        e = Early(work, f"{side}-null-first" + ("" if is_held else "-unheld"), EARLY, dict(env if is_held else unheld, LIFETIME_NULL_FIRST="1"), False)
+        try:
+            first = wait_for(lambda: next(iter(windows(e)), None), HOLD_MS / 1000 + 10, 0.002)
+            mapped_at = time.time() * 1000
+            seen = mapped_while(e, 1.0 if is_held else HOLD_MS / 1000 + 1.0)
+            rendered = e.rendered_at()
+            before = round(rendered - mapped_at) if rendered else None
+            check(f"lifetime.{side}.early-close.null-first.no-flash" + ("" if is_held else ".unheld"),
+                  bool(first) and all(seen) and before is not None and (before <= 0 if is_held else before > HOLD_MS / 2),
+                  {"trace": traced(e.err_path), "mapped_first": bool(first), "samples": len(seen), "mapped_samples": sum(seen),
+                   "mapped_before_render_ms": before})
+        finally:
+            e.stop()
 
     # An app that wants no window for its start says so with `<Window isShown={false}>`: the start
     # window is unmapped once and stays so; a launch after it shows the window.
@@ -485,22 +499,22 @@ def early_close(work, side, env, windows, close):
               {"trace": traced(e.err_path), "hidden": bool(hidden), "mapped_samples": sum(seen), "activate": code, "shown": bool(shown)})
     finally:
         e.stop()
-    e = Early(work, f"{side}-null-first-close", EARLY, dict(env, LIFETIME_NULL_FIRST="1"), False)
+    e = Early(work, f"{side}-null-first-close", EARLY, dict(unheld, LIFETIME_NULL_FIRST="1"), False)
     try:
         gone, closed_at = closed_early(e)
-        kept_and_told(e, f"lifetime.{side}.early-close.null-first", after_render(e, closed_at) if gone else None)
+        kept_and_told(e, f"lifetime.{side}.early-close.null-first.unheld", after_render(e, closed_at) if gone else None)
     finally:
         e.stop()
 
     # An app that is not kept: closed before its first render, it is told as it renders
     # (`closing`, `closed`), retires its window and ends with 0.
     for by_bus in (False, True):
-        e = Early(work, f"{side}-plain-{'bus' if by_bus else 'start'}", EARLY_PLAIN, env, by_bus)
+        e = Early(work, f"{side}-plain-{'bus' if by_bus else 'start'}", EARLY_PLAIN, unheld, by_bus)
         try:
             gone, closed_at = closed_early(e)
             ended = wait_for(lambda: not e.alive(), HOLD_MS / 1000 + 5, 0.02)
             code = e.proc.wait(5) if e.proc and ended else None
-            check(f"lifetime.{side}.early-close.plain" + (".by-bus" if by_bus else ""),
+            check(f"lifetime.{side}.early-close.plain" + (".by-bus" if by_bus else "") + ".unheld",
                   gone and bool(ended) and (by_bus or code == 0) and [x["reason"] for x in e.events("closing")] == ["closed"] and not os.path.exists(e.key),
                   {"trace": traced(e.err_path), "ended": bool(ended), "status": code, "closing": [x["reason"] for x in e.events("closing")],
                    "key": os.path.exists(e.key), "rendered": e.rendered_at() is not None})

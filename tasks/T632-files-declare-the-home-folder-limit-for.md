@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:44Z
+updated: 2026-12-23T08:50Z
 blocked: The declaration and regression are staged for Apps review. Exercising the updated launch fixture needs Kit T630 and a Linux files-home run.
 parent: T594
 ---
@@ -38,3 +38,10 @@ A person using Show in Files outside Home should get feedback from the requestin
 - 2026-12-23T08:44Z blocked: The declaration and regression are staged for Apps review. Exercising the updated launch fixture needs Kit T630 and a Linux files-home run.
 - 2026-12-23T08:44Z Reviewed the three-file change against 761af390e. The declaration leaves the Files implementation unchanged. The new checks cover an existing window and a running Files with no window, then follow each refusal with a valid open.
   - Asked Kit about including this in the T630 workflow after its reviews. The actual Linux calls and the installed check on T631 are still pending.
+- 2026-12-23T08:44Z Signed the three reviewed Files paths locally at 64af90112e2224737e72d48af7f9f614919726d8 on kit/t632-files-home. The worktree is clean. No push or workflow. Waiting for Kit T630.
+- 2026-12-23T08:45Z Verified the signature is present, the parent is 761af390e and the diff contains only the three reviewed Files paths. Kit agreed to one joint run with T630 after its review changes and will request the head then. Apps will land only T632 after T630 reaches main.
+- 2026-12-23T08:48Z Kit is correcting a case where Home has two links in its path. Asked which part is linked and what path reaches Files. The Linux cache opens the final user directory without following a link and expects requests under the original Home spelling. Keep those checks while confirming the supported account layout.
+- 2026-12-23T08:49Z Checked the account layout against section 1.1 of spec 04. The account root is mounted read-only with a writable user subvolume. Kit confirmed the linked Home example does not apply to this image and withdrew that proposed change.
+  - Keep the existing Home spelling and the check on its final directory. The joint run still waits for the remaining Kit review follow-up.
+- 2026-12-23T08:50Z Reviewed Kit’s 14946abf4 update against D504 and T557. The agreed caller error covers requests outside Home. Kit can still accept multiple folders within Home, an internal link or a path with a parent step. Files declines those and leaves the original listing intact. A caller can receive success for those three requests.
+  - Kept the current single-folder behavior for this run. The broader question of waiting for Files to accept a request remains separate.

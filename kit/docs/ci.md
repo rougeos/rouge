@@ -493,6 +493,12 @@ compositor and is in shard 2. The backend's `overlay-surfaces` feature is built 
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
+`canvas-zoom` (T674: a zoomed page of each kind swiped to its four edges, and swiped while the zoom
+still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s before it looked only
+once at what the kinds of page share). Most of it is real swipes and the waits for the page to come
+to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` is, already holds
+`lifetime` and `launches`.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from

@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:41Z
+updated: 2026-12-23T09:21Z
 ---
 
 ## Goal
@@ -39,3 +39,17 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
 - 2026-12-23T08:41Z The design is approved: narrower quads in the vertex shader, the fragment shader untouched. A pipeline for gradients will be a task of its own.
   - Order: the patch, a check on Linux (the GPU painter's gradients against the CPU painter's), one compile on the development Mac, stills old against new byte for byte, then the 75 runs again.
   - Added by the coordinator: a gradient under a transform or an opacity group, and a box thinner than the stretch between two stops.
+- 2026-12-23T08:49Z The patch is written; its first Linux run is started.
+  - In the renderer's vertex shader, a part of a linear gradient gets a quad over its own stretch, plus a pixel each side. 39 lines in each of the shader's two copies; the code that colors a pixel is untouched.
+  - Simulated in 32-bit floats before any build: 30,000 random boxes (thin, clipped, scrolled far out, two stops at one place). No pixel missed, none drawn twice.
+  - For three stops and more, the pixels worked on for each one seen go from 3.09 to 1.09 (median).
+  - A lasting check: gpu-pictures has a new entry, gradients, the GPU painter against the CPU painter. It holds the two cases the coordinator asked for (turned, shrunk and half-opaque boxes; boxes thinner than a stretch).
+  - The run on the build machine builds three renderers: today's, one broken on purpose, and the patched one, and compares their pictures.
+  - Found on the way, not touched: stop positions (from-50%, via-45%) given in one variant have no effect when the direction is in another variant, and the build says nothing. The style README promises an error for a class that does nothing.
+- 2026-12-23T08:52Z Waiting for a slot on the build machine: the run is eighth of nine in the line (two run at once). Nothing is compiled on the Mac before it is green.
+  - Meanwhile, the "old" pictures for the byte-for-byte comparison are taken with today's module, off-screen: the eight measured cases, the new gradient page at scale 1 and 2, and 80 canvas entries in light and dark (every direction, materials, lock screen, launcher, notifications). All of them come out the same twice.
+- 2026-12-23T09:21Z The Linux run is done, 5 minutes in its slot.
+  - The patched GPU painter draws the same pixels as today's: 0 different of 2.0 million, on the four pages of gpu-pictures, the new gradients page included.
+  - The quad broken on purpose (each edge 1 pixel in instead of out) differs in 10,111 pixels, so the comparison sees that fault.
+  - The new check, gradients on the GPU painter against the CPU painter, fails with the patch AND without it: 1.7 to 1.8% of the pixels differ, at most by 188 of 255. The two painters already draw something on that page differently today. A short run is sending both pictures back to find what.
+  - The type check is clean.

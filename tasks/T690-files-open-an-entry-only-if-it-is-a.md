@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:36Z
+updated: 2026-12-23T09:22Z
 ---
 
 ## Goal
@@ -62,3 +62,14 @@ One operation in @rouge-kit/fs, beside the rename that never replaces (T641), so
 - 2026-12-23T08:35Z The documents are written: the package's README with the Mac's limit, the entry in changes.md, a pointer in the app guide.
   - Asked the kit coordinator whether the macOS job may run all the tests of the package, and not only the rename's; the workflow file is not changed before the answer.
 - 2026-12-23T08:36Z The kit coordinator agreed: the macOS job's step runs all the tests of the package, under the name macos.fs. Committed and pushed with the documents; nothing names the old step any more. The remote job in the line checks the code of the commit before, which has not changed.
+- 2026-12-23T08:50Z Remote job 20261223-083454-ab60 (arm64) ended red, for two faults in the checks and one test of another package; the operation itself passed.
+  - Rust: the four crates 268 passed, 0 failed. Both versions wrong on purpose are caught.
+  - Node does warn, in a worker, about closing a descriptor it did not open, so the module closes the file itself.
+  - Two checks of the package are rewritten: one expected a number to be given again at once, the other hardly ever met the change it was about.
+  - A timing test of the standard folders (T660) failed in the workspace's run; this branch does not touch it, and the kit coordinator knows.
+  - Job 20261223-085046-aa49 runs everything again at ccd22ed7c.
+- 2026-12-23T09:22Z Remote job 20261223-085046-aa49 (arm64) found a real fault: closing a file a second time while the first close still runs threw, instead of doing nothing. Fixed in the native module (2f74fed4a).
+  - The check of an entry that keeps changing now meets what it is about: of 3,000 opens about 420 gave the right file, 2,300 were refused, 260 found nothing; never the wrong file.
+  - All the other checks of the package passed ten times of ten.
+  - The timing test of the standard folders (T660) passes alone and fails beside the rest of the suite; the kit coordinator has the figures.
+  - Job 20261223-092153-a783 runs everything again.
