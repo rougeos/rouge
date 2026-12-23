@@ -12,8 +12,8 @@ machine area's key comes from it).
     os/tests/accounts.py --disk test.raw --out OUTDIR --parts O,A,B-power,...
         [--keys KEYDIR] [--short] [--arch aarch64 --accel hvf --code F --vars-template F]
 
-Parts: O (the ordinary path), FP (Flatpak: F1 to F3 and F5 to F12, os/tests/flatpak-guest.py; F14,
-os/tests/apps-service-guest.py), SV (the
+Parts: O (the ordinary path), FP (Flatpak: F1 to F3, F5 to F13 and F15, os/tests/flatpak-guest.py;
+F14, os/tests/apps-service-guest.py), SV (the
 service skeleton rouge-example: SV1 to SV12, os/tests/service-guest.py), CT (containers: CT1 to CT9,
 os/tests/containers-guest.py), AD (rouge-audio-dsp: AD1 to AD3,
 os/tests/audio-dsp-guest.py), A, B-power, B-restart, B-frontend, CDE, F,
@@ -1701,6 +1701,86 @@ def judge_folders(fo, h):
     }
 
 
+def font_names(p):
+    """Each font setting an app is told: [the family, the file it leads to in
+    the sandbox, that file's family]."""
+    return {m[0]: list(m[1:]) for m in re.findall(r"^name=([\w-]+)\|(.*)\|(.*)\|(.*)$", (p.get("names") or {}).get("out", ""), re.M)}
+
+
+def judge_portal(p, after, person="u1"):
+    """F15's verdicts, by name, from what flatpak-guest.py portal() saw."""
+    AT_ONCE, STARTED = 1000, 5000  # ms: an answer, and one that starts the front end
+
+    def said(run, name="settings"):
+        return (p.get(run) or {}).get(name) or {} if isinstance(run, str) else (run or {}).get(name) or {}
+
+    def reads(run, scheme, blue=False, within=AT_ONCE):
+        s = said(run)
+        w = s.get("words", "")
+        accent = "'accent-color': <(0.0, 0.0, 1.0)>" in w
+        return (s.get("rc") == 0 and s["ms"] < within and f"'color-scheme': <uint32 {scheme}>" in w and accent == blue
+                and re.search(r"'font-name': <'Inter( Variable)? 9\.75'>", w) is not None and "'monospace-font-name': <'Fira Code 9'>" in w)
+
+    def not_there(run, name="file", words=("No such interface", "UnknownMethod", "UnknownInterface")):
+        s = said(run, name)
+        return s.get("rc", 0) != 0 and s["ms"] < AT_ONCE and any(w in s["words"] for w in words)
+
+    def no_backend(run):
+        """Its defaults or an error, soon, and never the service's values."""
+        s = said(run)
+        return "rc" in s and s["ms"] < STARTED and "color-scheme" not in s["words"]
+    hidden = ("ServiceUnknown", "AccessDenied")
+    early = p.get("early") or {}
+
+    def same_front(down, up):
+        """One front end asked with the target down and still there with it
+        up, offering what one started in the session does."""
+        d, u, fresh = (early.get(k) or {} for k in (down, up, "fresh"))
+        return (d.get("target") == "inactive" and u.get("target") == "active" and d.get("pid") == u.get("pid") not in (None, "", "0")
+                and u["pid"] != fresh.get("pid") and u.get("offers") == fresh.get("offers")
+                and any(o.startswith("org.freedesktop.portal.Settings ") for o in fresh.get("offers") or []))
+    signals = (p.get("change") or {}).get("signals") or []
+    names = font_names(p)
+    ui, mono = names.get("font-name", ["", ""]), names.get("monospace-font-name", ["", ""])
+    dm = p.get("damage") or {}
+    six = p.get("kill_six") or {}
+    kinds = ("broken", "one_megabyte", "link", "pipe", "missing")
+    return {
+        "folder": re.match(rf"{person} 700 directory$", p.get("folder", "")) is not None and p.get("removed") is True
+                  and after == f"{person} 700 directory",
+        "with the session": p.get("with_session") == ["active", "active"]
+                            and p.get("after_session") == ["inactive", "inactive", "inactive"],
+        "asked before the session": reads(early.get("asked"), 0, within=STARTED) and reads(early.get("asked_up"), 0)
+                                    and same_front("before", "up"),
+        "asked with the compositor down": reads(early.get("asked_down"), 0, within=STARTED) and reads(early.get("asked_again"), 0)
+                                          and same_front("down", "again"),
+        "defaults": reads("first", 0, within=STARTED),
+        "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
+                     for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf")),
+        # "Inter" is the name of no font here (the files' family is "Inter
+        # Variable"): recorded while the service says it, judged after.
+        "the interface font's name": ui[0] == "Inter" or (ui[0] == "Inter Variable" and "/rouge/InterVariable" in ui[1]),
+        "the code font's name": mono[0] == "Fira Code" and mono[1].endswith("/rouge/FiraCode-VF.ttf"),
+        "dark": reads("dark", 1, True),
+        "change": any(0 <= t < 1 and "color-scheme" in w and "uint32 2" in w for t, w in signals),
+        "damage, running": all(reads((dm.get(k) or {}).get("running"), *((0, False) if k == "missing" else (1, True)))
+                               and dm[k].get("same_process") is True for k in kinds),
+        "damage, at the start": all(reads((dm.get(k) or {}).get("started"), 0) for k in kinds),
+        "stopped": reads("stopped", 1, True),
+        "front end's limit": (p.get("front_memory") or [])[2:] == [str(512 << 20), "0"],
+        "front end ended": reads("front_killed", 1, True, STARTED) and len(set(p.get("front_pids") or []) - {"", "0"}) == 2,
+        "killed": reads("killed", 1, True) and len(set(p.get("killed_pids") or [])) == 2,
+        "killed six times": reads("killed_six", 1, True) and len(set(six.get("pids") or []) - {"0"}) == 6
+                            and 0 <= six.get("ms", -1) < 10000,
+        "masked": no_backend("masked"),
+        "front end's start, masked": no_backend("masked_front_start"),
+        "back": reads("back", 1, True, STARTED),
+        "file dialog": not_there("first") and not_there("masked_front_start"),
+        "backend's own name": not_there("first", "backend", hidden) and not_there("ceiling_flag", "backend", hidden)
+                              and (p.get("host") or [1])[0] == 0,
+    }
+
+
 def part_fp():
     """F1 to F3 and F5 to F7 (F4, a real Flathub install, is later): the
     session's variables, an install from a small signed repository made in
@@ -2026,6 +2106,33 @@ def part_fp():
            "daily cleaning (whose timer is active), loses them once past the age (the line's own, with a second for "
            "30 days), and is empty after a sign-out and sign-in, hidden files included, while cache and data are kept",
            all(f12.values()), ", ".join(f"{k} {v}" for k, v in f12.items()) + "\n" + json.dumps(fo, indent=1)[:9000])
+
+    # F15: the desktop's portal service (T341).
+    po = r.get("portal", {})
+    f15 = judge_portal(po, r.get("portal_folder", {}).get("after"))
+    def ms(run):
+        return ((po.get(run) or {}).get("settings") or {}).get("ms")
+    record("F15", "A sandboxed app reads the desktop's appearance through the portal, and waits for nothing",
+           "the service starts and stops with graphical-session.target. Asked before that target is up and before the manager "
+           "knows the desktop's name, and again while the compositor is down, the front end answers, and the same process "
+           "then serves the session with every portal, by name and version, that one started in it offers. Under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
+           "settings portal, and has the three font files; the code font's name leads to its file inside the sandbox, and the interface "
+           "font's too once the service says Inter Variable (recorded while it says Inter); with the person's file replaced, it is told within a second. "
+           "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
+           "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "
+           "The front end runs under a memory limit of 512 MB with no swap; with it ended, the next question starts another "
+           "and is answered. With the service stopped, killed, or killed six times within ten seconds, the next question starts it again; with it masked an app gets an answer "
+           "without its values or an error, also when the front end itself has to start, within 5 s. The file dialog, "
+           "which nobody answers yet, is refused within a second. The app cannot reach the service's own name, also "
+           "when it asks for it, while the person's program can. ~/config/desktop is there at sign-in, the person's, "
+           "0700, and is made again at the next sign-in. Recorded: the front end's start with the service and with it "
+           "masked, and a question while the service is frozen",
+           all(f15.values()), ", ".join(f"{k} {v}" for k, v in f15.items())
+           + f"\nms, first question of an app: front end to start, service there {ms('front_start')}; service masked "
+           f"{ms('masked_front_start')}; front end running, service masked {ms('masked')}; service frozen {ms('frozen')}; "
+           f"a change told after {[s[0] for s in (po.get('change') or {}).get('signals') or []]} s; "
+           f"the told fonts' names lead to {font_names(po)}\n"
+           + json.dumps(po, indent=1)[:14000])
 
     # F13: what an app would get, before it is installed (patch 0006).
     lo = r.get("would_get", {})

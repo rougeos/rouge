@@ -28,7 +28,11 @@ merges. So it keeps what a service may install small, and reads little.
         allows; Listen...= only under /run/NAME/, and in a user unit only under
         %t/NAME/ with SocketMode=0600 and DirectoryMode=0700; Service= and
         Unit= only its own units. A service that the registry says runs as
-        the person has no system unit and no sysusers.d file. --no-xattr: for
+        the person has no system unit and no sysusers.d file. rouge-portal
+        alone may also install its bus file and the portal front end's two
+        files, whose content is read: the bus file starts only its own unit,
+        and every portal the desktop names is one its service lists, and the
+        reverse. --no-xattr: for
         a local run on a file system without extended attributes (file
         capabilities are then not checked); without it, such a file system is
         a failure.
@@ -111,6 +115,18 @@ BOUND = [
     "usr/share/{name}/**",
     "usr/share/licenses/{name}/**",
 ]
+# What the desktop's portal service installs beside that (T341), and no other
+# service: these three files, by their whole paths. They are one service's and
+# not a pattern with {name} because each is a claim over the whole system: a
+# bus file takes a name on every person's session bus, and the two others say
+# which program answers what every app asks of the desktop. A second service
+# that needs one is a new decision, made here. check_portal reads them.
+PORTAL = "rouge-portal"
+PORTAL_BUS = "usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rouge.service"
+PORTAL_FILE = "usr/share/xdg-desktop-portal/portals/rouge.portal"
+PORTAL_CONF = "usr/share/xdg-desktop-portal/rouge-portals.conf"
+PORTAL_BOUND = (PORTAL_BUS, PORTAL_FILE, PORTAL_CONF)
+PORTAL_INTERFACE = re.compile(r"org\.freedesktop\.impl\.portal\.[A-Za-z0-9_.]+\Z")
 # The targets a unit may name in WantedBy=, by where it is installed.
 WANTED_BY = {
     "usr/lib/systemd/system/": ("sockets.target", "timers.target"),
@@ -364,7 +380,7 @@ class Rules:
         self.name = name
         self.as_person = as_person
         self.own = own
-        self.in_bound = matcher(BOUND, name)
+        self.in_bound = matcher(BOUND + list(PORTAL_BOUND if name == PORTAL else ()), name)
         self.in_own = matcher(own, name)
 
     def fault(self, p, own_list):
@@ -468,6 +484,95 @@ def check_unit(p, full, name, bad):
                 bad.append(f"{p}: {k}={v} names a unit that is not the service's own")
 
 
+def key_file(top, p, section, bad):
+    """{key: value} of a file with the one section SECTION, or None. Strict,
+    since D-Bus and the portal front end each read such a file in their own
+    way: only comments, that section's line first, and KEY=VALUE lines with no
+    spaces around either, each key once."""
+    full = os.path.join(top, p)
+    if os.path.islink(full) or not os.path.isfile(full):
+        bad.append(f"{p}: is not there as a regular file; the portal service installs all three of its files or none")
+        return None
+    try:
+        lines = open(full, encoding="utf-8").read().split("\n")
+    except (OSError, UnicodeDecodeError) as e:
+        bad.append(f"{p}: {e}")
+        return None
+    out, inside, faults = {}, False, len(bad)
+    for n, line in enumerate(lines, 1):
+        if not line or line.startswith("#"):
+            continue
+        if not inside:
+            if line != f"[{section}]":
+                bad.append(f"{p}:{n}: the first line must be [{section}]")
+                return None
+            inside = True
+            continue
+        m = re.fullmatch(r"([A-Za-z0-9_.-]+)=(\S+)", line)
+        if m is None:
+            bad.append(f"{p}:{n}: not KEY=VALUE, nor a comment")
+        elif m.group(1) in out:
+            bad.append(f"{p}:{n}: {m.group(1)}= a second time")
+        else:
+            out[m.group(1)] = m.group(2)
+    if not inside:
+        bad.append(f"{p}: has no [{section}]")
+    return out if len(bad) == faults else None
+
+
+def only_keys(p, got, want, bad):
+    for k in sorted(set(got) - set(want)):
+        bad.append(f"{p}: {k}= is not allowed in this file")
+    for k in want:
+        if k not in got:
+            bad.append(f"{p}: has no {k}=")
+
+
+def check_portal(top, files, bad):
+    """The three files of PORTAL_BOUND, read together, when any is there."""
+    if not any(p in files for p in PORTAL_BOUND):
+        return
+    bus = key_file(top, PORTAL_BUS, "D-BUS Service", bad)
+    portal = key_file(top, PORTAL_FILE, "portal", bad)
+    conf = key_file(top, PORTAL_CONF, "preferred", bad)
+    bus_name = os.path.basename(PORTAL_BUS)[:-len(".service")]
+    if bus is not None:
+        only_keys(PORTAL_BUS, bus, ("Name", "Exec", "SystemdService"), bad)
+        if bus.get("Name", bus_name) != bus_name:
+            bad.append(f"{PORTAL_BUS}: Name={bus['Name']}; it must be {bus_name}, as the file is named")
+        if bus.get("Exec", "/bin/false") != "/bin/false":
+            bad.append(f"{PORTAL_BUS}: Exec={bus['Exec']}; it must be /bin/false: only the unit starts the program")
+        unit = bus.get("SystemdService")
+        if unit is not None and not (unit.endswith(".service") and own_unit(unit, PORTAL)
+                                     and "usr/lib/systemd/user/" + unit in files):
+            bad.append(f"{PORTAL_BUS}: SystemdService={unit} is not one of the service's own user units")
+    listed = None
+    if portal is not None:
+        only_keys(PORTAL_FILE, portal, ("DBusName", "Interfaces"), bad)
+        if portal.get("DBusName", bus_name) != bus_name:
+            bad.append(f"{PORTAL_FILE}: DBusName={portal['DBusName']}; it must be {bus_name}")
+        listed = [i for i in portal.get("Interfaces", "").split(";") if i]
+        if not listed:
+            bad.append(f"{PORTAL_FILE}: lists no interface")
+        for i in listed:
+            if not PORTAL_INTERFACE.match(i):
+                bad.append(f"{PORTAL_FILE}: {i} is not an interface of org.freedesktop.impl.portal")
+    if conf is not None:
+        if conf.get("default") != "none":
+            bad.append(f"{PORTAL_CONF}: default= must be none (it is {conf.get('default', 'not set')}): "
+                       "a portal nobody answers is refused at once")
+        named = {k: v for k, v in conf.items() if k != "default"}
+        ours = os.path.basename(PORTAL_FILE)[:-len(".portal")]
+        for k, v in named.items():
+            if v != ours:
+                bad.append(f"{PORTAL_CONF}: {k}={v}; it must be {ours}")
+            if listed is not None and k not in listed:
+                bad.append(f"{PORTAL_CONF}: {k} is named, and {PORTAL_FILE} does not list it")
+        for i in listed or ():
+            if i not in named:
+                bad.append(f"{PORTAL_CONF}: does not name {i}, which {PORTAL_FILE} lists")
+
+
 def check_entry(p, full, files, rules, own_list, users, opts, notes, bad):
     try:
         check_mode(p, full, opts, notes, bad)
@@ -556,6 +661,8 @@ def cmd_paths(name, top, element, opts):
     files = [p for p, full in entries if not os.path.isdir(full) or os.path.islink(full)]
     for p, full in entries:
         check_entry(p, full, files, rules, own_list, users, opts, notes, bad)
+    if name == PORTAL:
+        check_portal(top, files, bad)
     if not files and os.path.isdir(top):
         bad.append(f"{top}: the checkout is empty; {element} installs nothing")
     print(f"service-check paths {name} ({element}): {len(files)} files")

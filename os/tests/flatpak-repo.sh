@@ -1,7 +1,7 @@
 #!/bin/bash
 # A small signed Flatpak repository, made inside the test machine with no
 # network (spec 03; os/tests/flatpak-guest.py): a runtime made of the
-# machine's own bash (and gdbus) and the libraries they load, an app on it
+# machine's own bash (gdbus and fc-match) and the libraries they load, an app on it
 # that asks for the whole home folder, and one that asks for every kind of
 # file access (both of which the system's global override must take
 # away). Signed with a throwaway key made here.
@@ -31,9 +31,9 @@ gpg --batch --quiet --passphrase '' --quick-gen-key 'Rouge test repository <test
 fpr=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ { print $10; exit }')
 gpg --batch --export "$fpr" > "$dir/key.gpg"
 
-# The runtime: bash, gdbus and busctl when the machine has them (the apps
-# use them to reach D-Bus; busctl for the portal's Spawn, see SPAWN in
-# flatpak-guest.py), the libraries they load and the loader, at
+# The runtime: bash, and gdbus, busctl and fc-match when the machine has them
+# (the apps use them to reach D-Bus; busctl for the portal's Spawn, see SPAWN
+# in flatpak-guest.py; fc-match for the fonts' names, F15), the libraries they load and the loader, at
 # their own paths below /usr (a path outside /usr, such as
 # /lib64/ld-linux-x86-64.so.2, goes to the same path below /usr: Flatpak
 # links /lib64 to /usr/lib64).
@@ -42,7 +42,7 @@ mkdir -p "$rt/usr/bin"
 for loader in /lib64/ld-linux-x86-64.so.2 /lib/ld-linux-aarch64.so.1; do
   [ -e "$loader" ] && break
 done
-for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl; do
+for bin in /usr/bin/bash /usr/bin/gdbus /usr/bin/busctl /usr/bin/fc-match; do
   [ -e "$bin" ] || continue
   cp -L "$bin" "$rt$bin"
   for p in $("$loader" --list "$bin" | grep -o '/[^ ]*') "$loader"; do

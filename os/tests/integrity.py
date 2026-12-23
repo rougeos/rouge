@@ -2213,6 +2213,9 @@ def t_session():
             "Our client (shared memory), started as a service of the user's "
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
+            "The desktop's portal service (rouge-portal.service) is running with the session, and the Flatpak app reads "
+            "through the portal the dark that the person's ~/config/desktop/appearance.json says; the portal's front end has the desktop's name (XDG_CURRENT_DESKTOP) that "
+            "the session gives, in its environment and in its own unit (T341). "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
@@ -2457,6 +2460,30 @@ def t_session():
             ev.append(f"--- inside the sandbox\n{inside}")
             draw("flatpak", f"{U} flatpak run com.rougeos.test.Wayland shm --color {colours['flatpak']} "
                             f"--size {size[0]}x{size[1]} --seconds 8")
+            # The desktop's portal service (T341) in a real session, with
+            # nothing set by hand: started with it, and asked by the app.
+            # What it does with a damaged file, or gone, is accounts' F15.
+            v.run(f"{U} sh -c 'printf \"{{\\\"colorScheme\\\":\\\"dark\\\"}}\" > ~/config/desktop/.new && "
+                  "mv ~/config/desktop/.new ~/config/desktop/appearance.json'")
+            time.sleep(0.5)
+            _, state = v.run(f"{mgr} systemctl --user show -P ActiveState -P SubState rouge-portal.service")
+            rcp, said = rcrun(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c 'gdbus call --session --timeout 20 "
+                              "--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
+                              "--method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme'", timeout=60, lines=3)
+            checks["a Flatpak app reads the person's dark through the portal service, started with the session"] = (
+                state.split() == ["active", "running"] and rcp == 0 and "uint32 1" in said)
+            ev.append(f"--- the portal service: {' '.join(state.split())}; what the app read (rc {rcp}): {said}")
+            # The desktop's name stands in the session's unit and in the front
+            # end's own (T341): the two must agree.
+            _, names = v.run(f"{mgr} systemctl --user show-environment | sed -n 's/^XDG_CURRENT_DESKTOP=/manager=/p'; "
+                             f"tr '\\0' '\\n' < /proc/$({mgr} systemctl --user show -P MainPID xdg-desktop-portal.service)/environ | "
+                             "sed -n 's/^XDG_CURRENT_DESKTOP=/front=/p'; "
+                             f"{mgr} systemctl --user show -P Environment xdg-desktop-portal.service | sed 's/^/unit=/'")
+            named = dict(re.findall(r"^(\w+)=(.*)$", names, re.M))
+            checks["the portal's front end has the desktop's name that the session gives"] = (
+                bool(named.get("manager")) and named.get("front") == named["manager"]
+                and named.get("unit") == f"XDG_CURRENT_DESKTOP={named['manager']}")
+            ev.append(f"--- the desktop's name: {named}")
 
         # G4: what else the session has, recorded for spec 34's list.
         _, have = v.run(
@@ -5827,7 +5854,9 @@ def f1_cases(families):
     """(pattern, the family it must give)."""
     ui = next((f for f in ("Inter", "Inter Variable") if f in families), "Noto Sans")
     cases = [("sans-serif", "Noto Sans"), ("serif", "Noto Serif"), ("monospace", "Noto Sans Mono"),
-             ("system-ui", ui), ("emoji", "Noto Color Emoji")]
+             # A bare hyphen starts a size in a pattern: `system-ui` asks for
+             # the family "system", and any fallback answers (T341).
+             ("system\\-ui", ui), ("emoji", "Noto Color Emoji")]
     for lang, v in F1_HAN.items():
         for fam, name in F1_HAN_FAMILY.items():
             if lang.startswith("zh-H") and fam != "sans-serif":

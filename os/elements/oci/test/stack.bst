@@ -29,6 +29,9 @@ depends:
 - freedesktop-sdk.bst:components/noto-fonts.bst
 - freedesktop-sdk.bst:components/noto-cjk.bst
 - freedesktop-sdk.bst:components/noto-emoji.bst
+# Inter and Fira Code, the desktop's own fonts, in the folder that every
+# program and every sandboxed app reads (tasks T341, T381).
+- rouge/desktop-fonts.bst
 # Our own compositor, rouge-compositor (task T240, stage one): in the
 # TEST/dev image only, started by nothing; never in a product image (the
 # lint job checks).
@@ -43,6 +46,10 @@ depends:
 # TEST/dev image only until reviewed and binary size is weighed
 # (os/files/product-absent).
 - services/audio-dsp/audio-dsp.bst
+# The desktop's portal backend (tasks T340, T341): what an app is told of
+# light or dark, the accent and the fonts. TEST/dev image only, with the
+# desktop (os/files/product-absent).
+- services/portal/portal.bst
 # The framework's native module and fonts (task T257, stage 1), built
 # without the renderer's spell checking (the owner's open licence question):
 # TEST/dev image only, never in a product image (the lint job checks).
