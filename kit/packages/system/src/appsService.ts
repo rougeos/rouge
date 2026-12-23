@@ -9,8 +9,8 @@
 // used to: a field not known here is passed over, and a reason not known here is `not-known`.
 //
 // What an app may do comes in two answers of one shape: `look`'s is what the build that the source
-// offers would get here before the person has answered anything, `access`'s what the installed one
-// has now, with what the person gave it. Each names the build it speaks of (`source` and `commit`).
+// offers would get here, `access`'s what the installed one has now. What the person granted the app
+// earlier counts in both. Each names the build it speaks of (`source` and `commit`).
 // Every name in them comes from a stranger's package: draw it as plain text, cut to a length.
 import type { ServiceAddress, ServiceMethod } from "./serviceCall.ts";
 
@@ -93,7 +93,7 @@ export interface GivenPermission {
   /** What gives it: `app`, the app's own wish; `image`, every app has it here; `account`, a setting
    *  of this account. */
   readonly from: "app" | "image" | "account" | "not-known";
-  /** The app asks for it, whatever gives it. */
+  /** The app asks for it, or for less of it, whatever gives it. */
   readonly isAsked: boolean;
 }
 
@@ -104,9 +104,9 @@ export interface RefusedPermission {
   readonly part: readonly AppPermission[];
 }
 
-/** An app that asks for nothing has nothing in `refused`, and nothing in `gets` that is asked. The
- *  portals (file dialog, camera, notifications) are not in here: an empty `gets` does not say that
- *  the app can never reach anything. */
+/** An app that asks for nothing has nothing in `refused`, and nothing in `gets` that is asked. What
+ *  an app must ask the person for while it runs (a file, the camera, a notification) is not in here:
+ *  an empty `gets` means nothing without asking, never nothing at all. */
 export interface AppPermissions {
   readonly gets: readonly GivenPermission[];
   readonly refused: readonly RefusedPermission[];
