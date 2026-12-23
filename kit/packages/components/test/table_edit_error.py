@@ -64,7 +64,8 @@ def is_above(d):
 
 
 def said(a):
-    return [n.get("label") for n in walk(a.tree()) if n.get("role") == "status" and not (n.get("id") or "").startswith("out-")]
+    """The statuses that say something, but the app's readouts."""
+    return [n["label"] for n in walk(a.tree()) if n.get("role") == "status" and n.get("label") and not (n.get("id") or "").startswith("out-")]
 
 
 def refuse(a, row):
