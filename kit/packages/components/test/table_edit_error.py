@@ -142,14 +142,15 @@ def main():
         check("table-edit-error.is-back-with-its-row", is_under(d) and value(a) == "taken.txt", {**d, "value": value(a)})
         key("Escape")
         wait_for(lambda: value(a) is None)
+        # Just past its end: row 10 is 248 to 272 pt from the start, and the list shows 232.
         a.inspect.call("scroll", id="t-list", y=60)
         time.sleep(0.4)
-        refuse(a, "r9")
+        refuse(a, "r10")
         before = drawn(a, "last")
         a.inspect.call("scroll", id="t-list", y=0)
         time.sleep(0.4)
         d = drawn(a, "away-below")
-        check("table-edit-error.hides-below-the-end", is_above(before) and d["runs"] == [], {"before": before, "after": d})
+        check("table-edit-error.hides-below-the-end", is_under(before) and d["runs"] == [], {"before": before, "after": d})
         key("Escape")
         wait_for(lambda: value(a) is None)
 
