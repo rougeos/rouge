@@ -1,7 +1,7 @@
 # Open, Save and Open With for every app: what stands between the portal and Files
 
-A design for the kit, apps and OS coordinators (T625, step 2; T659, T340, T341). Nothing is built, and
-nothing will be before both outside readers have read it. "Read" means read in the source of the
+A design for the kit, apps and OS coordinators (T625, step 2; T659, T340, T341). Both outside readers have
+read it, and their findings are worked in. Nothing is built. "Read" means read in the source of the
 image's portal, xdg-desktop-portal 1.22.1. "Tried" means seen on 2026-12-23 with a real portal, 1.22.2,
 and stand-ins for Files and for the service (section 9). Nothing has been tried with Files or on the image.
 
@@ -85,8 +85,16 @@ export interface FileRequestServer {
   readonly serves: readonly Served[];
   /** Called once for each request. It settles with what the person did. A rejection is a failure. */
   readonly choose: (request: FileRequest, turn: RequestTurn) => Promise<FileAnswer>;
-  /** The ids of the requests that Files has: those being prepared and those on the screen. */
-  readonly active: () => readonly string[];
+  /** The requests that Files has: those it works on and those whose dialog the person has. */
+  readonly active: () => readonly ActiveRequest[];
+}
+
+export interface ActiveRequest {
+  readonly id: string;
+  /** The dialog's first picture is on the screen, and Files waits for the person. Not while Files prepares the
+   *  dialog, nor while it hands over a choice: that work has a time limit, the person has none. True again when
+   *  a choice was not taken and the person goes on choosing. */
+  readonly isWaitingForPerson: boolean;
 }
 
 export type Served =
@@ -97,8 +105,8 @@ export type Served =
 /** What belongs to one request, from the call of `choose` until it settles. */
 export interface RequestTurn {
   readonly signal: AbortSignal;
-  /** What the person confirmed: opens the folder, looks at each item in it, and says which are no longer what
-   *  the dialog showed. It sends nothing. A new call lets go of what the last one held, at once. */
+  /** What the person confirmed: opens the folder, looks at each item in it, and holds the choice if all are
+   *  still what the dialog showed. It sends nothing. A new call lets go of what the last one held, at once. */
   readonly pinChoice: (picked: Picked) => Promise<PinResult>;
   /** Lets go of what is held: the person went back to choosing. */
   readonly releaseChoice: () => void;
@@ -173,8 +181,12 @@ export interface PickedItem {
 }
 
 export type PinResult =
-  /** `changed`: the indexes of the items that are now another file, are gone, or are there where nothing was. */
-  | { readonly kind: "pinned"; readonly choice: PinnedChoice; readonly changed: readonly number[] }
+  | { readonly kind: "pinned"; readonly choice: PinnedChoice }
+  /** Items that are now another file, are gone, or are there where nothing was: their indexes. Nothing is held.
+   *  To go on with what is there now, ask `identifyEntries` again and call once more. */
+  | { readonly kind: "changed"; readonly items: readonly number[] }
+  /** The disk did not answer within 5 seconds, or an earlier look at it still waits. */
+  | { readonly kind: "noAnswer" }
   /** The folder is gone, is another one, or could not be opened. */
   | { readonly kind: "folderUnavailable" }
   /** Items that no app can be given: a link, a pipe, a device. Their indexes. */
@@ -191,15 +203,24 @@ export interface PinnedChoice {
 - **The signal** is aborted when the asking app gives up or ends, when the service ends the request, and when
   the service itself goes away. It is already aborted if that came first. So Files never hears of a
   connection, and closes exactly the dialogs that nobody waits for.
+- **A request that ends does not wait for Files' code.** With the signal, the framework answers the waiting
+  `Choose` and takes the modal mark off the dialog, by itself and outside the app's JavaScript. So the asking
+  window is free again also when Files' own code hangs. What `choose` settles with later goes nowhere.
 - **`active` is Files' own list,** and `Alive` is answered with it, on the app's JavaScript thread. A request is in
   it from the call to `choose`, before any async work. The framework does not fill it in from the open
   promises: a dialog that Files lost would then be listed for ever.
 - **Requests that come before Files has registered** wait for it, as launches do. A request opens no ordinary
-  window and is no launch, so `onLaunch` hears nothing.
+  window and is no launch, so `onLaunch` hears nothing. The framework notes each as it comes off the bus, so a
+  `Close` right behind it is not lost, and it has no answer for `Alive` until Files has registered.
+- **When Files is quitting,** a request it was not given yet is answered `Ending`, and the next Files gets it. One
+  that `choose` was called for is `Failed`: a person who quits Files does not want it back.
 - **A request that Files cannot draw yet** is left out of `serves`. The framework answers it `NotSupported`, and
-  the asking app gets response 2. Files never answers it in part or as another kind. At first that is
-  `saveSeveral`, until Files can show the folder, the names, those that are taken and every new name before the
-  person confirms. A rejection of `choose` is `Failed`, whatever its reason.
+  the asking app gets response 2. Files never answers it in part or as another kind. A rejection of `choose` is
+  `Failed`, whatever its reason.
+- **At first Files serves** `openFiles`, `openSeveralFiles`, `save` and `filters`.
+  - Folders wait for the owner: what an app may do with one is open.
+  - `saveSeveral` waits for the portal's front end, which can lose which answer belongs to which name, and for a
+    dialog that shows the folder and every new name before the person confirms.
 - **An Open that allows several** may be answered with one item. So one that `serves` has no
   `openSeveralFiles` for, or no `openSeveralFolders`, is not refused: Files is given it with `allowsSeveral`
   false.
@@ -227,9 +248,11 @@ export interface PinnedChoice {
 - **The identity is taken when the person selects the item,** not at the confirmation (the kit coordinator,
   2026-12-23): what they chose is what they selected, not what was drawn before. Taking it for every row as the
   folder is listed waits for a measurement of 10,000 rows that shows no cost one can see.
-- **A changed item comes back to the dialog before it closes.** `pinChoice` answers while `choose` still waits, and
-  Files does what the owner says of T929: ask again, or go on with the same `choice`, which holds the item as
-  it is now. Neither answer changes the types.
+- **A changed item is never part of a choice.** `pinChoice` answers while `choose` still waits, with what changed
+  and with no choice, so that one nobody looked at cannot slip through. Files then does what the owner says of
+  T929: it asks the person again, or takes the identity as it is now and calls once more. The types fit both.
+- **`pinChoice` has 5 seconds,** and one look at a time for one disk. Past them it answers `noAnswer`: the dialog
+  stays, and says that the folder does not answer.
 - **A request holds one choice at most** (the apps and the kit coordinator, 2026-12-23). A second attempt
   replaces the first, and the first one's folder is closed at once, though the dialog stays open. A slow
   `pinChoice` that a later one has overtaken answers `superseded`. `choose` fails if it settles with a choice
@@ -255,14 +278,17 @@ seconds, one question at a time, and one rule holds:
 **A request lives as long as Files lists it. One that has not been listed for 15 seconds ends**, with
 response 2, and Files is sent `Close` for it.
 
+`Alive` also says of each request whether Files waits for the person or is at work on it. The work has limits of its
+own: 30 seconds from the request until its dialog is shown, and 10 to hand over a choice (T935's page, section 6).
+
 - **A person who takes an hour** is listed all along.
 - **A hung Files** answers nothing, so nothing is listed. One that is paused when memory runs out is
   the same.
 - **A request that Files lost** is not in its answers.
 - **An answer that crosses the listing** does no harm: a new dialog may be missing from the first
   answers, and one just confirmed may be missing before its confirmation comes.
-- **A cold start:** the 15 seconds begin when Files holds its name. The start itself has 30 seconds, as
-  for any app.
+- **A cold start:** the 15 seconds begin with Files' first answer to `Alive`, which it gives once it can take
+  requests. Until then the request is in the 30 seconds it has to show its dialog.
 
 A hung Files is not killed: other windows or a copy may be at work in it. Until it answers again, a new
 request ends after 2 seconds and not 15. After a crash, the next request starts Files again.
@@ -301,7 +327,11 @@ The numbers are a first guess, to be set by a measurement of Files under load.
 - **What the app sends:** a title, labels, filters, a folder, names. All of it is text from outside:
   bounded, cleaned before it is shown, and shown as the app's words. A suggested name is one name, never
   a path.
-- **How many:** 4 waiting requests for one app and 16 in all; one more ends at once.
+- **How many:** 8 waiting requests for one app and 16 in all; one more ends at once. An app that asks too often is
+  refused at once.
+- **A Return meant for the app** could confirm a dialog that has just appeared. No key and no click confirms in its
+  first 500 ms, nor in the first 500 ms after it gets the keyboard without a press on it (the kit coordinator,
+  2026-12-23).
 - **What Files answers** is checked before it goes back: one file unless several were asked for, for
   `saveSeveral` as many as there are names, and only `file:` addresses. For Open With, only an app that the portal offered.
 
@@ -380,7 +410,7 @@ request for one window; other apps see to it themselves, as everywhere.
 | --- | --- |
 | The renderer, in Files | reads the portal's form and sets the parent before the first frame (read in our fork, at the pin) |
 | The framework | an app cannot name a parent for a window, nor take the modal mark off a shown one: to add |
-| The compositor | offers neither protocol, and does not look at a window's parent at all: to add, with the hold. Its library has both, at our pin (read). For `xdg-foreign` it remembers one dialog for each handle: with two on one window, the first keeps its parent when the handle goes |
+| The compositor | offers neither protocol, and does not look at a window's parent at all: to add, with the hold. Its library has both, at our pin (read). For `xdg-foreign` it remembers one dialog for each handle: with two on one window, the first keeps its parent when the handle goes. **To repair before the protocol is offered** (T664): remember them all, let go of them all, and hold the parent as long as one modal dialog of it is left |
 | Our own apps as the asking app | the renderer cannot get a handle of its window: to add. Until then their dialogs have no parent |
 
 **Trust.** A handle is 32 random characters, so an app cannot name another's window by a guess, and so
@@ -437,10 +467,12 @@ Once the compositor has its part (T664):
 - a dialog opened by Ctrl+O, by Return on a button and by a command typed in a palette, which shows at
   once and takes the keyboard;
 - two drafts of Mail, each with an Attach dialog, one draft closed;
-- a handle that expires;
+- a handle that expires, with one dialog on it and with two; two dialogs of one window, closed in either order;
+- Files' JavaScript stuck just before the request is closed: the asking window is free again;
+- Return pressed again and again in the asking window as the dialog appears: nothing is confirmed;
 - a dialog that ends after the person went to another window, and one whose window is closed.
 
-Both outside readers read this design and the code before anything merges.
+Both outside readers have read this design, and read the code before anything merges.
 
 ## 10. Decided by the owner
 
