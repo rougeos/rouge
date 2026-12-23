@@ -1,8 +1,8 @@
 // One command of an app. In the launcher it says whose it is and where it is in the menus, so that the
 // next time it is found there. In the list of shortcuts both are over it already.
 //
-// At its end is its shortcut. In the launcher one that has a check shows that instead, as in a menu
-// (menuList.tsx: never both on a row); the list of shortcuts is there for the keys, and shows them.
+// At its end is its shortcut, always: both places teach it. In the launcher one that is on has its
+// check before the shortcut: a menu never shows both on a row (menuList.tsx), but this row has the room.
 import type { FC, RefObject } from "react";
 import { AppIcon, Icon } from "@rouge-kit/components";
 import { formatShortcut } from "@rouge-kit/commands";
@@ -81,7 +81,7 @@ export const CommandRow: FC<CommandRowProps> = props => {
       <Name role="none">{name}</Name>
       <Place role="none" $selected={isSelected}>{app ? place.join(" › ") : ""}</Place>
       {app && isChecked ? <Icon icon={check} size={16} /> : null}
-      {shortcut && !(app && isChecked !== undefined) ? <Keys role="none" $selected={isSelected}>{formatShortcut(shortcut)}</Keys> : null}
+      {shortcut ? <Keys role="none" $selected={isSelected}>{formatShortcut(shortcut)}</Keys> : null}
     </ResultRow>
   );
 };
