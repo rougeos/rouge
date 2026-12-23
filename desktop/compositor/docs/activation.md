@@ -1,8 +1,8 @@
 # Who gets the keyboard: activation tokens (T511)
 
-**A design, not built.** What is decided is D225, point 4 (the owner): a window that opens without the
-person having asked for it opens without the keyboard and asks for attention. It never takes the keyboard
-from where the person is typing. Everything else here is proposed.
+**The design. The first part is being built** (below, "In two parts"). What is decided is D225, point 4 (the
+owner): a window that opens without the person having asked for it opens without the keyboard and asks for
+attention. It never takes the keyboard from where the person is typing. Everything else here is proposed.
 
 Today every new window takes the keyboard when it opens, and an app that is already running has no way to
 come forward. The protocol for both is `xdg-activation-v1`.
@@ -67,9 +67,9 @@ attention, and nothing else happens.
 - **While a menu or a move holds the input:** it waits for that to end, and is then judged again.
 - **While a layer surface holds the keyboard** (the launcher): the window is raised, and gets the keyboard
   when the layer lets it go, as today.
-- **Over a first click** (D213): a press on a window behind raises that window at the release. If the app has
-  used the press to bring another window forward, that raise is dropped. Otherwise a link pressed in a window
-  behind would open the browser and then cover it.
+- **While a button is held:** it waits for the release. A press on a window behind raises that window at the
+  release (D213), and the window it asked for then comes over it. So a link pressed in a window behind never ends
+  with the browser covered.
 
 ## What a window without one does
 
@@ -111,10 +111,9 @@ land close together.
 shortcut sets the count to zero. The compositor keeps the count and the time, never which keys. This was
 agreed with the file dialogs' design (`kit/docs/proposals/file-dialogs.md`, section 7).
 
-One case that rule gets wrong: someone types a command's name in a palette and presses Return, and the
-command opens a file dialog. The name was typed within the second, so the dialog opens without the keyboard.
-**Proposed:** Return sets the count to zero too, because it asks for something, as a shortcut does. In running
-text the count is back at two after two more letters.
+Return sets the count to zero too, because it asks for something, as a shortcut does. Otherwise a command typed
+in a palette and sent with Return would open its dialog without the keyboard. The cost, accepted: in running
+text, a dialog that appears after a Return and before two more letters takes the keyboard.
 
 The client's own windows do not get the typing test. Someone who presses Ctrl+N and types on at once would
 end up in the old window.
@@ -129,10 +128,11 @@ All three are to be tuned, and are in one place in the code.
 | Typing | 2 plain keys in 1 s | Agreed with T625 |
 | Tokens kept for each client | 16, the oldest dropped first | A client cannot fill the memory, or push out another's |
 
-**10 s is more than the "few seconds" T511 asks for.** The next press ends a token anyway, so the age only
-matters for someone who waits and touches nothing. For them a slow start should still end with the keyboard
-in the new window. A first start takes about 0.8 s on the image in a virtual machine (D225), and Firefox takes
-3 s to show a window on the build machine **(M,** `toolkits.md`**)**. A slow disk takes longer.
+**10 s is more than the "few seconds" T511 asks for** (accepted by the kit coordinator). The next press ends
+a token anyway, so the age only matters for someone who waits and touches nothing. For them a slow start
+should still end with the keyboard in the new window. A first start takes about 0.8 s on the image in a
+virtual machine (D225), and Firefox takes 3 s to show a window on the build machine **(M,**
+`toolkits.md`**)**. A slow disk takes longer.
 
 ## Who asks for the token when something is launched
 
@@ -151,14 +151,15 @@ Whoever got the press.
 
 ### What our own side must change
 
-- **The renderer sends no serial with its request (R).** It names only its surface, so under rule 1 every
-  token it asks for would open nothing. A small patch to our fork adds the serial of the last press.
+- **The renderer needs no change (R).** It names the last press or release of an ordinary window, and the last
+  press or key of a layer surface. It has a call that gives a layer surface a token for a program it starts, and
+  one that activates a window with a token handed to it. At its first window it reads `XDG_ACTIVATION_TOKEN` and
+  removes it from the environment, as the protocol asks, so that what it starts does not inherit it.
 - **The framework drops the token it is handed** (`take_token` in `launches.rs`) **(R)**. It must activate the
   window with it.
-- **One call in the framework** gives a program it starts a fresh token. An app's author never sees the text.
-- **A started program removes the variable from its environment** once read, as the protocol asks, so that
-  what it starts does not inherit it. Nothing in `kit/crates` does so today **(R)**. The renderer is to be
-  checked.
+- **One call in the framework** gives the environment a started program needs for this, from a layer surface
+  (the strip, the launcher). An app's author does not handle the token itself. An ordinary window that starts a
+  program has no such call in the renderer yet: it is needed when one of our apps does.
 - **The strip** starts apps through the image's `rouge-dev-app`, which must pass `XDG_ACTIVATION_TOKEN` on by
   its name alone. That file is under `os/`, so it is the OS coordinator's change.
 
@@ -203,6 +204,17 @@ mark on its own window. It learns nothing about other clients.
 
 The global comes with step 2. Its commit is told to the OS coordinator, for the image test's list (T611).
 
+## In two parts
+
+Today every start gives the keyboard. If windows without a token lost it before our own starts carry one,
+every app started from the strip would open behind the current window. So:
+
+1. **Tokens are given and honored.** An open app comes forward, and a press in the strip works. A new window
+   without a token still takes the keyboard, as today. An open window that asks with a token that opens nothing
+   gets its mark.
+2. **The rule for windows without a token,** once the strip, the launcher and the image's opener pass tokens, and
+   GTK, Qt, Firefox and Chromium are measured. The feed's `attention` key comes with it.
+
 ## What the library gives, and what is ours
 
 Smithay's `xdg_activation`, at our pin **(R)**:
@@ -237,7 +249,7 @@ clients and input through the control socket. Each is seen to fail first.
 5. For a window not yet shown: it opens with the keyboard.
 6. Used while a menu is open: applied when the menu ends.
 7. Used while a layer surface holds the keyboard: the window gets it afterwards.
-8. From a press on a window behind: that window's own raise is dropped.
+8. From a press on a window behind: nothing until the release, then the asked window over the pressed one.
 9. A modifier, a scroll or a movement in between does not end it.
 
 **A token that must be refused** (each: the keyboard and the order of the windows unchanged, a mark set)
@@ -258,7 +270,7 @@ clients and input through the control socket. Each is seen to fail first.
 
 21. Opens under the focused window. The keys typed meanwhile all reach the old one.
 22. Each row of the table of exceptions.
-23. Typing: one key, two keys, a shortcut, Return, a modifier, and the second gone by.
+23. Typing: one key, two keys, a shortcut, Return, Return and then one letter, a modifier, and the second gone by.
 24. The mark ends with the keyboard, and with the window.
 
 **Limits and secrecy**
@@ -270,5 +282,6 @@ clients and input through the control socket. Each is seen to fail first.
 **The whole way**
 
 28. A press in the strip on an app already open brings it forward. This is the case that
-    started this work, and it needs the `os/` change.
+    started this work. With a bar and an app of the framework's own: kit's part `launch-token`. In the image it
+    needs the `os/` change.
 29. GTK, Qt, Firefox and Chromium, each started with a token and without, in `test/toolkits`.

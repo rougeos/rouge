@@ -11,8 +11,10 @@
 //! with none, the app decides (it renders its `<Window>`).
 //!
 //! The activation token a launch carries is kept for the window it brings forward or the next one
-//! the app opens. Our compositor has no activation protocol yet (T511): until it has, the token
-//! is dropped there, and the window takes the keyboard by the compositor's rule of today.
+//! the app opens, and handed to the compositor with it (T511): the token says that the person
+//! asked for the window (desktop/compositor/docs/activation.md). The other way, `give_token` asks
+//! the compositor for one, for a program the app starts. A token is a secret for a few seconds:
+//! it is never written to a log.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -117,10 +119,31 @@ pub(crate) fn keep_token(token: Option<String>) {
     }
 }
 
-/// The token for a window being shown, taken once. Dropped until the compositor can be handed
-/// it (T511).
-pub(crate) fn take_token() -> Option<String> {
-    TOKEN.lock().unwrap().take()
+/// Shows the app's window, or brings it forward, with the latest launch's token when one waits
+/// (taken: it is good once). Without one the renderer asks the compositor for its own, which is
+/// good only if the person's last press was in this app.
+pub(crate) fn show(app: &rune::AppHandle<Host>) {
+    // Taken before the renderer is called, not held over it.
+    let token = TOKEN.lock().unwrap().take();
+    match token {
+        Some(t) => app.activate(t),
+        None => app.open(),
+    }
+}
+
+/// Asks the compositor for a token for a program the app starts now, and answers with one
+/// `activationtoken` (kit-core's protocol.rs). From the shell surface the person pressed, whose
+/// last press or key the renderer names; none anywhere else for now: the renderer has no such
+/// call for an ordinary window.
+pub(crate) fn give_token(req: u64) {
+    let answer = move |token: Option<String>| {
+        let token = token.as_deref().and_then(kit_core::launch::token).map(str::to_string);
+        crate::emit(Event::ActivationToken { req, token });
+    };
+    match crate::shell::overlay() {
+        Some(o) => o.activation_token(answer),
+        None => answer(None),
+    }
 }
 
 /// The app's window, when open, comes forward (the renderer's request collapses with others).
@@ -129,7 +152,6 @@ fn bring_forward() {
         return;
     }
     if let Some(h) = crate::HANDLE.get() {
-        let _ = take_token();
-        h.app.open();
+        show(&h.app);
     }
 }

@@ -594,18 +594,19 @@ impl Backend for RuneBackend {
                 closing::WINDOW_OPEN.store(open, std::sync::atomic::Ordering::Relaxed);
                 h.app.update_if(move |host, tx| {
                     if open {
-                        // A launch's activation token is for this window; dropped until the
-                        // compositor can be handed it (launches.rs, T511).
-                        let _ = launches::take_token();
                         // Its first content: what is applied already, else the next batch's.
                         launches::window_opened();
                         launches::first_content(tx, !host.tree.nodes.is_empty());
-                        app.open()
+                        launches::show(&app);
                     } else {
                         app.close()
                     }
                     false
                 });
+                json!(true)
+            }
+            Request::ActivationToken { req } => {
+                launches::give_token(req);
                 json!(true)
             }
             Request::Launch { launch } => {
