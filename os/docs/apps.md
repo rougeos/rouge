@@ -74,7 +74,7 @@ An app that copies, exports or uploads tells the login service so, for as long a
 - When it ends: close the file descriptor that the call returned. If the app crashes, the line goes with it.
 - One line for all the work of an app, not one for each file. No line while nothing runs.
 
-It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and then its unit's limit (5 s for an app on our framework, 90 s by default for others), and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
+It is a question and not a guarantee. When the person chooses to end, the app gets SIGTERM and is ended by force 5 s later (30 s at the very most, for a unit that states a longer limit of its own), and a power cut asks nobody: the work must be safe to stop at any moment. An app on our framework does this through the framework once it offers it (T858) and does not call the login service itself. The rules of the desktop's side are in [specs/34-session.md](../../specs/34-session.md), section 5.
 
 ## The folders of an app
 

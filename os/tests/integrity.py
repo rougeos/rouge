@@ -5768,23 +5768,24 @@ def t_leave():
         except (TypeError, ValueError):
             return None
     asked, last, stopped = num(a.get("asked")), num((a.get("stubborn") or "").split(" ")[-1]), num(a.get("stopped"))
-    # What the units allow today: 120 s for the person's own service manager
-    # (user@.service), and only then the account service closes the folder.
-    wrote_on = (last - asked) / 1000 if asked and last else None
+    # The image's limits: 5 s for a program of the person's, 30 s for all of
+    # them (os/files/presets/50-rouge-user-stop.conf and its neighbours).
+    told = num(a.get("told"))
+    wrote_on = (last - told) / 1000 if told and last else None
     closed_in = stopped - asked / 1000 if asked and stopped else None
     ok = (b.get("signin") == "0" and b.get("session") == "1" and b.get("programs") == "active active" and up
-          and a.get("signin") == "0" and wrote_on is not None and wrote_on >= 4
+          and a.get("signin") == "0" and wrote_on is not None and 4 <= wrote_on <= 8
           and (a.get("stubborn-lines") or "x").split(" ")[-1] == "0" and a.get("saved") == "whole" and a.get("big") == "whole"
           and '"signed_out":["lv1"]' in (a.get("closed") or "") and '"data_may_be_lost":false' in (a.get("closed") or "")
-          and a.get("timeouts") == "0" and closed_in is not None and closed_in <= 130)
+          and a.get("timeouts") == "0" and closed_in is not None and closed_in <= 20)
     record("LV1", "A restart while a person is signed in closes their folder in time, with a program that ignores the order to end",
            "A person is signed in, with a program that ignores SIGTERM and writes a line every 50 ms, one that takes 3 s to "
            "save when it is told to end, and 150 MB just written. The login service is asked for a restart over its Varlink "
-           "socket. The account service closes the folder within 130 s of the request (120 s for the person's programs, which is "
-           "the unit's own limit, and 10 s), says that nothing may be lost, and "
-           "does not reach its own stop limit. At the next start the lines are there without a gap up to at least 4 s "
-           "after the request, and the saved file and the 150 MB are whole", ok,
-           f"wrote on for {wrote_on} s after the request; folder closed {closed_in} s after it; login again after {took:.0f} s\n"
+           "socket. The first program is ended by force 4 to 8 s after it is told to end (the image's limit is 5 s), and the "
+           "account service closes the folder within 20 s of the request, says that nothing may be lost, and "
+           "does not reach its own stop limit. At the next start its lines are there without a gap up to its end, "
+           "and the saved file and the 150 MB are whole", ok,
+           f"wrote on for {wrote_on} s after it was told to end; folder closed {closed_in} s after it; login again after {took:.0f} s\n"
            f"before:\n{before}\nafter:\n{after}")
 
 
