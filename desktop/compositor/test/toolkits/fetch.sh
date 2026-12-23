@@ -3,7 +3,7 @@
 # root into $1 (default build/toolkits): Fedora's own prebuilt packages of GTK 4
 # and PyGObject, Qt 6 and PyQt6, Firefox and Chromium. Nothing is built.
 # Prints what it got, its size and how long it took; `env` then prints the
-# variables that point the programs at it.
+# variables that point the programs at it. TOOLKITS_EXTRA names more packages (T620).
 set -e
 D=${1:-build/toolkits}
 mkdir -p "$D/rpms" "$D/root"
@@ -13,7 +13,7 @@ if [ ! -e "$D/root/done" ]; then
   dnf download -q --resolve --setopt=cachedir="$D/cache" --destdir "$D/rpms" \
     gtk4 gtk3 python3-gobject gobject-introspection \
     python3-pyqt6 python3-pyqt6-base qt6-qtdeclarative qt6-qtwayland \
-    firefox chromium >/dev/null
+    firefox chromium ${TOOLKITS_EXTRA:-} >/dev/null
   cd "$D/root"
   for r in "$D"/rpms/*.rpm; do rpm2archive - <"$r" | tar xzf - 2>/dev/null || true; done
   # A library link the packages leave dangling points at the copy in the image.
