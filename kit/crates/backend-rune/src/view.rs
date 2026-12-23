@@ -317,6 +317,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         None if n.kind == Kind::Image => e = crate::image::paint(e, &st, dark),
         None => e = paint::apply(e, &st, dark),
     }
+    // What a surface shows has a focus of its own (a web page its caret and links), so it draws no
+    // ring that the app did not give it: the renderer's default went around the whole page.
+    if n.kind == Kind::Surface && st.focus.is_none() && st.focus_visible.is_none() {
+        e = e.no_focus_ring()
+    }
     // A window's own bar (window.rs): what moves the window, and where its controls go.
     if p.moves_window {
         e = crate::window::mover(e)
@@ -324,6 +329,11 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // In a shell surface whose pointer is by regions: this box takes the pointer (shell.rs).
     if p.takes_pointer {
         e = e.hit()
+    }
+    // A panel beside the work: only an element with a press of its own stops one (`hit` alone does
+    // not), and a press on what takes no focus would otherwise clear it.
+    if p.floating_panel {
+        e = e.hit().focusable(false).preserve_focus_on_press(true).on_press(|_h: &mut Host, tx: &mut Tx| tx.live_only())
     }
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, id, c.start)
@@ -397,7 +407,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         }
         drop(sh);
         if p.drag.is_none()
-            && p.follow.is_none()
+            && p.draggable.is_none()
             && let Some(l) = off
         {
             e = e.live_offset(l.smooth(spring(theme::BIND_SMOOTHING)))
@@ -429,16 +439,16 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    // An element that follows a drag is drawn at its offset from the interface thread
-    // (follow.rs); it, its parent and the elements that track the pointer publish their drawn
-    // rectangles, read at a press.
-    if let Some(f) = &p.follow
-        && p.drag.is_none()
+    // An element that the user drags is drawn at its offset from the interface thread
+    // (draggable.rs); it, its parent and its handle publish their drawn rectangles, read at a
+    // press.
+    if p.draggable.is_some()
+        && let Some(offset) = crate::draggable::built(id, n.parent)
     {
-        e = crate::follow::element(e, id, &n.key, f, n.parent);
+        e = e.live_offset(&offset);
     }
-    let parent_of_follower = n.children.iter().any(|c| h.tree.nodes.get(c).is_some_and(|c| c.props.follow.is_some()));
-    if p.listens(listen::MEASURE) || p.measure || p.follow.is_some() || parent_of_follower || p.listens(listen::TRACK) {
+    let is_parent_of_dragged = n.children.iter().any(|c| h.tree.nodes.get(c).is_some_and(|c| c.props.draggable.is_some()));
+    if p.listens(listen::MEASURE) || p.measure || p.draggable.is_some() || is_parent_of_dragged || p.handle_of.is_some() {
         let live = shared().rects.entry(id).or_insert_with(|| Live::new([0.0; 4])).clone();
         e = e.drawn_rect_into(&live);
     }
@@ -515,7 +525,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             if !kit_core::props::claims_key(&keys, &key, k.mods.cmd, k.mods.ctrl, typed) {
                 return false;
             }
-            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl });
+            emit(Event::KeyDown { id, key, shift: k.mods.shift, cmd: k.mods.cmd, alt: k.mods.alt, ctrl: k.mods.ctrl, repeat: tx.key_repeat() });
             tx.live_only();
             true
         };
@@ -600,8 +610,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    let follower = if p.listens(listen::TRACK) { crate::follow::ancestor(&h.tree, id) } else { None };
-    e = crate::range::range_control(e, id, p, follower);
+    e = crate::range::range_control(e, id, p);
     e = crate::pointer::pointer_moves(e, id, p);
     // `group-active:`: this element's fill and border while a group around it is pressed
     // (group_press.rs).
@@ -685,7 +694,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             crate::scroll_bar::attach_xy(e, dark, &st)
         } else {
             crate::scroll_bar::attach(e, dark, n.kind == Kind::Scroll && p.horizontal, &st)
-        }
+        };
+        e = motion::presence_timing(e, &plan)
     }
     if let Some((outer, _)) = boxed {
         e = multiline_box(e, &n.key, &outer, forced_ring, &plan, p.matched.is_some(), dark)

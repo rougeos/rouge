@@ -5,9 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:35Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T13:18Z
 ---
 
 ## Goal
@@ -45,6 +43,10 @@ My pick is to keep all but (b) for every app. With (b), any app can read what yo
 3. All but (b), and design the clipboard notice first
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T12:00Z wrote: a. Is that always how paste works? Is there no standard paste API in linux so that the app doesn't have to know what's in it before a paste is initiated? b. No. c. Sure. d. Sure. e. Sure. f. Maybe, it can be useful for specialty apps like CAD I suppose. But as much as possible let's try to make sure it happens as little as possible (partly through our cursor detection logic).
 
 ## Thread
 
@@ -129,3 +131,19 @@ Lean: 1
   - Each has a check, which fails on the code before. The three steps pass at 2 and at 4 processors on both renderers; unit tests 178 of 178.
 - 2026-12-23T11:35Z Part 2 is on main (a793d4b40): a sandboxed app is known by its security context, and one table says what each kind of client is offered. The full run and the compositor's run are green on both architectures.
   - Open: the owner's answer on what every app may have by default, and the frame callbacks.
+- 2026-12-23T12:00Z answered: a. Is that always how paste works? Is there no standard paste API in linux so that the app doesn't have to know what's in it before a paste is initiated? b. No. c. Sure. d. Sure. e. Sure. f. Maybe, it can be useful for specialty apps like CAD I suppose. But as much as possible let's try to make sure it happens as little as possible (partly through our cursor detection logic).
+- 2026-12-23T12:01Z The owner's rulings on the six (12:00Z):
+  - (a) a question back, answered below and carried on in a task of its own.
+  - (b) No: text that is only selected is not given to any app.
+  - (c), (d), (e) yes, for every app.
+  - (f) kept, "as little as possible": a cursor of an app's own stays allowed, for apps such as CAD, and every one that we recognize is drawn as ours.
+  - On (a), from the protocol's public documentation: when its window comes to the front, an app is told what kinds of thing were copied (text, a picture), not the contents. It gets the contents when it asks. Nothing in the protocol ties the asking to a paste, and Linux has no standard call for a paste. The system's clipboard portal is for remote control and is no answer to it.
+  - Apple describes asking the person first when an app reads what was copied without a paste (its documentation names macOS 15.4). A paste the person starts is always let through. Reports say that it is not on by default yet.
+- 2026-12-23T12:21Z Pushed kit/t609-callbacks, on today's main, two commits, each on its own:
+  - a1561c511: a client's frame callback goes out when a frame begins, not after it is drawn. Bench on the headless screen, 60 Hz, an arm64 build machine, two runs each; the full table is in the compositor's README.
+  - Where the compositor draws for 8 ms and the client for 10, refreshes missed of 300 go from 133 and 136 to 0 and 0; at 3 and 14 ms from 90 and 87 to 2 and 6.
+  - What it costs: a client that draws all the time, and fast, sees a press later by about what our drawing takes (39 to 45 ms where we draw for 3 ms). A window at rest is not changed.
+  - The second commit: there is no primary selection any more, by the owner's answer (b). No client is offered it, the shell included, and there is no data-control protocol. Copy and paste are now checked both ways, between a program of the person's and a sandboxed app.
+  - Checked: the steps layer_first, callback_times, stage1, scrolling and sandboxed on both renderers, 0 failed; unit tests 178 of 178; clippy clean.
+  - Not checked: our own apps with the earlier callback. Only the workflow does that, and it needs the coordinator's word.
+- 2026-12-23T13:18Z Merged T511's first step (5c45b4de0) into kit/t609-callbacks: both changes kept in the four files they share. The whole headless check runs on it now; it is pushed when that is read.

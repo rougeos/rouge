@@ -901,7 +901,7 @@ shares no build with the renderer.
   | Request | Answer |
   | --- | --- |
   | `{"cmd":"info"}` | pid, Wayland socket, backend and renderer, output (name, size, refresh, scale), whether dmabuf is offered, `grabs` (whether the pointer and the keyboard are grabbed) |
-  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again) |
+  | `{"cmd":"windows"}` | each window: id, title, app id, mapped, x, y, width, height, focused, `untouched` (nobody has moved or resized it since it was placed: a change of scale places it again), `attention` (it asked to come forward with a token that opens nothing) |
   | `{"cmd":"picture"}` | a header line `{"ok":true,"width":W,"height":H,"bytes":N}`, then the output as a PNG of N bytes; the client writes it where it wants |
   | `{"cmd":"display_properties"}` | Read only (T537; `src/display_props.rs`): `connectors`, each with its `name` (as `Interface-N`), `id`, `state`, `size_mm`, `properties` (each `name`, `kind`: boolean, range, signed range, enum, bitmask, blob or an object's kind; its `value`; the `range` of a range, the `choices` of an enum; a blob by its `size` only; `mutable` and `atomic`), `edid` (decoded below; null without one) and `crtc` (the CRTC driving it, null when none: `id`, `ours` when the compositor drives it, its `properties`, and its `primary_plane` with `id`, `ours` and `properties`); and `active` (whether the session holds the screen now). No probe is forced and nothing is set. `edid`: `size`, `version`, `checksum_ok`, `input` (`digital`; from EDID 1.4 `bits_per_color` and `interface`), `srgb_default`, `chromaticity` (`red`, `green`, `blue`, `white` as CIE 1931 x and y, to 1/1024), and `extensions`: a CTA-861 one with its `blocks` (`colorimetry`: the wide colour spaces it takes, among BT2020RGB, BT2020YCC, DCI-P3, opRGB and the YCC ones; `hdr static metadata`: its `eotf` list, SDR, PQ or HLG, and `max_luminance_cd_m2`, `max_frame_average_cd_m2`, `min_luminance_cd_m2` when stated; `hdmi vendor`: `deep_color_bits_per_pixel`), any other by its `tag` only (DisplayID is not decoded); `error` for what a short or broken blob does not hold. Headless: `connectors` empty and `why` |
   | `{"cmd":"scale"}` | `outputs`: for each output its name, `scale`, `scale_120`, `way` (`exact` or `shrink`), `drawn_at` (the scale composed at and told to clients), `whole` (what whole-number clients are told), `way_note` (why the way in force is not the one asked, when it is not), `size` in pixels, `logical` size in points, `usable` (the area windows are placed in, the reserving pieces left out: x, y, width, height in points), `pointer` (where it is, in points), `steps` (each 25% step from 1 to 3 and the scale offered for it on this screen), the `default` and `why`, `physical_mm` and `internal` |
@@ -1118,10 +1118,19 @@ What a client can and cannot do today:
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
 - Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
-  is focused when it maps, so that a window the user just opened comes to the front. Asking with
-  xdg-activation tokens instead is a later stage. A window is not focused when it maps while a
-  menu or a move holds the input, and a maximize does not raise or activate a window in the
-  background.
+  is focused when it maps, so that a window the user just opened comes to the front. The rule for
+  a window nobody asked for is the second part of `docs/activation.md`, not built yet. A window is
+  not focused when it maps while a menu or a move holds the input, and a maximize does not raise
+  or activate a window in the background.
+- An open window comes forward by itself only with an activation token (xdg-activation,
+  `src/activation.rs`; the rule and its reasons are in `docs/activation.md`). A token stands for
+  the person's last press, a click or a key: it is good once, for at most 10 s, and only while
+  that press is still the last one. A request that names no such press gets a token that looks the
+  same and opens nothing; a window that uses one keeps its place and is marked as asking for
+  attention (`attention` in the control socket's `windows`) until it has the keyboard. At most 16
+  tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
+  processes, and 1,024 in all, a minute at most;
+  one that was made for no press goes with its client. No line of the log holds a token.
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -1352,8 +1361,8 @@ it (`mod_drag`), and docs/window-frames.md describes it as interim.
 A background scene; panels; animations; the shape protocol (a window's own radius); several outputs; hot-plug;
 Xwayland; the session lock; screen capture protocols; input injection; the pointer path of T106;
 the reserved action of T107; minimize; a server frame's hover look; the start-up picture as the first
-frame; a configuration file for the shell's processes; xdg-activation; per-client quotas; a
-BuildStream element.
+frame; a configuration file for the shell's processes; the rule for a new window without an
+activation token (designed in `docs/activation.md`, T511); per-client quotas; a BuildStream element.
 
 Known and accepted: after an app that was not answering answers again, a spinner timer already
 armed asks for one more frame, drawn with nothing changed.
@@ -1914,6 +1923,15 @@ app before the window's keyboard enter and activation, and nothing is raised whi
 the release the window is raised and activated; a press on the active window brings nothing else;
 a popup grab and a move with the first press's serial raise and activate at once; a drag with it
 leaves the window behind and inactive through the drop.
+
+Then activation tokens (task T511, `activation`), with a token's life cut to 3 s
+(`ROUGE_COMPOSITOR_TEST_PRESS_MS`, test input only): a good one from a press, its release, a key
+and the launcher's press brings an open window forward, waits for a menu's end, for the launcher
+to give the keyboard back and for a held button; each that must open nothing (no serial, a made-up
+one, another client's, an enter's, a second use, a later press or key anywhere, too old, from a
+client that is not answering) leaves the keyboard and the order as they were and marks the window;
+a token whose window goes, or is shown, before it is used; the mark's end; the limits, and what a
+client that goes leaves behind; and a log at its most detailed that holds none of the tokens given.
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

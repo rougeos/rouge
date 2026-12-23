@@ -1,12 +1,11 @@
 ---
 id: T632
 title: Files — Declare the Home folder limit for desktop requests
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:38Z
-blocked: All 19 executed jobs at b70730b6f passed on run 51313029983. Waiting only for Kit T630 on main.
+updated: 2026-12-23T11:46Z
 parent: T594
 ---
 
@@ -20,7 +19,7 @@ A person using Show in Files outside Home should get feedback from the requestin
 
 - [x] Adopt the Kit declaration and keep the existing checks for readable folders in Home.
 - [x] Verify the error reaches a caller and the current window, folder, selection and saved state stay intact. Verify a valid folder still opens.
-- [ ] Land on main and tell OS which revision to test.
+- [x] Land on main and tell OS which revision to test.
 
 ## Log
 
@@ -60,3 +59,11 @@ A person using Show in Files outside Home should get feedback from the requestin
 - 2026-12-23T11:37Z checked: Verify the error reaches a caller and the current window, folder, selection and saved state stay intact. Verify a valid folder still opens.
 - 2026-12-23T11:37Z blocked: Waiting for the last workflow job and for Kit to land the T630 launch check before applying the three reviewed Files paths.
 - 2026-12-23T11:38Z blocked: All 19 executed jobs at b70730b6f passed on run 51313029983. Waiting only for Kit T630 on main.
+- 2026-12-23T11:45Z unblocked: Kit T630 reached main at 91c3f27d8. Confirmed the checked launcher scope, the CLI declaration and the reviewed Files patch match before landing.
+- 2026-12-23T11:46Z checked: Land on main and tell OS which revision to test.
+- 2026-12-23T11:46Z Signed and pushed f7d33e58d over Kit T630 on main. Only the three reviewed Files paths changed. Notified OS and Kit in #5355 for the T631 installed-image check. Kit’s scope code, the CLI declaration and reopen.py match the tested workflow. Later main changes include the T693 launch backoff and the Files system package dependency.
+- 2026-12-23T11:46Z done
+
+## Result
+
+Files now declares Home-only launches on main at f7d33e58d. Workflow 51313029983 verified refusals and valid opens with and without a window on both Linux architectures. OS has the revision for the installed G8 check in T631.

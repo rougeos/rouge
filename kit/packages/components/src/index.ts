@@ -6,6 +6,7 @@ export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export { Pressable, type PressableProps } from "./pressable.tsx";
+export { Draggable, type DraggableProps } from "./draggable.tsx";
 export { usePressable, PressableContext, type PressableControlProps, type PressableInput, type PressableInjection, type PressableHost } from "./usePressable.ts";
 export { Button, type ButtonProps, type ButtonVariant } from "./button.tsx";
 export { IconButton, type IconButtonProps, type IconButtonVariant } from "./iconButton.tsx";
@@ -39,6 +40,8 @@ export { CommandContextMenu, type CommandContextMenuProps } from "./commandConte
 export { CommandMenuBar, type CommandMenuBarProps } from "./commandMenuBar.tsx";
 export { Popover, type PopoverProps } from "./popover.tsx";
 export { Dialog, type DialogProps } from "./dialog.tsx";
+export { QuickLook, type QuickLookProps, type QuickLookItem } from "./quickLook.tsx";
+export { useQuickLookPicture, type PictureSize, type QuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 export { Slider, type SliderProps } from "./slider.tsx";
 export { AnimatedNumber, type AnimatedNumberProps } from "./animatedNumber.tsx";
 export { formatNumber, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";

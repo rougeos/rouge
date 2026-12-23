@@ -39,9 +39,14 @@ await build({
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 
 let deliver;
+/** Called once, right after the next batch is sent and what the reconciler does with it. */
+let afterBatch;
 globalThis.__kitHost = {
   connect(f) { deliver = (m) => f(JSON.stringify(m)); },
-  apply() {},
+  apply() {
+    if (afterBatch) queueMicrotask(afterBatch);
+    afterBatch = undefined;
+  },
   request() { return "null"; },
   dropBytes() {},
 };
@@ -115,6 +120,25 @@ test("it comes when the whole wait has passed, not before, and only once", async
   assert.equal(stats.lastReleaseAt - stats.releaseArmedAt, RELEASE_AFTER_MS);
   mock.timers.tick(20 * RELEASE_AFTER_MS);
   assert.equal(stats.releases, before.releases + 1, "and only one");
+});
+
+// React gives a removed tree's nodes back some turns after the commit that removed it. On a busy
+// machine that can take longer than the collection's wait, and no commit follows it: the
+// collection must still come (T731; before, it was not asked again).
+test("it comes when the tree is released later than the whole wait after the close's commit", async (t) => {
+  stopClock(t);
+  await opened(() => setOpen(true));
+  const before = { ...stats };
+  let nodesThen;
+  afterBatch = () => {
+    nodesThen = stats.nodes;
+    mock.timers.tick(20 * RELEASE_AFTER_MS);
+  };
+  await closed();
+  assert.ok(nodesThen > 0, "the tree was still there when the wait had passed");
+  assert.equal(stats.releases, before.releases, "not before the tree is released");
+  mock.timers.tick(RELEASE_AFTER_MS);
+  assert.equal(stats.releases, before.releases + 1, "one collection, after it");
 });
 
 test("a launch that comes first holds it, from its arrival", async (t) => {

@@ -31,6 +31,9 @@ const TABLE: &[(&str, Rule)] = &[
     ("zwp_linux_dmabuf_v1", All),
     // The owner, T609.
     ("rouge_material_manager_v1", All),
+    // The owner, T511: every app may ask to come forward, and only the
+    // person's last press lets it (activation.rs).
+    ("xdg_activation_v1", All),
     // Not ruled on for apps yet: as they were before there was a table.
     ("wl_data_device_manager", All),
     ("zwp_primary_selection_device_manager_v1", All),
