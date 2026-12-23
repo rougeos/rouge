@@ -45,7 +45,6 @@ interface OpenWithProps {
 const Page = tiwi(Row)`
   flex-wrap
   items-start
-  content-start
   gap-2
   p-4
   w-full

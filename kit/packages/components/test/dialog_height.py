@@ -11,6 +11,10 @@ between them scrolls.
 - `.NAME.keys`: real keys. Down through every choice, Tab over the checkbox and both buttons and
   round to the choice again, then Shift+Tab all the way back: each has the focus in its turn and is
   wholly in view.
+- `.behind`: Page Down with the focus on a dialog's button never moves the list behind the dialog,
+  whether the dialog scrolls, fits, or is a title alone.
+- `.text.keys`: a dialog that is only a long text, the focus on Cancel: Down goes a line, Page Down a
+  page, End to the end, and Up, Page Up and Home back; Space presses the button.
 - `.field-at-open`: a field that asks for the focus, below a long description, is in view.
 - `.fade.*`: a red block that does not fit fades at the end where there is more, and not at the end
   it rests at; one that fits is red to both its edges.
@@ -19,13 +23,13 @@ between them scrolls.
 Linux, in the headless session: python3 dialog_height.py. Exit status: the number of failures."""
 import os, sys, time
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
-from kitapp import App, RUN, centre, find, pointer  # noqa: E402
+from kitapp import App, RUN, centre, find, pointer, window_rect  # noqa: E402
 from behaviour import check, failures, focused, key, wait_for  # noqa: E402
 
 ROOM = 16  # what the panel leaves of the window above and below
@@ -129,6 +133,53 @@ def low(a, kind):
     check(f"dialog-height.{kind}.keys", not wrong, {"steps": len(steps), "wrong": wrong})
 
 
+def cancel_focused(a, kind):
+    """The dialog opened, with the focus on Cancel: where it is at opening, or by Tab."""
+    opened(a, kind)
+    for _ in range(4):
+        if focused(a) == ["dialog-cancel"]:
+            break
+        key("Tab")
+    return focused(a) == ["dialog-cancel"]
+
+
+def scrolled(a, area, content=None):
+    """How far the area's content is from where it is at rest at the start."""
+    n = find(a.tree(), area)
+    c = find(n, content) if content else n["children"][0]
+    return n["bounds"][1] - c["bounds"][1]
+
+
+def behind(a):
+    o = window_rect(a.p.pid)
+    pointer("move", int(o["x"] + o["width"] - 5), int(o["y"] + 5))
+    seen = {}
+    for kind in ("text", "short", "bare"):
+        on_cancel, was = cancel_focused(a, kind), scrolled(a, "behind", "behind-content")
+        key("Page_Down")
+        time.sleep(0.2)
+        seen[kind] = [on_cancel, round(scrolled(a, "behind", "behind-content") - was, 1)]
+    check("dialog-height.behind", all(on and near(moved, 0) for on, moved in seen.values()), {"on_cancel_and_moved": seen})
+
+
+def text_keys(a):
+    p = opened(a, "text")
+    page, start = p["dialog-middle"][3] * 0.9, scrolled(a, "dialog-middle")
+    most = p["description"][3] + 8 + 16 - p["dialog-middle"][3]
+    at_open, wrong = focused(a), []
+    for name, want in (("Down", 40), ("Down", 80), ("Page_Down", min(80 + page, most)), ("End", most), ("Page_Down", most), ("Up", most - 40),
+                       ("Page_Up", max(most - 40 - page, 0)), ("Home", 0), ("Up", 0)):
+        key(name)
+        now = scrolled(a, "dialog-middle") - start
+        if abs(now - want) > 1:
+            wrong.append([name, round(want, 1), round(now, 1)])
+    key("space")
+    wait_for(lambda: not find(a.tree(), "dialog"))
+    closed = not find(a.tree(), "dialog")
+    check("dialog-height.text.keys", at_open == ["dialog-cancel"] and most > 60 and not wrong and closed,
+          {"focus_at_opening": at_open, "room": round(most, 1), "wrong": wrong, "space_closed_it": closed})
+
+
 def field(a):
     opened(a, "field")
     wait_for(lambda: focused(a) == ["first"])
@@ -183,7 +234,7 @@ def pictures(a):
     pointer("scroll", 60)
     time.sleep(0.25)
     after = strip(picture(a))
-    changed = sum(1 for u, v in zip(before.getdata(), after.getdata()) if sum(abs(i - j) for i, j in zip(u, v)) > 60)
+    changed = sum(ImageChops.difference(before, after).convert("L").histogram()[20:])
     moved = p["first"][1] - places(a)["first"][1]
     check("dialog-height.bar", moved > 20 and changed > 100 * scale, {"moved": round(moved, 1), "changed_pixels": changed})
 
@@ -202,7 +253,9 @@ def main():
         a.wait_sockets()
         a.inspect.idle(5)
         a.inspect.call("appearance", dark=False)
+        behind(a)
         fits(a)
+        text_keys(a)
         for kind in CHOICES:
             low(a, kind)
         field(a)

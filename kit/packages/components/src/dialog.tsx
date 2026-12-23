@@ -18,13 +18,30 @@
 // always stay in view; what is between them scrolls when it does not fit, with our scroll bar and a
 // fade where there is more. The scrolling part is as wide as the panel and holds the gaps above and
 // below its content, so that it cuts no focus ring and its bar runs from the first line to the last.
+//
+// The buttons are outside that part, so their row passes it the keys that scroll. Without that, a
+// dialog that is only a long text could not be read with the keyboard, and Page Down would move a
+// list behind the dialog: the renderer gives a paging key that nothing took to the first area in the
+// window that scrolls.
+import { native, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import type { FC, ReactNode } from "react";
+import { useRef, type FC, type ReactNode } from "react";
 import { Button } from "./button.tsx";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
 import { ControlSizeContext, DIALOG_SIZE } from "./scale.ts";
 import { t, type Text } from "@rouge-kit/intl";
+
+//
+// Constants.
+//
+
+// Space is not one of them: it presses the button that has the focus.
+const SCROLL_KEYS = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
+
+// How far an arrow and a Page key go, as the renderer's own: 40 pt, and 90% of the height.
+const LINE = 40;
+const PAGE = 0.9;
 
 //
 // Props.
@@ -165,6 +182,18 @@ export const Dialog: FC<DialogProps> = props => {
   } = props;
   const isPreview = useInPreview();
   const hasMiddle = !!description || !!children;
+  const middle = useRef<HostNode>(null);
+  const scrollMiddle = (e: KeyDownEvent) => {
+    const node = middle.current;
+    if (!node) return;
+    if (e.key === "Home") return native.show(node, "start");
+    if (e.key === "End") return native.show(node, "end");
+    const offset = native.scroll(node);
+    const bounds = native.rect(node);
+    if (!offset || !bounds) return;
+    const by = e.key.startsWith("Page") ? bounds[3] * PAGE : LINE;
+    native.scrollTo(node, 0, offset[1] + (e.key.endsWith("Up") ? -by : by));
+  };
   return (
     <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel} testID={testID && `${testID}-scrim`}>
       <Panel $width={isWide ? "wide" : "regular"} role="dialog" aria-label={title} testID={testID}>
@@ -172,13 +201,14 @@ export const Dialog: FC<DialogProps> = props => {
         <OnMaterial.Provider value={false}>
           <ControlSizeContext.Provider value={DIALOG_SIZE}>
             <Title>{title}</Title>
+            {/* onScroll: an area says how far it is scrolled (native.scroll) only if it is listened to. */}
             {hasMiddle ? (
-              <Middle $first={description ? "description" : "body"} testID={testID && `${testID}-middle`}>
+              <Middle ref={middle} $first={description ? "description" : "body"} onScroll={() => {}} testID={testID && `${testID}-middle`}>
                 {description ? <Description>{description}</Description> : undefined}
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>
             ) : undefined}
-            <Actions $spaced={!hasMiddle}>
+            <Actions $spaced={!hasMiddle} keys={SCROLL_KEYS} onKeyDown={scrollMiddle}>
               <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
               <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
             </Actions>

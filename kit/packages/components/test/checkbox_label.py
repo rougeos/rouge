@@ -72,7 +72,8 @@ def main():
         im = Image.open(path).convert("RGB")
         scale = im.width / t["bounds"][2]
         gap = im.crop([int(v * scale) for v in (right + 2, column[1], right + 28, column[1] + column[3])])
-        check("checkbox-label.no-ink-outside", len(set(gap.getdata())) == 1, {"colors": len(set(gap.getdata()))})
+        colors = len(gap.getcolors(gap.width * gap.height))
+        check("checkbox-label.no-ink-outside", colors == 1, {"colors": colors})
 
         o = window_rect(a.p.pid)
         for id in ("agree", "switch"):

@@ -34,6 +34,8 @@ Each entry says what changed, and one of:
   the description and the children between them scroll when they do not fit.
   - Nothing to pass. Take out a height or a scroll area an app put around a dialog's content for this.
   - Tab and the arrow keys bring the control they reach into view.
+  - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog,
+    and no longer a list behind it. Space presses the button.
   - A dialog that fits is drawn as before.
 
 - **Note. A Checkbox's and a Switch's long label wraps** (T870), as a radio's does, in place of ending
