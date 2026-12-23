@@ -1,13 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { LiveDb } from "@rouge-kit/live-query";
 import type { ClosingReason } from "@rouge-kit/react";
-import { nameBytes } from "./byteNames.ts";
+import { isNameKey } from "./byteNames.ts";
+import type { FolderCache } from "./folderCache.ts";
 
 export interface WindowState {
   readonly path: string;
   readonly selected: readonly string[];
   readonly direction: "ascending" | "descending";
 }
+
+type FileEdit =
+  | { readonly kind: "createFolder"; readonly name: string }
+  | { readonly kind: "rename"; readonly key: string; readonly name: string };
 
 interface WindowRow {
   readonly path: string;
@@ -18,22 +23,13 @@ interface WindowRow {
 const TABLES = ["open_windows"];
 const READ = "SELECT path, selected, direction FROM open_windows WHERE window_key = ?";
 
-function validName(value: unknown): value is string {
-  if (typeof value === "string" && value.startsWith("\0")) {
-    nameBytes(value);
-    return true;
-  }
-  return typeof value === "string" && value.length > 0 && value !== "." && value !== ".."
-    && !value.includes("/") && !value.includes("\0");
-}
-
 function storedPath(path: string) {
   return path.includes("\0") ? "/" + JSON.stringify(path) : path;
 }
 
 function validate(path: string, selected: unknown, direction: string): WindowState {
-  if ((path !== "" && !path.split("/").every(validName)) ||
-      !Array.isArray(selected) || !selected.every(validName) ||
+  if ((path !== "" && !path.split("/").every(isNameKey)) ||
+      !Array.isArray(selected) || !selected.every(isNameKey) ||
       (direction !== "ascending" && direction !== "descending")) {
     throw new Error("Invalid Files window state");
   }
@@ -86,7 +82,18 @@ export class FilesWindows {
     get();
     // Keep the entry live through async preload, before React subscribes.
     const listeners = new Set<() => void>();
-    const stop = this.db.subscribe(entry, () => listeners.forEach(notify => notify()));
+    // A visit away and back can leave identical values in SQLite. Observe
+    // each committed change while following the result of a file operation.
+    let following: { readonly row: WindowRow } | undefined;
+    const stop = this.db.subscribe(entry, () => {
+      if (following) {
+        const row = this.db.current(entry)[0];
+        if (row?.path !== following.row.path || row.selected !== following.row.selected) {
+          following = undefined;
+        }
+      }
+      listeners.forEach(notify => notify());
+    });
     let finished = false;
     return {
       key,
@@ -99,13 +106,53 @@ export class FilesWindows {
         if (finished) {
           throw new Error("Files window no longer open");
         }
+        if (change.path !== undefined || change.selected !== undefined) {
+          following = undefined;
+        }
         this.save(key, { ...get(), ...change });
+      },
+      // Keep file errors intact. Once the change succeeds, a
+      // selection write failure must never invite repeating the operation.
+      edit: async (
+        cache: Pick<FolderCache, "createFolder" | "rename">, change: FileEdit,
+      ): Promise<"selected" | "superseded" | "notSaved"> => {
+        if (finished) {
+          throw new Error("Files window no longer open");
+        }
+        const { path, selected } = get();
+        if (change.kind === "rename" && (selected.length !== 1 || selected[0] !== change.key)) {
+          throw Object.assign(new Error("Selection changed"), { code: "ESTALE" });
+        }
+        const { name } = change;
+        const operation = { row: this.db.current(entry)[0] };
+        following = operation;
+        try {
+          if (change.kind === "rename") {
+            await cache.rename(path, change.key, name);
+          } else {
+            await cache.createFolder(path, name);
+          }
+          if (following !== operation) {
+            return "superseded";
+          }
+          try {
+            this.save(key, { ...get(), selected: [name] });
+            return "selected";
+          } catch {
+            return "notSaved";
+          }
+        } finally {
+          if (following === operation) {
+            following = undefined;
+          }
+        }
       },
       finish: (reason: ClosingReason) => {
         if (finished) {
           return;
         }
         finished = true;
+        following = undefined;
         stop();
         listeners.clear();
         if (reason === "closed") {

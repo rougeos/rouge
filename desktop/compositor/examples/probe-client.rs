@@ -1737,6 +1737,12 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            // Every global it is offered, sorted.
+            ["globals"] => {
+                let mut names = cx.globals.contents().with_list(|l| l.iter().map(|g| g.interface.clone()).collect::<Vec<_>>());
+                names.sort();
+                names.join(" ")
+            }
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
                 (if found { "yes" } else { "no" }).to_string()

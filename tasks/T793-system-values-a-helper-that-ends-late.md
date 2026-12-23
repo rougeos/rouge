@@ -1,0 +1,35 @@
+---
+id: T793
+title: System values: a helper that ends late must not clear a newer one's values
+status: in-progress
+owner: t194-overlays
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T12:49Z
+---
+
+## Goal
+
+Found while the Settings app was built (T498): an app that leaves a page and comes back quickly loses the value it had.
+
+A helper that was told to end (the last watch of its family ended) is still running for a moment. A new watch starts a second one, which gives its values. When the first then ends, @rouge-kit/system makes every value unknown again, starts a third helper after a second, and leaves the second one's input open at the end.
+
+Two smaller limits in the same place, for the battery: the power helper waits without end when its first connection to the system bus or its subscription fails, and a missing answer to 'is there a battery' reads as 'there is none'.
+
+## Done when
+
+- [ ] A helper that is no longer its family's says nothing: its end and its late lines change no value, start no other and answer no write of the newer one. A test with two helpers whose ends cross fails on the code of before
+- [ ] Leaving and coming back ten times quickly ends with one helper, and the last watch's end leaves none
+- [ ] The power helper tries again by itself when its first connection or subscription fails, and a battery that was not said to be absent is unknown, not absent
+
+## Log
+
+- 2026-12-23T12:14Z started
+- 2026-12-23T12:22Z The late helper is fixed in the package, and the power helper's part is written; its checks run on the build machine now (branch kit/t793-late-helper, 54253417a).
+  - A helper that was told to end is no longer heard: neither its lines nor its end.
+  - Three new tests fail on the code of before: two helpers whose ends cross, ten quick returns, and a watcher that comes back as it hears the end.
+  - The power helper tries a missing or silent bus again after 1 s, doubled to 60, as the sound helper does.
+  - A battery the service does not speak of is unknown.
+- 2026-12-23T12:31Z The checks of 54253417a wait in the build machine's line since 12:22Z: place 5 of 9 now, two jobs at a time. Work goes on with T613 meanwhile.
+- 2026-12-23T12:40Z Still waiting for the build machine: in its line since 12:22Z, now second of eight. Nothing else is left before the report.
+- 2026-12-23T12:49Z The coordinator started a hosted run on 54253417a with x86_64, as the build machine has twelve jobs in line. The job there stays, for what only it shows: main's versions failing the new checks.

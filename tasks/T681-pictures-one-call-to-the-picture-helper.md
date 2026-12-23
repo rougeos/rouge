@@ -1,11 +1,11 @@
 ---
 id: T681
 title: Pictures: one call to the picture helper for every app
-status: queued
+status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:10Z
+updated: 2026-12-23T12:49Z
 ---
 
 ## Goal
@@ -18,11 +18,11 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 
 ## Done when
 
-- [ ] The call takes an open file, a size in display pixels, fit or fill, and a page; it can be canceled; it gives a DecodedImage with the original size, the number of pages and the kind, or one of the helper's error words
-- [ ] What the helper sends is checked before it is believed: one short line, whole sizes no larger than asked, exactly that many bytes
+- [x] The call takes an open file, a size in display pixels, fit or fill, and a page; it can be canceled; it gives a DecodedImage with the original size, the number of pages and the kind, or one of the helper's error words
+- [x] What the helper sends is checked before it is believed: one short line, whole sizes no larger than asked, exactly that many bytes
 - [ ] A picture being looked at does not wait behind thumbnails; canceled helpers do not pile up while an arrow key is held (measured)
 - [ ] An app in a sandbox of its own: how it reaches the helper is settled with the OS coordinator, or written as a limit
-- [ ] On main, with its entry in changes.md; the apps coordinator told
+- [x] On main, with its entry in changes.md; the apps coordinator told
 
 ## Log
 
@@ -84,3 +84,57 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 - 2026-12-23T10:10Z Ruled by the kit coordinator: the interface is settled as the author wrote it, and Preview may build on it (T710)
   - A question for the facts alone comes later, and only if Preview measures that the facts with the first picture come too late.
   - The package is still to be proposed with the written interface. The coordinator leans to a package of its own, beside @rouge-kit/fs.
+- 2026-12-23T10:44Z Ruled by the kit coordinator: one place in each process for the picture being looked at, over all Quick Look panels
+  - It is held in the library, not by a panel. The newest showing comes first.
+  - An item no longer shown is canceled at once, and its place is free only when its helper has ended. So a quick run of arrow keys decodes the item it stops on, and at most the one already running.
+  - Thumbnails keep their own two places in the background. No read-ahead for now.
+  - Its check: two panels, twenty quick changes, never two helpers for the panels, and the last item is shown.
+  - This replaces the author's proposal to let two panels decode at the same moment.
+- 2026-12-23T10:44Z Corrected by the kit coordinator: the rule in the entry before is taken back
+  - One picture being looked at means one for each panel shown. Panels do not know of each other, and the library keeps no shared place for them.
+  - A panel ends its earlier read when its item changes or it closes. Files does no canceling of its own for the panel; it says which item each view shows.
+  - The check is for one panel: twenty quick changes, never two helpers that both go on, and the last item is shown.
+- 2026-12-23T11:15Z Asked by the Preview side for a later thumbnail cache (T758): the checked pixels themselves, to save them
+  - Proposed: a second function, readPixels, with the same request and the same answers, giving width, height and rgba in place of a DecodedImage.
+  - readPicture stays as settled. Not needed now; the kit coordinator says whether and when.
+- 2026-12-23T11:16Z The written interface is with the kit coordinator to read; no code
+  - It has the settled call, how the helper is started and its answer checked, canceling, the panel's step, the Flatpak step, the checks and what is measured.
+  - Found: an app cannot read its window's scale, and the call asks for display pixels. Proposed that useDisplayScale (T668) is built whatever the answer on T685 is.
+  - Asked: the package's name, where the checks with the real helper run, whether the panel shows a PDF's first page.
+  - In a Flatpak the call is a step of its own; until then it answers unsupported there.
+- 2026-12-23T11:24Z started
+- 2026-12-23T11:24Z Step 1 is written: readPicture in a package of its own, @rouge-kit/pictures, on kit/t681-pictures at 35738c8dd
+  - 36 checks pass on macOS against a stand-in for the helper: each broken answer is refused for its own reason, and a canceled call answers only once the program has gone. The same checks are in line on Linux.
+  - Added to the interface: noRoom, for an app that already holds too many decoded pictures. It is no fault of the file.
+  - A failure is logged without the file's name or path.
+  - Not checked: the real helper. Nothing uses the call yet.
+  - Ruled: useDisplayScale is built whatever the answer on T685 is, as a task of its own; the checks with the real helper are a script run by the base's image tests.
+- 2026-12-23T11:27Z A script for the checks with the real helper is written, for the base's image tests: packages/pictures/test/realHelper.mjs, at 086279893
+  - It runs the code that apps run, with Node alone. It has not met the real helper, nor run on Linux yet.
+  - The build machine takes no new job for now (13 GB free, a run needs 15); told to the coordinator. The first Linux job of the 36 checks is still in line.
+- 2026-12-23T11:30Z The 36 checks of readPicture pass on Linux too, three times of three (job 20261223-112441-e91d at 35738c8dd)
+  - The same at the new head 086279893, and a trial of the real-helper script with a correct stand-in, are in job 20261223-113020-a3c0.
+  - The OS side runs the script against the real helper in its next set on the x86_64 test machine.
+- 2026-12-23T11:41Z The call gives up a helper that hangs: 15 s, at a5ce1c0ba on kit/t681-pictures.
+  - The helper's own limit is 10 s and is kept by the helper itself; nothing outside ends one that sleeps.
+  - Answer: failed, with the reason in the log. The interface is the same.
+  - Five new checks; four of them fail with the limit taken out, the fifth looks for a timer left behind.
+  - 41 of 41 pass on the Mac, three times. Not yet run on Linux at this commit.
+  - The script for the base's image tests ran on Linux (arm64) at the commit before, with a stand-in helper: 15 of 15 lines pass, and it fails when there is no helper.
+  - Still open: the real helper.
+- 2026-12-23T12:47Z On main as a2f6ffe69, read green on arm64 and x86_64 (41 tests of the package pass on main). Left: the run against the base's real helper, which the OS coordinator makes on the test PC, and the measure of held arrow keys with it.
+- 2026-12-23T12:47Z checked: The call takes an open file, a size in display pixels, fit or fill, and a page; it can be canceled; it gives a DecodedImage with the original size, the number of pages and the kind, or one of the helper's error words
+- 2026-12-23T12:47Z checked: What the helper sends is checked before it is believed: one short line, whole sizes no larger than asked, exactly that many bytes
+- 2026-12-23T12:47Z checked: On main, with its entry in changes.md; the apps coordinator told
+- 2026-12-23T12:48Z The real helper passes the framework's script on the x86_64 test machine: 15 of 15, exit 0.
+  - The helper takes 91 ms for the 24-megapixel JPEG at the panel's size. The bar of 100 ms runs from the key press to the screen, so 9 ms are left for everything else.
+  - A miss of about one frame is expected for that photo: an estimate, not a measurement. The thumbnail stands in the panel meanwhile.
+  - Told to the coordinator before anything is built around it. It is measured from key press to screen in the panel's step.
+- 2026-12-23T12:49Z The helper's 91 ms is a median of 20 runs, 87.7 to 93.6, timed until its process has closed.
+  - The call waits for that close too, since the exit status is part of the check of an answer.
+  - For the panel's step: measure the time from the last pixel to the close, and only then judge whether the picture can be handed over before it.
+  - The base's side offers to look at the decoder if the panel, measured from the key press, misses the bar.
+- 2026-12-23T12:49Z The coordinator's word on the bar (12:49Z): nothing changes now.
+  - A miss of one frame on the heavy photo is accepted, if the thumbnail stands until the picture is there and the change is not seen as a jump.
+  - Decoding the next row ahead stays out.
+  - For the panel's step: figures from the key press to the picture on screen, for the heavy photo and an ordinary one; and a check that thumbnail and picture fill the same box, with no empty frame between.

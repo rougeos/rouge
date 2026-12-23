@@ -1,11 +1,11 @@
 ---
 id: T719
 title: Player helper: a bus that never answers must not hold it
-status: queued
+status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:22Z
+updated: 2026-12-23T12:51Z
 ---
 
 ## Goal
@@ -18,3 +18,27 @@ Found while checking the artwork (T677), with a test bus that did just that. It 
 
 - [ ] With a bus that takes the connection and never answers, the source says within a few seconds that there is no service
 - [ ] The helper ends when its app goes, at any moment of its start
+- [ ] A player that says something during every read of it keeps no other player from showing
+  - the start ends after a bound, whatever is still being read
+  - a read made stale is repeated a few times, then spaced
+- [ ] A read is told by the player's number, not by its owner's name alone
+  - a player that goes and comes back on one connection is read afresh
+
+## Log
+
+- 2026-12-23T10:33Z Two more ways one player can hold the source, found by an outside reader of T677 on main's code; the same agent takes them here.
+  - A player that says something during every read keeps the source from ever starting, for all players.
+  - A player that goes and comes back on the same connection can be given the answer of a read begun before.
+- 2026-12-23T10:37Z Two items for 'Done when', as asked, from the outside reader's findings 2 and 4 on T677. The tool has no command that adds an item, so they are here for the coordinator to put in:
+  - A player that sends a change or a seek during every read of it does not keep the source from starting: the start ends after a bound, whatever is still being read. Today each such read is followed at once by another, with no bound, and no player is shown until it stops.
+  - A read made stale is repeated a few times, then spaced.
+  - A read is told by the player's number, not by its owner's name alone. Today a player that loses its last name and takes one again on the same connection, while it is being read, is given the answer begun before, and is not read afresh.
+  - T677 puts the reads under way in one small type with its own test (Reads, helper/src/player.rs), where the last two belong.
+- 2026-12-23T12:37Z started
+- 2026-12-23T12:37Z Started, while T793's and T613's checks wait for the build machine. Branch kit/t719-player-start, on top of T793's, whose way of trying a bus again it shares.
+- 2026-12-23T12:40Z Written and pushed on kit/t719-player-start, not compiled yet [skip ci].
+  - Each step of the start has a limit of 3 seconds and is tried again after a pause, as the power helper does; the input's end ends the process at any moment.
+  - The first line waits for one answer of each player there at the start, 2 seconds at most; a player that speaks during every read is read four times in a row, then twice a second.
+  - A read is of a player by its number, so one that comes back on its connection is read afresh.
+  - Its job follows T793's and T613's on the build machine.
+- 2026-12-23T12:51Z Found for D408 (a player is shown by the app behind it, never by the name it gives itself): player.current passes on the player's own Identity as its name. On main no screen shows it; T555's branch does. A task of its own, after this one, with T613's names. Told the coordinator.

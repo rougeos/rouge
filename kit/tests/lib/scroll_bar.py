@@ -196,6 +196,88 @@ def offset(c, list_id, calib):
     return None
 
 
+# The knob counts as full down to 0.08 under its strength. The fade-out is an ease-in-out, which has
+# taken that much (16% of 0.5) at 0.28 of its time: a bar seen under full began to fade that long before.
+FULL = 0.08
+DIMMED_AT = 0.28
+# What a frame's own error is worth: the content and the bar are drawn a frame at a time, and each
+# end of the bar's time is known to the frame that drew it.
+FRAMES = 2 / 60
+# How far apart the two ends may be for a verdict: a hold 0.3 s off (0.4 or 1.0 for 0.7) is then
+# always outside them.
+TELLS = 0.25
+
+
+def glide_hold(c, b, span, calib, strength, hold, fade, flick=(-16, 6, 8)):
+    """How long the long list's bar stays at full strength once a flick's glide has stopped, as far
+    as readings from outside can say: {"held": [least, most], ...} in seconds.
+
+    A reading takes time, and what it says is of some moment between its start and its end. So:
+    - The content stopped after the start of the last reading before its last change, and by the
+      end of the reading that saw that change.
+    - The bar began to fade no earlier than DIMMED_AT of the fade before the start of the last
+      picture that showed it full, and no later than that before the end of the first that did not.
+    The bar's time lies between the closest and the farthest of these. The two are read one after
+    the other, not in turn, so that neither's cost is in the other's: the offset until it has
+    been still for 0.2 s, then only pictures. An offset that changed after that was no stop.
+    `late`: the app draws our pictures itself, so the fade can begin late by one of them.
+    `rest` is where the content stopped: at an end of the list it sprang back, which is held for
+    the plain hold and not a glide's."""
+    pointer("scroll", 20000)  # to the end, the bar gone: room for the glide
+    time.sleep(hold + fade + 0.5)
+    before, prev = time.monotonic(), offset(c, "bar-long", calib)
+    stop = None
+    pointer("swipe", *flick)
+    start = time.monotonic()
+    while time.monotonic() - start < 8:
+        r0 = time.monotonic()
+        off = offset(c, "bar-long", calib)
+        r1 = time.monotonic()
+        if off != prev:
+            stop, prev = (before, r1), off
+        elif stop and r0 - stop[1] >= 0.2:
+            break
+        before = r0
+    full, faint, late = None, None, 0.0
+    start = time.monotonic()
+    while stop and time.monotonic() - start < 3:
+        t0, t1, a, s = c.strip(b)
+        late = max(late, t1 - t0)
+        kn = knob(a, s, floor=0.06)
+        if kn is None or kn["alpha"] < strength - FULL:
+            faint = t1
+            break
+        full = t0
+        time.sleep(0.01)
+    if faint is None:
+        return {"held": None, "why": "the content never stopped" if not stop else "the bar never faded", "rest": prev}
+    dimmed = DIMMED_AT * fade
+    return {"held": [round(full - dimmed - stop[1], 3) if full else 0.0, round(faint - dimmed - stop[0], 3)],
+            "late": round(late, 3), "rest": round(prev, 1), "moved_on": offset(c, "bar-long", calib) != prev,
+            "at_an_end": not 1 < prev < span - 1}
+
+
+def holds_after_glide(c, check, not_judged, b, span, calib, strength, hold, want, fade):
+    """`scroll-bar.holds-after-glide`: the token's time must lie between the least and the most the
+    readings leave, within a frame's error, and one picture's time on the side where the app is
+    late for having drawn it. Nothing here grows with the machine's slowness but the distance
+    between the two, and where that is too wide to tell a wrong hold, there is no verdict: up to
+    three tries, then UNJUDGED."""
+    tries = []
+    for _ in range(3):
+        g = glide_hold(c, b, span, calib, strength, hold, fade)
+        tries.append(g)
+        if g["held"] is None or g["at_an_end"]:
+            break  # wrong on any machine
+        least, most = g["held"]
+        if not g["moved_on"] and most - least + g["late"] <= TELLS:
+            break
+    else:
+        return not_judged("scroll-bar.holds-after-glide", "the readings lie too far apart to tell a wrong hold", {"tries": tries, "want": want})
+    ok = g["held"] is not None and not g["at_an_end"] and g["held"][0] - g["late"] - FRAMES <= want <= g["held"][1] + FRAMES
+    check("scroll-bar.holds-after-glide", ok, {**g, "want": want, "tries": len(tries)})
+
+
 def shrinks(c, check, list_id, rows, end, inset, minlen, hold, fade):
     """`scroll-bar.shrinks-past-an-end.<list>.<end>`: two fingers pull the list past `end` and
     rest there 0.6 s, then lift and it springs back; pictures of the strip all along. AppKit's
@@ -434,7 +516,7 @@ def panning(c, check, hold, fade):
     check("pan.live.free", bool(fr) and min(fr) > 10 and abs(fr[0] / fr[1] - 2) <= 0.5, {**out["pan-free"], "moved": fr})
 
 
-def run(check):
+def run(check, not_judged):
     k = tokens()
     w, hw, edge, minlen = k["width"], k["width-hover"], k["edge"], k["min-length"]
     # The lists here have no rounded corners of their own and no content inset: the track runs
@@ -469,18 +551,19 @@ def run(check):
         # A scroll shows it at once, at full strength, in the measured place and size.
         pointer("move", *c.screen(b, b[2] / 2, H / 2))
         time.sleep(0.2)
-        te = time.monotonic()
+        # (Late is a picture begun 0.25 s after the event that has no bar, not a picture slow to take.)
         pointer("scroll", 15)
-        first = None
+        te = time.monotonic()
+        first, without = None, None
         for _ in range(20):
             t0, t1, a, s = c.strip(b)
-            kn = knob(a, s)
-            if kn:
-                first = (round(t1 - te, 3), kn)
+            first = knob(a, s)
+            if first:
                 break
+            without = round(t0 - te, 3)
         thumb_alpha = 0.5
-        check("scroll-bar.shown-at-first-event", first and first[0] < 0.25 and abs(first[1]["alpha"] - thumb_alpha) < 0.08,
-              {"after_s": first and first[0], "knob": first and first[1]})
+        check("scroll-bar.shown-at-first-event", first and (without is None or without < 0.25) and abs(first["alpha"] - thumb_alpha) < 0.08,
+              {"last_picture_without_it_at_s": without, "knob": first})
 
         def placed(name):
             time.sleep(0.25)
@@ -501,14 +584,20 @@ def run(check):
         placed("scroll-bar.place-mid")
 
         # Gone by hold + fade after the last scroll, full until the hold, fading between. (A knob
-        # fainter than 0.06 counts as gone: the rows' own shading is about that.)
+        # fainter than 0.06 counts as gone: the rows' own shading is about that.) The app took the
+        # scroll after it was sent and by the end of the reading that saw the list moved: too early
+        # is counted from the first, too late from the second.
+        was = offset(c, "bar-long", calib)
+        sent = time.monotonic()
         pointer("scroll", 15)
+        while offset(c, "bar-long", calib) == was and time.monotonic() - sent < 1:
+            pass
         last = time.monotonic()
         seen = []
         while time.monotonic() - last < hold + fade + 0.6:
             t0, t1, a, s = c.strip(b)
             kn = knob(a, s, floor=0.06)
-            seen.append((round(t0 - last, 3), round(t1 - last, 3), kn["alpha"] if kn else 0.0))
+            seen.append((round(t0 - last, 3), round(t1 - sent, 3), kn["alpha"] if kn else 0.0))
         wrong = [x for x in seen if (x[1] < hold - slack and x[2] < thumb_alpha - 0.08) or (x[0] > hold + fade + slack and x[2] > 0.0)]
         between = [x for x in seen if 0.08 < x[2] < thumb_alpha - 0.08]
         gone = next((x[0] for x in seen if x[2] == 0.0), None)
@@ -541,9 +630,12 @@ def run(check):
         t0, t1, a, s = c.strip(b)
         kn = knob(a, s)
         check("scroll-bar.held-while-pointer-over", kn is not None, kn)
+        # (Too late is a picture begun after the limit that still has the bar; the first without it
+        # may have begun long after the bar went.)
         moved = time.monotonic()
         pointer("move", *c.screen(b, b[2] / 2, H / 2))
-        gone, early = None, []
+        left = time.monotonic()
+        gone, shown, early = None, 0.0, []
         while time.monotonic() - moved < hold_leave + fade + 1.5:
             t0, t1, a, s = c.strip(b)
             kn = knob(a, s, floor=0.06)
@@ -552,8 +644,9 @@ def run(check):
             if kn is None:
                 gone = round(t0 - moved, 3)
                 break
-        check("scroll-bar.fades-after-pointer-leaves", gone is not None and not early and gone <= hold_leave + fade + slack + 0.1,
-              {"gone_after_s": gone, "faded_early_at": early[:3], "want": [hold_leave, hold_leave + fade]})
+            shown = round(t0 - left, 3)
+        check("scroll-bar.fades-after-pointer-leaves", gone is not None and not early and shown <= hold_leave + fade + slack + 0.1,
+              {"gone_after_s": gone, "last_shown_at_s": shown, "faded_early_at": early[:3], "want": [hold_leave, hold_leave + fade]})
 
         # Dragging the knob moves the list by the drag times the ratio of the list's travel to
         # the knob's.
@@ -606,27 +699,13 @@ def run(check):
         while time.monotonic() - lift < hold - slack:
             t0, t1, a, s = c.strip(b)
             kn = knob(a, s, floor=0.06)
-            if kn is None or kn["alpha"] < thumb_alpha - 0.08:
+            # A picture that ends after the hold may rightly show it fading.
+            if t1 - lift < hold - slack and (kn is None or kn["alpha"] < thumb_alpha - 0.08):
                 late.append(round(t1 - lift, 3))
         check("scroll-bar.holds-from-lift", not late, {"faded_before_hold_from_lift_at": late[:3], "want_hold_from_lift": hold})
 
         # A flick: our own glide, and the bar held for its own time after the content stops.
-        time.sleep(hold + fade + 0.3)
-        pointer("swipe", -480, 6, 8)
-        last_move, prev, fading = None, offset(c, "bar-long", calib), None
-        start = time.monotonic()
-        while time.monotonic() - start < 6:
-            t0, t1, a, s = c.strip(b)
-            off = offset(c, "bar-long", calib)
-            if off != prev:
-                last_move, prev = t1, off
-            kn = knob(a, s, floor=0.06)
-            if last_move and (kn is None or kn["alpha"] < thumb_alpha - 0.08):
-                fading = t0
-                break
-        held = fading - last_move if fading and last_move else None
-        check("scroll-bar.holds-after-glide", held is not None and hold_glide - slack - 0.05 <= held <= hold_glide + slack + 0.1,
-              {"fade_after_stop_s": held and round(held, 3), "want": hold_glide})
+        holds_after_glide(c, check, not_judged, b, span, calib, thumb_alpha, hold, hold_glide, fade)
 
         # Stretched past an end, the knob shrinks by what the stretch leaves empty, held to that
         # end, while pulled and while it springs back: the long list and the short one (a long

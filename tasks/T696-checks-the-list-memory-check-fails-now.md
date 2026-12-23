@@ -1,11 +1,11 @@
 ---
 id: T696
 title: Checks: the list memory check fails now and then with nothing leaked
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:42Z
+updated: 2026-12-23T10:58Z
 ---
 
 ## Goal
@@ -37,3 +37,9 @@ In that reading nothing had leaked: what the native side has in use grew by 0.17
   - With T541's faults put back, each fails 3 of 3 on that same growth: 17.9 to 18.0 MB with each list's scratch tree kept, 23.5 to 24.4 MB with the reconciler keeping removed descendants.
   - Head 8c9b70d1e: figures in kit/docs/ci.md, main 62a80091b merged. The part has not run whole on the merged head.
 - 2026-12-23T09:42Z Asked by the coordinator: a second, wide bound on the private growth in both cases, 16 MB over the 20 closes, for memory mapped outside the allocator and the script heap. Head 78062d52f. Compiled and read, not run: the next joint run is its proof.
+- 2026-12-23T10:58Z On main at 3cc4c09b, from the full run of both architectures.
+- 2026-12-23T10:58Z done
+
+## Result
+
+On main at 3cc4c09b. The two cycles checks of an app that stays open judge the memory in use, with a wide bound on private memory beside it. The figures behind the verdict are in kit/docs/ci.md.

@@ -900,19 +900,40 @@ shares no build with the renderer.
 
 What a client can and cannot do today:
 
-- Every client that can open the Wayland socket gets every global. Nothing privileged is
+- **Who a client is** (T609, `src/sandbox.rs`). The compositor offers `wp_security_context_manager_v1`:
+  a sandbox hands it a listening socket with its own name, the app's id and the instance's, and
+  whoever connects there is that app for as long as the connection lasts, whatever its windows
+  claim. A name or id is printable ASCII with no space, 255 bytes at most; anything else is none, and
+  the client is an app with no id. Each of its connections keeps the instance it came through. A client on the ordinary socket is a program of the person's,
+  and a process the compositor started is the shell's. A context only takes from what a client may
+  do. `windows` says it (`sandbox`: `engine`, `app`, `instance`, or null).
+- **What it is offered** is one list, `src/globals.rs`: every client, every client but an app in a
+  sandbox, or the shell only, which is also the rule for a global that is not in the list. It is
+  asked when a client is told of the globals and when it binds one. What an app may have is the
+  owner's to rule (D184, `docs/proposals/security-context.md`); until then an app gets what every client
+  got before, and only the security context's own global is kept from it. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
 - **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
   soft limit on open descriptors to its hard limit, 32,768 at most; what it starts gets the
-  limit it had itself. A process has at most 128 connections through the Wayland socket, and one
-  more is closed at once. No connection is taken once only 256 descriptors are left (a quarter of
+  limit it had itself. A process has at most 128 connections through the Wayland socket, and an app in a
+  sandbox 512 with all its processes and all its sandboxes; one more is closed at once. An app is
+  counted by what its sandbox says, the sandbox's name and the app's id; with no id, each context is
+  one of its own. A process is the one that connected: a connection it hands on counts for it still,
+  and the kernel may give its number again once it has ended.
+  An app has at most 256 sandboxes listened to, those with no id 256 together, of 1,024 in all; each
+  is two descriptors that no client is counted for. A sandbox's end is known by a pipe (either end;
+  Flatpak gives the writing one) or a connected socket: anything else is refused, with a line in the
+  log. Whoever made the socket has it too, and is in no sandbox: it is set not to block before each
+  accept, which leaves the moment between the two; and one that is shut down is let go.
+  No connection is taken once only 256 descriptors are left (a quarter of
   a limit under 1,024): those are for what runs already and for the shell's pieces. Whoever
   connects then waits in the socket's queue, which is looked at again each second.
-  A pool of shared memory and a plane of a buffer from the graphics card are descriptors of the
-  compositor's while a client keeps them. No number of them is refused in ordinary use; when only
-  the 256 are left, the process whose buffers hold the most is disconnected and told why, if they
-  hold 1,024 or more (or a sixteenth of the limit). The log names it.
+  A pool of shared memory is one descriptor of the compositor's, whatever number of buffers it has,
+  and a buffer from the graphics card one for each plane, for as long as a client keeps them or a
+  surface shows them. No number of them is refused in ordinary use; when only
+  the 256 are left, the process or the app whose buffers hold the most is disconnected and told
+  why, if they hold 1,024 or more (or a sixteenth of the limit). The log names it.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -923,8 +944,7 @@ What a client can and cannot do today:
 - layer-shell, with which a client can put a surface above or below every window and take the
   keyboard while it is there, is offered only on the shell's connections: those the compositor
   made itself for the processes it started (`--shell`). An ordinary client, connected through
-  the Wayland socket, is not offered the global at all. Any later privileged global gets the
-  same filter (`shell::is_shell`). The command lines come from the compositor's own command line
+  the Wayland socket or a sandbox's, is not offered the global at all. The command lines come from the compositor's own command line
   (the session's unit), never from a client.
 - **The focused window's feed** (T431, `src/feed.rs`) is given to the shell's pieces that ask for
   it only: a piece from the shell's folders whose file says `feed = yes`. A piece without it, a
@@ -1457,17 +1477,31 @@ nothing moves when the bar is back) and released when the process is left stoppe
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
 
-Then the connections (task T609, step `connections`), with limits of 200 and 256 on the compositor's
+Then the connections (task T609, step `connections`), with limits of 150 and 256 on the compositor's
 descriptors: the compositor raises its own limit and its shell piece has the first one; of 188
 connections of one process 128 are held and 60 closed, and another process's window opens beside
 them; with 300 connections asked by three processes the compositor stops at 192 descriptors, a window
 keeps its frames, a shell piece that ended is started again, and a client that connected meanwhile
 has its window once there is room; and the same with no descriptor to be had at all. And what
 clients' buffers hold (step `buffers_held`), with a limit of 4,096: a client that keeps 1,500 pools
-is let be; one that goes on past the ceiling, with pools or with buffers whose pool it destroyed, is
-disconnected and told so, while the other windows stay and a new one opens; and one that is quiet just
-under the ceiling is disconnected when a connection finds no room. Buffers from the graphics card are
+is let be, and one with 2,500 buffers of one pool, which is one descriptor; one that goes on past the
+ceiling, with pools, with buffers whose pool it destroyed, or with buffers that only its surfaces
+still hold, is disconnected and told so, while the other windows stay and a new one opens; and one that is quiet just
+under the ceiling is disconnected when a connection finds no room; an app in a sandbox counts as one
+with all its processes. Buffers from the graphics card are
 not offered headless, so their count is not checked.
+
+Then the apps in a sandbox (task T609, step `sandboxed`), with a stand-in for the sandbox written on the
+wire: an app is known by what its sandbox said while its window claims another id, also after the
+program that told of the sandbox has gone; the shell's piece, a program of the person's and an app
+are each offered what the table says, which the check writes down a second time; an app that binds
+the manager by its number is refused; once the sandbox closes its end (a pipe's writing end, its
+reading end, a socket) nobody new is taken and the app goes on, and waiting for it takes no time; a
+sandbox's socket that is made to block again, and one that is shut down; an id that is none in seven
+ways; two instances of an app, each known as itself; 512 connections and 256 sandboxes for one app,
+while another app and one with no id open their windows; 256 together for those with no id; the ends
+that are refused, each with its line in the log; and the protocol's errors. `zwp_linux_dmabuf_v1` is not
+offered headless and not compared.
 
 Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of
 the check's and `systemctl` a stand-in on `PATH` that writes down what it is asked: a shell process
@@ -1516,8 +1550,23 @@ are the background's and those inside its own; the active window's shadow reache
 no further on all four sides; an inactive window's is the inactive piece, reaching 12; a maximized
 window gets nothing (its corners are its own). Then the frame time with six framed windows,
 drawn in full (`bench`, test input only), against a p95 bound per renderer
-(`FRAME_P95_BOUND_MS`); on a loaded machine (less than one free core, or the compositor waiting
-for a core more than a tenth of the time) it prints UNJUDGED, which is not a pass.
+(`FRAME_P95_BOUND_MS`).
+
+When a frame time is judged (T586; `judge_frames`, the same for every scene that has the bound):
+
+- **Inside the bound it is a PASS, whatever the load.** Load can only add time to a frame.
+- **Over the bound it is a FAIL, unless the load can be the reason.** Then it is UNJUDGED, which is
+  not a pass. That takes both: a loaded machine (less than one free core, or the compositor's main
+  thread waiting for a core more than a tenth of the time), and other programs that ran for at
+  least as long as what must come off the slowest frames for the p95 to be inside.
+- **The line shows what it was judged on:** the p95, the bound, the free cores, the wait, how long
+  other programs ran, and, over the bound, what must come off.
+- **The wait alone does not mean load.** With OpenGL ES in software the compositor draws on every
+  core, and its main thread waits mostly behind its own drawing threads. The scene with one window
+  fullscreen waits the most (2 to 20% of the time on hosted runners, the others 1 to 3%); why is
+  not known.
+- **What it can get wrong:** a machine more than five times slower than usual, for a reason that is
+  not processor time, is a FAIL.
 
 Then the corners against the curve itself (T377, T563, `corners_any`), on both renderers at 1, 1.25,
 1.5, 1.75 and 2: every pixel of a corner's square is the window's color times the design's curve at
@@ -1545,7 +1594,7 @@ killed changes nothing on screen; at scale 2 the pieces are where expected; with
 frame is the fallback (a plain bar, gray buttons, no title), visibly paler when another window
 has the focus; a window asking through KDE's protocol gets the same frame, and none when it asks
 for client side; and the frame time with six
-server-framed windows, with the same bounds and the same UNJUDGED rule as above.
+server-framed windows, with the same bounds and judged the same way.
 Then a window's shape (task T120, stage 4, `shapes`), by picture and by `windows` (its `shape`
 field): set without a commit changes nothing, and at the commit the radius, drag region and
 controls are current; the buttons at the place asked; the corners cut and the shadow around; a
@@ -1557,7 +1606,7 @@ a server-framed window ignoring its
 shape; the shape destroyed, unshaped at the next commit; a region and a place outside the window
 clipped and clamped; 10,000 sets before one commit costing one recompute; a radius of 33, a
 region of 65 rectangles and a second shape object each a protocol error; and the frame time with
-six shaped windows, with the same bounds and UNJUDGED rule.
+six shaped windows, with the same bounds and judged the same way.
 
 Then the material (task T530, `materials`), on three compositors (scale 1, 2 and 1.5) over a
 background of one colour, so that each picture is known in advance: light, dark and off, each the

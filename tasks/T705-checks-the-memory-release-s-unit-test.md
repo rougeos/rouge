@@ -1,11 +1,11 @@
 ---
 id: T705
 title: Checks: the memory release's unit test fails on a busy machine
-status: in-progress
+status: done
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:55Z
+updated: 2026-12-23T11:08Z
 ---
 
 ## Goal
@@ -32,3 +32,8 @@ A longer wait is not the fix. The tests wait for the thing itself (the tree rele
   - With the release taken out, asked at once, never held, or the closed tree not forgotten, 4 to 6 of the 7 tests fail; not asked again after an action, the one test about it.
 - 2026-12-23T09:55Z assigned: t674-canvas-zoom
 - 2026-12-23T09:55Z The coordinator read 2d80a5fa7: right, the stopped clock included; it is stricter than the goal asked. It lands with the next joint run, whose unit job is its first run on Linux.
+- 2026-12-23T11:08Z done
+
+## Result
+
+On main as 604ee47b. The test waits for the state it judges and moves its own clock; its first runs on Linux passed on both processors.
