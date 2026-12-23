@@ -129,7 +129,7 @@ Linux:
     python3 packages/components/test/launches.py
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import json, os, re, select, shutil, signal, socket, struct, subprocess, sys, tempfile, time
+import faulthandler, json, os, re, select, shutil, signal, socket, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -164,6 +164,8 @@ RELEASE_SURE_MS = 15
 # wait, well past it. A round that lands between is tried again, up to RELEASE_TRIES in all.
 RELEASE_GAPS_S = (0.0, 0.08, 0.3)
 RELEASE_TRIES = 6
+# When the log is told where a run that has not ended is (`say_if_stuck`).
+STUCK_AFTER_S = 225
 
 
 def env(**extra):
@@ -3551,10 +3553,30 @@ def loading(work):
                 second.kill()
 
 
+def say_if_stuck():
+    """Shortly before this script is stopped (240 s, parts/*-launches.sh), the log gets where each of its
+    threads is and what every process waits for: it was once stopped after 137 s of silence, in a step
+    whose waits all have an end (T661). Neither needs this script to run on: the first is written by a
+    thread of the interpreter's own, the second by a process of its own, returned to be ended."""
+    faulthandler.dump_traceback_later(STUCK_AFTER_S)
+    return subprocess.Popen([sys.executable, "-c", f"import os, time; time.sleep({STUCK_AFTER_S}); os.dup2(2, 1); "
+                             "os.execvp('ps', ['ps', '-eo', 'pid,ppid,stat,etimes,wchan:24,args'])"])
+
+
 def main():
     if not os.path.exists(BUNDLE):
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
+    stuck = say_if_stuck()
+    try:
+        return run_parts()
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+        stuck.kill()
+        stuck.wait()
+
+
+def run_parts():
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
         parts = (plain, handoff, together, kept, kept_release, opens, within, first_launches, exec_line, activated, from_bus, not_started, loading, private_tmp, copies, serving)
         only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]
