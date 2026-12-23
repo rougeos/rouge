@@ -193,7 +193,7 @@ test("an open that settles after going away and returning cannot change the new 
   const first = browser.current;
   await act(() => { void first.open(); });
   await browser.select({ kind: "file", name: "renamed.png" });
-  assert.equal(apps.openFile.mock.calls[0].arguments[1].signal.aborted, true);
+  assert.equal(apps.openFile.mock.calls[0].arguments[1].signal.aborted, false);
   await browser.select(image);
   await act(() => first.open());
   assert.equal(apps.openFile.mock.callCount(), 1);
@@ -369,7 +369,10 @@ function selectionHost(t, send, giveUp) {
   const host = {
     OpenRequest: class {
       constructor(count) { this.count = count; }
-      giveUp() { return giveUp(this.count); }
+      giveUp() {
+        this.gaveUp = true;
+        return giveUp(this.count);
+      }
     },
     openFiles: t.mock.fn(send),
   };
@@ -469,28 +472,72 @@ test("cancel preserves known answers, never resends an uncertain delivery and ig
   assert.equal(sent.callCount(), 2);
 });
 
-test("a replaced row, changed selection or navigation retires the request even on returning", async t => {
-  const items = photos(2);
-  const late = Promise.withResolvers();
-  const abort = t.mock.fn(count => Array(count).fill(canceled));
-  const sent = selectionHost(t, () => late.promise, abort);
-  const browser = await openController(t, undefined, items);
-  for (const [rows, path] of [[[{ ...items[0] }, items[1]]], [[...items].reverse()], [items, "Pictures"]]) {
-    const old = browser.current;
-    let opening;
-    await act(() => { opening = old.open(); });
-    await browser.select(rows, path);
-    await opening;
-    assert.equal(browser.current.state, undefined);
-    await browser.select(items);
-    await act(() => old.open());
-    assert.equal(browser.current.state, undefined);
+for (const action of ["Open", "Open With", "Open selection"]) {
+  const file = { kind: "file", name: "\0fe", label: "\\xFE" };
+  const literal = { kind: "file", name: file.label };
+  const group = action === "Open selection";
+  const rows = group ? [file, literal] : file;
+  const folder = "Pictures/\0ff";
+  for (const [change, next, path] of [
+    ["another selection", group ? [literal, file] : literal, folder],
+    ["navigation", rows, "Work"],
+    ["row replacement", group ? [{ ...file }, literal] : { ...file }, folder],
+    ["a fresh listing", group ? [{ ...file }, { ...literal }] : { ...file }, folder],
+  ]) {
+    test(action + " reaches a slow viewer despite " + change, async t => {
+      const first = Promise.withResolvers();
+      const second = Promise.withResolvers();
+      const starts = [first, second];
+      const received = [];
+      const sent = selectionHost(t, async (paths, appId, request) => {
+        await starts.shift().promise;
+        if (request.gaveUp) return paths.map(() => canceled);
+        received.push({ paths, appId });
+        return paths.map(() => delivered);
+      }, count => Array(count).fill(canceled));
+      globalThis.__kitHost.appsForFiles = async () => [imageApps];
+      const browser = await openController(t, undefined, rows, folder);
+      if (action === "Open With") await act(() => browser.current.listApps());
+      const press = browser.current;
+      let opening;
+      await act(() => { opening = action === "Open With" ? press.openWith(imageApp.id) : press.open(); });
+      const waiting = browser.current;
+      if (change === "a fresh listing") await browser.select(group ? [] : undefined, folder);
+      await browser.select(next, path);
+      assert.equal(browser.current.state, undefined);
+      await browser.select(rows, folder);
+      await act(() => press.open());
+      if (action === "Open With") await act(() => press.openWith(imageApp.id));
+      assert.equal(browser.current.state, undefined);
+      assert.equal(sent.callCount(), 1);
+
+      // A new press after returning is independent of the viewer still starting.
+      let newer;
+      await act(() => { newer = browser.current.open(); });
+      await act(() => { waiting.cancel(); press.cancel(); });
+      assert.equal(browser.current.state.kind, "opening");
+      await act(async () => {
+        first.resolve();
+        await opening;
+      });
+      assert.equal(browser.current.state.kind, "opening");
+      assert.equal(received.length, 1);
+      await act(async () => {
+        second.resolve();
+        await newer;
+      });
+      const prefix = Buffer.concat([Buffer.from(dir + "/Pictures/"), Buffer.of(255, 47)]);
+      const paths = [Buffer.concat([prefix, Buffer.of(254)])];
+      if (group) paths.push(Buffer.concat([prefix, Buffer.from(literal.name)]));
+      assert.deepEqual(received, [
+        { paths, appId: action === "Open With" ? imageApp.id : undefined },
+        { paths, appId: undefined },
+      ]);
+      assert.equal(sent.callCount(), 2);
+      assert.equal(browser.current.state.kind, group ? "answers" : "delivered");
+    });
   }
-  await act(() => { late.resolve(items.map(() => delivered)); });
-  assert.equal(browser.current.state, undefined);
-  assert.equal(sent.callCount(), 3);
-  assert.equal(abort.mock.callCount(), 3);
-});
+}
 
 test("a broken or incomplete reply cannot be attached to the wrong document or retried", async t => {
   const sent = selectionHost(t, async () => [delivered]);

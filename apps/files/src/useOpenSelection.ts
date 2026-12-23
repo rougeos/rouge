@@ -69,9 +69,8 @@ export const useOpenSelection = controller(function useOpenSelection(
     current.current = { target };
     setDisplay(undefined);
     return () => {
-      const pending = current.current?.pending;
+      // Browsing retires the answers. Only Cancel gives up the handoff.
       current.current = undefined;
-      pending?.controller.abort();
     };
   }, [target]);
 

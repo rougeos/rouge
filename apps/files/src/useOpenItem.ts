@@ -55,8 +55,9 @@ export const useOpenItem = controller(function useOpenItem(
     current.current = target;
     show(undefined);
     return () => {
+      // Retire this row’s actions and replies. Only Cancel can stop a
+      // submitted Open or Open With while the viewer is starting.
       current.current = undefined;
-      latest.current?.pending?.controller.abort();
       latest.current = undefined;
     };
   }, [target]);
