@@ -42,7 +42,7 @@ depends:
 # without the renderer's spell checking (the owner's open licence question):
 # TEST/dev image only, never in a product image (the lint job checks).
 - kit/node-host.bst
-# The framework's launcher, /usr/bin/kit-react, and the background app
+# The framework's launcher, /usr/bin/kit-react, and the menu bar
 # installed under /usr/lib/rouge/apps (task T257, stage 3): TEST/dev image
 # only, never in a product image (the lint job checks).
 - kit/launcher.bst

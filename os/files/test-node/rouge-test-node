@@ -40,16 +40,16 @@ if [ -x /usr/bin/kit-react ]; then
     code=$?
     echo "launcher_${name}=${code}|$(printf '%s\n' "$err" | awk 'NR > 1 { printf " | " } { printf "%s", $0 }')"
   }
-  run not_start /usr/bin/kit-react build --app "$apps/background"
+  run not_start /usr/bin/kit-react build --app "$apps/menu-bar"
   run no_app /usr/bin/kit-react start
   run app_outside /usr/bin/kit-react start --app /usr/lib/rouge
-  run app_below /usr/bin/kit-react start --app "$apps/background/dist"
+  run app_below /usr/bin/kit-react start --app "$apps/menu-bar/dist"
   run app_dotdot /usr/bin/kit-react start --app "$apps/../kit"
-  run bundle_absolute /usr/bin/kit-react start --app "$apps/background" --bundle /tmp/app.mjs
-  run bundle_dotdot /usr/bin/kit-react start --app "$apps/background" --bundle ../background/dist/app.mjs
-  run no_display /usr/bin/kit-react start --app "$apps/background"
+  run bundle_absolute /usr/bin/kit-react start --app "$apps/menu-bar" --bundle /tmp/app.mjs
+  run bundle_dotdot /usr/bin/kit-react start --app "$apps/menu-bar" --bundle ../menu-bar/dist/app.mjs
+  run no_display /usr/bin/kit-react start --app "$apps/menu-bar"
   run env_cleared NODE_OPTIONS=--require=/nonexistent/kit-test.js LD_PRELOAD=/nonexistent/kit-test.so \
-    /usr/bin/kit-react start --app "$apps/background"
+    /usr/bin/kit-react start --app "$apps/menu-bar"
 fi
 if command -v setpriv >/dev/null; then
   echo "check_user=nobody"

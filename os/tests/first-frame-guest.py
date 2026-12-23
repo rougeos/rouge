@@ -77,7 +77,8 @@ class Files:
                 sh("mount", "--bind", f"{WORK}/{side}/{part}", f"/{part}")
                 self.mounted.append(f"/{part}")
             self.ctl("daemon-reload")
-        # The unit allows three starts a minute.
+        # A unit made before T693 (main's, until this pin is there) allows three
+        # starts a minute.
         self.ctl("reset-failed", UNIT, check=False)
 
     def start(self, side):
