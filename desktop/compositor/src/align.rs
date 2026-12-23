@@ -154,6 +154,16 @@ pub struct Hold {
 }
 
 impl Hold {
+    /// A grab's state from its press: where and when (milliseconds, the
+    /// event's own) the button went down, the pointer's first sample. A jump
+    /// at once after the press is then fast, and passes, as a person's
+    /// throw does; after a pause of more than 100 ms it is slow again.
+    pub fn pressed(at: Point<f64, Logical>, time: u32) -> Hold {
+        let mut h = Hold::default();
+        h.recent.push(time, at);
+        h
+    }
+
     /// The slip on each axis (the check reads it through the windows' places).
     #[cfg(test)]
     fn slip(&self) -> (f64, f64) {
@@ -808,6 +818,21 @@ mod tests {
         d.s = Align::DEFAULT;
         let xs = d.run_x(&sc, 120, 1.0);
         assert_eq!(held_for(&xs, 980), 32, "{xs:?}");
+    }
+
+    #[test]
+    fn a_jump_at_once_after_the_press_is_fast() {
+        let sc = scene(&[r(700, 120, 300, 260)]);
+        // Pressed at 1000 ms; one motion of 200 points 1 ms later crosses
+        // the line at 700 and is not held.
+        let mut d = Drag::new(340, 150);
+        d.st = Hold::pressed(d.pointer, 1000);
+        assert_eq!(d.step(&sc, 200.0, 0.0, 1).x, 540);
+        // The same jump 300 ms after the press is slow: held, then let go
+        // in the same motion with no catch-up.
+        let mut d = Drag::new(340, 150);
+        d.st = Hold::pressed(d.pointer, 1000);
+        assert_eq!(d.step(&sc, 200.0, 0.0, 300).x, 540 - 32);
     }
 
     #[test]

@@ -1162,7 +1162,7 @@ impl Comp {
         let edges = if crate::mode::mode_of(w) == crate::mode::Mode::Normal { edges } else { 0 };
         match xdg_toplevel::ResizeEdge::try_from(edges) {
             Ok(e) if edges != 0 => {
-                let grab = ResizeGrab::start(start_data, w.clone(), e, rect);
+                let grab = ResizeGrab::start(start_data, w.clone(), e, rect, Some((time.micros() / 1000) as u32));
                 // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
                 self.cancel_hold();
                 pointer.set_grab(self, grab, serial, Focus::Clear);
@@ -1170,7 +1170,7 @@ impl Comp {
             _ => {
                 // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
                 self.cancel_hold();
-                pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc), serial, Focus::Clear);
+                pointer.set_grab(self, MoveGrab::new(start_data, w.clone(), loc, Some((time.micros() / 1000) as u32)), serial, Focus::Clear);
             }
         }
         self.grab_window = Some(w.clone());
@@ -2434,7 +2434,7 @@ impl XdgShellHandler for Comp {
         let pointer = seat.get_pointer().unwrap();
         // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
         self.cancel_hold();
-        pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial), serial, Focus::Clear);
+        pointer.set_grab(self, MoveGrab::new(start_data, window.clone(), initial, None), serial, Focus::Clear);
         self.grab_window = Some(window);
         self.note_client_grab(surface.wl_surface(), serial);
     }
@@ -2456,7 +2456,7 @@ impl XdgShellHandler for Comp {
         }
         let rect = Rectangle::new(loc, crate::shape::geometry(&window).size);
         self.activate_for(serial);
-        let grab = ResizeGrab::start(start_data, window.clone(), edges, rect);
+        let grab = ResizeGrab::start(start_data, window.clone(), edges, rect, None);
         let pointer = seat.get_pointer().unwrap();
         // Smithay's leave at Focus::Clear cancels a hold too; this does not depend on it (T449).
         self.cancel_hold();

@@ -107,9 +107,12 @@ pub struct MoveGrab {
 }
 
 impl MoveGrab {
-    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>) -> Self {
+    /// `pressed`: the press's time (milliseconds, the event's own) when the
+    /// compositor saw it, the pointer's first sample for its speed.
+    pub fn new(start_data: GrabStartData<Comp>, window: Window, initial: Point<i32, Logical>, pressed: Option<u32>) -> Self {
         let take_out_first = crate::mode::mode_of(&window) != crate::mode::Mode::Normal;
-        MoveGrab { start_data, window, initial, take_out_first, before_first: true, align: Default::default(), offset: None }
+        let align = pressed.map_or_else(Default::default, |t| crate::align::Hold::pressed(start_data.location, t));
+        MoveGrab { start_data, window, initial, take_out_first, before_first: true, align, offset: None }
     }
 }
 
@@ -286,8 +289,10 @@ impl ResizeGrab {
         window: Window,
         edges: xdg_toplevel::ResizeEdge,
         initial: Rectangle<i32, Logical>,
+        pressed: Option<u32>,
     ) -> Self {
         let edges = edges as u32;
+        let align = pressed.map_or_else(Default::default, |t| crate::align::Hold::pressed(start_data.location, t));
         let tl = window.toplevel().unwrap();
         // The person chooses a size: a crop from a restore no longer stands.
         crate::mode::crop_clear(&window);
@@ -295,7 +300,7 @@ impl ResizeGrab {
         with_resize_state(tl.wl_surface(), |s| *s = ResizeState::Resizing { edges, initial });
         tl.with_pending_state(|s| s.states.set(xdg_toplevel::State::Resizing));
         crate::mode::configure(tl, true);
-        ResizeGrab { start_data, window, edges, initial, last_size: initial.size, align: Default::default() }
+        ResizeGrab { start_data, window, edges, initial, last_size: initial.size, align }
     }
 }
 

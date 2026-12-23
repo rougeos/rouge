@@ -687,8 +687,8 @@ shares no build with the renderer.
   - No pull: a window is only stopped when a step would land on or cross a line, never moved
     toward one. A drag that starts on a line does not hold there.
   - It lets go when the travel past the line goes over `hold`, when the pointer is faster than
-    `pass_speed` (over its last 50 ms; a sample older than 100 ms is not used, so a jump after a
-    pause reads as slow), or while Alt (in Option's place) is held. Travel back lets go at once.
+    `pass_speed` (over its last 50 ms, the press counting as its first sample; a sample older than 100 ms is
+    not used, so a jump at once after the press reads as fast and one after a pause as slow), or while Alt (in Option's place) is held. Travel back lets go at once.
   - After letting go the window goes on from the line and does not catch up: the pointer stays
     ahead on the bar by what the hold took, at most `hold` outside the frame. Released while held,
     it stays on the line. Each axis holds on its own, so a corner holds on both.

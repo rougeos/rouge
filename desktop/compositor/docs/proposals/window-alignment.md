@@ -367,7 +367,9 @@ on 2026-12-23. Where one changes section 4, this section wins.
    second. A sample more than 100 ms old is not used: the speed is then 0. So a pause followed by
    one large jump reads as slow: the jump holds at the line, and if it is larger than the hold, it
    lets go in the same motion, with no catch-up. A pointer that stops on the line and starts again
-   slowly holds.
+   slowly holds. The press is the first sample when the compositor saw it (a drag of a frame's bar
+   or edge), so a jump at once after the press is fast and passes; the existing checks' one-motion
+   drags (`test_drag`) rely on that.
 10. **A resized edge travelling back during its hold** lowers what was absorbed, and stays on the
     line until the pointer is back at it, then follows it. It has no slip (it must come back under
     the pointer), so the edge never jumps forward while the pointer goes back.
