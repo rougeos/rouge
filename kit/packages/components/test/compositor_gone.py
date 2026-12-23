@@ -1,5 +1,5 @@
-"""An app of ours whose compositor goes away under it ends cleanly (T623): a status of its own, a
-line in its log that says why, no signal and no core.
+"""An app of ours whose compositor goes away under it ends cleanly (T623): a status of its own (1),
+the renderer's line in its log that says why, no signal and no core.
 
 Our compositor, headless; in it the components' app window (test/app/appWindow.tsx), opened with
 `--title-bar hidden` (the window's shape told on the window's own connection, shape.rs: our
@@ -33,8 +33,9 @@ PAINTERS = os.environ.get("COMPOSITOR_GONE_PAINTERS", "gpu,cpu").split(",")
 SIGNALS = {"term": signal.SIGTERM, "kill": signal.SIGKILL}
 # How long an app has to end once its compositor is gone.
 END_BOUND_S = 5.0
-# What the app says as it ends for that (window.rs).
-SAID = "the compositor went away"
+# What the app says as it ends for that: the renderer's line as its loop ends on the lost
+# connection ("run: OS windowing error: Wayland display read error: ..."), before it exits 1.
+SAID = "OS windowing error"
 
 
 def start_compositor(rt, name):
@@ -111,11 +112,11 @@ def main():
                     label = f"{how[0]} {how[1]}" if how[1] is not None else how[0]
                     counts[label] += 1
                     slowest = max(slowest, took)
-                    if how[0] != "status":
+                    if how != ("status", 1):
                         worst = worst or {"how": label, "log": tail}
                     elif any(SAID in l for l in tail):
                         said += 1
-                clean = sum(c for k, c in counts.items() if k.startswith("status"))
+                clean = counts["status 1"]
                 check(f"compositor-gone.{painter}.{variant}.{sname}",
                       clean == ROUNDS and said == ROUNDS,
                       {"rounds": ROUNDS, "ended": dict(counts), "said why": said, "slowest s": round(slowest, 2),

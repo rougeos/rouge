@@ -418,8 +418,32 @@ mod wl {
         fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
     }
 
+    /// The window's objects, dropped only by `declare`, while the renderer's display is live (it
+    /// asks for them on the window's thread, after a frame). What is left when the thread's
+    /// destructors run is forgotten, not destroyed (T623): when the compositor goes away, the
+    /// renderer's loop ends on the lost connection, closes its display and exits (status 1) on
+    /// this thread, and the C library's `exit` runs this thread's destructors after that. A
+    /// destroy, or the queue's, on the closed display wrote into freed memory: every app with our
+    /// shape ended with SIGSEGV there. The process is ending; the objects go with the connection.
+    struct Held(RefCell<Option<Shaped>>);
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            if let Some(shaped) = self.0.get_mut().take() {
+                std::mem::forget(shaped);
+            }
+        }
+    }
+
+    impl std::ops::Deref for Held {
+        type Target = RefCell<Option<Shaped>>;
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
     thread_local! {
-        static SHAPED: RefCell<Option<Shaped>> = const { RefCell::new(None) };
+        static SHAPED: Held = const { Held(RefCell::new(None)) };
         /// Made once: none when the window's connection could not give us the objects.
         static GAVE_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
