@@ -202,10 +202,11 @@ Placed on 2026-12-21, in this order after what is already in work:
   - rows of a table and Quick Look draw decoded pixels (T642, T102);
   - one call to the base's confined decoder for every app (T681, on T675 of area `os`). Files' thumbnails, Quick Look and Preview wait for it;
   - the artwork of what is playing (T677), local files first, web addresses second. The owner on 2026-12-23: "It's not acceptable to have no artwork support."
-  - then what plays is said right from the start (T719), the bar shows the app behind a player (T825), and a press on the progress line moves the song. The owner on 2026-12-23: "Why can't I click the progress bar to adavance the song?"
+  - then what plays is said right from the start (T719), the bar shows the app behind a player (T825), and a press on the progress line moves the song (T837). The owner on 2026-12-23: "Why can't I click the progress bar to adavance the song?"
 - The account's Documents and Downloads for an app (T660): small, and Files waits for it.
 - Previews without a compile on the development Mac (T673): it held the owner's design rounds for over 20 minutes on 2026-12-23, so it goes before new design rounds are added.
 - A second start of an installed app reaches the one that is open (T661): needed before the first app is installed from the store. Design first, since it says who may speak for an app; both outside readers.
+- **Our own portal backend (T340), moved up on 2026-12-23:** Open and Save in sandboxed apps (D521), light and dark, notifications and opening a link in another app all wait for it. First the Settings interface alone, so that the image's side (T341) and the outside readings are done early; then the file chooser, once Files' dialog (T659) and the parent window (T664) are ready.
 - Open and Save dialogs above another app's window (T664), with the dialogs themselves (T625, step 2): the design is being written; the compositor's half follows T511, whose focus rules it uses.
 - A window's first size from the document it opens (T668): Preview asks for it; the interface first.
 - A title and subtitle a pixel or two further apart (T667), Quick Look's motion from the selected row (T665): small, each after the owner's word on its look.

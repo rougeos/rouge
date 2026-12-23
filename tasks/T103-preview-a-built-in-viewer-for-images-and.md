@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T12:44Z
+updated: 2026-12-23T13:55Z
 ---
 
 ## Goal
@@ -77,3 +77,4 @@ Lean: 1
 - 2026-12-23T11:12Z Preview has its own workspace on main at 810fae12e. T710 covers loading one document and switching pages with a controlled decoder. T738 connects the Kit reader. No viewer launch is available yet.
 - 2026-12-23T11:17Z OS T245 is on main at 253cc2fef. The shared extension and app bundle were proven using test keys. Preview’s trial still needs its own launcher, original-file handoff and T701 on the image. No public registry or real signing key is in use.
 - 2026-12-23T12:44Z T738 and T765 landed in 68cdcbc2f and 84ca90ec9. The reader now keeps a page tied to the document version and uses Kit for pictures and PDF pages. Both Linux unit jobs passed. Installed helper and Flatpak handoff remain in T701.
+- 2026-12-23T13:55Z D239 requires Preview to declare that it only shows documents. Verify the file is readable and unchanged through Files and the Open dialog. Kit T625 is defining the declaration. Keep editing outside the current scope.

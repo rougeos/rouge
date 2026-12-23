@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:37Z
+updated: 2026-12-23T13:56Z
 parent: T797
 ---
 
@@ -62,3 +62,26 @@ Exercise the queue behind a controlled producer until Kit T800 is available. Res
 - 2026-12-23T13:34Z blocked: Waiting for the T800 opened-source check, Files binding and native Linux verification. The existing hosted run covers only the earlier controlled queue.
 - 2026-12-23T13:35Z unblocked: Starting the independent private binding for queued selections, parent identities and retry attempts on 8864b5b30. Keeping the queue independent of native calls. Kit T800 and T726 handoffs remain separate.
 - 2026-12-23T13:37Z Signed local merge 476e5881a on kit/t814-files-binding combines main cc5ea6a69 with 8864b5b30. The queue, meter and both tests match the reviewed source byte for byte. Main supplies the current Files key validation. Missing identity evidence stops the identity-bound operation without deciding a fallback for other volumes.
+- 2026-12-23T13:39Z Signed local 545d02e2b on kit/t814-files-binding after 476e5881a. Only transferQueue.ts and its tests changed. The second enqueue argument carries copied opaque bytes for both parents and item. Snapshots omit them. Keep Both and retry preserve them and every attempt gets independent copies. Invalid keys and missing or empty evidence stop before dispatch. Missing evidence reports unsupported without choosing a policy for those volumes.
+  - The queue and meter passed 26 cases, plus 25 in the separate copy trial with controlled host at 13f79362c. Focused types passed. The full Files typecheck passed with a scratch alias for the checkout’s existing pictures source because its workspace link was missing. Whitespace and a trial merge with main passed.
+  - The producer must check newly pinned parents and pass the item to Kit. The private binding cannot by itself verify a file. Native T800, T726 recovery and the unsupported-volume policy remain separate.
+- 2026-12-23T13:39Z blocked: Local signed branch is ready for Apps review. Native copy and move identity checks and both Linux targets remain pending.
+- 2026-12-23T13:40Z Reviewed the copy of the three identity tokens before scheduling and each attempt. Snapshots omit them. Retrying or keeping both reuses the original evidence. Pushed 545d02e2b for joint checks. Missing identity support remains a separate policy question.
+- 2026-12-23T13:44Z Kit 9aee7c050 now checks the opened source against the selected item. Assigned the next Files change to connect the real wrapper and compare both parents on every attempt. Keep the move path separate until T726 can check the intended item.
+- 2026-12-23T13:45Z Both Linux logs from 51336207434 passed the earlier queue checks, including Keep Both and cancellation. This does not cover the new identity binding or native copy. Both versions stay off main for now.
+- 2026-12-23T13:47Z unblocked: Connecting the bound queue to Kit 9aee7c050 in a Files-only producer. Exercising generated folders and controlled hosts separately from the pending native Linux checks.
+- 2026-12-23T13:49Z The existing Home directory opener pins each component on Linux without following links. It can open from the original keys after the source or destination listing expires. Kit 9aee7c050 accepts the original item on copy and compares the opened file.
+  - The producer will recheck both open parents on each attempt. A missing identity is unsupported, a changed parent is stale, and only a confirmed copy invalidates a cached destination.
+- 2026-12-23T13:51Z First Files-only producer typechecked against the actual Kit T800 and T794 exports from 9aee7c050. The queue lives with the cache. It rejects a new pin after closure and refreshes only a destination already cached.
+  - Moved the new FolderCache imports and field clear of T785/T819. A three-way source merge with 6a20e117e is clean. Preparing controlled wrapper and generated Linux checks.
+- 2026-12-23T13:51Z The shared run 51347768497 on 496e61942 includes the identity binding from 545d02e2b. The native copy integration is separate and in progress. Check the two Linux results by 14:48 UTC.
+- 2026-12-23T13:52Z First 33 local checks passed against real Kit wrappers with a controlled host, including T798 progress and the bound queue. Replacing the file while queued or during Keep Both returned otherItem. Replacing a parent stopped before another copy. Cancellation before dispatch and a late successful result after cancel were distinct.
+  - Only generated folders were opened. All controlled attempts closed both pins where opened. Adding separate lifecycle and native Linux checks.
+- 2026-12-23T13:54Z The first local Linux slot wait ended at the 75 s bound without running the controlled checks. No native build was requested. Will try the cache lifecycle and controlled move cases together in one bounded slot after the separate Kit compatibility check.
+- 2026-12-23T13:54Z Signed local ab1ba0d42 on kit/t814-files-producer, four Files paths above 545d02e2b. Typecheck against Kit 9aee7c050 passed. Mac ran 34 controlled checks in 752 ms, with two Linux-only checks skipped. Trial merges with Kit 9aee7c050 and T785/T819 6a20e117e were clean.
+  - The new native test uses generated byte and literal names, conflict, replacement and Keep Both. It reports unsupported volumes separately. Neither a live copy nor hosted checks ran. Now checking T834 compatibility in separate scratch.
+- 2026-12-23T13:55Z A separate scratch integration with Kit T834 at 27f080f0c passed the Files typecheck and the same 34 Mac checks. The real move wrapper sent the optional identity or undefined in the third native argument and returned otherItem unchanged. Trial merge clean.
+  - Existing callers of the public two-argument operation need no signature change. A bound queued move would reuse both new pins and pass the original item, then refresh both sides only on moved. The comparison and rename remain separate. No move implementation changed.
+- 2026-12-23T13:56Z Local arm64 Linux acquired the shared lock after 31 s. All nine controlled copy checks passed, including closure with two active copies and one queued. The queued one never checked a new directory. A late success stayed successful and the destination watcher stayed closed.
+  - Three controlled move tests passed. The existing raw-name test reported missing before its injected move was called. Checking whether the Mac-backed shared folder preserved byte FF by comparing a generated name on Linux-local storage.
+- 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
