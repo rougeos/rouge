@@ -6,7 +6,7 @@ notifications, the overlays, the launcher. Files wants several windows in one pr
 stand on the same ground, so the core and the protocol are designed once, here.
 
 **(R)** marks what was read in the code on 2026-12-23, **(M)** what was measured, **(P)** what is
-proposed. What a part is, and what happens when one fails, is in
+proposed. "Ruled" marks what the kit coordinator has ruled. What a part is, and what happens when one fails, is in
 [desktop-program.md](desktop-program.md) (T809).
 
 ## In short
@@ -48,8 +48,9 @@ render(
   A name that is there is used; one that is not gives the main display and one line; and a surface
   whose display goes away is told `onClose`, as now.
 - **What goes away:** the line that only the first surface is shown, and two limits of today: a new
-  `name`, and a `keyboard` changed to or from `onPress`, take effect at the next start (R). (P) Each
-  then makes a new surface in place of the old one.
+  `name`, and a `keyboard` changed to or from `onPress`, take effect at the next start (R). Ruled:
+  each replaces the surface right away. It is closed and made again in one commit, and its content
+  stays in the tree, so nothing in it loses its state.
 
 ## 3. The core and the protocol
 
@@ -146,6 +147,8 @@ Under our compositor, in one process, each seen to fail on today's code first:
 - one removed and mounted again under the same name in one update: it never leaves the screen, and
   the space it keeps never moves a window;
 - two of one name: one is shown, with a line;
+- a new `name`, and a `keyboard` changed to and from `onPress`: the surface is replaced in one commit,
+  what was typed in it is still there, and the new rule holds at once;
 - two displays of different scales, each component told its own. Our compositor drives one display
   today (R), so this runs on sway;
 - the memory of section 1, with a bound on what a further surface may cost.
@@ -156,7 +159,7 @@ An error in one part, and its return, are T809's checks.
 
 1. The tree shared, with one surface as today. Nothing to see; every check stays green.
 2. Several surfaces: `shell.rs` by name, the per-root places above, the events' `root`.
-3. `useDisplayScale` and keys by root; `display` by name.
+3. `useDisplayScale` (ruled: part of this task) and keys by root; `display` by name.
 4. The checks, `shell-surfaces.md`, `changes.md`.
 5. The memory on the test PC's graphics card, by the base system's coordinator.
 
@@ -164,6 +167,5 @@ T820 starts after step 3.
 
 ## Open
 
-- **For the coordinator:** a new `name` or `onPress` making a new surface (section 2).
 - **Not known until built:** whether waking a root through the renderer's queue costs a frame on a
   busy display. Step 2 measures it.
