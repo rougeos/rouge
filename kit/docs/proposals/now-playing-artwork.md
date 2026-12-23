@@ -224,9 +224,10 @@ reads.
 
 ## Open
 
-- The version of Landlock in the image's kernel. The filter is needed only below the ninth, and
-  is kept in any case.
+- The version of Landlock in the image's kernel. From the ninth, two things refuse the bus and not
+  one; the filter is kept in any case, for new programs and for what a file's mode and times are.
 - What real players name, sandboxed and not: the OS coordinator reads it on the test machine with
-  two or three real players, before the folders above are settled. Not covered here: a picture handed over through the document portal.
+  two or three real players, before the folders above are settled. Not covered here: a picture
+  handed over through the document portal.
 - `player.artwork` starts work the bar alone wants, while other apps watch `player.current`. The
   helper has to be told which of its sources are watched: a new line in its protocol.
