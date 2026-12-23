@@ -129,6 +129,20 @@ test("another selected row sends the rows it changes", async () => {
   assert.deepEqual(marks(await sent({ items: notes(), selected: [] })), [["d", false]]);
 });
 
+test("a disabled row is never told as selected, whatever the app names", async () => {
+  const sent = list();
+  // The same objects at each render, so that a record is kept without being made again.
+  const items = notes({ d: { isDisabled: true } });
+  const told = [];
+  for (const selected of [[], ["d"], ["a"], ["a", "d"], ["d"], []]) {
+    told.push(...await sent({ items, selected, selectionMode: "multiple" }));
+  }
+  const last = (key) => told.findLast((r) => r.key === key);
+  assert.deepEqual(told.filter((r) => r.key === "d").map((r) => [r.sel, r.isSelected]).filter(([sel, isSelected]) => sel !== "off" || isSelected), []);
+  assert.deepEqual([last("a").isSelected, last("d").isSelected], [false, false]);
+  assert.ok(told.some((r) => r.key === "a" && r.isSelected));
+});
+
 test("items made anew in another language send their new text", async () => {
   const sent = list();
   await sent({ items: notes() });
