@@ -7,9 +7,12 @@ in "…pu" and "nkte"; it should read "Wiederherstellungs-" and "punkte".
 Where a word may be cut depends on its language. This page says which data exists for that, under
 which licenses and of what size, what each way would cost, and what helps without any data.
 
-Status: research only. Nothing in the product changes with this page, and no pattern file was
-downloaded: names, sizes and licenses were read on the projects' own pages on 2026-12-23. Which
-languages we ship is not decided (Q153), so the eighteen in section 3 are an assumption.
+Status: the first step (section 5) is written, as a patch for the renderer
+(`patches/rune/proposed/soft-hyphen-drawn.patch`); its point 5 is done for balanced text only, since
+justified text ends its lines at spaces. Everything about patterns is research: no pattern file was
+downloaded, and names, sizes and licenses were read on the projects' own pages on 2026-12-23. Which
+languages we ship is not decided (Q153), so the eighteen in section 3 are an assumption. Section 1
+is what was drawn before the patch.
 
 ## Short answer
 
