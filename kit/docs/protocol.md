@@ -538,7 +538,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `drag` | `id` (the `draggable` node, not its handle), `phase` (`down`, `move`, `up`), `placed` (`[x, y]`, the place its constraints gave, from its parent's start edge and top; when canceled, its place at the press), `room` (`[x, y]`, its parent's size less its own), `canceled`, `input` (as `track`'s). Sent for every input that drags a `draggable` node. A handle that listens for `track` too gets that event after, with the same `input` |
 | `focusedfirst` | `ask`, `found`: the answer to the op `ff` numbered `ask`, whether the node held something that can take the focus |
 | `focusplace` | `ask`, `rect`, `visible`: the answer to the op `fp` numbered `ask`, `[x, y, width, height]` in window points of what has the focus: all of it, and what the areas it scrolls in leave in view (no height or no width: out of view). Both absent when nothing in the node has the focus |
-| `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch): the batch that asked is on the screen. Every window or shell surface it changed shows it; with none shown, the first that is |
+| `presented` | `seq`, `ms` (wall clock, milliseconds since the epoch): the batch that asked is on the screen. Every shell surface it changed shows it, or in an app the first of the windows it changed (one that is wholly covered is given no frames); with none shown, the first that is |
 | `error` | `message` |
 | `ping` | `seq`: answer with `pong(seq)` on reaching it. Worker model only, and only while events wait for the app (docs/threads.md, "Busy state") |
 | `closed` | |
