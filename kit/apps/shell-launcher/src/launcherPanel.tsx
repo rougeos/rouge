@@ -1,6 +1,6 @@
 // The launcher's panel (D99, kit/design/app-grid.md, section 9): a large field over the apps. With
-// nothing typed they are a grid, a page of 5 by 4 at a time; with a text, the list of those it finds.
-// The panel is as large with either, so that it never changes under the eye.
+// nothing typed they are a grid, a page of 5 by 4 at a time; with a text, the list of those it finds,
+// and under them the commands of the app in front that it finds (T741).
 //
 // The field has the keyboard for as long as the panel is there. What is selected in the grid or the
 // list is drawn, not focused:
@@ -8,7 +8,8 @@
 //   else starts no app. The arrows go into the grid (gridKeys.ts).
 // - Typed: the first one found is selected. Up and Down move; Left, Right, Home and End are the
 //   caret's.
-// - Return or a press starts the app, and the panel goes. Escape takes the text away, then the panel.
+// - Return or a press starts the app or runs the command, and the panel goes. Escape takes the text
+//   away, then the panel.
 //
 // The keys act on what is on the screen (D175): they read what was last drawn. Once the person has
 // moved the selection, the list stays as it is until the text changes or the panel goes: an app that
@@ -19,16 +20,22 @@ import { Column } from "@rouge-kit/components";
 import type { KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { AppGrid } from "./appGrid.tsx";
-import { AppResults } from "./appResults.tsx";
 import { GRID_KEYS, PER_PAGE, moveInGrid, pageCount, type GridKey } from "./gridKeys.ts";
 import { LauncherField } from "./launcherField.tsx";
+import { LauncherPlate } from "./launcherPlate.tsx";
+import { LauncherResults } from "./launcherResults.tsx";
+import { NoResults } from "./noResults.tsx";
 import { PageDots } from "./pageDots.tsx";
-import { foldApps, rankApps } from "./rankApps.ts";
+import { foldNames, rankNames } from "./rankNames.ts";
+import { useAppCommands, type AppCommand } from "./useAppCommands.ts";
 import { useLauncherApps, type LauncherApp } from "./useLauncherApps.ts";
 
 //
 // Types.
 //
+
+/** One of the apps, or one of the commands of the app in front. */
+type Result = { readonly id: string; readonly app: LauncherApp } | { readonly id: string; readonly command: AppCommand };
 
 interface PanelState {
   readonly text: string;
@@ -45,6 +52,12 @@ interface PanelState {
 const START: PanelState = { text: "", page: 0, selectedId: undefined, held: undefined };
 const NO_APPS: readonly LauncherApp[] = [];
 
+/** A screenful. More is a list to read, not a choice. */
+const MOST_RESULTS = 11;
+const MOST_APPS = 8;
+/** An app with many commands does not take the list from the others. */
+const MOST_COMMANDS = 4;
+
 const LIST_KEYS = ["ArrowDown", "ArrowUp", "Enter", "Escape"];
 const ALL_KEYS = ["Enter", "Escape", ...GRID_KEYS];
 
@@ -55,6 +68,8 @@ const ALL_KEYS = ["Enter", "Escape", ...GRID_KEYS];
 interface LauncherPanelProps {
   /** How many times the panel went off the screen: each time it starts afresh. */
   readonly closings: number;
+  /** T741's round, question 3: commands that cannot run now are listed too, dimmed, after the others. */
+  readonly shouldShowDisabled?: boolean;
   readonly testID: string;
   readonly onClose: () => void;
 }
@@ -62,32 +77,6 @@ interface LauncherPanelProps {
 //
 // Style.
 //
-
-// The room for the plate's shadow, the same on opposite sides: the middle of the surface is the
-// middle of the plate.
-const Layout = tiwi(Column)`
-  px-[72px]
-  py-[96px]
-`;
-
-const Plate = tiwi(Column)`
-  w-[560px]
-  h-[488px]
-  overflow-hidden
-  rounded-[18px]
-  corner-continuous
-  bg-chrome
-  border-hairline
-  border-line-1
-  shadow-floating
-`;
-
-const Divider = tiwi.view`
-  w-full
-  h-[0.5px]
-  shrink-0
-  bg-line-1
-`;
 
 const Pages = tiwi(Column)`
   grow
@@ -115,25 +104,14 @@ const Notice = tiwi.text`
   truncate
 `;
 
-const Empty = tiwi(Column)`
-  grow
-  w-full
-  items-center
-  justify-center
-`;
-
-const EmptyText = tiwi.text`
-  text-sm
-  text-tertiary
-`;
-
 //
 // Component.
 //
 
 export const LauncherPanel: FC<LauncherPanelProps> = props => {
-  const { closings, testID, onClose } = props;
+  const { closings, shouldShowDisabled, testID, onClose } = props;
   const { apps: installed, failed, start } = useLauncherApps();
+  const { app: commandsApp, commands, run } = useAppCommands();
   const [state, setState] = useState(START);
 
   useLayoutEffect(() => setState(START), [closings]);
@@ -141,9 +119,23 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
   const { text, held } = state;
   const isTyped = text.trim() !== "";
   const apps = held ?? installed ?? NO_APPS;
-  const folded = useMemo(() => foldApps(apps), [apps]);
-  const list = useMemo(() => (isTyped ? rankApps(folded, text) : apps), [apps, folded, isTyped, text]);
-  const found = list.findIndex(app => app.id === state.selectedId);
+  const foldedApps = useMemo(() => foldNames(apps), [apps]);
+  const foldedCommands = useMemo(
+    () => foldNames(commands.filter(command => shouldShowDisabled || !command.isDisabled).sort((a, b) => Number(a.isDisabled) - Number(b.isDisabled))),
+    [commands, shouldShowDisabled],
+  );
+  const [foundApps, foundCommands] = useMemo(() => {
+    if (!isTyped) {
+      return [apps, []];
+    }
+    const some = rankNames(foldedCommands, text, MOST_COMMANDS);
+    return [rankNames(foldedApps, text, Math.min(MOST_APPS, MOST_RESULTS - some.length)), some];
+  }, [apps, foldedApps, foldedCommands, isTyped, text]);
+  const list = useMemo<readonly Result[]>(
+    () => [...foundApps.map(app => ({ id: app.id, app })), ...foundCommands.filter(command => !command.isDisabled).map(command => ({ id: `command-${command.id}`, command }))],
+    [foundApps, foundCommands],
+  );
+  const found = list.findIndex(result => result.id === state.selectedId);
   const selected = isTyped && list.length > 0 ? Math.max(0, found) : found;
   const page = Math.min(state.page, pageCount(list.length) - 1);
 
@@ -153,11 +145,13 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
     drawn.current = { apps, list, selected, page, text, isTyped };
   });
 
-  const open = (app: LauncherApp | undefined) => {
-    if (app) {
-      start(app);
-      onClose();
-    }
+  const open = (app: LauncherApp) => {
+    start(app);
+    onClose();
+  };
+  const runCommand = (command: AppCommand) => {
+    onClose();
+    run(command);
   };
 
   const onKey = (e: KeyDownEvent) => {
@@ -171,7 +165,12 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
       return;
     }
     if (e.key === "Enter") {
-      open(now.list[now.selected]);
+      const result = now.list[now.selected];
+      if (result && "app" in result) {
+        open(result.app);
+      } else if (result) {
+        runCommand(result.command);
+      }
       return;
     }
     if (!now.isTyped && now.selected < 0 && (e.key === "PageUp" || e.key === "PageDown")) {
@@ -191,41 +190,50 @@ export const LauncherPanel: FC<LauncherPanelProps> = props => {
   };
 
   return (
-    <Layout role="none">
-      <Plate role="dialog" aria-label={t`Launcher`} takesPointer testID={testID}>
+    <LauncherPlate
+      label={t`Launcher`}
+      field={
         <LauncherField
           text={text}
+          placeholder={t`Search`}
           keys={isTyped ? LIST_KEYS : ALL_KEYS}
           activeID={list[selected] && `${testID}-${list[selected].id}`}
           testID={`${testID}-field`}
           onChangeText={typed => setState({ ...START, text: typed })}
           onKey={onKey}
         />
-        <Divider role="none" />
-        {!isTyped ? (
-          <Pages role="none" $noticed={failed !== undefined}>
-            {failed ? <Notice role="status" testID={`${testID}-notice`}><Tr>{failed.name} could not be opened.</Tr></Notice> : null}
-            <AppGrid
-              apps={list.slice(page * PER_PAGE, (page + 1) * PER_PAGE)}
-              selected={selected - page * PER_PAGE}
-              testID={testID}
-              onOpen={open}
-            />
-            <PageDots
-              page={page}
-              count={pageCount(list.length)}
-              testID={`${testID}-page`}
-              onPage={to => setState(s => ({ ...s, page: to, selectedId: undefined }))}
-            />
-          </Pages>
-        ) : list.length > 0 ? (
-          <AppResults apps={list} selected={selected} testID={testID} onOpen={open} />
-        ) : (
-          <Empty role="none">
-            {installed ? <EmptyText role="status" testID={`${testID}-none`}><Tr>No Results</Tr></EmptyText> : null}
-          </Empty>
-        )}
-      </Plate>
-    </Layout>
+      }
+      testID={testID}
+    >
+      {!isTyped ? (
+        <Pages role="none" $noticed={failed !== undefined}>
+          {failed ? <Notice role="status" testID={`${testID}-notice`}><Tr>{failed.name} could not be opened.</Tr></Notice> : null}
+          <AppGrid
+            apps={foundApps.slice(page * PER_PAGE, (page + 1) * PER_PAGE)}
+            selected={selected - page * PER_PAGE}
+            testID={testID}
+            onOpen={open}
+          />
+          <PageDots
+            page={page}
+            count={pageCount(foundApps.length)}
+            testID={`${testID}-page`}
+            onPage={to => setState(s => ({ ...s, page: to, selectedId: undefined }))}
+          />
+        </Pages>
+      ) : foundApps.length + foundCommands.length > 0 ? (
+        <LauncherResults
+          apps={foundApps}
+          commandsApp={commandsApp}
+          commands={foundCommands}
+          selected={selected}
+          testID={testID}
+          onOpen={open}
+          onRun={runCommand}
+        />
+      ) : installed ? (
+        <NoResults testID={`${testID}-none`} />
+      ) : null}
+    </LauncherPlate>
   );
 };

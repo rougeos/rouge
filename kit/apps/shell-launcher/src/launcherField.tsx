@@ -4,7 +4,7 @@
 import type { FC } from "react";
 import { Icon, Row } from "@rouge-kit/components";
 import { search } from "@rouge-kit/icons";
-import { t } from "@rouge-kit/intl";
+import type { Text } from "@rouge-kit/intl";
 import type { KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
@@ -14,6 +14,7 @@ import { tiwi } from "@rouge-kit/style";
 
 interface LauncherFieldProps {
   readonly text: string;
+  readonly placeholder: Text;
   readonly keys: string[];
   /** The test id of the selected app, which a screen reader follows. */
   readonly activeID: string | undefined;
@@ -53,7 +54,7 @@ const Input = tiwi.input`
 //
 
 export const LauncherField: FC<LauncherFieldProps> = props => {
-  const { text, keys, activeID, testID, onChangeText, onKey } = props;
+  const { text, placeholder, keys, activeID, testID, onChangeText, onKey } = props;
 
   return (
     <Layout role="none">
@@ -61,9 +62,9 @@ export const LauncherField: FC<LauncherFieldProps> = props => {
       <Input
         autoFocus
         role="textbox"
-        aria-label={t`Search`}
+        aria-label={placeholder}
         aria-activedescendant={activeID}
-        placeholder={t`Search`}
+        placeholder={placeholder}
         value={text}
         keys={keys}
         testID={testID}
