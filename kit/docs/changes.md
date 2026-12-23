@@ -37,6 +37,8 @@ Each entry says what changed, and one of:
     draw nothing. Search or compare the value itself, not the message made from it.
   - A text given for a plural's number counts as a number only when it is written as one. An empty
     text counted as 0.
+  - An option that nothing follows (`minimumFractionDigits`) is an error in a message written as
+    MessageFormat 2. It was read and ignored. The build never writes one.
 - **New, for a Rust program with no window: `kit-intl`** (T171;
   [crates/intl/README.md](../crates/intl/README.md)). A system service says what happened as an id
   and values, and the program that shows it finds the text in the person's languages. The same

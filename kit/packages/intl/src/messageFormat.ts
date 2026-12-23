@@ -66,6 +66,8 @@ export class MessageSyntaxError extends Error {
 
 /** The functions we read: numbers for plural, ordinal and exact choices, strings for a choice by name. */
 const FUNCTIONS = new Set(["integer", "number", "string"]);
+/** What a number's `select` may be; no other option is followed, so none other is read. */
+const SELECTS = new Set(["plural", "ordinal", "exact"]);
 const NAME_START = /[A-Za-z_]/;
 const NAME_CHAR = /[A-Za-z0-9_.-]/;
 const NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
@@ -223,6 +225,10 @@ export function parseMessage(source: string): Message {
         fail(`the function :${fn} is not supported (only :integer, :number and :string)`);
       }
       opts = options(true);
+      const ignored = Object.entries(opts).find(([key, value]) => fn === "string" || key !== "select" || !SELECTS.has(value));
+      if (ignored) {
+        fail(`the option ${ignored.join("=")} of :${fn} is not supported (only select, on a number: plural, ordinal or exact)`);
+      }
       spaces();
     }
     if (peek("@")) {
