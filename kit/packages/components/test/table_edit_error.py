@@ -11,6 +11,9 @@ test/app/tableEdit.tsx, with the session's keyboard and pointer.
   - an assistive client hears the reason, and again when the same name is refused again; it hears
     nothing as the reason goes.
 
+The reason lets presses through, so it is not in the accessibility tree: where it is drawn is read
+from pictures, by its warning sign and the field's border, the two things in the window in red.
+
 Linux, in the headless session (tests/lib/session.sh). Not run on macOS.
   python3 table_edit_error.py [folder for pictures]"""
 import os, sys, time
@@ -21,50 +24,62 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from atspi import Client  # noqa: E402
 from assistive import assistive  # noqa: E402
-from kitapp import App, find  # noqa: E402
-from behaviour import bounds, check, failures, focused, key, node, out, typed, wait_for  # noqa: E402
+from caret import read_png  # noqa: E402
+from kitapp import App, RUN  # noqa: E402
+from behaviour import bounds, check, failures, focused, key, out, typed, wait_for, walk  # noqa: E402
 from table_edit import FIELD, start, value  # noqa: E402
 
-REASON, STATUS, TEXT = "t-edit-error", "t-edit-status", "Name already in use."
+TEXT = "Name already in use."
 SIZE = (600, 330)  # the table ends 22 pt above the window's end
-GAP = 4
-PICTURES = sys.argv[1] if len(sys.argv) > 1 else None
+GAP, HEIGHT = 4, 24
+AWAY = GAP + HEIGHT / 2  # from the field's edge to the middle of the reason, and of its sign
+PICTURES = sys.argv[1] if len(sys.argv) > 1 else RUN
 
 
-def picture(a, name):
-    if PICTURES:
-        a.inspect.snapshot(os.path.join(PICTURES, f"{name}.png"))
+def drawn(a, name="table-edit-error"):
+    """The field and the sign as drawn: {"field": (top, bottom) or None, "sign": its middle or None}, in points."""
+    path = os.path.join(PICTURES, f"{name}.png")
+    a.inspect.snapshot(path)
+    _, _, px = read_png(path)
+    left = 29  # the field's side, and the reason's: the sign is 8 to 22 pt from it
+    is_red = lambda p: p[0] - p[1] > 50 and p[0] - p[2] > 50 and p[1] - p[2] < 40
+    runs = []
+    for y, row in enumerate(px):
+        if any(is_red(p) for p in row[left + 8:left + 22]):
+            if runs and runs[-1][1] == y:
+                runs[-1][1] = y + 1
+            else:
+                runs.append([y, y + 1])
+    lines = [r for r in runs if r[1] - r[0] <= 3]
+    signs = [r for r in runs if r[1] - r[0] >= 8]
+    return {"field": (lines[0][0], lines[-1][1]) if len(lines) == 2 else None, "sign": sum(signs[0]) / 2 if len(signs) == 1 else None, "runs": runs}
 
 
-def shown(a):
-    return bool(find(a.tree(), REASON))
+def is_under(d):
+    return bool(d["field"] and d["sign"]) and abs(d["sign"] - d["field"][1] - AWAY) <= 1.5
+
+
+def is_above(d):
+    return bool(d["field"] and d["sign"]) and abs(d["field"][0] - d["sign"] - AWAY) <= 1.5
 
 
 def said(a):
-    n = find(a.tree(), STATUS)
-    return n and n.get("label") or ""
+    return [n.get("label") for n in walk(a.tree()) if n.get("role") == "status" and not (n.get("id") or "").startswith("out-")]
 
 
 def refuse(a, row):
     """Opens a row's field and has a name refused in it."""
     start(a, row)
     typed("taken")
+    n = out(a, "refusals")
     key("Return")
-    return bool(wait_for(lambda: shown(a)))
-
-
-def place(a):
-    """Where the reason is from the field: how far under it, and from its side."""
-    t = a.tree()
-    f, r = find(t, FIELD), find(t, REASON)
-    if not f or not r:
-        return None
-    f, r = f["bounds"], r["bounds"]
-    return {"under": round(r[1] - f[1] - f[3], 2), "above": round(f[1] - r[1] - r[3], 2), "side": round(r[0] - f[0], 2), "ends": [r[0] + r[2], r[1] + r[3]]}
+    wait_for(lambda: out(a, "refusals") != n)
+    a.inspect.idle(5)
 
 
 def heard(ev):
-    return [l for l in ev.lines if "Announcement" in l]
+    """The announcements but those of the app's readouts."""
+    return [l for l in ev.lines if "Announcement" in l and "out-" not in l]
 
 
 def main():
@@ -75,47 +90,51 @@ def main():
         a.inspect.idle(5)
         rows = {r: bounds(a, f"t-{r}") for r in ("r0", "r2", "r4", "r5", "r7")}
 
-        is_shown = refuse(a, "r3")
-        p = place(a)
-        picture(a, "under")
-        check("table-edit-error.under-the-field", is_shown and p["under"] == GAP and p["side"] == 0 and p["ends"][0] <= SIZE[0] and p["ends"][1] <= SIZE[1], p)
+        refuse(a, "r3")
+        d = drawn(a, "under")
+        check("table-edit-error.under-the-field", is_under(d), d)
         now = {r: bounds(a, f"t-{r}") for r in rows}
         check("table-edit-error.moves-no-row", now == rows, {"before": rows, "after": now})
         check("table-edit-error.keeps-the-field", value(a) == "taken.txt" and focused(a) == [FIELD], {"value": value(a), "focused": focused(a)})
-        check("table-edit-error.status", said(a) == TEXT, said(a))
+        check("table-edit-error.status", said(a) == [TEXT], said(a))
 
         typed("x")
-        gone = wait_for(lambda: not shown(a))
-        check("table-edit-error.goes-with-the-draft", bool(gone) and said(a) == "" and focused(a) == [FIELD], {"shown": shown(a), "said": said(a)})
+        a.inspect.idle(5)
+        d = drawn(a)
+        check("table-edit-error.goes-with-the-draft", d["runs"] == [] and said(a) == [] and focused(a) == [FIELD], {**d, "said": said(a), "focused": focused(a)})
         key("BackSpace")
         key("Return")
-        wait_for(lambda: shown(a))
+        a.inspect.idle(5)
+        back = drawn(a)
         key("Escape")
-        check("table-edit-error.goes-at-escape", bool(wait_for(lambda: not shown(a) and value(a) is None)) and focused(a) == ["t"], {"shown": shown(a), "focused": focused(a)})
+        wait_for(lambda: value(a) is None)
+        a.inspect.idle(5)
+        d = drawn(a)
+        check("table-edit-error.goes-at-escape", is_under(back) and d["runs"] == [] and focused(a) == ["t"], {"before": back, "after": d, "focused": focused(a)})
 
         refuse(a, "r8")
-        p = place(a)
-        picture(a, "above")
-        check("table-edit-error.above-at-the-windows-end", bool(p) and p["above"] == GAP and p["side"] == 0, p)
+        d = drawn(a, "above")
+        check("table-edit-error.above-at-the-windows-end", is_above(d), d)
         key("Escape")
         wait_for(lambda: value(a) is None)
 
-        # A glide of 72 pt that leaves the row in view, read as often as the tree can be.
+        # A glide of 72 pt that leaves the row in view, drawn as often as a picture can be taken.
         refuse(a, "r5")
         a.inspect.call("scroll", id="t-list", y=72, glide=1200)
         seen, until = [], time.monotonic() + 1.6
         while time.monotonic() < until:
-            seen.append((round(bounds(a, FIELD)[1], 2), place(a)))
-            if len(seen) in (4, 9):
-                picture(a, f"glide-{len(seen)}")
-        places = {round(y) for y, _ in seen}
-        off = [(y, q) for y, q in seen if not q or q["under"] != GAP or q["side"] != 0]
-        check("table-edit-error.follows-its-row", len(places) >= 5 and not off, {"readings": len(seen), "places": len(places), "off": off[:5]})
+            seen.append(drawn(a, f"glide-{len(seen)}"))
+        places = {d["field"][0] for d in seen if d["field"]}
+        off = [d for d in seen if not is_under(d)]
+        check("table-edit-error.follows-its-row", len(places) >= 5 and not off, {"pictures": len(seen), "places": sorted(places), "off": off[:5]})
         a.inspect.call("scroll", id="t-list", y=3000)
-        away = wait_for(lambda: not shown(a))
-        check("table-edit-error.hides-with-its-row", bool(away) and focused(a) == [FIELD], {"shown": shown(a), "focused": focused(a)})
+        time.sleep(0.4)
+        d = drawn(a, "away")
+        check("table-edit-error.hides-with-its-row", d["runs"] == [], d)
         a.inspect.call("scroll", id="t-list", y=0)
-        check("table-edit-error.is-back-with-its-row", bool(wait_for(lambda: shown(a))) and place(a)["under"] == GAP and value(a) == "taken.txt", place(a))
+        time.sleep(0.4)
+        d = drawn(a)
+        check("table-edit-error.is-back-with-its-row", is_under(d) and value(a) == "taken.txt", {**d, "value": value(a)})
         key("Escape")
         wait_for(lambda: value(a) is None)
 

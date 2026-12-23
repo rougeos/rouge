@@ -14,7 +14,8 @@
 // it, it would cover the next column, and leave the window with a long name. It is drawn in the
 // window's overlay layer, which goes above the field where the window ends, and lets every press
 // through to the rows. An overlay that does is not in the accessibility tree, so a status beside the
-// field says the reason, again at each refusal.
+// field says the reason. A status is announced as it is added or renamed: each refusal makes a new
+// one, with no test id to be known again by, so the same reason is said again.
 import { useLayoutEffect, useRef, useState, type FC } from "react";
 import { triangleAlert } from "@rouge-kit/icons";
 import type { Text } from "@rouge-kit/intl";
@@ -198,7 +199,7 @@ export const CellField: FC<CellFieldProps> = props => {
           setTries(n => n + 1);
         }}
       />
-      <Said key={tries} role="status" aria-label={error} testID={`${testID}-status`} />
+      {isInvalid ? <Said key={tries} role="status" aria-label={error} /> : undefined}
       {isInvalid && !isAway ? (
         <Reason overlay={{ anchor: testID, side: "bottom", align: "start", gap: 4, passive: true, restore: false }} style={reason} role="none" testID={`${testID}-error`}>
           <Sign glyph={triangleAlert} stroke={2} style={{ w: SIGN, h: SIGN, mt: (metrics.line - SIGN) / 2 }} />
