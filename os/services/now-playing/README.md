@@ -12,14 +12,23 @@ It is not a service as the others are ([service.md](../../docs/service.md)): it 
 
 In the TEST and dev images only, with the framework. Its test is integrity G14 (`os/tests/now-playing-guest.py`), beside G11 for the picture helper.
 
-## Two kinds of lines the unit must not have
+## Two kinds of lines the unit does not have
 
-Both look like hardening, and each undoes a protection that matters more.
+The program confines the part that matters, the decoder, by itself. The design leaves out two kinds of lines that could get in the way of that, and G14 holds the unit to it. Before one is added, G14 is run with it.
 
-- **A system-call filter, or any line that systemd makes one from:** `SystemCallFilter=`, `SystemCallArchitectures=`, `RestrictNamespaces=`, `RestrictAddressFamilies=`, `RestrictRealtime=`, `RestrictSUIDSGID=`, `LockPersonality=`, `MemoryDenyWriteExecute=`. The decoder makes namespaces for its own sandbox. In a unit that forbids them the picture library was seen to decode with no confinement (T640). The picture helper refuses there, so today the result would be no picture at all.
-- **A line that gives the unit a mount namespace:** `PrivateTmp=`, `PrivateDevices=`, `PrivateNetwork=`, `PrivateUsers=` and the `Protect` ones. In a person's service manager they put the program in a user namespace of its own, from which it cannot read who the player is.
+- **A system-call filter, and the lines that systemd makes one for.** The decoder makes namespaces for its own sandbox. In a unit that forbids them the picture library was seen to decode with no confinement (T640). The picture helper refuses there instead, so the result is no picture.
+- **A line that gives the unit a mount namespace.** In a person's service manager it comes with a user namespace, from which most of another process in `/proc` is closed.
 
-G14 reads the unit as the manager has it and holds it to this.
+What each line did, alone, on the dev image (aarch64, in a container, 2026-12-23), for a sandboxed app's picture inside its message and in its files:
+
+| Line | Pictures |
+| --- | --- |
+| `SystemCallFilter=` (`@system-service`, or `~@privileged @resources`), `RestrictNamespaces=yes`, `ProtectHome=yes`, `ProtectKernelTunables=yes` | None |
+| `RestrictSUIDSGID=yes` | Only the one inside the message: files are opened with `openat2`, which this line's filter refuses ([service.md](../../docs/service.md)) |
+| `SystemCallArchitectures=native`, `RestrictAddressFamilies=AF_UNIX AF_NETLINK`, `RestrictRealtime=yes`, `LockPersonality=yes`, `MemoryDenyWriteExecute=yes` | All |
+| `PrivateTmp=yes`, `PrivateDevices=yes`, `PrivateNetwork=yes`, `PrivateUsers=yes`, `ProtectSystem=strict`, `ProtectHome=read-only`, `ProtectControlGroups=yes`, `ProtectProc=invisible` | All: the program reads only the player's control group, which stays open to it |
+
+So the last two rows could be added without losing a picture today. They are not, because the design rules both kinds out; whether it should is a question for its owner (T882).
 
 ## Threat list
 
@@ -30,4 +39,18 @@ G14 reads the unit as the manager has it and holds it to this.
 - **Who gets what.** A player that is surely a sandboxed app may name a file in its own folders. Any other may only send the picture inside its message: a file of the person's would otherwise be shown, or opened, at the word of any program that says it is a player.
 - **When it cannot tell.** No picture. The answer is `none` and gives no reason, and nothing of the song, the address or the file is on the log.
 - **What a flood does.** Two runs at once, and a third connection is closed at once. The socket takes 25 connections a second at most, and then waits; it never breaks, where systemd's own limit would close it until the next sign-in (G14, with that as the control). During a flood by the person's own program there is no picture, and one again within 30 seconds of its end.
-- **Limits.** One run, its decoder included: LIMITS
+- **Limits.** One run, its decoder included: 6 seconds, 768 MB with no swap, 128 tasks. The memory is set by the largest picture that the program takes, 4,096 by 4,096 pixels. Measured on aarch64 with 3 processors, the most of three runs or more, 2026-12-23; not yet on x86_64. An MB here is 1,048,576 bytes, as in the unit:
+
+| Picture, 4,096 by 4,096 | Most memory | Most tasks |
+| --- | --- | --- |
+| JPEG, progressive JPEG | 10 MB, 103 MB | 6 |
+| PNG, WebP, TIFF, JPEG XL | 120 to 136 MB | 19 |
+| AVIF, 8 bits, 4:2:0 | 144 MB | 19 |
+| PNG of 16 bits with alpha, GIF | 202 MB | 19 |
+| AVIF, 8 bits, 4:4:4 | 244 MB | 19 |
+| JPEG XL of 16 bits with alpha | 273 MB | 19 |
+| AVIF, 10 or 12 bits, 4:4:4 | 435 MB | 20 |
+| The same with film grain | 545 MB | 20 |
+| The same in four tiles | 553 MB | 35 |
+
+A picture made to take more is ended by the kernel, and the answer is `none`.

@@ -2,16 +2,16 @@
 # framework's (kit/system/artwork); this unit holds what it may use, itself and the decoder that it
 # starts together.
 #
-# Two kinds of line are left out on purpose, and adding one breaks it:
+# Two kinds of line are left out on purpose. The service's page has what each was seen to do.
 #
-# - A system-call filter, and everything that systemd makes one for: SystemCallFilter=,
+# - A system-call filter, and the lines that systemd makes one for: SystemCallFilter=,
 #   SystemCallArchitectures=, RestrictNamespaces=, RestrictAddressFamilies=, RestrictRealtime=,
 #   RestrictSUIDSGID=, LockPersonality=, MemoryDenyWriteExecute=. The decoder makes a sandbox of its
 #   own, with namespaces and a filter. Where it cannot, there is no picture.
-# - Everything that makes a mount namespace: PrivateTmp=, PrivateDevices=, PrivateNetwork=,
-#   PrivateUsers= and all of the Protect ones. In a person's service manager it comes with a user
-#   namespace, from which the program cannot read in /proc who the player is: a sandboxed player's
-#   file would never be shown.
+# - A line that makes a mount namespace: PrivateTmp=, PrivateDevices=, PrivateNetwork=,
+#   PrivateUsers= and the Protect ones. In a person's service manager it comes with a user namespace,
+#   from which most of another process in /proc is closed, and the program reads there who the player
+#   is.
 [Unit]
 Description=Picture of what is playing
 Documentation=https://github.com/rougeos/rouge/blob/main/os/services/now-playing/README.md
@@ -30,10 +30,11 @@ LogLevelMax=warning
 # at once: nothing here has anything to finish.
 RuntimeMaxSec=6
 KillSignal=SIGKILL
-# The decoder's memory and processes count here.
-MemoryMax=512M
+# The decoder's memory and processes count here. The most that a picture of 4,096 by 4,096 took is
+# 553 MB and 35 tasks: an AVIF of 12 bits a channel with alpha, in four tiles. A usual one takes 150.
+MemoryMax=768M
 MemorySwapMax=0
-TasksMax=64
+TasksMax=128
 # When the kernel ends the decoder for its memory, the program lives on and answers that there is no
 # picture.
 OOMPolicy=continue
