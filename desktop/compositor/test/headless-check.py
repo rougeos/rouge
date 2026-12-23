@@ -202,8 +202,8 @@ def frames(ctl):
 
 def told_scale(pr, want, timeout=5):
     """The scale a client was told, once it is `want`, or the last one it
-    knew. The news of a change goes out after the first picture at it is
-    drawn, and on a busy machine that takes longer than one look."""
+    knew: on a busy machine the news of a change takes longer than one
+    look."""
     last = [None]
 
     def there():
@@ -6489,6 +6489,24 @@ def scale_ways(renderer, target, work):
                   f"{name}: switched to the {way} way at run time, clients told {ta} and {tb}, the picture a fresh start's: {n} pixels differ (switch, to {way})")
         got = q(ctl, {"cmd": "set_scale", "way": "sideways"})
         check(not got.get("ok") and out(ctl).get("way") == "exact", f"{name}: an unknown way is refused: {got} (switch, refusal)")
+        # The news of a change goes out before its first picture is drawn: the
+        # loop is held for 1.5 s where it goes on to that one, as a slow
+        # picture holds it, and the command is answered after that.
+        for what, asked, told in (("way", {"way": "shrink"}, "buffer 2 fractional 240"), ("scale", {"scale": 1.25, "way": "exact"}, "buffer 2 fractional 150")):
+            t0 = time.monotonic()
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+                c.settimeout(20)
+                c.connect(ctl)
+                c.sendall((json.dumps({"cmd": "set_scale", "slow_frame_ms": 1500, **asked}) + "\n").encode())
+                news = told_scale(a, told, 10)
+                t1 = time.monotonic()
+                early = not select.select([c], [], [], 0)[0]
+                answer = json.loads(c.makefile().readline())
+                t2 = time.monotonic()
+            check(answer.get("ok") and news == told and early,
+                  f"{name}: a change of the {what}, the loop held for 1.5 s before its first picture: a client is told ({news}) after {(t1 - t0) * 1000:.0f} ms, "
+                  f"the command is answered after {(t2 - t0) * 1000:.0f} ms (T830)")
+        q(ctl, {"cmd": "set_scale", "scale": 1.5, "way": "exact"})
         got = q(ctl, {"cmd": "set_scale", "scale": 0.75, "way": "shrink"})
         o = out(ctl)
         check(got.get("ok") and o.get("drawn_at") == 0.75 and pic(ctl) is not None,

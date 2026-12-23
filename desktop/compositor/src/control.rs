@@ -162,8 +162,10 @@ enum Request {
     /// properties as the kernel gives them, and what the EDID says of
     /// colour (display_props.rs, T537). Read only.
     DisplayProperties,
-    /// An output's scale set: a number, or "default".
-    SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool> },
+    /// An output's scale set: a number, or "default". `slow_frame_ms`, with
+    /// the test input only: the loop then held that long (at most 5000), as
+    /// a slow first picture holds it (T830).
+    SetScale { scale: Option<Value>, output: Option<String>, way: Option<String>, nudge: Option<bool>, slow_frame_ms: Option<u64> },
     /// The touchpads' settings (touchpad.rs).
     Touchpad,
     /// Any of them set, or `default: true` for all of them back to the
@@ -734,7 +736,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         Request::SetScale { way: Some(w), .. } if crate::scale::Way::parse(&w).is_none() => {
             json!({"ok": false, "error": "way is \"exact\" or \"shrink\""})
         }
-        Request::SetScale { scale, way, nudge, .. } => {
+        Request::SetScale { slow_frame_ms: Some(_), .. } if !state.test_input => json!({"ok": false, "error": "test input is off"}),
+        Request::SetScale { scale, way, nudge, slow_frame_ms, .. } => {
             let way = way.as_deref().and_then(crate::scale::Way::parse);
             let want = match &scale {
                 // The way alone: the scale as it is.
@@ -750,7 +753,11 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 (true, Some(px)) => Ok(crate::scale::nudge(s, px)),
                 (true, None) => Err("the output has no size to nudge for".to_string()),
             });
-            match want.and_then(|s| state.set_scale(s, way)) {
+            let set = want.and_then(|s| state.set_scale(s, way));
+            if let Some(ms) = slow_frame_ms {
+                std::thread::sleep(std::time::Duration::from_millis(ms.min(5000)));
+            }
+            match set {
                 Ok(s) => json!({"ok": true, "scale": s, "output": scale_report(state)}),
                 Err(e) => json!({"ok": false, "error": e}),
             }
