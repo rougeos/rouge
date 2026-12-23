@@ -7,8 +7,9 @@
 # (os/docs/flatpak-ceiling.md, task T277); 0004, no start of an app that
 # got no scope of its own (os/docs/service.md, task T686); 0005, an app sees
 # only its own folders of apps/<id>, with cache and tmp as subvolumes that
-# a snapshot leaves out (os/docs/apps.md, task T756). Replaces freedesktop-sdk's
-# components/flatpak.bst in the image; nothing of ours or of the image's
+# a snapshot leaves out (os/docs/apps.md, task T756); 0006, what an app
+# would get here, told before it is installed (os/docs/flatpak-ceiling.md,
+# task T782). Replaces freedesktop-sdk's components/flatpak.bst in the image; nothing of ours or of the image's
 # other freedesktop-sdk elements depends on that one (its portal frontend
 # comes from rouge/xdg-desktop-portal.bst).
 #

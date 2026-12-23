@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:34Z
+updated: 2026-12-23T15:48Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -151,3 +151,12 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T14:34Z Signed locally on kit/t508-app at 9f16f65c1. The original snapshot is preserved at 27119db70. The focused App catalog entry and preview loader are unchanged in name and location.
   - The registered Store typechecked and drew 14 entries in both themes, including 640 × 360. All Apps sorts by display name. The 4,901-entry trial uses generated names, repeating illustrations by category and three original local examples. No service, keyboard verification, workflow or push.
 - 2026-12-23T14:34Z Iteration 2 is registered on the original App catalog entry, signed locally at 9f16f65c1. I checked the registered large and compact renders and the final search with 613 matches. The earlier trial had 612 before the examples changed. Generated products now omit unrelated descriptions.
+- 2026-12-23T15:15Z OS T782 landed in fef56bfad. Its generated examples distinguish the access an app would receive on installation, a refused request and the current rights of an installed app. A command error means no answer. The page will read the corresponding T807 Look through T817. No new prompt is implied.
+- 2026-12-23T15:16Z OS and Kit confirmed that Look will distinguish granted and refused access, retain unknown kinds and separate the installation offer from current access. Asked to check the source and version in the examples before implementing the page.
+- 2026-12-23T15:17Z Kit confirmed that Look already includes source and commit. Requested the same on Access for the installed copy and optional offered version text for the app page. Omit the version label if unknown. Compare commits even when two builds show the same version.
+- 2026-12-23T15:21Z OS and Kit agreed in T807 and T817 to distinguish an unreadable set of rules from a refusal. The service will also say whether the app requested a right already granted by the image. The Store can now separate those two cases.
+- 2026-12-23T15:40Z OS confirmed that a listing is selected for the computer’s architecture. Choose the source’s default branch if available, then stable, then the first branch by name. Look supplies the final branch. T807 and T817 will expose it. T889 showed why matching the name alone fails.
+- 2026-12-23T15:45Z Starting an isolated, offline branch selection trial from T889 with generated sources, architectures and delayed refreshes. The owner preview stays unchanged.
+- 2026-12-23T15:47Z T807 ranks matching architecture and ID by source default, stable, then Rust string order. Its metadata helper reads a branch without checking architecture. A mixed-architecture catalogue could therefore give the right offer the wrong description. Testing the split with generated examples.
+- 2026-12-23T15:48Z OS has clarified the matching rule. An app entry needs an exact Flatpak bundle app/ID/ARCH/BRANCH. The component ID cannot identify a build. The original T889 trial included some entries without bundles, including the unprocessed Preview package metadata. Repeating the trial with the exact rule.
+- 2026-12-23T15:48Z The metadata helper could select the description of a different app or architecture. OS agreed to require the complete Flatpak bundle including app ID, architecture and branch. The component ID alone cannot select the text or artwork. The local trial follows that rule.

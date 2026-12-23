@@ -4,11 +4,13 @@
 
 TARGET_DIR holds kit-system and kit-system-fake-power (cargo's release folder). Prints one
 PASS or FAIL line a case, and exits non-zero on any FAIL. The cases are the apps side's: no
-service, a value, what is not known as null (never 0), no battery as a value of its own, the
-service going and coming back (a reconnect), the bus going, no bus at all; and the helper at rest:
-no line and no wakeup of any of its threads in 10 seconds.
+service, a value, what is not known as null (never 0), no battery as a value of its own, a battery
+the service says nothing about (unknown, not absent), the service going and coming back (a
+reconnect), the bus going, no bus at all; a bus that comes, answers or lets the helper subscribe
+only later (found with no restart); and the helper at rest: no line and no wakeup of any of its
+threads in 10 seconds.
 """
-import json, os, select, signal, subprocess, sys, tempfile, time
+import json, os, select, signal, socket, subprocess, sys, tempfile, time
 
 target = sys.argv[1]
 HELPER = os.path.join(target, "kit-system")
@@ -78,6 +80,8 @@ bus_path = os.path.join(state, "bus")
 daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1",
                          f"--address=unix:path={bus_path}"], capture_output=True, text=True, check=True)
 bus_pid = int(daemon.stdout.split()[1])
+# The other buses started below, to be ended with it.
+others = []
 address = f"unix:path={bus_path}"
 # MALLOC_ARENA_MAX as the framework's launcher sets it for an app, whose environment the helper has.
 env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2")
@@ -156,6 +160,11 @@ try:
     v = value(out.json())
     report(v == {"isPresent": False, "percentage": None, "state": None, "timeToEmpty": None, "timeToFull": None,
                  "health": None, "chargeCycles": None}, "no-battery", json.dumps(v))
+
+    # The service does not say whether there is a battery: not known, which is not "none".
+    tell(fake, fake_out, {"display": {"IsPresent": None}})
+    line = out.json()
+    report(line == {"source": "power.battery", "state": "unknown"}, "battery-not-said-is-unknown", json.dumps(line))
 
     # An app: Node with the package, watching the battery through a helper it starts itself. At
     # rest, neither the app nor its helper wakes in 10 seconds. And an app that watches nothing
@@ -299,15 +308,99 @@ try:
     report(first == {"protocol": 1, "family": "power"} and line == {"source": "power.battery", "state": "noService"},
            "no-bus", json.dumps(line))
     report(helper.poll() is None, "no-bus-stays")
-    helper.stdin.close(); helper.wait(2)
+    report(out.next(3.5) is None, "no-bus-is-said-once", "two more tries, no line")
+    helper.stdin.close()
+    report(helper.wait(2) == 0, "no-bus-ends-with-its-input")
+
+    # The first connection or the subscription fails, and the bus is right later: the helper finds
+    # it by itself.
+
+    def bus_at(name, rules=""):
+        """A bus of its own at `name`; `rules` go in its policy. Gives its process id."""
+        path = os.path.join(state, name)
+        with open(path + ".conf", "w") as f:
+            f.write(f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:path={path}</listen><policy context="default">
+<allow send_destination="*" eavesdrop="true"/><allow receive_sender="*"/><allow own="*"/>{rules}
+</policy></busconfig>""")
+        if os.path.exists(path):
+            os.unlink(path)
+        started = subprocess.run(["dbus-daemon", f"--config-file={path}.conf", "--fork", "--print-pid=1"],
+                                 capture_output=True, text=True, check=True)
+        others.append(int(started.stdout.split()[0]))
+        return others[-1]
+
+    def late(name, spoil, first_state):
+        """The helper on a bus that is wrong at first (`spoil` makes it so, and gives the way to end
+        that), then right, with the service on it."""
+        path = os.path.join(state, name)
+        its = {"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={path}", "DBUS_SESSION_BUS_ADDRESS": f"unix:path={path}"}
+        put_right = spoil(path)
+        t = time.monotonic()
+        helper, out = start_helper(its)
+        out.json()
+        line = out.json(8.0)
+        report(line == {"source": "power.battery", "state": first_state}, f"{name}-is-{first_state}",
+               f"{json.dumps(line)} after {time.monotonic() - t:.1f} s")
+        put_right()
+        bus_at(name)
+        service = subprocess.Popen([FAKE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=dict(env, **its))
+        assert Lines(service).next() == "fake-power: ready"
+        t = time.monotonic()
+        # The bus may be found just before the service: then "no service" comes first.
+        seen = []
+        while not seen or (seen[-1] is not None and not value(seen[-1])):
+            seen.append(out.json(12.0))
+        v = value(seen[-1])
+        report(v and v["percentage"] == 57.0, f"{name}-found-by-itself", f"{len(seen)} line(s), {time.monotonic() - t:.1f} s after it was right")
+        tell(service, Lines(service), {"display": {"Percentage": 44}})
+        v = value(out.json())
+        report(v and v["percentage"] == 44.0, f"{name}-then-followed", json.dumps(v))
+        helper.stdin.close()
+        report(helper.wait(2) == 0, f"{name}-ends-with-its-input")
+        service.kill(); service.wait()
+
+    def silent(path):
+        taker = socket.socket(socket.AF_UNIX)
+        taker.bind(path)
+        taker.listen(16)
+        return taker.close
+
+    def refusing(path):
+        pid = bus_at(os.path.basename(path), '<deny send_destination="org.freedesktop.DBus" '
+                     'send_interface="org.freedesktop.DBus" send_member="AddMatch"/>')
+
+        def end():
+            # Gone, not only told to go: a bus that ends removes its socket's file, which would be
+            # the next one's by then.
+            os.kill(pid, signal.SIGTERM)
+            while os.path.exists(f"/proc/{pid}") and open(f"/proc/{pid}/stat").read().split()[2] != "Z":
+                time.sleep(0.02)
+        return end
+
+    late("bus-later", lambda path: lambda: None, "noService")
+    late("bus-that-never-answers", silent, "noService")
+    late("subscription-refused", refusing, "unknown")
+
+    # On a bus that never answers, the helper ends at once when its input does.
+    path = os.path.join(state, "silent")
+    done = silent(path)
+    helper, out = start_helper({"DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={path}"})
+    out.json()
+    t = time.monotonic()
+    helper.stdin.close()
+    report(helper.wait(2) == 0 and time.monotonic() - t < 1.0, "ends-while-it-connects", f"{time.monotonic() - t:.2f} s")
+    done()
 
     # Another family: refused with a usage line, before any line on the output.
     r = subprocess.run([HELPER, "nothing"], capture_output=True, text=True, env=env, timeout=5)
     report(r.returncode == 2 and r.stdout == "", "unknown-family", f"exit {r.returncode}")
 finally:
-    try:
-        os.kill(bus_pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
+    for pid in [bus_pid, *others]:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
 
 sys.exit(1 if failed else 0)

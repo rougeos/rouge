@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T14:17Z
+updated: 2026-12-23T14:52Z
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
 
@@ -234,3 +234,7 @@ A visual change: designed with the owner first.
 - 2026-12-23T14:12Z The desktop part is read and accepted by the coordinator: no second run. The one failing line was a fault of its own (T683), fixed on main since (ed812eda8).
   - Left before landing: the framework run 51350372713, then the renderer pin; it lands joined with main.
 - 2026-12-23T14:17Z T812's desktop run (51351679783) is green in all four parts and holds this change whole (0c2049d4f), so the compositor part has a full green run as well.
+- 2026-12-23T14:51Z The framework run on the pushed head (0c2049d4f) is green: 51350372713
+  - it lands with the renderer pin; nothing more to do on the branch before that
+- 2026-12-23T14:52Z More exactly on that framework run: every required part is green; one x86_64 part failed on a check that is not ours
+  - decoded-pixels.many.gone, the memory left after pictures are closed (behaviour-1 on x86_64); nothing of a window's edge is in it

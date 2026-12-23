@@ -1,0 +1,5 @@
+[Context]
+shared=network;
+sockets=pulseaudio;wayland;
+devices=dri;
+filesystems=~/user;
