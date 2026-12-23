@@ -5,7 +5,7 @@ status: in-progress
 owner: t131-emoji
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T03:51Z
+updated: 2026-12-23T04:07Z
 ---
 
 ## Goal
@@ -36,3 +36,10 @@ Then the owner chooses: use one, or draw our own.
   - current Unicode list: Emoji 18.0 (3,963 fully-qualified emoji in its test file)
   - candidates found so far: Noto Color Emoji (2D, and a new 3D style), Twemoji (artwork only upstream; fonts are community builds), OpenMoji, Fluent Emoji (artwork only; a community webfont), Blobmoji (archived 2024), Tossface
   - fonts and pictures are kept outside the repository, in the gitignored build folder
+- 2026-12-23T04:07Z Coverage measured from each set's own files against the Emoji 18.0 test list (3,963 emoji)
+  - Noto Color Emoji 2.057 (bitmap and vector builds) and Noto 3D 3.054: 3,963, all of 18.0
+  - OpenMoji 17.0 and Twemoji 17.0.3: 3,944, everything up to 17.0, none of 18.0's 19
+  - Blobmoji (archived): 3,788; Tossface 1.6.1: 3,664
+  - Fluent (Microsoft's artwork, community font build): 3,145; no country flags, no families, no mixed skin tones
+  - method: shaped every sequence with HarfBuzz, counted it when it gives one glyph that has color data
+  - sample subsets made for the page (about 130 emoji), and the renderer's color table support read from its sources

@@ -5,9 +5,7 @@ status: in-progress
 owner: scrolling agent
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T04:04Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T04:09Z
 parent: T034
 preview: page Icons as a 1x display shows them
 ---
@@ -39,6 +37,14 @@ Same question as before: do we fit our icons to whole pixels at scale 1, and how
 4. Fitted stems everywhere, round shapes included: the third row
 
 Lean: 1
+
+## Answer
+
+- 2026-12-23T04:07Z wrote: I submitted feedback already.
+
+## Thread
+
+- 2026-12-23T04:07Z owner: I asked for changes to the agent directly. Re-open the task when ready.
 
 ## Done when
 
@@ -105,3 +111,15 @@ Lean: 1
 - 2026-12-23T04:04Z The owner, 2026-12-22, to the coordinator: "Could we try an option where we fit the icons but add a 2px stroke? Also, what does Apple do for Apple Symbols? What are their stroke sizes? Are they fitted to Retina pixels?"
   - A third new candidate goes to the agent: every stroke two pixels wide at scale 1 and fitted. A line of an even width sits on whole pixels, so a line on the icon's center stays centered and sharp, and the whole icon has one weight.
   - Apple's symbols, from this repository's own measurement (kit/docs/icons-at-1x.md): regular weight about 1.1 pt at 14 pt and 1.2 pt at 16 pt, against ours at 1.02 and 1.17; and no fitting at scale 2 either (the plus at 16 pt has none of its straight edges on a device pixel at 2x).
+- 2026-12-23T04:07Z answered: I submitted feedback already.
+- 2026-12-23T04:08Z Model built: centerSoft, center2px and (asked by the coordinator) fitted2px in icon-fit.ts; symmetry and center-shift measured over the whole set (test/icons-at-1x-center.ts).
+  - Centered candidates: stems placed symmetrically (ties away from the center, from the center outward), a subpath cut where a center run starts and ends so only the run changes width.
+  - Model, 16 px outline: of 599 icons symmetric left-right today, fitted keeps 108, mixed 166, centered soft 588, centered 2 px 587, fitted 2 px 576. Rendering the entries at scale 1 next.
+- 2026-12-23T04:09Z What other systems do with a line on an icon's center at scale 1, from a research agent's reading of the makers' guidelines and of the drawings themselves (2026-12-22).
+  - A 2 px line, sharp and centered, heavier: GNOME's symbolic icons at 16 px; Material Icons, Lucide, Feather and Tabler at their own 24 px.
+  - A 1 px line shifted half a pixel, sharp and off center: Windows' Segoe Fluent Icons (the plus's bar in column 7 of 16), VS Code's Codicons, KDE's Breeze. Not applied evenly even within one set: the plus is shifted and the chevron is not.
+  - Centered and left soft: Microsoft's Fluent System Icons (seven drawn sizes, still centered on a half pixel), Material Symbols at 20 px, Phosphor, and macOS's symbols by our own measurement.
+  - A 1.5 px line with one edge on the grid, a quarter pixel off center: GitHub's Octicons.
+  - Fitting when drawn is rare (Haiku's icon format, an opt-in in WPF). Windows' icon font carries no hinting at all: it is fitted when designed.
+  - Not confirmed: Segoe MDL2 Assets, and what Apple's own text says (its guidelines say nothing on the pixel grid).
+  - The table goes into the note beside the candidates.
