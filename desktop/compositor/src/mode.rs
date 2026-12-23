@@ -869,8 +869,7 @@ impl Comp {
                 let u = self.usable_rect();
                 let (uw, uh) = (u.size.w as i64, u.size.h as i64);
                 let min = Comp::smallest_of(w);
-                let s = Size::from(((uw * 2 / 3).max(1) as i32, (uh * 2 / 3).max(1) as i32));
-                let s = Size::from((s.w.max(min.w), s.h.max(min.h)));
+                let s = Size::from(((uw * 2 / 3).max(min.w as i64).max(1) as i32, (uh * 2 / 3).max(min.h as i64).max(1) as i32));
                 self.on_usable(w, Rectangle::new(
                     (clamp_to(u.loc.x as i64 + (uw - s.w as i64) / 2, i32::MIN as i64, i32::MAX as i64), clamp_to(u.loc.y as i64 + (uh - s.h as i64) / 2, i32::MIN as i64, i32::MAX as i64)).into(),
                     s,
