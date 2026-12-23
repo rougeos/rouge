@@ -10,11 +10,12 @@ system's accessibility interface on macOS (macax.swift). The app is app/descript
 - `description.long-name`: a name taken from an element's own text stops at 400 bytes, at the end of
   a character, for a status, and is the whole text for a button (docs/component-style.md, "Names
   and descriptions").
-- `description.password`: a password field is read as one, with the name given to it (`label`), and
-  its content as a dot a letter; the letters are nowhere, neither in what is read from outside nor in
-  the inspect tree (T984).
-- `description.password-typed`: Linux, with real keys: neither are they in what the app says as they
-  are typed.
+- `description.password`: a password field is read as one, with the name given to it (`label`) and no
+  group around it, as a field that can be typed in; the inspect tree has that name too. Its letters
+  are nowhere, neither in what is read from outside nor in the inspect tree: its content is absent,
+  as the renderer has it today, or a dot a letter (T984).
+- `description.password-typed`: Linux, with real keys: neither are the letters in what the app says
+  as they are typed.
 - `description.window-name`: the window has the name that the app declares (`kit.name`), in the
   inspect tree and as it is read from outside. For two apps: this one, and the same code under
   another declaration.
@@ -44,6 +45,8 @@ LONG_BUTTON = "b" + "ö" * 300
 BUTTON = "AXButton" if IS_MAC else "43"
 WINDOW = "AXWindow" if IS_MAC else "23"
 PASSWORD = "AXSecureTextField" if IS_MAC else "40"
+# What a field that can be typed in says: AT-SPI's editable, enabled and focusable.
+TYPED_IN = ["enabled"] if IS_MAC else [7, 8, 11]
 SECRET = "Kumquat7"  # what app/description.tsx's Fill puts in the password field
 REFUSED = "this system does not let the check read other apps (the Accessibility permission)"
 
@@ -53,11 +56,13 @@ class Refused(Exception):
 
 
 class Element(NamedTuple):
-    """An element as it is read: its text is a field's content."""
+    """An element as it is read: `text` is a field's content, `states` AT-SPI's numbers, or on macOS
+    whether it is enabled."""
     role: str
     name: str
     description: Optional[str]
     text: Optional[str]
+    states: list
 
 
 def linux_reader(pid):
@@ -71,7 +76,7 @@ def linux_reader(pid):
             # The reply is `(<'text'>,)`, in double quotes when the text holds a single one.
             text = said.strip()[3:-4] if said.strip().startswith("(<") else ""
             content = re.search(r' text=(".*") caret=', client.details(n))
-            out.append(Element(n["role"], n["name"], text or None, json.loads(content.group(1)) if content else None))
+            out.append(Element(n["role"], n["name"], text or None, json.loads(content.group(1)) if content else None, n["states"]))
         return out
 
     return read
@@ -94,7 +99,7 @@ def mac_reader(pid):
             raise Refused()
         # A password field is a text field by its role, and told by its subrole.
         return [Element(PASSWORD if n.get("subrole") == PASSWORD else n.get("role", ""), n.get("title") or n.get("description") or "",
-                        n.get("help"), n.get("value")) for n in map(json.loads, r.stdout.splitlines())]
+                        n.get("help"), n.get("value"), ["enabled"] if n.get("enabled") else []) for n in map(json.loads, r.stdout.splitlines())]
 
     return read
 
@@ -135,33 +140,30 @@ def window_names(a):
 
 
 def password(a, read):
-    """The password field empty, filled by the app, and typed into."""
-    def field(seen):
-        return next((e for e in seen if e.role == PASSWORD), None)
-
-    empty = field(read())
+    """The password field, filled by the app and then typed into."""
+    letters = lambda: (find(a.tree(), "letters") or {}).get("label")
     a.action("fill")
     a.inspect.idle(5)
-    seen = until(read, lambda s: (e := field(s)) is not None and (e.text or "") not in ("", "Password"), 5)
-    full, tree = field(seen), a.tree()
+    seen, tree = until(read, lambda s: any(e.role == PASSWORD for e in s)), a.tree()
+    field = next((e for e in seen if e.role == PASSWORD), None)
+    inside = (find(tree, "password") or {}).get("label")
     told = [e.role for e in seen if SECRET in f"{e.name} {e.description} {e.text}"]
-    inside = find(tree, "password") or {}
-    check("description.password", empty is not None and full is not None and empty.name == full.name == inside.get("label") == "Password for Ada"
-          and full.text == "•" * len(SECRET) and not told and SECRET not in json.dumps(tree),
-          {"empty": empty, "filled": full, "told in": told, "inspect": inside})
+    check("description.password", letters() == f"{len(SECRET)} letters" and field is not None and field.name == inside == "Password for Ada"
+          and set(TYPED_IN) <= set(field.states) and set(field.text or "") <= {"•"} and not told and SECRET not in json.dumps(tree),
+          {"read": field, "inspect": inside, "letters": letters(), "told in": told})
     if IS_MAC:
         return
     sys.path.insert(0, HERE)
     from atspi import Client
     from behaviour import click, typed
-    client = Client(a.p.pid)
-    click(a, "password")
-    with client.events() as ev:
+    with Client(a.p.pid).events() as ev:
+        click(a, "password")
         typed("Zebra")
-    changes = [l for l in ev.lines if "TextChanged" in l]
-    texts = [t for l in changes for t in re.findall(r"<'([^']*)'>", l)]
-    check("description.password-typed", len(changes) >= 5 and texts != [] and all(set(t) <= {"•"} for t in texts)
-          and not re.search("Kumquat|Zebra", " ".join(ev.lines)), {"changes": len(changes), "texts": texts[:12], "first": changes[:2]})
+    # The field's focus is heard, so what is typed after it would be too.
+    heard = any("StateChanged" in l and "'focused', 1" in l for l in ev.lines)
+    told = [l for l in ev.lines if re.search("Kumquat|Zebra|<'[A-Za-z]'>", l)]
+    check("description.password-typed", letters() == f"{len(SECRET) + 5} letters" and heard and not told,
+          {"letters": letters(), "focus heard": heard, "told in": told[:3], "signals": sorted({l.split(" ")[1] for l in ev.lines if " " in l})[:8]})
 
 
 def run(a):

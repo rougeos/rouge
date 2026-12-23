@@ -41,6 +41,10 @@ Each entry says what changed, and one of:
   - `useDisplayScale` gives the scale of the display the component's own surface is on.
   - A listener for keys (`addKeyListener`) hears those of every surface. Pass it
     `useContext(SurfaceContext)` to hear only those typed in the component's own.
+- **Note. A password field needs no group around it to be named** (T984). A screen reader is given the
+  field's own `label`, as for any field. The inspect interface's `tree`, which checks read, left it
+  out and has it now. A group you put around one only for its name can go: with it the name is said
+  twice.
 - **New. Alt+Left and Alt+Right run Back and Forward outside macOS** (T548;
   [commands.md](commands.md), "The mouse's back and forward buttons"). They are in
   `STANDARD_ALTERNATES`. A field that has the focus keeps them, to move by a word. The key shown in
