@@ -1,11 +1,11 @@
 ---
 id: T1079
 title: Files — Show the exact Save destination while comparing pictures
-status: in-progress
+status: done
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:26Z
+updated: 2026-12-23T22:29Z
 parent: T659
 ---
 
@@ -19,7 +19,7 @@ Prepare a design comparison for T659. Keep the existing Attach and Save examples
 
 - [x] Try the current Downloads example and longer paths with repeated folder names. Distinguish an escaped byte from a literal name. Preserve ordinary names and joining characters. Review long and bidirectional examples.
 - [x] Keep the filename, destination and buttons legible with and without Quick Look. Check the focused examples offscreen and check types. Keep the current preview available until coordinator review.
-- [ ] Share pictures and a proposed iteration through T659 for owner review. Leave live file access and verification for the approved design.
+- [x] Share pictures and a proposed iteration through T659 for owner review. Leave live file access and verification for the approved design.
 
 ## Log
 
@@ -41,3 +41,15 @@ Prepare a design comparison for T659. Keep the existing Attach and Save examples
 - 2026-12-23T22:24Z blocked: Waiting for Apps review of the centered comparison and T659 handoff. The long unbroken sample requires Kit T687.
 - 2026-12-23T22:24Z unblocked: Checking title discovery and preparing a separate T687-capable design worktree for the Tasks launcher. Keeping the existing T659 registration unchanged.
 - 2026-12-23T22:26Z The launcher can discover the centered design and use its matching T866 native module. There is no exact installed package stamp for b7b300fd6, so a first launch will need the standard workspace step. Leaving that step to the launcher. Checking the full Kit and Apps entry roots and removing an extra Browse Home export from the isolated sample.
+- 2026-12-23T22:28Z The separate local preview on b7b300fd6 passed scoped types. Both launcher roots supplied 69 entry files with no loading errors. All eight sample titles resolved uniquely through the branch’s focus selector. Light and dark drawings show three distinct generated pictures on the existing 52-point T650 panel. Native module and input hashes matched.
+  - No installed package stamp matched this checkout, so standard JS workspace preparation remains for the first launch. No preview registration, owner message, window, build, workflow or install.
+- 2026-12-23T22:28Z blocked: Waiting for Apps review and T659 registration by the coordinator. The current preview is unchanged.
+- 2026-12-23T22:29Z unblocked: Compared the eight offscreen layouts. Checked the source hashes, native module and entry discovery again, then registered the design examples for T659 iteration 4.
+- 2026-12-23T22:29Z checked: Share pictures and a proposed iteration through T659 for owner review. Leave live file access and verification for the approved design.
+- 2026-12-23T22:29Z done
+
+## Result
+
+T659 iteration 4 includes all eight sample dialogs. The new destination wraps a long name, distinguishes two lookalike folders and stays visible beneath Quick Look. The Attach and Save controls remain available.
+
+This was a design trial using generated files. The owner’s first launch, input and live handoff remain in T659. No product change landed.

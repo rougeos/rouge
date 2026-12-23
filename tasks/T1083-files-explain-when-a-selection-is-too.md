@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:28Z
+updated: 2026-12-23T22:31Z
 parent: T659
 ---
 
@@ -24,3 +24,5 @@ Keep navigation separate from attaching documents. Prepare the controller for T6
 ## Log
 
 - 2026-12-23T22:28Z started: Checking the silent refusal on the signed Select All branch. Tracing the limits on observation and confirmation through deliberate filter changes.
+- 2026-12-23T22:31Z On c02cc60c3, confirming 1,001 files kept the full selection and made no pin. The dialog controller gave no reason for the refusal.
+  - A filter can reduce that selection to 1,000 without a prior observation. Keep the existing requirement for explicit selection and report that condition as well.

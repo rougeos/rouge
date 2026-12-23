@@ -5,11 +5,11 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:21Z
+updated: 2026-12-23T22:29Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
-preview: canvas kit/t659-shared-panel: Attach a Picture; Save a Picture
+preview: canvas kit/t1079-save-preview: Save in Downloads; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
 ---
 
 ## Goal
@@ -33,6 +33,10 @@ A person should be able to attach a picture in another app, try several pictures
   - your turn: How does switching between comparing pictures and completing the dialog feel?
 - 2026-12-23T14:56Z agent, iteration 3: Attach and Save now open in Downloads with the same three sample pictures. Select 01 Dawn.svg in Save and press Space to compare it with the other pictures. Save As keeps Cover.svg.
   - The earlier example used a custom location in the sidebar. No real files or permissions change. Does the ordinary layout make it clear which file will be saved?
+- 2026-12-23T22:29Z agent, iteration 4: Save now shows the full destination above Save As, with the new filename in bold. In Save in Downloads, Quick Look shows 01 Dawn.svg while Save would create Cover.svg. Try comparing pictures and editing the name.
+  - Save in Nested Folders and Save a Long Name show how the destination wraps. The Byte and Literal examples use two different folders whose names used to look identical.
+  - The pictures and Mail draft are samples. No real files change. I checked the layouts offscreen. First launch may take a little longer for workspace setup.
+  - Is it clear which file you’re looking at and exactly where the new one will go?
 
 ## Done when
 
@@ -179,3 +183,6 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T22:14Z T1075 preserved the destination in 25 handoffs. T1079 will compare the displayed name and location while Quick Look shows a different picture. Keep the current preview until review.
   - T1077 found that Quick Look can show a hidden picture if given every file in the folder while a filter is pending. T1078 shares the visible rows with the table and uses the complete folder only for revisions and confirmation.
 - 2026-12-23T22:21Z The T1079 comparison with Kit on main shows all 224 characters thanks to T687. Its fixed Quick Look layout overlaps at smaller sizes. The registered preview includes a separate centered draft, so repeat the comparison with that draft before drawing a conclusion about it.
+- 2026-12-23T22:29Z preview: canvas kit/t1079-save-preview: Save in Downloads; Save in Nested Folders; Save a Long Name; Save in a Byte Folder; Save in a Literal Folder; Save in Mixed Scripts; Attach a Picture; Save a Picture
+- 2026-12-23T22:29Z Iteration 4 uses the centered Quick Look trial and a Kit build with long name wrapping. I checked both entry roots, all eight titles, the matching native module and the offscreen drawings. The examples use three generated pictures.
+  - The first Tasks launch needs normal workspace setup. At 680 × 360 the long example leaves a small picture and can partly cover a row. The destination and actions remain clear. Live input, portal grants and production integration remain open.

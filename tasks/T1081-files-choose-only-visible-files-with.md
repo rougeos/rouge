@@ -5,7 +5,7 @@ status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T22:27Z
+updated: 2026-12-23T22:29Z
 blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 parent: T659
 ---
@@ -40,3 +40,4 @@ Keep navigation and deliberate mixed selections separate. Do not drop files sile
 - 2026-12-23T22:27Z blocked: Waiting for the joint Kit workflow on both Linux targets and coordinator landing.
 - 2026-12-23T22:27Z I replayed the two failures and verified the patch, including the 1,000-file answer in order and the refusal of 1,001 files. The Linux arm64 replay passed 200 cases with one macOS skip. Types and structure passed.
   - Checked the signature, parent and exact diff for c02cc60c3. Requested joint checks with Kit after T1078.
+- 2026-12-23T22:29Z Kit confirmed that c02cc60c3 follows T1078 in the next combined run. The current run covers T1072 and earlier changes.
