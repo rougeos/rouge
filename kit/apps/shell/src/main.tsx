@@ -1,0 +1,16 @@
+// The desktop's one program (T809, D236): the parts of the desktop that are drawn by the framework,
+// side by side in one tree. The compositor starts it from its piece file, and again each time it
+// ends (kit/docs/shell-surfaces.md); the design is kit/docs/proposals/desktop-program.md.
+//
+// A part is a component with no props, from a package of its own in kit/apps/, that mounts its
+// `<ShellSurface>`s itself. To add one: its package among this one's dependencies, and its line
+// below. An error in a part stops at its `<Part>`; a part that would do slow work does it in
+// another process, as all of them share this thread.
+import { Part, render } from "@rouge-kit/react";
+import { MenuBar } from "@rouge-kit/shell-menubar";
+
+render(
+  <>
+    <Part name="menu-bar"><MenuBar /></Part>
+  </>,
+);
