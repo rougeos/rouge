@@ -15,9 +15,21 @@
 //! that never answers, from its first moment. `quit`, or the end of the input,
 //! ends it: the player goes from the bus. It prints `fake-player: ready` once it holds the name,
 //! `fake-player: set` after each change, and `fake-player: called METHOD` for each call.
+//!
+//! Its track and where it is in it, which a real player does not signal as it moves:
+//! `{"length":N}` (microseconds; `null` for a stream with none) is in its metadata as it is, lies
+//! included: a number as its JSON says (whole, or with a fraction), `"NaN"`, `"Infinity"` and
+//! `"-Infinity"` as such numbers, any other text as text. `{"rate":R}` is its rate, a number read
+//! the same way (any lie but a number is 1).
+//! `{"position":N}` moves it there and says nothing, as a player's clock does; `{"seek":N}` moves it
+//! and says `Seeked`; `{"seeks":N}` seeks N times, a millisecond apart, to 1 s and a millisecond
+//! more each time (`fake-player: seeked` after). `{"positionAnswer":"hold"}` answers no read of its
+//! position until `"answer"`, and `"fail"` refuses one. A new title, Next and Previous are a new
+//! track (its `mpris:trackid`), at 0.
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use zbus::interface;
 use zbus::names::BusName;
@@ -36,6 +48,14 @@ struct State {
     can: [bool; 4],
     refusal: Option<String>,
     skips: u32,
+    /// The track's count, its id's last part.
+    track: u32,
+    /// As its JSON said; `None`: a stream.
+    length: Option<serde_json::Value>,
+    rate: serde_json::Value,
+    /// Where it was, in microseconds, and when.
+    position: i64,
+    since: Instant,
 }
 
 const CAN: [&str; 4] = ["CanPlay", "CanPause", "CanGoNext", "CanGoPrevious"];
@@ -49,7 +69,42 @@ impl State {
         if let Some(a) = &self.artist {
             m.insert("xesam:artist".to_string(), OwnedValue::try_from(Value::from(a.clone())).unwrap());
         }
+        let id = zbus::zvariant::ObjectPath::try_from(format!("/org/mpris/MediaPlayer2/Track/{}", self.track)).unwrap();
+        m.insert("mpris:trackid".to_string(), OwnedValue::try_from(Value::from(id)).unwrap());
+        if let Some(v) = self.length.as_ref().and_then(as_value) {
+            m.insert("mpris:length".to_string(), OwnedValue::try_from(v).unwrap());
+        }
         m
+    }
+
+    fn rate(&self) -> f64 {
+        match as_value(&self.rate) {
+            Some(Value::F64(r)) => r,
+            Some(Value::I64(r)) => r as f64,
+            Some(Value::U64(r)) => r as f64,
+            _ => 1.0,
+        }
+    }
+
+    /// Where it is now: moving while it plays, at its rate (one past 0 to 100, a lie, moves it as 1).
+    fn position_now(&self) -> i64 {
+        if self.status != "Playing" {
+            return self.position;
+        }
+        let rate = Some(self.rate()).filter(|r| (0.0..=100.0).contains(r)).unwrap_or(1.0);
+        self.position.saturating_add((self.since.elapsed().as_micros() as f64 * rate) as i64)
+    }
+
+    /// Before a change of state or rate: where it is now becomes where it was.
+    fn settle(&mut self) {
+        self.position = self.position_now();
+        self.since = Instant::now();
+    }
+
+    fn new_track(&mut self) {
+        self.track += 1;
+        self.position = 0;
+        self.since = Instant::now();
     }
 
     fn player_props(&self) -> HashMap<&'static str, Value<'static>> {
@@ -57,6 +112,7 @@ impl State {
             ("PlaybackStatus", Value::from(self.status.clone())),
             ("Metadata", Value::from(self.metadata())),
             ("CanControl", Value::from(true)),
+            ("Rate", Value::from(self.rate())),
         ]);
         for (k, v) in CAN.iter().zip(self.can) {
             p.insert(k, Value::from(v));
@@ -65,8 +121,14 @@ impl State {
     }
 }
 
-/// The state, the way to the loop (`None` says a call changed the state), and the hold on reads.
-struct Player(Arc<Mutex<State>>, tokio::sync::mpsc::UnboundedSender<Option<String>>, tokio::sync::watch::Receiver<bool>);
+/// The state, the way to the loop (`None` says a call changed the state), the hold on reads, and
+/// how a read of its position is answered.
+struct Player(
+    Arc<Mutex<State>>,
+    tokio::sync::mpsc::UnboundedSender<Option<String>>,
+    tokio::sync::watch::Receiver<bool>,
+    tokio::sync::watch::Receiver<String>,
+);
 
 impl Player {
     fn call(&self, method: &str, change: impl FnOnce(&mut State)) -> zbus::fdo::Result<()> {
@@ -84,22 +146,51 @@ impl Player {
 #[interface(name = "org.mpris.MediaPlayer2.Player")]
 impl Player {
     fn play(&self) -> zbus::fdo::Result<()> {
-        self.call("Play", |s| s.status = "Playing".into())
+        self.call("Play", |s| {
+            s.settle();
+            s.status = "Playing".into();
+        })
     }
     fn pause(&self) -> zbus::fdo::Result<()> {
-        self.call("Pause", |s| s.status = "Paused".into())
+        self.call("Pause", |s| {
+            s.settle();
+            s.status = "Paused".into();
+        })
     }
     fn next(&self) -> zbus::fdo::Result<()> {
         self.call("Next", |s| {
             s.skips += 1;
             s.title = Some(format!("next {}", s.skips));
+            s.new_track();
         })
     }
     fn previous(&self) -> zbus::fdo::Result<()> {
         self.call("Previous", |s| {
             s.skips += 1;
             s.title = Some(format!("previous {}", s.skips));
+            s.new_track();
         })
+    }
+    #[zbus(property)]
+    async fn position(&self) -> zbus::fdo::Result<i64> {
+        let mut answer = self.3.clone();
+        loop {
+            let how = answer.borrow_and_update().clone();
+            match how.as_str() {
+                "hold" => {
+                    if answer.changed().await.is_err() {
+                        break;
+                    }
+                }
+                "fail" => return Err(zbus::fdo::Error::NotSupported("no position here".into())),
+                _ => break,
+            }
+        }
+        Ok(self.0.lock().unwrap().position_now())
+    }
+    #[zbus(property)]
+    fn rate(&self) -> f64 {
+        self.0.lock().unwrap().rate()
     }
     #[zbus(property)]
     async fn playback_status(&self) -> String {
@@ -150,6 +241,7 @@ impl Root {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = std::env::args().nth(1).ok_or("usage: kit-system-fake-player NAME [--hold]")?;
     let (hold_tx, hold_rx) = tokio::sync::watch::channel(std::env::args().nth(2).as_deref() == Some("--hold"));
+    let (answer_tx, answer_rx) = tokio::sync::watch::channel("answer".to_string());
     let state = Arc::new(Mutex::new(State {
         identity: name.clone(),
         status: "Stopped".into(),
@@ -158,6 +250,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         can: [true; 4],
         refusal: None,
         skips: 0,
+        track: 0,
+        length: None,
+        rate: serde_json::json!(1.0),
+        position: 0,
+        since: Instant::now(),
     }));
 
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Option<String>>();
@@ -177,7 +274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let conn = zbus::connection::Builder::session()?
             .name(format!("{ROOT}.{name}"))?
             .serve_at(PATH, Root(state.clone()))?
-            .serve_at(PATH, Player(state.clone(), called_tx, hold_rx))?
+            .serve_at(PATH, Player(state.clone(), called_tx, hold_rx, answer_rx))?
             .build()
             .await?;
         say("fake-player: ready");
@@ -203,6 +300,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("fake-player: not JSON: {line}");
                 continue;
             };
+            let seek = |us: i64| {
+                let conn = conn.clone();
+                async move { conn.emit_signal(None::<BusName>, PATH, PLAYER, "Seeked", &(us,)).await }
+            };
+            if let Some(us) = change.get("seek").and_then(|n| n.as_i64()) {
+                {
+                    let mut s = state.lock().unwrap();
+                    s.position = us;
+                    s.since = Instant::now();
+                }
+                seek(us).await?;
+                say("fake-player: set");
+                continue;
+            }
+            if let Some(n) = change.get("seeks").and_then(|n| n.as_u64()) {
+                for i in 0..n as i64 {
+                    let us = 1_000_000 + i * 1000;
+                    {
+                        let mut s = state.lock().unwrap();
+                        s.position = us;
+                        s.since = Instant::now();
+                    }
+                    seek(us).await?;
+                    tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+                }
+                say("fake-player: seeked");
+                continue;
+            }
             if let Some(n) = change.get("flood").and_then(|n| n.as_u64()) {
                 for i in 0..n {
                     let props = {
@@ -219,10 +344,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (props, identity) = {
                 let mut s = state.lock().unwrap();
                 if let Some(v) = change.get("status").and_then(|v| v.as_str()) {
+                    s.settle();
                     s.status = v.into();
+                }
+                if let Some(v) = change.get("rate") {
+                    s.settle();
+                    s.rate = v.clone();
                 }
                 if let Some(v) = change.get("title") {
                     s.title = v.as_str().map(str::to_string);
+                    s.new_track();
+                }
+                if let Some(v) = change.get("length") {
+                    s.length = (!v.is_null()).then(|| v.clone());
+                }
+                if let Some(us) = change.get("position").and_then(|v| v.as_i64()) {
+                    s.position = us;
+                    s.since = Instant::now();
+                }
+                if let Some(v) = change.get("positionAnswer").and_then(|v| v.as_str()) {
+                    let _ = answer_tx.send(v.to_string());
                 }
                 if let Some(v) = change.get("artist") {
                     s.artist = v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect());
@@ -252,6 +393,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Ok::<(), Box<dyn std::error::Error>>(())
     })
+}
+
+/// A value of the JSON on its input, as sent on the bus: lies included.
+fn as_value(v: &serde_json::Value) -> Option<Value<'static>> {
+    match v {
+        serde_json::Value::Number(n) => n.as_i64().map(Value::from).or_else(|| n.as_u64().map(Value::from)).or_else(|| n.as_f64().map(Value::from)),
+        serde_json::Value::String(s) => Some(match s.as_str() {
+            "NaN" => Value::from(f64::NAN),
+            "Infinity" => Value::from(f64::INFINITY),
+            "-Infinity" => Value::from(f64::NEG_INFINITY),
+            _ => Value::from(s.clone()),
+        }),
+        serde_json::Value::Bool(b) => Some(Value::from(*b)),
+        _ => None,
+    }
 }
 
 fn say(text: &str) {
