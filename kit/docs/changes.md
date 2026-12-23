@@ -154,6 +154,11 @@ Each entry says what changed, and one of:
   need nothing set up: a new `HOME` is enough for a check.
   - Where they are, for each way to start an app from a checkout: [the README](../packages/system/README.md#the-apps-own-folders).
   - `kit-react start` in a checkout runs under the installed app's id and still gives none.
+- **New. `kit-react package --id ID` makes a trial build of an app under another id** (T883;
+  [making-an-app.md](making-an-app.md#packaging-it)). On Rouge an app under `com.rougeos` will start only
+  from the image (T527), so a package that you install in an account to try it needs an id outside that
+  namespace. The app's bus name, entry, icon and folders follow the id, and its
+  name reads "Notes (Trial)". Without `--id` nothing changes.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
