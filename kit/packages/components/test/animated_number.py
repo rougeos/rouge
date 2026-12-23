@@ -25,9 +25,9 @@ The checks:
 - `animated-number.steady`: with steady width, the word after the number does not move while
   digits roll (and they did roll); `animated-number.slide`: without it, a change of width moves
   the word after it through frames between its two places (it slides, it does not jump).
-- `animated-number.per-place`: +1 then +10 80 ms later (1234, 1235, 1245): each place rolls once,
-  on its own, and the two rolls are drawn together (a frame where both places have a digit
-  leaving): the second change does not restart the first place's roll.
+- `animated-number.per-place`: +1, then +10 as soon as the units are seen to roll (1234, 1235,
+  1245): each place rolls once, on its own, and the two rolls are drawn together (a frame where
+  both places have a digit leaving): the second change does not restart the first place's roll.
 - `animated-number.queue`: +1 twice 50 ms apart (1234 to 1236), the default: the units roll to 5,
   which is seen (drawn at more than 0.3 opacity), then on to 6 in a roll of its own that starts
   100 ms or more after 5's. `animated-number.retarget`: the same with `whileRolling="retarget"`:
@@ -200,6 +200,15 @@ def set_to(a, button):
     press(a, button)
     a.inspect.idle(5)
     time.sleep(0.45)
+
+
+def wait_roll(a, number, place, timeout=2.0):
+    """Waits until a digit of `place` is drawn on its way, in or out: its roll is on screen."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        moving = (DIGIT.match(e["id"]) for e in a.inspect.call("unsettled"))
+        if any(m and m.group(1) == number and int(m.group(2)) == place for m in moving):
+            return
 
 
 # What the leaving digit must show (animated-number.exit-visible): it keeps at least half its ink
@@ -536,9 +545,11 @@ def main():
         check("animated-number.slide", abs(hi - lo) > 4 and len(between) >= 2, {"from": lo, "to": hi, "between": len(between), "frames": len(xs)})
         settled_equals_fresh(a, "jump")
 
-        # Each place rolls on its own: 1234, 1235, then 1245 80 ms later.
+        # Each place rolls on its own: 1234, 1235, then 1245 while the units roll. The second press
+        # waits for the roll it sees, not for a time: the leaving digit is drawn for about 105 ms,
+        # and a fixed 80 ms put the second roll after it on a busy machine (T291).
         set_to(a, "b-thousand")
-        timed = record_timed(a, lambda: (press(a, "b-inc"), time.sleep(0.08), press(a, "b-ten")), 1.0)
+        timed = record_timed(a, lambda: (press(a, "b-inc"), wait_roll(a, "an", 0), press(a, "b-ten")), 1.0)
         before = {(p, e) for p, e, v in elements(timed[0][1], "an")} if timed else set()
         came = {}
         together = False
