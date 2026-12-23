@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T16:45Z
+updated: 2026-12-23T21:40Z
 waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
@@ -165,3 +165,13 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
   - Trial choice only: collapse identical duplicates and omit an ambiguous winning branch without promoting a different branch. No change to the application or review.
 - 2026-12-23T15:51Z OS confirmed the corrected helper now uses the full Flatpak bundle for the selected build. Its tests passed for mismatched app ID, different architecture, absent bundle and a Snap bundle. The scratch Store trial passed six offline cases. A real published catalog is still needed.
 - 2026-12-23T16:45Z For the Store access page, use the service’s Look and Access answers. An app can request access it does not need here. Keep the full list available and distinguish a refusal from a proven failure to run. T527 corrects a known error for names under the app’s own ID before these reports can be shown.
+- 2026-12-23T19:45Z The T997 review found Back is local to the button. When integrating the Store use the standard Back command only when there is history. Give the empty catalog a short accessible title and separate description.
+- 2026-12-23T20:30Z T1023 found both ID.png and ID.desktop.png in local metadata. Keep each declaration with its size and scale. An exact bundle match alone does not distinguish two branches claiming the same path. The controlled reader withheld contested icons and dropped late reads after a refresh.
+- 2026-12-23T20:31Z Asked OS on T807 and T669 to confirm active icon names and what is guaranteed when several branches declare one path. Local reads in T1023 relied on an unchanged active directory for one generation.
+- 2026-12-23T20:33Z OS T807 confirmed that the Store should read the declared cached filename at 64 or 128 pixels and scale one. Of 3,031 declarations per size on arm64, 3,030 files were present, including all 135 with the .desktop.png suffix. The x86_64 check covered metadata only.
+  - There is no build guarantee for a path shared by branches. Treat absent and contested files as unavailable for the offered build. T1023 used only a generated catalog for the read timings.
+- 2026-12-23T20:50Z In T1033 two readers finished 24 real PNG icons in a median 97 ms compared with 158 ms for one. The first icon took 7.5 ms compared with 6.5 ms. The first icon at the 95th percentile took 19.7 ms compared with 12.6 ms.
+  - This used the direct Linux arm64 reader and generated local sources. Measure the installed Store separately. The controller can already stop obsolete work and limit how many reads it starts.
+- 2026-12-23T20:50Z The working controller in T1033 was a trial. T1036 brings the scheduling and cancellation behavior into the Store. The installed reader and visible design remain separate.
+- 2026-12-23T21:40Z In T1063, replacing a catalog at the same path and timestamp put a new icon beside an old name. Replacing it back defeated checks on the path before and after the read. Keep the listing and artwork tied to one open catalog tree. Retire the old pair on refresh.
+  - The Linux arm64 trial held three folder handles per source. At 24 icons, two checks per icon added 48 metadata calls. Read access from the installed package remains unverified.

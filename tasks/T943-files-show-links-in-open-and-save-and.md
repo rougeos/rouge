@@ -5,7 +5,8 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:27Z
+updated: 2026-12-23T21:59Z
+blocked: Waiting for joint Kit verification on both Linux targets. T659 still covers the real chooser, focused default actions and owner review.
 parent: T659
 ---
 
@@ -93,3 +94,27 @@ Files currently knows that a row is a link. The row alone does not say what it p
 - 2026-12-23T19:21Z Verified Kit’s one-line correction in 11e5824d8 and started the same generated Files trial on arm64 in gh-51417713958. Check by 19:38 UTC. Kit has the independent native package run on x86_64.
 - 2026-12-23T19:27Z Linux arm64 gh-51417713958 passed 61 of 61 against the T976 native module at 11e5824d8. This includes entering a folder with a byte name and rejecting an indirect link whose destination changed. The test used controlled rows and reported React act warnings.
   - Started gh-51418797263 for x86_64 with the identical Kit and Files inputs. Check by 19:46 UTC. Owner review and real Table integration remain separate.
+- 2026-12-23T19:34Z Confirmed 61 of 61 on x86_64 gh-51418797263, including the same native batch, byte name and destination changes as arm64. File links, broken links and loops stayed disabled. Entering a folder link kept the Save draft. A destination change did not open either folder.
+  - This exercised the chooser with controlled rows. The scratch fixture reported a React act warning in each run. Clean up that boundary before promoting the trial to a suite. No change is active in the real dialogs.
+- 2026-12-23T19:34Z blocked: The controller and native trial passed. Waiting for T976 on main, the T659 design review, actual Table integration and the normal workflow.
+- 2026-12-23T19:45Z Integrate the default action from T659 on the focused table. Confirm folder links enter their current destination without granting the link or submitting a Save draft. Kit T1001 covers accessible availability.
+- 2026-12-23T20:06Z After T1001 lands, use isOpenable for a navigable folder link. Keep a file link disabled and a selectable document separate from an allowed confirmation. Retain the destination check on entry.
+- 2026-12-23T20:14Z Kit T976 now uses 408b0e57a on kit/e-linked-folders. Two checks waiting on the same mount were timing each other. Kit reported 15 passes in 15 attempts after separating the measurements. Waiting for the joint tree and the design review.
+- 2026-12-23T20:49Z Compared T976 at 408b0e57a with 11e5824d8 from the Files controller trials. The link lookup, binding and TypeScript interface match. The Rust changes in links.rs are confined to tests.
+  - Kit reports 102 checks each on btrfs and ext4 on arm64. The joint x86_64 run, T659 design and real table integration are still needed.
+- 2026-12-23T21:48Z unblocked: The current Kit tree includes T976. Combining the existing signed controller d385e1178 with 64db3c63f conflicts in navigation.test.mjs. Resolve on a fresh branch and check alongside the T1069 session contract. The T659 visual review is still open.
+- 2026-12-23T21:48Z started: Integrating the signed link controller against Kit T976 on 64db3c63f in a separate worktree. Checking compatibility with T1069 and the chooser default action.
+- 2026-12-23T21:51Z Combined the two navigation suites on 64db3c63f. The Linux byte-folder visit test and the signed link tests match their original sources. The first arm64 run passed 144 of 145, with the access-denied case skipped because the account could read the folder.
+  - Scoped types and component structure passed. Replacing the temporary link declaration with the public Kit function type and checking the T1069 adapter in a private copy.
+- 2026-12-23T21:52Z The public Kit function now supplies its own target type. The T1069 presenter dialog works without result or dispose. Ten generated arm64 cases with real Files sessions and controlled Kit link and pin replies passed.
+  - An ordinary folder needs an explicit visit on the focused table. Blind confirmation stayed put in Open and submitted the draft to the current folder in Save. Editing the name alone kept a folder link selected, so confirming navigated. Clearing selection on name edit let the new draft submit in the same folder.
+- 2026-12-23T21:54Z Ready for review on kit/t943-chooser-integration at base 64db3c63f. The staged four-file patch has SHA-256 d9b13a77c92f0baa40b46e0a505158a5683a51330abcf86cdb1d295d8b8c1745. Relative to d385e1178 only the injected resolver type and imports changed. Both test sets are intact.
+  - With read bypass capabilities dropped, all 145 focused Linux arm64 tests passed. The T1069 review patch 5e090e4ca28b combined cleanly. All 151 focused and ten extra handoff checks passed. Both copies passed Files types and structure.
+  - The local host predates the native link lookup. The handoff used the real public Kit wrapper with controlled link and pin replies. T659 still needs the focused default action, Table, owner review and both target checks.
+- 2026-12-23T21:54Z blocked: Waiting for Apps review of the combined controller, then both Kit targets. Actual chooser presentation and owner review remain with T659.
+- 2026-12-23T21:56Z unblocked: Apps approved the four-file integration patch. Verified the staged patch and tested files before signing locally.
+- 2026-12-23T21:56Z Signed 361dae88fc02d81cf4dfd58d5f9935a3f809e30f locally on kit/t943-chooser-integration with parent 64db3c63f9dcf129780f51e6bb2751a65295f701. Verified the signature and clean worktree. No push.
+  - All four source hashes match the tested copy. The committed diff matches the reviewed patch byte for byte with SHA-256 d9b13a77c92f0baa40b46e0a505158a5683a51330abcf86cdb1d295d8b8c1745.
+- 2026-12-23T21:56Z blocked: Waiting for joint Kit verification on both Linux targets. T659 still covers the real chooser, focused default actions and owner review.
+- 2026-12-23T21:57Z Apps verified the signed patch against the earlier controller, the Kit resolver type and both sets of navigation tests. T1072 covers the separate default action and Save draft issue. The link checks used controlled replies.
+- 2026-12-23T21:59Z Kit included the controller at d8026bdf7. Verified the full six-file combination with T1069. Scope confirmed for the internal controller only. Keep this task open through the real chooser review.

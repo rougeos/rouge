@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T17:25Z
+updated: 2026-12-23T20:47Z
 blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -227,3 +227,5 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 - 2026-12-23T14:27Z T854 checked the small image sample. Keep the compact row and readable fallback. Check the very thin panorama and selection edge with real images when T642 supplies the control.
 - 2026-12-23T17:25Z T934 measured 60 thumbnails of a generated 12 MP JPEG with the actual decoder. With T768 the first visit took 1.4 to 2.5 seconds and a repeat in a fresh process took 46 to 74 ms. Temporary storage and simulated native bindings limit these figures.
   - The 2× grid used 36 times the pixels per row of the 2× list. T938 will compare retention options. No persistent cache enabled.
+- 2026-12-23T20:47Z T1030 tested 2,000 entries with 20 on screen and a separate Quick Look selection. Three natural runs accepted 36,420 thumbnails and 192 foreground images. Live pixel samples peaked at 21.584 MiB before drawing.
+  - Leave a published thumbnail available to Quick Look after its row scrolls away. The controlled trial measured native image handles with generated pixels. Integrated renderer and GPU retention are still unknown.

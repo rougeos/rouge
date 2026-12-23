@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:07Z
+updated: 2026-12-23T21:46Z
 blocked: Live first presentation and close events depend on Kit T949 and T664. The actual destination review is in T659.
 parent: T659
 ---
@@ -45,3 +45,6 @@ Follow Kit T935. Only the first presented frame of this dialog starts its 500 ms
   - Keep this as a controlled result. The trial used a dialog in place of a presented window. T949 and T664 still need real window events.
 - 2026-12-23T18:45Z blocked: Live first presentation and close events depend on Kit T949 and T664. The actual destination review is in T659.
 - 2026-12-23T19:07Z Compared Kit 2d983d02a with cc8830531. The only change strengthens the test for a failed activity check. The previous ten replays cover the same implementation.
+- 2026-12-23T20:45Z Asked Kit T820 and T949 to keep the presentation and focus signals tied to the same chooser while a browser and another dialog remain open. A frame or delayed event from a sibling must never start the confirmation interval.
+- 2026-12-23T20:47Z Kit identified the per-window events in T820 and T949. A single batch can draw two windows. Each needs its own presented event. Focus needs a cause and a held gesture needs its original start time. The public interface is pending.
+- 2026-12-23T21:46Z Corrected the Files desktop trial in the spec to match the agreed waiting interval in T935. An on-screen choice still waits for the person while Files checks it. Dropping that flag too early would risk losing a valid answer on a slow volume. T1069 covers the adapter.

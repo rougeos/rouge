@@ -5,7 +5,8 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:30Z
+updated: 2026-12-23T19:43Z
+blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.
 parent: T643
 ---
 
@@ -20,7 +21,7 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
 ## Done when
 
 - [x] Exercise opening a small, ordinary and oversized image at both display scales. Record the first frame size, the content size and the behavior if dimensions arrive late.
-- [ ] Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
+- [x] Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
 
 ## Log
 
@@ -105,3 +106,8 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
   - Late dimensions left the shown 920 × 620 window unchanged. Each close was accepted and the surface disappeared, with one closed notification and exit 0. Facts to layout took 7.31–7.77 ms for timely images and 4.57–4.68 ms for late images.
   - Started x86_64 gh-51419339790 on 3818613bc. Check by 19:51 UTC.
 - 2026-12-23T19:30Z checked: Exercise opening a small, ordinary and oversized image at both display scales. Record the first frame size, the content size and the behavior if dimensions arrive late.
+- 2026-12-23T19:41Z Read x86_64 gh-51419339790 on 3818613bc. Eight of eight passed. The same four window sizes held at both scales as on arm64. Each close was accepted, the surface disappeared within 24.1 ms, and the process exited cleanly with one closed event.
+  - Facts to layout took 8.73–9.74 ms for timely images and 5.42–5.51 ms for late ones. This used a controlled picture reader. Installed document grants, real decoding and a launch from the image remain open.
+- 2026-12-23T19:43Z T912 picture facts are on main. The remaining end-to-end check uses an actual granted document. T920 and T844 cover declaration and grants. The T643 manifest must keep the 500 × 320 minimum.
+- 2026-12-23T19:43Z checked: Check the first-document path, resizing and closing against the reviewed viewer. Record any missing public Kit support, the remaining installed checks and the two Linux results before landing.
+- 2026-12-23T19:43Z blocked: The controlled trial passed. Review against the settled T643 design and current Kit before joining the viewer. Installed opening depends on T844. No document registration here.

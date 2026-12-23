@@ -1,11 +1,11 @@
 ---
 id: T820
 title: Framework: several windows in one app
-status: queued
+status: in-progress
 owner: t258-painter, after T808
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:49Z
+updated: 2026-12-23T22:31Z
 ---
 
 ## Goal
@@ -26,3 +26,60 @@ It shares its ground with T808 (several desktop surfaces from one program): seve
 - [ ] What moving a view into a window of its own keeps and loses is written for app authors, with an example whose state lives above both windows
 - [ ] The memory and the time of a second and a third window are measured on Linux
 - [ ] Green on arm64, x86_64 and macOS; the apps coordinator has the interface before the design round closes
+
+## Log
+
+- 2026-12-23T19:36Z started
+- 2026-12-23T19:36Z The page first: how an app shows several windows, what it writes, and what each layer changes. Nothing is built. It stands on tree D, which has the surfaces of T808.
+- 2026-12-23T19:40Z A trial runs on a hosted runner (gh-51421397866): the renderer's two ways to open further windows, against a process for each.
+  - It reads the memory, the time to the first frame, and whether a change in one window draws the others again.
+  - Read in the renderer already: windows that share the app's state are all drawn again at each change, so the way named in app-lifetime.md, section 3, does not fit this task. Windows with a state of their own over our one tree do, as the surfaces are built.
+- 2026-12-23T20:11Z The trial's first figures (gh-51421397866, arm64, drawn by the processor; windows of 600 × 440, the renderer alone).
+  - Each window after the first adds 9 to 12 MB and is on screen 21 ms after it is asked for.
+  - Ten changes in one window ran another's view ten times where windows share the app's state, and not once where each has its own: the design takes the second.
+  - Not read: the first window's own time, and the graphics card's path. A faulty counter of the trial waited 20 s for the first; it is repaired and runs again as gh-51427645867.
+- 2026-12-23T20:43Z The page is written and pushed: kit/docs/proposals/several-windows.md, bd55fcd4f on kit/t820-windows. Six points in it wait for the coordinator's ruling; no code before that.
+  - The repaired trial (gh-51427645867, arm64, drawn by the processor, the renderer alone, windows of 600 × 440): one window 78 MB, two 88, three 99, five 119; a window more is on the screen after 22 ms; ten changes in one draw nothing in the others, and ten times each where the windows share a state.
+  - Not leaking: 89.5 MB after 20 windows had come and gone, 89.7 after 60.
+  - Not read: the graphics card's path. The program ended without a word there, as the machine has no card; it is for the test PC after step 2.
+- 2026-12-23T20:43Z The design page (bd55fcd4f on kit/t820-windows) is accepted by the coordinator, all six points, with two additions:
+  - A window that a commit adds counts as open from that commit on, so an app does not end between its last window and the next.
+  - A launch waits for the app's answer at most half a second; then the window used last comes forward.
+  - Step 1 starts: an app's one window on the ground that several surfaces share, with nothing to see.
+- 2026-12-23T20:44Z The page is accepted (#8115); the rulings are in it, on kit/t820-ground from the joint tree. Sections 1 to 3 are sent to the apps coordinator.
+  - Asked of the kit coordinator for step 3: under today's rule a window that is open already, named after the 500 ms, stays behind and asks for attention, while a new one comes in front (activation.rs, read).
+  - Step 1 starts: an app's one window becomes a root with a state of its own.
+- 2026-12-23T20:46Z The apps coordinator read sections 1 to 3 (#8119): the ids, each window's own size and the handover in one commit fit Files. Three additions came of it, in the page and sent to the kit coordinator: the close of any window waits for the app while work is under way; the old window stays until the new one is drawn also when others are open; a launch is answered by what its handler returns.
+  - For T949 (#8121), room to leave in step 2: a window's first frame, its focus and its input name their window; focus says whether a press on that window caused it; a key or a press carries the time it began.
+- 2026-12-23T21:02Z Step 1 is written on kit/t820-ground (not compiled yet: a hosted job of this branch is still going, and nothing compiles on the Mac).
+  - The app's own window is a root of the tree, drawn by root as shell surfaces are; `<Window>` is an element at the top and takes `id` and `title`. The React package's tests pass (151), and the types.
+  - A change to the page's section 5, with its reasons to come with the trial's figures: the app's own window keeps the app's own state, and only further windows get a state of their own.
+  - Ruled today and written into the page: a window that is not the last asks only when the work under way is its own (kit coordinator); a window replaced before its first frame keeps the old one on the screen, within the same 500 ms (asked by Files, T1035).
+- 2026-12-23T21:06Z The start trial is read (gh-51434920010, arm64, software drawing, the renderer alone, 15 starts each): first frame 32.9 ms and 81.0 MB with the window in the app's own state, 32.6 ms and 80.5 MB with the app's state drawing nothing. The cost does not decide between them.
+  - The page's section 5 now says that the app's own window keeps the app's own state, with the reasons; told to the kit coordinator, who had accepted the other.
+  - Step 1 is merged with kit/joint-e0 and pushed (b05a3f6d5). It compiles for the first time in gh-51438146370, with the checks that touch windows and surfaces, and first frame and memory before against after on arm64. x86_64 is next.
+- 2026-12-23T21:07Z Ruled by the kit coordinator: the app's own window keeps the app's own state, on one condition. That window may close first while others stay, so nothing of the app may lean on it: menus and commands, launches, a sign-out, unfinished work, the app's end, a new window, a screen reader. A check for each comes with step 2; they are in the page's section 7.
+- 2026-12-23T21:13Z First compile of step 1 (gh-51438146370, arm64): the core and its 355 tests pass, and the interface's list has the window's `id` and `title` (an optional prop, so the number stays). The backend had one type error, in shell.rs; it is repaired and pushed, and the same job runs again as gh-51439464478.
+- 2026-12-23T21:42Z Step 1 on arm64 is green (gh-51439464478, head bcd2cdc83): the crates' tests, and 37 parts of the behaviour checks with 786 passes and no failure. 20 are unjudged there: 15 need our compositor, which that job does not build, and 5 what the machine refuses or has not.
+  - Before (2307dd7cf) against after, 14 starts each by turns, an app of 300 rows in a `<Window>`:
+  - first frame 129.6 ms before, 128.5 after; without a `<Window>` 130.4 and 128.4
+  - memory 200.0 MB before, 199.9 after; private 90.1 and 90.0; 21 threads both
+  - a change of one text: 1.57 ms before, 1.59 after
+  - x86_64 runs now (gh-51444873839).
+- 2026-12-23T21:42Z Correction to the line before: of the 20 unjudged, 16 need our compositor and 4 are what the machine refuses (user namespaces).
+- 2026-12-23T21:47Z Step 2 comes before anything else (the file dialogs wait for it) and is cut in four, each landing alone:
+  - 2a: any number of windows, each with its own frame, sizes, title, focus, keys, popups and close; the app's own may go first
+  - 2b: the three signals T949 waits for
+  - 2c: one window handing over to another with others open; unfinished work that names its window
+  - 2d: launches by the app's answer, `bringForward`, commands by window
+- 2026-12-23T22:00Z Step 2a (a second window and any number, each with its own frame, sizes, focus, keys, popups and close) is being written on kit/t820-several: step 1's head with today's joint tree merged in.
+- 2026-12-23T22:04Z Step 1 is measured on both architectures and ready for the joint tree: dd234fd99 on kit/t820-ground, 0 FAIL (arm64 786 PASS in 37 parts, gh-51439464478; x86_64 568 PASS in 16 parts, gh-51444873839).
+  - Before against after, medians of 14 starts, an app with a window: first frame 129.6 to 128.5 ms on arm64 and 102.2 to 101.7 on x86_64; memory 200.0 to 199.9 MB and 174.1 to 173.9.
+  - Not judged yet: the checks that need our compositor (16 on arm64), which the joint tree's full run holds. No graphics card was in it.
+  - The merge with today's joint tree is 314d84f08 on kit/t820-several; its Rust is not compiled yet.
+- 2026-12-23T22:11Z Step 1 accepted: 786 checks pass on arm64 and 568 on x86_64, and the first frame and the memory are as before. It lands alone after the fifth tree, once a full run on the merged head is read.
+- 2026-12-23T22:13Z Step 1 accepted by its figures. Merged the joint tree kit/joint-e2 (d04917fda) into kit/t820-ground, no conflict: 08470b275, pushed.
+  - A hosted arm64 job (gh-51450565186) compiles that head and runs the core's and the backend's tests; once it is green I start the one full run (ci all).
+  - Step 2a goes on meanwhile: the table of windows and what draws a root are written, not compiled yet.
+- 2026-12-23T22:20Z Step 1, 08470b275: compiles, the core's 369 and the backend's 47 tests pass, the interface list is unchanged (gh-51450565186, arm64, 316 s). The full run of that head is started, x86_64 and macOS included.
+- 2026-12-23T22:31Z Step 1's full run (08470b275, arm64, macOS, then x86_64) is going, read when it ends. Step 2a: the backend's state is now per window throughout (first content, sizes, shape, material, controls, popups, frames), each further window has a state of its own, and requests, events and the inspect interface name their window. First compile started (f0ad37ae6). Next: the interface side (<Window> any number of times).

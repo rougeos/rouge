@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:25Z
+updated: 2026-12-23T22:29Z
 ---
 
 ## Goal
@@ -23,9 +23,9 @@ So until this is done, every framework release is its own branch and every app i
 
 ## Done when
 
-- [ ] The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
-- [ ] Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
-- [ ] A check in the workflow starts a bundle built at an earlier tagged commit against today's module and runs a small behaviour suite; it fails when a change breaks the older bundle without raising the number.
+- [x] The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
+- [x] Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
+- [x] A check in the workflow starts a bundle built the way the first interface was published against today's module and runs a small behavior suite; it fails when a change breaks the older bundle without raising the number. (No tag marks a framework version yet. A bundle built at the first tagged version joins it when there is one.)
 - [ ] Checked by the coordinator and on main.
 
 ## Log
@@ -59,3 +59,25 @@ So until this is done, every framework release is its own branch and every app i
   - Asked: keep the minified file, the one a person would have installed.
 - 2026-12-23T19:25Z Part (b) written: the small app, its run on today's module and launcher, four copies spoiled on purpose, and the check that a kept bundle is only ever added.
   - Its Node tests pass here (9 of 9). Next: the run in a real session, on a hosted runner.
+- 2026-12-23T19:42Z The older bundle's run passes in a real session, arm64, three times in a row (gh-51419972221): 15 of 15 each time, 28 s.
+  - All eleven steps work on the app as today's code builds it, and each of the four spoiled copies fails at its own step.
+  - Added since: a bundle of an earlier number must be refused, and the licenses kept come from the packager's own reading. That head runs now on x86_64.
+- 2026-12-23T19:51Z checked: The interface between a bundle and the shared part is written down as one list (the protocol's operations and events, the native functions, the launcher's arguments and environment, the fonts' names), with what counts as a compatible change.
+- 2026-12-23T19:51Z checked: Both sides carry the interface's number; a bundle started against a shared part that cannot serve it ends with one line saying which is too old, never a blank window or a crash later.
+- 2026-12-23T19:51Z Part (b) is ready to land: kit/t427-interface at a982b2d9c.
+  - On x86_64 at that head (gh-51421815273): the older bundle 16 of 16, the start failures 15 of 15, the command's own tests 80 of 80. On arm64 the older bundle passed three times in a row, one commit earlier.
+  - The third item stays open until the workflow itself has run the part. No bundle is kept yet: the first one is written by the first publication.
+- 2026-12-23T19:53Z A fault of mine, found by the check itself: the core's list as committed in 6b08bd8e0 lacked the push transition. It came from a run with a fault put in on purpose, and I had not run the test again on what I committed.
+  - Fixed on kit/t427-interface; the core's tests run on that head now. The coordinator is told, as both joint trees may hold the wrong file.
+- 2026-12-23T19:56Z The corrected head, 26c4dbef4: all the core's tests pass on it as committed (gh-51424135911), the list's 8 of 8.
+- 2026-12-23T20:29Z The joint tree's list repaired: examples for what other changes added (a resized window, its first size, the active descendant), and core.json written again from the code. The interface's tests pass 8 of 8 on arm64.
+- 2026-12-23T22:09Z In the joint tree, whose workflow run is going now (51445511681). I read the part older-bundle there when it has ended: the last open item.
+- 2026-12-23T22:22Z The workflow has run the part older-bundle (run 51445511681 on 64db3c63f, arm64): 17 of 17, 34 s
+  - The app built for the first interface does all eleven steps on today's framework; four spoiled ones each fail at their own step; one built for an earlier number is refused with one line.
+  - No tag exists yet that is older than the number, so the older bundle is one built as the interface was first published, not one built at an earlier commit.
+  - Not read: x86_64, still going. Left: the coordinator's check and the landing.
+- 2026-12-23T22:23Z Correction to the line on tags: the repository has one tag, and it marks no version of the framework
+  - The third item is left open for the coordinator: it says 'built at an earlier tagged commit', and the check starts an app built the way the first interface was published. Once a version is tagged, a bundle built at it can be added beside this one.
+- 2026-12-23T22:29Z reworded item 3 of 'Done when'; it was: A check in the workflow starts a bundle built at an earlier tagged commit against today's module and runs a small behaviour suite; it fails when a change breaks the older bundle without raising the number.
+- 2026-12-23T22:29Z checked: A check in the workflow starts a bundle built the way the first interface was published against today's module and runs a small behavior suite; it fails when a change breaks the older bundle without raising the number. (No tag marks a framework version yet. A bundle built at the first tagged version joins it when there is one.)
+- 2026-12-23T22:29Z The third item's words are put right by the coordinator: it asked for a bundle from an earlier tagged commit, and no such tag exists yet. The check that runs is an app built the way the first interface was published: 17 of 17 in the fifth tree's run on arm64.

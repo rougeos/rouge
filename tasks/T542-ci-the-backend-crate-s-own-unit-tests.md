@@ -1,11 +1,11 @@
 ---
 id: T542
 title: CI: the backend crate's own unit tests are run by no job
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:33Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -46,3 +46,8 @@ Also list the other crates of kit's workspace whose tests no job runs, with a li
 - 2026-12-23T19:33Z checked: kit-backend-rune's tests in the workflow on both architectures, with the measured time added
 - 2026-12-23T19:33Z The workflow has run the stage on both architectures (run 51407557066, tree C): 44 of 44 tests, 12 s on arm64 and 26 s on x86_64.
   - Nothing is left here for me: it is done once tree C is on main.
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in 34845fe51: the backend's own 44 tests run in every build, 12 s on arm64 and 26 s on x86_64 (kit run 51407557066).

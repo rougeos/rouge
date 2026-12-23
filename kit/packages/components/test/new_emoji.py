@@ -4,75 +4,40 @@ gives a character to the emoji font by its Unicode data (`Emoji_Presentation`): 
 the character it draws a missing glyph, though the font has it. Our patch adds the nine to the data
 (kit/patches/rune, emoji-18-presentation).
 
-No font here is sure to have them, and none is needed: the check makes one as it runs, a few letter
-shapes of our code font in one plain color, under the name the renderer looks for ("Noto Color
-Emoji"), and the app sees no other system font. Each new character has the glyph of an older emoji
-(app/newEmoji.json), and the two are drawn side by side.
+No font here is sure to have them, and none is needed: the check makes one as it runs
+(made_emoji_font.py), a few letter shapes in one plain color. Each new character has the glyph of an
+older emoji (app/newEmoji.json), and the two are drawn side by side.
 
 - `new-emoji.font`: the older nine are drawn from that font: in its color, each a different picture.
 - `new-emoji.<code>`: the new character is the same picture as the older one with its glyph.
 Linux, in the headless session (tests/lib/session.sh).
   python3 new_emoji.py"""
-import json, os, struct, sys, tempfile, time
+import json, os, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App  # noqa: E402
-from behaviour import check, failures  # noqa: E402
+from checks import check, failures  # noqa: E402
 import caret as C  # noqa: E402
+import made_emoji_font  # noqa: E402
 
 SHOTS = os.path.join(KIT, "tests", "results", "new-emoji")
 PAIRS = json.load(open(os.path.join(HERE, "app", "newEmoji.json")))
-FAMILY = "Noto Color Emoji"
 INK = (230, 0, 120)
 
 
-def emoji_font(path):
-    """Writes a font named FAMILY: for each pair, one simple outline of our code font, in INK."""
-    src = open(os.path.join(KIT, "fonts", "files", "FiraCode-VF.ttf"), "rb").read()
-    at = {src[i:i + 4]: struct.unpack(">2I", src[i + 8:i + 16]) for i in range(12, 12 + 16 * struct.unpack(">H", src[4:6])[0], 16)}
-    t = {k: src[at[k][0]:at[k][0] + at[k][1]] for k in (b"head", b"hhea", b"maxp", b"OS/2", b"hmtx", b"loca", b"glyf", b"post")}
-    t[b"head"] = t[b"head"][:8] + bytes(4) + t[b"head"][12:]  # the whole file's sum, not kept
-    n = struct.unpack(">H", t[b"maxp"][4:6])[0]
-    is_long = struct.unpack(">h", t[b"head"][50:52])[0]
-    loca = struct.unpack(f">{n + 1}I", t[b"loca"][:4 * n + 4]) if is_long else [2 * v for v in struct.unpack(f">{n + 1}H", t[b"loca"][:2 * n + 2])]
-    # Outlines of their own (not made of other glyphs), in glyph order.
-    glyphs = [g for g in range(1, n) if loca[g + 1] > loca[g] and struct.unpack(">h", t[b"glyf"][loca[g]:loca[g] + 2])[0] > 0][:len(PAIRS)]
-
-    chars = sorted((int(p[k], 16), g) for p, g in zip(PAIRS, glyphs) for k in ("new", "old"))
-    t[b"cmap"] = struct.pack(">HHHHI", 0, 1, 3, 10, 12) + struct.pack(">HHIII", 12, 0, 16 + 12 * len(chars), 0, len(chars)) \
-        + b"".join(struct.pack(">III", c, c, g) for c, g in chars)
-    names = [(1, FAMILY), (2, "Regular"), (4, FAMILY), (6, FAMILY.replace(" ", ""))]
-    text = b"".join(s.encode("utf-16-be") for _, s in names)
-    records, end = b"", 0
-    for i, s in names:
-        records += struct.pack(">6H", 3, 1, 0x409, i, 2 * len(s), end)
-        end += 2 * len(s)
-    t[b"name"] = struct.pack(">3H", 0, len(names), 6 + len(records)) + records + text
-    # Each glyph is one layer, itself, in the palette's one color.
-    k = len(glyphs)
-    t[b"COLR"] = struct.pack(">HHIIH", 0, k, 14, 14 + 6 * k, k) + b"".join(struct.pack(">3H", g, i, 1) for i, g in enumerate(glyphs)) \
-        + b"".join(struct.pack(">2H", g, 0) for g in glyphs)
-    t[b"CPAL"] = struct.pack(">4HIH", 0, 1, 1, 1, 14, 0) + bytes((INK[2], INK[1], INK[0], 255))
-
-    directory, body, start = b"", b"", 12 + 16 * len(t)
-    for tag in sorted(t):
-        data = t[tag] + b"\0" * (-len(t[tag]) % 4)
-        total = sum(struct.unpack(f">{len(data) // 4}I", data)) & 0xFFFFFFFF
-        directory += tag + struct.pack(">3I", total, start + len(body), len(t[tag]))
-        body += data
-    open(path, "wb").write(struct.pack(">I4H", 0x10000, len(t), 128, 3, 16 * len(t) - 128) + directory + body)
+def font():
+    """For each pair, one outline of our code font as one layer, itself, in INK."""
+    glyphs = made_emoji_font.outlines(len(PAIRS))
+    chars = {int(p[k], 16): g for p, g in zip(PAIRS, glyphs) for k in ("new", "old")}
+    return chars, {g: [(g, 0)] for g in glyphs}, [(*INK, 255)]
 
 
 def main():
     os.makedirs(SHOTS, exist_ok=True)
-    fonts = tempfile.mkdtemp(prefix="new-emoji-")
-    emoji_font(os.path.join(fonts, "emoji.ttf"))
-    conf = os.path.join(fonts, "fonts.conf")
-    open(conf, "w").write(f"<?xml version='1.0'?><fontconfig><dir>{fonts}</dir><cachedir>{fonts}/cache</cachedir></fontconfig>")
-    a = App(bundle=os.path.join(HERE, "app", "dist", "newEmoji.mjs"), size="200x480", env={"FONTCONFIG_FILE": conf})
+    a = App(bundle=os.path.join(HERE, "app", "dist", "newEmoji.mjs"), size="200x480", env=made_emoji_font.environment(*font()))
     try:
         a.wait_first_frame()
         a.wait_sockets()

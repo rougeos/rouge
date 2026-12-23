@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:20Z
+updated: 2026-12-23T21:42Z
 blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
@@ -90,3 +90,17 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T18:17Z blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 - 2026-12-23T18:20Z Reviewed the session traces and the two real renames in a generated folder. Stop preserved both committed moves. Three Quit requests at a conflict produced one question. The display and native Quit callback were simulated.
   - After the T797 review, replace the browser with a differently keyed progress window in both dismissal paths when work remains. That uses Kit T858. Only separate simultaneous windows need T820.
+- 2026-12-23T20:18Z T1018 confirmed that the sample window sums its own rows. At handoff, preserve the same queue and use combinedRate on the visible group. Keep the full queue rate for the summary and skip zero-byte copies.
+- 2026-12-23T20:45Z Kit accepted the T820 interface at 2239a41c4. Keep the queue, speed history and proposed conflict name above all views. Use stable browser and transfer IDs to replace the last browser with the dedicated window in the same commit.
+  - The last browser may close while a separate transfer and a chooser remain. Asked Kit to cover this case, including restoring a minimized window. The interface has yet to be built.
+- 2026-12-23T20:50Z T1035 found that a copy can enter the queue after the last browser closes. A folder identity read can still be pending when close sees an empty queue. The controlled caller allowed the read to complete, with a chooser still open.
+  - Keep the queue observed at the application level during dismissal. In the trial a permanent reader showed the newly admitted work. The production caller and native window handoff remain open.
+- 2026-12-23T20:53Z Kit’s T820 proposal covers reopening a browser before the progress window draws. The last browser frame can stay until the replacement browser presents within the original 500 ms. An old progress frame or a dialog frame cannot count as that browser.
+  - T1038 follows the queue while there are no browsers. Keep this independent of the visual round.
+- 2026-12-23T21:02Z T1038 uses the process queue to tell whether a dedicated window is needed. A single session reader caught late admissions and ignored progress without running an idle clock. Mount it across both empty render paths and pass only live browsers and visible individual transfers. The native display and Quit prompt still need the reviewed design.
+- 2026-12-23T21:21Z In the T1053 trial, the first transfer could start after a controlled host accepted explicit Quit. Throwing on the first work announcement still allowed dispatch. A refusal before dispatch prevented it. Kit T1055 covers the missing answer. The actual host timing and installed interaction remain open.
+- 2026-12-23T21:31Z T1056 asks before each start, including a retry and Keep Both. An unavailable answer leaves the waiting rows available for manual retry. An explicit refusal prevents new work. A completed move keeps its result. The trial used Kit’s public code with a controlled transport. The real process still needs the T856 connection.
+- 2026-12-23T21:39Z Verified the T1056 sources and 24 replay records. Binding the Kit answer stopped late copies and moves after Quit. Without the binding used in this trial, the current startup queue still committed both before the closing notice.
+  - If the first announcement throws, the producer returns a queue ID with a failed row and leaves the files alone. Keep that result reachable after a browser close. The real binding and Quit prompt are still required.
+- 2026-12-23T21:42Z T1064 reproduced failures that stayed in the queue but lost their visible home after the last browser closed. The affected results include a committed move whose destination changed or could not be checked.
+  - Keep these results separate from work that still needs to finish. They must not hold Quit or offer to repeat a committed move. The visible handoff remains with T797.

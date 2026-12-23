@@ -6,6 +6,8 @@ presses: the app of test/app/backForward.tsx, a window with six places that star
 - `over`: the same with the pointer over a control, and over a field while it has the focus;
 - `ends`: at the first place, back does nothing;
 - `drag`: neither does anything while the first button holds a drag; after its release they do;
+- `keys` (Linux): Alt+Left and Alt+Right do the same with a button focused, and nothing in a field
+  that has the focus, empty or with its caret at the start;
 - `popover`: with a popover open, back goes nowhere;
 - `dialog`: in a dialog with pages and a Back of its own, back turns the page, not the window's
   place.
@@ -104,6 +106,7 @@ class OursPointer:
     """The compositor's test input, at the window's points."""
 
     CODES = {"left": 0x110, "back": 0x113, "forward": 0x114}
+    KEYS = {"Alt": 56, "Left": 105, "Right": 106, "Tab": 15, "a": 30}
 
     def __init__(self, ask, window):
         self.ask, self.window, self.at = ask, window, (0, 0)
@@ -122,6 +125,12 @@ class OursPointer:
 
     def up(self, name):
         self._button(name, "release")
+
+    def key(self, *names):
+        """The last key pressed with the others held."""
+        for state, held in (("press", names), ("release", names[::-1])):
+            for name in held:
+                self.ask({"cmd": "test_key", "code": self.KEYS[name], "state": state})
 
 
 class MacPointer:
@@ -211,6 +220,26 @@ def judge(a, hand, path):
     click(hand, "forward")
     seen["after"] = a.becomes("place", 2)
     said("drag", seen == {"moves": True, "held": 1, "released": 1, "after": 2}, seen)
+
+    if not IS_MAC:
+        hand.move(*at["field"])
+        click(hand, "left")
+        wait_for(lambda: "focused" in a.node("field")["states"], 3)
+        hand.key("Alt", "Left")
+        seen = {"empty": a.stays("place")}
+        hand.key("a")
+        seen["typed"] = wait_for(lambda: a.node("field").get("value"), 3)
+        # The first goes to the start of the word, the second has nowhere to go.
+        hand.key("Alt", "Left")
+        hand.key("Alt", "Left")
+        seen["at its start"] = a.stays("place")
+        hand.key("Tab")
+        seen["button"] = bool(wait_for(lambda: "focused" in a.node("pop-open")["states"], 3))
+        hand.key("Alt", "Left")
+        seen["back"] = a.becomes("place", 1)
+        hand.key("Alt", "Right")
+        seen["forward"] = a.becomes("place", 2)
+        said("keys", seen == {"empty": 2, "typed": "a", "at its start": 2, "button": True, "back": 1, "forward": 2}, seen)
 
     hand.move(*at["pop-open"])
     click(hand, "left")

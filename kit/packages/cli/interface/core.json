@@ -1,0 +1,770 @@
+{
+  "about": "Made from the code by kit/crates/core/tests/interface (KIT_INTERFACE=write); docs/interface-number.md. Never by hand.",
+  "batches": [
+    {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"first_size":{"height":600.0,"width":800.0},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
+    {"content_size":null,"first_size":null,"min_size":null,"ops":[]},
+    {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{}],["c",13,"image",{}]]},
+    {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}]]}
+  ],
+  "counts": {
+    "events": 42,
+    "examples": 110,
+    "fields": 279,
+    "kinds": 13,
+    "listen": 20,
+    "operations": 19,
+    "requests": 18,
+    "words": 120
+  },
+  "events": {
+    "action": [
+      {"id":7,"n":1,"t":"action"}
+    ],
+    "activationtoken": [
+      {"req":3,"t":"activationtoken","token":"t"},
+      {"req":3,"t":"activationtoken"}
+    ],
+    "adjust": [
+      {"id":7,"step":10,"t":"adjust"},
+      {"id":7,"limit":"min","t":"adjust"},
+      {"id":7,"limit":"max","t":"adjust"},
+      {"id":7,"t":"adjust","value":1.5}
+    ],
+    "closed": [
+      {"t":"closed"}
+    ],
+    "closing": [
+      {"reason":"closed","t":"closing"},
+      {"reason":"quit","t":"closing"},
+      {"reason":"ended","t":"closing"}
+    ],
+    "context": [
+      {"id":7,"t":"context","x":1.5,"y":2.5}
+    ],
+    "cuttext": [
+      {"rect":[1.5,2.5,3.5,4.5],"req":5,"t":"cuttext","text":"a.pdf"},
+      {"req":5,"t":"cuttext"}
+    ],
+    "dismiss": [
+      {"id":7,"t":"dismiss"}
+    ],
+    "displayscale": [
+      {"scale":1.5,"t":"displayscale"},
+      {"root":7,"scale":1.5,"t":"displayscale"}
+    ],
+    "dpress": [
+      {"id":7,"t":"dpress"}
+    ],
+    "drag": [
+      {"canceled":false,"id":7,"input":9,"phase":"down","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"},
+      {"canceled":false,"id":7,"input":9,"phase":"move","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"},
+      {"canceled":false,"id":7,"input":9,"phase":"up","placed":[1.5,2.5],"room":[30.5,40.5],"t":"drag"}
+    ],
+    "error": [
+      {"message":"bad batch","t":"error"}
+    ],
+    "focus": [
+      {"id":7,"on":true,"t":"focus"}
+    ],
+    "focusedfirst": [
+      {"ask":7,"found":true,"t":"focusedfirst"}
+    ],
+    "focusplace": [
+      {"ask":8,"rect":[1.5,2.5,3.5,4.5],"t":"focusplace","visible":[1.5,2.5,3.5,4.5]},
+      {"ask":8,"t":"focusplace"}
+    ],
+    "focuswithin": [
+      {"id":7,"on":true,"t":"focuswithin"}
+    ],
+    "hover": [
+      {"id":7,"on":true,"t":"hover"}
+    ],
+    "input": [
+      {"id":7,"seq":3,"t":"input","v":"a"}
+    ],
+    "key": [
+      {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"shift":true,"t":"key"},
+      {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"root":7,"shift":true,"t":"key"}
+    ],
+    "keydown": [
+      {"alt":true,"cmd":true,"ctrl":true,"id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"}
+    ],
+    "launch": [
+      {"kind":"activate","t":"launch"},
+      {"kind":"open","paths":["/a"],"t":"launch"},
+      {"kind":"open","paths":[{"bytes":"2f61ff"}],"t":"launch"},
+      {"kind":"link","t":"launch","uri":"one:a"},
+      {"input":"a","kind":"action","name":"new","t":"launch"},
+      {"kind":"action","name":"new","t":"launch"}
+    ],
+    "load": [
+      {"height":480,"id":7,"t":"load","width":640}
+    ],
+    "loadfailed": [
+      {"detail":"why","id":7,"kind":"notFound","t":"loadfailed"},
+      {"detail":"why","id":7,"kind":"unreadable","t":"loadfailed"},
+      {"detail":"why","id":7,"kind":"unsupported","t":"loadfailed"},
+      {"detail":"why","id":7,"kind":"corrupt","t":"loadfailed"},
+      {"detail":"why","id":7,"kind":"tooLarge","t":"loadfailed"}
+    ],
+    "longpress": [
+      {"alt":true,"cmd":true,"count":2,"id":7,"shift":true,"t":"longpress"},
+      {"id":7,"t":"longpress"}
+    ],
+    "navigate": [
+      {"t":"navigate","to":"back"},
+      {"t":"navigate","to":"forward"}
+    ],
+    "ping": [
+      {"seq":3,"t":"ping"}
+    ],
+    "pointer": [
+      {"id":7,"t":"pointer","x":1.5,"y":2.5}
+    ],
+    "presented": [
+      {"ms":1.5,"seq":3,"t":"presented"}
+    ],
+    "press": [
+      {"alt":true,"cmd":true,"count":2,"id":7,"shift":true,"t":"press"},
+      {"id":7,"t":"press"}
+    ],
+    "quitrequest": [
+      {"t":"quitrequest"}
+    ],
+    "range": [
+      {"first":1,"id":7,"last":20,"t":"range"}
+    ],
+    "row": [
+      {"action":3,"alt":true,"cmd":true,"count":2,"id":7,"key":"r1","shift":true,"t":"row"},
+      {"action":3,"id":7,"key":"r1","t":"row"}
+    ],
+    "rows": [
+      {"first":1,"id":7,"last":20,"req":4,"t":"rows"}
+    ],
+    "scroll": [
+      {"id":7,"t":"scroll","x":1.5,"y":2.5}
+    ],
+    "selection": [
+      {"end":3,"id":7,"start":1,"t":"selection"}
+    ],
+    "size": [
+      {"h":40.5,"id":7,"t":"size","w":30.5}
+    ],
+    "submit": [
+      {"id":7,"seq":3,"t":"submit","v":"a"}
+    ],
+    "system-menu-closed": [
+      {"id":3,"t":"system-menu-closed","value":"copy"},
+      {"id":3,"t":"system-menu-closed","value":null}
+    ],
+    "track": [
+      {"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"down","t":"track","w":30.5,"x":1.5,"y":2.5},
+      {"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"move","t":"track","w":30.5,"x":1.5,"y":2.5},
+      {"canceled":false,"dx":5.5,"dy":6.5,"h":40.5,"id":7,"input":9,"phase":"up","t":"track","w":30.5,"x":1.5,"y":2.5}
+    ],
+    "windowclosed": [
+      {"t":"windowclosed"},
+      {"hold":"asked","t":"windowclosed"},
+      {"hold":"over","t":"windowclosed"}
+    ],
+    "windowresized": [
+      {"height":480.5,"t":"windowresized","width":640.5}
+    ],
+    "zoom": [
+      {"id":7,"phase":"begin","scale":1.5,"t":"zoom","wheel":true,"x":1.5,"y":2.5},
+      {"id":7,"phase":"change","scale":1.5,"t":"zoom","wheel":true,"x":1.5,"y":2.5},
+      {"id":7,"phase":"end","scale":1.5,"t":"zoom","wheel":true,"x":1.5,"y":2.5}
+    ]
+  },
+  "examples": {
+    "drag::Constraint": [
+      {"axis":"x","kind":"axis"},
+      {"axis":"y","kind":"axis"},
+      {"from":"25%","kind":"step","size":10.0},
+      {"distance":8.0,"kind":"stops","measure":"pointer","places":[0.0,"50%"]},
+      {"kind":"stops","measure":"placed","places":[0.0]},
+      {"area":"parent","kind":"within","padding":{"bottom":4.0,"end":2.0,"start":1.0,"top":3.0}},
+      {"area":{"x":[0.0,null],"y":[null,200.0]},"kind":"within"}
+    ],
+    "image::Align": ["center","top","bottom","left","right","topLeft","topRight","bottomLeft","bottomRight"],
+    "image::Named": [1],
+    "props::InitialSelection": [[1,3],[0,null]],
+    "props::ScrollOffset": [
+      40.0,
+      {"x":1.0,"y":2.0}
+    ],
+    "role::Role": ["button","checkbox","switch","list","listitem","heading","link","tab","tablist","tabpanel","textbox","status","dialog","window","toolbar","region","main","navigation","alert","separator","img","image","radio","option","listbox","radiogroup","slider","menu","menuitem","tooltip","tree","treeitem","grid","table","treegrid","row","columnheader","gridcell","cell","none"],
+    "style::values::BlurFade": ["auto","text","none",6.0],
+    "style::values::ColorValue": [
+      "#abc",
+      "#aabbcc",
+      "#aabbccdd",
+      {"d":"#000000","l":"#ffffff"}
+    ],
+    "style::values::CornerSmoothing": [0.6],
+    "style::values::Insets": [[1.0,2.0],[1.0,2.0,3.0,4.0],["50%",null],[null,null,0.0,0.0],true,false],
+    "style::values::Length": [
+      10.0,
+      "full",
+      "fit",
+      "auto",
+      "50%",
+      {"pt":-8.0,"vh":0.5,"vw":1.0}
+    ],
+    "style::values::Shadow": [[0.0,1.0,2.0,0.0,"#00000040"],[0.0,1.0,2.0,0.0,"#00000040",true]],
+    "style::values::TransformOrigin": ["top","bottom","left","right","start","end","center top","50% 0%","top 25%"],
+    "style::values::Transition": ["fade","scale","slide-up","slide-down","slide-left","slide-right","push","blur","roll-up","roll-down","scale-110","zoom-94"],
+    "style::values::Truncate": [true,false,"ellipsis","fade","middle"]
+  },
+  "fields": {
+    "drag::Draggable": {
+      "constraints": "list of as drag::Constraint",
+      "drives": "drag::Drives or null",
+      "grab": "drag::Grab"
+    },
+    "drag::Drives": {
+      "at": "number, needed",
+      "name": "text, needed"
+    },
+    "image::Image": {
+      "align": "as image::Align",
+      "fit": "image::Fit",
+      "source": "image::Source, needed"
+    },
+    "overlay::Overlay": {
+      "align": "overlay::Align",
+      "anchor": "text or null",
+      "at": "[number, number] or null",
+      "fit": "bool",
+      "gap": "number",
+      "margin": "number",
+      "modal": "bool",
+      "outside": "bool",
+      "passive": "bool",
+      "restore": "bool",
+      "side": "overlay::Side"
+    },
+    "props::Bind": {
+      "extend": "bool",
+      "i": "[number, number], needed",
+      "o": "[number, number], needed",
+      "p": "props::BindTarget, needed",
+      "src": "text, needed"
+    },
+    "props::Drag": {
+      "axis": "props::Axis",
+      "spring": "[number, number] or null",
+      "value": "text or null"
+    },
+    "props::Glyph": {
+      "f": "text or null",
+      "faint": "text or null",
+      "o": "text, needed",
+      "v": "u32"
+    },
+    "props::Props": {
+      "actions": "list of text or null",
+      "active_descendant": "text or null",
+      "appearance": "props::Appearance or null",
+      "autofocus": "bool",
+      "bind": "list of props::Bind or null",
+      "cancel_action": "bool",
+      "checked": "bool or null",
+      "count": "u64 or null",
+      "cursor": "surface::Cursor or null",
+      "default_action": "bool",
+      "description": "text or null",
+      "disabled": "bool",
+      "drag": "props::Drag or null",
+      "draggable": "drag::Draggable or null",
+      "estimate": "number or null",
+      "ev": "u32",
+      "expanded": "bool or null",
+      "filled": "bool",
+      "floating_panel": "bool",
+      "focus_follows": "bool",
+      "focus_group": "bool",
+      "focusable": "bool or null",
+      "follow_end": "bool",
+      "follows_size": "bool",
+      "force": "list of text or null",
+      "glyph": "props::Glyph or null",
+      "handle_of": "u32 or null",
+      "highlighted": "bool",
+      "horizontal": "bool",
+      "id": "text or null",
+      "ignores_autofocus": "bool",
+      "image": "image::Image or null",
+      "inactive": "bool",
+      "index": "u64 or null",
+      "initial_selection": "as props::InitialSelection or null",
+      "invalid": "bool",
+      "is_window_content": "bool",
+      "is_window_material": "bool",
+      "keys": "list of text or null",
+      "label": "text or null",
+      "layout": "bool",
+      "matched": "text or null",
+      "measure": "bool",
+      "mixed": "bool",
+      "moves_window": "bool",
+      "multiline": "bool",
+      "multiselectable": "bool",
+      "no_scroll_bar": "bool",
+      "overlay": "overlay::Overlay or null",
+      "panning": "props::Panning",
+      "params": "map of number or null",
+      "placeholder": "text or null",
+      "popup": "text or null",
+      "press_selects": "bool",
+      "range": "props::RangeValue or null",
+      "reader_focus": "bool",
+      "return_submits": "bool",
+      "reveal": "props::Reveal or null",
+      "role": "as role::Role or null",
+      "scene": "text or null",
+      "scroll_start": "props::ScrollPlace or null",
+      "scroll_value": "text or null",
+      "secure": "bool",
+      "selected": "bool",
+      "shape": "text or null",
+      "shell": "shell::ShellSurface or null",
+      "slot": "text or null",
+      "sort": "props::SortDirection or null",
+      "source": "text or null",
+      "spelling": "props::Spelling",
+      "spring": "[number, number] or null",
+      "stroke": "number or null",
+      "style": "style::Style or null",
+      "takes_pointer": "bool",
+      "text": "text or null",
+      "tw": "style::Style or null",
+      "value": "text or null",
+      "vertical": "bool",
+      "window_controls": "props::WindowControls or null",
+      "window_radius": "number or null"
+    },
+    "props::RangeValue": {
+      "max": "number, needed",
+      "min": "number, needed",
+      "step": "number or null",
+      "v": "number, needed"
+    },
+    "props::ScrollPlace.top": {
+      "inset": "number or null",
+      "key": "text, needed"
+    },
+    "props::WindowControls": {
+      "center": "number, needed",
+      "start": "number, needed"
+    },
+    "shell::ShellSurface": {
+      "align": "shell::EdgeAlign",
+      "display": "text or null",
+      "edge": "shell::ScreenEdge or null",
+      "keyboard": "shell::Keyboard",
+      "level": "shell::Level, needed",
+      "name": "text, needed",
+      "offset": "number",
+      "pointer": "shell::Pointer",
+      "reservedThickness": "number or null",
+      "reserves": "bool",
+      "thickness": "number or null"
+    },
+    "style::Style": {
+      "abs": "as style::values::Insets or null",
+      "adjacent_press": "style::Style or null",
+      "align": "style::values::TextAlign or null",
+      "aspect": "number or null",
+      "bar_bottom": "number or null",
+      "bar_corners": "bool or null",
+      "bar_edge": "number or null",
+      "bar_end": "number or null",
+      "bar_start": "number or null",
+      "bar_top": "number or null",
+      "bblur": "number or null",
+      "bc": "as style::values::ColorValue or null",
+      "blur": "number or null",
+      "blur_fade": "as style::values::BlurFade or null",
+      "blur_trail": "number or null",
+      "bounce_x": "bool or null",
+      "bounce_y": "bool or null",
+      "bsat": "number or null",
+      "bstyle": "style::values::BorderStyle or null",
+      "bw": "number or null",
+      "bws": "[number, number, number, number] or null",
+      "caret": "as style::values::ColorValue or null",
+      "checked": "style::Style or null",
+      "child_exit": "as style::values::Transition or null",
+      "clip": "bool or null",
+      "color": "as style::values::ColorValue or null",
+      "cornerSmoothing": "as style::values::CornerSmoothing or null",
+      "corners": "[number, number, number, number] or null",
+      "curve": "style::values::CornerCurve or null",
+      "dark": "style::Style or null",
+      "dir": "style::values::Direction or null",
+      "disabled": "style::Style or null",
+      "edge_fade": "bool or null",
+      "edge_fade_b": "number or null",
+      "edge_fade_band_b": "number or null",
+      "edge_fade_band_e": "number or null",
+      "edge_fade_band_from_b": "text or null",
+      "edge_fade_band_from_e": "text or null",
+      "edge_fade_band_from_s": "text or null",
+      "edge_fade_band_from_t": "text or null",
+      "edge_fade_band_s": "number or null",
+      "edge_fade_band_t": "number or null",
+      "edge_fade_e": "number or null",
+      "edge_fade_inset_b": "number or null",
+      "edge_fade_inset_e": "number or null",
+      "edge_fade_inset_s": "number or null",
+      "edge_fade_inset_t": "number or null",
+      "edge_fade_s": "number or null",
+      "edge_fade_t": "number or null",
+      "enter": "as style::values::Transition or null",
+      "enter_delay": "number or null",
+      "exit": "as style::values::Transition or null",
+      "fade": "bool or null",
+      "fade_e": "number or null",
+      "fade_inset_e": "number or null",
+      "fade_inset_s": "number or null",
+      "fade_min_e": "number or null",
+      "fade_min_s": "number or null",
+      "fade_reveal_e": "number or null",
+      "fade_reveal_s": "number or null",
+      "fade_s": "number or null",
+      "fade_share": "number or null",
+      "fill": "as style::values::ColorValue or null",
+      "focus": "style::Style or null",
+      "focus_visible": "style::Style or null",
+      "gap": "number or null",
+      "grad": "style::values::Gradient or null",
+      "group": "bool or null",
+      "group_focus_visible": "style::Style or null",
+      "group_press": "style::Style or null",
+      "grow": "number or null",
+      "h": "as style::values::Length or null",
+      "hidden": "bool or null",
+      "highlighted": "style::Style or null",
+      "hover": "style::Style or null",
+      "inactive": "style::Style or null",
+      "invalid": "style::Style or null",
+      "italic": "bool or null",
+      "items": "style::values::AlignItems or null",
+      "justify": "style::values::Justify or null",
+      "lg": "style::Style or null",
+      "lh": "number or null",
+      "lhr": "number or null",
+      "liga": "bool or null",
+      "lines": "u64 or null",
+      "loop": "style::values::Loop or null",
+      "max_h": "as style::values::Length or null",
+      "max_w": "as style::values::Length or null",
+      "mb": "number or null",
+      "md": "style::Style or null",
+      "min_h": "as style::values::Length or null",
+      "min_w": "as style::values::Length or null",
+      "ml": "number or null",
+      "mono": "bool or null",
+      "motion": "style::values::Motion or null",
+      "mr": "number or null",
+      "mt": "number or null",
+      "off": "[number, number] or null",
+      "opacity": "number or null",
+      "open": "style::Style or null",
+      "pb": "number or null",
+      "perspective": "number or null",
+      "ph": "as style::values::ColorValue or null",
+      "pl": "number or null",
+      "pr": "number or null",
+      "presence": "style::values::Tween or null",
+      "press": "style::Style or null",
+      "pt": "number or null",
+      "radius": "number or null",
+      "ring": "[number, number, as style::values::ColorValue] or null",
+      "ring_off": "bool or null",
+      "rot": "number or null",
+      "rotateX": "number or null",
+      "rotateY": "number or null",
+      "scale": "number or null",
+      "scaleX": "number or null",
+      "scaleY": "number or null",
+      "sel": "as style::values::ColorValue or null",
+      "select": "bool or null",
+      "selected": "style::Style or null",
+      "self": "style::values::AlignSelf or null",
+      "shadow": "list of as style::values::Shadow or null",
+      "shrink": "number or null",
+      "size": "number or null",
+      "sm": "style::Style or null",
+      "tabular": "bool or null",
+      "tracking": "number or null",
+      "transformOrigin": "as style::values::TransformOrigin or null",
+      "translucent": "style::Style or null",
+      "truncate": "as style::values::Truncate or null",
+      "truncate_fade": "number or null",
+      "ul": "bool or null",
+      "w": "as style::values::Length or null",
+      "weight": "number or null",
+      "wrap": "bool or null",
+      "wrap_text": "bool or null",
+      "xl": "style::Style or null",
+      "xxl": "style::Style or null"
+    },
+    "style::values::Gradient": {
+      "a": "number, needed",
+      "c": "[number, number] or null",
+      "s": "list of [number, as style::values::ColorValue], needed"
+    },
+    "style::values::Loop": {
+      "k": "style::values::LoopKind, needed",
+      "p": "number",
+      "to": "[number, number] or null"
+    },
+    "style::values::Motion": {
+      "b": "number",
+      "d": "number, needed",
+      "e": "[number, number, number, number] or null"
+    },
+    "style::values::Tween": {
+      "d": "number, needed",
+      "e": "[number, number, number, number], needed"
+    }
+  },
+  "kinds": ["icon","image","input","raw","scene","scroll","shell_surface","surface","text","tlist","view","vlist","window"],
+  "listen": {
+    "adjust": 4096,
+    "context": 2048,
+    "dismiss": 1024,
+    "double_press": 64,
+    "focus": 8,
+    "focus_within": 131072,
+    "hover": 16,
+    "input": 2,
+    "key": 512,
+    "load": 32768,
+    "load_failed": 65536,
+    "long_press": 524288,
+    "measure": 128,
+    "pointer": 16384,
+    "press": 1,
+    "scroll": 32,
+    "selection": 262144,
+    "submit": 4,
+    "track": 8192,
+    "zoom": 256
+  },
+  "operations": ["a","b","c","cm","d","f","ff","fp","gl","it","rd","rv","s","sh","st","sv","t","u","v"],
+  "props": "props::Props",
+  "requests": [
+    {"op":"stats"},
+    {"id":5,"op":"rect"},
+    {"id":5,"op":"scroll"},
+    {"id":5,"op":"caret"},
+    {"name":"feed","op":"value"},
+    {"dark":true,"op":"appearance"},
+    {"op":"language","tag":"fr","words":{"cut":"Couper"}},
+    {"op":"marks"},
+    {"op":"drags"},
+    {"op":"window","open":true},
+    {"at":[120.0,48.5],"id":7,"op":"cutText","req":5},
+    {"op":"system-menus"},
+    {"anchor":"edit","entries":[{"icon":{"o":"M4 12h16","v":20},"isChecked":true,"label":"Copy","shortcut":"Mod+C","value":"copy"},{"separator":true},{"group":"Change"},{"entries":[{"isDestructive":true,"label":"Upper","value":"upper"}],"isDisabled":true,"label":"More"}],"gap":2.0,"iconSize":14.0,"iconStroke":1.5,"id":7,"minWidth":160.0,"op":"system-menu","selected":"copy"},
+    {"at":[12.0,34.5],"entries":[],"id":8,"op":"system-menu"},
+    {"op":"activationToken","req":3},
+    {"op":"unfinished","summary":"Copying"},
+    {"asks":true,"op":"quit"},
+    {"op":"closeWindow"},
+    {"launch":"chosen","op":"launch"},
+    {"launch":"native","op":"launch"}
+  ],
+  "templates": [
+    {"bind":{"actionsDisabled":[{"f":"x"},null],"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
+  ],
+  "texts": {
+    "props::Props.force": ["press","focus"],
+    "props::Props.keys": ["Mod+","Ctrl+","*"],
+    "props::Props.popup": ["menu","listbox","dialog"],
+    "props::Props.scene": ["dust"],
+    "style::Style.edge_fade_band_from_b": ["s","e"],
+    "style::Style.edge_fade_band_from_e": ["t","b"],
+    "style::Style.edge_fade_band_from_s": ["t","b"],
+    "style::Style.edge_fade_band_from_t": ["s","e"]
+  },
+  "words": {
+    "drag::Grab": {
+      "center": "",
+      "where-pressed": ""
+    },
+    "image::Fit": {
+      "contain": "",
+      "cover": "",
+      "fill": "",
+      "none": ""
+    },
+    "image::Source": {
+      "bytes": "u64",
+      "path": "text",
+      "pixels": "as image::Named"
+    },
+    "overlay::Align": {
+      "center": "",
+      "end": "",
+      "start": ""
+    },
+    "overlay::Side": {
+      "bottom": "",
+      "end": "",
+      "start": "",
+      "top": ""
+    },
+    "props::Appearance": {
+      "dark": "",
+      "light": ""
+    },
+    "props::Axis": {
+      "both": "",
+      "x": "",
+      "y": ""
+    },
+    "props::BindTarget": {
+      "blur": "",
+      "h": "",
+      "opacity": "",
+      "rotate": "",
+      "scale": "",
+      "unknown": "",
+      "w": "",
+      "x": "",
+      "y": ""
+    },
+    "props::Panning": {
+      "free": "",
+      "locked": ""
+    },
+    "props::Reveal": {
+      "hover": "",
+      "rest": ""
+    },
+    "props::ScrollPlace": {
+      "end": "",
+      "offset": "as props::ScrollOffset",
+      "row": "text",
+      "start": "",
+      "top": "props::ScrollPlace.top",
+      "visible": "text"
+    },
+    "props::SortDirection": {
+      "ascending": "",
+      "descending": ""
+    },
+    "props::Spelling": {
+      "check": "",
+      "correct": "",
+      "off": ""
+    },
+    "shell::EdgeAlign": {
+      "center": "",
+      "end": "",
+      "start": "",
+      "stretch": ""
+    },
+    "shell::Keyboard": {
+      "never": "",
+      "onPress": "",
+      "whileShown": ""
+    },
+    "shell::Level": {
+      "aboveAll": "",
+      "aboveWindows": "",
+      "background": "",
+      "belowWindows": ""
+    },
+    "shell::Pointer": {
+      "all": "",
+      "none": "",
+      "regions": ""
+    },
+    "shell::ScreenEdge": {
+      "bottom": "",
+      "left": "",
+      "right": "",
+      "top": ""
+    },
+    "style::values::AlignItems": {
+      "baseline": "",
+      "center": "",
+      "end": "",
+      "start": "",
+      "stretch": ""
+    },
+    "style::values::AlignSelf": {
+      "auto": "",
+      "baseline": "",
+      "center": "",
+      "end": "",
+      "start": "",
+      "stretch": ""
+    },
+    "style::values::BorderStyle": {
+      "dashed": "",
+      "solid": ""
+    },
+    "style::values::CornerCurve": {
+      "circular": "",
+      "continuous": ""
+    },
+    "style::values::Direction": {
+      "column": "",
+      "row": ""
+    },
+    "style::values::Justify": {
+      "around": "",
+      "between": "",
+      "center": "",
+      "end": "",
+      "evenly": "",
+      "start": ""
+    },
+    "style::values::LoopKind": {
+      "bounce": "",
+      "ping": "",
+      "pulse": "",
+      "slide": "",
+      "spin": ""
+    },
+    "style::values::TextAlign": {
+      "center": "",
+      "end": "",
+      "right": "",
+      "start": ""
+    },
+    "surface::Cursor": {
+      "alias": "",
+      "cell": "",
+      "col-resize": "",
+      "context-menu": "",
+      "copy": "",
+      "crosshair": "",
+      "default": "",
+      "ew-resize": "",
+      "grab": "",
+      "grabbing": "",
+      "help": "",
+      "move": "",
+      "nesw-resize": "",
+      "none": "",
+      "not-allowed": "",
+      "ns-resize": "",
+      "nwse-resize": "",
+      "pointer": "",
+      "progress": "",
+      "row-resize": "",
+      "text": "",
+      "vertical-text": "",
+      "wait": "",
+      "zoom-in": "",
+      "zoom-out": ""
+    }
+  }
+}

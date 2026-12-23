@@ -1,11 +1,11 @@
 ---
 id: T679
 title: Style: a dark ring color with no width is dropped silently
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T18:22Z
+updated: 2026-12-23T19:34Z
 ---
 
 ## Goal
@@ -41,3 +41,8 @@ A class that does nothing must be an error, as every other class the library doe
   - main is merged in: 8d224d29b is main and exactly this change (27 files). The style package's tests pass on it, and a full run on it is started, so that the landing has a green one.
 - 2026-12-23T18:18Z The coordinator has 41b949df4 in the next joint tree, so the run on the merged head 8d224d29b is cancelled at its word; the joint tree's full run is the one that counts for the landing.
 - 2026-12-23T18:22Z checked: A dark: ring color alone takes the width of the light ring, or is refused with a message that says why; a test for each
+- 2026-12-23T19:34Z done
+
+## Result
+
+On main in d0eaac6e7: a class that does nothing where it is written fails the build and says why; kit run 51407557066 and desktop run 51407565533, read job by job (Linux arm64 and macOS).

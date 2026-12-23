@@ -3,7 +3,7 @@
 // a field, a popover, and a dialog with pages and a Back of its own. Its state goes to its log at
 // each change: the inspect tree leaves out what is under an open popover or dialog.
 import { useEffect, useState, type FC } from "react";
-import { Back, CommandScope, CommandWindow, defineShortcuts, Forward, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
+import { Back, CommandScope, CommandWindow, defineShortcuts, Forward, STANDARD_ALTERNATES, STANDARD_SHORTCUTS, useCommandHandler, useCommandRegistry } from "@rouge-kit/commands";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Button, Column, Dialog, Popover, Row } from "../../src/index.ts";
@@ -16,6 +16,9 @@ const LAST = 5;
 const KEYMAP = defineShortcuts([Back, Forward], {
   "go.back": STANDARD_SHORTCUTS["go.back"],
   "go.forward": STANDARD_SHORTCUTS["go.forward"],
+}, {
+  "go.back": STANDARD_ALTERNATES["go.back"],
+  "go.forward": STANDARD_ALTERNATES["go.forward"],
 });
 
 //
