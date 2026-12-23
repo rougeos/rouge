@@ -101,8 +101,11 @@ defaults:
 # four runs in a row). What this costs: a merge's own verdict can come a
 # run later, and a red run may cover several merges; each branch's own
 # run says which.
+#
+# A variant's job alone (variant-only) has a group of its own: on main it
+# would otherwise take the place of the run that waits (task T839).
 concurrency:
-  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}
+  group: base-${{ github.ref }}-${{ inputs.kernel || 'rouge' }}-${{ inputs.accounts-service || 'own' }}${{ inputs.variant-only && format('-{0}', inputs.variant) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
