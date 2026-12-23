@@ -49,7 +49,6 @@ SystemCallFilter=~@privileged @resources @ipc @network-io @mount @module @raw-io
 SystemCallFilter=prlimit64
 SystemCallErrorNumber=EPERM
 LimitCORE=0
-Nice=-10
 MemoryMax=32M
 TasksMax=2
 Restart=on-failure

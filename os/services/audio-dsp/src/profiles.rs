@@ -301,10 +301,18 @@ pub fn load_profiles(override_dir: Option<&Path>) -> Result<Vec<SpeakerProfile>,
     }
 }
 
-pub fn parse_dt_compatible_bytes(bytes: &[u8]) -> Vec<String> {
-    bytes.split(|&b| b == 0).filter(|s| !s.is_empty())
-        .filter_map(|s| std::str::from_utf8(s).ok())
-        .map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+/// Parse NUL-delimited Device Tree `compatible` bytes; rejects invalid UTF-8 or empty entries (F6).
+pub fn parse_dt_compatible_bytes(bytes: &[u8]) -> Result<Vec<String>, String> {
+    let body = bytes.strip_suffix(b"\0").unwrap_or(bytes);
+    if body.is_empty() { return Ok(Vec::new()); }
+    let mut out = Vec::new();
+    for part in body.split(|&b| b == 0) {
+        let s = std::str::from_utf8(part).map_err(|_| "invalid UTF-8 in DT compatible".to_string())?;
+        let trimmed = s.trim();
+        if trimmed.is_empty() { return Err("empty entry in DT compatible".to_string()); }
+        out.push(trimmed.to_string());
+    }
+    Ok(out)
 }
 
 fn read_sysfs_bounded(path: &Path, max_bytes: usize) -> Result<Option<Vec<u8>>, String> {
@@ -314,16 +322,19 @@ fn read_sysfs_bounded(path: &Path, max_bytes: usize) -> Result<Option<Vec<u8>>, 
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
     let mut buf = Vec::new();
-    file.take(max_bytes as u64).read_to_end(&mut buf).map_err(|e| format!("{}: {e}", path.display()))?;
+    file.take(max_bytes as u64 + 1).read_to_end(&mut buf).map_err(|e| format!("{}: {e}", path.display()))?;
+    if buf.len() > max_bytes {
+        return Err(format!("{} exceeds {max_bytes} bytes", path.display()));
+    }
     Ok(Some(buf))
 }
 
 /// Read machine identifiers from DT and DMI; fails non-zero on any read error other than
-/// `NotFound`, or if neither source yields an ID (I7).
+/// `NotFound`, oversized/malformed content, or if neither source yields an ID (I7, F6).
 pub fn read_machine_ids_from(dt_path: &Path, dmi_path: &Path) -> Result<Vec<String>, String> {
     let mut ids = Vec::new();
     if let Some(b) = read_sysfs_bounded(dt_path, MAX_DT_BYTES)? {
-        ids.extend(parse_dt_compatible_bytes(&b));
+        ids.extend(parse_dt_compatible_bytes(&b).map_err(|e| format!("{}: {e}", dt_path.display()))?);
     }
     if let Some(b) = read_sysfs_bounded(dmi_path, MAX_DMI_BYTES)? {
         let t = std::str::from_utf8(&b)
@@ -344,21 +355,21 @@ pub fn read_system_machine_ids() -> Result<Vec<String>, String> {
     read_machine_ids_from(Path::new(SYSFS_DT_COMPATIBLE), Path::new(SYSFS_DMI_PRODUCT_NAME))
 }
 
-/// Select the unique profile matching the highest-priority machine identifier (I8).
+/// Select the unique profile claiming this machine across ALL its identifiers (I8, F5).
 pub fn match_profile<'a>(
     profiles: &'a [SpeakerProfile],
     machine_ids: &[String],
 ) -> Result<Option<&'a SpeakerProfile>, String> {
-    for id in machine_ids {
-        let hits: Vec<&SpeakerProfile> = profiles.iter().filter(|p| p.compatibles.iter().any(|c| c == id)).collect();
-        match hits.as_slice() {
-            [] => continue,
-            [one] => return Ok(Some(*one)),
-            many => {
-                let names: Vec<&str> = many.iter().map(|p| p.id.as_str()).collect();
-                return Err(format!("ambiguous profiles for machine id '{id}': {}", names.join(", ")));
-            }
+    let hits: Vec<&SpeakerProfile> = profiles
+        .iter()
+        .filter(|p| p.compatibles.iter().any(|c| machine_ids.iter().any(|id| id == c)))
+        .collect();
+    match hits.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(*one)),
+        many => {
+            let names: Vec<&str> = many.iter().map(|p| p.id.as_str()).collect();
+            Err(format!("ambiguous profiles claiming this machine: {}", names.join(", ")))
         }
     }
-    Ok(None)
 }

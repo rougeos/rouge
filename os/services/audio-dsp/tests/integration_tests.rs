@@ -19,11 +19,12 @@ use rouge_audio_dsp::json::{self, parse_cdb_decimal};
 use rouge_audio_dsp::profiles::{
     collect_default_profile_dirs, load_profiles, load_profiles_from_dirs, match_profile,
     read_machine_ids_from, read_system_machine_ids, DriverConfig,
-    KernelGuardConfig, SpeakerProfile, KERNEL_GUARD_KIND_ALSA_VOLUME_LOCK, MAX_PROFILE_BYTES,
+    KernelGuardConfig, SpeakerProfile, KERNEL_GUARD_KIND_ALSA_VOLUME_LOCK, MAX_DMI_BYTES,
+    MAX_DT_BYTES, MAX_PROFILE_BYTES,
 };
 use rouge_audio_dsp::{
-    lease_lapse_cutoff_ms, remaining_lease_hold_ms, run_lease_loop, LeaseError, LeaseEvent,
-    LeaseExit, LeaseOps,
+    lease_lapse_cutoff_ms, remaining_lease_hold_ms, remaining_lease_hold_ns, run_lease_loop,
+    shutdown_hold_margin_ms, LeaseError, LeaseEvent, LeaseExit, LeaseOps,
 };
 
 const TEST_UNLOCK_MAGIC: u32 = 0x5a5a_c3c3;
@@ -553,8 +554,10 @@ struct FakeLeaseOps {
     fail_refresh_unlocked: Option<LeaseError>,
     fail_ceiling_write: Option<LeaseError>,
     fail_clamp_safe: Option<LeaseError>,
+    fail_clamp_queue: VecDeque<Option<LeaseError>>,
     fail_revoke: Option<LeaseError>,
     fail_ping_once: Option<LeaseError>,
+    poll_timeouts: Vec<u64>,
     stop_after_ping: bool,
     stop_on_ping_call: Option<u32>,
     stop_on_refresh_unlocked_call: Option<usize>,
@@ -584,8 +587,10 @@ impl FakeLeaseOps {
             fail_refresh_unlocked: None,
             fail_ceiling_write: None,
             fail_clamp_safe: None,
+            fail_clamp_queue: VecDeque::new(),
             fail_revoke: None,
             fail_ping_once: None,
+            poll_timeouts: Vec::new(),
             stop_after_ping: false,
             stop_on_ping_call: None,
             stop_on_refresh_unlocked_call: None,
@@ -671,6 +676,13 @@ impl LeaseOps for FakeLeaseOps {
         } else {
             "clamp_safe".to_string()
         });
+        if !verify_readback {
+            if let Some(item) = self.fail_clamp_queue.pop_front() {
+                if let Some(err) = item {
+                    return Err(err);
+                }
+            }
+        }
         if let Some(err) = self.fail_clamp_safe.clone() {
             return Err(err);
         }
@@ -744,7 +756,8 @@ impl LeaseOps for FakeLeaseOps {
         }
     }
 
-    fn poll_control(&mut self, _timeout_ms: u64) -> Result<LeaseEvent, LeaseError> {
+    fn poll_control(&mut self, timeout_ms: u64) -> Result<LeaseEvent, LeaseError> {
+        self.poll_timeouts.push(timeout_ms);
         let Some(step) = self.steps.pop_front() else {
             self.stop = true;
             return Ok(LeaseEvent::StopRequested);
@@ -911,12 +924,12 @@ fn test_i5_stop_after_ping_rolls_back_and_failed_emergency_revoke_errors() {
         ops.ops
     );
 
-    // Verify via remaining_lease_hold_ms helper for unrevocable lease hold duration.
-    assert_eq!(remaining_lease_hold_ms(true, false, Some(1000), 1080, 250), 170);
-    assert_eq!(remaining_lease_hold_ms(true, false, Some(1000), 1300, 250), 0);
-    assert_eq!(remaining_lease_hold_ms(true, true, Some(1000), 1080, 250), 0);
-    assert_eq!(remaining_lease_hold_ms(false, false, Some(1000), 1080, 250), 0);
-    assert_eq!(remaining_lease_hold_ms(true, false, None, 1080, 250), 250);
+    // Verify via remaining_lease_hold_ms helper for unrevocable lease hold duration (with 50 ms margin for 250 ms lease).
+    assert_eq!(remaining_lease_hold_ms(true, false, Some(1_000_000_000), 1_080_000_000, 250), 220);
+    assert_eq!(remaining_lease_hold_ms(true, false, Some(1_000_000_000), 1_300_000_000, 250), 0);
+    assert_eq!(remaining_lease_hold_ms(true, true, Some(1_000_000_000), 1_080_000_000, 250), 0);
+    assert_eq!(remaining_lease_hold_ms(false, false, Some(1_000_000_000), 1_080_000_000, 250), 0);
+    assert_eq!(remaining_lease_hold_ms(true, false, None, 1_080_000_000, 250), 300);
 
     // Verify stop during active lease when clamp OR revoke fails returns Err (never Ok(Stop))!
     struct FailOnStop {
@@ -1181,15 +1194,20 @@ fn test_i8_ambiguous_profiles_card_discovery_and_activity_decoding() {
         .expect_err("duplicate machine claim must be refused");
     assert!(err.contains("ambiguous"));
 
-    // Higher-priority unique match wins cleanly; no match returns Ok(None).
+    // Two profiles claiming the same machine via different IDs are refused (F5/I8); unique match & no match work cleanly.
     let pair = [p_dmi.clone(), p1.clone()];
-    let matched = match_profile(
-        &pair,
-        &["vendor,shared".to_string(), "Generic PC".to_string()],
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(matched.id, "prof-1");
+    assert!(
+        match_profile(
+            &pair,
+            &["vendor,shared".to_string(), "Generic PC".to_string()],
+        )
+        .is_err(),
+        "two profiles claiming one machine via different IDs must be refused"
+    );
+    let single_hit = match_profile(&pair, &["vendor,shared".to_string()])
+        .unwrap()
+        .unwrap();
+    assert_eq!(single_hit.id, "prof-1");
     assert!(match_profile(&[p1], &["vendor,other".to_string()])
         .unwrap()
         .is_none());
@@ -2112,8 +2130,8 @@ fn test_f8_machine_id_read_error_not_hidden_by_other_source() {
 mod linux_backend_tests {
     use super::*;
     use rouge_audio_dsp::alsa::linux::{
-        drain_ctl_events, monotonic_ms, wait_monotonic, write_safe_ctl_with, AlsaControlGuard,
-        CtlBackend, DrainOutcome,
+        drain_ctl_events, monotonic_ns, run_service_with_reprobe, wait_monotonic_ns,
+        write_safe_ctl_with, AlsaControlGuard, CtlBackend, DrainOutcome,
     };
     use rouge_audio_dsp::alsa::{
         SndCtlCardInfo, SndCtlElemList, SndCtlEvent, SndCtlEventElem, SndCtlTlvBuf,
@@ -2141,14 +2159,17 @@ mod linux_backend_tests {
         card_id: String,
         unlock_min: i64,
         vol_max: i64,
-        mono_ms: u64,
+        mono_ns: u128,
         ops: Vec<String>,
         values: std::collections::HashMap<u32, i64>,
         fail_vol_write_einval_once: bool,
         shrink_vol_max_on_einval: Option<i64>,
+        fail_vol_write_ebusy_id: Option<u32>,
+        fail_elem_info_id: Option<u32>,
         fail_revoke_eio: bool,
         readback_override: Option<(u32, i64)>,
-        held_monotonic_ms: Vec<u64>,
+        held_monotonic_ns: Vec<u128>,
+        fd_open: Rc<std::cell::Cell<bool>>,
     }
 
     impl FakeCtlState {
@@ -2158,19 +2179,28 @@ mod linux_backend_tests {
                 card_id: "SynthCard".to_string(),
                 unlock_min,
                 vol_max: 201,
-                mono_ms: 5000,
+                mono_ns: 5_000_000_000,
                 ops: Vec::new(),
                 values: std::collections::HashMap::new(),
                 fail_vol_write_einval_once: false,
                 shrink_vol_max_on_einval: None,
+                fail_vol_write_ebusy_id: None,
+                fail_elem_info_id: None,
                 fail_revoke_eio: false,
                 readback_override: None,
-                held_monotonic_ms: Vec::new(),
+                held_monotonic_ns: Vec::new(),
+                fd_open: Rc::new(std::cell::Cell::new(true)),
             }))
         }
     }
 
     struct FakeCtlBackend(Rc<RefCell<FakeCtlState>>);
+
+    impl Drop for FakeCtlBackend {
+        fn drop(&mut self) {
+            self.0.borrow().fd_open.set(false);
+        }
+    }
 
     impl FakeCtlBackend {
         fn elems() -> Vec<SndCtlElemId> {
@@ -2212,6 +2242,9 @@ mod linux_backend_tests {
 
         fn elem_info(&self, info: &mut SndCtlElemInfo) -> io::Result<()> {
             let s = self.0.borrow();
+            if s.fail_elem_info_id == Some(info.id.numid) {
+                return Err(io::Error::from_raw_os_error(EIO_LINUX));
+            }
             match info.id.numid {
                 1 => {
                     info.elem_type = SNDRV_CTL_ELEM_TYPE_INTEGER;
@@ -2272,6 +2305,10 @@ mod linux_backend_tests {
                 s.values.insert(numid, v);
                 return Ok(());
             }
+            if s.fail_vol_write_ebusy_id == Some(numid) {
+                s.ops.push(format!("write_ebusy:{numid}={v}"));
+                return Err(io::Error::from_raw_os_error(16)); // EBUSY
+            }
             if (numid == 10 || numid == 11) && s.fail_vol_write_einval_once {
                 s.fail_vol_write_einval_once = false;
                 if let Some(new_max) = s.shrink_vol_max_on_einval {
@@ -2309,15 +2346,15 @@ mod linux_backend_tests {
             Ok(())
         }
 
-        fn monotonic_ms(&self) -> Result<u64, String> {
-            Ok(self.0.borrow().mono_ms)
+        fn monotonic_ns(&self) -> Result<u128, String> {
+            Ok(self.0.borrow().mono_ns)
         }
 
-        fn wait_monotonic(&self, ms: u64) {
+        fn wait_monotonic_ns(&self, ns: u128) {
             let mut s = self.0.borrow_mut();
-            s.ops.push(format!("wait_monotonic:{ms}"));
-            s.held_monotonic_ms.push(ms);
-            s.mono_ms = s.mono_ms.saturating_add(ms);
+            s.ops.push(format!("wait_monotonic_ns:{ns}"));
+            s.held_monotonic_ns.push(ns);
+            s.mono_ns = s.mono_ns.saturating_add(ns);
         }
     }
 
@@ -2451,7 +2488,7 @@ mod linux_backend_tests {
         )
         .unwrap();
         assert!(!g_a.lease_active());
-        assert_eq!(g_a.last_grant_mono_ms(), None);
+        assert_eq!(g_a.last_grant_mono_ns(), None);
         assert_eq!(
             st_a.borrow().ops,
             vec![
@@ -2471,8 +2508,8 @@ mod linux_backend_tests {
         let _ = g_a.safe_shutdown();
 
         // Case B (F3): Unrevocable unlock (unlock_min = 1 => !unlock_accepts_zero) ->
-        // revoke_unlock returns Ok(false), so lease_active MUST remain true with last_grant_mono_ms = None,
-        // and safe_shutdown BEFORE any ping_unlock MUST hold ELEM_LOCK for full lease_timeout_ms (250 ms)!
+        // revoke_unlock returns Ok(false), so lease_active MUST remain true with last_grant_mono_ns = None,
+        // and safe_shutdown BEFORE any ping_unlock MUST hold ELEM_LOCK for full lease_timeout_ms + margin (300 ms)!
         let st_b = FakeCtlState::new(1);
         let mut g_b = AlsaControlGuard::open_with(
             FakeCtlBackend(st_b.clone()),
@@ -2482,7 +2519,7 @@ mod linux_backend_tests {
         )
         .unwrap();
         assert!(g_b.lease_active(), "F3: unconfirmed revoke must leave lease_active=true");
-        assert_eq!(g_b.last_grant_mono_ms(), None);
+        assert_eq!(g_b.last_grant_mono_ns(), None);
         st_b.borrow_mut().ops.clear();
         g_b.safe_shutdown().unwrap();
         assert_eq!(
@@ -2490,7 +2527,7 @@ mod linux_backend_tests {
             vec![
                 "write:10=153",
                 "write:11=153",
-                "wait_monotonic:250",
+                "wait_monotonic_ns:300000000",
                 "unlock:11",
                 "unlock:10",
                 "unlock:1",
@@ -2498,7 +2535,7 @@ mod linux_backend_tests {
         );
 
         // Case C (F3): open_with fails AFTER locking controls (startup clamp readback fails) when
-        // revoke cannot confirm Ok(true) -> Drop runs safe_shutdown and MUST hold full 250 ms BEFORE unlock!
+        // revoke cannot confirm Ok(true) -> Drop runs safe_shutdown and MUST hold full 300 ms BEFORE unlock!
         let st_c = FakeCtlState::new(1);
         st_c.borrow_mut().readback_override = Some((10, 200)); // fail open()'s verified clamp!
         let res_c = AlsaControlGuard::open_with(
@@ -2511,8 +2548,8 @@ mod linux_backend_tests {
         let ops_c = st_c.borrow().ops.clone();
         let wait_idx = ops_c
             .iter()
-            .position(|o| o == "wait_monotonic:250")
-            .expect("F3: Drop after open() failure must hold full lease_timeout_ms");
+            .position(|o| o == "wait_monotonic_ns:300000000")
+            .expect("F3: Drop after open() failure must hold full lease_timeout_ms + margin");
         let first_unlock_idx = ops_c
             .iter()
             .position(|o| o.starts_with("unlock:"))
@@ -2539,7 +2576,7 @@ mod linux_backend_tests {
         .unwrap();
         g_a.ping_unlock().unwrap();
         assert!(g_a.lease_active());
-        assert_eq!(g_a.last_grant_mono_ms(), Some(5000));
+        assert_eq!(g_a.last_grant_mono_ns(), Some(5_000_000_000));
         st_a.borrow_mut().ops.clear();
         g_a.safe_shutdown().unwrap();
         assert_eq!(
@@ -2556,7 +2593,7 @@ mod linux_backend_tests {
         assert_eq!(g_a.locked_count(), 0);
 
         // Subcase B (F4): Active unrevocable lease -> monotonic clock advances 70 ms after ping_unlock
-        // -> exact order: clamp(10), clamp(11), wait_monotonic(180), unlock(11), unlock(10), unlock(1)!
+        // -> exact order: clamp(10), clamp(11), wait_monotonic_ns(230 ms = 180 + 50 margin), unlock(11..1)!
         let st_b = FakeCtlState::new(1);
         let mut g_b = AlsaControlGuard::open_with(
             FakeCtlBackend(st_b.clone()),
@@ -2566,8 +2603,8 @@ mod linux_backend_tests {
         )
         .unwrap();
         g_b.ping_unlock().unwrap();
-        assert_eq!(g_b.last_grant_mono_ms(), Some(5000));
-        st_b.borrow_mut().mono_ms = 5070; // 70 ms elapsed on CLOCK_MONOTONIC => 180 ms remaining
+        assert_eq!(g_b.last_grant_mono_ns(), Some(5_000_000_000));
+        st_b.borrow_mut().mono_ns = 5_070_000_000; // 70 ms elapsed => 230 ms remaining (incl. 50 ms margin)
         st_b.borrow_mut().ops.clear();
         g_b.safe_shutdown().unwrap();
         assert_eq!(
@@ -2575,7 +2612,7 @@ mod linux_backend_tests {
             vec![
                 "write:10=153",
                 "write:11=153",
-                "wait_monotonic:180",
+                "wait_monotonic_ns:230000000",
                 "unlock:11",
                 "unlock:10",
                 "unlock:1",
@@ -2587,7 +2624,7 @@ mod linux_backend_tests {
         assert!(st_b.borrow().ops.is_empty());
 
         // Subcase C: Active revocable lease where revoke returns EIO ->
-        // exact order: clamp(10), clamp(11), revoke_fail, wait_monotonic(remaining), unlock(11..1), returns Err!
+        // exact order: clamp(10), clamp(11), revoke_fail, wait_monotonic_ns(200 ms), unlock(11..1), returns Err!
         let st_c = FakeCtlState::new(0);
         let mut g_c = AlsaControlGuard::open_with(
             FakeCtlBackend(st_c.clone()),
@@ -2597,7 +2634,7 @@ mod linux_backend_tests {
         )
         .unwrap();
         g_c.ping_unlock().unwrap();
-        st_c.borrow_mut().mono_ms = 5100; // 100 ms elapsed => 150 ms remaining
+        st_c.borrow_mut().mono_ns = 5_100_000_000; // 100 ms elapsed => 200 ms remaining (incl. 50 ms margin)
         st_c.borrow_mut().fail_revoke_eio = true;
         st_c.borrow_mut().ops.clear();
         let err_c = g_c
@@ -2610,17 +2647,17 @@ mod linux_backend_tests {
                 "write:10=153",
                 "write:11=153",
                 "revoke_fail",
-                "wait_monotonic:150",
+                "wait_monotonic_ns:200000000",
                 "unlock:11",
                 "unlock:10",
                 "unlock:1",
             ]
         );
 
-        // Real Linux CLOCK_MONOTONIC smoke test: wait_monotonic(40) waits >= 35 ms on monotonic_ms().
-        let t0 = monotonic_ms().unwrap();
-        wait_monotonic(40);
-        assert!(monotonic_ms().unwrap().saturating_sub(t0) >= 35);
+        // Real Linux CLOCK_MONOTONIC smoke test: wait_monotonic_ns(25_500_000) waits >= 25_500_000 ns!
+        let t0 = monotonic_ns().unwrap();
+        wait_monotonic_ns(25_500_000);
+        assert!(monotonic_ns().unwrap().saturating_sub(t0) >= 25_500_000);
     }
 
     #[test]
@@ -2701,4 +2738,632 @@ mod linux_backend_tests {
             assert_eq!(rc as usize, probe.len(), "events beyond 64 must remain unread");
         }
     }
+
+    #[test]
+    fn test_f2_startup_query_failure_still_clamps_all_identified_controls() {
+        let profile = sample_two_driver_profile(false);
+        let st = FakeCtlState::new(0);
+        // Fail elem_info on control 10 during open_with while control 11 is healthy.
+        st.borrow_mut().fail_elem_info_id = Some(10);
+        let res = AlsaControlGuard::open_with(
+            FakeCtlBackend(st.clone()),
+            0,
+            "/dev/snd/controlC0",
+            &profile,
+        );
+        assert!(res.is_err(), "open_with must fail when control 10 query fails");
+        let ops = st.borrow().ops.clone();
+        assert!(
+            ops.iter().any(|o| o == "write:11=153"),
+            "F2 (A:C5): healthy identified control 11 MUST still be clamped on startup query failure: {ops:?}"
+        );
+        assert!(
+            ops.iter().any(|o| o == "revoke:0"),
+            "F2: startup failure must still attempt revoke: {ops:?}"
+        );
+    }
+
+    #[test]
+    fn test_f4_clamp_readback_mismatch_is_always_fatal_with_transient_sibling() {
+        let profile = sample_two_driver_profile(false);
+        let st = FakeCtlState::new(0);
+        let mut g = AlsaControlGuard::open_with(
+            FakeCtlBackend(st.clone()),
+            0,
+            "/dev/snd/controlC0",
+            &profile,
+        )
+        .unwrap();
+        // Control 10 gets Transient EBUSY; control 11 succeeds write/read but fails readback verify!
+        st.borrow_mut().fail_vol_write_ebusy_id = Some(10);
+        st.borrow_mut().readback_override = Some((11, 200));
+        let err = g
+            .clamp_all_safe(true)
+            .expect_err("F4 (N:C6): clamp with readback mismatch must fail");
+        assert!(
+            matches!(err, LeaseError::Fatal(_)),
+            "F4 (N:C6): readback mismatch must ALWAYS be Fatal even with a sibling Transient error, got {err:?}"
+        );
+        st.borrow_mut().fail_vol_write_ebusy_id = None;
+        st.borrow_mut().readback_override = None;
+        let _ = g.safe_shutdown();
+    }
+
+    #[test]
+    fn test_f1_guard_shutdown_hold_sub_ms_and_margin() {
+        let profile = sample_two_driver_profile(false);
+        let st = FakeCtlState::new(1);
+        // Grant at 5000.9 ms; shutdown at 5250.1 ms => 249.2 ms elapsed (< 250 ms, PLUS 50 ms margin = 50.8 ms remaining!).
+        st.borrow_mut().mono_ns = 5_000_900_000;
+        let mut g = AlsaControlGuard::open_with(
+            FakeCtlBackend(st.clone()),
+            0,
+            "/dev/snd/controlC0",
+            &profile,
+        )
+        .unwrap();
+        g.ping_unlock().unwrap();
+        st.borrow_mut().mono_ns = 5_250_100_000;
+        st.borrow_mut().ops.clear();
+        g.safe_shutdown().unwrap();
+        assert_eq!(
+            st.borrow().held_monotonic_ns,
+            vec![50_800_000],
+            "F1 (N:S1/N:C3/A:C7): sub-ms truncation must never shave hold time, and margin must be included"
+        );
+    }
+
+    #[test]
+    fn test_f3_card_lost_service_checks_shutdown_and_closes_old_fd_before_reprobe() {
+        let profile = sample_two_driver_profile(false);
+
+        // Part B (N:C5a): CardLost with failing safe_shutdown AND stop_requested()==true MUST return Err (never Ok(()))!
+        {
+            let st = FakeCtlState::new(0);
+            let mut g = AlsaControlGuard::open_with(
+                FakeCtlBackend(st.clone()),
+                0,
+                "/dev/snd/controlC0",
+                &profile,
+            )
+            .unwrap();
+            g.ping_unlock().unwrap();
+            st.borrow_mut().fail_revoke_eio = true;
+            let err = run_service_with_reprobe(
+                0,
+                g,
+                |_| Ok(LeaseExit::CardLost("activity removed".to_string())),
+                || unreachable!("must not reprobe after failed shutdown"),
+                |_| false,
+                || true, // stop_requested == true!
+            )
+            .expect_err("F3 (N:C5a): failed safe_shutdown on CardLost must NEVER exit 0 even when stop_requested");
+            assert!(err.contains("shutdown failed"), "err={err}");
+        }
+
+        // Part C (N:C5b): CardLost with clean safe_shutdown MUST drop old guard (closing old fd) BEFORE reprobe_once runs!
+        {
+            let st1 = FakeCtlState::new(0);
+            let old_fd_open = st1.borrow().fd_open.clone();
+            let g1 = AlsaControlGuard::open_with(
+                FakeCtlBackend(st1.clone()),
+                0,
+                "/dev/snd/controlC0",
+                &profile,
+            )
+            .unwrap();
+            let mut loop_calls = 0usize;
+            let mut reprobe_saw_old_closed = false;
+            run_service_with_reprobe(
+                0,
+                g1,
+                |_| {
+                    loop_calls += 1;
+                    if loop_calls == 1 {
+                        Ok(LeaseExit::CardLost("driver rebind".to_string()))
+                    } else {
+                        Ok(LeaseExit::Stop)
+                    }
+                },
+                || {
+                    reprobe_saw_old_closed = !old_fd_open.get();
+                    let st2 = FakeCtlState::new(0);
+                    let g2 = AlsaControlGuard::open_with(
+                        FakeCtlBackend(st2),
+                        0,
+                        "/dev/snd/controlC0",
+                        &profile,
+                    )?;
+                    Ok((0, g2))
+                },
+                |_| false,
+                || false,
+            )
+            .expect("clean CardLost reprobe and subsequent Stop must succeed");
+            assert!(
+                reprobe_saw_old_closed,
+                "F3 (N:C5b): old ALSA control descriptor MUST be closed before reprobing"
+            );
+            assert_eq!(loop_calls, 2);
+        }
+    }
+}
+
+#[test]
+fn test_f1_shutdown_hold_nanosecond_rounding_and_kernel_timer_margin() {
+    // Kernel timer margin covers 10 ms jiffies tick + ~6.25% timer wheel slack, at least 50 ms.
+    assert_eq!(shutdown_hold_margin_ms(250), 50);
+    assert_eq!(shutdown_hold_margin_ms(1000), 73);
+    assert_eq!(shutdown_hold_margin_ms(5000), 323);
+
+    // Astra C7 exact counterexample: t0 = 10.9 ms, now = 1010.1 ms (elapsed = 999.2 ms) on 1000 ms lease.
+    // Target = 1000 + 73 = 1073 ms = 1_073_000_000 ns -> remaining = 73_800_000 ns -> rounded UP = 74 ms!
+    let rem_ns = remaining_lease_hold_ns(true, false, Some(10_900_000), 1_010_100_000, 1000);
+    assert_eq!(rem_ns, 73_800_000);
+    assert_eq!(
+        remaining_lease_hold_ms(true, false, Some(10_900_000), 1_010_100_000, 1000),
+        74
+    );
+
+    // Sub-millisecond remaining (0.2 ms) MUST round UP to 1 ms (never truncate to 0)!
+    assert_eq!(
+        remaining_lease_hold_ns(true, false, Some(10_000_000), 1_082_800_000, 1000),
+        200_000
+    );
+    assert_eq!(
+        remaining_lease_hold_ms(true, false, Some(10_000_000), 1_082_800_000, 1000),
+        1
+    );
+    // Missing timestamp falls back conservatively to full lease + margin.
+    assert_eq!(
+        remaining_lease_hold_ns(true, false, None, 0, 5000),
+        5_323_000_000
+    );
+}
+
+// ============================================================================
+// Round-3 Ruling Tests (R1, R2, F3(A), F5, F6, F7)
+// ============================================================================
+
+#[test]
+fn test_r1_three_state_unconfirmed_retries_and_never_idles_or_unlocks() {
+    // Subcase A (N:S2, N:C1, A:C3): Transient fault while unlocked + transient clamp failure on rollback +
+    // activity flips idle -> MUST stay in Unconfirmed (NEVER idle-wait or unlock), retry clamp+revoke,
+    // and only enter idle-wait after confirmed Locked!
+    {
+        let profile = sample_two_driver_profile(true);
+        let mut ops = FakeLeaseOps::new(true);
+        ops.activity_active = true;
+        // Trigger transient fault while unlocked AND flip activity to false (idle)!
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 20,
+            event: LeaseEvent::TransientFault("EBUSY poll".to_string()),
+            set_activity: Some(false),
+            set_stop: false,
+        });
+        // First rollback clamp fails Transient, retry #1 fails Transient, retry #2 succeeds!
+        ops.fail_clamp_queue.push_back(Some(LeaseError::Transient("clamp EBUSY 1".to_string())));
+        ops.fail_clamp_queue.push_back(Some(LeaseError::Transient("clamp EBUSY 2".to_string())));
+        ops.fail_clamp_queue.push_back(None);
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 10,
+            event: LeaseEvent::StopRequested,
+            set_activity: None,
+            set_stop: true,
+        });
+
+        let exit = run_lease_loop(&profile, &mut ops).expect("recovers once Unconfirmed confirms Locked");
+        assert_eq!(exit, LeaseExit::Stop);
+        // Must have attempted clamp_safe 3 times (initial rollback + 2 Unconfirmed retries) BEFORE idle wait!
+        let clamp_count = ops.ops.iter().filter(|o| *o == "clamp_safe").count();
+        assert_eq!(
+            clamp_count, 3,
+            "R1: must retry clamp_safe in Unconfirmed until confirmed Locked: {:?}",
+            ops.ops
+        );
+        assert_eq!(ops.unlocked_count, 1, "R1: must NEVER start a new unlock from Unconfirmed");
+        assert!(
+            ops.poll_timeouts.contains(&rouge_audio_dsp::IDLE_POLL_MS),
+            "R1: enters idle wait only after Unconfirmed reaches Locked"
+        );
+    }
+
+    // Subcase B (N:S2, N:C1): Transient triggering error + Fatal rollback error MUST return Err immediately!
+    {
+        let profile = sample_two_driver_profile(false);
+        let mut ops = FakeLeaseOps::new(false);
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 20,
+            event: LeaseEvent::TransientFault("EBUSY".to_string()),
+            set_activity: None,
+            set_stop: false,
+        });
+        ops.fail_clamp_queue
+            .push_back(Some(LeaseError::Fatal("clamp EIO fatal".to_string())));
+        let err = run_lease_loop(&profile, &mut ops)
+            .expect_err("R1: Fatal rollback error on Transient trigger must NEVER be swallowed");
+        assert!(err.contains("clamp EIO fatal"), "unexpected err: {err}");
+    }
+
+    // Subcase C (A:C2): revoke_unlock() returning Ok(false) enters Unconfirmed, NEVER idles or unlocks,
+    // retries up to bound, and exits Err (both at startup AND when transitioning Unlocked -> idle!).
+    {
+        let profile = sample_two_driver_profile(true);
+        let mut ops = FakeLeaseOps::new(true);
+        ops.activity_active = false;
+        ops.unlock_accepts_zero = false;
+        let err = run_lease_loop(&profile, &mut ops)
+            .expect_err("R1 (A:C2): unrevoked Ok(false) at startup must end non-zero after Unconfirmed bound");
+        assert!(
+            ops.poll_timeouts.is_empty(),
+            "R1 (A:C2): must NEVER enter idle wait while Unconfirmed, polls={:?}, err={err}",
+            ops.poll_timeouts
+        );
+        assert_eq!(ops.unlocked_count, 0, "R1 (A:C2): must NEVER unlock while Unconfirmed");
+    }
+    {
+        // Startup revoke succeeds, enters Unlocked, then playback goes idle while revoke returns Ok(false):
+        // rollback MUST enter Unconfirmed (NEVER idle-wait or re-unlock!) and exit Err after bound.
+        struct UnrevocableAfterFirst(FakeLeaseOps);
+        impl LeaseOps for UnrevocableAfterFirst {
+            fn stop_requested(&self) -> bool { self.0.stop_requested() }
+            fn has_activity_control(&self) -> bool { self.0.has_activity_control() }
+            fn now_boottime_ms(&self) -> Result<u64, LeaseError> { self.0.now_boottime_ms() }
+            fn read_activity_active(&mut self) -> Result<Option<bool>, LeaseError> { self.0.read_activity_active() }
+            fn refresh_ranges(&mut self, r: bool) -> Result<(), LeaseError> { self.0.refresh_ranges(r) }
+            fn clamp_all_safe(&mut self, v: bool) -> Result<(), LeaseError> { self.0.clamp_all_safe(v) }
+            fn write_ceiling_gain(&mut self) -> Result<(), LeaseError> { self.0.write_ceiling_gain() }
+            fn ping_unlock(&mut self) -> Result<(), LeaseError> {
+                let r = self.0.ping_unlock();
+                self.0.unlock_accepts_zero = false;
+                r
+            }
+            fn revoke_unlock(&mut self) -> Result<bool, LeaseError> { self.0.revoke_unlock() }
+            fn poll_control(&mut self, t: u64) -> Result<LeaseEvent, LeaseError> { self.0.poll_control(t) }
+            fn sleep_backoff(&mut self, d: u64) -> bool { self.0.sleep_backoff(d) }
+        }
+        let profile = sample_two_driver_profile(true);
+        let mut inner = FakeLeaseOps::new(true);
+        inner.activity_active = true;
+        inner.steps.push_back(ScriptStep {
+            advance_ms: 20,
+            event: LeaseEvent::ControlWakeup,
+            set_activity: Some(false),
+            set_stop: false,
+        });
+        inner.steps.push_back(ScriptStep {
+            advance_ms: 20,
+            event: LeaseEvent::ControlWakeup,
+            set_activity: Some(true),
+            set_stop: false,
+        });
+        let mut wrap = UnrevocableAfterFirst(inner);
+        let err = run_lease_loop(&profile, &mut wrap)
+            .expect_err("R1 (A:C2): Unlocked->idle with Ok(false) revoke must enter Unconfirmed and exit Err");
+        assert!(
+            !wrap.0.poll_timeouts.contains(&rouge_audio_dsp::IDLE_POLL_MS),
+            "R1 (A:C2): must NEVER enter idle wait after Ok(false) revoke; polls={:?} err={err}",
+            wrap.0.poll_timeouts
+        );
+        assert_eq!(wrap.0.unlocked_count, 1, "R1 (A:C2): must NEVER start a second unlock after Ok(false)");
+    }
+
+    // Subcase D (A:C3): Persistent transient rollback failure in Unconfirmed exhausts retry bound -> Err!
+    {
+        let profile = sample_two_driver_profile(false);
+        let mut ops = FakeLeaseOps::new(false);
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 20,
+            event: LeaseEvent::TransientFault("POLLERR".to_string()),
+            set_activity: None,
+            set_stop: false,
+        });
+        for _ in 0..10 {
+            ops.fail_clamp_queue
+                .push_back(Some(LeaseError::Transient("persistent EBUSY".to_string())));
+        }
+        let err = run_lease_loop(&profile, &mut ops)
+            .expect_err("R1: persistent Unconfirmed failure must exit non-zero after bound");
+        assert!(err.contains("persistent EBUSY") || err.contains("confirm"), "err={err}");
+        assert_eq!(ops.unlocked_count, 1, "must never unlock while Unconfirmed");
+    }
+
+    // Subcase E (A:C3): StopRequested while Unconfirmed with failing rollback MUST return Err (never Ok(Stop))!
+    {
+        let profile = sample_two_driver_profile(false);
+        let mut ops = FakeLeaseOps::new(false);
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 20,
+            event: LeaseEvent::TransientFault("POLLERR".to_string()),
+            set_activity: None,
+            set_stop: false,
+        });
+        ops.fail_clamp_queue
+            .push_back(Some(LeaseError::Transient("clamp EBUSY 1".to_string())));
+        ops.fail_clamp_queue
+            .push_back(Some(LeaseError::Transient("clamp EBUSY on stop".to_string())));
+        struct StopOnBackoff(FakeLeaseOps);
+        impl LeaseOps for StopOnBackoff {
+            fn stop_requested(&self) -> bool { self.0.stop_requested() }
+            fn has_activity_control(&self) -> bool { self.0.has_activity_control() }
+            fn now_boottime_ms(&self) -> Result<u64, LeaseError> { self.0.now_boottime_ms() }
+            fn read_activity_active(&mut self) -> Result<Option<bool>, LeaseError> { self.0.read_activity_active() }
+            fn refresh_ranges(&mut self, r: bool) -> Result<(), LeaseError> { self.0.refresh_ranges(r) }
+            fn clamp_all_safe(&mut self, v: bool) -> Result<(), LeaseError> { self.0.clamp_all_safe(v) }
+            fn write_ceiling_gain(&mut self) -> Result<(), LeaseError> { self.0.write_ceiling_gain() }
+            fn ping_unlock(&mut self) -> Result<(), LeaseError> { self.0.ping_unlock() }
+            fn revoke_unlock(&mut self) -> Result<bool, LeaseError> { self.0.revoke_unlock() }
+            fn poll_control(&mut self, t: u64) -> Result<LeaseEvent, LeaseError> { self.0.poll_control(t) }
+            fn sleep_backoff(&mut self, d: u64) -> bool {
+                self.0.stop = true;
+                self.0.sleep_backoff(d)
+            }
+        }
+        let err = run_lease_loop(&profile, &mut StopOnBackoff(ops))
+            .expect_err("R1: stop during Unconfirmed with failing rollback must NEVER exit Ok(Stop)");
+        assert!(err.contains("clamp EBUSY on stop"), "err={err}");
+    }
+}
+
+#[test]
+fn test_r2_single_lapse_rule_first_unlock_and_renewal_across_ping() {
+    let profile = sample_two_driver_profile(false);
+
+    // Subcase A (A:C1, N:C4): First unlock stalls >= lapse_ms during refresh_ranges(true) BEFORE write_ceiling_gain!
+    // Must detect lapse via the single lapse helper and roll back WITHOUT calling write_ceiling_gain!
+    {
+        let mut ops = FakeLeaseOps::new(false);
+        // 1st refresh_unlocked (inside first unlock) stalls 260 ms (>= lease_timeout 250 ms & lapse 225 ms).
+        ops.advance_ms_on_refresh_unlocked.push_back(260);
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 10,
+            event: LeaseEvent::StopRequested,
+            set_activity: None,
+            set_stop: true,
+        });
+        let exit = run_lease_loop(&profile, &mut ops)
+            .expect("R2 (A:C1/N:C4): first-unlock post-refresh lapse must roll back cleanly");
+        assert_eq!(exit, LeaseExit::Stop);
+        assert_eq!(
+            ops.ops,
+            vec![
+                "refresh_locked",
+                "clamp_verify",
+                "revoke_unlock",
+                // Attempt 1: refresh_unlocked stalls past lapse -> rollback, NO write_ceiling!
+                "refresh_locked",
+                "clamp_verify",
+                "ping_unlock",
+                "refresh_unlocked",
+                "refresh_locked",
+                "clamp_safe",
+                "revoke_unlock",
+                // Attempt 2: clean full I4 transaction
+                "refresh_locked",
+                "clamp_verify",
+                "ping_unlock",
+                "refresh_unlocked",
+                "write_ceiling",
+                "clamp_safe",
+                "revoke_unlock",
+            ]
+        );
+    }
+
+    // Subcase B (A:C4, N:C2): Steady renewal starts at t_before = prev + 200 (< lapse 225),
+    // and ping_unlock takes 40 ms -> t_after = prev + 240 (>= lapse 225, even though t_after - t_before = 40 < 225!).
+    // Must compare t_after against `prev` (`since`), detect lapse, roll back, and run full I4!
+    {
+        let mut ops = FakeLeaseOps::new(false);
+        ops.advance_ms_on_ping.push_back(0); // first unlock ping: 0 ms
+        ops.advance_ms_on_ping.push_back(40); // steady renewal ping: 40 ms (200 + 40 = 240 >= 225!)
+        ops.push(200, LeaseEvent::Timeout);
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 10,
+            event: LeaseEvent::StopRequested,
+            set_activity: None,
+            set_stop: true,
+        });
+        let exit = run_lease_loop(&profile, &mut ops)
+            .expect("R2 (A:C4/N:C2): renewal spanning prev + lapse_ms must roll back cleanly");
+        assert_eq!(exit, LeaseExit::Stop);
+        assert_eq!(
+            ops.ops,
+            vec![
+                "refresh_locked",
+                "clamp_verify",
+                "revoke_unlock",
+                "refresh_locked",
+                "clamp_verify",
+                "ping_unlock",
+                "refresh_unlocked",
+                "write_ceiling",
+                // Renewal at +200 ms, ping takes 40 ms -> total 240 >= 225 -> MUST rollback + full I4!
+                "refresh_unlocked",
+                "write_ceiling",
+                "ping_unlock",
+                "refresh_locked",
+                "clamp_safe",
+                "revoke_unlock",
+                "refresh_locked",
+                "clamp_verify",
+                "ping_unlock",
+                "refresh_unlocked",
+                "write_ceiling",
+                "clamp_safe",
+                "revoke_unlock",
+            ]
+        );
+    }
+}
+
+#[test]
+fn test_f3_card_lost_rollback_failure_is_error() {
+    let profile = sample_two_driver_profile(false);
+    let mut ops = FakeLeaseOps::new(false);
+    ops.push(20, LeaseEvent::CardLost("control removed".to_string()));
+    ops.fail_clamp_queue
+        .push_back(Some(LeaseError::Fatal("clamp ENODEV".to_string())));
+
+    let err = run_lease_loop(&profile, &mut ops)
+        .expect_err("F3 (A:C3): CardLost rollback failure must NOT be discarded");
+    assert!(err.contains("clamp ENODEV"), "err={err}");
+}
+
+#[test]
+fn test_f5_two_profiles_claiming_one_machine_by_different_names_refused() {
+    let p_board =
+        SpeakerProfile::from_json_str(&valid_profile_json("prof-board", "vendor,board-a")).unwrap();
+    let p_soc =
+        SpeakerProfile::from_json_str(&valid_profile_json("prof-soc", "vendor,soc-x")).unwrap();
+    let p_dmi =
+        SpeakerProfile::from_json_str(&valid_profile_json("prof-dmi", "Generic DMI")).unwrap();
+
+    // Two distinct profiles matching different DT compatibles of the same machine -> MUST refuse!
+    let err_dt = match_profile(
+        &[p_board.clone(), p_soc.clone()],
+        &["vendor,board-a".to_string(), "vendor,soc-x".to_string()],
+    )
+    .expect_err("F5 (A:C8/N:C7): two profiles claiming one machine via different DT IDs must fail");
+    assert!(err_dt.contains("ambiguous"), "err={err_dt}");
+
+    // Two distinct profiles matching DT vs DMI of the same machine -> MUST refuse!
+    let err_mix = match_profile(
+        &[p_board.clone(), p_dmi.clone()],
+        &["vendor,board-a".to_string(), "Generic DMI".to_string()],
+    )
+    .expect_err("F5 (A:C8/N:C7): two profiles claiming one machine via DT and DMI must fail");
+    assert!(err_mix.contains("ambiguous"), "err={err_mix}");
+
+    // Single profile listing both compatibles matches uniquely -> Ok(Some).
+    let mut p_both = p_board.clone();
+    p_both.compatibles.push("vendor,soc-x".to_string());
+    let single = [p_both];
+    let matched = match_profile(
+        &single,
+        &["vendor,board-a".to_string(), "vendor,soc-x".to_string()],
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(matched.id, "prof-board");
+}
+
+#[test]
+fn test_f6_oversized_identity_and_invalid_dt_compatible_entries_rejected() {
+    let dir = temp_test_dir("f6-ident");
+    let missing = dir.join("missing");
+
+    // Oversized DT compatible (> MAX_DT_BYTES) MUST error, never silently truncate!
+    let big_dt = dir.join("big_dt");
+    let mut big_dt_bytes = b"vendor,board\0".to_vec();
+    big_dt_bytes.resize(MAX_DT_BYTES + 1, b'a');
+    fs::write(&big_dt, &big_dt_bytes).unwrap();
+    assert!(
+        read_machine_ids_from(&big_dt, &missing).is_err(),
+        "F6 (A:C9): DT compatible exceeding MAX_DT_BYTES must be an error"
+    );
+
+    // Oversized DMI product_name (> MAX_DMI_BYTES) MUST error!
+    let big_dmi = dir.join("big_dmi");
+    fs::write(&big_dmi, vec![b'X'; MAX_DMI_BYTES + 1]).unwrap();
+    assert!(
+        read_machine_ids_from(&missing, &big_dmi).is_err(),
+        "F6 (A:C9): DMI product_name exceeding MAX_DMI_BYTES must be an error"
+    );
+
+    // Invalid UTF-8 entry in DT compatible list MUST error (not be silently skipped)!
+    let bad_utf8_dt = dir.join("bad_utf8_dt");
+    fs::write(&bad_utf8_dt, b"vendor,board\0\xff\xfe\0").unwrap();
+    assert!(
+        read_machine_ids_from(&bad_utf8_dt, &missing).is_err(),
+        "F6 (N note): invalid UTF-8 in DT compatible must be an error"
+    );
+
+    // Empty interior entry in DT compatible list MUST error!
+    let empty_mid_dt = dir.join("empty_mid_dt");
+    fs::write(&empty_mid_dt, b"vendor,board\0\0vendor,soc\0").unwrap();
+    assert!(
+        read_machine_ids_from(&empty_mid_dt, &missing).is_err(),
+        "F6: empty interior entry in DT compatible must be an error"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_f7_event_wakeup_burst_is_rate_bounded_and_unit_drops_nice() {
+    let profile = sample_two_driver_profile(false);
+
+    // Flood 20 ControlWakeup events at 0 ms elapsed while unlocked -> must pace via sleep_backoff!
+    {
+        let mut ops = FakeLeaseOps::new(false);
+        for _ in 0..20 {
+            ops.push(0, LeaseEvent::ControlWakeup);
+        }
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 0,
+            event: LeaseEvent::StopRequested,
+            set_activity: None,
+            set_stop: true,
+        });
+        let exit = run_lease_loop(&profile, &mut ops).expect("burst wakeup stays healthy");
+        assert_eq!(exit, LeaseExit::Stop);
+        assert!(
+            !ops.backoff_sleeps.is_empty(),
+            "F7 (N:S4): back-to-back ControlWakeup flood must be rate-bounded"
+        );
+    }
+
+    // Flood 20 ControlInfoChanged events at 0 ms elapsed while unlocked -> must pace AND never lapse!
+    {
+        let mut ops = FakeLeaseOps::new(false);
+        for _ in 0..20 {
+            ops.push(0, LeaseEvent::ControlInfoChanged);
+        }
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 0,
+            event: LeaseEvent::StopRequested,
+            set_activity: None,
+            set_stop: true,
+        });
+        let exit = run_lease_loop(&profile, &mut ops).expect("burst ControlInfoChanged stays healthy");
+        assert_eq!(exit, LeaseExit::Stop);
+        assert!(
+            !ops.backoff_sleeps.is_empty(),
+            "F7 (N:S4): back-to-back ControlInfoChanged flood must be rate-bounded"
+        );
+    }
+
+    // Flood 20 ControlWakeup events while idle -> must pace via sleep_backoff!
+    {
+        let profile_idle = sample_two_driver_profile(true);
+        let mut ops = FakeLeaseOps::new(true);
+        ops.activity_active = false;
+        for _ in 0..20 {
+            ops.push(0, LeaseEvent::ControlWakeup);
+        }
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 0,
+            event: LeaseEvent::StopRequested,
+            set_activity: None,
+            set_stop: true,
+        });
+        let exit = run_lease_loop(&profile_idle, &mut ops).expect("idle burst wakeup stays healthy");
+        assert_eq!(exit, LeaseExit::Stop);
+        assert!(
+            !ops.backoff_sleeps.is_empty(),
+            "F7 (N:S4): idle ControlWakeup flood must be rate-bounded"
+        );
+    }
+
+    // Unit file must NOT set Nice=-10 (N:S4).
+    let unit = fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/units/rouge-audio-dsp.service"
+    ))
+    .expect("read unit file");
+    assert!(
+        !unit.lines().any(|l| l.trim().starts_with("Nice=")),
+        "F7 (N:S4): unit must not elevate priority with Nice="
+    );
 }

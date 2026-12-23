@@ -413,6 +413,15 @@ pub struct VolumeControl {
     pub raw_step: i64,
     pub tlv: TlvDbScale,
 }
+impl VolumeControl {
+    /// Placeholder carrying only `id` until `query_vol` populates verified metadata (F2).
+    pub fn placeholder(id: SndCtlElemId) -> Self {
+        Self {
+            id, elem_type: 0, count: 0, min: 0, max: 0, raw_step: 1,
+            tlv: TlvDbScale { min_cdb: 0, step_cdb: 1, min_is_mute: false },
+        }
+    }
+}
 
 pub fn build_ctl_elem_value(ctl: &VolumeControl, raw: i64) -> SndCtlElemValue {
     let mut val = SndCtlElemValue { id: ctl.id, ..SndCtlElemValue::default() };
@@ -434,7 +443,26 @@ pub fn verify_ctl_readback(ctl: &VolumeControl, val: &SndCtlElemValue, expected:
 }
 
 /// Raise controls to `max_gain_cdb` with ZERO cache and readback verification,
-/// stopping IMMEDIATELY on first failure (I4).
+/// stopping IMMEDIATELY on first failure; readback mismatches are always `Fatal` (I4, F4).
+pub fn raise_controls_to_ceiling_err<W, R>(
+    controls: &[VolumeControl], safe_gain_cdb: i32, max_gain_cdb: i32,
+    mut write_ctl: W, mut read_ctl: R,
+) -> Result<(), crate::LeaseError>
+where
+    W: FnMut(&VolumeControl, &SndCtlElemValue) -> Result<(), crate::LeaseError>,
+    R: FnMut(&VolumeControl) -> Result<SndCtlElemValue, crate::LeaseError>,
+{
+    for ctl in controls {
+        let raw = resolve_gain_write_raw_cdb(max_gain_cdb, safe_gain_cdb, max_gain_cdb, ctl.min, ctl.max, ctl.raw_step, ctl.tlv)
+            .map_err(crate::LeaseError::Fatal)?;
+        write_ctl(ctl, &build_ctl_elem_value(ctl, raw))?;
+        let val = read_ctl(ctl)?;
+        verify_ctl_readback(ctl, &val, raw).map_err(crate::LeaseError::Fatal)?;
+    }
+    Ok(())
+}
+
+/// Raise controls to `max_gain_cdb` with ZERO cache and readback verification (string-error wrapper).
 pub fn raise_controls_to_ceiling<W, R>(
     controls: &[VolumeControl], safe_gain_cdb: i32, max_gain_cdb: i32,
     mut write_ctl: W, mut read_ctl: R,
@@ -443,16 +471,44 @@ where
     W: FnMut(&VolumeControl, &SndCtlElemValue) -> Result<(), String>,
     R: FnMut(&VolumeControl) -> Result<SndCtlElemValue, String>,
 {
-    for ctl in controls {
-        let raw = resolve_gain_write_raw_cdb(max_gain_cdb, safe_gain_cdb, max_gain_cdb, ctl.min, ctl.max, ctl.raw_step, ctl.tlv)?;
-        write_ctl(ctl, &build_ctl_elem_value(ctl, raw))?;
-        let val = read_ctl(ctl)?;
-        verify_ctl_readback(ctl, &val, raw)?;
-    }
-    Ok(())
+    raise_controls_to_ceiling_err(
+        controls, safe_gain_cdb, max_gain_cdb,
+        |c, v| write_ctl(c, v).map_err(crate::LeaseError::Fatal),
+        |c| read_ctl(c).map_err(crate::LeaseError::Fatal),
+    ).map_err(crate::LeaseError::into_message)
 }
 
-/// Clamp EVERY control to `safe_gain_cdb` with ZERO cache (attempting all controls, collecting all errors).
+/// Clamp EVERY control to `safe_gain_cdb` with ZERO cache, attempting all controls.
+/// Any readback mismatch or `Fatal` error makes the combined result `LeaseError::Fatal` (F4).
+pub fn clamp_controls_to_safe_err<W, R>(
+    controls: &mut [VolumeControl], safe_gain_cdb: i32, max_gain_cdb: i32,
+    verify_readback: bool, mut write_safe_ctl: W, mut read_ctl: R,
+) -> Result<(), crate::LeaseError>
+where
+    W: FnMut(&mut VolumeControl, i32, i32) -> Result<i64, crate::LeaseError>,
+    R: FnMut(&VolumeControl) -> Result<SndCtlElemValue, crate::LeaseError>,
+{
+    let (mut errors, mut any_fatal) = (Vec::new(), false);
+    let mut rec = |e: crate::LeaseError| {
+        if matches!(e, crate::LeaseError::Fatal(_)) { any_fatal = true; }
+        errors.push(e.into_message());
+    };
+    for ctl in controls.iter_mut() {
+        match write_safe_ctl(ctl, safe_gain_cdb, max_gain_cdb) {
+            Ok(exp) if verify_readback => match read_ctl(ctl) {
+                Ok(v) => if let Err(e) = verify_ctl_readback(ctl, &v, exp) { rec(crate::LeaseError::Fatal(e)); },
+                Err(e) => rec(e),
+            },
+            Ok(_) => {}
+            Err(e) => rec(e),
+        }
+    }
+    if errors.is_empty() { Ok(()) }
+    else if any_fatal { Err(crate::LeaseError::Fatal(errors.join("; "))) }
+    else { Err(crate::LeaseError::Transient(errors.join("; "))) }
+}
+
+/// Clamp EVERY control to `safe_gain_cdb` with ZERO cache (string-error wrapper).
 pub fn clamp_controls_to_safe<W, R>(
     controls: &mut [VolumeControl], safe_gain_cdb: i32, max_gain_cdb: i32,
     verify_readback: bool, mut write_safe_ctl: W, mut read_ctl: R,
@@ -461,17 +517,9 @@ where
     W: FnMut(&mut VolumeControl, i32, i32) -> Result<i64, String>,
     R: FnMut(&VolumeControl) -> Result<SndCtlElemValue, String>,
 {
-    let mut errors = Vec::new();
-    for ctl in controls.iter_mut() {
-        match write_safe_ctl(ctl, safe_gain_cdb, max_gain_cdb) {
-            Ok(exp) if verify_readback => {
-                if let Err(e) = read_ctl(ctl).and_then(|v| verify_ctl_readback(ctl, &v, exp)) {
-                    errors.push(e);
-                }
-            }
-            Ok(_) => {}
-            Err(e) => errors.push(e),
-        }
-    }
-    if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+    clamp_controls_to_safe_err(
+        controls, safe_gain_cdb, max_gain_cdb, verify_readback,
+        |c, s, m| write_safe_ctl(c, s, m).map_err(crate::LeaseError::Fatal),
+        |c| read_ctl(c).map_err(crate::LeaseError::Fatal),
+    ).map_err(crate::LeaseError::into_message)
 }

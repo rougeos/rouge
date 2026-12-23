@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Real Linux LP64 ALSA control ioctl backend (Stage C1a; included by `src/alsa.rs`).
 
-use std::cell::Cell;
 use std::collections::HashSet;
 use std::ffi::{c_int, c_short, c_ulong, c_void};
 use std::fs::{File, OpenOptions};
@@ -13,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::profiles::SpeakerProfile;
-use crate::{remaining_lease_hold_ms, run_lease_loop, LeaseError, LeaseEvent, LeaseExit, LeaseOps};
+use crate::{remaining_lease_hold_ns, run_lease_loop, LeaseError, LeaseEvent, LeaseExit, LeaseOps};
 
 use super::*;
 
@@ -94,7 +93,7 @@ fn install_signal_handlers() -> Result<(), String> {
     Ok(())
 }
 
-fn clock_ms(clk_id: c_int, label: &str) -> Result<u64, String> {
+fn clock_ns(clk_id: c_int, label: &str) -> Result<u128, String> {
     let mut ts = TimeSpec::default();
     // SAFETY: `ts` matches Linux LP64 `struct timespec`.
     if unsafe { clock_gettime(clk_id, &mut ts) } < 0 {
@@ -103,23 +102,25 @@ fn clock_ms(clk_id: c_int, label: &str) -> Result<u64, String> {
     if ts.tv_sec < 0 || ts.tv_nsec < 0 || ts.tv_nsec >= 1_000_000_000 {
         return Err(format!("invalid {label}"));
     }
-    Ok((ts.tv_sec as u64).saturating_mul(1000).saturating_add((ts.tv_nsec as u64) / 1_000_000))
+    Ok(u128::from(ts.tv_sec as u64) * 1_000_000_000 + u128::from(ts.tv_nsec as u64))
 }
 
 /// Linux `CLOCK_BOOTTIME` in milliseconds (counts suspend time; I6 lapse detection).
-pub fn boottime_ms() -> Result<u64, String> { clock_ms(CLOCK_BOOTTIME, "CLOCK_BOOTTIME") }
+pub fn boottime_ms() -> Result<u64, String> {
+    Ok((clock_ns(CLOCK_BOOTTIME, "CLOCK_BOOTTIME")? / 1_000_000) as u64)
+}
 
-/// Linux `CLOCK_MONOTONIC` in milliseconds (pauses during suspend; I5 shutdown lock hold).
-pub fn monotonic_ms() -> Result<u64, String> { clock_ms(CLOCK_MONOTONIC, "CLOCK_MONOTONIC") }
+/// Linux `CLOCK_MONOTONIC` in full nanoseconds (pauses during suspend; I5/F1 shutdown lock hold).
+pub fn monotonic_ns() -> Result<u128, String> { clock_ns(CLOCK_MONOTONIC, "CLOCK_MONOTONIC") }
 
-/// Wait at least `ms` on `CLOCK_MONOTONIC` (pauses during suspend; I5 shutdown lock hold).
-pub fn wait_monotonic(ms: u64) {
-    let start = monotonic_ms().ok();
-    let mut waited = 0u64;
-    while waited < ms {
-        let rem = ms.saturating_sub(waited).min(20);
-        std::thread::sleep(Duration::from_millis(rem));
-        waited = match (start, monotonic_ms().ok()) {
+/// Wait at least `ns` on full-resolution `CLOCK_MONOTONIC` (never returns early on `EINTR`; I5/F1).
+pub fn wait_monotonic_ns(ns: u128) {
+    let start = monotonic_ns().ok();
+    let mut waited = 0u128;
+    while waited < ns {
+        let rem = ns.saturating_sub(waited).min(20_000_000);
+        std::thread::sleep(Duration::from_nanos(rem as u64));
+        waited = match (start, monotonic_ns().ok()) {
             (Some(s), Some(now)) => now.saturating_sub(s),
             _ => waited.saturating_add(rem),
         };
@@ -210,8 +211,8 @@ pub trait CtlBackend {
     fn elem_lock(&self, id: &mut SndCtlElemId) -> io::Result<()>;
     fn elem_unlock(&self, id: &mut SndCtlElemId) -> io::Result<()>;
     fn subscribe_events(&self, sub: &mut c_int) -> io::Result<()>;
-    fn monotonic_ms(&self) -> Result<u64, String>;
-    fn wait_monotonic(&self, ms: u64);
+    fn monotonic_ns(&self) -> Result<u128, String>;
+    fn wait_monotonic_ns(&self, ns: u128);
 }
 
 pub struct OsCtlFd(File);
@@ -227,8 +228,8 @@ impl CtlBackend for OsCtlFd {
     fn elem_lock(&self, id: &mut SndCtlElemId) -> io::Result<()> { ioctl_retry(self.raw_fd(), SNDRV_CTL_IOCTL_ELEM_LOCK, id) }
     fn elem_unlock(&self, id: &mut SndCtlElemId) -> io::Result<()> { ioctl_retry(self.raw_fd(), SNDRV_CTL_IOCTL_ELEM_UNLOCK, id) }
     fn subscribe_events(&self, sub: &mut c_int) -> io::Result<()> { ioctl_retry(self.raw_fd(), SNDRV_CTL_IOCTL_SUBSCRIBE_EVENTS, sub) }
-    fn monotonic_ms(&self) -> Result<u64, String> { monotonic_ms() }
-    fn wait_monotonic(&self, ms: u64) { wait_monotonic(ms) }
+    fn monotonic_ns(&self) -> Result<u128, String> { monotonic_ns() }
+    fn wait_monotonic_ns(&self, ns: u128) { wait_monotonic_ns(ns) }
 }
 
 #[derive(Clone, Copy)]
@@ -283,13 +284,14 @@ pub struct AlsaControlGuard<B: CtlBackend = OsCtlFd> {
     unlock_accepts_zero: bool,
     activity_ctl: Option<ActivityCtl>,
     volume_controls: Vec<VolumeControl>,
+    volume_numids: Vec<u32>,
     locked_ids: Vec<SndCtlElemId>,
     safe_cdb: i32,
     max_cdb: i32,
     step_cdb: i32,
     lease_timeout_ms: u64,
     lease_active: bool,
-    last_grant_mono_ms: Option<u64>,
+    last_grant_mono_ns: Option<u128>,
     shutdown_done: bool,
     shutdown_result: Result<(), String>,
 }
@@ -339,24 +341,22 @@ impl<B: CtlBackend> AlsaControlGuard<B> {
             driver_ids.push(id);
         }
 
-        // F3: Conservatively assume a crashed predecessor's lease may still be active until
-        // `revoke_unlock()` confirms `Ok(true)`.
+        // F2/I3: Seed all identified volume controls BEFORE locking/querying so any startup
+        // error still clamps every identified control; conservatively assume a live lease
+        // until `revoke_unlock()` confirms `Ok(true)`.
+        let volume_numids: Vec<u32> = driver_ids.iter().map(|id| id.numid).collect();
+        let volume_controls: Vec<VolumeControl> = driver_ids.iter().copied().map(VolumeControl::placeholder).collect();
         let mut g = Self {
             backend, unlock_name: kg.unlock_control.clone(), unlock_id, unlock_type: uinfo.elem_type,
             unlock_magic, unlock_accepts_zero: u_min <= 0 && 0 <= u_max, activity_ctl,
-            volume_controls: Vec::with_capacity(driver_ids.len()), locked_ids: Vec::new(),
+            volume_controls, volume_numids, locked_ids: Vec::new(),
             safe_cdb: profile.safe_gain_cdb, max_cdb: profile.max_gain_cdb,
             step_cdb: profile.amp_step_cdb, lease_timeout_ms: kg.lease_timeout_ms,
-            lease_active: true, last_grant_mono_ms: None, shutdown_done: false, shutdown_result: Ok(()),
+            lease_active: true, last_grant_mono_ns: None, shutdown_done: false, shutdown_result: Ok(()),
         };
         g.lock_id(unlock_id)?;
         for &id in &driver_ids { g.lock_id(id)?; }
-        for id in driver_ids {
-            let ctl = Self::query_vol(&g.backend, id, g.step_cdb, g.safe_cdb, g.max_cdb, false)
-                .map_err(LeaseError::into_message)?;
-            g.volume_controls.push(ctl);
-        }
-        // I3: Immediately clamp with readback verify and revoke unlock_control = 0.
+        // I3/F2: Query, clamp, and readback-verify EVERY identified control (even if one fails).
         g.clamp_all_safe(true).map_err(LeaseError::into_message)?;
         g.revoke_unlock().map_err(LeaseError::into_message)?;
         let mut sub: c_int = 1;
@@ -365,7 +365,7 @@ impl<B: CtlBackend> AlsaControlGuard<B> {
     }
 
     pub fn lease_active(&self) -> bool { self.lease_active }
-    pub fn last_grant_mono_ms(&self) -> Option<u64> { self.last_grant_mono_ms }
+    pub fn last_grant_mono_ns(&self) -> Option<u128> { self.last_grant_mono_ns }
     pub fn locked_count(&self) -> usize { self.locked_ids.len() }
 
     fn enum_elems(backend: &B) -> Result<Vec<SndCtlElemId>, String> {
@@ -445,50 +445,40 @@ impl<B: CtlBackend> AlsaControlGuard<B> {
     pub fn clamp_all_safe(&mut self, verify: bool) -> Result<(), LeaseError> {
         let (step_cdb, safe_cdb, max_cdb) = (self.step_cdb, self.safe_cdb, self.max_cdb);
         let backend = &self.backend;
-        let (tr, ft) = (Cell::new(false), Cell::new(false));
-        let track = |e: LeaseError| -> String {
-            match &e { LeaseError::Transient(_) => tr.set(true), LeaseError::Fatal(_) => ft.set(true) }
-            e.into_message()
-        };
-        clamp_controls_to_safe(
+        clamp_controls_to_safe_err(
             &mut self.volume_controls, safe_cdb, max_cdb, verify,
-            |ctl, s, m| Self::write_safe_one(backend, ctl, step_cdb, s, m).map_err(&track),
+            |ctl, s, m| Self::write_safe_one(backend, ctl, step_cdb, s, m),
             |ctl| {
                 let mut v = SndCtlElemValue { id: ctl.id, ..SndCtlElemValue::default() };
-                backend.elem_read(&mut v).map_err(|e| track(classify("ELEM_READ", e)))?;
+                backend.elem_read(&mut v).map_err(|e| classify("ELEM_READ", e))?;
                 Ok(v)
             },
-        ).map_err(|m| if tr.get() && !ft.get() { LeaseError::Transient(m) } else { LeaseError::Fatal(m) })
+        )
     }
 
     pub fn write_ceiling(&mut self) -> Result<(), LeaseError> {
         let backend = &self.backend;
-        let (tr, ft) = (Cell::new(false), Cell::new(false));
-        let track = |e: LeaseError| -> String {
-            match &e { LeaseError::Transient(_) => tr.set(true), LeaseError::Fatal(_) => ft.set(true) }
-            e.into_message()
-        };
-        raise_controls_to_ceiling(
+        raise_controls_to_ceiling_err(
             &self.volume_controls, self.safe_cdb, self.max_cdb,
             |ctl, val| {
                 let mut p = *val;
                 backend.elem_write(&mut p)
-                    .map_err(|e| track(classify(&format!("ELEM_WRITE '{}'", ctl.id.name_str()), e)))
+                    .map_err(|e| classify(&format!("ELEM_WRITE '{}'", ctl.id.name_str()), e))
             },
             |ctl| {
                 let mut v = SndCtlElemValue { id: ctl.id, ..SndCtlElemValue::default() };
                 backend.elem_read(&mut v)
-                    .map_err(|e| track(classify(&format!("ELEM_READ '{}'", ctl.id.name_str()), e)))?;
+                    .map_err(|e| classify(&format!("ELEM_READ '{}'", ctl.id.name_str()), e))?;
                 Ok(v)
             },
-        ).map_err(|m| if tr.get() && !ft.get() { LeaseError::Transient(m) } else { LeaseError::Fatal(m) })
+        )
     }
 
     pub fn ping_unlock(&mut self) -> Result<(), LeaseError> {
         let mut val = SndCtlElemValue { id: self.unlock_id, ..SndCtlElemValue::default() };
         val.set_int_slot(self.unlock_type, 0, self.unlock_magic);
         match retry_unlock_ioctl(|| self.backend.elem_write_once(&mut val), || STOP_REQUESTED.load(Ordering::SeqCst)) {
-            Ok(()) => { self.lease_active = true; self.last_grant_mono_ms = self.backend.monotonic_ms().ok(); Ok(()) }
+            Ok(()) => { self.lease_active = true; self.last_grant_mono_ns = self.backend.monotonic_ns().ok(); Ok(()) }
             Err(e) if e.raw_os_error() == Some(EINTR) => Err(fatal("stop requested during unlock renewal")),
             Err(e) => Err(classify(&format!("ping '{}'", self.unlock_name), e)),
         }
@@ -501,7 +491,7 @@ impl<B: CtlBackend> AlsaControlGuard<B> {
         self.backend.elem_write(&mut rev)
             .map_err(|e| classify(&format!("revoke '{}'", self.unlock_name), e))?;
         self.lease_active = false;
-        self.last_grant_mono_ms = None;
+        self.last_grant_mono_ns = None;
         Ok(true)
     }
 
@@ -514,16 +504,16 @@ impl<B: CtlBackend> AlsaControlGuard<B> {
     }
 
     pub fn drain_events(&self) -> Result<DrainOutcome, LeaseError> {
-        let vol_ids: Vec<u32> = self.volume_controls.iter().map(|v| v.id.numid).collect();
         drain_ctl_events(
-            self.fd(), &vol_ids, self.unlock_id.numid,
+            self.fd(), &self.volume_numids, self.unlock_id.numid,
             self.activity_ctl.map(|a| a.id.numid),
             || STOP_REQUESTED.load(Ordering::SeqCst),
         )
     }
 
-    /// I5: Idempotent shutdown: clamp+revoke FIRST, hold ELEM_LOCK on `CLOCK_MONOTONIC` if
-    /// lease unrevoked, release locks, then log and return Err on failure during active lease.
+    /// I5/F1: Idempotent shutdown: clamp+revoke FIRST, hold ELEM_LOCK on full-resolution
+    /// `CLOCK_MONOTONIC` (+ kernel-timer margin) if lease unrevoked, release locks, then
+    /// log and return Err on failure during active lease.
     pub fn safe_shutdown(&mut self) -> Result<(), String> {
         if self.shutdown_done { return self.shutdown_result.clone(); }
         self.shutdown_done = true;
@@ -534,12 +524,12 @@ impl<B: CtlBackend> AlsaControlGuard<B> {
             Err(e) => (false, Some(e.into_message())),
         };
         if was_active && !rev_ok {
-            let hold = self.backend.monotonic_ms()
-                .map(|now| remaining_lease_hold_ms(true, false, self.last_grant_mono_ms, now, self.lease_timeout_ms))
-                .unwrap_or(self.lease_timeout_ms);
-            if hold > 0 { self.backend.wait_monotonic(hold); }
+            let hold_ns = self.backend.monotonic_ns()
+                .map(|now| remaining_lease_hold_ns(true, false, self.last_grant_mono_ns, now, self.lease_timeout_ms))
+                .unwrap_or_else(|_| remaining_lease_hold_ns(true, false, None, 0, self.lease_timeout_ms));
+            if hold_ns > 0 { self.backend.wait_monotonic_ns(hold_ns); }
             self.lease_active = false;
-            self.last_grant_mono_ms = None;
+            self.last_grant_mono_ns = None;
         }
         for mut id in self.locked_ids.drain(..).rev() {
             let _ = self.backend.elem_unlock(&mut id);
@@ -618,42 +608,76 @@ impl<'a> LeaseOps for Adapter<'a> {
     }
 }
 
-pub fn run_alsa_volume_lock_service(profile: &SpeakerProfile) -> Result<(), String> {
-    profile.validate()?;
-    install_signal_handlers()?;
-    let mut card = find_alsa_card_in(Path::new("/sys/class/sound"), &profile.card_id_match)?;
-    let mut ctl = AlsaControlGuard::open(card, profile)?;
-    eprintln!(
-        "rouge-audio-dsp: active profile={} guard={} card={} safe_cdb={} max_cdb={}",
-        profile.id, profile.kernel_guard.kind_str(), card, profile.safe_gain_cdb, profile.max_gain_cdb
-    );
+/// F3: Outer service lifecycle with checked shutdown and fd close BEFORE hot-reprobe.
+pub fn run_service_with_reprobe<B, L, R, W, S>(
+    mut card: u32,
+    initial: AlsaControlGuard<B>,
+    mut run_loop: L,
+    mut reprobe_once: R,
+    mut wait_step: W,
+    stop_requested: S,
+) -> Result<(), String>
+where
+    B: CtlBackend,
+    L: FnMut(&mut AlsaControlGuard<B>) -> Result<LeaseExit, String>,
+    R: FnMut() -> Result<(u32, AlsaControlGuard<B>), String>,
+    W: FnMut(u64) -> bool,
+    S: Fn() -> bool,
+{
+    let mut ctl = Some(initial);
     loop {
-        match run_lease_loop(profile, &mut Adapter { ctl: &mut ctl }) {
-            Ok(LeaseExit::Stop) => return ctl.safe_shutdown(),
+        let res = run_loop(ctl.as_mut().unwrap());
+        match res {
+            Ok(LeaseExit::Stop) => return ctl.take().unwrap().safe_shutdown(),
             Ok(LeaseExit::CardLost(reason)) => {
-                let _ = ctl.safe_shutdown();
-                if STOP_REQUESTED.load(Ordering::SeqCst) { return Ok(()); }
+                let mut old = ctl.take().unwrap();
+                let shutdown_res = old.safe_shutdown();
+                drop(old);
+                if let Err(s) = shutdown_res {
+                    return Err(format!("card {card} lost ({reason}); shutdown failed: {s}"));
+                }
+                if stop_requested() { return Ok(()); }
                 eprintln!("rouge-audio-dsp: card {card} lost ({reason}); re-probing");
                 let (mut backoff, mut last_err, mut reopened) = (250u64, reason, None);
                 for _ in 0..MAX_REPROBE_ATTEMPTS {
-                    if wait_boottime(backoff, true) { return Ok(()); }
+                    if wait_step(backoff) { return Ok(()); }
                     backoff = backoff.saturating_mul(2).min(2000);
-                    match find_alsa_card_in(Path::new("/sys/class/sound"), &profile.card_id_match)
-                        .and_then(|idx| AlsaControlGuard::open(idx, profile).map(|g| (idx, g)))
-                    {
+                    match reprobe_once() {
                         Ok(pair) => { reopened = Some(pair); break; }
                         Err(e) => last_err = e,
                     }
                 }
                 match reopened {
-                    Some((idx, guard)) => { card = idx; ctl = guard; }
+                    Some((idx, guard)) => { card = idx; ctl = Some(guard); }
                     None => return Err(format!("card hot-reprobe failed: {last_err}")),
                 }
             }
-            Err(err) => return match ctl.safe_shutdown() {
+            Err(err) => return match ctl.take().unwrap().safe_shutdown() {
                 Ok(()) => Err(err),
                 Err(s) => Err(format!("{err}; {s}")),
             },
         }
     }
+}
+
+pub fn run_alsa_volume_lock_service(profile: &SpeakerProfile) -> Result<(), String> {
+    profile.validate()?;
+    install_signal_handlers()?;
+    let card = find_alsa_card_in(Path::new("/sys/class/sound"), &profile.card_id_match)?;
+    let ctl = AlsaControlGuard::open(card, profile)?;
+    eprintln!(
+        "rouge-audio-dsp: active profile={} guard={} card={} safe_cdb={} max_cdb={}",
+        profile.id, profile.kernel_guard.kind_str(), card, profile.safe_gain_cdb, profile.max_gain_cdb
+    );
+    run_service_with_reprobe(
+        card,
+        ctl,
+        |g| run_lease_loop(profile, &mut Adapter { ctl: g }),
+        || {
+            find_alsa_card_in(Path::new("/sys/class/sound"), &profile.card_id_match)
+                .and_then(|idx| AlsaControlGuard::open(idx, profile).map(|g| (idx, g)))
+        },
+        |ms| wait_boottime(ms, true),
+        || STOP_REQUESTED.load(Ordering::SeqCst),
+    )
 }
