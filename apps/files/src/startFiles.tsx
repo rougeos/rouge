@@ -86,6 +86,10 @@ export async function startFiles(home: string, db: LiveDb, key?: string) {
       get: cache.get.bind(cache),
       preload: cache.preload.bind(cache),
       subscribe(path: string, notify: () => void) {
+        // Session end can run between a render and its passive subscription.
+        if (finished) {
+          return () => {};
+        }
         const unsubscribe = cache.subscribe(path, notify);
         if (pending?.path === path) {
           release();

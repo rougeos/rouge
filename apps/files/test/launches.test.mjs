@@ -39,6 +39,7 @@ await build({
       b.onLoad({ filter: /.*/, namespace: "test" }, () => ({
         resolveDir: app,
         contents: `
+          import { useLayoutEffect } from "react";
           import { useFolder } from "./src/useFolder.ts";
           import { useWindowState } from "./src/useWindowState.ts";
           export const host = {};
@@ -51,6 +52,7 @@ await build({
           export function Files() {
             const { state } = useWindowState();
             useFolder(state.path);
+            useLayoutEffect(() => { host.onMount?.(); }, []);
             return null;
           }
         `,
@@ -114,3 +116,33 @@ for (const [name, launches, expected] of [
     }
   });
 }
+
+test("session ends after opening a folder but before React subscribes", async () => {
+  const home = await mkdtemp(join(dir, "home-"));
+  const user = join(home, "user");
+  const work = join(user, "Work");
+  await mkdir(work, { recursive: true });
+  const db = await openFilesDb(home);
+  let renderer;
+  let key;
+  await act(async () => {
+    renderer = create(null);
+    host.render = element => renderer.update(element);
+    host.onMount = () => {
+      [key] = new FilesWindows(db).keys();
+      host.finish("ended");
+    };
+    const session = await startFiles(user, db);
+    await session.open(undefined, [work]);
+  });
+  delete host.onMount;
+  await act(() => renderer.unmount());
+  const reopened = await openFilesDb(home);
+  try {
+    const saved = new FilesWindows(reopened);
+    assert.deepEqual(saved.keys(), [key]);
+    assert.equal(saved.get(key).path, "Work");
+  } finally {
+    reopened.raw.close();
+  }
+});
