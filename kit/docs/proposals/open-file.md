@@ -278,7 +278,7 @@ namespaces is skipped. Nor a real Flatpak, nor Files as the caller: both are rea
 - **Only shells are known by name.** An entry that gives the file's name to another program as its code
   (`python -c %f`) is taken: its own author asked for that, and could as well run anything else.
 
-## Several files in one call (T850, decided, not built)
+## Several files in one call (T850, being built)
 
 A person selects sixteen photographs and presses Return. The kit coordinator, 2026-12-23: that "is not a corner
 case".
@@ -323,6 +323,13 @@ export const MAX_FILES: number;
   start. The apps are asked at the same time, so one that hangs does not hold up another.
 - **`signal`** gives up the whole request. Each file is `canceled`, or `noAnswer` if it was on its way.
 - **`openFile(path)`** stays, and is the same code with one path.
+- **How the files are looked at:** four at a time, all within the 10 seconds that one file has today. A file on a
+  disk that does not answer is `fileUnreadable`, and the others open. More than three of them hold every place,
+  and those after them are answered the same. The entries and the lists are read once, after the files, and have
+  3 seconds at least.
+- **A start that nobody answers for** ends that app's turn: the files after it are answered `startFailed` and not
+  tried, or sixteen starts would each wait their 10 seconds.
+- **A name that is not text** is left out where only text can go, and that app's other files go.
 
 **Decided by the kit coordinator, 2026-12-23:**
 
@@ -342,11 +349,12 @@ export const MAX_FILES: number;
 Added at the apps coordinator's word, 2026-12-23: `appsForFiles`, which tells "no app in common" from a file that
 is missing or cannot be read, and the bound on all starts together.
 
-**Checks when it is built:** sixteen files in one launch and in their order, on two processors; two kinds and two
-apps, one launch each; one missing, one unreadable and one with no app among others that open; `%F` in one start
-and `%f` in as many as there are files; one file too many opens nothing; two apps that need 10 starts each, of
-which the first goes and the second does not; a selection with no app in common, and one with a file that is gone; an app that hangs beside one that
-answers; a request given up between two apps.
+**Checks.** In Rust (`crates/core/src/apps.rs`): one launch or one start for each app, in the order given; one missing
+and one with no app among others; as many starts as there may be, one more, and an app that fits after one that
+does not; 256 files and 257; an app's refusal, which is its own files' alone; a request given up between two
+starts. With real processes (`packages/apps/test/openFile.test.mjs`): sixteen files in one launch, on two
+processors; two apps, a missing file and one with no app in one request; an app of ours given 256 files; a file
+whose disk does not answer, beside two that open; an app that hangs beside one that answers, and giving that up.
 
 ## An app that only shows files (D239; decided, not built)
 
