@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
 
-use crate::entry::{Languages, MAX_NAME, Said, is_id};
+use crate::entry::{Entry, Languages, MAX_NAME, Said, is_id};
 use crate::folders::{AGAIN, Folders, Found, GAP, MAX_FILE, Place, Share, names_in, read_file};
 use crate::icons::{Icon, Sources};
 use crate::lines;
@@ -257,7 +257,7 @@ impl Names {
     fn put_others<'a>(&mut self, folders: impl Iterator<Item = &'a Found>) {
         let mut removed = HashSet::new();
         let mut classes = Vec::new();
-        for (id, said, icon) in folders.flat_map(|f| f.entries.iter().map(|(id, said)| (id, said, f.icons.get(id)))) {
+        for (id, said, icon) in folders.flat_map(|f| f.entries.iter().map(move |(id, said)| (id, said, f.icons.get(id)))) {
             match said {
                 Said::Removed => {
                     removed.insert(id);
@@ -301,7 +301,7 @@ fn declared(folder: &Path) -> Vec<(String, String)> {
 mod tests {
     use super::*;
 
-    use crate::entry::{self, Entry};
+    use crate::entry;
 
     fn places(variables: &[(&str, &str)]) -> Places {
         Places::of(|name| variables.iter().find(|(n, _)| *n == name).map(|(_, v)| v.into()))

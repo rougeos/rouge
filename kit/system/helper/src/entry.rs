@@ -21,7 +21,7 @@ pub struct Entry {
     pub window_class: Option<String>,
     /// `Icon` as it is written: a name in a theme, or a path (icons.rs).
     pub icon: Option<String>,
-    /// Not `NoDisplay`: a list of apps to start has it.
+    /// `NoDisplay`: a list of apps to start leaves it out.
     pub is_unlisted: bool,
 }
 
