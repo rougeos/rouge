@@ -1,0 +1,31 @@
+---
+id: T762
+title: An app can read its window's display scale
+status: in-progress
+owner: t258-painter
+area: kit
+created: 2026-12-23
+updated: 2026-12-23T11:32Z
+---
+
+## Goal
+
+An app cannot read its window's display scale today. Every app that shows pictures needs it: a thumbnail asked at scale 1 is soft on a sharp screen, and one always asked at 2 costs four times the memory.
+
+A hook, useDisplayScale, gives the scale of the window a component is in and changes when the window moves to another display. Quick Look, Files' thumbnails and Preview use it with readPicture (T681).
+
+## Done when
+
+- [ ] useDisplayScale gives the window's scale, 1.5 included, and renders again when it changes
+- [ ] The same in Rust, and on macOS
+- [ ] A check on a window that changes scale; the docs and changes.md; a run read; landed
+
+## Log
+
+- 2026-12-23T11:24Z The interface is with the coordinator, before any code: useDisplayScale() gives a number, the scale of the window the component is in, and only its callers render again when it changes.
+  - Two points to settle: what it gives before the window has its display, and what the same in Rust means while the Rust interface has no runtime.
+  - It starts after T668.
+- 2026-12-23T11:25Z Settled with the coordinator: always a number, never undefined. Before the window has its display, the last known scale, else 1, then a new render with the real one; the hook's comment says so.
+  - In Rust: the event in kit-core and the reserved name, no hook, as the Rust interface has no runtime yet.
+  - It starts after T668.
+- 2026-12-23T11:32Z started

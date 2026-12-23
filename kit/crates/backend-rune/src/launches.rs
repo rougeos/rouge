@@ -31,6 +31,10 @@ static PENDING: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 /// The latest launch's activation token, for the next window shown.
 static TOKEN: Mutex<Option<WaitingToken>> = Mutex::new(None);
 
+/// Whether the app's first content was seen, for what waits until its frame is on screen.
+#[cfg(target_os = "linux")]
+static CONTENT_SEEN: AtomicBool = AtomicBool::new(false);
+
 /// Whether the window open now has had its first content traced (`first_content`).
 static CONTENT_TRACED: AtomicBool = AtomicBool::new(false);
 
@@ -40,6 +44,11 @@ static CONTENT_TRACED: AtomicBool = AtomicBool::new(false);
 /// `first-frame`, the frame that put that content on screen. A cold start's figure for the
 /// image's test to read on real graphics (T590). Nothing at all when the variable is unset.
 pub(crate) fn first_content(tx: &mut rune::Tx, has_content: bool) {
+    // In a sandbox, the files of copies that did not end well are removed after the first frame.
+    #[cfg(target_os = "linux")]
+    if has_content && crate::closing::WINDOW_OPEN.load(Ordering::Relaxed) && kit_core::copies::waits_for_a_frame() && !CONTENT_SEEN.swap(true, Ordering::Relaxed) {
+        tx.after_presented(|_h: &mut crate::view::Host, _o, _tx: &mut rune::Tx| crate::bus::first_frame());
+    }
     if launched_at().is_none() {
         return;
     }

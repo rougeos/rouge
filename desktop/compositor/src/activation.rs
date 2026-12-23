@@ -42,7 +42,7 @@ use crate::{
 /// nothing. To be tuned.
 pub const PRESS_LIFE: Duration = Duration::from_secs(10);
 /// The tokens remembered for each maker (`clients::Key`: a process with all
-/// its connections).
+/// its connections, or an app with all its processes and sandboxes).
 const TOKENS_A_MAKER: usize = 16;
 /// The tokens remembered in all: past it, one that opens nothing is not kept.
 const TOKENS: usize = 1024;

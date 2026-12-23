@@ -15,27 +15,33 @@
 //! - **The reserve.** No connection is taken once only `RESERVE` descriptors
 //!   are left. They are for what runs already and for the shell's pieces,
 //!   whose connections are made by us (shell.rs) and not taken here.
-//! - **A process's share.** A process has at most `PER_PROCESS` connections;
-//!   one more is closed at once.
+//! - **A share each.** A process has at most `PER_PROCESS` connections, and
+//!   an app in a sandbox `PER_APP`, whatever number of processes or of
+//!   sandboxes it starts; one more is closed at once.
 //! - **What clients leave with us.** Each pool of shared memory and each
 //!   plane of a buffer from the graphics card is a descriptor of ours for as
-//!   long as the client keeps it. No number of them is refused in ordinary
-//!   use. Only when the reserve is reached, the process whose objects hold
-//!   the most is disconnected (`relieve`), if that is a lot (`A_LOT`).
+//!   long as the client keeps it, or a surface shows it. No number of them
+//!   is refused in ordinary use. Only when the reserve is reached, the
+//!   process or the app that holds the most is disconnected (`relieve`), if
+//!   that is a lot (`A_LOT`).
 
 use std::{
+    any::Any,
     cell::Cell,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::CString,
     io,
     os::{
-        fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
-        unix::{net::UnixStream, process::CommandExt},
+        fd::{AsFd, AsRawFd, FromRawFd, OwnedFd, RawFd},
+        unix::{
+            net::{UnixListener, UnixStream},
+            process::CommandExt,
+        },
     },
     process::Command,
     rc::Rc,
     sync::{
-        Arc, OnceLock, Weak,
+        Arc, Mutex, OnceLock, Weak,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -43,18 +49,21 @@ use std::{
 
 use smithay::reexports::{
     calloop::{
-        Interest, LoopHandle, Mode, PostAction, RegistrationToken,
+        self, Interest, LoopHandle, Mode, PostAction, RegistrationToken,
         generic::Generic,
         timer::{TimeoutAction, Timer},
     },
     wayland_server::{
-        ListeningSocket, Resource,
+        Client, ListeningSocket, Resource,
         backend::ObjectId, protocol::wl_buffer::WlBuffer,
     },
 };
-use smithay::wayland::dmabuf::get_dmabuf;
+use smithay::wayland::{dmabuf::get_dmabuf, shm::with_buffer_contents};
 
-use crate::state::{ClientState, Comp};
+use crate::{
+    sandbox::App,
+    state::{ClientState, Comp},
+};
 
 /// The soft limit asked for. A hundred apps with a hundred each are a third
 /// of it, and it is half of the 65,530 mappings a process may have by the
@@ -65,6 +74,8 @@ const RESERVE: libc::rlim_t = 256;
 /// A program has one connection, a few with a process for drawing; toolkits
 /// and test suites that open one for each window stay far below this.
 const PER_PROCESS: usize = 128;
+/// The same for all of an app's processes: some start one for each tab.
+const PER_APP: usize = 512;
 /// How long the socket is left alone when nothing can be taken from it.
 const PAUSE: Duration = Duration::from_secs(1);
 /// What a process's objects hold at the least for it to be disconnected when
@@ -72,8 +83,6 @@ const PAUSE: Duration = Duration::from_secs(1);
 const A_LOT: usize = 1024;
 /// wl_display's error of that name, for a client that is disconnected.
 const NO_MEMORY: u32 = 2;
-/// Connections taken in one turn of the loop; the rest wait for the next.
-const A_TURN: usize = 32;
 
 /// The limit this process was started with.
 static STARTED_WITH: OnceLock<libc::rlimit> = OnceLock::new();
@@ -103,9 +112,11 @@ fn raised(soft: libc::rlim_t, hard: libc::rlim_t) -> libc::rlim_t {
     soft.max(hard.min(WANTED))
 }
 
-/// The first descriptor number that is not for a new connection.
+/// The first descriptor number that is not for a new connection. (Of a limit
+/// above `WANTED` no more is used: the mappings would run out first.)
 fn ceiling(limit: libc::rlim_t) -> RawFd {
-    (limit - RESERVE.min(limit / 4)).min(RawFd::MAX as libc::rlim_t) as RawFd
+    let limit = limit.min(WANTED);
+    (limit - RESERVE.min(limit / 4)) as RawFd
 }
 
 /// A child gets the limit we were started with.
@@ -120,74 +131,237 @@ pub fn limit_in_child(cmd: &mut Command) {
     }
 }
 
-/// A process with connections here. Each of its `ClientState`s holds it, so
-/// its holders are its connections.
+/// What is counted as one, for a share of anything.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    /// A program of the person's, by its process. Below zero: one whose
+    /// number cannot be told from here, each connection on its own.
+    Process(libc::pid_t),
+    /// An app its sandbox gave an id: the sandbox's name and the id. Two
+    /// instances of it, or one it started through its sandbox, are one.
+    App(Option<String>, String),
+    /// An app with no id: its context's number.
+    Context(u64),
+}
+
+impl Key {
+    pub fn of_app(app: &App) -> Self {
+        match &app.id {
+            Some(id) => Key::App(app.engine.clone(), id.clone()),
+            None => Key::Context(app.context),
+        }
+    }
+
+    fn share(&self) -> usize {
+        match self {
+            Key::Process(_) => PER_PROCESS,
+            Key::App(..) | Key::Context(_) => PER_APP,
+        }
+    }
+}
+
+impl std::fmt::Display for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Key::Process(pid) => write!(f, "process {pid}"),
+            Key::App(Some(engine), id) => write!(f, "app {id:?} of {engine:?}"),
+            Key::App(None, id) => write!(f, "app {id:?} of a sandbox with no name"),
+            Key::Context(n) => write!(f, "an app with no id (sandbox {n})"),
+        }
+    }
+}
+
+/// Someone with connections here. Each of their `ClientState`s holds it, so
+/// its holders are their connections.
 #[derive(Debug)]
 pub struct Peer {
-    pid: libc::pid_t,
+    key: Key,
     /// One of its connections was refused, and the log says so.
     told: AtomicBool,
+    /// The buffers it destroyed that may still be held here.
+    kept: Mutex<Kept>,
 }
 
-/// What is counted as one.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Key {
-    Process(libc::pid_t),
+/// What a buffer holds of ours.
+#[derive(Clone, Copy, Debug)]
+enum Holds {
+    /// Its pool's one descriptor, which all the pool's buffers share: where
+    /// the pool is in our memory, which no other pool is.
+    Pool(usize),
+    /// One for each plane.
+    Planes(usize),
 }
 
-/// What a client is counted as, for a share of anything. A key may be kept
-/// after its client has gone: a process number may be used again. None for
-/// one of the shell's pieces: they have no share.
+impl Holds {
+    fn of(buffer: &WlBuffer) -> Option<Self> {
+        match get_dmabuf(buffer) {
+            Ok(d) => Some(Holds::Planes(d.num_planes())),
+            Err(_) => with_buffer_contents(buffer, |at, _, _| Holds::Pool(at as usize)).ok(),
+        }
+    }
+}
+
+/// Destroyed buffers: a surface keeps what it was given until it is given
+/// another, and the buffer's data keeps the descriptors, whether or not the
+/// client still has the buffer. The data is not held from here, only known.
+#[derive(Debug, Default)]
+struct Kept {
+    buffers: Vec<(Weak<dyn Any + Send + Sync>, Holds)>,
+    /// How many there may be before those let go of are forgotten.
+    room: usize,
+}
+
+impl Kept {
+    fn add(&mut self, data: &Arc<dyn Any + Send + Sync>, holds: Holds) {
+        if self.buffers.len() >= self.room {
+            self.forget();
+            self.room = 64 + 2 * self.buffers.len();
+        }
+        self.buffers.push((Arc::downgrade(data), holds));
+    }
+
+    fn forget(&mut self) {
+        self.buffers.retain(|(data, _)| data.strong_count() > 0);
+    }
+}
+
+/// A client destroyed this buffer.
+pub fn buffer_destroyed(buffer: &WlBuffer) {
+    let Some(client) = buffer.client() else { return };
+    let Some(peer) = client.get_data::<ClientState>().and_then(|c| c.peer.as_ref()) else { return };
+    if let (Some(data), Some(holds)) = (buffer.object_data(), Holds::of(buffer)) {
+        peer.kept.lock().unwrap().add(data, holds);
+    }
+}
+
+/// What a client is counted as, for a share of anything: its process, or
+/// its app with all its processes and sandboxes. A key may be kept after its
+/// client has gone: an app's is never another's, a process number may be used
+/// again. None for one of the shell's pieces: they have no share. (Of a
+/// `Client`: `client.get_data::<ClientState>().and_then(key_of)`.)
 pub fn key_of(client: &ClientState) -> Option<Key> {
-    Some(Key::Process(client.peer.as_ref()?.pid))
+    Some(client.peer.as_ref()?.key.clone())
 }
 
-/// The processes with connections, by their id.
+/// The app a client is, if it came through a sandbox's socket (sandbox.rs):
+/// as that sandbox named it, its instance too.
+pub fn app_of(client: &Client) -> Option<&App> {
+    client.get_data::<ClientState>()?.app.as_deref()
+}
+
+/// Everyone with connections.
 pub struct Peers {
     ceiling: RawFd,
-    by_pid: HashMap<libc::pid_t, Weak<Peer>>,
+    known: HashMap<Key, Weak<Peer>>,
+    /// The last number given to a process that has none.
+    unknown: libc::pid_t,
+    /// A client that has gone already, kept ready for `clear_away`.
+    ghost: Option<UnixStream>,
 }
 
 impl Peers {
     pub fn new(limit: libc::rlim_t) -> Self {
-        Peers { ceiling: ceiling(limit), by_pid: HashMap::new() }
+        Peers { ceiling: ceiling(limit), known: HashMap::new(), unknown: 0, ghost: ghost().ok() }
     }
 
-    /// The process's record for one more connection, or None: it has its share.
-    fn one_more(&mut self, pid: libc::pid_t) -> Option<Arc<Peer>> {
-        self.by_pid.retain(|_, p| p.strong_count() > 0);
-        let Some(peer) = self.by_pid.get(&pid).and_then(Weak::upgrade) else {
-            let peer = Arc::new(Peer { pid, told: AtomicBool::new(false) });
-            self.by_pid.insert(pid, Arc::downgrade(&peer));
+    /// The key of a process. One of another namespace has no number here
+    /// (0): two of them are not one.
+    fn process(&mut self, pid: libc::pid_t) -> Key {
+        if pid > 0 {
+            return Key::Process(pid);
+        }
+        self.unknown = self.unknown.checked_sub(1).unwrap_or(-1);
+        Key::Process(self.unknown)
+    }
+
+    /// Their record for one more connection, or None: they have their share.
+    fn one_more(&mut self, key: Key) -> Option<Arc<Peer>> {
+        self.known.retain(|_, p| p.strong_count() > 0);
+        let share = key.share();
+        let Some(peer) = self.known.get(&key).and_then(Weak::upgrade) else {
+            let peer = Arc::new(Peer { key: key.clone(), told: AtomicBool::new(false), kept: Mutex::default() });
+            self.known.insert(key, Arc::downgrade(&peer));
             return Some(peer);
         };
         // (One holder is this function's own.)
-        if Arc::strong_count(&peer) <= PER_PROCESS {
+        if Arc::strong_count(&peer) <= share {
             return Some(peer);
         }
         if !peer.told.swap(true, Ordering::Relaxed) {
-            tracing::warn!("process {pid} has {PER_PROCESS} connections: no more are taken from it");
+            tracing::warn!("{key} has {share} connections: no more are taken from it");
         }
         None
     }
 }
 
-/// Takes connections from the socket for as long as the loop runs.
-pub fn listen(handle: &LoopHandle<'static, Comp>, socket: ListeningSocket) -> io::Result<()> {
+/// A socket that listens and does not block.
+pub trait Listening: AsFd + 'static {
+    /// Connections taken in one turn of the loop; the rest wait for the next.
+    const A_TURN: usize;
+    /// The next one waiting; None: nobody is.
+    fn next(&self) -> io::Result<Option<UnixStream>>;
+}
+
+/// Ours, that nobody else has.
+impl Listening for ListeningSocket {
+    const A_TURN: usize = 32;
+    fn next(&self) -> io::Result<Option<UnixStream>> {
+        self.accept()
+    }
+}
+
+/// A sandbox's. Who made it has it too, and can make it block again: it is
+/// set not to before each accept, and an accept is only made when somebody
+/// waits. (Blocked it would be only if in between the two the maker made it
+/// block and took who waited.)
+impl Listening for UnixListener {
+    const A_TURN: usize = 1;
+    fn next(&self) -> io::Result<Option<UnixStream>> {
+        self.set_nonblocking(true)?;
+        match self.accept() {
+            Ok((stream, _)) => Ok(Some(stream)),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock && !is_shut_down(self) => Ok(None),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Err(io::Error::from_raw_os_error(libc::EINVAL)),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// Whether nobody can come through a socket any more. An accept that does not
+/// block says of such a one only that nobody waits, and it is readable for
+/// ever: left with the loop, the loop would turn on it.
+fn is_shut_down(socket: &UnixListener) -> bool {
+    let mut ask = libc::pollfd { fd: socket.as_raw_fd(), events: libc::POLLRDHUP, revents: 0 };
+    // SAFETY: one pollfd of ours, and no wait.
+    unsafe { libc::poll(&mut ask, 1, 0) == 1 }
+}
+
+/// Takes connections from the socket until its source is removed. Whoever
+/// connects is `app`; None, on the ordinary socket: a program of the person's.
+pub fn listen(handle: &LoopHandle<'static, Comp>, socket: impl Listening, app: Option<Arc<App>>) -> io::Result<RegistrationToken> {
     let token: Rc<Cell<Option<RegistrationToken>>> = Rc::default();
     let own = token.clone();
     let t = handle
         .insert_source(Generic::new(socket, Interest::READ, Mode::Level), move |_, socket, state| {
-            match take(socket, state) {
+            match take(&**socket, app.as_ref(), state) {
                 Ok(()) => Ok(PostAction::Continue),
+                // It was shut down by who made it: nobody can come any more.
+                Err(e) if e.raw_os_error() == Some(libc::EINVAL) && app.is_some() => {
+                    tracing::warn!("a sandbox's socket is not listened to any more: {e}");
+                    Ok(PostAction::Remove)
+                }
                 Err(e) => {
                     tracing::warn!("Wayland socket: {e}; paused for {} s", PAUSE.as_secs());
                     let Some(t) = own.get() else { return Ok(PostAction::Continue) };
                     let resume = state.handle.insert_source(Timer::from_duration(PAUSE), move |_, _, state| {
-                        if let Err(e) = state.handle.enable(&t) {
-                            tracing::error!("Wayland socket: not listened to again: {e}");
+                        match state.handle.enable(&t) {
+                            // (No such source: a sandbox ended meanwhile.)
+                            Ok(()) | Err(calloop::Error::InvalidToken) => TimeoutAction::Drop,
+                            Err(e) => {
+                                tracing::warn!("Wayland socket: it stays paused: {e}");
+                                TimeoutAction::ToDuration(PAUSE)
+                            }
                         }
-                        TimeoutAction::Drop
                     });
                     // Without its timer it is not paused: nothing would wake it.
                     Ok(if resume.is_ok() { PostAction::Disable } else { PostAction::Continue })
@@ -196,12 +370,12 @@ pub fn listen(handle: &LoopHandle<'static, Comp>, socket: ListeningSocket) -> io
         })
         .map_err(|e| io::Error::other(e.to_string()))?;
     token.set(Some(t));
-    Ok(())
+    Ok(t)
 }
 
-/// Takes who is waiting, `A_TURN` at most. An error: nobody can be taken now.
-fn take(socket: &ListeningSocket, state: &mut Comp) -> io::Result<()> {
-    for _ in 0..A_TURN {
+/// Takes who is waiting, a turn's at most. An error: nobody can be taken now.
+fn take<S: Listening>(socket: &S, app: Option<&Arc<App>>, state: &mut Comp) -> io::Result<()> {
+    for _ in 0..S::A_TURN {
         // Asked before the accept, so that who cannot be taken stays in the
         // queue instead of being closed.
         if let Err(e) = room(state.peers.ceiling) {
@@ -210,22 +384,26 @@ fn take(socket: &ListeningSocket, state: &mut Comp) -> io::Result<()> {
             }
             return Err(e);
         }
-        let stream = match socket.accept() {
+        let stream = match socket.next() {
             Ok(Some(stream)) => stream,
             Ok(None) => return Ok(()),
             // That one is gone, or a signal came: the next.
             Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::Interrupted) => continue,
             Err(e) => return Err(e),
         };
-        let pid = match pid_of(&stream) {
-            Ok(pid) => pid,
-            Err(e) => {
-                tracing::warn!("client: whose it is cannot be read ({e}): closed");
-                continue;
-            }
+        let key = match app {
+            Some(app) => Key::of_app(app),
+            None => match pid_of(&stream) {
+                Ok(pid) => state.peers.process(pid),
+                Err(e) => {
+                    tracing::warn!("client: whose it is cannot be read ({e}): closed");
+                    continue;
+                }
+            },
         };
-        let Some(peer) = state.peers.one_more(pid) else { continue };
-        if let Err(e) = state.dh.insert_client(stream, Arc::new(ClientState { peer: Some(peer), ..ClientState::default() })) {
+        let Some(peer) = state.peers.one_more(key) else { continue };
+        let data = ClientState { peer: Some(peer), app: app.cloned(), ..ClientState::default() };
+        if let Err(e) = state.dh.insert_client(stream, Arc::new(data)) {
             tracing::warn!("client: {e}");
         }
     }
@@ -234,7 +412,7 @@ fn take(socket: &ListeningSocket, state: &mut Comp) -> io::Result<()> {
 
 /// Whether a request of this interface can leave us a descriptor.
 pub fn leaves_descriptors(interface: &str) -> bool {
-    matches!(interface, "wl_shm" | "zwp_linux_buffer_params_v1")
+    matches!(interface, "wl_shm" | "zwp_linux_buffer_params_v1" | "wp_security_context_manager_v1")
 }
 
 /// After such a request: with the reserve reached, room is made.
@@ -244,39 +422,71 @@ pub fn after_request(state: &mut Comp) {
     }
 }
 
-/// Disconnects the process whose objects hold the most descriptors, if they
-/// hold a lot, and says whether it did. The shell's pieces are ours and are
-/// not counted.
+/// What one process or app holds here.
+#[derive(Default)]
+struct Held {
+    /// Pools that are still the client's.
+    pools: usize,
+    /// Pools its buffers are from.
+    of_buffers: HashSet<usize>,
+    others: usize,
+    displays: Vec<ObjectId>,
+}
+
+impl Held {
+    fn add(&mut self, holds: Holds) {
+        match holds {
+            Holds::Pool(at) => _ = self.of_buffers.insert(at),
+            Holds::Planes(n) => self.others += n,
+        }
+    }
+
+    /// A pool that is the client's and one a buffer is from may be the same
+    /// one: the larger number of the two, so never more than there are.
+    fn descriptors(&self) -> usize {
+        self.pools.max(self.of_buffers.len()) + self.others
+    }
+}
+
+/// Disconnects the process or the app whose objects hold the most
+/// descriptors, if they hold a lot, and says whether it did. The shell's
+/// pieces are ours and are not counted.
 fn relieve(state: &mut Comp) -> bool {
     let handle = state.dh.backend_handle();
     let mut ids = Vec::new();
     handle.with_all_clients(|id| ids.push(id));
-    let mut held: HashMap<libc::pid_t, (usize, Vec<ObjectId>)> = HashMap::new();
+    let mut held: HashMap<Key, Held> = HashMap::new();
     for id in ids {
         let Ok(data) = handle.get_client_data(id.clone()) else { continue };
-        let Some(pid) = data.downcast_ref::<ClientState>().and_then(|d| d.peer.as_ref()).map(|p| p.pid) else { continue };
-        let (mut n, mut buffers, mut display) = (0, Vec::new(), None);
+        let Some(client) = data.downcast_ref::<ClientState>() else { continue };
+        let (Some(key), Some(peer)) = (key_of(client), &client.peer) else { continue };
+        let of = held.entry(key).or_insert_with(|| {
+            let mut kept = peer.kept.lock().unwrap();
+            kept.forget();
+            let mut held = Held::default();
+            kept.buffers.iter().for_each(|(_, holds)| held.add(*holds));
+            held
+        });
+        let mut buffers = Vec::new();
         let _ = handle.with_all_objects_for(id, |o| match o.interface().name {
-            "wl_display" => display = Some(o),
-            "wl_shm_pool" => n += 1,
+            "wl_display" => of.displays.push(o),
+            "wl_shm_pool" => of.pools += 1,
             // It has from none to all four of its planes.
-            "zwp_linux_buffer_params_v1" => n += 4,
+            "zwp_linux_buffer_params_v1" => of.others += 4,
+            // Its two, until it is committed.
+            "wp_security_context_v1" => of.others += 2,
             "wl_buffer" => buffers.push(o),
             _ => {}
         });
-        // A buffer from a pool keeps the pool's, whether the pool's own
-        // object is still there or not: one at the most.
-        let planes = |o| WlBuffer::from_id(&state.dh, o).ok().and_then(|b| get_dmabuf(&b).ok().map(|d| d.num_planes()));
-        n += buffers.into_iter().map(|o| planes(o).unwrap_or(1)).sum::<usize>();
-        let of = held.entry(pid).or_default();
-        of.0 += n;
-        of.1.extend(display);
+        let buffers = buffers.into_iter().filter_map(|o| WlBuffer::from_id(&state.dh, o).ok());
+        buffers.filter_map(|b| Holds::of(&b)).for_each(|holds| of.add(holds));
     }
-    let Some((pid, (n, displays))) = held.into_iter().max_by_key(|(_, (n, _))| *n) else { return false };
+    let held = held.into_iter().map(|(key, of)| (key, of.descriptors(), of.displays));
+    let Some((key, n, displays)) = held.max_by_key(|(_, n, _)| *n) else { return false };
     if n < A_LOT.max(state.peers.ceiling as usize / 16) {
         return false;
     }
-    tracing::warn!("process {pid}: its buffers hold up to {n} descriptors, with {} in use in all: disconnected", state.peers.ceiling);
+    tracing::warn!("{key}: its buffers hold up to {n} descriptors, with {} in use in all: disconnected", state.peers.ceiling);
     let why = CString::new(format!("its buffers hold up to {n} descriptors")).unwrap_or_default();
     for display in displays {
         handle.post_error(display, NO_MEMORY, why.clone());
@@ -287,11 +497,31 @@ fn relieve(state: &mut Comp) -> bool {
 /// The library clears a disconnected client away, with what it held, when
 /// it next hears from any client. After a request it does so at once; from
 /// here it could be long, so a client that has gone already makes it hear.
+/// That one is made beforehand, as there may be no descriptor left now, and
+/// the next only after this turn of the loop: one is enough for a turn, for
+/// however many sockets.
 fn clear_away(state: &mut Comp) {
-    let pair = UnixStream::pair().and_then(|(ours, _)| state.dh.insert_client(ours, Arc::new(ClientState::default())));
-    if let Err(e) = pair {
+    let Some(ghost) = state.peers.ghost.take() else { return };
+    if let Err(e) = state.dh.insert_client(ghost, Arc::new(ClientState::default())) {
         tracing::warn!("the disconnected client is cleared away when another asks something: {e}");
     }
+    another_ghost(state);
+}
+
+fn another_ghost(state: &mut Comp) {
+    let next = Timer::from_duration(Duration::from_millis(1));
+    let _ = state.handle.insert_source(next, |_, _, state| {
+        state.peers.ghost = ghost().ok();
+        match state.peers.ghost {
+            Some(_) => TimeoutAction::Drop,
+            None => TimeoutAction::ToDuration(PAUSE),
+        }
+    });
+}
+
+/// A connection whose other end has closed.
+fn ghost() -> io::Result<UnixStream> {
+    UnixStream::pair().map(|(ours, _)| ours)
 }
 
 /// Whether a connection may take a descriptor. The kernel gives the lowest
@@ -337,20 +567,75 @@ mod tests {
     fn the_reserve_is_a_quarter_of_a_small_limit() {
         assert_eq!(ceiling(WANTED), 32_512);
         assert_eq!(ceiling(256), 192);
-        assert_eq!(ceiling(libc::RLIM_INFINITY), RawFd::MAX);
+        assert_eq!(ceiling(libc::RLIM_INFINITY), 32_512);
     }
 
     #[test]
     fn a_process_has_its_share_and_gets_it_back() {
         let mut peers = Peers::new(1024);
-        let mut held: Vec<_> = (0..PER_PROCESS).map(|_| peers.one_more(7).unwrap()).collect();
-        assert!(peers.one_more(7).is_none());
-        assert!(peers.one_more(8).is_some());
+        let mut held: Vec<_> = (0..PER_PROCESS).map(|_| peers.one_more(Key::Process(7)).unwrap()).collect();
+        assert!(peers.one_more(Key::Process(7)).is_none());
+        assert!(peers.one_more(Key::Process(8)).is_some());
         held.pop();
-        held.push(peers.one_more(7).unwrap());
-        assert!(peers.one_more(7).is_none());
+        held.push(peers.one_more(Key::Process(7)).unwrap());
+        assert!(peers.one_more(Key::Process(7)).is_none());
         held.clear();
-        assert!(peers.one_more(9).is_some());
-        assert!(!peers.by_pid.contains_key(&7));
+        assert!(peers.one_more(Key::Process(9)).is_some());
+        assert!(!peers.known.contains_key(&Key::Process(7)));
+    }
+
+    #[test]
+    fn a_process_with_no_number_is_one_of_its_own() {
+        let mut peers = Peers::new(1024);
+        let keys = [7, 0, 0, 7, -1].map(|pid| peers.process(pid));
+        assert_eq!(keys, [7, -1, -2, 7, -3].map(Key::Process));
+    }
+
+    #[test]
+    fn a_destroyed_buffer_is_known_for_as_long_as_it_is_held() {
+        let mut kept = Kept::default();
+        let shown: Arc<dyn Any + Send + Sync> = Arc::new(());
+        kept.add(&shown, Holds::Planes(2));
+        for _ in 0..1000 {
+            kept.add(&(Arc::new(()) as Arc<dyn Any + Send + Sync>), Holds::Pool(1));
+        }
+        assert!(kept.buffers.len() < 100);
+        kept.forget();
+        assert_eq!(kept.buffers.len(), 1);
+        drop(shown);
+        kept.forget();
+        assert!(kept.buffers.is_empty());
+    }
+
+    #[test]
+    fn a_pool_counts_once_for_all_its_buffers() {
+        let mut held = Held { pools: 1, ..Held::default() };
+        (0..2500).for_each(|_| held.add(Holds::Pool(4096)));
+        assert_eq!(held.descriptors(), 1);
+        // Two more whose pools were destroyed, and one of three planes.
+        [Holds::Pool(8192), Holds::Pool(12288), Holds::Planes(3)].into_iter().for_each(|h| held.add(h));
+        assert_eq!(held.descriptors(), 6);
+    }
+
+    #[test]
+    fn an_apps_share_is_the_apps_and_not_its_contexts() {
+        let mut context = 0;
+        let mut app = |engine: &str, id: Option<&str>| {
+            context += 1;
+            Key::of_app(&App { engine: Some(engine.into()), id: id.map(str::to_string), instance: None, context })
+        };
+        let mut peers = Peers::new(1024);
+        // Two contexts of one app, turn about: its share is one.
+        let two = [app("s", Some("a")), app("s", Some("a"))];
+        let _held: Vec<_> = (0..PER_APP).map(|i| peers.one_more(two[i % 2].clone()).unwrap()).collect();
+        assert!(peers.one_more(two[0].clone()).is_none());
+        assert!(peers.one_more(two[1].clone()).is_none());
+        assert!(peers.one_more(app("s", Some("b"))).is_some());
+        assert!(peers.one_more(app("t", Some("a"))).is_some());
+        // With no id, each context is one of its own.
+        let (c, d) = (app("s", None), app("s", None));
+        let _held: Vec<_> = (0..PER_APP).map(|_| peers.one_more(c.clone()).unwrap()).collect();
+        assert!(peers.one_more(c).is_none());
+        assert!(peers.one_more(d).is_some());
     }
 }

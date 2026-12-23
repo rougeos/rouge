@@ -1304,6 +1304,9 @@ fn windows(state: &Comp) -> Vec<Value> {
             json!({
                 "id": win_id(w),
                 "app_id": app_id,
+                // Who its sandbox says it is (sandbox.rs); null: not in one.
+                "sandbox": smithay::reexports::wayland_server::Resource::client(tl.wl_surface()).as_ref().and_then(crate::clients::app_of)
+                    .map(|a| json!({"engine": a.engine, "app": a.id, "instance": a.instance})),
                 "title": title,
                 "mapped": mapped,
                 "x": loc.map(|l| l.x), "y": loc.map(|l| l.y),

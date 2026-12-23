@@ -131,7 +131,7 @@ All three are to be tuned, and are in one place in the code.
 | --- | --- | --- |
 | How long a press counts | 10 s | See below |
 | Typing | 2 plain keys in 1 s | Agreed with T625 |
-| Tokens kept for each app | 16; those that open nothing are dropped first, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, as its share of connections is (`clients.rs`) |
+| Tokens kept for each app | 16; those that open nothing are dropped first, then the oldest | An app cannot fill the memory, or push out another's. Counted for a process with all its connections, or an app in a sandbox with all its processes and sandboxes, as its share of connections is (`clients.rs`) |
 | Tokens kept in all | 1,024; past it, only one made for a press is still added | The same, for many processes at once |
 
 **10 s is more than the "few seconds" T511 asks for** (accepted by the kit coordinator). The next press ends
@@ -220,7 +220,8 @@ one that started itself. This is the visible cost of D225's point 4, for people 
 
 ## For the table of globals (T609)
 
-`xdg_activation_v1`: offered to every client, sandboxed ones included. Safe only with the rules above. Without
+`xdg_activation_v1`: offered to every client, sandboxed ones included (the owner, 2026-12-23: "Yes, every app may
+ask, under that rule"; the list is `src/globals.rs`). Safe only with the rules above. Without
 a press of its own a client gets a token that opens nothing, and is not told so. The most it can cause is a
 mark on its own window. It learns nothing about other clients.
 
