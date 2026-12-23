@@ -19311,7 +19311,7 @@ STEP_SECONDS = {
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
     "activation": (33, 32), "dialogs": (25, 3),
     # T1039: not yet measured; it draws nothing of its own, so with gles it returns at once.
-    "pointer_lookup": (10, 0),
+    "pointer_lookup": (11, 0),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),

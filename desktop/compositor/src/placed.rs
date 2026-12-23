@@ -90,8 +90,11 @@ impl PlacedWindows {
     }
 
     /// For the check (`test_lookup`): the shown windows, and `others`, whose
-    /// kept place is not the one a search of the library's list gives.
+    /// kept place is not the one a search of the library's list gives. The
+    /// others are not shown: each is first moved in an empty list, which must
+    /// give it no place.
     pub fn misplaced<'a>(&'a self, others: impl Iterator<Item = &'a Window>) -> Vec<String> {
+        let others = others.inspect(|w| Self::default().relocate_element(w, (1, 1)));
         self.list
             .elements()
             .chain(others)
