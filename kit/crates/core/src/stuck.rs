@@ -196,6 +196,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_in_flight_hold_their_place_so_the_count_never_passes_the_cap() {
+        // Begun and not yet past their bound, they count: a fifth is refused at once, and the
+        // count is never more than the cap, however the reads end.
+        let stuck = Stuck::default();
+        let running: Vec<_> = (0..MAX_STUCK).map(|_| stuck.begin("t", || std::thread::sleep(Duration::from_millis(400))).unwrap()).collect();
+        assert_eq!(stuck.count(), MAX_STUCK);
+        assert!(matches!(stuck.begin("t", || ()), Err(Late::Full)));
+        for r in running {
+            assert_eq!(r.wait(Duration::from_millis(20)), Err(Late::Past));
+        }
+        assert_eq!(stuck.count(), MAX_STUCK);
+        std::thread::sleep(Duration::from_millis(800));
+        assert_eq!(stuck.count(), 0);
+    }
+
+    #[test]
     fn clones_share_one_count() {
         let a = Stuck::default();
         let b = a.clone();

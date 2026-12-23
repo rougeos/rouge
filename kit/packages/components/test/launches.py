@@ -1147,6 +1147,9 @@ EDGE_QUIET_MS = 300
 EDGE_OFFSETS_MS = (280, 300, 320, 350)
 # How long the ending of the held start waits between its gate and its name's release.
 HOLD_MS = 1500
+# The quiet time of the starts whose first launch is taken late, or whose quiet end a late call
+# meets (T584).
+TAKEN_QUIET_MS = 500
 NO_HOOKS = "the native module was built without the checks' hooks (KIT_ADDON_FEATURES=test-hooks crates/node-host/build-addon.sh)"
 
 
@@ -1255,6 +1258,15 @@ def from_bus(work):
     unseen = App(ID + "Unseen", "from-bus-unseen", QUIET_MS)
     # Its first call an open whose path the checks' hook makes slow to read (KIT_TEST_SLOW_STAT_MS).
     slow_first = App(ID + "SlowFirst", "from-bus-slow-first", QUIET_MS, extra={"KIT_TEST_SLOW_STAT_MS": str(SLOW_STAT_MS)})
+    # A launch taken while the start's first call, a slow open, is judged, its outcome noted only
+    # once that open is refused (KIT_TEST_TAKEN_AFTER=refused; the quiet time the real one), or
+    # only once the start's end is decided (=ended, a quiet time of TAKEN_QUIET_MS): T584.
+    taken_refused = App(ID + "TakenRefused", "from-bus-taken-refused", extra={"KIT_TEST_SLOW_STAT_MS": str(SLOW_STAT_MS), "KIT_TEST_TAKEN_AFTER": "refused"})
+    taken_ended = App(ID + "TakenEnded", "from-bus-taken-ended", TAKEN_QUIET_MS, extra={"KIT_TEST_SLOW_STAT_MS": str(SLOW_STAT_MS), "KIT_TEST_TAKEN_AFTER": "ended"})
+    # Its serving thread ends as it begins (KIT_TEST_SERVING_ENDS).
+    gone_early = App(ID + "GoneEarly", "from-bus-gone-early", QUIET_MS, extra={"KIT_TEST_SERVING_ENDS": "1"})
+    # A call let in once its quiet time has run out (KIT_TEST_LATE_CALL).
+    late = App(ID + "Late", "from-bus-late", TAKEN_QUIET_MS, extra={"KIT_TEST_LATE_CALL": "1"})
     app = App(ID, "from-bus")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
@@ -1539,6 +1551,61 @@ def from_bus(work):
               {"activate": [code, said[-120:]], "activate_ms": activate_ms, "open": [pending.returncode, open_out.strip()[-200:]],
                "launches": slow_first.launches(), "starts": slow_first.lines(slow_first.starts), "first_call": fc[-1:]})
 
+        # A launch taken while the start's first call is judged off the serving thread is the
+        # start's first launch, whatever the order (T584): its call's outcome noted after the
+        # first call's refusal, and after the start's quiet time has run out. The open is of a path
+        # that does not exist, made slow to read, so it is refused after SLOW_STAT_MS.
+        for label, x in (("taken-after-a-refusal", taken_refused), ("taken-after-the-quiet-end", taken_ended)):
+            gone_path = os.path.join(base, "kit-slow-missing")
+            first = x.call_later("Open", f"['file://{gone_path}']", "{}")
+            owned = wait_for(lambda: x.owner(), 20, 0.02)
+            is_deferred = wait_for(lambda: any('"what":"deferred"' in l for l in x.lines(x.err)), 10, 0.01)
+            code, said = x.call("Activate", "{}")
+            try:
+                open_out, _ = first.communicate(timeout=15)
+            except subprocess.TimeoutExpired:
+                first.kill()
+                open_out, _ = first.communicate()
+            got = wait_for(lambda: x.launches(), 10, 0.02)
+            time.sleep(0.3)
+            fc = x.first_calls()
+            hooked = any('"taken-after-wait"' in l for l in x.lines(x.err))
+            check(f"launches.from-bus.{label}", bool(owned) and bool(is_deferred) and hooked and first.returncode != 0 and "Unreadable" in open_out
+                  and code == 0 and bool(got) and x.launches() == [{"kind": "activate"}] and x.lines(x.status) == [] and x.owner() == owned
+                  and bool(fc) and fc[-1].get("outcome") == "Taken",
+                  {"open": [first.returncode, open_out.strip()[-160:]], "activate": [code, said[-120:]], "launches": x.launches(),
+                   "status": x.lines(x.status), "owner": [owned, x.owner()], "first_call": fc[-1:], "hooks": None if hooked else NO_HOOKS})
+
+        # A start by the bus of an app that is not kept, whose serving thread is gone within its
+        # first wait with no call: it opens nothing, and ends, status 0 (T584).
+        p = subprocess.Popen([gone_early.script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            ended = wait_for(lambda: gone_early.lines(gone_early.status), 10, 0.02)
+            time.sleep(0.3)
+            fc = gone_early.first_calls()
+            check("launches.from-bus.gone-early-opens-nothing", bool(ended) and gone_early.lines(gone_early.status) == ["0"] and gone_early.events() == []
+                  and bool(fc) and fc[-1].get("outcome") == "NoCall",
+                  {"status": gone_early.lines(gone_early.status), "app": gone_early.events()[:3], "first_call": fc[-1:],
+                   "stderr": gone_early.lines(gone_early.err)[-4:]})
+        finally:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+        # A call that comes once the quiet time has run out, before the start has decided its end
+        # (KIT_TEST_LATE_CALL holds it there until one comes): answered `Ending`, not taken, and the
+        # start ends as decided (T584: no call moves a start whose quiet time is over).
+        code1, said1 = late.call("Open", f"['file://{note}']", "{}")
+        waiting = wait_for(lambda: any('"late-call-wait"' in l for l in late.lines(late.err)), TAKEN_QUIET_MS / 1000 + 10, 0.01)
+        code2, said2 = late.call("Activate", "{}")
+        ended = wait_for(lambda: late.lines(late.status), 10, 0.02)
+        fc = late.first_calls()
+        check("launches.from-bus.late-call-ending", code1 != 0 and "KindNotOpened" in said1 and bool(waiting) and code2 != 0 and "com.rougeos.Launch.Ending" in said2
+              and bool(ended) and late.lines(late.status) == ["0"] and late.launches() == [] and bool(fc) and fc[-1].get("outcome") == "Refused",
+              {"refused": [code1, said1[-120:]], "late": [code2, said2[-160:]], "status": late.lines(late.status), "launches": late.launches(),
+               "first_call": fc[-1:], "hooks": None if waiting else NO_HOOKS})
+
         # A panic in the handler (KIT_TEST_PANIC_IN_CALL, the checks' hook; the bus library catches
         # none): the serving thread unwinds, its guard marks it gone, and the start ends at once,
         # status 0, none of the app's code run, rather than waiting on a thread that is no more.
@@ -1553,7 +1620,7 @@ def from_bus(work):
               {"call": [code, said[-160:]], "status": panics.lines(panics.status), "call_to_end_ms": ms, "app": panics.events(),
                "first_call": fc[-1:], "stderr": None if fc else panics.lines(panics.err)[-5:]})
     finally:
-        for x in (app, quiet, edge, held, panics, kept, unseen, slow_first):
+        for x in (app, quiet, edge, held, panics, kept, unseen, slow_first, taken_refused, taken_ended, gone_early, late):
             os.remove(x.service)
             x.stop()
 
@@ -1861,6 +1928,12 @@ def deferred(work):
         check("launches.serving.second-slow-open-busy", code != 0 and "com.rougeos.Launch.Busy" in said and busy_ms < 500
               and first_code == 0 and s.launches()[before:] == [{"kind": "open", "paths": [folders["kit-slow-b"]]}],
               {"second": [code, said[-200:]], "busy_ms": busy_ms, "first": [first_code, first_said[-160:]], "launches": s.launches()[before:]})
+        # Nothing of that open was read: what was left unread of its body when it was answered
+        # Busy holds its URIs (T584).
+        busy = traced(s, "busy")
+        busy_uri = f"file://{folders['kit-slow-c']}"
+        check("launches.serving.busy-reads-nothing", bool(busy) and busy[0].get("unread", 0) >= len(busy_uri) + 8,
+              {"busy": busy[:1], "uri_bytes": len(busy_uri)})
 
         # The same through our launcher: a second start whose open is answered Busy sends it again
         # until the first is done, and its own open is then taken. A Busy answer begins no judging,
@@ -1878,6 +1951,26 @@ def deferred(work):
         check("launches.serving.busy-sent-again", code == 0 and first_code == 0 and len(again) >= 1 and judged_off == 2
               and s.launches()[before:] == [{"kind": "open", "paths": [folders["kit-slow-d"]]}, {"kind": "open", "paths": [folders["kit-slow-e"]]}],
               {"start": [code, said[-300:]], "sent_again": len(again), "judged_off_the_thread": judged_off, "first": [first_code, first_said[-160:]], "launches": s.launches()[before:]})
+
+        # An open's bounds are checked before a thread is begun for it (T584): a URI over its
+        # length after a path that is slow to read is refused TooLong at once, judged off the
+        # serving thread not at all.
+        pause()
+        deferred_before = len(traced(s, "deferred"))
+        t = time.monotonic()
+        code, said = gdbus("Open", f"['file://{folders['kit-slow-a']}', 'file:///{'a' * 12400}']", "{}")
+        long_ms = round((time.monotonic() - t) * 1000)
+        judged_off = len(traced(s, "deferred")) - deferred_before
+        check("launches.serving.bounds-before-judging", code != 0 and "com.rougeos.Launch.TooLong" in said and long_ms < 1000 and judged_off == 0,
+              {"open": [code, said[-160:]], "ms": long_ms, "judged_off_the_thread": judged_off})
+
+        # A judging whose thread panics (a path named kit-panic, the checks' hook) is answered
+        # Failed, as the bus's own, not Stalled: no disk was slow. The app goes on serving.
+        pause()
+        code, said = gdbus("Open", f"['file://{work}/kit-panic-here']", "{}")
+        after = gdbus("Activate", "{}")
+        check("launches.serving.judging-panics-failed", code != 0 and "org.freedesktop.DBus.Error.Failed" in said and "Stalled" not in said
+              and after[0] == 0 and s.alive(), {"open": [code, said[-200:]], "activate_after": [after[0], after[1][-120:]], "alive": s.alive()})
 
         # A slow open being judged when the app quits: answered Ending at once (our launcher sends
         # it again to the next process), and not taken.
@@ -1928,11 +2021,26 @@ def main():
         print(f"FAIL launches.bundle {BUNDLE} is missing: behaviour.sh builds it")
         return 1
     with tempfile.TemporaryDirectory(prefix="launches-") as work:
-        for part in (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, serving):
+        parts = (plain, handoff, together, kept, kept_release, opens, first_launches, exec_line, activated, from_bus, serving)
+        only = [p for p in os.environ.get("LAUNCHES_PARTS", "").split(",") if p]
+        for part in parts:
+            if only and part.__name__ not in only:
+                continue
             try:
                 part(work)
             except Exception as e:  # a part that cannot run is a failure, and the others still run
                 check(f"launches.{part.__name__}.ran", False, repr(e))
+        # No reply was sent or dropped while a lock of ours was held, in any app of the part (the
+        # checks' build writes a line when one is: T584).
+        under = []
+        for root, _, files in os.walk(work):
+            for name in files:
+                try:
+                    with open(os.path.join(root, name), errors="replace") as f:
+                        under += [l.strip() for l in f if '"reply-under-lock"' in l]
+                except OSError:
+                    pass
+        check("launches.no-reply-under-lock", not under, {"lines": under[:4]})
     return len(failures)
 
 

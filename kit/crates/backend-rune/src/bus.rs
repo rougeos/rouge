@@ -140,6 +140,105 @@ fn deferred_ends_early() -> bool {
     false
 }
 
+/// In the behaviour checks' build only: KIT_TEST_TAKEN_AFTER holds a call whose launch was given,
+/// between the gate let go and its outcome noted (`Outcome::taken`), until (`refused`) no call is
+/// being judged as the start's first, or (`ended`) the start's end is decided: the gate shut, or
+/// the state `Taken` or `Over`; at most 15 s. So a check puts that moment after another call's
+/// refusal, or after the quiet time has run out (T584), by the order of events and not by time.
+fn taken_after(shared: &Shared) {
+    #[cfg(feature = "test-hooks")]
+    if let Ok(how) = std::env::var("KIT_TEST_TAKEN_AFTER") {
+        let until = Instant::now() + Duration::from_secs(15);
+        let (lock, cv) = &shared.first;
+        let mut first = lock.lock().unwrap();
+        eprintln!(r#"{{"event":"trace-launch","what":"taken-after-wait","how":"{}"}}"#, launch::printable(&how));
+        // `first`, then the gate: the order Shared gives.
+        while Instant::now() < until {
+            let is_there = match how.as_str() {
+                "refused" => !matches!(*first, First::Came(_)),
+                _ => matches!(*first, First::Taken | First::Over) || is_shut(shared),
+            };
+            if is_there {
+                break;
+            }
+            first = cv.wait_timeout(first, Duration::from_millis(10)).unwrap().0;
+        }
+    }
+    let _ = shared;
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_SERVING_ENDS, the serving thread ends as it
+/// begins, before it reads anything, so that a start by the bus has neither a call nor a serving
+/// thread within its first wait (T584).
+fn serving_ends_at_once() -> bool {
+    #[cfg(feature = "test-hooks")]
+    if std::env::var_os("KIT_TEST_SERVING_ENDS").is_some() {
+        return true;
+    }
+    false
+}
+
+/// In the behaviour checks' build only: with KIT_TEST_LATE_CALL, once a start's quiet time has run
+/// out, `first_call` lets one more call come before it decides (`let_late_call_in`), so that a check
+/// sends a call into that window: it must not move the start (T584).
+fn late_call_hook() -> bool {
+    #[cfg(feature = "test-hooks")]
+    if std::env::var_os("KIT_TEST_LATE_CALL").is_some() {
+        return true;
+    }
+    false
+}
+
+/// The hook's wait, said in a trace line (`late-call-wait`) as it begins: `first` let go until one
+/// more call has come, at most 10 s.
+fn let_late_call_in<'a>(shared: &Shared, first: std::sync::MutexGuard<'a, First>) -> std::sync::MutexGuard<'a, First> {
+    let seen = shared.calls.load(Ordering::Acquire);
+    eprintln!(r#"{{"event":"trace-launch","what":"late-call-wait"}}"#);
+    shared.first.1.wait_timeout_while(first, Duration::from_secs(10), |_| shared.calls.load(Ordering::Acquire) == seen).unwrap().0
+}
+
+/// In the behaviour checks' build only: before a reply is sent or dropped (which sends `Failed`),
+/// whether this thread holds a lock of ours. One held by another thread is let go within moments
+/// (none is held across a wait or a send); one this thread holds never is: after a second of
+/// asking, the lock is named in a trace line (`reply-under-lock`), which the checks look for in
+/// every app's log (T584).
+fn free_of_locks(shared: &Shared) {
+    #[cfg(feature = "test-hooks")]
+    {
+        use std::sync::TryLockError::WouldBlock;
+        let until = Instant::now() + Duration::from_secs(1);
+        for name in ["first", "ending", "pending"] {
+            let is_held = || match name {
+                "first" => matches!(shared.first.0.try_lock(), Err(WouldBlock)),
+                "ending" => matches!(shared.ending.try_lock(), Err(WouldBlock)),
+                _ => matches!(shared.pending.try_lock(), Err(WouldBlock)),
+            };
+            while is_held() {
+                if Instant::now() >= until {
+                    eprintln!(r#"{{"event":"trace-launch","what":"reply-under-lock","lock":"{name}"}}"#);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+    let _ = shared;
+}
+
+/// A reply sent, once no lock of ours is held.
+fn send_reply(shared: &Shared, reply: Reply, answer: Result<EncodedBody, MethodError>) {
+    free_of_locks(shared);
+    let _ = reply.send(answer);
+}
+
+/// A reply dropped unsent, which answers `Failed` (rune-dbus), once no lock of ours is held.
+fn let_go(shared: &Shared, reply: Option<Reply>) {
+    if reply.is_some() {
+        free_of_locks(shared);
+    }
+    drop(reply);
+}
+
 /// QUIET_FOR, or in the behaviour checks' build (the `test-hooks` feature) KIT_QUIET_FOR_MS.
 fn quiet_for() -> Duration {
     #[cfg(feature = "test-hooks")]
@@ -191,6 +290,8 @@ struct Shared {
     gone: AtomicBool,
     /// Calls refused while a start by the bus waited for its first launch.
     refused: AtomicUsize,
+    /// Calls that came while it waited (the checks' hook KIT_TEST_LATE_CALL waits for one).
+    calls: AtomicUsize,
     /// The reply of the one open being judged off the serving thread, until it is sent: by the
     /// thread that judges it ([`Deferred::answer`]), or `Ending` by [`shut`]. Taken under the gate
     /// (`ending`, then this lock), so that it is answered once, and no launch is given once the
@@ -223,6 +324,9 @@ impl Shared {
     fn came(&self) -> bool {
         let (lock, cv) = &self.first;
         let mut first = lock.lock().unwrap();
+        // Counted, and `first_call` woken, whatever the call (the checks' hook KIT_TEST_LATE_CALL).
+        self.calls.fetch_add(1, Ordering::AcqRel);
+        cv.notify_all();
         let quiet_from = match *first {
             First::Waiting => Some(None),
             First::Refused(at) => Some(Some(at)),
@@ -347,6 +451,7 @@ pub(crate) fn claim(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens:
         first: (Mutex::new(first), Condvar::new()),
         gone: AtomicBool::new(false),
         refused: AtomicUsize::new(0),
+        calls: AtomicUsize::new(0),
         pending: Mutex::new(None),
     });
     // Served before the name is asked for, so that a call that comes with the name finds it (the
@@ -423,11 +528,14 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>) -> Claim {
         // First, so that it is dropped last, on every way out (a panic in a handler included).
         let _ended = Ended(Arc::clone(&ours));
         let conn = conn;
+        if serving_ends_at_once() {
+            return;
+        }
         let mut is_released = false;
         // A call the bus held until the name was owned may have been read with its answer.
         let mut gone = conn.pump_incoming().is_err();
         while !gone {
-            if !is_released && *ours.ending.lock().unwrap() {
+            if !is_released && is_shut(&ours) {
                 // The name first: from its release on, the bus holds launches for the app's next
                 // process (its unit, Type=dbus, is stopped and started again behind it). Calls it
                 // had already routed here, read during the release (the bus library dispatches
@@ -516,6 +624,7 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
         }
         *first = First::Refused(Instant::now());
     }
+    let mut is_late_call_let_in = false;
     loop {
         let is_gone = shared.gone.load(Ordering::Acquire);
         match *first {
@@ -528,6 +637,10 @@ fn first_call(shared: &Shared, owned_at: Instant, otherwise: Option<Launch>) -> 
             First::Refused(at) if !is_gone && at.elapsed() < quiet_for => {
                 let rest = quiet_for.saturating_sub(at.elapsed());
                 first = cv.wait_timeout_while(first, rest, |f| *f == First::Refused(at) && !shared.gone.load(Ordering::Acquire)).unwrap().0;
+            }
+            First::Refused(_) if !is_gone && !is_late_call_let_in && late_call_hook() => {
+                is_late_call_let_in = true;
+                first = let_late_call_in(shared, first);
             }
             _ => break,
         }
@@ -599,6 +712,11 @@ fn drain(conn: &Connection) {
     }
 }
 
+/// Whether the gate is shut.
+fn is_shut(shared: &Shared) -> bool {
+    *shared.ending.lock().unwrap()
+}
+
 fn set_released(shared: &Shared) {
     let (done, cv) = &shared.released;
     *done.lock().unwrap() = true;
@@ -614,7 +732,7 @@ fn shut(shared: &Shared) {
     let pending = shared.pending.lock().unwrap().take();
     drop(gate);
     if let Some(reply) = pending {
-        let _ = reply.send(Err(ending()));
+        send_reply(shared, reply, Err(ending()));
     }
 }
 
@@ -921,7 +1039,7 @@ impl Application {
         if spawned.is_err() {
             // The work went with the closure, its outcome too: refused. The reply, dropped unsent,
             // answers Failed (rune-dbus).
-            drop(self.shared.pending.lock().unwrap().take());
+            let_go(&self.shared, self.shared.pending.lock().unwrap().take());
         }
         // Not sent: the call is deferred.
         Ok(EncodedBody::empty())
@@ -979,7 +1097,7 @@ struct Answered<'a> {
 impl Drop for Answered<'_> {
     fn drop(&mut self) {
         if !self.is_taken {
-            drop(self.shared.pending.lock().unwrap().take());
+            let_go(self.shared, self.shared.pending.lock().unwrap().take());
         }
     }
 }
@@ -1008,14 +1126,14 @@ impl Deferred {
             Ok(taken) => taken,
             Err(e) => {
                 drop(gate);
-                let _ = reply.send(Err(e));
+                send_reply(&self.shared, reply, Err(e));
                 return;
             }
         };
         let is_unowned = !self.shared.serving.load(Ordering::Acquire) && !self.is_to_name;
         if *gate || is_unowned {
             drop(gate);
-            let _ = reply.send(Err(ending()));
+            send_reply(&self.shared, reply, Err(ending()));
             return;
         }
         if let Some(t) = token(&platform_data) {
@@ -1024,7 +1142,7 @@ impl Deferred {
         crate::launches::deliver(launch);
         drop(gate);
         outcome.taken();
-        let _ = reply.send(Ok(EncodedBody::empty()));
+        send_reply(&self.shared, reply, Ok(EncodedBody::empty()));
     }
 }
 
@@ -1061,7 +1179,7 @@ impl Interface for Application {
         // took it first (the state is `Came`, and first_call does not decide while it is), or
         // after (the gate was shut under that same hold, and this read sees it). So no call is
         // judged once a start's end is decided.
-        let is_ending = *self.shared.ending.lock().unwrap();
+        let is_ending = is_shut(&self.shared);
         if self.is_closed(is_ending, ctx) {
             return Err(ending());
         }
@@ -1093,6 +1211,9 @@ impl Interface for Application {
                 // adds none (counted ones would fill the stuck cap with its own retries).
                 let uris = Vec::<String>::decode(args)?;
                 if self.shared.pending.lock().unwrap().is_some() {
+                    if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
+                        eprintln!(r#"{{"event":"trace-launch","what":"busy","unread":{}}}"#, args.remaining());
+                    }
                     return Err(refuse(Refusal::Busy));
                 }
                 match self.judge.begin(uris).verdict_within(JUDGE_INLINE) {
@@ -1130,6 +1251,7 @@ impl Interface for Application {
         }
         crate::launches::deliver(launch);
         drop(gate);
+        taken_after(&self.shared);
         outcome.taken();
         Ok(EncodedBody::empty())
     }
