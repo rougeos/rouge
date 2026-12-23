@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:16Z
+updated: 2026-12-23T17:34Z
 blocked: Pending native Files producer verification on both Linux targets, arm64 and x86_64.
 parent: T797
 ---
@@ -44,3 +44,4 @@ This covers regular files in existing folders. Once work starts, each job can su
 - 2026-12-23T17:15Z blocked: Pending native Files producer verification on both Linux targets, arm64 and x86_64.
 - 2026-12-23T17:16Z Reviewed the four files. The selected entries are copied into an ordered set before any delayed request. The producer gets a private copy of each identity. The first queue notification sees every job and can cancel the third while two run.
   - Verified the signed patch 6df865746 matches the reviewed diff and sent it to Kit for the next shared run.
+- 2026-12-23T17:34Z Kit confirmed the selection changes for copies and moves in T930 and T932 for the shared build after T911 and T917.

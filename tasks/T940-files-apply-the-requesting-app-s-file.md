@@ -5,7 +5,7 @@ status: in-progress
 owner: Files dialogs agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:33Z
+updated: 2026-12-23T17:44Z
 parent: T659
 ---
 
@@ -17,8 +17,8 @@ Use the shared chooser work in T935 and T936. Keep display filtering separate fr
 
 ## Done when
 
-- [ ] Agree with Kit T935 how filter identity, an initial filter, MIME types and name patterns are represented. Document the behavior for unsupported options and an absent or mismatched initial choice.
-- [ ] Exercise common requests in a generated Home. Keep folder navigation and the Save draft when switching types. Verify file choices, byte names, cancellation and the filter sent back without a real grant.
+- [x] Agree with Kit T935 how filter identity, an initial filter, MIME types and name patterns are represented. Document the behavior for unsupported options and an absent or mismatched initial choice.
+- [x] Exercise common requests in a generated Home. Keep folder navigation and the Save draft when switching types. Verify file choices, byte names, cancellation and the filter sent back without a real grant.
 - [ ] Review against the Kit contract. Keep the dialog design in T659 and verify any production change on both Linux targets before landing.
 
 ## Log
@@ -30,3 +30,16 @@ Use the shared chooser work in T935 and T936. Keep display filtering separate fr
 - 2026-12-23T17:33Z Updated the trial to T935 at 72a0a39a9 and Kit e75a26b10. A nonempty list requires the filters capability. Omitted or mismatched hints start at index zero. A sole current filter arrives as one item at zero.
   - A choice with no active filter carries undefined. The service ignores invalid answer indices. Keep the local answer in range.
 - 2026-12-23T17:33Z Kit T942 tracks matching names and MIME types for a whole batch without opening the files. T935 starts with the requested filter, or the first one if omitted. No filter is in use if there are none. A type is a hint, so the person can still choose other files.
+- 2026-12-23T17:34Z Isolated optimized Kit opens.rs matching against 1236 lines of globs2 on arm64 Fedora. Median of three after database load for 60 and 12000 generated names respectively.
+  - Name classification took 17.63 ms and 3317.46 ms. One *.jpg pattern took 0.014 ms and 2.094 ms. Rechecking image/* on 12000 already classified names took 0.090 ms.
+  - Use a cancellable batch outside the UI thread, reuse classifications by exact name and skip MIME lookup for patterns alone. Sent the numbers and the public interface gap to Apps.
+- 2026-12-23T17:35Z Confirmed the matching contract with Kit through the apps coordinator. A filter is its zero-based index, independent of label, and has MIME kinds or case-sensitive filename patterns. No active filter returns undefined.
+  - Kit T942 covers matchFilters on a batch of names with cancellation and all matching indices. Use aliases, subclasses and major wildcards. Unknown stays distinct and matches */*, application/octet-stream or a matching pattern.
+  - Non-text names match displayed text. Use the escaped name without the collision marker so *.png still matches. Keep exact bytes for selection and confirmation.
+- 2026-12-23T17:35Z checked: Agree with Kit T935 how filter identity, an initial filter, MIME types and name patterns are represented. Document the behavior for unsupported options and an absent or mismatched initial choice.
+- 2026-12-23T17:35Z Scratch trial passed with real T936 request and folder code under a filter adapter. Verified mixed patterns including *.[iI][cC][oO], unknown and tied types, duplicate labels, escaped bytes, ordered selections and changing filters during confirmation.
+  - Navigation and Save preserved the draft. A hidden existing name still required Replace. An explicit nonmatch remained possible. Both early and pending cancellations cleared the request.
+  - The gate, normalized inputs and final filter were simulated. No UI, pin or grant. Kit T942 and production checks on both Linux targets remain open.
+- 2026-12-23T17:35Z checked: Exercise common requests in a generated Home. Keep folder navigation and the Save draft when switching types. Verify file choices, byte names, cancellation and the filter sent back without a real grant.
+- 2026-12-23T17:44Z Kit supplied a concrete matcher in 797d04033. Advancing nonvisual Files logic on top of T936 while the framework checks that change. The desktop service and window design remain separate.
+- 2026-12-23T17:44Z Started the nonvisual implementation on b05d6263c with the Kit 797d04033 API in a separate test tree. The matcher accepts original byte arrays. It uses replacement characters internally for invalid UTF-8, so Files must not substitute a label or the collision marker.
