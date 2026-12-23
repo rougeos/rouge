@@ -5,7 +5,7 @@ status: in-progress
 owner: t880-running-apps
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:10Z
+updated: 2026-12-23T16:18Z
 blocked: Awaiting Kit 51375569159 at 1fb2b3752 on both Linux targets. Check by 17:06 UTC. The previous run passed the app suites on arm64 but failed in Kit Quick Look before the x86_64 checks.
 parent: T506
 ---
@@ -60,3 +60,9 @@ Reuse the T506 trial. Keep generated data with the sample. Use no process contro
 - 2026-12-23T16:10Z Replaying the isolated icon trial against Kit’s published 293ddedbb and checking the prerequisites for a generated real decode in the hosted environment. The names branch and current Linux wait stay unchanged.
 - 2026-12-23T16:10Z Kit packages at 293ddedbb match the earlier trial tree exactly. The isolated T506 type check and both generated replays passed unchanged.
   - The normal hosted Kit box is Fedora and lacks the base picture helper. The public path requires that program at its fixed location outside Flatpak. Preparing a generated no-window probe for an environment that supplies it.
+- 2026-12-23T16:12Z Prepared a standalone generated SVG trial using the public icon hook, actual file and picture readers and no app session or window. The Mac run checked the missing-ID case then reported Linux required with exit 77.
+  - The next real decode needs a matching native addon and the base helper together in a Linux TEST or dev image. No hosted job, image run or actual decode was performed. The reviewed names change remains separate.
+- 2026-12-23T16:14Z OS accepted an isolated probe of the real picture helper at the next compatible lab slot after the desktop update. Preparing the matching x86_64 native module for the generated SVG test. This remains separate from the T853 account checks.
+- 2026-12-23T16:16Z Verified the x86_64 module from Kit 3a229d2d5, run 51368569000. Its native sources match T869 at 293ddedbb. The separate system helper differs and is unused in this exercise. Sent the checksums and generated icon probe to OS. Three lab runs are planned after the desktop update.
+- 2026-12-23T16:18Z OS ran the probe on dev image 1.20261223.3786 as an ordinary user. Three passes with 3a229d2d5 and the real helper. Each produced 16 × 16 held pixels, kept the picture through reordering and dropped the row on exit.
+  - The original image module at 96c357391 lacks a required call and returned 77. OS will repeat with the new image module. These are generated icons. T853 still needs a real window and account.
