@@ -1,5 +1,6 @@
-// Whose Space it is in a focused list or table (src/selectable.ts, T102): type-select's while a
-// name is being typed, the window's otherwise. The hook is compiled with esbuild and run under
+// The keys of a focused list or table (src/selectable.ts, T102): whose Space it is (type-select's
+// while a name is being typed, the window's otherwise), and which row the arrows start from when
+// the app holds the selection. The hook is compiled with esbuild and run under
 // react-test-renderer, its keys given to it as the host does; the clock is the test's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +8,7 @@ import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createElement as h } from "react";
+import { createElement as h, useState } from "react";
 import { act, create } from "react-test-renderer";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -35,6 +36,7 @@ await build({
 const m = await import(pathToFileURL(join(dir, "selectable.mjs")).href);
 
 const NAMES = ["Budget", "My letter", "My report", "Myth"];
+const ROWS = ["a", "b", "c", "d", "e"];
 
 /** A list over NAMES: `type` gives it keys `ms` apart; `selected` is its row, `window` the keys that
  *  reached the window. */
@@ -99,4 +101,79 @@ test("Space goes to the window once the typing's time is up, or an arrow or a pr
   l.press("Budget");
   l.type(" ");
   assert.equal(l.seen.window.length, 3);
+});
+
+/** A list whose app holds the selection: `app` sets it as a button of the app's would, `answers`
+ *  says whether the app takes what the list reports; `said` is what the list reported. */
+function controlled(t, start, answers = true) {
+  const said = [];
+  let s;
+  let set;
+  const Probe = () => {
+    const [selected, setSelected] = useState(start);
+    set = setSelected;
+    // A new array each render, as an app writes `selected={[id]}`.
+    s = m.useSelectable({
+      order: ROWS, disabled: new Set(), text: (k) => k, rowHeight: 24, mode: "multiple", selected: [...selected],
+      onSelectionChange: (keys) => { said.push(keys.join("")); if (answers) setSelected(keys); },
+    });
+    return null;
+  };
+  let r;
+  act(() => { r = create(h(Probe)); });
+  t.after(() => act(() => r.unmount()));
+  return {
+    said,
+    app: (keys) => act(() => set(keys)),
+    key: (key, mods = {}) => act(() => s.onKey({ key, shift: false, cmd: false, alt: false, ctrl: false, ...mods })),
+    press: (k, mods = {}) => act(() => s.live.current(k, mods)),
+  };
+}
+
+test("the arrows start from the row the app selected before any press", (t) => {
+  const down = controlled(t, ["c"]);
+  down.key("ArrowDown");
+  assert.deepEqual(down.said, ["d"]);
+  const up = controlled(t, ["c"]);
+  up.key("ArrowUp");
+  assert.deepEqual(up.said, ["b"]);
+});
+
+test("the arrows go on from the row the app moved the selection to", (t) => {
+  const l = controlled(t, ["a"]);
+  l.press("b");
+  l.app(["d"]);
+  l.key("ArrowDown");
+  l.app(["c"]);
+  l.key("ArrowUp");
+  l.app(["d"]);
+  l.key("ArrowUp", { shift: true });
+  assert.deepEqual(l.said, ["b", "e", "b", "cd"]);
+});
+
+test("the list's own moves keep their anchor and cursor when the app takes them", (t) => {
+  const l = controlled(t, ["c"]);
+  l.key("ArrowUp", { shift: true });
+  l.key("ArrowUp", { shift: true });
+  l.key("ArrowDown", { shift: true });
+  assert.deepEqual(l.said, ["bc", "abc", "bc"]);
+  // A row taken out of the selection is still where the arrows go on from.
+  l.press("e", { cmd: true });
+  l.press("e", { cmd: true });
+  l.key("ArrowUp");
+  assert.deepEqual(l.said.slice(3), ["bce", "bc", "d"]);
+});
+
+test("a fast second arrow goes on from the first, before the app has answered", (t) => {
+  const l = controlled(t, ["a"], false);
+  l.key("ArrowDown");
+  l.key("ArrowDown");
+  assert.deepEqual(l.said, ["b", "c"]);
+});
+
+test("a key the app gives twice counts once", (t) => {
+  const l = controlled(t, ["a"]);
+  l.app(["b", "b"]);
+  l.key("ArrowDown");
+  assert.deepEqual(l.said, ["c"]);
 });

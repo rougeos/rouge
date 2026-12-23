@@ -57,14 +57,25 @@ export function useKeepInView(listRef: RefObject<HostNode | null>) {
   };
 }
 
+/** The selection of keys the app gives: anchored on the first, the cursor on the last. */
+const given = (keys: readonly string[]): SelectionState => ({ selected: new Set(keys), anchor: keys[0] ?? null, cursor: keys[keys.length - 1] ?? null });
+
+const isSame = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((k) => b.has(k));
+
 export function useSelectable(o: SelectableOptions) {
   const rows: Rows = useMemo(() => ({ order: o.order, disabled: o.disabled }), [o.order, o.disabled]);
-  const [own, setOwn] = useState<SelectionState>(() => {
-    const s = o.defaultSelected ?? [];
-    return { selected: new Set(s), anchor: s[0] ?? null, cursor: s[s.length - 1] ?? null };
-  });
+  const [own, setOwn] = useState<SelectionState>(() => given(o.selected ?? o.defaultSelected ?? []));
+  // The app moved the selection itself (a button's next item, a row chosen before any press): the
+  // arrows go on from there. Its answer to the list's own move, which `own` already holds, leaves
+  // the anchor and the cursor; no answer yet leaves them too, so a fast second arrow is not lost.
+  const [app, setApp] = useState(own.selected);
+  const chosen = o.selected && given(o.selected);
+  if (chosen && !isSame(chosen.selected, app)) {
+    setApp(chosen.selected);
+    if (!isSame(chosen.selected, own.selected)) setOwn(chosen);
+  }
   // Controlled: the app's keys, with the anchor and cursor kept here.
-  const st0: SelectionState = o.selected ? { ...own, selected: new Set(o.selected) } : own;
+  const st0: SelectionState = chosen ? { ...own, selected: chosen.selected } : own;
   const st = prune(st0, rows);
   const [focused, setFocused] = useState(false);
   const listRef = useRef<HostNode>(null);
@@ -77,8 +88,7 @@ export function useSelectable(o: SelectableOptions) {
 
   const commit = (next: SelectionState) => {
     setOwn(next);
-    const same = next.selected.size === st.selected.size && [...next.selected].every((k) => st.selected.has(k));
-    if (!same) o.onSelectionChange?.(o.order.filter((k) => next.selected.has(k)));
+    if (!isSame(next.selected, st.selected)) o.onSelectionChange?.(o.order.filter((k) => next.selected.has(k)));
   };
 
   /** The list's viewport: its height and how far it is scrolled. */
