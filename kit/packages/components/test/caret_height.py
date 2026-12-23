@@ -304,7 +304,7 @@ def multi_check(a, tag, scale, shots, fid="f-multi", cases=MULTI):
         t, b = round(top[0]), round(bottom[1])
         inside = [yy for yy in lit if t - 3 * scale <= yy < b + 3 * scale]
         got = [inside[0], inside[-1] + 1] if inside else None
-        gaps = [yy for yy in range(*(got or [t, b])) if warm[yy] <= level]
+        gaps = [yy for yy in range(*(got if got and not whole(scale) else [t, b])) if warm[yy] <= level]
         # The highlighted runs across a row in the first line: two for a line of two boxes.
         h, w = len(rows), len(rows[0])
         edge = int(4 * scale)
@@ -317,7 +317,8 @@ def multi_check(a, tag, scale, shots, fid="f-multi", cases=MULTI):
         seen = {"rows": got, "caret top, bottom": [round(top[0], 2), round(bottom[1], 2)], "unpainted rows": gaps[:12],
                 "boxes on the first line": boxes, "scale": round(scale, 3)}
         out[name] = seen
-        near = max(0.25 * scale, 0.6)  # the highlight's edge is a whole row, the caret's may be half of one
+        # Between whole scales the highlight's edge is a whole row and the caret's may be half of one.
+        near = 0.25 * scale if whole(scale) else 0.6
         ok = got is not None and not gaps and abs(got[0] - top[0]) <= near and abs(got[1] - bottom[1]) <= near
         # The mixed-direction case must hold two boxes on its first line, or it proves nothing.
         ok = ok and (name != "from-hebrew" or boxes >= 2)
