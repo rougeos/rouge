@@ -257,7 +257,7 @@ export const SpacingWindow: FC = () => {
               <KindColumn style={cell}><HeaderTitle><Tr>Kind</Tr></HeaderTitle></KindColumn>
               <SizeColumn style={cell}><HeaderTitle><Tr>Size</Tr></HeaderTitle></SizeColumn>
             </HeaderRow>
-            <Rows style={{ pt: s.listEnds, pb: s.listEnds }}>
+            <Rows style={{ pt: s.tableEnds, pb: s.tableEnds }}>
               {FILES.map((f, i) => (
                 <RowOuter key={f.key} style={{ pl: s.rowInset, pr: s.rowInset }}>
                   <Band $band={f.key === SELECTED_FILE ? "selected" : i % 2 ? "odd" : "even"}>

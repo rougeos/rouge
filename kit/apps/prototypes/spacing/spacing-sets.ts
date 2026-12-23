@@ -1,5 +1,5 @@
 // The spacing sets compared on the canvas (T454, stage 1; kit/docs/proposals/spacing.md): today's
-// values, read from the library and the Tasks app, and the three proposed scales with their named
+// values, read from the library and the Tasks app, and the four proposed scales with their named
 // rules. Nothing in the library reads this file: the screens of this folder are copies of the
 // library's layouts that take their spacing from here, so that a set is seen in place without any
 // component's default changing.
@@ -12,7 +12,10 @@ import { t, type Text } from "@rouge-kit/intl";
 // Types.
 //
 
-export type SpacingSetName = "today" | "a" | "b" | "c";
+export type SpacingSetName = "today" | "a" | "b" | "c" | "d";
+
+/** The five screens of the comparison. */
+export type SpacingScreen = "window" | "settings" | "dialog" | "menu" | "list";
 
 export interface SpacingSet {
   readonly name: SpacingSetName;
@@ -20,6 +23,8 @@ export interface SpacingSet {
   /** The steps a bare spacing value may take ("Today": the values found in the code). */
   readonly steps: readonly number[];
   readonly summary: Text;
+  /** What moves on each screen against today, in points, the largest moves named. */
+  readonly moves: Readonly<Record<SpacingScreen, Text>> | undefined;
 
   // The window: toolbar, sidebar and its rows, the table in the card.
   /** Between a toolbar's items (toolbar.tsx, `gap-2.5`). */
@@ -40,6 +45,8 @@ export interface SpacingSet {
   readonly cellIconGap: number;
   /** Above a list's first row and below its last (list.tsx `Scroller`, `py-[3px]`). */
   readonly listEnds: number;
+  /** Above a table's first row and below its last (table.tsx `Scroller`, `py-2`: the owner's, T521 and T523). */
+  readonly tableEnds: number;
 
   // The menu (menuList.tsx; settled by the owner in T337).
   readonly menuEnds: number;
@@ -101,6 +108,7 @@ export const TODAY: SpacingSet = {
   label: t`Today`,
   steps: [1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 13, 14, 16, 18, 20, 22, 24, 28, 32, 40, 42, 48, 60, 80],
   summary: t`Today: 24 values in the library and the apps, and places of one kind that disagree (an icon to its label: 3 to 12 pt).`,
+  moves: undefined,
   toolbarGap: 10,
   relatedGap: 4,
   rowInset: 10,
@@ -110,6 +118,7 @@ export const TODAY: SpacingSet = {
   cellPad: 8,
   cellIconGap: 4,
   listEnds: 3,
+  tableEnds: 8,
   menuEnds: 4,
   menuRowInset: 4,
   menuRowPad: 10,
@@ -147,6 +156,13 @@ export const SET_A: SpacingSet = {
   label: t`A: macOS steps`,
   steps: [2, 4, 6, 8, 10, 12, 16, 20, 24, 32],
   summary: t`A, the pick: 2, 4, 6, 8, 10, 12, 16, 20, 24, 32. Rows keep macOS's 10 pt inset; pages and dialogs take its 20 pt edge; menus stay as settled.`,
+  moves: {
+    window: t`Toolbar items 10 to 8 apart (−2). Sidebar: the same pixels. Table: text 18 to 16 from the card (−2), icon to name 4 to 6 (+2).`,
+    settings: t`Page edge 24, 20, 32 to 20 (−4 at the sides, −12 at the bottom). Sections 16 to 24 apart (+8). Label to value 12 to 8 (−4). Title to rows 6 to 8 (+2).`,
+    dialog: t`Edge 14 and 16 to 20 (+6 at the top, +4 elsewhere). Body 8 to 12 (+4). Body to buttons 16 to 20 (+4).`,
+    menu: t`Unchanged: kept as settled in T337 (10 pt sides and 9 pt to the label are named exceptions).`,
+    list: t`Ends 3 to 4 (+1). Otherwise unchanged.`,
+  },
   toolbarGap: 8,
   relatedGap: 4,
   rowInset: 10,
@@ -156,6 +172,7 @@ export const SET_A: SpacingSet = {
   cellPad: 6,
   cellIconGap: 6,
   listEnds: 4,
+  tableEnds: 8,
   menuEnds: 4,
   menuRowInset: 4,
   menuRowPad: 10,
@@ -193,6 +210,13 @@ export const SET_B: SpacingSet = {
   label: t`B: no 10, no 20`,
   steps: [2, 4, 6, 8, 12, 16, 24, 32],
   summary: t`B: 2, 4, 6, 8, 12, 16, 24, 32. Rows 8 in with 8 inside (text still at 16); pages and dialogs 16; menus' 10 and 9 become 8.`,
+  moves: {
+    window: t`Toolbar items −2. Sidebar: rows 8 in with 8 inside, the same pixels. Table: text 18 to 16 (−2), icon to name 4 to 6 (+2).`,
+    settings: t`Page edge 24, 20, 32 to 16 (−8 at the sides, −4 at the top, −16 at the bottom). Sections +8. Label to value −4.`,
+    dialog: t`Top 14 to 16 (+2). Body 8 to 12 (+4).`,
+    menu: t`Moved to the scale: sides 10 to 8 (−2), icon to label 9 to 8 (−1); labels 3 pt nearer the edge.`,
+    list: t`Rows 10 to 8 in (−2), content 6 to 8 inside (+2): the picture stays at 16. Ends +1.`,
+  },
   toolbarGap: 8,
   relatedGap: 4,
   rowInset: 8,
@@ -202,6 +226,7 @@ export const SET_B: SpacingSet = {
   cellPad: 8,
   cellIconGap: 6,
   listEnds: 4,
+  tableEnds: 8,
   menuEnds: 4,
   menuRowInset: 4,
   menuRowPad: 8,
@@ -239,6 +264,13 @@ export const SET_C: SpacingSet = {
   label: t`C: 4, 8, 16, 24, 32`,
   steps: [4, 8, 16, 24, 32],
   summary: t`C: 4, 8, 16, 24, 32 (controls keep their 6 inside). Panels and boxes 16 wide; pages and dialogs 24; rows 8 and 8, icons 8 from their label.`,
+  moves: {
+    window: t`Toolbar items −2. Sidebar: icon at 16 as today, label 38 to 40 (+2). Table: text 18 to 16 (−2), icon to name 4 to 8 (+4).`,
+    settings: t`Page edge 24, 24, 24 (+4 at the top, −8 at the bottom). Sections 16 to 32 (+16). Label to value −4. Notice 12 to 16 wide (+4).`,
+    dialog: t`Edge 14 and 16 to 24 (+10 at the top, +8 elsewhere). Text to body +4, body +8, fields +4, body to buttons +8.`,
+    menu: t`Moved to the scale: sides −2, icon to label −1.`,
+    list: t`Rows −2 in, +2 inside. Ends +1.`,
+  },
   toolbarGap: 8,
   relatedGap: 4,
   rowInset: 8,
@@ -248,6 +280,7 @@ export const SET_C: SpacingSet = {
   cellPad: 8,
   cellIconGap: 8,
   listEnds: 4,
+  tableEnds: 8,
   menuEnds: 4,
   menuRowInset: 4,
   menuRowPad: 8,
@@ -279,7 +312,61 @@ export const SET_C: SpacingSet = {
   panelPad: 16,
 };
 
-export const SPACING_SETS: readonly SpacingSet[] = [TODAY, SET_A, SET_B, SET_C];
+/** C with 12, as the owner asked (2026-12-23): 4, 8, 12, 16, 24, 32. Nothing at 2, 6, 10 or 20. */
+export const SET_D: SpacingSet = {
+  name: "d",
+  label: t`D: C with 12`,
+  steps: [4, 8, 12, 16, 24, 32],
+  summary: t`D, C with 12: 4, 8, 12, 16, 24, 32 (controls keep their 6 and 10 inside). Rows 8 in with 8 inside; icons 8 from their label; panels and boxes 12; pages and dialogs 16; menus forced onto 8.`,
+  moves: {
+    window: t`Toolbar items 10 to 8 (−2). Sidebar: icon at 16 as today, label 38 to 40 (+2): no 6 pt step for an icon's gap. Table: text 18 to 16 (−2); icon to name 4 to 8 (+4), the largest move here.`,
+    settings: t`The largest moves of all: page edge 24, 20, 32 to 16 (−8 at the sides, −4 at the top, −16 at the bottom), since D has no 20. Sections 16 to 24 (+8). Label to value 12 to 8 (−4). Title to rows 6 to 8 (+2).`,
+    dialog: t`Top 14 to 16 (+2); sides and bottom 16 as today (no 20 in D). Body 8 to 12 (+4).`,
+    menu: t`Forced by D, which has no 10 and no 9: sides 10 to 8 (−2), icon to label 9 to 8 (−1), separator and group label 14 to 12 (−2). The alternative is keeping T337's values as named exceptions.`,
+    list: t`Rows 10 to 8 in (−2), content 6 to 8 inside (+2): the picture stays at 16. Ends 3 to 4 (+1).`,
+  },
+  toolbarGap: 8,
+  relatedGap: 4,
+  rowInset: 8,
+  sidebarPad: 8,
+  sidebarIconCell: 16,
+  sidebarLabelLead: 8,
+  cellPad: 8,
+  cellIconGap: 8,
+  listEnds: 4,
+  tableEnds: 8,
+  menuEnds: 4,
+  menuRowInset: 4,
+  menuRowPad: 8,
+  menuIconGap: 8,
+  menuShortcutLead: 32,
+  dialogTop: 16,
+  dialogSide: 16,
+  dialogBottom: 16,
+  titleToText: 8,
+  textToBody: 12,
+  bodyGap: 12,
+  bodyToActions: 16,
+  controlsGap: 8,
+  labelToField: 4,
+  fieldGap: 12,
+  rowPad: 8,
+  mediaGap: 8,
+  accessoryGap: 8,
+  pageX: 16,
+  pageTop: 16,
+  pageBottom: 16,
+  sectionGap: 24,
+  titleToRows: 8,
+  infoRowGap: 4,
+  labelToValue: 8,
+  boxX: 12,
+  boxY: 8,
+  iconGap: 8,
+  panelPad: 12,
+};
+
+export const SPACING_SETS: readonly SpacingSet[] = [TODAY, SET_A, SET_B, SET_C, SET_D];
 
 /** The set the screens below take their spacing from. */
 export const SpacingContext = createContext<SpacingSet>(TODAY);

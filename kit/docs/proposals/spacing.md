@@ -1,6 +1,7 @@
 # One set of spacing values and rules (T454)
 
-A proposal, written 2026-12-22 for the owner to choose from. Nothing in the library or the apps has
+A proposal, written 2026-12-22 for the owner to choose from, with scale D added on 2026-12-23 at
+the owner's ask (section 4a). Nothing in the library or the apps has
 changed: the proposed values are drawn only in the canvas entry "Spacing: one scale (compare)"
 (`kit/apps/prototypes/spacing/`), on copies of five screens.
 
@@ -23,6 +24,9 @@ place right now."
   three small steps macOS and our control scale already use (2, 6, 10), and 14 named rules that
   say which step each kind of place takes. Two alternatives with fewer steps, B and C, are shown
   in the same entry.
+- **Scale D, the owner's ask (2026-12-23):** C with 12, so 4, 8, 12, 16, 24, 32. It holds every
+  layout place within 4 pt of today but a page's edge. It cannot hold the controls' own 6 and
+  10 pt or the menu's 9 and 10. Section 4a says where it bends, screen by screen.
 - **Enforced** by a check that refuses a spacing value outside the scale. Each deliberate value
   is a named token with a comment and a task, so it cannot grow.
 
@@ -103,6 +107,7 @@ pair (T212, the owner's choice among twelve): it stays.
 | **A, the pick** | 2, 4, 6, 8, 10, 12, 16, 20, 24, 32 | 406 of 432 (94%) | 26 | 4 pt (18 to 16, 14 to 12 or 16) |
 | B | 2, 4, 6, 8, 12, 16, 24, 32 | 380 (88%) | 52 | 4 pt |
 | C | 4, 8, 16, 24, 32 | 231 (53%) | 201 | 4 pt, on 201 uses |
+| D, C with 12 | 4, 8, 12, 16, 24, 32 | 322 (75%) | 110 | 4 pt, on 110 uses |
 
 (The uses of 32 pt or less; the eight larger values are layout sizes, a plate's place on a screen,
 and are not spacing.)
@@ -121,27 +126,84 @@ place of one kind takes one value. B saves two steps but moves every row's inset
 owner just settled; C is the fewest steps, and it shows what that costs: 12, the most common panel
 value, becomes 16, everything gets airier, and the control scale's 6 stays as an exception.
 
+## 4a. Scale D: C with 12
+
+The owner, 2026-12-23, in the task's thread: "I tend to think that less is often beneficial when it
+comes to this, at least early on. Could you try expanding C with 12?"
+
+D is 4, 8, 12, 16, 24, 32: six steps where A has ten. It keeps 12, the most common panel and field
+value, which C lost. Against A it has no 2, 6, 10 or 20.
+
+Counted again on the tree merged with `main` on 2026-12-23: 440 uses, the same 24 values. D holds
+322 of the 432 uses of 32 pt or less (75%). Of the 110 it does not hold, 84 are A's four extra
+steps:
+
+| Step D lacks | Uses | Where | Under D |
+| --- | --- | --- | --- |
+| 2 | 17 | the segmented control's track; a shortcut's strokes; the toolbar subtitle's −2; the Tasks app's optical 2 pt nudges; the prototypes' tight clusters | 4, or 0, or an exception |
+| 6 | 41 | a row's text from its selection (list, Tasks list); the text area's inset; a sidebar badge; the code view's header; most of the prototypes' docks, cards and clusters | 4 or 8 |
+| 10 | 24 | every row's inset from its list's edge (list, sidebar, table); the menu row's sides; the toolbar's items; the launcher's and Messages' rows | 8 or 12 |
+| 20 | 2 | the Tasks details pane's top; the markdown list's indent | 16 or 24 |
+
+Not counted in those 440 uses, because they are numbers in `scale.ts` and not classes: every
+control's side inset, 6, 8 and 10 by size, and its icon to its label, 4, 6 and 6. The owner settled
+that scale in T035. D holds the 8 and the 4. The 6s and the 10 are an exception to D, or the
+controls change.
+
+### Screen by screen, against today
+
+What moves on each of the five screens under D, and where it bends. The entry draws each of these.
+
+| Screen | Under D | The largest move |
+| --- | --- | --- |
+| A window | Toolbar items 10 to 8 apart. Sidebar: rows 8 in with 8 inside; the icon stays at 16, the label moves 38 to 40, because no 6 pt step is left for the icon's gap. Table: text 18 to 16 from the card; icon to name 4 to 8. | +4, the table's icon to its name |
+| A settings page | Page edge 24, 20, 32 to 16, because D has no 20. Sections 16 to 24 apart; label to value 12 to 8; title to rows 6 to 8. | −16, the page's bottom; −8 its sides |
+| A form in a dialog | Top 14 to 16; sides and bottom stay 16; body 8 to 12. | +4 |
+| A menu | Forced: sides 10 to 8, icon to label 9 to 8, separator and group label 14 to 12 from the edge. These are the values the owner settled in T337. | −2 |
+| A list | Rows 10 to 8 in, content 6 to 8 inside: the text stays at 16. Ends 3 to 4. | ±2, the same pixels |
+| Inside the controls | Kept as today in every set of the entry: sides 6, 8, 10; icon to label 4, 6, 6; the segmented track 2. If D held there, it would be 4, 8, 8 and 4, 4, 4 with track 0 (rounded down), or 8, 8, 12 and 4, 8, 8 with track 4 (rounded up). The entry draws all three rows. | ±2 a control's side, ±2 its icon; the track 2 to 0 or 4 |
+
+### Where D truly bends
+
+- **The controls.** Rounded down, a large button loses 2 pt a side and its icon crowds its label.
+  Rounded up, a large button gains 2 pt a side and a regular one's icon moves 2 pt away. Either way
+  every control changes, and the control scale was settled (T035). The question for the owner:
+  should the control scale stay an exception to D, as one table in `scale.ts`, or should it move
+  onto D?
+- **The segmented control's track.** With no 2, the track either disappears around the selected
+  segment (0) or doubles (4). Both are drawn in the entry.
+- **The menu.** It cannot keep T337's 9 and 10 under D. The entry shows it forced onto 8 and 8,
+  which moves its labels 3 pt nearer the edge. The question: is the menu a named exception, or
+  does it move?
+- **Pages and dialogs.** Without 20, the edge is 16, as dialogs are today, or 24. The entry uses 16.
+  macOS's documented default is 20 (section 9).
+- **A row's inset.** macOS's measured 10 pt sidebar inset becomes 8, with the row's content 8
+  inside instead of 6. The text lands where it does today, so this one does not show.
+
+Nothing was added back to D. The places above are where it would need a step it does not have.
+
 ## 5. The named rules
 
 One name for each kind of place. A developer writes the name (`p-panel`, `gap-controls`), never the
 number, for these places; the number lives once, in the theme.
 
-| Name | A | B | C | Today | The place |
-| --- | --- | --- | --- | --- | --- |
-| control's side (`scale.ts` `pad`) | 6 / 8 / 10 | the same | the same | the same | a control's text from its edge, by size |
-| `gap-icon` (`scale.ts` `gap`) | 4 / 6 / 6 | 4 / 6 / 6 | 4 / 6 / 6 in controls, 8 in rows | 3 to 12 | an icon of 16 pt or less to its label, in a control and in a row |
-| `gap-media` | 8 | 8 | 8 | 8 to 12 | a picture of 32 pt or more to its text |
-| `gap-related` | 4 | 4 | 4 | 2 to 6 | controls that read as one cluster (a toolbar group, tabs); a label above its field; rows of read-only values |
-| `gap-controls` | 8 | 8 | 8 | 6 to 12 | between controls in a row or a column; a toolbar's items; a dialog's buttons |
-| `gap-fields` | 12 | 12 | 16 | 8 to 16 | between a form's fields; between the blocks of a panel or a dialog's body |
-| `gap-section` | 24 | 24 | 32 | 8 to 40 | between the sections of a page |
-| `inset-row` | 10 | 8 | 8 | 6 to 10 | a row's selection from its list's edge (list, sidebar, table) |
-| `pad-row` | 6 | 8 | 8 | 3 to 10 | a row's content from its selection's edge: its text at 16 in A and B |
-| `inset-list` | 4 | 4 | 4 | 3, 4, 7 | above a list's first row and below its last |
-| `inset-box` | 12 × 8 | 12 × 8 | 16 × 8 | 12 × 6 to 16 × 12 | a box of text in a page: a notice, a code block, a thread entry |
-| `inset-panel` | 12 | 12 | 16 | 6 to 24 | a popover, a card, a floating panel |
-| `inset-page` | 20 | 16 | 24 | 12 to 32 | a dialog's edge; a window's content that is a page (settings, details) |
-| `inset-toolbar` (exists: `TOOLBAR_INSET`) | 8 | 8 | 8 | 8 | above and below a toolbar's controls, its last control from the window's edge, the card from the window's edges |
+| Name | A | B | C | D | Today | The place |
+| --- | --- | --- | --- | --- | --- | --- |
+| control's side (`scale.ts` `pad`) | 6 / 8 / 10 | the same | the same, an exception | the same, an exception | the same | a control's text from its edge, by size |
+| `gap-icon` (`scale.ts` `gap`) | 4 / 6 / 6 | 4 / 6 / 6 | 4 / 6 / 6 in controls (an exception), 8 in rows | as C | 3 to 12 | an icon of 16 pt or less to its label, in a control and in a row |
+| `gap-media` | 8 | 8 | 8 | 8 | 8 to 12 | a picture of 32 pt or more to its text |
+| `gap-related` | 4 | 4 | 4 | 4 | 2 to 6 | controls that read as one cluster (a toolbar group, tabs); a label above its field; rows of read-only values |
+| `gap-controls` | 8 | 8 | 8 | 8 | 6 to 12 | between controls in a row or a column; a toolbar's items; a dialog's buttons |
+| `gap-fields` | 12 | 12 | 16 | 12 | 8 to 16 | between a form's fields; between the blocks of a panel or a dialog's body |
+| `gap-section` | 24 | 24 | 32 | 24 | 8 to 40 | between the sections of a page |
+| `inset-row` | 10 | 8 | 8 | 8 | 6 to 10 | a row's selection from its list's edge (list, sidebar, table) |
+| `pad-row` | 6 | 8 | 8 | 8 | 3 to 10 | a row's content from its selection's edge: its text at 16 in A, B and D |
+| `inset-list` | 4 | 4 | 4 | 4 | 3, 4, 7 | above a list's first row and below its last (the table's 8, the owner's in T521, stays) |
+| `inset-box` | 12 × 8 | 12 × 8 | 16 × 8 | 12 × 8 | 12 × 6 to 16 × 12 | a box of text in a page: a notice, a code block, a thread entry |
+| `inset-panel` | 12 | 12 | 16 | 12 | 6 to 24 | a popover, a card, a floating panel |
+| `inset-page` | 20 | 16 | 24 | 16 | 12 to 32 | a dialog's edge; a window's content that is a page (settings, details) |
+| `inset-toolbar` (exists: `TOOLBAR_INSET`) | 8 | 8 | 8 | 8 | 8 | above and below a toolbar's controls, its last control from the window's edge, the card from the window's edges |
+| menu's sides and icon to label | 10, 9 (exceptions) | 8, 8 | 8, 8 | 8, 8, forced | 10, 9 | a menu row (T337) |
 
 Two things follow from the rules:
 
@@ -263,8 +325,8 @@ numbers; the 8 and 20 are the older documented defaults.
 ## 10. The canvas entry
 
 **"Spacing: one scale (compare)"**, in Foundations/Spacing, on branch `kit/t454-spacing`. A switch
-at its top: Today, A, B, C. Five screens, each a copy in `kit/apps/prototypes/spacing/` that takes
-its spacing from the set chosen (`spacing-sets.ts`), so the four are the same drawing with only the
+at its top: Today, A, B, C, D. It opens on D since iteration 2. Five screens, each a copy in `kit/apps/prototypes/spacing/` that takes
+its spacing from the set chosen (`spacing-sets.ts`), so the five sets are the same drawing with only the
 spacing changed:
 
 - a window: the library's frame and toolbar controls, a copy of the sidebar's rows and of a
@@ -274,14 +336,21 @@ spacing changed:
 - a menu, a copy of the library's;
 - a list of two lines with pictures, under a header.
 
+Under each screen, a line says what moves on it against today, in points. Under C and D, a panel
+beside the list draws what they cannot hold inside the controls: buttons of the three sizes and a
+segmented control, as today, rounded down onto D and rounded up onto D.
+
 Each set also has a hidden entry in Lab/Spacing, for pictures.
 
-**What is not shown:** controls' insides (they are the library's and do not change in A); the
+**What is not shown:** controls' insides, except in the panel of C and D (the screens' controls are
+the library's and do not change); the
 popover, the code view, the empty state and the key caps; the prototypes' own screens; the frame's
 title bar without a toolbar. Today's copies were compared by eye with the library's own menu and
 sidebar entries at scale 1 (the menu's icon and label land on the same points); not pixel by pixel.
 
 ## 11. For the owner
+
+Asked first, on 2026-12-22. The owner answered "Not yet" and asked for D (section 4a).
 
 1. **The scale:** A (the pick), B or C?
 2. **A dialog's edge:** 20 pt, macOS's (A), or 16 as today (B)?
@@ -293,3 +362,14 @@ sidebar entries at scale 1 (the menu's icon and label land on the same points); 
 Stage 2 starts after the answer: the names in the theme and in `component-style.md`, the library
 and the apps moved to them as a design round for what changes visibly, the check, the pictures, and
 an entry in `changes.md`.
+
+### After D (2026-12-23)
+
+1. **The scale:** D, or A? Under D the layout places hold within 4 pt of today, except pages, which
+   go to 16.
+2. **The controls under D:** keep the control scale (6, 8, 10; icon 4, 6, 6; track 2) as the one
+   exception, in `scale.ts`, or move the controls onto D, rounded down or rounded up? My pick: keep
+   it. It was settled in T035, and every control would change.
+3. **The menu under D:** keep T337's 10 and 9 as a named exception, or move it onto 8 and 8, as the
+   entry shows? My pick: keep it, as settled.
+4. **A page's and a dialog's edge under D:** 16, as dialogs are today (the entry), or 24?
