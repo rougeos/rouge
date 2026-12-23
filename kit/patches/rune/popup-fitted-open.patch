@@ -1,0 +1,123 @@
+diff --git a/crates/rune-shell/src/popup/host.rs b/crates/rune-shell/src/popup/host.rs
+index de672c9e9..16bfe91aa 100644
+--- a/crates/rune-shell/src/popup/host.rs
++++ b/crates/rune-shell/src/popup/host.rs
+@@ -14,6 +14,7 @@ use crate::WindowHandle;
+ #[doc(hidden)] pub mod backend;
+ #[doc(hidden)] pub mod content;
+ #[doc(hidden)] pub mod effects;
++#[doc(hidden)] pub mod fitted;
+ #[doc(hidden)] pub mod input;
+ #[doc(hidden)] pub mod motion;
+ #[doc(hidden)] pub mod runtime;
+diff --git a/crates/rune-shell/src/popup/host/content.rs b/crates/rune-shell/src/popup/host/content.rs
+index 8ed550a62..52a79913d 100644
+--- a/crates/rune-shell/src/popup/host/content.rs
++++ b/crates/rune-shell/src/popup/host/content.rs
+@@ -149,6 +149,14 @@ impl PopupContent {
+         true
+     }
+ 
++    /// Lays the content out now at the runtime's viewport, without painting, and returns the
++    /// laid-out rect of the element keyed `key` (how a fitted open measures its content).
++    #[doc(hidden)] pub fn layout_now(&mut self, key: &str) -> Option<[f32; 4]> {
++        self.inner.invalidate();
++        let _ = self.inner.frame_after_gap(0.0);
++        self.inner.core_mut().presented(key).map(|(rect, _)| rect)
++    }
++
+     #[doc(hidden)] pub fn mark_dirty(&mut self) {
+         if self.inner.should_invalidate_on_redraw() {
+             self.inner.invalidate();
+diff --git a/crates/rune-shell/src/popup/host/fitted.rs b/crates/rune-shell/src/popup/host/fitted.rs
+new file mode 100644
+index 000000000..5547991ff
+--- /dev/null
++++ b/crates/rune-shell/src/popup/host/fitted.rs
+@@ -0,0 +1,52 @@
++//! Opening a popup at the size its content takes, laid out in the popup's own runtime before the
++//! popup is asked for, so that a caller need not lay the content out elsewhere first (a frame
++//! spent on a measuring copy) to learn the size to ask for.
++
++use super::super::actions::ContentSource;
++use super::super::types::{PopupId, PopupOutcome, PopupSpec};
++use super::PopupHost;
++use super::content::PopupContent;
++use crate::{El, col, el};
++
++/// The key of the element that wraps the content while it is measured.
++const FIT_KEY: &str = "rune-popup-fit";
++
++impl PopupHost {
++    /// Opens a popup at the size `content` takes within `max` (logical points, the shadow's
++    /// margin left out), in place of `spec`'s placement size. The content is laid out first in
++    /// the runtime the popup then keeps, and stays its content until [`Self::set_content`]
++    /// replaces it. Returns the outcome and the size asked for. A later change of the content's
++    /// size is the caller's [`Self::reposition`].
++    pub fn open_fitted(&mut self, spec: &PopupSpec, max: (f32, f32), content: El) -> (PopupOutcome, (f32, f32)) {
++        // `open` gives the next id; the content's actions are sent for it.
++        let id = PopupId::from_raw(self.next_popup_id);
++        let sender = self.ensure_action_queue().sender(id);
++        let max = (max.0.max(1.0), max.1.max(1.0));
++        let bleed = spec.get_shadow_insets().max(0.0);
++        let mut runtime = PopupContent::new_context(
++            sender,
++            (max.0 + 2.0 * bleed, max.1 + 2.0 * bleed),
++            self.scale_factor,
++            self.system_dark,
++            self.srgb_blend,
++        );
++        // At its own size: the column does not stretch it across, nor down.
++        let fit = col().w_full().h_full().items_start().child(el().key(FIT_KEY).w_fit().child(content.clone()));
++        let _ = runtime.set_context_source(ContentSource::Static(fit));
++        let size = runtime
++            .layout_now(FIT_KEY)
++            .map_or(spec.placement().size(), |r| (r[2].clamp(1.0, max.0), r[3].clamp(1.0, max.1)));
++        let outcome = self.open(&spec.clone().with_size(size));
++        if let PopupOutcome::Native(handle) = &outcome
++            && handle.id() == id
++        {
++            let _ = runtime.set_context_source(ContentSource::Static(content));
++            if let Some(entry) = self.entries.get_mut(&id) {
++                entry.content = Some(Box::new(runtime));
++                entry.frame_wait.on_new_work();
++            }
++            self.reset_frame_retry();
++        }
++        (outcome, size)
++    }
++}
+diff --git a/crates/rune-shell/src/popup/placement.rs b/crates/rune-shell/src/popup/placement.rs
+index 4e3359af1..4926f738f 100644
+--- a/crates/rune-shell/src/popup/placement.rs
++++ b/crates/rune-shell/src/popup/placement.rs
+@@ -102,6 +102,12 @@ impl PopupPlacement {
+         self.size
+     }
+ 
++    /// The same placement asking for `size` (logical points) instead.
++    pub const fn with_size(mut self, size: (f32, f32)) -> Self {
++        self.size = size;
++        self
++    }
++
+     pub const fn min_size(mut self, width: f32, height: f32) -> Self {
+         self.min_size = (width, height);
+         self
+diff --git a/crates/rune-shell/src/popup/types.rs b/crates/rune-shell/src/popup/types.rs
+index 1b379cf84..8e79add86 100644
+--- a/crates/rune-shell/src/popup/types.rs
++++ b/crates/rune-shell/src/popup/types.rs
+@@ -612,6 +612,12 @@ impl PopupSpec {
+     pub const fn placement(&self) -> &PopupPlacement {
+         &self.placement
+     }
++    /// The same specification with its placement asking for `size` instead.
++    #[must_use]
++    pub fn with_size(mut self, size: (f32, f32)) -> Self {
++        self.placement = self.placement.with_size(size);
++        self
++    }
+     pub const fn grab_policy(&self) -> PopupGrabPolicy {
+         self.grab
+     }

@@ -5,7 +5,8 @@ status: in-progress
 owner: icons agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-22T07:33Z
+updated: 2026-12-23T04:17Z
+preview: page App icons, round 4
 ---
 
 ## Goal
@@ -20,30 +21,32 @@ Drawn by an outside drawing agent under the direction of one of ours, which look
 
 ## Choice
 
-The first set of sixteen app icons is ready to judge on its review page (private; the link is in the coordinator's session).
-It shows the family together at 64, 32 and 16 on light and dark, in a dock, each icon at every size, the open colors with their alternatives, and macOS's icons as reference.
+App icons, round 4: the ten you named are redrawn, two or three candidates each. Press Open Preview to see them beside the current ones, at every size, light and dark.
 
-(1) The set as a family: good enough to move on, or which ones to redraw?
-Two were redrawn after being judged together at 16: Tasks is now a checklist (a check in a ring read as the Browser's globe), and Software is a cube seen from a corner (a box seen from the front read as the Files folder).
+The agent's pick for each:
 
-(2) Terminal's tile: (a) dark, as proposed; (b) a lighter graphite, which sits closer to Settings' gray.
+- Calendar: six days cut through the page (B).
+- Messages: one rounded bubble (A).
+- Photos: cyan, with the pink picture gone (A).
+- Notes: a square sticky note with a lifted corner, no lines (A).
+- Music: the two notes redrawn precisely (A). Headphones are B.
+- Videos: a play button (A).
+- Passwords: the same lock, a size smaller (A).
+- Software: a shopping bag (A).
+- Terminal: a smaller, lighter prompt (A).
+- Agents: one task handed to three agents, as a tree (B).
 
-(3) Calculator's tile: (a) amber, as proposed, next to Notes' yellow and Mail's orange; (b) dark graphite, a second dark tile.
+The last section of the page shows the fourteen together.
 
-Known and left as they are: Messages, Passwords, Tasks and Browser are the four closest hues and hold apart by their symbols only; Terminal's white prompt on a dark tile is close in idea to macOS's.
+Answer with the letters where you differ, for example "all picks, but Music B and Agents C", or say what is still wrong.
 
-If the set is accepted, next: the masters go into the design folder with a palette file, the build makes the sizes a launcher reads, and the dock and app grid prototypes use them.
-
-1. Good as a first set, colors as proposed (Terminal dark, Calculator amber): put them in the repository
-2. Good, with other colors (I'll say which of 2b and 3b)
-3. Some need redrawing (I'll say which)
-4. Something else (I'll write it)
-
-Lean: 1
+1. All ten as picked
+2. As picked, with the exceptions I name
+3. Another round: I say what is still wrong
 
 ## Answer
 
-- 2026-12-22T07:27Z option 3: Some need redrawing (I'll say which); I'm not the biggest fan of the new icons we've added. I think they look too childish and not precise enough. I think the calendar, the days are kind of weird. The messaging app, I think one bubble would be enough. The photos, I don't like the color. The notes, it looks more like a document than a note. Music, it looks childish. Video, I don't know if people still associate the clap. Passwords, I think the lock is too big. Software, I don't think people will understand what that icon is. Terminal, I think it's too big. Agents, this is, this is too basic to amateur. And tasks and calculator, we don't need them for now.
+- 2026-12-23T04:16Z option 3: Another round: I say what is still wrong; Calendar: I like option C. Let's try two versions based on it: one without any day emphasized, and one where the emphasized day is more contrasted. Messages: I like the bubble shape in "Current", but let's just have one. Photos: I don't think every app should have a strong accent color in icon, I like the new shape, but let's see what could be done on a white background. Also, not sure the sun should be cutout. Notes: At size 64, the details are not contrasted enough to be visible on that yellow. Option B is my favorite for now, but let's first do a round of contrast improvements. For B: the lines look a little low. Music: A is good, but let's have a more neutral color, or let's go for the former Apple Music red maybe. Also, the transparent svg elements overlap and combine in a way that looks glitchy. Video: A or B are good. Both have play symbols that don't look centered. SVG overlap problems again with the TV. For option B: the play symbol could be bigger. Passwords: A or B are pretty good each. Overlap problems in the key. Let's review all icons for overlap issues. Probably lean towards B as passkeys are not and more key related. Store: A and C are pretyt good. Probably A, but the bag is a little empty. Maybe it could use a rouge logo on the bag. For now, let's try adding the asterisk that we're using for the system menu as a placeholder on the bag. Terminal: I like the smaller prompt of option A, but I prefered the rounded shapes of current. Agents: Everything's bad. Even the color. Looks like a fisher price kinda thing. Go back to the drawing board. Look online, ask other agents for inspiration. Maybe something that reminds people of the AI companies' logos? Or a robot? I don't know yet... but not this for sure.
 
 ## Done when
 
@@ -169,3 +172,23 @@ Lean: 1
 - 2026-12-22T07:33Z Round 4 started (redraw of ten, after the owner's answer).
   - Rendered the sixteen at 256, 64, 32 and 16 on light and dark (resvg 0.50) and measured each symbol's extent and white area against the first four.
   - Next: the rules the first four keep and the twelve break, written into the style file; then candidates for the ten.
+- 2026-12-22T07:40Z Step 1 done: eight rules that Files, Settings, Browser and Mail keep and the twelve broke, written under 'Precision' in kit/design/app-icons.md on kit/t224 (47f7a4eb, with origin/main merged).
+  - One object, one outline; detail by cut and slab, never by ink; sized on keylines by mass; one weight; big corners outside, tight inside; front view at real proportions; a current, literal object; at most three levels of detail.
+  - Candidates for the ten are being drawn by script on exact geometry (circles, arcs, filleted polygons), in the first four's construction.
+- 2026-12-22T07:49Z Round 4 ready for the coordinator: a review page (one self-contained file, about 1.2 MB, in the untracked icons folder) with the eight rules, each of the ten with its current icon and two or three candidates at 256, 64, 32 and 16 on light and dark, and the recommended family of fourteen in a grid and a dock.
+  - Drawn on exact geometry by script in the first four's construction; one Agents idea (faders) drawn by the outside drawing agent, started from an empty folder outside the repository (no instructions file loaded, nothing written outside it; folder emptied afterwards).
+  - Recommended: Calendar six days cut through; Messages one rounded bubble; Photos cyan (H 200, Tasks' former hue); Notes a sticky note; Music two beamed notes redrawn; Videos a play button; Passwords the lock a size smaller; Software a shopping bag; Terminal the prompt at 64-unit strokes; Agents one task dispatched to three agents.
+  - Looked at as pictures (resvg 0.50) at 256, 64, 32 and 16 on light and dark, the family at 32 and 16 enlarged, and the page itself in headless Chromium. Waiting for the coordinator.
+- 2026-12-22T07:55Z preview: page App icons, round 4
+- 2026-12-22T07:55Z Round 4 is drawn and its page read by the coordinator (its text whole, its script, its 57 embedded pictures checked as pictures, the family sheet and one page of the candidates looked at).
+  - First the agent wrote why the twelve read as childish beside the first four, as eight rules now in kit/design/app-icons.md (branch kit/t224): one object with one outline; detail by cut and raised slab, never colored marks on the white; symbols sized by mass, none past 600 units; one line weight; large corners outside and tight ones in cuts; seen from the front; a current, literal object; at most three levels of detail.
+  - Then two or three candidates for each of the ten, each beside the current icon, at 256, 64, 32 and 16 on light and dark, and the recommended family of fourteen together.
+  - Tasks and Calculator are out of the set for now; their files are kept.
+- 2026-12-22T07:55Z asked: App icons, round 4: the ten you named are redrawn, two or three candidates each. Press Open Preview to see them beside the current ones, at every size, light and dark. The agent's pick for each: - Calendar: six days cut through the page (B). - Messages: one rounded bubble (A). - Photos: cyan, with the pink picture gone (A). - Notes: a square sticky note with a lifted corner, no lines (A). - Music: the two notes redrawn precisely (A). Headphones are B. - Videos: a play button (A). - Passwords: the same lock, a size smaller (A). - Software: a shopping bag (A). - Terminal: a smaller, lighter prompt (A). - Agents: one task handed to three agents, as a tree (B). The last section of the page shows the fourteen together. Answer with the letters where you differ, for example "all picks, but Music B and Agents C", or say what is still wrong. (1: All ten as picked; 2: As picked, with the exceptions I name; 3: Another round: I say what is still wrong)
+- 2026-12-23T04:16Z answered: option 3 (Another round: I say what is still wrong); Calendar: I like option C. Let's try two versions based on it: one without any day emphasized, and one where the emphasized day is more contrasted. Messages: I like the bubble shape in "Current", but let's just have one. Photos: I don't think every app should have a strong accent color in icon, I like the new shape, but let's see what could be done on a white background. Also, not sure the sun should be cutout. Notes: At size 64, the details are not contrasted enough to be visible on that yellow. Option B is my favorite for now, but let's first do a round of contrast improvements. For B: the lines look a little low. Music: A is good, but let's have a more neutral color, or let's go for the former Apple Music red maybe. Also, the transparent svg elements overlap and combine in a way that looks glitchy. Video: A or B are good. Both have play symbols that don't look centered. SVG overlap problems again with the TV. For option B: the play symbol could be bigger. Passwords: A or B are pretty good each. Overlap problems in the key. Let's review all icons for overlap issues. Probably lean towards B as passkeys are not and more key related. Store: A and C are pretyt good. Probably A, but the bag is a little empty. Maybe it could use a rouge logo on the bag. For now, let's try adding the asterisk that we're using for the system menu as a placeholder on the bag. Terminal: I like the smaller prompt of option A, but I prefered the rounded shapes of current. Agents: Everything's bad. Even the color. Looks like a fisher price kinda thing. Go back to the drawing board. Look online, ask other agents for inspiration. Maybe something that reminds people of the AI companies' logos? Or a robot? I don't know yet... but not this for sure.
+- 2026-12-23T04:17Z The coordinator, 2026-12-23: the owner's answer to round 4 read in the task file (another round; their words are in the answer above, per icon).
+  - Round 5 given to the icons agent, each icon with the owner's sentence: Calendar two versions of C; Messages one bubble in the current shape; Photos on a white tile, the sun solid; Notes B with raised lines and more contrast, measured; Music A in a neutral and in a red, overlaps fixed; Videos A and B with the triangle centered by its mass; Passwords A and B, B the lean; Store A with the system menu's asterisk on the bag; Terminal A's size with the current rounded strokes; Agents started over, color included, from a short study of the forms people read as AI today.
+  - The overlap review the owner asked for covers every icon, the first four included, and becomes a ninth rule with its check.
+  - The coordinator's caution on Agents, not the owner's words: a mark may recall the family of forms AI products use, but not one company's own mark closely enough to be taken for it; each candidate says which existing marks it stays clear of.
+- 2026-12-23T04:17Z Round 4 answered by the owner (option 3, another round; their words are in Answer above). Round 5 started on those remarks.
+  - The 'overlap' glitch the owner saw is a fault in the drawing script: the 4-unit highlight was a path under the nonzero rule, which filled white wherever two shapes of one symbol overlap (note heads and stems, the key's ring and shaft, the TV's stand). It is being replaced by a mask, for every icon.

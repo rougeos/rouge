@@ -1681,6 +1681,157 @@ def inbox_rows(folder, areas=None):
     return rows
 
 
+# ---------------------------------------------------------------- the day's facts
+#
+# `day` gathers what a coordinator's report of a day is written from (reports/README.md): the
+# tasks of an area created and done that day, the day's log entries by task, the owner's answers
+# and thread messages, and what waits on the owner now. The day is the calendar day of the machine
+# it runs on, as the report's date is; the board's stamps are in UTC and are converted. Nothing
+# here writes a task file.
+
+
+def local_day_span(day):
+    """(start, end) of a local calendar day 'YYYY-MM-DD' as aware datetimes in UTC."""
+    d = _dt.datetime.strptime(day, "%Y-%m-%d")
+    start = d.astimezone()  # local midnight, in the machine's zone at that moment
+    end = (d + _dt.timedelta(days=1)).astimezone()
+    return start.astimezone(_dt.timezone.utc), end.astimezone(_dt.timezone.utc)
+
+
+def local_clock(stamp):
+    """'14:05' for a UTC stamp, in the machine's zone."""
+    return stamp_time(stamp).astimezone().strftime("%H:%M")
+
+
+def stamped_entries(t, title, head_re):
+    """[(stamp, first line, [further lines])] of a section whose entries start '- <stamp> ...'."""
+    lines, start, end = t.section(title)
+    out = []
+    if start is None:
+        return out
+    for i in range(start + 1, end):
+        line = lines[i].rstrip("\r\n")
+        m = head_re.match(line)
+        if m and stamp_time(m.group(1)):
+            out.append((m.group(1), m.group(2), []))
+            continue
+        sm = SUB_RE.match(line)
+        if sm and out:
+            out[-1][2].append(sm.group(1))
+    return out
+
+
+LOG_ENTRY_RE = re.compile(r"^- (\S+) (\S.*?)\s*$")
+
+
+def created_at(t):
+    """When a task was created, as near as the board knows: the field holds the UTC date only, so
+    its first stamp of that date stands for the hour (its 'updated' for a task nobody has touched
+    since), else noon UTC of the date."""
+    created = t.get("created") or ""
+    if not valid_date(created):
+        return None
+    stamps = [e[0] for e in stamped_entries(t, "Log", LOG_ENTRY_RE)] + [e[0] for e in thread_entries(t)]
+    stamps += [t.get("updated") or ""]
+    same = sorted(s for s in stamps if stamp_time(s) and s.startswith(created + "T"))
+    return stamp_time(same[0]) if same else stamp_time(created + "T12:00Z")
+
+
+def result_first_line(t):
+    lines, start, end = t.section("Result")
+    if start is not None:
+        for i in range(start + 1, end):
+            if lines[i].strip():
+                return lines[i].strip()
+    return ""
+
+
+def day_facts(folder, day, areas=None):
+    """The facts of a local day for the areas given (all when none), as plain data."""
+    start, end = local_day_span(day)
+    within = lambda s: (lambda x: x is not None and start <= x < end)(stamp_time(s))
+    created, done, logs, answers, words = [], [], [], [], []
+    for t in read_all(folder):
+        if areas and t.get("area") not in areas:
+            continue
+        tid, title, area = t.get("id") or "?", t.get("title") or "", t.get("area") or ""
+        base = {"id": tid, "title": title, "area": area}
+        at = created_at(t)
+        if at is not None and start <= at < end:
+            created.append({**base, "status": t.get("status") or "", "owner": t.get("owner") or ""})
+        entries = [e for e in stamped_entries(t, "Log", LOG_ENTRY_RE) if within(e[0])]
+        finished = [e for e in entries if e[1] == "done"]
+        if finished and t.get("status") == "done":
+            done.append({**base, "at": finished[-1][0], "result": result_first_line(t)})
+        if entries:
+            logs.append({**base, "status": t.get("status") or "", "owner": t.get("owner") or "",
+                         "entries": [{"at": e[0], "text": e[1], "more": e[2]} for e in entries]})
+        lines, s0, s1 = t.section("Answer")
+        for i in range(s0 + 1, s1) if s0 is not None else []:
+            m = ANSWER_RE.match(lines[i].rstrip("\r\n"))
+            if m and within(m.group(1)):
+                text = f"option {m.group(2)}: {m.group(3)}" if m.group(2) else m.group(4)
+                answers.append({**base, "at": m.group(1), "text": text})
+        for e in thread_entries(t):
+            if e[1] == "owner" and within(e[0]):
+                words.append({**base, "at": e[0], "text": e[4][0], "more": e[4][1:]})
+    by_time = lambda r: (r["at"], r["id"])
+    return {
+        "day": day, "from": start.strftime("%Y-%m-%dT%H:%MZ"), "to": end.strftime("%Y-%m-%dT%H:%MZ"),
+        "areas": areas or [],
+        "created": sorted(created, key=lambda r: r["id"]),
+        "done": sorted(done, key=by_time),
+        "log": sorted(logs, key=lambda r: (r["entries"][0]["at"], r["id"])),
+        "answers": sorted(answers, key=by_time),
+        "thread": sorted(words, key=by_time),
+        "waiting": inbox_rows(folder, areas),
+    }
+
+
+def cmd_day(folder, args):
+    import json
+    check_areas(folder, args.area)
+    day = args.date or _dt.datetime.now().strftime("%Y-%m-%d")
+    if not valid_date(day):
+        raise TaskError(f"--date {day!r} is not a date (YYYY-MM-DD)")
+    f = day_facts(folder, day, args.area)
+    if args.json:
+        print(json.dumps(f, indent=1))
+        return 0
+    zone = _dt.datetime.strptime(day, "%Y-%m-%d").astimezone().strftime("%z")
+    print(f"{day} on this machine (UTC{zone[:3]}:{zone[3:]}: {f['from']} to {f['to']})"
+          + (f", area {', '.join(args.area)}" if args.area else ", every area"))
+    tag = lambda r: f"{r['id']}  " + ("" if args.area and len(args.area) == 1 else f"{r['area']}  ")
+    more = lambda lines, pad: [print(f"{pad}- {l}") for l in lines]
+
+    print(f"\nCreated ({len(f['created'])})")
+    for r in f["created"]:
+        print(f"  {tag(r)}{r['status']}, {r['owner']}  {r['title']}")
+    print(f"\nDone ({len(f['done'])})")
+    for r in f["done"]:
+        print(f"  {tag(r)}{local_clock(r['at'])}  {r['title']}")
+        if r["result"]:
+            print(f"      {r['result']}")
+    n = sum(len(r["entries"]) for r in f["log"])
+    print(f"\nLog ({n} entries in {len(f['log'])} tasks)")
+    for r in f["log"]:
+        print(f"  {tag(r)}{r['title']}  ({r['status']}, {r['owner']})")
+        for e in r["entries"]:
+            print(f"    {local_clock(e['at'])}  {e['text']}")
+            more(e["more"], "           ")
+    print(f"\nThe owner's answers ({len(f['answers'])})")
+    for r in f["answers"]:
+        print(f"  {tag(r)}{local_clock(r['at'])}  {r['title']}: {r['text']}")
+    print(f"\nThe owner in threads ({len(f['thread'])})")
+    for r in f["thread"]:
+        print(f"  {tag(r)}{local_clock(r['at'])}  {r['text']}")
+        more(r["more"], "         ")
+    print(f"\nWaiting on the owner now ({len(f['waiting'])})")
+    for r in f["waiting"]:
+        print(f"  {tag(r)}since {r['since']}  {r['title']}" + (f": {r['question'].splitlines()[0]}" if r["question"] else ""))
+    return 0
+
+
 # ---------------------------------------------------------------- the listener
 #
 # `listen --as NAME` blocks until something needs its caller, prints it and exits. What a name
@@ -2418,6 +2569,15 @@ def main(argv=None):
     s.add_argument("--quiet-after", type=int, default=QUIET_AFTER, metavar="MIN", help=f"default {QUIET_AFTER}")
     s.add_argument("--json", action="store_true")
 
+    s = sub.add_parser("day", help="the day's facts from the board, the raw material of a coordinator's report",
+                       description="The tasks created and done on a day, its log entries by task, the owner's answers and "
+                                   "thread messages, and what waits on the owner now (reports/README.md). The day is the "
+                                   "calendar day of this machine (default: today here); the board's UTC stamps are converted. "
+                                   "A task's creation keeps only its UTC date: its first stamp of that date stands for the hour.")
+    s.add_argument("--area", action="append", metavar="A", help="only this area (repeat; default: every area)")
+    s.add_argument("--date", metavar="YYYY-MM-DD", help="the day (default: today on this machine)")
+    s.add_argument("--json", action="store_true")
+
     s = sub.add_parser("list", help="list the tasks")
     s.add_argument("--status", choices=STATUSES)
     s.add_argument("--waiting", action="store_true", help="the owner's inbox, oldest question first (as `inbox`)")
@@ -2439,7 +2599,7 @@ def main(argv=None):
         "path": cmd_path, "show": cmd_show, "validate": cmd_validate,
         "ask": cmd_ask, "choose": cmd_ask, "answer": cmd_answer, "assign": cmd_assign, "watch": cmd_watch,
         "reflow": cmd_reflow, "preview": cmd_preview, "thread": cmd_thread,
-        "listen": cmd_listen, "inbox": cmd_inbox_command, "status": cmd_status,
+        "listen": cmd_listen, "inbox": cmd_inbox_command, "status": cmd_status, "day": cmd_day,
     }
     try:
         folder = tasks_dir(args.dir)

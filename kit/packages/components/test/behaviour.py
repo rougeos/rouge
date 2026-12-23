@@ -24,9 +24,18 @@ failures = []
 
 
 def check(name, ok, seen):
-    print(f"{'PASS' if ok else 'FAIL'} {name}: {json.dumps(seen, ensure_ascii=False, default=str)[:300]}", flush=True)
+    """A PASS line is cut at 300 characters; a FAIL line is printed whole, so that what failed can
+    be read from a job's log (T553: a failing line cut there hid the frame intervals it was about)."""
+    said = json.dumps(seen, ensure_ascii=False, default=str)
+    print(f"{'PASS' if ok else 'FAIL'} {name}: {said[:300] if ok else said}", flush=True)
     if not ok:
         failures.append(name)
+
+
+def not_judged(name, why, seen):
+    """A check that could not be judged here (too few frames on a loaded machine): its own line,
+    UNJUDGED, neither a pass nor a failure, printed whole like a failure."""
+    print(f"UNJUDGED {name}: not judged ({why}) {json.dumps(seen, ensure_ascii=False, default=str)}", flush=True)
 
 
 def key(*names):
@@ -945,12 +954,58 @@ def table_checks(a):
     key("shift+Up")
     ok, seen = in_view(a, "tl-list", "tl-r9997")
     check("table.shift-arrows-reveal-cursor", out(a, "long") == "r9997,r9998,r9999" and ok, [out(a, "long"), seen])
+    # The rows' inset (T523; ROW_INSET in src/table.tsx): 8 pt above the first row and below the
+    # last, inside the scrolling content. End and Home show it, as does the keyboard's move to the
+    # first or the last row from out of view (the list's start or end, where the smallest move that
+    # shows the row would leave the inset hidden). A press in it selects nothing; a press just
+    # inside the first or the last row's edge selects that row.
+    inset = 8
+    def gap(end):
+        for _ in range(10):
+            lb, rb = bounds(a, "tl-list"), bounds(a, "tl-r0" if end == "start" else "tl-r9999")
+            if lb and rb:
+                return round(rb[1] - lb[1] if end == "start" else lb[1] + lb[3] - rb[1] - rb[3], 2)
+            time.sleep(0.15)
+        return None
+    def press_at(id, dy):
+        b, o = bounds(a, id), window_rect(a.p.pid)
+        pointer("move", int(o["x"] + b[0] + b[2] / 2), round(o["y"] + b[1] + (dy if dy >= 0 else b[3] + dy)))
+        pointer("click")
+        time.sleep(0.25)
+    key("End")
+    g = gap("end")
+    check("table.inset-at-end", g is not None and abs(g - inset) <= 0.5, {"below_last_row": g, "inset": inset})
+    key("Home")
+    g = gap("start")
+    check("table.inset-at-start", g is not None and abs(g - inset) <= 0.5, {"above_first_row": g, "inset": inset})
+    click(a, "tl-r1")
+    press_at("tl-list", 3)
+    kept = out(a, "long")
+    press_at("tl-r0", 1.5)
+    check("table.inset-press-selects-nothing", kept == "r1" and out(a, "long") == "r0", [kept, out(a, "long")])
+    click(a, "tl-r1")
+    key("Next")
+    key("Up")
+    g = gap("start")
+    check("table.arrow-to-first-shows-inset", out(a, "long") == "r0" and g is not None and abs(g - inset) <= 0.5, [out(a, "long"), g])
+    key("End")
+    click(a, "tl-r9998")
+    press_at("tl-list", -3)
+    kept = out(a, "long")
+    press_at("tl-r9999", -1.5)
+    check("table.inset-press-selects-nothing-at-end", kept == "r9998" and out(a, "long") == "r9999", [kept, out(a, "long")])
+    click(a, "tl-r9998")
+    key("Prior")
+    key("Down")
+    g = gap("end")
+    check("table.arrow-to-last-shows-inset", out(a, "long") == "r9999" and g is not None and abs(g - inset) <= 0.5, [out(a, "long"), g])
     # Down held through the 10,000 rows (the key repeating): every frame drawn shows the selected
     # row whole inside the list (the selection and the scroll travel in one batch).
     key("Home")
     click(a, "tl-r0")
     r0, r1, view = bounds(a, "tl-r0"), bounds(a, "tl-r1"), bounds(a, "tl-list")
-    h, vh = r1[1] - r0[1], view[3]
+    # The rows start below the inset: row i's top in the content is the inset plus i rows.
+    h, vh, top0 = r1[1] - r0[1], view[3], r0[1] - view[1]
     a.inspect.call("lists", record=True)
     # The session's keyboard does not repeat a held key: 150 presses, 20 ms apart, stand in for
     # the repeat (faster than the usual 30 a second).
@@ -967,7 +1022,7 @@ def table_checks(a):
         i = int(lab.split("=r")[1].split(",")[0])
         drawn += 1
         rows_seen.add(i)
-        top, off = i * h, lst["offset"]
+        top, off = top0 + i * h, lst["offset"]
         if top < off - 0.5 or top + h > off + vh + 0.5:
             outside.append({"row": i, "top": top, "offset": off, "seq": f.get("seq")})
     check("table.held-down-row-always-in-view", drawn > 0 and max(rows_seen, default=0) > 40 and not outside,

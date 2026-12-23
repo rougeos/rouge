@@ -5,9 +5,7 @@ status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-22T05:55Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-22T22:29Z
 ---
 
 ## Goal
@@ -62,11 +60,15 @@ What starts without waiting for you: every account gets its own subordinate ID r
 1. Take all seven leans
 2. I answer point by point
 
+## Answer
+
+- 2026-12-22T12:47Z option 1: Take all seven leans; C2: I'm not sure we'll have a "desktop terminal". The terminal will probably be scoped to a dev environment or something, and open within that scope. Or we'll ship a dev-env aware terminal. There's also the question of how UI apps will interact with dev envs. Something like VSCode: could we allow flatpak apps to run their own podman containers (with similar sandbox at least) and manage only their own containers?
+
 ## Done when
 
-- [ ] The owner's choices on the points above recorded as a decision
-- [ ] Every account has its own subordinate ID ranges, kept across restarts; real images run rootless (a package install inside, several users inside)
-- [ ] A container part in the VM suite of every build: run, build, network and published ports, a folder of the user shared in, limits, sign-out with containers running, storage inside the user's folder only
+- [x] The owner's choices on the points above recorded as a decision
+- [x] Every account has its own subordinate ID ranges, kept across restarts; real images run rootless (a package install inside, several users inside)
+- [x] A container part in the VM suite of every build: run, build, network and published ports, a folder of the user shared in, limits, sign-out with containers running, storage inside the user's folder only
 - [ ] The per-user API socket and what a sandboxed editor needs to reach it, without host commands
 - [ ] The graphics card in a container on the lab desktop (Nvidia)
 
@@ -183,3 +185,15 @@ What starts without waiting for you: every account gets its own subordinate ID r
 - 2026-12-22T05:55Z Coordinator: the full run is read (50978105121 on de7cf7bc: every job green, 43.8 min; CT1 to CT9 pass in their own job of 12.3 min) and the fix round's diff too (the rule with its gap, failing closed on the list and the two files, the second lock on names, /proc that cannot be read as an error, zombies not waited for, the ending loop that goes round again for what the stop started). Nothing to correct.
   - The merge is prepared with its record (D198), the edits to specs 04 and 26, and the plan's row; it is pushed with the desktop image's merge, one run on main for both.
   - One thing kept for later: the unit test a_record_cannot_name_a_system_account is now ignored everywhere, since the build's sandbox has no root line in its user list; it should read a list given to it instead of the system's, so that it runs again (T428)
+- 2026-12-22T07:46Z Coordinator: main's run on the merge is read (50990693017, every job green, CT in its own job). Seen on the lab PC on main's published image: as the dev account, podman 6.2.1 pulls and runs a public image rootless (crun, netavark, overlay), and the account's ID map is 0 to 1000 and 1 to 1879048192 for 65536, as D198 says. The branch and its cache entries are deleted
+- 2026-12-22T12:47Z answered: option 1 (Take all seven leans); C2: I'm not sure we'll have a "desktop terminal". The terminal will probably be scoped to a dev environment or something, and open within that scope. Or we'll ship a dev-env aware terminal. There's also the question of how UI apps will interact with dev envs. Something like VSCode: could we allow flatpak apps to run their own podman containers (with similar sandbox at least) and manage only their own containers?
+- 2026-12-22T12:49Z checked: The owner's choices on the points above recorded as a decision
+- 2026-12-22T12:49Z checked: Every account has its own subordinate ID ranges, kept across restarts; real images run rootless (a package install inside, several users inside)
+- 2026-12-22T12:49Z checked: A container part in the VM suite of every build: run, build, network and published ports, a folder of the user shared in, limits, sign-out with containers running, storage inside the user's folder only
+- 2026-12-22T12:49Z Coordinator: the owner's answer is recorded as D400, with a spec for containers (specs/37-containers.md) and the plan's row.
+  - Six leans stand. The second is changed by the owner's remark: no terminal of the desktop is assumed; a terminal is scoped to a dev environment, or the terminal we ship knows about them.
+  - The owner's question (could a Flatpak app run and manage only its own containers, in a similar sandbox) is Q181 and has a trial of its own, T475, placed before the socket is turned on: the socket is the whole of a person's power, so what it is given to is decided first.
+  - Left on this task: the per-user socket for the person's own tools, and the graphics card in a container on the lab desktop
+- 2026-12-22T14:29Z Coordinator: nothing running on this task now. Its trial of containers for sandboxed apps (T475) has its answer with the owner; what is left here is the graphics card's device description (C4) and removing root's API socket from the presets, both batched with the next change to the image
+- 2026-12-22T18:29Z Coordinator: root's API socket is out of the presets since the desktop pin's merge (65d8a8a5, main's run in flight). Left: the per-user socket for sandboxed apps (the owner's answer on T475) and the graphics card. Read on the lab PC today for the card: Podman looks for device descriptions in /etc/cdi and /var/run/cdi and neither exists; the image has the driver's nvidia-smi, its GL, EGL and management libraries and the device nodes, but no tool that writes a description. So C4 is a small generator of ours that writes one at start on a machine with the driver, from the image's own list of the driver's files; not started, it waits behind the bricks
+- 2026-12-22T22:29Z OS coordinator: no work on it today since the morning. Where it stands: the per-user socket waits for the owner's answer on containers for sandboxed apps (T475, in the inbox); the one piece that waits for nobody is the description of the Nvidia devices for containers (a small generator of ours: the image has the driver's tools and libraries but no generator and no description folder, read on the lab PC). It is next after tonight's three landings and Files, as a trial on the lab PC first

@@ -25,4 +25,6 @@ variables:
 config:
   install-commands:
   - install -Dm755 rouge-update "%{install-root}%{bindir}/rouge-update"
+  # The version helper (D194, task T325), which rouge-update imports from here.
+  - install -Dm644 rouge_version.py "%{install-root}%{indep-libdir}/rouge/update/rouge_version.py"
   - install -Dm644 -t "%{install-root}%{unitdir}" rouge-update.service rouge-update.timer

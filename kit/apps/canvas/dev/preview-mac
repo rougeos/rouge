@@ -18,7 +18,10 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(git -C "$here" rev-parse --show-toplevel)
-main=$(git -C "$here" worktree list --porcelain | sed -n 's/^worktree //p' | head -1)
+# The first worktree, read to the end of the list: with `head -1` the writers were killed by a
+# closed pipe once the list outgrew the pipe (211 worktrees, 38 KB), and under pipefail the script
+# ended there without a word: a press on Open Preview did nothing.
+main=$(git -C "$here" worktree list --porcelain | awk '/^worktree / { if (!n++) print substr($0, 10) }')
 tool=$top/tools/task
 log() { printf '[preview] %s\n' "$*" >&2; }
 die() { log "$*"; exit 1; }

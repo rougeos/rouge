@@ -1,11 +1,13 @@
 // The now-playing motion (T313), for whatever grows out of the black bar with it: the now-playing
-// panel (NowPlayingExpanded) and the system change overlay tried with it (GrownOverlay, T344). A
+// panel (NowPlayingExpanded) and the system change overlay grown with it (BarOverlay, T344, T194). A
 // black shape with continuous corners starts at a box inside the bar (black on black, so it is not
 // seen), is drawn there a moment, and grows to its place under the bar on the grow's curve
 // (NowPlayingMover); what it holds is in it, clipped by it, growing from the start's width to its
 // own (the panel) or kept at its size and moving from the start's middle to its place (the
 // overlay, from its icon), and fades in with a blur when the grow says. Let go, it shrinks back
-// the other way round, its content fading first. A picture can hold a moment of either way.
+// the other way round, its content fading first. A picture can hold a moment of either way. While
+// the shape is a pill, its ends are the bar's longer, smoother ones (corner-smoothing-bar-pill,
+// T347; the owner, 2026-12-22: "Let's go with 0.25 for the bigger black pills.").
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { tiwi } from "@rouge-kit/style";
 import { NowPlayingFade } from "./nowPlayingFade.tsx";
@@ -83,6 +85,7 @@ const Shape = tiwi.view`
   overflow-hidden
   bg-black
   corner-continuous
+  corner-smoothing-bar-pill
 
   ${{
     corners: {

@@ -46,6 +46,8 @@ The run's first job, `plan`, decides (`os/tools/ci-plan`, its self-test first) a
 
 A selective run is a way to iterate, not a verdict: **the last run before a merge is a full one** (no word, or `[all]`), on the head commit that is merged.
 
+One exception, since 2026-12-22 (asked by the desktop coordinator after a one-file fix to a session test cost a second full run of 50 minutes): **a fix to a test's own code after a full run that was red on that test only.** When the full run on the branch failed in one test group and nowhere else, and the commit after it changes nothing but that test's code under `os/tests/` (the OS coordinator reads the diff: no helper another group calls, no element, no file of the image), the fix is pushed with that group's word (`[integrity:graphics]` for the G tests) and the merge is made on the two runs together: the full one for everything else, the selective one for the fixed test. Such a run builds no new image (every element comes from the cache) and runs 4 jobs where a full run has about 38; measured on two branches of 2026-12-21, 29 and 39 minutes against 50 to 76. `main`'s own run after the merge is full and is what moves the tags, so a mistake in this judgment costs a red run on `main`, never a published image.
+
 ## The x86_64 product images, in a job of their own
 
 On x86_64 the image job composes the TEST image and the sealing tools only; the job `image-products-x86_64` composes the product images (`rouge`, and with our kernel `rouge-nvidia`), and uploads them under the same artifact names as before (`image-product-x86_64`, `image-nvidia-x86_64`, task T320). So the tests that boot only the TEST image start sooner: in branch run 50928416078 the image job took 13.4 minutes, and the products job's build 8.6 (the two images one after the other, 3:04 and 3:40, and their layers).
@@ -91,6 +93,17 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 
 With `mode=full`, `O` also runs F4, SV and CT. `parts=["CT"]` runs the containers alone. The verdict requires a result for each of CT1 to CT9 whenever CT ran, since CT writes no stress line.
 
+## The integrity graphics job
+
+The group `graphics` (`os/tests/integrity_groups.py`) boots its own machines for G1, G3 and G6, and G7 (the play set of the dev/TEST image, the desktop's gate). A new step in G7 says what it adds here.
+
+| Job, or step | Measured |
+| --- | --- |
+| `integrity graphics (x86_64)` | 16.3 min (base run 51002066856) |
+| G7's console switch (T443): a switch to the text console and back, read by ours' control socket, its picture, the scanout and its journal | 13 s, of which 5 s are the switch's own waits (base run 51002066856); 41 s when ours does not come back, its reads timing out (base run 50995311478) |
+| G8, recorded from G7's machine (T519, T557): Files' files before the session, its unit at sign-in, `gio mime` and `gio open /usr` (refused, no window), two Activate calls and the opener's start, its stop with the session, and in the next session `gio open` of a folder in its Home with the window's saved row | not measured yet; by its waits, about a minute when Files answers (10 s of them for the refused open), and at most about 4.5 minutes when it does not (60 s for its name at sign-in, 30 s for its window, 15 s for its stop, 60 s for its name in the next session and 30 s for the open's window) |
+| G9, recorded from G7's machine (T571): kit-system as installed, then its power and sound families as the user | not measured yet; by its waits, a few seconds when it answers, and at most about 20 s when it does not (5 s for its lines and 3 s for its end, per family) |
+
 ## By hand, with a lab image
 
 The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package) runs on `main`, or when `base.yml` is started by hand with `lab-disk`:
@@ -99,7 +112,18 @@ The lab job (sealing with the lab keys, the lab disk and the `rouge-lab` package
 gh workflow run base.yml --ref base/<name> -f lab-disk=true
 ```
 
-The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>` as soon as it exists, before the tests (that tag names a commit, not a verdict). The moving tag `lab` follows `main` only: the job `lab tag` (`os/tools/lab-tag`, one at a time across runs) points it at the digest this run pushed, on a run of `main` started by a push (or by hand at `main`'s head), when every image, lint and test job of the run has passed (a skipped job is not a pass, so a variant or partial run moves nothing) and every commit holding the tag is older in `main`'s history; anything it cannot read for certain (a registry error, a holder it cannot place) fails the job and moves nothing. Its decisions are tested by `os/tools/lab-tag self-test` in the lint jobs. The lab disk follows `rouge-lab:lab` on `main` and its own commit's tag on a branch. So a lab machine on a branch is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
+The other inputs keep their defaults (`kernel=rouge`, which the lab job needs; `own-cache`, `integrity` and `accounts` on). The image is pushed as `ghcr.io/rougeos/rouge-lab:<commit>` as soon as it exists, before the tests (that tag names a commit, not a verdict); its version tag, `rouge-lab:<version>`, is written by the job `lab tag` only, on `main` (below, "The version of a run"). The moving tag `lab` follows `main` only: the job `lab tag` (`os/tools/lab-tag`, one at a time across runs) points it at the digest this run pushed, on a run of `main` started by a push (or by hand at `main`'s head), when every image, lint and test job of the run has passed (a skipped job is not a pass, so a variant or partial run moves nothing) and every commit holding the tag is older in `main`'s history; anything it cannot read for certain (a registry error, a holder it cannot place) fails the job and moves nothing. Its decisions are tested by `os/tools/lab-tag self-test` in the lint jobs. The lab disk follows `rouge-lab:lab` on `main` and its own commit's tag on a branch. So a lab machine on a branch is pointed at the commit's tag (`lab/update.sh ghcr.io/rougeos/rouge-lab:<commit>`; [lab/README.md](../../lab/README.md)).
+
+## The version of a run (D194, task T325)
+
+The job `plan` computes the version of the run's commit, `1.<its committer date in UTC>.<the commits reachable from it>` (`os/files/update/rouge_version.py of SHA`, after the helper's self-test), and passes it on as `needs.plan.outputs.version`. The checkout is one commit deep, so the step first fetches the commit's history without trees or blobs (`git fetch --filter=tree:0 --unshallow origin SHA`) and prints how long that took in the run's summary; it never calls GitHub's API. Every run has a version, a branch's too, but only `main` publishes anything.
+
+Who uses it:
+
+- The jobs that seal an image for publishing pass it to `os/tools/seal-image` as `SEAL_VERSION`: the lab job (`lab.yml`: `rouge-lab`, and so the x86_64 half of `rouge-dev`), the dev job's aarch64 image (`dev.yml`, and on a branch the rehearsal's x86_64 stand-in) and the variant job. The label is written into the image's config after its layers, so no build step or cache key depends on it. The images the tests seal for themselves are unversioned, except the update tests' part MS (made-up versions for R1).
+- The jobs `lab tag` and `dev tag` pass it to `os/tools/lab-tag`, which tags `rouge-lab:<version>` and `rouge-dev:<version>` on a run of `main` with every job passed, before it moves `lab` and `latest`; and to `os/tools/dev-publish release`, for the Release's title (`rouge-dev YYYY-MM-DD.N`) and notes. On a branch, `lab-tag check` prints `version_tag=would write ...`, and a `[dev]` run rehearses the version tag in the runner's registry and checks that it holds the index.
+
+A version names a build: a tag already written is never moved, so a second run of the same commit leaves the first one's version tag where it is.
 
 ## A hardware variant alone
 
@@ -120,20 +144,90 @@ Each image job restores, then saves when needed, these entries (`ARCH` is `x86_6
 
 | Family | Key | Holds | Saved |
 | --- | --- | --- | --- |
-| Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>` | the artifacts of `os/tools/own-elements`, about 0.4 GB | when the key missed; the two newest per ref are kept |
-| Our kernel | `own-ARCH-kernel-<hash of what builds it>` (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed |
+| Our elements | `own-ARCH-KERNEL-ACCOUNTS-<hash of os/>`, or that key and `-partial-<run>-<attempt>` (below, "A build that runs out of time") | the artifacts of `os/tools/own-elements`, about 0.4 GB | when the key missed, also after a build step that failed or ran out of time; the two newest per ref are kept |
+| Our kernel | `own-ARCH-kernel-<hash of what builds it>`, or with `-partial-<run>-<attempt>` as above (`kernel.yml` saves in the same family under a name of its own, `KERNEL_YML_KEY` in `os/tools/ci-keys`) | the kernel and its relink kit (`own-elements ... kernel`), about 0.1 GB | when the key missed, also after a build step that failed or ran out of time |
 | Node | `own-ARCH-node-<hash of what builds it>` | `rouge/nodejs.bst` ([node.md](node.md)), about 0.04 GB stored (140 to 180 MB on disk) | when the key missed, and Node is in the local cache |
 | The framework's native module | `own-ARCH-kit-<hash of what builds it>` | `kit/node-host.bst` (`own-elements ... kit`) | when the key missed, and the module is in the local cache |
 | The framework's build tools | `own-ARCH-kitbuild-<hash of what builds them>` | `kit/tools/*.bst` (`own-elements ... kitbuild`), needed only to build | when the key missed, and they are in the local cache |
 | A hardware variant's kernel | `own-aarch64-vkernel-NAME-<hash of what builds it>` | the variant's kernel and relink kit (`own-elements ... kernel NAME`) | by the variant job only (`base.yml` run by hand with `variant`), when the key missed |
-| freedesktop-sdk's missing artifacts | `fdsdk-ARCH-<pin>-run-<run>-<attempt>` | what the public cache lists but cannot serve, built here; cumulative, about 2.9 GB | when a run built any freedesktop-sdk element |
+| freedesktop-sdk's missing artifacts | `fdsdk-ARCH-<pin>-run-<run>-<attempt>` | what the public cache lists but cannot serve, built here; cumulative, about 2.9 GB | when a run built any freedesktop-sdk element, whatever the outcome of the step that built it (not in a cancelled job) |
 | Every freedesktop-sdk artifact used | `fdsdk-all-ARCH-<pin>-run-<run>-<attempt>` (the first, plain `fdsdk-all-ARCH-<pin>`) | every other freedesktop-sdk artifact the build used, about 3.75 GB | when nothing for this pin was restored; and on `main` again when a run pulled at least `FDSDK_ALL_RESAVE_MIN` (10) elements the entry lacked |
 
 `<pin>` is a hash of the freedesktop-sdk junction, the plugin junctions and `project.conf`. Entries named after their run are restored by the `...-run-` prefix, and the plain key is never listed among the restore keys: GitHub prefers an exact match to any prefix, so it returned the first entry ever saved instead of the newest (spec 08 section 4.3; again in base run 50247625306, task T138).
 
 Every save is checked (`os/tools/gh-cache check`): a refused save shows as a "Cache not saved" warning and in the job's `cache-ARCH.txt`. After the saves, each image job prunes the older entries of each family on its own ref (`gh-cache prune`), and on `main` the `cache housekeeping` job deletes the entries of merged and deleted branches and closed pull requests, and superseded ones (`gh-cache sweep`; on a branch it only lists what it would delete). Nothing younger than two hours is deleted. Each image job records the cache's size (`gh-cache usage`). The first 10 GB of the repository's cache are free; the limit is 50 GB (AGENTS.md).
 
+**The cache's limit, and the day it fell to 10 GB (2026-12-22, task T538).** The limit reads 50 GB since 16:22 UTC that day, when the owner raised the enterprise's to 100 GB; `FDSDK_ALL_SAVE` is `'true'` again. What follows is what happened and what holds whenever the limit reads 10 GB: read it (`gh api repos/rougeos/rouge/actions/cache/storage-limit`) before blaming a cold build on anything else. That day the repository's cache limit read 10 GB (`gh api repos/rougeos/rouge/actions/cache/storage-limit`); it held 32.7 GB in 35 entries at 12:38 UTC that day (the housekeeping job of run 51059433370), and at 16:08 UTC, after the organization moved under an enterprise account at about 13:25, 10.8 GB in 9 entries: GitHub evicts in order of last read, oldest first, and every x86_64 entry of `main` went. GitHub's documentation: the default is 10 GB a repository; more needs a payment method and a limit set in the cache settings; an enterprise's setting is the most its organizations may set, and an organization's the most its repositories may. Whether joining an enterprise resets an organization's limit is not stated there; the timing says it did. A cold x86_64 image job then ran for more than two hours where a warm one takes 34 minutes (Node alone is about 85 minutes from source). So, whenever the limit is 10 GB:
+
+- `FDSDK_ALL_SAVE` in `base.yml` is set to `'false'`: the `fdsdk-all` entries (4 to 5 GB for each architecture) are not saved. They save only downloads from the public cache: 5.1 minutes for 387 artifacts when measured (T138), so about 10 for the 780 a build uses now; everything else in the table costs far more to lose.
+- What must fit: our elements, the kernel, Node, the framework's module and tools, and `fdsdk` (what the public cache cannot serve), for both architectures: about 8.5 GB, which leaves little for anything else. A branch's own copies push `main`'s out, so a merged branch's entries are deleted at once, not at the next housekeeping.
+- A workflow that wants cache room says so to the OS coordinator first, as before; the room is counted against the limit.
+
 The `fdsdk-all` decision is printed in every run (step "Decide whether to save freedesktop-sdk's artifacts again", and `fdsdk_all_save=` in `cache-ARCH.txt`): `first`, `resave`, or `none`; on a branch that pulled enough to justify a save, a notice says what a run on `main` would do.
+
+## A build that runs out of time (task T567)
+
+On 2026-12-22 main's x86_64 image job, from an empty cache, built Node for 113 minutes, the framework's module and tools for 19, and had begun its build step 134 minutes after it started (run 51089909796). That step builds the kernel, all our elements and what freedesktop-sdk's cache cannot serve (111 minutes alone when measured, spec 08 section 4.3), and the job's limit, 300 minutes then, would cut it with nothing saved after it. A cut or a late failure now loses minutes, not hours: what the build step had finished is saved.
+
+**The two limits.**
+
+- The image jobs' limit is `minutes` in each one's matrix entry, read by `timeout-minutes`: 360 on x86_64 (the most a hosted runner allows), 300 on aarch64, as before.
+- The build step's own is set just before it (step "Give the build step what is left of the job's time"): the job's limit, less the minutes since the job's first step, less 25. So a cold x86_64 job, at 134 minutes when its build starts, gives the build 201; a warm one about 315. The variant job does the same against its 300.
+- 25 minutes is about two and a half times what follows a cut build, from the steps' times in earlier runs: stopping it (at most 70 s), exporting and saving what freedesktop-sdk's cache cannot serve (2 to 3 GB: an export of 4 to 5 GB took 1.0 to 3.7 minutes and its save 0.8 to 1.9 in run 50741342183), our elements and the kernel (under a minute), the checks of the saves and the report. The time is counted from the step "Prepare runner", a few seconds after the job's start; the margin covers that too.
+- A cold x86_64 job is longer than 360 minutes in all (a build step of 197 minutes with the kernel and freedesktop-sdk's elements cold, run 48952485703, before Node and the framework were added). So it now takes two runs: the first is cut in its build step and saves; the second, or `gh run rerun RUN --failed`, goes on from there.
+
+**What GitHub's documentation says, and what it does not.**
+
+- "Workflow syntax for GitHub Actions", `jobs.<job_id>.timeout-minutes`: "The maximum number of minutes to let a job run before GitHub automatically cancels it. Default: 360", and "If the timeout exceeds the job execution time limit for the runner, the job will be canceled when the execution time limit is met instead." So a job cut by its limit is a cancelled job.
+- The same page, `jobs.<job_id>.steps[*].timeout-minutes`: the number of minutes "to run the step before killing the process", "Maximum: 360 for both GitHub-hosted and self-hosted runners". What outcome such a step gets, and whether the steps after it run: **not stated.** The runner's source (`StepsRunner.cs`, actions/runner) marks a step cut by its own limit as failed, with the line `The action '<step>' has timed out after N minutes.`, while the job goes on.
+- "Contexts reference": `steps.<step_id>.outcome` is one of "`success`, `failure`, `cancelled`, or `skipped`"; a step's `timeout-minutes` may read `env` and `matrix` (with `github, needs, strategy, job, runner, vars, secrets, steps, inputs`), a job's `matrix` but not `env`. Hence the matrix entry, and an expression for the step's limit.
+- "Evaluate expressions in workflows and actions": `cancelled()` "Returns `true` if the workflow was canceled"; `failure()` "Returns `true` when any previous step of a job fails"; and a condition with none of the status functions gets `success()` added. `if: ${{ !cancelled() }}` is the documented way to run after a failure but not in a cancelled run.
+- "Workflow cancellation reference": on cancellation the server "re-evaluates `if` conditions for the unfinished steps", and a step whose condition is true goes on (an `always()` step). A step that is stopped gets SIGINT, SIGTERM after 7500 ms, and the runner kills its process tree 2500 ms later; after 5 minutes "the server will forcibly terminate all jobs and steps marked for cancellation that are still running". How long `always()` steps may run after a job's own limit: **not stated.** Seen in branch run 50711493999 (cancelled by a push): its `always()` steps ran.
+- "Dependency caching reference": the action searches for `key`, "If there is no hit, it searches for prefix-matches for `key`", then the restore keys, then the default branch; "If there are multiple partial matches for a restore key, the action returns the most recently created cache"; `cache-hit` is "A boolean value to indicate an exact match was found for the key"; and "You cannot change the contents of an existing cache."
+
+**The conditions.** Written to be right whichever outcome a cut step gets, `failure` or `cancelled`, and never in a cancelled job:
+
+| Step | Before | Now |
+| --- | --- | --- |
+| Stop what the build step left running (new) | | `(steps.build.outcome == 'failure' \|\| steps.build.outcome == 'cancelled') && !cancelled()` |
+| Measure the freedesktop-sdk artifacts built here | `always() && steps.build.outcome == 'success'` | `!cancelled()` |
+| Save our elements (the export, id `own-export`) | `(success() \|\| steps.build.outcome == 'failure') && ...` | `steps.build.outcome != 'skipped' && !cancelled() && ...` |
+| save-own | no status function, so `success()`: it never ran after a failed build, though its export did | `steps.own-export.outcome == 'success' && !cancelled() && ...` |
+| save-kernel | `(success() \|\| steps.build.outcome == 'failure') && ...` | `steps.own-export.outcome == 'success' && !cancelled() && ...` |
+| save-fdsdk | no status function, so `success()` (and `FDSDK_BUILT`, set only by a measure after a build that succeeded) | `... && !cancelled() && env.FDSDK_BUILT != '' ...` |
+| the fdsdk-all decision, export and save | after a build that succeeded | unchanged |
+
+The variant job's export and save of its kernel are changed the same way. A job cut by its own limit, or cancelled by a push, still saves nothing: the saves are minutes of uploads in a window of at most 5 minutes that GitHub does not promise, and the step limit makes a cut job rare.
+
+**Why a step must be stopped after a cut.** BuildStream runs as root, under `sudo`, in a podman container (`os/tools/bst`). The runner's signals go to the step's shell, and a process tree that runs as root may well outlive them. A build still running would take the processors and write to the cache while the export reads it. So after a build step that did not succeed, any container still running is stopped (`podman stop --time 60`: BuildStream ends on SIGTERM, podman kills it after 60 s), with a warning, "Build stopped".
+
+**Why a partial save is safe, entry by entry.** An element that was being built when the build stopped leaves nothing: BuildStream writes an element's ref when its build has ended (a failed build's ref says so), `own-cache export` lists only the elements `bst show` calls `cached`, and `own-cache.py` copies only refs whose `build_success` is set, with the objects they name; an object missing fails the export, and then nothing is saved.
+
+- freedesktop-sdk's missing artifacts (`fdsdk-cache`, `fdsdk-new`). The step "Measure" exports the artifacts this job built (found from the build logs, matched to refs by key) into `fdsdk-new` and copies them into the restored `fdsdk-cache` without overwriting; the whole is saved under a key named after the run. So each entry holds everything the entry it restored held, and more; no run ever matches it exactly; the next run restores the newest by prefix and adds what it builds. A part saved is a step forward, never a stop.
+- Our elements (`own-cache`) and the kernel (`own-cache-kernel`). These are saved under exact keys, and a run that hits its exact key saves nothing (`cache-hit`, and an entry cannot be changed). A part saved under the exact key would have every later run with the same `os/` build the rest and never keep it. So after a build that did not succeed, an entry that lacks any element of its list (`own-cache`'s count of the keys it exported against the list's length) is saved as `KEY-partial-<run>-<attempt>`. No run asks for that key exactly. The next run with the same `os/` does not hit, restores the partial entry by prefix (the newest), builds what it lacks and saves the whole under the exact key. An entry that holds its whole list is saved under the exact key, whatever the build's outcome. `gh-cache prune` counts a partial entry among the two newest of its family; `gh-cache sweep` reads its family as `KEY-partial-<run>` and leaves it to the prune and to GitHub's seven days.
+- Every freedesktop-sdk artifact used (`fdsdk-all`) stays saved after a build that succeeded only. It saves downloads, about ten minutes, and a part of it would be taken as held: a branch never saves it again.
+
+The products job (`image-products-x86_64`) saves nothing. It now also reads the image job's build step while it waits, and when that job's saves are checked after a build step that failed or ran out of time, it fails instead of building the rest of the image for hours.
+
+**What to read in the first real late failure** (the last item of T567):
+
+- step "Give the build step what is left of the job's time": `build_step_limit_minutes=N`, also in `cache-ARCH.txt`;
+- step "Build": `The action 'Build' has timed out after N minutes.` and the step marked failed, not cancelled;
+- step "Stop what the build step left running": the warning "Build stopped", or nothing if BuildStream had ended;
+- step "Measure": `fdsdk_elements_built=` and the notice that they are saved;
+- step "Save our elements": `own_key=` and `kernel_key=`, each the exact key or the key with `-partial-`;
+- step "Check the saves": `own_cache_saved=yes`, `kernel_cache_saved=yes`, `fdsdk_cache_saved=yes`;
+- the next run's step "Import the cache": `own_cache_hit=` naming the partial entry, then a save under the exact key.
+
+## A test job's time limit
+
+A test job is ended at about three times its longest measured part: accounts 75 minutes (longest part 24), updates 100 (34), integrity 90 (28). The limits were 355, 240 and 180, from when each was one long job.
+
+Why: on 2026-12-22 the containers part of the accounts tests, which takes 7 minutes, ran for 46 on `main` until GitHub lost the runner. It left no log, and with the old limit a runner that stayed up would have held the run for six hours.
+
+When a part grows past a third of its limit, the limit moves with it, in the same commit, with the new measurement here.
+
+A job that fails with "the hosted runner lost communication" has no log to read. It is run again once by itself (`gh run rerun RUN --failed`). If the same part is lost a second time, it is a fault of the test (memory or a hang) and gets a task.
 
 ## Fetch failures
 

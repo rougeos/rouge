@@ -1,8 +1,8 @@
 // An app's declaration: the `kit` section of its package.json (docs/shell-surfaces.md, "The
 // app's id"). Read by `kit-react start`, `dev` and `build`.
 //
-//   "kit": { "id": "io.rouge.Dock", "name": "Dock", "hasWindow": false }
-//   "kit": { "id": "io.rouge.Tasks", "name": "Tasks", "minSize": [640, 420] }
+//   "kit": { "id": "com.rougeos.Dock", "name": "Dock", "hasWindow": false }
+//   "kit": { "id": "com.rougeos.Tasks", "name": "Tasks", "minSize": [640, 420] }
 //
 // - `id`: reverse-DNS, checked against Flatpak's rules for an application id. It is what the
 //   display server knows the app's windows by, and the first part of its shell surfaces' names; dev mode appends `.Devel`.
@@ -15,16 +15,68 @@
 //   to the shell's pieces (the focused window, docs/shell-surfaces.md, "The compositor's feed");
 //   `kit-react shell-piece` then writes `feed = yes` in its piece file, and the compositor hands
 //   it the feed. Default false: the development strip, the background and the painter never have it.
+// - `takesSystemKeys`: with `readsShellFeed`, true for the one piece that is told on its feed of
+//   the system keys (volume, the lights, the media keys) and of Caps Lock, which no app then gets
+//   (T555; docs/shell-surfaces.md, "The compositor's feed"): `kit-react shell-piece` writes
+//   `keys = system`. Only the menu bar.
 // - `minSize`: `[width, height]` in points, the smallest the app's window may be made; none: kit's
 //   default (420 by 400), lowered to the window's size. Only for an app with a window.
+// - `size`: `[width, height]` in points, the window's first size, at least `minSize` on each side;
+//   none: kit's (1000 by 760). Not a fixed size: the person resizes the window, and an app that
+//   keeps its window's last size in its database restores it over this (D501). `--size` overrides
+//   it, for development. Only for an app with a window.
+// - `titleBar`: "shown" (the default) or "hidden": the window without the platform's title bar,
+//   the app drawing its own bar there (docs/protocol.md, "The window's title bar").
+//   `--title-bar` overrides it. Only for an app with a window.
+// - `runsWithoutWindow`: true for an app whose process stays when the person closes its window,
+//   with its state, and that opens and closes its window itself (`<Window>`,
+//   docs/app-structure.md, "An app that runs without a window"; T486). Only for an app with a
+//   window; its JavaScript runs in a worker (the default). Default false: the window's close ends
+//   the process.
+// - `actions`: what a launch may ask of the app beyond showing it and opening files or folders,
+//   each `{ "name": "new-window" }` or `{ "name": "go-to", "input": "text" }` (an action's name:
+//   letters, digits, `-` and `.`; its input: none, or one text). A launch that names another is
+//   refused before the app sees it (docs/app-structure.md, "Launches"). Only for an app with a
+//   window. Default none.
+// - `opens`: the kinds of file or folder an open launch may name (T558,
+//   docs/app-structure.md, "What an app opens"): MIME types, `inode/directory` for a folder,
+//   `type/*` for every kind under a type (the only wildcard). An open launch for any other kind is
+//   refused before any of the app's code runs, and the desktop entry lists them (`MimeType=`).
+//   Only for an app with a window. Default none: the app opens nothing, and every open launch for
+//   it is refused.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** The namespace of our own apps' ids: the one place it is written. */
-export const APP_ID_NAMESPACE = "io.rouge";
+export const APP_ID_NAMESPACE = "com.rougeos";
 
-/** The largest minimum size a window may declare, in points, on either side. */
+/** The most kinds an app may declare in kit.opens: the native side's bound
+ *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
+ *  side reads the other's. */
+export const MAX_OPENS = 256;
+
+/** The largest minimum size or first size a window may declare, in points, on either side. */
 const MIN_SIZE_CAP = 10000;
+
+/** A window's first size when neither its declaration nor a flag gives one, in points. */
+export const DEFAULT_SIZE = [1000, 760];
+
+/** One part of a MIME type, as RFC 6838 names them: a letter or digit, then at most 126 of
+ *  letters, digits and `!#$&^_.+-`. */
+const MIME_PART = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}$/;
+
+/** Why `kind` is not a kind an app may declare it opens, or undefined: `type/subtype` or
+ *  `type/*`, each part as RFC 6838 names them. */
+export function kindProblem(kind) {
+  if (typeof kind !== "string") return "it is not a string";
+  const parts = kind.split("/");
+  if (parts.length !== 2) return "it is not type/subtype";
+  if (!MIME_PART.test(parts[0])) return `its type ${parts[0] === "*" ? "is a wildcard: type/* is the only one" : "is not a MIME type's (letters, digits and !#$&^_.+-, at most 127)"}`;
+  if (parts[1] !== "*" && !MIME_PART.test(parts[1])) return "its subtype is not a MIME type's (letters, digits and !#$&^_.+-, at most 127), nor *";
+  return undefined;
+}
+
+const isSide = (v) => Number.isInteger(v) && v >= 1 && v <= MIN_SIZE_CAP;
 
 /**
  * Why `id` is not a valid application id, or undefined when it is. Flatpak's rules: at most 255
@@ -42,6 +94,37 @@ export function appIdProblem(id) {
     if (!/^[A-Za-z0-9_-]+$/.test(p)) return `the element ${p} has a character other than letters, digits, _ and -`;
     if (p.includes("-") && i < parts.length - 1) return `the element ${p} has a - and is not the last`;
   }
+  return unitNameProblem(id);
+}
+
+/** A string escaped as systemd escapes a unit name (kit_core::launch::systemd_escape): ASCII
+ *  letters, digits, `:`, `_` and `.` kept (but a `.` first), `/` written `-`, every other byte
+ *  `\xNN`. */
+export function systemdEscape(s) {
+  let out = "";
+  for (const [i, b] of [...Buffer.from(s, "utf8")].entries()) {
+    const c = String.fromCharCode(b);
+    if (c === "/") out += "-";
+    else if (c === "." && i === 0) out += "\\x2e";
+    else if (/[A-Za-z0-9:_.]/.test(c)) out += c;
+    else out += `\\x${b.toString(16).padStart(2, "0")}`;
+  }
+  return out;
+}
+
+/** The longest a unit's name may be, in bytes (systemd's own bound). */
+const MAX_UNIT_NAME_BYTES = 255;
+
+/** The user unit of the app `id` (kit_core::launch::unit_name). */
+export function unitName(id) {
+  return `app-${systemdEscape(id)}.service`;
+}
+
+/** Why the app `id`'s user unit could not be named, or undefined: its name, escaped, over
+ *  systemd's bound. */
+export function unitNameProblem(id) {
+  const bytes = Buffer.byteLength(unitName(id), "utf8");
+  if (bytes > MAX_UNIT_NAME_BYTES) return `its user unit's name (app-ID.service, the id escaped as systemd escapes it) would be ${bytes} bytes, over systemd's ${MAX_UNIT_NAME_BYTES}`;
   return undefined;
 }
 
@@ -66,25 +149,88 @@ export function readDeclaration(dir = process.cwd()) {
   if (kit.hasSurfaces === false && kit.hasWindow !== false) throw new Error(`${file}: kit.hasSurfaces is false only for an app without a window (kit.hasWindow false)`);
   if (kit.readsShellFeed !== undefined && typeof kit.readsShellFeed !== "boolean") throw new Error(`${file}: kit.readsShellFeed must be true or false`);
   if (kit.readsShellFeed === true && kit.hasWindow !== false) throw new Error(`${file}: kit.readsShellFeed is only for a piece of the desktop (kit.hasWindow false)`);
-  if (kit.minSize !== undefined) {
-    const isSide = (v) => Number.isInteger(v) && v >= 1 && v <= MIN_SIZE_CAP;
-    if (!Array.isArray(kit.minSize) || kit.minSize.length !== 2 || !kit.minSize.every(isSide)) {
-      throw new Error(`${file}: kit.minSize must be [width, height] in points, two whole numbers from 1 to ${MIN_SIZE_CAP}`);
+  if (kit.takesSystemKeys !== undefined && typeof kit.takesSystemKeys !== "boolean") throw new Error(`${file}: kit.takesSystemKeys must be true or false`);
+  if (kit.takesSystemKeys === true && kit.readsShellFeed !== true) throw new Error(`${file}: kit.takesSystemKeys comes on the compositor's feed, so it needs kit.readsShellFeed`);
+  if (kit.runsWithoutWindow !== undefined && typeof kit.runsWithoutWindow !== "boolean") throw new Error(`${file}: kit.runsWithoutWindow must be true or false`);
+  if (kit.runsWithoutWindow === true && kit.hasWindow === false) throw new Error(`${file}: kit.runsWithoutWindow is for an app with a window (kit.hasWindow is false)`);
+  if (kit.actions !== undefined) {
+    if (!Array.isArray(kit.actions)) throw new Error(`${file}: kit.actions must be a list of { "name": ..., "input"?: "text" }`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.actions is for an app with a window (kit.hasWindow is false)`);
+    const seen = new Set();
+    for (const a of kit.actions) {
+      if (typeof a !== "object" || a === null || typeof a.name !== "string") throw new Error(`${file}: each of kit.actions is { "name": ..., "input"?: "text" }`);
+      if (!/^[A-Za-z0-9.-]{1,255}$/.test(a.name)) throw new Error(`${file}: kit.actions: ${JSON.stringify(a.name)} is not an action's name (letters, digits, - and ., at most 255)`);
+      if (a.input !== undefined && a.input !== "text") throw new Error(`${file}: kit.actions: ${a.name}'s input is "text" or none`);
+      if (Object.keys(a).some((k) => k !== "name" && k !== "input")) throw new Error(`${file}: kit.actions: ${a.name} has a field other than name and input`);
+      if (seen.has(a.name)) throw new Error(`${file}: kit.actions: ${a.name} is named twice`);
+      seen.add(a.name);
     }
-    if (kit.hasWindow === false) throw new Error(`${file}: kit.minSize is for an app with a window (kit.hasWindow is false)`);
+  }
+  if (kit.opens !== undefined) {
+    if (!Array.isArray(kit.opens)) throw new Error(`${file}: kit.opens must be a list of MIME types ("inode/directory" for a folder, "image/*" for every image)`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.opens is for an app with a window (kit.hasWindow is false)`);
+    if (kit.opens.length > MAX_OPENS) throw new Error(`${file}: kit.opens names ${kit.opens.length} kinds; an app declares at most ${MAX_OPENS}`);
+    const seen = new Set();
+    for (const k of kit.opens) {
+      const problem = kindProblem(k);
+      if (problem) throw new Error(`${file}: kit.opens: ${JSON.stringify(k)} is not a MIME type: ${problem}`);
+      // Kinds are named in any case (RFC 6838): kept as written, compared without it.
+      if (seen.has(k.toLowerCase())) throw new Error(`${file}: kit.opens: ${k} is named twice`);
+      seen.add(k.toLowerCase());
+    }
+  }
+  for (const field of ["minSize", "size"]) {
+    const v = kit[field];
+    if (v === undefined) continue;
+    if (!Array.isArray(v) || v.length !== 2 || !v.every(isSide)) {
+      throw new Error(`${file}: kit.${field} must be [width, height] in points, two whole numbers from 1 to ${MIN_SIZE_CAP}`);
+    }
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.${field} is for an app with a window (kit.hasWindow is false)`);
+  }
+  if (kit.size && kit.minSize && (kit.size[0] < kit.minSize[0] || kit.size[1] < kit.minSize[1])) {
+    throw new Error(`${file}: kit.size [${kit.size}] is smaller than kit.minSize [${kit.minSize}] on a side: the first size is at least the smallest`);
+  }
+  if (kit.titleBar !== undefined) {
+    if (kit.titleBar !== "shown" && kit.titleBar !== "hidden") throw new Error(`${file}: kit.titleBar must be "shown" or "hidden", not ${JSON.stringify(kit.titleBar)}`);
+    if (kit.hasWindow === false) throw new Error(`${file}: kit.titleBar is for an app with a window (kit.hasWindow is false)`);
   }
   return {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
-    readsShellFeed: kit.readsShellFeed ?? false,
+    readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
+    ...(kit.size ? { size: [kit.size[0], kit.size[1]] } : {}),
+    ...(kit.titleBar ? { titleBar: kit.titleBar } : {}),
+    ...(kit.opens?.length ? { opens: [...kit.opens] } : {}),
+    ...(kit.actions?.length ? { actions: kit.actions.map((a) => ({ name: a.name, ...(a.input ? { input: a.input } : {}) })) } : {}),
   };
+}
+
+/**
+ * The window's first size and title bar: a launcher's own (`--size WxH`, `--title-bar`, or a
+ * launcher's `launch({ size, titleBar })`) first, then the declaration's (`kit.size`,
+ * `kit.titleBar`), then, for the title bar only, `envTitleBar` (KIT_TITLE_BAR, as before the
+ * field), then kit's default: `{ size: [width, height], titleBar: "shown" | "hidden" | undefined }`
+ * (undefined: the native module's default, shown). Throws on a flag that is malformed.
+ */
+export function windowOf(decl, { size, titleBar } = {}, envTitleBar = undefined) {
+  let first = decl.size ?? DEFAULT_SIZE;
+  if (size !== undefined) {
+    const m = /^([0-9]+)x([0-9]+)$/.exec(String(size));
+    const wh = m ? [Number(m[1]), Number(m[2])] : undefined;
+    if (!wh || !wh.every(isSide)) throw new Error(`--size: expected WIDTHxHEIGHT in points, two whole numbers from 1 to ${MIN_SIZE_CAP}, got ${JSON.stringify(size)}`);
+    first = wh;
+  }
+  if (titleBar !== undefined && titleBar !== "shown" && titleBar !== "hidden") throw new Error(`--title-bar: expected "shown" or "hidden", got ${JSON.stringify(titleBar)}`);
+  return { size: [first[0], first[1]], titleBar: titleBar ?? decl.titleBar ?? envTitleBar };
 }
 
 /**
  * Sets what the native module reads from the declaration (kit_core::backend::WindowSpec):
  * KIT_APP_ID (with `.Devel` in dev mode), KIT_SHELL for an app without a window, KIT_TITLE
- * from the name when none is set, and KIT_MIN_SIZE from the minimum size (the launcher's own
- * channel to the native module: the declaration is the only place an app states it).
+ * from the name when none is set, KIT_MIN_SIZE from the minimum size, KIT_RUNS_WITHOUT_WINDOW
+ * for an app that runs without one, and KIT_OPENS, the kinds it opens, separated by commas (the
+ * launcher's own channel to the native module: the declaration is the only place an app states
+ * them).
  */
 export function applyDeclaration(decl, { dev = false } = {}) {
   if (decl.id) process.env.KIT_APP_ID = dev ? `${decl.id}.Devel` : decl.id;
@@ -92,4 +238,8 @@ export function applyDeclaration(decl, { dev = false } = {}) {
   if (decl.name && process.env.KIT_TITLE === undefined) process.env.KIT_TITLE = decl.name;
   if (decl.minSize) process.env.KIT_MIN_SIZE = `${decl.minSize[0]}x${decl.minSize[1]}`;
   else delete process.env.KIT_MIN_SIZE;
+  if (decl.runsWithoutWindow) process.env.KIT_RUNS_WITHOUT_WINDOW = "1";
+  else delete process.env.KIT_RUNS_WITHOUT_WINDOW;
+  if (decl.opens) process.env.KIT_OPENS = decl.opens.join(",");
+  else delete process.env.KIT_OPENS;
 }

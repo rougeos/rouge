@@ -127,7 +127,7 @@ export interface MenuListProps {
 // Style.
 //
 
-// frosted-2 over the popup blur, a hairline, radius 12, the soft short shadow (shadow-menu: the
+// The material (bg-material over backdrop-material, T061), a hairline, radius 12, the soft short shadow (shadow-menu: the
 // Shadows entry's candidate C in light), 4 pt above and below the rows.
 const Surface = tiwi.view`
   flex
@@ -136,8 +136,8 @@ const Surface = tiwi.view`
   min-w-40
   rounded-xl
   corner-continuous
-  bg-frosted-2
-  backdrop-blur-popup
+  bg-material
+  backdrop-material
   border-hairline
   border-line-1
   dark:border-line-2

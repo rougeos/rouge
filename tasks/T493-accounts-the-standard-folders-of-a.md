@@ -1,0 +1,55 @@
+---
+id: T493
+title: Accounts: the standard folders of a person (documents, downloads and so on) exist and are named in one place
+status: queued
+owner: coordinator
+area: os
+created: 2026-12-22
+updated: 2026-12-22T14:45Z
+blocked: waiting for the owner's answer
+waiting: the owner
+---
+
+## Goal
+
+A new account has no standard folders: ~/user is empty and no user-dirs.dirs file exists (seen on the lab PC with main's development image, 2026-12-22), though spec 04 section 9.3 says the file sets XDG_DOCUMENTS_DIR=$HOME/user/documents and so on.
+
+Asked by the apps coordinator for Files (T484), which shows Home as ~/user and wants the canonical folders, their case, and what a person sees in another language.
+
+To settle and build: which folders an account gets at creation (the account service makes them, since xdg-user-dirs.service is off on purpose), the file that names them for toolkits, written where a program of the person cannot repoint it for anything that grants access (the Flatpak ceiling already refuses the xdg-documents names for that reason), and the rule that names on disk are fixed lowercase English while the name shown is translated by the desktop.
+
+The names on disk, their case, and whether Desktop, Templates, Public and Projects exist at all are the owner's to confirm.
+
+## Choice
+
+Which standard folders does a new account get under its Home, and how are they named on disk?
+
+Today a new account's Home is empty: the base makes no Documents or Downloads folder, and nothing tells apps where they are. The Files app is being built now and needs the list.
+
+Changed since I first asked: in the Files task (T484) you said 'Also, no need for Pictures/Music folders for now. It's getting rarer that people manage these by hand.' So the list below is shorter. I have applied the same reasoning to Videos; say if you want it kept.
+
+What I propose, for you to confirm or change:
+
+- Two folders: documents and downloads.
+- Names on disk are fixed, lowercase and English, and never change with the language. The name a person sees (Documents, Dokumente) is translated by the desktop.
+- Made by the account service when the account is created, so they exist at first sign-in.
+- Not made: pictures, music, videos (your words above), a desktop folder (unless the desktop is to show files on its background), templates and public.
+- An app that asks the system where pictures, music or videos go is told Home itself, which is what the standard does when such a folder is not set. Nothing is created behind the person's back.
+
+Open either way: a folder for code (projects), which dev environments would use by default.
+
+1. Two, lowercase: documents, downloads (Recommended)
+2. Those two, plus videos
+3. Those two, plus projects for code
+4. Capitalized on disk, as on macOS and most Linux systems
+
+## Done when
+
+- [ ] The owner has confirmed the list of folders and their names on disk
+- [ ] A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests
+- [ ] Files and a GTK or Qt file dialog show the same folders
+
+## Log
+
+- 2026-12-22T13:33Z asked: Which standard folders does a new account get under its Home, and how are they named on disk? Today a new account's Home is empty: the base makes no Documents or Downloads folder, and nothing tells apps where they are. The Files app is being built now and needs the list. What I propose, for you to confirm or change: - Names on disk are fixed, lowercase and English, and never change with the language: documents, downloads, pictures, music, videos. The name a person sees (Documents, Dokumente) is translated by the desktop. - Made by the account service when the account is created, so they exist at first sign-in. - Not made: a desktop folder (unless the desktop is to show files on its background), templates and public (rarely used; public only matters once file sharing exists). Open either way: a folder for code (projects), which dev environments would use by default. (1: The five, lowercase: documents, downloads, pictures, music, videos (Recommended); 2: The five, plus projects for code; 3: The five, plus desktop; 4: Capitalized on disk, as on macOS and most Linux systems)
+- 2026-12-22T14:45Z reworded: Which standard folders does a new account get under its Home, and how are they named on disk? Today a new account's Home is empty: the base makes no Documents or Downloads folder, and nothing tells apps where they are. The Files app is being built now and needs the list. Changed since I first asked: in the Files task (T484) you said 'Also, no need for Pictures/Music folders for now. It's getting rarer that people manage these by hand.' So the list below is shorter. I have applied the same reasoning to Videos; say if you want it kept. What I propose, for you to confirm or change: - Two folders: documents and downloads. - Names on disk are fixed, lowercase and English, and never change with the language. The name a person sees (Documents, Dokumente) is translated by the desktop. - Made by the account service when the account is created, so they exist at first sign-in. - Not made: pictures, music, videos (your words above), a desktop folder (unless the desktop is to show files on its background), templates and public. - An app that asks the system where pictures, music or videos go is told Home itself, which is what the standard does when such a folder is not set. Nothing is created behind the person's back. Open either way: a folder for code (projects), which dev environments would use by default. (1: Two, lowercase: documents, downloads (Recommended); 2: Those two, plus videos; 3: Those two, plus projects for code; 4: Capitalized on disk, as on macOS and most Linux systems)

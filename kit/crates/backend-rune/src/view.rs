@@ -1,7 +1,6 @@
 //! The view that turns the core's tree into Rune elements. The app state it reads is in host.rs.
 
 use std::borrow::Cow;
-use std::cell::Cell;
 use std::time::Instant;
 
 use kit_core::NodeId;
@@ -167,7 +166,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             let count = p.count.unwrap_or(0);
             let est = p.estimate.unwrap_or(theme::VLIST_DEFAULT_ESTIMATE);
             let inh3 = inh2.clone();
-            let range = Cell::new((usize::MAX, usize::MAX));
             let list = col()
                 .w_full()
                 .growth(rune::GrowthSpec::default())
@@ -198,12 +196,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 .on_scroll_offset(move |pos| {
                     shared().scrolls.insert(id, pos.offset);
                     crate::rows::scrolled(id, &list_key, pos.offset[1], pos.viewport[1], est, count);
-                    let (first, last) = kit_core::bindings::visible_rows(pos.offset[1], pos.viewport[1], est);
-                    if range.get() != (first, last) {
-                        range.set((first, last));
-                        crate::rows::range_sent(id, first, last.min(count));
-                        emit(Event::Range { id, first, last: last.min(count) });
-                    }
+                    crate::rows::report_range(id, pos.offset[1], pos.viewport[1], est, count);
                 })
                 .child(list)
         }
@@ -270,9 +263,13 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 e = e.secure()
             }
             // Spelling: only when asked, and never in a secure field (the core's rule, T317).
-            // `Correct` marks as `Check` does until the correcting rule exists (T343, D216).
-            if p.effective_spelling() != kit_core::props::Spelling::Off {
+            // `Correct` also corrects a slip when its word ends (autocorrect.rs; T343, D216).
+            let spelling = p.effective_spelling();
+            if spelling != kit_core::props::Spelling::Off {
                 e = e.spellcheck(true)
+            }
+            if let Some(edit) = h.editors.get(&id) {
+                crate::autocorrect::set_correcting(edit.model_id(), spelling == kit_core::props::Spelling::Correct);
             }
             if !p.multiline {
                 e = e.single_line()
@@ -321,6 +318,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A window's own bar (window.rs): what moves the window, and where its controls go.
     if p.moves_window {
         e = crate::window::mover(e)
+    }
+    // In a shell surface whose pointer is by regions: this box takes the pointer (shell.rs).
+    if p.takes_pointer {
+        e = e.hit()
     }
     if let Some(c) = p.window_controls {
         e = crate::window::holder(e, id, c.start)
@@ -549,8 +550,18 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
             tx.live_only();
         });
     }
-    if p.listens(listen::FOCUS) {
-        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::Focus { id, on }));
+    // A field that corrects starts autocorrect's loads at its first focus (autocorrect.rs).
+    let is_correcting = n.kind == Kind::Input && p.effective_spelling() == kit_core::props::Spelling::Correct;
+    let listens_focus = p.listens(listen::FOCUS);
+    if listens_focus || is_correcting {
+        e = e.on_focus_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| {
+            if on && is_correcting {
+                crate::autocorrect::focused();
+            }
+            if listens_focus {
+                emit(Event::Focus { id, on })
+            }
+        });
     }
     if p.listens(listen::FOCUS_WITHIN) {
         e = e.on_focus_within_change(move |_h: &mut Host, on: bool, _tx: &mut Tx| emit(Event::FocusWithin { id, on }));
@@ -707,8 +718,15 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
         col().key("kit-root").w_full().h_full().min_h(0.0).fill(color(theme::window_background(env.dark)))
     }
     .motion(Spring::NONE)
-        // The window's activation: `inactive:` styles follow it, with no JavaScript render.
-        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| h.window_inactive = !focused);
+        // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
+        // losing it closes what a press outside would close (overlay.rs, T560).
+        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| {
+            if !focused && h.window_focused {
+                overlay::window_left(h);
+            }
+            h.window_focused = focused;
+            h.window_inactive = !focused;
+        });
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)

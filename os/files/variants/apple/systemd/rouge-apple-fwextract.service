@@ -1,0 +1,82 @@
+# Extracts per-machine vendor firmware read-only from internal Apple Silicon
+# NVMe APFS containers and atomically publishes /run/rouge-apple-firmware/firmware.
+#
+# Privilege separation: this unit runs as dedicated non-root user
+# rouge-apple-fwextract (UID 852) with zero Linux capabilities (no
+# CAP_SYS_MODULE) and read-only access strictly to internal nvme-apple GPT
+# Apple ISC/APFS partitions granted via udev (70-rouge-apple.rules). Module
+# loading runs in rouge-apple-wireless-load.service only if this unit succeeds.
+[Unit]
+Description=Extract per-machine Apple Silicon vendor firmware
+ConditionPathExists=/sys/firmware/devicetree/base/compatible
+# Wait for udev rules (70-rouge-apple.rules) to apply GROUP:=rouge-apple-fwextract
+# and MODE:=0440 on internal nvme-apple partitions before starting extraction.
+Wants=systemd-udev-settle.service
+After=local-fs.target systemd-udev-settle.service
+Before=network-pre.target bluetooth.target rouge-apple-biometrics.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=rouge-apple-fwextract
+Group=rouge-apple-fwextract
+ExecStart=/usr/libexec/rouge/variants/apple/fwextract --output-dir /run/rouge-apple-firmware/firmware --manifest /run/rouge-apple-firmware/manifest.json
+TimeoutStartSec=30s
+
+# No Linux capabilities at all (no CAP_SYS_MODULE).
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+
+# Filesystem: read-only everywhere except /run/rouge-apple-firmware and private
+# /tmp; /dev/shm and /dev/mqueue are made inaccessible. The extractor creates a
+# private 0700 staging directory under /run/rouge-apple-firmware and atomically
+# renames it into /run/rouge-apple-firmware/firmware on full success.
+ProtectSystem=strict
+ReadWritePaths=/run/rouge-apple-firmware
+RuntimeDirectory=rouge-apple-firmware
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=-/dev/shm -/dev/mqueue
+
+# Hardware access: closed device policy allowing read-only NVMe block nodes
+# (major 259, blkext in /proc/devices); udev further scopes 0440 group access
+# strictly to internal nvme-apple GPT Apple ISC and APFS partitions.
+DevicePolicy=closed
+DeviceAllow=block-blkext r
+
+# Network and IPC: completely isolated.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+PrivateIPC=yes
+RemoveIPC=yes
+KeyringMode=private
+
+# Kernel and process isolation.
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+# Pure Python stdlib (no ctypes/libffi).
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@mount @swap @reboot @module @raw-io @debug @privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+LimitCORE=0
+MemoryMax=128M
+TasksMax=8
+
+[Install]
+WantedBy=multi-user.target

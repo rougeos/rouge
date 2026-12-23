@@ -13,7 +13,6 @@ import { DESKTOP_BAR } from "./desktop.canvas.tsx";
 import { barFrame } from "./screen-corners.ts";
 import { ScreenMask } from "./screenMask.tsx";
 import { NowPlayingNotch } from "./nowPlayingNotch.tsx";
-import { NowPlayingTextChangeContext } from "./nowPlayingTitle.tsx";
 import {
   NOW_PLAYING_GROW_CURVES,
   NOW_PLAYING_GROW_DURATIONS,
@@ -69,12 +68,6 @@ const GROW_CURVES = NOW_PLAYING_GROW_CURVES.map(c => ({ value: c, label: c === "
 const MOTIONS: { value: NowPlayingMotion; label: string }[] = [
   { value: "current", label: "Current" },
   { value: "reference", label: "Reference app's" },
-];
-type TextChange = "before" | "library" | "interrupt";
-const TEXT_CHANGES: { value: TextChange; label: string }[] = [
-  { value: "before", label: "As before" },
-  { value: "library", label: "CrossFade" },
-  { value: "interrupt", label: "CrossFade, at once" },
 ];
 const BLURS = [
   { value: "off", label: "Plain" },
@@ -243,7 +236,6 @@ const Notch: FC = () => {
     growCurve: knob<(typeof NOW_PLAYING_GROW_CURVES)[number]>("strong", [...NOW_PLAYING_GROW_CURVES]),
     motion: knob<NowPlayingMotion>("current", [...NOW_PLAYING_MOTIONS]),
     blur: knob<string>("off", ["off", "on"]),
-    textChange: knob<TextChange>("interrupt", ["before", "library", "interrupt"]),
   });
   // A fade to black: the panel's content comes in from halfway.
   const fades = { out: 100, in: 100, inAt: Number(k.growTime) / 2 };
@@ -284,7 +276,6 @@ const Notch: FC = () => {
             <ControlLabel>Panel</ControlLabel>
             <SegmentedControl label="Motion" options={MOTIONS} value={k.motion} size="small" testID="np-notch-motion" onChange={v => setKnobs({ motion: v })} />
             <SegmentedControl label="Reference's fades" options={BLURS} value={k.blur} size="small" testID="np-notch-motion-blur" onChange={v => setKnobs({ blur: v })} />
-            <SegmentedControl label="Title change" options={TEXT_CHANGES} value={k.textChange} size="small" testID="np-notch-text-change" onChange={v => setKnobs({ textChange: v })} />
           </Controls>
           <Controls>
             <ControlLabel>Current</ControlLabel>
@@ -295,23 +286,21 @@ const Notch: FC = () => {
             <ScreenMask corner="r16" w={SCREEN_W} h={SCREEN_H} shownHeight={SHOWN_H}>
               <Desktop layout="bar-and-dock" barFrame={barFrame("r16", "black", { ...DESKTOP_BAR, w: SCREEN_W })} hasDock={false} testID="np-notch-desktop" />
             </ScreenMask>
-            <NowPlayingTextChangeContext.Provider value={k.textChange}>
-              <NowPlayingNotch
-                state={k.state}
-                track={track}
-                elapsed={Math.min(elapsed, track.length)}
-                screenWidth={SCREEN_W}
-                notchWidth={NOTCH_W}
-                hasOutline={k.outline === "on"}
-                isAnimated={isLive}
-                rate={Number(k.rate)}
-                grow={grow}
-                testID="np-notch"
-                onPrevious={() => step(-1)}
-                onPlayPause={playPause}
-                onNext={() => step(1)}
-              />
-            </NowPlayingTextChangeContext.Provider>
+            <NowPlayingNotch
+              state={k.state}
+              track={track}
+              elapsed={Math.min(elapsed, track.length)}
+              screenWidth={SCREEN_W}
+              notchWidth={NOTCH_W}
+              hasOutline={k.outline === "on"}
+              isAnimated={isLive}
+              rate={Number(k.rate)}
+              grow={grow}
+              testID="np-notch"
+              onPrevious={() => step(-1)}
+              onPlayPause={playPause}
+              onNext={() => step(1)}
+            />
           </Screen>
           <Strip>
             {ROW_ONE.map(s => <Still key={s.caption} still={s} />)}

@@ -20,18 +20,42 @@ frame recorder, KIT_WATCH_DRAWN, read through the inspect request `lists`). A la
 - `cross-fade.resize.animated`: the box takes the new length on a spring, so the word after it
   slides (drawn at two places or more between its two rests); `.instant`: with resize instant it
   jumps (never drawn between them).
+- `cross-fade.follow.*` (T532): what surrounds a cross-fade whose size changes follows it when its
+  author gives the surrounding box the same spring (the core's rule: an element with no curve takes
+  its parent's or a direct child's, nothing further). In a row centered in a 320 point box and
+  given `spring-settle`, the row and the word on each side of the text, and the word after a box
+  given the spring between the text and its row, each move on the text's curve, frame by frame:
+  in every frame, the share of its way it has gone is within 0.1 of the share of its way the
+  text's box has grown, and at least two frames are between its rests. Without the spring
+  (`.today.*`) the same numbers are printed and not judged: the row and what is in it jump.
 - `cross-fade.align`: in a 320 point box, the arriving layer starts at the box's start, is
   centered in it, or ends at its end, in every frame of a change.
 - `cross-fade.element`: an element keyed by contentKey (a square, then a card twice as wide):
   the two layers cross, and the word after it slides.
-- `cross-fade.flood`, `.every-frame` (wait, the default): 200 changes in a second, and one every
-  16 ms: at most two layers are seen in any frame (one leaving, one arriving: drawn at more than 5%
-  opacity) and at most three drawn at all (the renderer's fade ends on a spring's tail, a few ms
-  after the duration, when the next change may start), the stream ends on its last text, named by
-  it, with one layer at rest. Printed: how many changes were shown.
-- `cross-fade.interrupt`: the same flood with every change at once: it ends on the last text with
-  one layer, and the layers drawn in one frame stay under the bound the exit's length gives (one
-  per change during an exit, plus two). Printed: the most layers in one frame.
+- `cross-fade.flood`, `.every-frame`: 200 changes in a second, and one every 16 ms: a change during
+  a cross-fade is held until it ends and then the latest is shown (T342), so at most two layers
+  are seen in any frame (one leaving, one arriving: drawn at more than 5% opacity) and at most
+  three drawn at all (the renderer's fade ends on a spring's tail, a few ms after the duration,
+  when the next change may start); the stream ends on its last text, named by it, with one layer
+  at rest. `.readable`: in every frame from the first change until the last has settled, the
+  most opaque layer is drawn at 0.45 or more: about half, the floor where two fades cross (see
+  FLOOR; lowest drawn 0.50, T342), where starting every change at once left the box under half
+  in 53 of 68 frames. Printed: how many changes were shown, and the lowest and the median of the
+  most opaque layer.
+- `cross-fade.truncate.*` (T547): a text longer than its row (200 points) stays inside it and
+  ends in an ellipsis, with no class from its author. `.rest`: at rest the text is cut to the row,
+  and the row's picture is the picture of the same text in a plain text that shrinks and
+  truncates (at most 1% of its pixels differ). `.long`, `.shorter`, `.longer`: in every frame of
+  a change to another long text, to a short one and back to a long one, every text drawn (both
+  layers) is inside the row; at rest a long text fills the row and a short one is whole.
+  The cross-fade's box, and in `.long.tail`, `.shorter.tail`, `.longer.tail` a fixed 24 point box
+  at the end of a row holding the same text (a header's title and its button), pass the row's end
+  by no more than spring-settle's own overshoot of the distance they travel (its bounce read from
+  the theme: damping ratio 1 - bounce, overshoot exp(-ratio pi / sqrt(1 - ratio^2)), 0.63% for
+  0.15) plus 0.25 pt. `.long.seeded`, `.longer.seeded`: the same row with the cross-fade's box kept
+  from shrinking (shrink-0, as before T547) passes that bound: the check sees the fault.
+- `cross-fade.quick.latest`, `.continues`, `.layers`, `.width` (T342): three changes 60 ms apart,
+  inside one fade, as quick presses make (see `quick`). Printed frame by frame.
 - `cross-fade.leak`: 500 changes, one every 2 ms: the app's tree has as many nodes after as before,
   and each box draws one layer, at rest.
 - `cross-fade.label`: assistive technology sees the box named by the new text while the old one
@@ -52,9 +76,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, find  # noqa: E402
+import caret as C  # noqa: E402
 
 OUT = os.path.join(KIT, "tests", "results", "cross-fade")
 LAST = "Last of the stream"
+# The lowest the most opaque layer may be drawn in a stream (cross-fade.flood.readable): see there.
+FLOOR = 0.45
 failures = []
 
 
@@ -100,6 +127,12 @@ def inked(frame, box):
 def seen_layers(frame, box):
     """The layers of `box` that a reader can see in a frame: drawn at more than 5% opacity."""
     return {k: v for k, v in layers(frame, box).items() if v["opacity"] > 0.05}
+
+
+def is_settled(frame, box):
+    """Whether the frame draws one layer of `box`, whole."""
+    ids = sorted(layers(frame, box), key=layer_n)
+    return bool(ids) and frame[ids[-1]]["opacity"] > 0.99 and len(ids) == 1
 
 
 def xs_of(frames, id):
@@ -150,15 +183,158 @@ def exit_ms(frames, id):
     return (at[-1] - at[0]) if at else None
 
 
+def layer_n(id):
+    return int(id.rsplit("-", 1)[1])
+
+
+def quick(a, pre, frames):
+    """Three changes 60 ms apart, inside one fade (c-quick: "Quick one", "Quick two, a longer one",
+    "Quick three"), read frame by frame for `cf`. Prints every frame, and checks what the owner chose
+    (T342: a change during a cross-fade is held until it ends, then the latest is shown):
+    `.latest`: two layers are made, the first change's and the last's (the middle one is skipped),
+    the last drawn at its own width within 330 ms of the first (the fade is 250 ms; measured 260 to
+    269 on the workflow's runners), and the box is named by the last text;
+    `.continues`: a layer that leaves is not cut short (it does not drop below what it showed),
+    never brightens while it leaves, and no layer comes back to full opacity once it has faded;
+    `.layers`: at most two seen in any frame (one leaving, one arriving: over 5% opacity);
+    `.width`: the box ends at the last content's width, with one layer."""
+    box, name = "cf", "cross-fade.quick"
+    k = max((layer_n(i) for i in layers(pre[-1][1], box)), default=0) if pre else 0
+    t0 = frames[0][0] if frames else 0
+    rows = []
+    for t, f in frames:
+        ls = layers(f, box)
+        rows.append([round(t - t0), round(f.get(box, {}).get("rect", [0, 0, 0])[2], 1),
+                     {i.rsplit("-", 1)[1]: [round(v["opacity"], 2), round(v.get("blur", 0), 1), "x" if v["exiting"] else "e", round(v["rect"][2], 1)] for i, v in sorted(ls.items())}])
+    print(f"MEASURE {name}: [ms, box width, {{layer: [opacity, blur, e(ntering or at rest) / x(leaving), width]}}] " + json.dumps(rows), flush=True)
+    new_ids = sorted({i for _, f in frames for i in layers(f, box) if layer_n(i) > k}, key=layer_n)
+    if not new_ids:
+        check(name, False, "no new layer drawn")
+        return
+    last = frames[-1][1]
+    final_w = last.get(new_ids[-1], {}).get("rect", [0, 0, -1])[2]
+    first = next(t for t, f in frames if any(i in f for i in new_ids))
+    shown_at = next((t for t, f in frames if new_ids[-1] in f and abs(f[new_ids[-1]]["rect"][2] - final_w) <= 0.5), None)
+    gap = (shown_at - first) if shown_at is not None else None
+    most = max(len(seen_layers(f, box)) for _, f in frames)
+    label = label_of(a, box)
+    print(f"MEASURE {name}: layers made {len(new_ids)}, the last content drawn {gap if gap is None else round(gap)} ms after the first change, most seen in one frame {most}, named {label!r}", flush=True)
+    check(f"{name}.latest", len(new_ids) == 2 and gap is not None and gap <= 330 and label == "Quick three", {"layers": new_ids, "ms": gap, "label": label})
+    check(f"{name}.layers", most <= 2, {"most seen": most})
+    faults = []
+    for i in {i for _, f in frames for i in layers(f, box)}:
+        series = [(t, f[i]) for t, f in frames if i in f]
+        was_full, faded = False, False
+        for (t1, p), (t2, n) in zip(series, series[1:]):
+            # Cut short: a layer that starts to leave drops below what it showed. (It may show more
+            # than in the frame before: its entrance went on until it was taken away, and a loaded
+            # machine draws frames 30 to 40 ms apart, seen 0.02 then 0.25 in T342.)
+            if n["exiting"] and not p["exiting"] and n["opacity"] < p["opacity"] - 0.1:
+                faults.append([i, round(t2 - t0), "cut", round(p["opacity"], 2), round(n["opacity"], 2)])
+            # An exit starts from the opacity drawn, and may rise by a hundredth or two in its
+            # first frames (measured 0.02, T342): more is a fault.
+            if n["exiting"] and p["exiting"] and n["opacity"] > p["opacity"] + 0.03:
+                faults.append([i, round(t2 - t0), "brightens", round(p["opacity"], 2), round(n["opacity"], 2)])
+            was_full = was_full or p["opacity"] > 0.99
+            faded = faded or (was_full and n["opacity"] < 0.95)
+            if faded and n["opacity"] > 0.99:
+                faults.append([i, round(t2 - t0), "full again"])
+    check(f"{name}.continues", not faults, faults[:8])
+    width = last.get(box, {}).get("rect", [0, 0, 0])[2]
+    check(f"{name}.width", abs(width - final_w) <= 0.5 and list(layers(last, box)) == [new_ids[-1]], {"box": width, "last layer": final_w, "drawn": list(layers(last, box))})
+
+
+def truncate(a):
+    """cross-fade.truncate.*: see the header."""
+    # A text longer than its row: inside it, with an ellipsis, at rest and in every frame of a
+    # change (T547).
+    # The texts drawn, strictly. The box and what follows it are judged against their spring's own
+    # overshoot (past_end).
+    def outside(frames, which="texts"):
+        out = []
+        for t, f in frames:
+            row = f.get("ct-box")
+            if not row:
+                continue
+            r0, r1 = row["rect"][0], row["rect"][0] + row["rect"][2]
+            for k, n in f.items():
+                if (k == "ct") if which == "box" else (k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01):
+                    x0, x1 = n["rect"][0], n["rect"][0] + n["rect"][2]
+                    if x0 < r0 - 0.5 or x1 > r1 + 0.5:
+                        out.append([round(t), k, round(x0, 1), round(x1, 1), round(r0, 1), round(r1, 1)])
+        return out
+    def shown_width(frames):
+        last = frames[-1][1] if frames else {}
+        texts = [(k, n) for k, n in last.items() if k.startswith("ct-") and k.endswith("-text") and not n["exiting"]]
+        return round(texts[-1][1]["rect"][2], 1) if texts else None
+    settle(a)
+    frames = record(a, lambda: None, 0.1)
+    w = shown_width(frames)
+    p1, p2 = os.path.join(OUT, "truncate-crossfade.png"), os.path.join(OUT, "truncate-plain.png")
+    a.inspect.call("snapshot", path=p1, id="ct-box")
+    a.inspect.call("snapshot", path=p2, id="ct-ref")
+    (w1, h1, r1), (w2, h2, r2) = C.read_png(p1), C.read_png(p2)
+    differ = sum(1 for y in range(min(h1, h2)) for x in range(min(w1, w2)) if max(abs(r1[y][x][i] - r2[y][x][i]) for i in range(3)) > 8) if (w1, h1) == (w2, h2) else -1
+    seen = {"text width": w, "outside": outside(frames)[:6], "pixels differing from a plain truncated text": differ, "of": w1 * h1}
+    print(f"MEASURE cross-fade.truncate.rest: {json.dumps(seen)}", flush=True)
+    check("cross-fade.truncate.rest", w is not None and 170 <= w <= 200.5 and not seen["outside"] and 0 <= differ <= 0.01 * w1 * h1, seen)
+    for name, is_long in (("long", True), ("shorter", False), ("longer", True)):
+        frames = record(a, lambda: press(a, "c-long"))
+        w, out = shown_width(frames), outside(frames)
+        both = sum(1 for _, f in frames if sum(1 for k, n in f.items() if k.startswith("ct-") and k.endswith("-text") and n["opacity"] > 0.01) == 2)
+        box = past_end(frames, "ct-box", "ct")
+        seen = {"frames": len(frames), "with both texts": both, "outside": out[:6], "text width at rest": w, "the box": box}
+        print(f"MEASURE cross-fade.truncate.{name}: {json.dumps(seen)}", flush=True)
+        fits = w is not None and (170 <= w <= 200.5 if is_long else w < 120)
+        check(f"cross-fade.truncate.{name}", both > 0 and not out and fits and box["within"], seen)
+        # The header's case: a title and, at the row's end, a fixed 24 point box (ctb-tail), which
+        # follows the text's box on its spring. Neither passes the row's end by more than that
+        # spring's own overshoot; the seeded case, the same row with the cross-fade's box kept from
+        # shrinking (className shrink-0, as before T547), must pass it by far more.
+        for case, id, must in (("tail", "ctb", True), ("seeded", "ctx", False)):
+            seen = past_end(frames, f"{id}-box", f"{id}-tail")
+            print(f"MEASURE cross-fade.truncate.{name}.{case}: {json.dumps(seen)}", flush=True)
+            if case == "tail" or is_long:
+                check(f"cross-fade.truncate.{name}.{case}", seen["within"] == must and seen["frames"] > 0, seen)
+
+
+def settle_overshoot():
+    """The share of its travel spring-settle passes its rest by: its bounce, from the design's
+    theme (--spring-settle: duration bounce), as a damping ratio of 1 - bounce, and an
+    underdamped spring's first overshoot, exp(-ratio * pi / sqrt(1 - ratio^2))."""
+    css = open(os.path.join(KIT, "design", "theme.css")).read()
+    bounce = float(re.search(r"--spring-settle:\s*[\d.]+\s+([\d.]+)", css).group(1))
+    ratio = 1 - bounce
+    return math.exp(-ratio * math.pi / math.sqrt(1 - ratio * ratio)) if ratio < 1 else 0.0
+
+
+def past_end(frames, row_id, id):
+    """How far `id`'s end passes `row_id`'s end, in any frame, against the bound: spring-settle's
+    overshoot of the distance its end travels, plus 0.25 pt for the frame's reading."""
+    rows = [(f[id]["rect"][0] + f[id]["rect"][2], f[row_id]["rect"][0] + f[row_id]["rect"][2]) for _, f in frames if id in f and row_id in f]
+    if not rows:
+        return {"frames": 0, "within": False}
+    travel = abs(rows[-1][0] - rows[0][0])
+    past = max(e - r for e, r in rows)
+    bound = settle_overshoot() * travel + 0.25
+    return {"frames": len(rows), "travel": round(travel, 1), "most past the row's end": round(past, 2), "bound": round(bound, 2), "within": past <= bound}
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     bundle = os.path.join(HERE, "app", "dist", "crossFade.mjs")
-    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cx", "cl", "ce", "cm", "ca-start", "ca-center", "ca-end"))
-    a = App(bundle=bundle, size="720x640", env={"KIT_WATCH_DRAWN": watch})
+    watch = ",".join(f"{b},{b}-*" for b in ("cf", "ci", "cl", "cc", "ccs", "cw", "cws", "ct", "ctb", "ctx", "ce", "cm", "ca-start", "ca-center", "ca-end"))
+    a = App(bundle=bundle, size="720x1120", env={"KIT_WATCH_DRAWN": watch})
     try:
         a.wait_first_frame()
         a.wait_sockets()
         settle(a, 0.4)
+        # CROSS_FADE_ONLY=truncate CROSS_FADE_ROUNDS=n: the truncation checks alone, n times (to
+        # read them at a few processor counts, T547).
+        if os.environ.get("CROSS_FADE_ONLY") == "truncate":
+            for _ in range(int(os.environ.get("CROSS_FADE_ROUNDS", "1"))):
+                truncate(a)
+            return len(failures)
 
         # The first render: mounted in an animated batch, drawn at rest.
         frames = record(a, lambda: press(a, "cm-show"), 0.6)
@@ -203,6 +379,32 @@ def main():
         # The box's size: on a spring (the word after slides) or at once (it jumps).
         xs = xs_of(frames, "cf-after")
         check("cross-fade.resize.animated", len(xs) > 1 and abs(xs[-1] - xs[0]) > 20 and len(between(xs)) >= 2, {"from": xs[:1], "to": xs[-1:], "between": len(between(xs))})
+        # What surrounds it follows its size when given the same spring (T532), frame by frame on
+        # the text's curve; without it, today's jump, printed and not judged.
+        def follow(box, id, i):
+            """How `id`'s rect[i] (0: x, 2: width) goes its way against the growth of `box`'s width."""
+            rows = [(f[box]["rect"][2], f[id]["rect"][i]) for _, f in frames if box in f and id in f]
+            if len(rows) < 2:
+                return {"frames": len(rows)}, False
+            (w0, v0), (w1, v1) = rows[0], rows[-1]
+            gaps = [abs((v - v0) / (v1 - v0) - (w - w0) / (w1 - w0)) for w, v in rows] if abs(v1 - v0) > 5 and abs(w1 - w0) > 5 else []
+            first = next((round((v - v0) / (v1 - v0), 2) for w, v in rows if abs(v - v0) > 0.5), None) if abs(v1 - v0) > 5 else None
+            seen = {"way": round(v1 - v0, 1), "between": len(between([v for _, v in rows])), "largest gap to the text": round(max(gaps), 2) if gaps else None, "share of the way in its first move": first}
+            return seen, bool(gaps) and max(gaps) <= 0.1 and seen["between"] >= 2
+        for half, (row, box, wrap) in (("", ("ccs", "ccs", "cws")), (".today", ("cc", "cc", "cw"))):
+            for name, (b, id, i) in {
+                "row": (box, f"{row}-row", 2),
+                "before": (box, f"{row}-before", 0),
+                "after": (box, f"{row}-after", 0),
+                "box-between": (wrap, f"{wrap}-after", 0),
+            }.items():
+                seen, ok = follow(b, id, i)
+                print(f"MEASURE cross-fade.follow{half}.{name}: {json.dumps(seen)}", flush=True)
+                if not half:
+                    check(f"cross-fade.follow.{name}", ok, seen)
+        # The word after the text in its own row (T318's case), by the same measure: printed.
+        seen, _ = follow("cf", "cf-after", 0)
+        print(f"MEASURE cross-fade.follow.sibling: {json.dumps(seen)}", flush=True)
         xs = xs_of(frames, "ci-after")
         check("cross-fade.resize.instant", len(xs) > 1 and abs(xs[-1] - xs[0]) > 20 and not between(xs), {"from": xs[:1], "to": xs[-1:], "between": between(xs)[:6]})
         # Alignment in a wider box, in every frame of the change.
@@ -245,27 +447,47 @@ def main():
         xs = xs_of(frames, "ce-after")
         check("cross-fade.element", bool(both) and len(between(xs)) >= 2, {"frames with both": len(both), "after": [xs[:1], xs[-1:]], "between": len(between(xs))})
 
-        # Streams of changes: wait (the default) and interrupt.
+        truncate(a)
+
+        # Three changes inside one fade.
+        settle(a)
+        pre = record(a, lambda: None, 0.1)
+        frames = record(a, lambda: press(a, "c-quick"), 1.0)
+        quick(a, pre, frames)
+        press(a, "c-next")
+        settle(a)
+
+        # Streams of changes: each shows a change at a time, held until the fade in progress ends,
+        # and stays readable in every frame (T342); they end on the latest.
         nodes_before = count_nodes(a.tree())
-        exit_len = None
         for name, button in (("flood", "c-flood"), ("every-frame", "c-frames")):
             frames = record(a, lambda: press(a, button), 1.8)
-            most = max((len(seen_layers(f, "cf")) for _, f in frames), default=0)
-            drawn = max((len(inked(f, "cf")) for _, f in frames), default=0)
-            three = [{k: round(v["opacity"], 3) for k, v in inked(f, "cf").items()} for _, f in frames if len(inked(f, "cf")) > 2]
-            shown = len({k for _, f in frames for k in layers(f, "cf")})
+            box = "cf"
+            most = max((len(inked(f, box)) for _, f in frames), default=0)
+            seen = max((len(seen_layers(f, box)) for _, f in frames), default=0)
+            shown = len({k for _, f in frames for k in layers(f, box)})
             last = frames[-1][1] if frames else {}
-            at_rest = [k for k, v in layers(last, "cf").items() if not v["exiting"]]
-            print(f"MEASURE cross-fade.{name}: frames {len(frames)}, layers drawn {shown}, most seen in one frame {most} (opacity over 0.05), most drawn {drawn}; frames with three {three[:6]}; interrupt: most {max((len(inked(f, 'cx')) for _, f in frames), default=0)}", flush=True)
-            check(f"cross-fade.{name}", most <= 2 and drawn <= 3 and label_of(a, "cf") == LAST and len(layers(last, "cf")) == 1 and len(at_rest) == 1,
-                  {"most": most, "label": label_of(a, "cf"), "last frame": {k: [round(v["opacity"], 2), v["exiting"]] for k, v in layers(last, "cf").items()}})
+            at_rest = [k for k, v in layers(last, box).items() if not v["exiting"]]
+            # In each frame from the first change until the last has settled, the most opaque
+            # layer: a frame where it is under FLOOR is a faint or blank box. Its floor is where
+            # one fade crosses the other. The arriving layer rises on the fade's curve e(t) and the
+            # leaving one falls on s * (1 - e(t)) from s, the opacity it had when the change came,
+            # so the two meet at s / (1 + s) whatever the curve, and no frame can show the most
+            # opaque layer lower than that. A held change starts when the fade before has run its
+            # duration, its layer at about 0.98 on the spring's tail (cross-fade.change): a floor
+            # of about 0.495, drawn as 0.50 and 0.51 at the lowest (T342), once under 0.5. FLOOR
+            # 0.45 is a starting opacity of 0.82; starting every change at once was under half in
+            # 53 of 68 frames, median 0.03.
+            tops = [max((v["opacity"] for v in layers(f, box).values()), default=0) for _, f in frames]
+            start = next((n for n, (_, f) in enumerate(frames) if len(layers(f, box)) > 1), len(frames))
+            end = next((n for n in range(start, len(frames)) if is_settled(frames[n][1], box)), len(frames))
+            run = tops[start:end]
+            faint = sum(1 for t in run if t < FLOOR)
+            print(f"MEASURE cross-fade.{name}: frames {len(frames)}, changes shown {shown}, most drawn in one frame {most}, most seen (over 5% opacity) {seen}; while it runs ({len(run)} frames) the most opaque layer is under half in {sum(1 for t in run if t < 0.5)} and under {FLOOR} in {faint}, lowest {round(min(run), 2) if run else None}, median {round(sorted(run)[len(run) // 2], 2) if run else None}", flush=True)
+            check(f"cross-fade.{name}", seen <= 2 and most <= 3 and label_of(a, box) == LAST and len(layers(last, box)) == 1 and len(at_rest) == 1,
+                  {"most seen": seen, "most drawn": most, "label": label_of(a, box), "last frame": {k: [round(v["opacity"], 2), v["exiting"]] for k, v in layers(last, box).items()}})
+            check(f"cross-fade.{name}.readable", len(run) > 0 and faint == 0, {"frames": len(run), f"under {FLOOR}": faint, "lowest": round(min(run), 2) if run else None})
             if name == "flood":
-                exit_len = max((exit_ms(frames, k) or 0) for k in {k for _, f in frames for k in layers(f, "cx")})
-                bound = math.ceil(exit_len / 5) + 2 if exit_len else None
-                cx_most = max((len(inked(f, "cx")) for _, f in frames), default=0)
-                print(f"MEASURE cross-fade.interrupt: exit {exit_len} ms, most layers in one frame {cx_most}, bound {bound}", flush=True)
-                check("cross-fade.interrupt", bool(bound) and cx_most <= bound and label_of(a, "cx") == LAST and len(layers(last, "cx")) == 1,
-                      {"most": cx_most, "bound": bound, "label": label_of(a, "cx"), "last": list(layers(last, "cx"))})
                 check("cross-fade.live", (find(a.tree(), "cl") or {}).get("role") == "status" and label_of(a, "cl") == LAST,
                       {"role": (find(a.tree(), "cl") or {}).get("role"), "label": label_of(a, "cl")})
             press(a, "c-next")
@@ -276,7 +498,7 @@ def main():
         settle(a)
         nodes_after = count_nodes(a.tree())
         last = frames[-1][1] if frames else {}
-        per_box = {b: len(layers(last, b)) for b in ("cf", "ci", "cx", "cl")}
+        per_box = {b: len(layers(last, b)) for b in ("cf", "ci", "cl")}
         check("cross-fade.leak", nodes_after == nodes_before and all(v == 1 for v in per_box.values()),
               {"nodes before": nodes_before, "after": nodes_after, "layers drawn": per_box})
 

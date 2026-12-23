@@ -275,6 +275,360 @@ The pieces, all in `@rouge-kit/react` (`packages/react/src/fakes.tsx`):
   ([component-style.md](component-style.md#text)). The Tasks app was moved from its `strings.ts`
   to them without a change to a controller (T170).
 
+## When the process ends
+
+**An app that is correct only because it gets this event is not correct.** It writes as the
+person works ([D501](../../specs/10-reactive-data.md#reopening-with-work-intact)): a crash, a
+kill, a power cut or a failed start end the process with nothing of the app run. What the
+framework gives is a short last moment to finish a write the app holds on purpose, such as a
+draft saved a few hundred milliseconds after the last key, so that the last keys are not lost
+when the person closes the window right after typing them.
+
+`onClosing(handler)`, from `@rouge-kit/react`, runs the handler once as the app's process is
+about to end, with why, and returns a function that removes it. It is called in a controller's
+effect, so that a component that goes away takes its handler with it:
+
+- **Several handlers may be registered.** All are called; the process ends when all have
+  settled (a handler may return a promise) or **200 ms** after the event, whichever comes first,
+  whatever the app is doing then. A handler that throws or rejects is named in one line of the
+  app's log and does not stop the others. A handler that is still running at the bound is not
+  told: the process ends. The framework's log says so in one line. (With the app on the drawing
+  thread, `KIT_THREAD=interface`, a handler that never returns holds the thread that would end
+  the process; it is ended 300 ms after the bound instead.)
+- **The reason is one of three:** `"closed"` (the person closed the app's last window: its close
+  button, the window menu, a shortcut), `"quit"` (the app was asked to quit with its window open:
+  its Quit command, the Dock, the app's own call) and `"ended"` (the system ended it: a
+  termination, hang-up or interrupt signal, as at the end of a session, an update restarting it,
+  a terminal closed or Ctrl-C). D501 tells the first from the other two: an explicit close
+  retires the window from the open set, a quit or a restart keeps it.
+- **The event is the process's, not a window's.** An app has one window per process today. When
+  it has several, closing one of them while others stay open gives nothing from this: that is the
+  window's own close, for the window's component to handle. An app that runs without a window
+  (below) never gets `"closed"`: its window's close does not end its process.
+- **The bound is one constant,** `CLOSING_BOUND` in `crates/core/src/backend.rs`, agreed with the
+  apps' coordinator (T432). It stands until an app shows a write it must hold longer than 100 ms.
+- **A close before the app's first render** (T569). The app's thread connects to the framework in
+  its first `render()`, which an app may hold while it prepares its data. A close, a quit or a
+  signal before then is held, and the event comes as the app renders, its window hidden
+  meanwhile; the bound starts then. An app that has not rendered 2 s after the close
+  (`CONNECT_BOUND`, `crates/backend-rune/src/closing.rs`) is not told: the process ends, said in
+  one line of its log.
+
+Which exits give the event:
+
+| The process ends because | The event |
+| --- | --- |
+| the person closed the last window | `"closed"` |
+| the app was asked to quit with its window open (Quit, the Dock, its own call) | `"quit"` |
+| SIGTERM, SIGHUP or SIGINT (a session ending on Linux, an update, a closed terminal, Ctrl-C) | `"ended"`. The first signal of the three once the closing has begun is that closing, already under way (under the app's unit the manager's stop follows the release of its name, T579); one after it ends the process at once. |
+| SIGHUP to an app started with it ignored (`nohup`) | `"ended"` all the same: the runtime (Node) sets an inherited ignored signal back to its default as it starts, before the framework's code runs, so a hang-up ends the app as it did before, now with the event |
+| a crash, SIGKILL, a power cut | none |
+| a failed start (T384's exit, `start-failure.mjs`): nothing of the app ran | none |
+| the bound itself, or a second signal during the closing | none (it is the end of the event) |
+| on macOS, logging out, restarting or shutting down | none today: the renderer skips its last step on a session end (T432; not verified on the test machine, and to be done as a task of its own) |
+
+With the interface-thread model (`KIT_THREAD=interface`, [threads.md](threads.md)) the app's own
+`process.on("SIGTERM")` (or SIGINT, SIGHUP) replaces the framework's catch of that signal: an app
+that wants the event on a signal registers no listener of its own for it.
+
+The template: a draft that is saved 300 ms after the last change, and at once as the process
+ends, `useDraft.ts`. The text being typed is the composer's own state; it starts from `saved`
+and calls `change` on each edit:
+
+```ts
+// A message's draft, saved as the person types: the composer's controller
+// (kit/docs/app-structure.md, "When the process ends").
+import { useEffect, useRef } from "react";
+import { getDb, useLiveQuery } from "@rouge-kit/live-query";
+import { controller, onClosing } from "@rouge-kit/react";
+
+// How long after the last change the draft is written.
+const SAVE_MS = 300;
+
+export interface DraftController {
+  readonly saved: string;
+  readonly change: (text: string) => void;
+}
+
+export const useDraft = controller(function useDraft(threadId: number): DraftController {
+  const [row] = useLiveQuery<{ draft: string }>("SELECT draft FROM threads WHERE id = ?", [threadId], ["threads"]);
+  const held = useRef<string | undefined>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const save = () => {
+    clearTimeout(timer.current);
+    if (held.current === undefined) return;
+    getDb().run("UPDATE threads SET draft = ? WHERE id = ?", [held.current, threadId], ["threads"]);
+    held.current = undefined;
+  };
+  // The held draft is written when the composer goes away, and as the process ends.
+  useEffect(() => {
+    const off = onClosing(save);
+    return () => {
+      off();
+      save();
+    };
+  }, [threadId]);
+  const change = (text: string) => {
+    held.current = text;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(save, SAVE_MS);
+  };
+  return { saved: row?.draft ?? "", change };
+});
+```
+
+A fake of this controller (`fake(useDraft, …)`) registers nothing: a canvas entry has no
+process of its own to end. The check that holds the event is `closing` in the behaviour suite
+(`packages/components/test/closing.py`): a write held for 30 ms is on disk after a close and
+after each of the three signals, a handler that never settles and one that never returns are
+ended at the bound, and a third signal ends the process at once (the second is the closing under
+way); `launches` holds the same under the app's unit's stop.
+
+## The window's first size and its title bar
+
+An app states them in its declaration, beside its minimum size (T561;
+[shell-surfaces.md](shell-surfaces.md), "The app's id"):
+
+```json
+"kit": { "id": "com.rougeos.Files", "name": "Files", "minSize": [680, 360], "size": [980, 600], "titleBar": "hidden" }
+```
+
+- **`size` is the window's first size, not a fixed one.** The person resizes the window. An app
+  that resumes the person's work keeps its window's last size in its database (D501), and that
+  size is the one to restore over this one; `size` is what a window opens at when nothing was
+  kept. Kit has no call yet for an app to open its window at a size of its own, so today every
+  window opens at `size`.
+- **Every way of starting reads them**: `kit-react start` and `dev`, the unit and the desktop entry
+  the image ships, a start by the session's bus, and a window a kept app opens again. So they are
+  never written on a command line; `--size` and `--title-bar` go over them, for development only.
+
+## An app that runs without a window
+
+An app may keep its process, and all it holds, when the person closes its window, so that its next
+window opens at once (T486, D225; the design is
+[proposals/app-lifetime.md](proposals/app-lifetime.md)). Files does, for its folder cache. An app
+says so in its declaration, the `kit` section of its `package.json`:
+
+```json
+"kit": { "id": "com.rougeos.Files", "name": "Files", "runsWithoutWindow": true }
+```
+
+Who may: today, our own system apps. An app of anyone else will run without a window only while
+it shows a status icon (D173, answer 5; T108), which is not built yet. An app without the field
+sees no change at all.
+
+What changes for an app that declares it:
+
+- **Its window follows its `<Window>`.** The app renders its window's content inside a `<Window>`
+  from `@rouge-kit/react`. Rendered, the window opens; removed, it closes. One at a time for now:
+  a second is not drawn, and a line in the log says so.
+- **The person's close leaves the process.** The window goes, its content is taken down, and the
+  `<Window>`'s `onClose` is called. The app removes the `<Window>` there, and forgets the window if
+  it keeps windows: a close the person asks for retires it (D501). Until the `<Window>` is removed
+  and rendered again, it draws nothing.
+- **A close before the app has drawn.** The window a start opens may be closed before the app has
+  rendered its `<Window>` (a slow first render, a database read first). The close is held until
+  the app's first render, and the first `<Window>` the app then mounts is that window: its
+  `onClose` is called just after it mounts, once, as at any close. A launch that came before the
+  close and still waits for the app's first `onLaunch` handler, and asked to show it (the start's
+  own), is dropped: the close stands over it. A launch after the close, held with it (a second
+  start, an action), waits until that `onClose` has run and its render committed (even for an
+  `onLaunch` handler registered before the first render committed, as Files registers its own),
+  then reaches
+  the app's `onLaunch` in order: one that shows the app opens the window as after any close, one
+  window however the two came, and an action that shows nothing leaves it closed (T569).
+- **The start's window waits for the first `<Window>`.** At a visible start, the window the start
+  opened stays as it is until the app mounts its first `<Window>`: a render of nothing before it
+  (while the app reads its data) neither hides it nor gives away a close the person makes
+  meanwhile, which that `<Window>` is told. An app that wants no window for a start says so with a
+  `<Window isShown={false}>`, which hides it once, and shows it when `isShown` turns true; a
+  windowless start opens none and asks for none.
+- **What the app keeps is its own.** A cache, a live query, a watch held above the `<Window>`
+  stays. What is inside it is mounted again from the app's state when the window opens again.
+- **`onClosing`** gets `"quit"` (its Quit command, its own call, with or without a window) and
+  `"ended"` (a signal: the session's end, a stop of its unit), never `"closed"`.
+- **A start with no window:** `kit-react start --windowless` starts it with none (at sign-in, or by
+  the session's bus, which is the next step). `isWindowlessStart()` says so, so that the first
+  render leaves the `<Window>` out.
+- **Its JavaScript runs in a worker** (the default, [threads.md](threads.md)): the interface
+  thread runs Node's loop through the window's state, which the app gives up while it has none.
+  The launcher refuses the other models for it.
+- **Its memory with no window.** The window's drawing parts are given back when it closes. On
+  Linux the launcher starts itself once again as it starts (the same process, `execve`) with the
+  allocator's pools set to two (`MALLOC_ARENA_MAX=2`), unless the environment sets them already:
+  without it the pools of the process's threads held most of what a kept process held (T486's
+  figures, in the proposal, section 2). And 50 ms after the window's tree is released, the
+  framework asks the worker's JavaScript heap for one collection that gives its pages back (V8's
+  last resort), unless a launch, a window or the process's end comes first (T541;
+  `packages/react/src/release.ts`): Files held 40 to 43 MB at rest after 60 closes with it, flat,
+  115 to 123 MB without. Its price: a pause of about 8 ms with no window open, and none measured
+  on the next open: Files' command-line open was 2.3 to 3.9 ms faster at the median after a
+  collection than with none, and one that comes soon after a close, and so holds it, was within
+  2.5 ms of none at the median and 0.7 ms at the 95th percentile (ten interleaved rounds at 2 and
+  4 CPUs). A full collection was tried: it keeps the young generation's high-water size
+  (74 to 85 MB of heap pages at rest after hard use, against 8 MB). It gives back
+  what is dead, not what the app holds: a cache kept in the worker across the close costs its size
+  for as long as the app is kept, so keep there only what makes the next window fast.
+
+- **What a program it starts inherits.** `MALLOC_ARENA_MAX=2` and the `KIT_` variables
+  (`KIT_APP_ID`, `KIT_RUNS_WITHOUT_WINDOW`, `KIT_WINDOWLESS`), as any app's child inherits
+  `KIT_APP_ID`: an app that starts others' programs clears from their environment what it does
+  not mean to pass.
+- **Linux only, for now.** It is checked on Linux. On macOS the renderer's `keep_running` is
+  untested: do not declare the field in an app meant for macOS yet.
+
+Not yet: the session's files (the unit that starts it), a status icon for apps that are not ours,
+several windows. Those are the next steps of [proposals/app-lifetime.md](proposals/app-lifetime.md),
+section 9. A launch that reaches the running app is in "Launches", below.
+
+The template: the app's root holds its window's state and renders the window from it.
+
+```tsx
+// The app's root: its window, when it has one (kit/docs/app-structure.md, "An app that runs
+// without a window").
+import { useState, type FC } from "react";
+import { isWindowlessStart, Window } from "@rouge-kit/react";
+import { Browser } from "./browser.tsx";
+
+export const App: FC = () => {
+  const [isOpen, setOpen] = useState(!isWindowlessStart());
+
+  if (!isOpen) return null;
+
+  return (
+    <Window onClose={() => setOpen(false)}>
+      <Browser />
+    </Window>
+  );
+};
+```
+
+The state of an app with windows to restore lives in the database, not in `useState` (D501): the
+controller that holds the open windows retires one in `onClose`. The check is `lifetime` in the
+behaviour suite (`packages/components/test/lifetime.py`).
+
+## Launches
+
+On Linux an app with an id is one process: its id is its name on the session bus, and a launch
+while it runs reaches that process instead of starting another (T486, D225; the design is
+[proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). This holds with
+`runsWithoutWindow` and without it: an app without the field that is launched while it is not
+running starts, opens its window, and ends with its last window, as before. A piece of the desktop
+(`hasWindow: false`) and an app without an id own nothing.
+
+A launch is one of three things, and the app gets each as it comes with `onLaunch` from
+`@rouge-kit/react`, in a controller's effect like `onClosing`:
+
+```ts
+type Launch =
+  | { readonly kind: "activate" }                                  // show the app
+  | { readonly kind: "open"; readonly paths: readonly string[] }  // show these files or folders
+  | { readonly kind: "action"; readonly name: string; readonly input?: string };
+```
+
+- **Where they come from.** The app's own start is its first launch (`activate`, or `open` with
+  `kit-react start --open PATH`, repeatable, made absolute); `--windowless` gives none. A later
+  `kit-react start` of the running app hands its launch over and ends with 0. On a system whose
+  image ships the app's unit, a start from outside it (a terminal) has the user manager start the
+  unit and hands its launch to it, so that the installed app always runs in its unit; a build of
+  your own of such an app runs under its `.Devel` id (`kit-react dev`). Any program of the
+  person's session may make the same calls on the bus (`org.freedesktop.Application`: `Activate`,
+  `Open`, `ActivateAction`): the launcher and the dock will. Every visible start delivers exactly
+  one first launch, `activate` or `open`, to a handler registered before the app's first commit
+  (at the process's scope, or in a controller's effect of the first render): `isWindowlessStart()`
+  false means that launch is coming, true means none is owed (a bus call that started the app
+  windowless delivers its own), and there is no visible start without one.
+- **What is checked first**, by the framework before any of the app's code sees a call
+  (`kit_core::launch`): a sandboxed caller, another user's and one whose process cannot be read are
+  refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
+  local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
+  escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
+  `NotText`, since the paths an app is given are text); each path, in order, is of a kind the app
+  opens (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
+  refused, `Stalled`); an action is one the app exports, with its input. A refusal is answered to the caller as an error with its name
+  (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
+  kind.
+- **Paths come as given**, decoded but not resolved: `/a/b/../c` is passed on as it is, and `..`,
+  `.` and repeated slashes are the file system's to resolve when the app opens the path (a link on
+  the way makes `/a/link/../x` another file than `/a/x`). Compare paths the app has opened, never
+  their text.
+- **While the app ends** (from the start of `closing`), a call is answered
+  `com.rougeos.Launch.Ending` and does not reach it; a `kit-react start` that gets that answer starts
+  the app again.
+- **What the app does with one.** A window that is open has been brought forward already. An app
+  that runs without a window opens it in its handler (it renders its `<Window>`). An `open` names
+  paths the person asked to see: the app shows them, and never runs or hands to another program
+  what they name.
+- **The launches before the first handler** (the start's own, a call the bus held while the app
+  started) wait for it and are given to it in order.
+- **Actions** are declared, each with what it takes, none or one text:
+
+  ```json
+  "kit": { "id": "com.rougeos.Files", "actions": [{ "name": "new-window" }, { "name": "go-to", "input": "text" }] }
+  ```
+
+  No action may delete, send, write or change a setting: a launch is something any program of
+  the session can ask.
+- **What the app opens** is declared too, as MIME types (`inode/directory` for a folder, `type/*`
+  the one wildcard; T558, [the design](proposals/opens.md)):
+
+  ```json
+  "kit": { "id": "com.rougeos.Files", "opens": ["inode/directory"] }
+  ```
+
+  An open of anything else is refused before any of the app's code runs, on the bus and by
+  `kit-react start --open` alike, whole when one of its paths is refused, and a refused open
+  brings no window forward; an app that declares none refuses every open. A file's kind is read
+  from its name by the MIME database's globs, never from its content; a folder's by `stat`. The
+  desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
+  `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
+  launch; an app that opens nothing has neither.
+- **A second start that cannot hand its launch over** says why in one line and ends with 1,
+  having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
+  on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another
+  user's). An app that does not answer within 2 s may have the launch: the start says so, and
+  never sends it again.
+- **An id's unit name** (`app-<id>.service`, the id escaped as systemd escapes it) must fit
+  systemd's 255 bytes: `kit-react` refuses a longer one when the app is built or started.
+- **The activation token** a launch carries is kept for the window it brings forward or opens. Our
+  compositor has no activation protocol yet (T511): until it has, the token is dropped, and the
+  window takes the keyboard by the compositor's rule of today.
+- **macOS: not yet.** Nothing of this runs there: an app is not single-instance on macOS yet, and a
+  second start starts a second process.
+- **For tests:** `--new-instance` (or `KIT_NEW_INSTANCE=1`) starts a second process of the app
+  that owns no name and serves nothing, for development and the test harness only (which sets
+  `KIT_NEW_INSTANCE=test`); the two share the app's database (D501) at the developer's risk. It is
+  refused for an app that runs without a window, but in dev mode or under the harness.
+
+The template: the root opens its window on a launch, and hands what to show to its controller.
+
+```tsx
+export const App: FC = () => {
+  const [isOpen, setOpen] = useState(!isWindowlessStart());
+  const { show } = useFolders();
+
+  useEffect(
+    () =>
+      onLaunch(launch => {
+        if (launch.kind === "open") show(launch.paths);
+        setOpen(true);
+      }),
+    [show],
+  );
+
+  if (!isOpen) return null;
+
+  return (
+    <Window onClose={() => setOpen(false)}>
+      <Browser />
+    </Window>
+  );
+};
+```
+
+The check is `launches` in the behaviour suite (`packages/components/test/launches.py`), and the
+rules' own are kit-core's `launch` unit tests.
+
 ## The worked example: the Tasks app
 
 The whole app was converted in T287 (it is one window and a dialog):

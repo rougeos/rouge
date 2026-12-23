@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Set labels in the config of the one image of an OCI layout, in place (task
+T325): the config, the manifest and index.json are written again, and no
+layer is read or touched, so the image's files, and its composefs digest,
+stay as they were.
+
+    os/tools/oci-labels LAYOUT KEY=VALUE...   set the labels; prints the new
+                                              config and manifest digests
+    os/tools/oci-labels self-test
+
+Deterministic: the same layout and the same labels give the same bytes, so
+two sealings of one build with one version give the same manifest digest.
+The labels are set in the order given, after the config's own; a label the
+config already has keeps its place and takes the new value. The config's
+other fields are kept as they are (json.dumps of what was read: key order
+kept, no spaces). The old config and manifest blobs are removed when nothing
+else in the layout names them. Used by os/tools/seal-image (the version, D194,
+and the composefs digest of the sealed root). Standard library only.
+"""
+import hashlib
+import json
+import os
+import sys
+
+
+def path(layout, digest):
+    algo, h = digest.split(":", 1)
+    if algo != "sha256" or len(h) != 64 or any(c not in "0123456789abcdef" for c in h):
+        raise ValueError(f"not a sha256 digest: {digest}")
+    return os.path.join(layout, "blobs", algo, h)
+
+
+def dumps(v):
+    return json.dumps(v, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def put(layout, data):
+    d = "sha256:" + hashlib.sha256(data).hexdigest()
+    with open(path(layout, d), "wb") as f:
+        f.write(data)
+    return d, len(data)
+
+
+def relabel(layout, labels):
+    """Set `labels` ([(key, value)]) in the layout's one image; returns
+    (config digest, manifest digest)."""
+    ip = os.path.join(layout, "index.json")
+    index = json.load(open(ip))
+    if len(index.get("manifests") or []) != 1:
+        raise ValueError(f"{layout}: one image per layout, not {len(index.get('manifests') or [])}")
+    mdesc = index["manifests"][0]
+    mraw = open(path(layout, mdesc["digest"]), "rb").read()
+    manifest = json.loads(mraw)
+    cdesc = manifest["config"]
+    craw = open(path(layout, cdesc["digest"]), "rb").read()
+    if "sha256:" + hashlib.sha256(craw).hexdigest() != cdesc["digest"]:
+        raise ValueError(f"{layout}: the config does not match its digest")
+    config = json.loads(craw)
+    cfg = config.setdefault("config", {})
+    have = cfg.get("Labels") or {}
+    for k, v in labels:
+        if not k or not isinstance(v, str):
+            raise ValueError(f"not a label: {k!r}={v!r}")
+        have[k] = v
+    cfg["Labels"] = have
+    old = {cdesc["digest"], mdesc["digest"]}
+    cdesc["digest"], cdesc["size"] = put(layout, dumps(config))
+    mdesc["digest"], mdesc["size"] = put(layout, dumps(manifest))
+    tmp = ip + ".new"
+    with open(tmp, "wb") as f:
+        f.write(dumps(index))
+    os.replace(tmp, ip)
+    named = {cdesc["digest"], mdesc["digest"]} | {l["digest"] for l in manifest.get("layers", [])}
+    for d in old - named:
+        os.unlink(path(layout, d))
+    return cdesc["digest"], mdesc["digest"]
+
+
+def self_test():
+    import tempfile
+    failed = 0
+
+    def check(name, got, want):
+        nonlocal failed
+        ok = got == want
+        failed += not ok
+        print(f"{'ok' if ok else 'FAILED'}: {name}" + ("" if ok else f" (got {got!r}, want {want!r})"))
+
+    def layout(d):
+        os.makedirs(os.path.join(d, "blobs", "sha256"))
+        open(os.path.join(d, "oci-layout"), "w").write('{"imageLayoutVersion":"1.0.0"}')
+        layer = put(d, b"a layer's bytes")
+        config = json.dumps({"architecture": "amd64", "os": "linux", "config": {"Labels": {
+            "containers.bootc": "1", "org.opencontainers.image.version": "0.1"}},
+            "rootfs": {"type": "layers", "diff_ids": [layer[0]]}}, indent=1).encode()
+        c = put(d, config)
+        m = put(d, json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+                                "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": c[0],
+                                           "size": c[1]},
+                                "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar", "digest": layer[0],
+                                            "size": layer[1]}]}).encode())
+        open(os.path.join(d, "index.json"), "w").write(json.dumps({"schemaVersion": 2, "manifests": [
+            {"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": m[0], "size": m[1],
+             "annotations": {"org.opencontainers.image.ref.name": "x"}}]}))
+        return layer, c, m
+
+    labels = [("org.opencontainers.image.version", "1.20261222.2787"), ("org.rouge.composefs.digest", "ab" * 64)]
+    with tempfile.TemporaryDirectory() as t:
+        a, b = os.path.join(t, "a"), os.path.join(t, "b")
+        la, ca, ma = layout(a)
+        layout(b)
+        got_a, got_b = relabel(a, labels), relabel(b, labels)
+        check("the same layout and labels give the same digests", got_a, got_b)
+        idx = json.load(open(os.path.join(a, "index.json")))
+        m = json.load(open(path(a, idx["manifests"][0]["digest"])))
+        cfg = json.load(open(path(a, m["config"]["digest"])))
+        check("index.json names the new manifest", idx["manifests"][0]["digest"], got_a[1])
+        check("its size is the manifest's", idx["manifests"][0]["size"], os.path.getsize(path(a, got_a[1])))
+        check("the ref name is kept", idx["manifests"][0]["annotations"], {"org.opencontainers.image.ref.name": "x"})
+        check("the manifest names the new config", m["config"]["digest"], got_a[0])
+        check("the config's size", m["config"]["size"], os.path.getsize(path(a, got_a[0])))
+        check("the layer is untouched", (m["layers"][0]["digest"], open(path(a, la[0]), "rb").read()),
+              (la[0], b"a layer's bytes"))
+        check("the labels, in order, the version replaced", cfg["config"]["Labels"], {
+            "containers.bootc": "1", "org.opencontainers.image.version": "1.20261222.2787",
+            "org.rouge.composefs.digest": "ab" * 64})
+        check("the other fields kept", (cfg["architecture"], cfg["rootfs"]["diff_ids"]), ("amd64", [la[0]]))
+        check("the old config and manifest are gone", [os.path.exists(path(a, ca[0])), os.path.exists(path(a, ma[0]))],
+              [False, False])
+        check("the blobs left: layer, config, manifest", sorted(os.listdir(os.path.join(a, "blobs", "sha256"))),
+              sorted(d.split(":")[1] for d in (la[0], got_a[0], got_a[1])))
+        check("set again with the same labels: nothing changes", relabel(a, labels), got_a)
+        other = relabel(b, [("org.opencontainers.image.version", "1.20261222.2788")])
+        check("another version: another config and manifest", (other[0] != got_a[0], other[1] != got_a[1]), (True, True))
+    print(f"{failed} failed")
+    return 1 if failed else 0
+
+
+def main(args):
+    if args == ["self-test"]:
+        return self_test()
+    if len(args) < 2 or not all("=" in a for a in args[1:]):
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    try:
+        c, m = relabel(args[0], [tuple(a.split("=", 1)) for a in args[1:]])
+    except (ValueError, OSError, KeyError) as e:
+        print(f"oci-labels: {e}", file=sys.stderr)
+        return 1
+    print(f"config={c}")
+    print(f"manifest={m}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
