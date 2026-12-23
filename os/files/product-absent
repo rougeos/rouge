@@ -18,4 +18,5 @@ delivery/test-app.bst   # a TEST app on it (T245): in no image, never published
 delivery/repo.bst       # the two in a repository, not signed (T245): in no image
 test/machine-secret-none.bst  # the stand-in keeper of the machine's secret (T260): whoever has the disk has the key
 test/flatpak-ceiling.bst     # the TEST image's Flatpak ceiling (T277): its #open and #yes blocks are TEST only
+test/btvirt.bst       # virtual Bluetooth controllers (T896): BlueZ's own test program, TEST/dev image only
 test/install.bst      # rouge-install (T214): erases a whole disk by design; TEST/dev image only
