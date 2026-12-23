@@ -223,9 +223,21 @@ Two things this does not say:
 
 The second. [app-lifetime.md](app-lifetime.md), section 3, named the first, before the tree was shared.
 
-**All windows are alike.** The app's own state applies the batches and draws nothing, as in a program
-of shell surfaces. No window is the main one, so any may close first, and JavaScript that runs on the
-interface thread does not hang from a window that goes.
+**The app's own window keeps the app's own state; every further window has one of its own.** The page
+first had the app's own state draw nothing, as in a program of shell surfaces. Written out, step 1 was
+smaller and safer the other way (2026-12-23):
+
+- The renderer makes one window with the app. How an app starts, the menu bar and the Dock on a Mac, the
+  pictures the checks take and the inspect interface all hang from that one (R). Kept, none of it changes.
+- Nothing is lost by it. A batch goes to each window by its root, the app's own like the others. The app's
+  own state never ends before the program, also when its window is closed first, so JavaScript that runs
+  on the interface thread hangs from nothing that goes.
+- To an app all windows are alike. The two kinds differ in two places of the backend: who opens the window,
+  and what its close does. The app's own is hidden, and the next window the app opens takes it.
+
+What it costs did not decide it. In the renderer alone (arm64, software drawing, 15 starts each), an app
+whose own state draws nothing has its first frame after 32.6 ms and holds 80.5 MB, and one drawn by its
+own state 32.9 ms and 81.0 MB. A change is on the screen after 1.1 ms in both.
 
 **The core** needs little: a `window` node is a root already (T808, step 1). What a `<Window>` says today
 beside the operations of a batch (`loading`, `first_size`, `content_size`, `min_size`, `controls`), and
@@ -290,15 +302,19 @@ Under our compositor and on macOS, each seen to fail on today's code first:
   the app answers late, and one it never answers;
 - the last window replaced by another in one commit: something is on the screen at every moment, and the
   app goes on however late the new one's first frame is;
+- that new one replaced in its turn before its first frame, by a window with the same `id` or another, while
+  a third window draws: the old one stays until the one now in its place has its first frame, or until half
+  a second after its own removal;
 - an app that is stuck, with two windows;
 - the memory after 40 windows have come and gone;
 - one window: every check of today, unchanged.
 
 ## 8. The order
 
-1. **Windows on the shared ground.** An app's one window becomes a root with a state of its own. Nothing
-   to see. Its time to the first frame and its memory are held to today's. `<Window>` takes `id` and
-   `title` from here on, so an app with one window can already be written to section 1.
+1. **Windows on the shared ground.** An app's one window becomes a root of the tree, and what a batch
+   asks reaches it by that root. Nothing to see. Its time to the first frame and its memory are held to
+   today's. `<Window>` takes `id` and `title` from here on, so an app with one window can already be
+   written to section 1.
 2. **Several**: the table of section 5, `id`, `title`, closing. Then the reading on the test PC (section 4).
 3. **Launches, `bringForward`, commands by window.**
 4. **macOS**, and one graphics device for an app's windows, if the reading asks for it.
