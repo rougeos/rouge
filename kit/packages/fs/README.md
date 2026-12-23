@@ -235,8 +235,10 @@ The other answers:
 - The layout is the freedesktop Trash specification's, so other programs read these records and these
   calls read theirs. The identities are two lines of our own, `X-Rouge-Parent` and `X-Rouge-Item`,
   which the specification has other programs skip.
-- `item` is compared before the move, in another call of the system's, so a program that puts another
-  item under the name between the two is not noticed, on either way; the move still replaces nothing.
+- `item` is compared right before the move, on either way. `moveToTrash` compares it once before the
+  record is written and once after, since the record's way to the disk takes time. The system moves by
+  name, so an item that takes the name in the very short time after that is still moved; the move
+  replaces nothing.
 - Not here: listing, deleting for good and emptying the Trash.
 
 ## `openRegularFile(directory, name)`
