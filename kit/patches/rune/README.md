@@ -5,7 +5,7 @@ source is never committed here. `kit/Cargo.toml` pins it by commit from our own 
 `rougeos/rune`, branch `patched`: upstream at a chosen commit, plus one commit per patch below.
 We make no requests to Rune's maintainers for now (D67).
 
-This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the name of a Linux application for assistive clients (`linux-app-name.patch`; its note is below), a password field's dots for assistive clients (`password-dots.patch`; its note is below), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (`wgpu-hal-vulkan-no-robust-buffer-access.patch`; spec 13, section 8.1), the name of a Linux application for assistive clients (`linux-app-name.patch`; its note is below), a password field's dots for assistive clients (`password-dots.patch`; its note is below), a window's parent given while the app runs (`transient-parent-at-run-time.patch`; its note is below), the fallback fonts' change as the port to a newer upstream needs it (`fallback-fonts-before-drawing-port.patch`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -2324,6 +2324,23 @@ size.
   field shows its letters. What the platform side hides on its own is not relied on.
 - **Tests**: none in the renderer. Behaviour `description` (`description.password`, and
   `description.password-typed` with real keys) and `lock-screen` (`lock-told`).
+- **Upstream**: a candidate.
+
+### Linux: a window's parent, given while the app runs (T1070)
+
+- **What**: `proposed/transient-parent-at-run-time.patch`, on `24870d5b4` (`work/pin-g`).
+  `AppHandle::set_transient_for(parent, modal)` puts the app's window over another one, another
+  program's by its `wayland:` handle included, and marks it modal to it or takes the mark away. It is
+  done before a show, an open or a `release_first_present` that is asked with it, so the window comes
+  on screen with its parent. With the parent it has, only the mark changes. It is kept for the next
+  window made. `WindowHandle::transient_outcome` says how it went.
+- **Why**: the renderer had `App::transient_for` and `App::modal`, said before the app runs. The window
+  of an app of ours is made, held, before the app's code runs, and only that code knows whose
+  dialog it is.
+- **Not covered**: on X11 it is done the next time the window is made. macOS and Windows: ignored.
+- **With it, in kit**: `backend-rune`'s `window.rs` (`belong_as_it_says`), for `<Window parent
+  isModal>`. That call compiles only with the patch, so it lands with the pin that has it.
+- **Tests**: none in the renderer. Behaviour `window-parent`, under our compositor.
 - **Upstream**: a candidate.
 
 ## Open
