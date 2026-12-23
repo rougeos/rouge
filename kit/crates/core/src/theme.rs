@@ -401,12 +401,30 @@ pub fn window_rim() -> ColorValue {
 /// [`window_rim`] from a theme file's text. A token that is missing or that does not read falls
 /// back to white at 90% in light and 20% in dark, and says so on standard error.
 pub fn window_rim_from(css: &str) -> ColorValue {
-    let key = "--color-window-rim:";
-    let value = css.find(key).map(|at| &css[at + key.len()..]).and_then(|rest| rest.split_once(';')).map(|(v, _)| v.trim());
-    value.and_then(theme_color).unwrap_or_else(|| {
+    token(css, "--color-window-rim:").unwrap_or_else(|| {
         eprintln!("kit: the theme's --color-window-rim does not read; using white at 90% and 20%");
         ColorValue::LightDark { l: Color { r: 255, g: 255, b: 255, a: 0xe6 }, d: Color { r: 255, g: 255, b: 255, a: 0x33 } }
     })
+}
+
+/// A material's color made opaque over the content's (`--color-window-content`), as the theme makes
+/// the window's chrome of it: for a material with nothing behind it to blur.
+pub fn over_content(c: Color, dark: bool) -> Color {
+    static CONTENT: std::sync::OnceLock<ColorValue> = std::sync::OnceLock::new();
+    let under = CONTENT.get_or_init(|| {
+        token(DESIGN_THEME, "--color-window-content:").unwrap_or_else(|| {
+            eprintln!("kit: the theme's --color-window-content does not read; using white and #040404");
+            ColorValue::LightDark { l: Color::rgb(0xffffff), d: Color::rgb(0x040404) }
+        })
+    });
+    let under = under.resolve(dark);
+    let mix = |over: u8, under: u8| ((over as u32 * c.a as u32 + under as u32 * (255 - c.a as u32) + 127) / 255) as u8;
+    Color { r: mix(c.r, under.r), g: mix(c.g, under.g), b: mix(c.b, under.b), a: 255 }
+}
+
+/// The value of the color token written `key` in a theme file's text.
+fn token(css: &str, key: &str) -> Option<ColorValue> {
+    css.find(key).map(|at| &css[at + key.len()..]).and_then(|rest| rest.split_once(';')).and_then(|(v, _)| theme_color(v.trim()))
 }
 
 /// A theme colour written `#hex` or `light-dark(#hex, #hex)`; other forms are not read here.
