@@ -1089,3 +1089,54 @@ test("Linux Open keeps byte and literal selections distinct in the real Kit batc
   assert.deepEqual(check.mock.calls[0].arguments[0], { path: "", names, identities });
   assert.deepEqual(await result, { kind: "confirmed", targets: names });
 });
+
+test("late Save checks cannot finish an edited draft or lost caller alongside Open", async t => {
+  const gate = Promise.withResolvers();
+  const began = Promise.withResolvers();
+  const { session } = await windowlessSession(t, async (_, [name]) => ({
+    directory: identified(1), entries: [name === "note" ? identified(2) : { kind: "missing" }],
+  }));
+  const service = fileRequests(session);
+  const caller = new AbortController();
+  const saving = service.choose({ id: "save", kind: "save", name: "new" }, caller.signal, async (_, signal) => {
+    began.resolve(signal);
+    await gate.promise;
+    return true;
+  });
+  const opening = service.choose({ id: "open", kind: "open" }, new AbortController().signal, async () => true);
+  const save = service.dialog("save");
+  const open = service.dialog("open");
+  const [draft, files] = await Promise.all([listed(save), listed(open)]);
+  const pending = save.confirm(draft);
+  const signal = await began.promise;
+  save.update(draft, { name: "other" });
+  save.update(save.get(), { name: "new" });
+  assert.ok(signal.aborted);
+  open.update(files, { selected: ["note"] });
+  await open.confirm(open.get());
+  assert.deepEqual(await opening, { kind: "confirmed", target: "note" });
+  assert.deepEqual(service.active(), ["save"]);
+  caller.abort();
+  assert.deepEqual(await saving, { kind: "cancelled" });
+  gate.resolve();
+  await pending;
+  assert.deepEqual(service.active(), []);
+});
+
+test("Linux Save checks the exact byte parent and one absent name through Kit", { skip }, async t => {
+  const { session, user } = await windowlessSession(t);
+  const folder = Buffer.concat([Buffer.from(user + "/"), Buffer.of(255)]);
+  await mkdir(folder);
+  const item = "draft";
+  const parent = await fs.open(folder);
+  const identities = await identifyEntries(parent, [item]).finally(() => parent.close());
+  assert.equal(identities.entries[0].kind, "missing");
+  const service = fileRequests(session);
+  const check = t.mock.fn(async () => true);
+  const result = service.choose({ id: "save", kind: "save", folder, name: item }, new AbortController().signal, check);
+  const request = service.dialog("save");
+  await request.confirm(await listed(request));
+  assert.deepEqual(check.mock.calls[0].arguments[0], { path: "\0ff", names: [item], identities });
+  assert.deepEqual(await result, { kind: "confirmed", target: "\0ff/draft" });
+  assert.deepEqual(await fs.readdir(folder), []);
+});

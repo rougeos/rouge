@@ -150,7 +150,8 @@ export class FolderCache {
   // into the proof for the original. Check the accepted listing before
   // the batch and reopen its path after it, including every ancestor.
   private async readSelection(
-    { path, selected }: WindowState, signal: AbortSignal, identify: typeof identifyEntries, shown?: FolderSnapshot,
+    { path, selected }: Pick<WindowState, "path" | "selected">, signal: AbortSignal, identify: typeof identifyEntries,
+    shown?: FolderSnapshot, mode?: "save",
   ) {
     const folder = this.folders.get(path);
     const listing = folder?.snapshot;
@@ -179,7 +180,8 @@ export class FolderCache {
       if (stamp !== `${dev}:${ino}:${mtimeNs}:${ctimeNs}` || !await current()) return;
       // Let the opening view prepare its index during the directory read.
       listed = folderIndex(listing);
-      const names = selected.filter(name => listed.has(name));
+      // Only Save may ask Kit about a name absent from this listing.
+      const names = mode === "save" ? selected : selected.filter(name => listed.has(name));
       if (!names.length || (shown && names.length !== selected.length)) return;
       result = await identify(parent, names.map(name => name.startsWith("\0") ? nameBytes(name) : name));
       if (result.entries.length !== names.length) return;
@@ -213,6 +215,14 @@ export class FolderCache {
 
   async observeChoice(state: WindowState, shown: FolderSnapshot, signal: AbortSignal, identify: typeof identifyEntries) {
     const read = await this.readSelection(state, signal, identify, shown);
+    return signal.aborted ? undefined : read?.result;
+  }
+
+  async observeSaveName(
+    path: string, name: string, shown: FolderSnapshot, signal: AbortSignal, identify: typeof identifyEntries,
+  ) {
+    if (!isTextName(name) || Buffer.byteLength(name) > 255) return;
+    const read = await this.readSelection({ path, selected: [name] }, signal, identify, shown, "save");
     return signal.aborted ? undefined : read?.result;
   }
 
