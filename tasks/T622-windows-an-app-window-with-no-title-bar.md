@@ -5,8 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:31Z
-waiting: the owner
+updated: 2026-12-23T12:57Z
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
 
@@ -56,11 +55,18 @@ A visual change: designed with the owner first.
   - Today shows the real app windows as they are now. A correction: I told you dark already had its line. The windows our library draws do, but real app windows with no title bar have none, in light or in dark. This work gives it to both.
   - My pick: Solid in Dark. It holds over any background, and it is the look you pointed to.
   - Your turn: which one for dark? And is 22% right for light?
+- 2026-12-23T12:53Z agent: Settled from your words in the wallpaper tint's thread: the double line ships, with light's outside line black at 22%.
+  - Dark stays as you saw it: black at 90% outside, a faint white line inside. You do not need to answer my question about dark. If it ever looks too strong, tell me here.
+  - It goes on real app windows now, before the tint. I will say here when it is on main.
+- 2026-12-23T12:53Z agent: A correction to my last message, about dark windows on the real desktop.
+  - The first version on main gives a dark window both lines, but the outside one is light's, black at 22%, so it will look fainter than in the preview.
+  - The reason: the desktop draws that line, and today it is not told which windows are dark. Teaching it that is the next task, T812, and it brings dark's 90%.
+  - Light windows get exactly what you chose. You do not need to answer.
 
 ## Done when
 
-- [ ] A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
-- [ ] The owner has chosen in the thread
+- [x] A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
+- [x] The owner has chosen in the thread
 - [ ] Built where it belongs (every window, whoever draws its bar), checked on our compositor with a picture of the top edge at scale 1, 1.75 and 2, landed; the Mac coordinator told for a look on the laptop
 
 ## Log
@@ -141,3 +147,38 @@ A visual change: designed with the owner first.
   - Agreed with the window tint agent (T612): this task changes the real edge (shadow tokens, the frame's ring, the bar and shadow pieces, the compositor's shadow), theirs the fill and tint. This one lands first; they then remove their prototype's own edge.
   - Checks: types clean, the structure, style and spelling tests pass (13).
 - 2026-12-23T11:31Z The canvas fix for panning when zoomed (T674) is on this branch, at fe0325b75, for the owner's reviews. The preview was closed, so it shows at the next Open Preview.
+- 2026-12-23T12:26Z The owner on the light line, in T612's thread, 2026-12-23T12:25Z: "Yes, double line. Make sure you sync with the other agent that's working on that so that you guys don't clash. Let's go to ship the tint."
+  - That is the line shown there in light: outside 1 pt black at 22%, inside half a point white at 90%.
+  - Still open with the owner, in this task's thread: how solid dark's outer line is (90%, 60% or 22%).
+  - Read for the real build, nothing changed yet: the compositor has no way to know that a window is dark. Neither the window shape protocol nor the material protocol carries it, and every bar and shadow piece is asked for in light.
+  - So light can be built with what exists; dark's outer line on real windows needs the window to say its appearance first. Asked the coordinator how to split it.
+- 2026-12-23T12:29Z Part 1 (the light line on real windows) started, with the coordinator's word; nothing lands before the owner has settled the strength, which is kept in one token.
+  - Dark windows are a task of their own, T812, after this one. Until then a dark window has light's outer line, at light's strength.
+  - Main is merged into the branch at ff33fd271.
+  - How the inside line knows where to show: a new window state for styles, beside the one that says the blur is drawn. It is on when our compositor cuts the window's corners, and off when the window is maximized or full screen, on macOS and on other compositors.
+- 2026-12-23T12:35Z The real build is on a branch of its own, kit/t622-edge-real, cut from the design branch, so that the owner's preview of the design branch opens without a compile. The design branch stays as it is.
+  - The light line is open again (T612, 12:28Z): black at 22%, or a gray at 60% that is less dark and less see-through. It is one color in one token here, and nothing lands before the owner has chosen.
+- 2026-12-23T12:41Z Part 1, the two lines on real windows, is written on a branch of its own, kit/t622-edge-real at 5e8eb8d7f. None of its Rust has been compiled yet.
+  - The dark line outside is in the two window shadow tokens. Light's color is one variable, still black at 22% until the owner chooses it.
+  - The light line inside replaces the black hairline in the drawn frame and in the compositor's title bar.
+  - An app's own window gets the inside line from the framework, over its content, only while our compositor frames it and it does not fill the screen. This replaces the planned style state: less code, and every app gets it.
+  - The compositor's own fallback shadow has the outside line too; a test keeps its color equal to the token's.
+  - Checks passed on the Mac: types, and the components' 74 Node tests. New checks for the lines, the zoomed window and a press through the line are written and have not run.
+  - The build machine refused the job: 14 GB free where a run needs 15. It is tried again as soon as there is room, for an hour.
+- 2026-12-23T12:45Z Part 1 is being compiled and checked by the workflows on kit/t622-edge-real at e1e61a4f8, started by the coordinator, who also agreed to the framework drawing the inside line.
+  - The job on the build machine is not started. The machine is kept for pictures at scale 1.5 and 1.75 if the runs give none.
+- 2026-12-23T12:53Z The owner chose the light line and said to ship, in T612's thread (2026-12-23).
+  - 12:51Z, owner: "Let's go for the 22% option we already had."
+  - 12:51Z, owner: "Time to go ahead and ship the tinted and double line."
+  - So light's outside line is black at 22%, which kit/t622-edge-real already has. A gray at 60%, tried there, is dropped.
+  - Dark's strength was asked in this task's thread and has no answer of its own. It stays as the owner has seen it in every version, black at 90%, and 85% on a window that is not selected.
+  - The Rust compiles in the workflow. Its behavior checks are still running.
+- 2026-12-23T12:53Z checked: A compare entry: two overlapping app windows with no title bar, light and dark, today beside two or three candidates (an outline in the light shadow, as dark mode and macOS have; the frame's own hairline for app windows; a lighter upward shadow), on the wallpaper and on a window behind
+- 2026-12-23T12:53Z checked: The owner has chosen in the thread
+- 2026-12-23T12:57Z The owner, 2026-12-23T12:51Z, in T612's thread: "Let's go for the 22% option we already had." and "Time to go ahead and ship the tinted and double line."
+  - Nothing waits on the owner here any more. Dark ships with light's outside line until T812.
+  - The desktop run 51335509365 failed one check that has nothing to do with the edge (a notice of the event loop library in the log); that part runs again.
+- 2026-12-23T12:57Z The desktop run on e1e61a4f8 passed but for one check, and that one is not this change's.
+  - Part 3 failed in the popup keyboard check on the OpenGL renderer: the event loop library logged a warning about a source that no longer exists. The coordinator saw the same line in three other runs today and started the part again.
+  - The picture job is first in line on the build machine: the front app window selected and not, and one with our title bar, light and dark, at scale 1, 1.5, 1.75 and 2.
+  - Dark lands with light's outside line for now, by the coordinator's word; T812 brings dark's own.

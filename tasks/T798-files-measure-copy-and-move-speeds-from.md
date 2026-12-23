@@ -5,7 +5,8 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:28Z
+updated: 2026-12-23T12:52Z
+blocked: Reviewed the measurement code and all 12 local checks. Waiting for the shared Linux run on both architectures before landing. T814 exercises this meter independently.
 parent: T797
 ---
 
@@ -47,3 +48,5 @@ Use one transfer ID across all presentations. Measure completed bytes over monot
   - Only the Files meter and its tests changed. T797 owns presentation, T800 the real filesystem operation, and T799 remains open for lifetime.
   - No push, CI, native build, app launch or installation.
 - 2026-12-23T12:28Z Reviewed 869ea83a5 and the fixture checks. Requested Linux coverage in the next available joint run on kit/t798-transfer-speed-check. T797 will use this meter with generated observations in its design.
+- 2026-12-23T12:42Z blocked: Reviewed the measurement code and all 12 local checks. Waiting for the shared Linux run on both architectures before landing. T814 exercises this meter independently.
+- 2026-12-23T12:52Z Confirmed this change is in Kit workflow 51336207434 at 4e8b98695. Both Linux architectures requested. Check results by 13:19 UTC if still outstanding.

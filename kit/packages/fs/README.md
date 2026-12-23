@@ -331,9 +331,10 @@ document shared through a portal is in a file system that is a program and may u
 The identity:
 
 - **Linux**: `name_to_handle_at`, which gives the kernel's own handle of an item (its number, the
-  generation it was made in, and its subvolume on btrfs), with the volume's UUID
-  (`FS_IOC_GETFSUUID`, Linux 6.9). Both are open to any program. On an older kernel the answer is
-  `unavailable`.
+  generation it was made in, and its subvolume on btrfs), with the volume's UUID. btrfs is asked for
+  it by its own call (`BTRFS_IOC_FS_INFO`), since it does not answer the general one
+  (`FS_IOC_GETFSUUID`, Linux 6.9); before 6.9 the others are `unavailable`. All are open to any
+  program.
 - **macOS**: `getattrlistat`, for the item's 64-bit number and the volume's UUID.
 
 The open:

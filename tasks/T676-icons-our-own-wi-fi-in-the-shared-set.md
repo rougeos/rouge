@@ -1,11 +1,11 @@
 ---
 id: T676
 title: Icons: our own Wi-Fi in the shared set, with its signal levels
-status: in-progress
+status: done
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:51Z
+updated: 2026-12-23T13:01Z
 preview: canvas kit/t676-wifi-icon: Wi-Fi icon
 ---
 
@@ -28,9 +28,9 @@ Split from T619, which keeps the battery and sound glyphs and the bar's clock.
 
 ## Done when
 
-- [ ] wifi in the icon set is the approved drawing, unchanged, and every place that shows a Wi-Fi icon shows it with no change of its own
-- [ ] wifi-high, wifi-low and wifi-zero are the same drawing with two, one and no bars lit, the others faint; wifi-off matches them; the owner has seen them in the canvas
-- [ ] The copies in the bar's file and in the prototypes are gone; checked on both processors; the entry in changes.md; landed
+- [x] wifi in the icon set is the approved drawing, unchanged, and every place that shows a Wi-Fi icon shows it with no change of its own
+- [x] wifi-high, wifi-low and wifi-zero are the same drawing with two, one and no bars lit, the others faint; wifi-off matches them; the owner has seen them in the canvas
+- [x] The copies in the bar's file and in the prototypes are gone; checked on both processors; the entry in changes.md; landed
 
 ## Log
 
@@ -61,3 +61,12 @@ Split from T619, which keeps the battery and sound glyphs and the bar's clock.
   - The proof run on the remote machine is second in the line.
 - 2026-12-23T11:51Z The kit coordinator merged main into the branch (f60af7a66) and started the full run of the joint branch that holds it. The remote proof run is stopped: that run draws the same pictures.
   - The branch is not pushed to until it ends.
+- 2026-12-23T13:01Z checked: wifi in the icon set is the approved drawing, unchanged, and every place that shows a Wi-Fi icon shows it with no change of its own
+- 2026-12-23T13:01Z checked: wifi-high, wifi-low and wifi-zero are the same drawing with two, one and no bars lit, the others faint; wifi-off matches them; the owner has seen them in the canvas
+- 2026-12-23T13:01Z checked: The copies in the bar's file and in the prototypes are gone; checked on both processors; the entry in changes.md; landed
+- 2026-12-23T13:01Z done
+
+## Result
+
+On main as dd8f95933: our own Wi-Fi drawing is the Wi-Fi icon everywhere, with two bars, one bar, none lit, and off. Unlit bars are drawn at 30%, as the owner approved.
+Green on arm64, x86_64 and macOS; the coordinator looked at it in light and dark, in the icon's own page and in the Control Center tiles.
