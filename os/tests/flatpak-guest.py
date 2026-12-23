@@ -378,7 +378,9 @@ fi
 
 # One request to the Flatpak portal to start a sub-sandbox, of the kind
 # given as $1 (plain, clear-env, or --sandbox with a folder exposed); the
-# sub-sandbox writes what it sees into the app's data folder. Made with
+# sub-sandbox writes what it sees into the app's data folder, and whether
+# Flatpak says it is a --sandbox one. The portal's flags: 1 a clear
+# environment, 4 a sandbox (2 is the app's latest version). Made with
 # busctl (sd-bus), not `gdbus call`: GLib's gdbus tool rebuilds each
 # argument from its children after dropping it, and since GLib keeps values
 # of up to 32 or 64 bytes inline, without a reference from their children,
@@ -390,11 +392,12 @@ SPAWN = r"""
 set -u
 app_dir=${XDG_DATA_HOME%/*}
 ay() { local s=$1 i; printf '%d' $((${#s} + 1)); for ((i = 0; i < ${#s}; i++)); do printf ' %d' "'${s:i:1}"; done; printf ' 0'; }
-W='echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset}" > '
+# Flatpak writes sandbox=true in /.flatpak-info for a --sandbox start alone.
+W='s=no; while read -r l; do [ "$l" != "sandbox=true" ] || s=yes; done < /.flatpak-info; echo "XDG_DATA_HOME=${XDG_DATA_HOME:-unset} sandbox=$s" > '
 case "$1" in
   plain) f='$XDG_DATA_HOME/fg-spawn-plain'; flags=0; opts=(0) ;;
   clear) f="$app_dir/data/fg-spawn-clear"; flags=1; opts=(0) ;;
-  sandbox) f="$app_dir/sandbox/sub/fg-spawn-sandbox"; flags=2; opts=(1 sandbox-expose as 1 sub) ;;
+  sandbox) f="$app_dir/sandbox/sub/fg-spawn-sandbox"; flags=4; opts=(1 sandbox-expose as 1 sub) ;;
 esac
 busctl --user call org.freedesktop.portal.Flatpak /org/freedesktop/portal/Flatpak org.freedesktop.portal.Flatpak Spawn \
   'ayaaya{uh}a{ss}ua{sv}' $(ay /) 3 $(ay bash) $(ay -c) $(ay "$W\"$f\"") 0 0 "$flags" "${opts[@]}"
