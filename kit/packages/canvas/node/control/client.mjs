@@ -9,14 +9,18 @@
 // Each method sends one request (server.mjs) and resolves with its result. Every request first
 // waits for saved files to be hot-updated and the frame to settle; a save that does not compile
 // rejects with the build error (`err.kind === "build"`). `c.last` holds the last answer's extras:
-// `{ sync: { updated, ms }, entryError, ms }`.
+// `{ sync: { updated, ms }, entryError, ms, waits }`; a wait that ran out on the way (waits.mjs) is
+// printed on stderr too, as `WAIT <name> <ms> ms: <why>`.
 import { createConnection } from "node:net";
 import { resolve } from "node:path";
 import { findSession, startHeadless, stopHeadless, listSessions, runDir, KIT } from "./session.mjs";
+import { waitLine, waits } from "./waits.mjs";
 
 // The headless sessions, for checks and benches that start and stop one themselves; `runDir` is
 // where each keeps its log.
 export { startHeadless, stopHeadless, listSessions, findSession, runDir };
+// A check's own waits, which say so when they run out (kit/docs/ci.md).
+export { waits };
 
 export class Canvas {
   constructor(record, { live = false } = {}) {
@@ -45,8 +49,9 @@ export class Canvas {
           const q = this.queue.shift();
           if (!q) continue;
           const r = JSON.parse(line);
+          for (const w of r.waits ?? []) process.stderr.write(waitLine(w) + "\n");
           if ("error" in r) { const e = new Error(r.error); e.kind = r.kind; q.rej(e); }
-          else { this.last = { sync: r.sync, entryError: r.entryError, ms: r.ms }; q.res(r.ok); }
+          else { this.last = { sync: r.sync, entryError: r.entryError, ms: r.ms, ...(r.waits ? { waits: r.waits } : {}) }; q.res(r.ok); }
         }
       });
     });

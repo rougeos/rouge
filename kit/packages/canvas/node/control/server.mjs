@@ -26,6 +26,7 @@ import { comparing } from "./comparing.mjs";
 import { adjusting } from "./adjusting.mjs";
 import { motion } from "./motion.mjs";
 import { entryHealth } from "./health.mjs";
+import { waits } from "./waits.mjs";
 
 export function startControl({ vite, folders, css }) {
   const sockPath = process.env.KIT_CANVAS_CONTROL;
@@ -47,6 +48,7 @@ export function startControl({ vite, folders, css }) {
   // so the order they are made in does not matter.
   const app = () => globalThis.__kitCanvasApp;
   const cx = { vite, env, folders, css, ins, app, mode, name, tmp, outRoot, baselines, resolver: null, ops: null };
+  Object.assign(cx, waits({ say: (line) => console.error(line.startsWith("kit-canvas: ") ? line : `kit-canvas: ${line}`) }));
   Object.assign(cx, updates(cx), stage(cx), pictures(cx), measuring(cx), comparing(cx), adjusting(cx), motion(cx), entryHealth(cx));
   const { waitApp, settle, sync, requireLive, tree, target, stageError, setApp, fitWindow, setScale } = cx;
   const { bounds, nodeInfo, shoot, measure, relate, sample, contrastOf, diffOp, baseline, sheet, compile, sourceOf, drawnOp, health } = cx;
@@ -220,12 +222,15 @@ export function startControl({ vite, folders, css }) {
         let req;
         try { req = JSON.parse(line); } catch (e) { conn.write(JSON.stringify({ error: `not JSON: ${e.message}` }) + "\n"); continue; }
         chain = chain.then(async () => {
+          let answer;
           try {
             const r = await run(req);
-            conn.write(JSON.stringify({ ok: r.result, sync: r.sync, entryError: r.entryError, ms: r.ms }) + "\n");
+            answer = { ok: r.result, sync: r.sync, entryError: r.entryError, ms: r.ms };
           } catch (e) {
-            conn.write(JSON.stringify({ error: e.message, kind: e.kind ?? null }) + "\n");
+            answer = { error: e.message, kind: e.kind ?? null };
           }
+          const ran = cx.takeWaits();
+          conn.write(JSON.stringify(ran.length ? { ...answer, waits: ran } : answer) + "\n");
         });
       }
     });

@@ -7,10 +7,16 @@ import { findEntryFiles } from "../discover.mjs";
 import { KIT } from "./session.mjs";
 import { MODULE_FILE, mtime, sleep } from "./helpers.mjs";
 
+// The watcher (chokidar, inside Vite) drops a change of a file that comes less than this after the
+// last one it reported for it, and never reports it: two saves of a file that close, and the
+// second is ours to tell. A change it did not drop is reported well within the second figure.
+const DROPPED_MS = 50, REPORT_MS = 100;
+
 export function updates(cx) {
-  const { vite, env, folders, ins, app } = cx;
+  const { vite, env, folders, ins, app, waitUntil, atRest } = cx;
 
   const seen = new Map(); // file -> mtime when the watcher last reported it
+  const reportedAt = new Map(); // file -> when that was
   let changes = []; // {file, t}
   let lastRefreshAt = 0;
   let lastSync = Date.now();
@@ -28,6 +34,7 @@ export function updates(cx) {
     // A saved stylesheet the `try` resolver read (the design tokens): read it again.
     if (cx.resolver?.files?.has(file)) cx.resolver = null;
     try { seen.set(file, statSync(file).mtimeMs); } catch { seen.delete(file); }
+    reportedAt.set(file, Date.now());
     // The canvas reloads entry files itself (its entry list's version moves) rather than
     // through a React refresh: either tells that the update reached the app.
     changes.push({ file, t: Date.now(), version: globalThis.__kitCanvasApp?.info()?.version ?? 0 });
@@ -71,17 +78,25 @@ export function updates(cx) {
     return app();
   }
 
-  /** Waits until React has committed everything and the frame is idle. */
+  /** Waits until React has committed everything and the frame is idle. One that does not come is
+   *  no error, since an entry may move for ever; it is said (waits.mjs). */
   async function settle(timeoutS = 3) {
     const a = app();
     let c = a.commits(), stable = 0;
-    for (let i = 0; i < 100 && stable < 2; i++) {
-      await sleep(8);
+    await sleep(8);
+    await waitUntil("canvas.commits", () => {
       const n = a.commits();
       stable = n === c ? stable + 1 : 0;
       c = n;
-    }
-    try { await ins.call({ op: "idle", timeout: timeoutS }, (timeoutS + 5) * 1000); return true; } catch { return false; }
+      return stable >= 2;
+    }, { ms: 800, every: 8, why: () => "React did not stop committing" });
+    await atRest("canvas.idle", ins, timeoutS);
+  }
+
+  /** Whether the watcher dropped the last save of `f` (above), so that waiting for it is no use. */
+  function isDropped(f) {
+    const m = mtime(f);
+    return m - (reportedAt.get(f) ?? -Infinity) < DROPPED_MS && Date.now() - m >= REPORT_MS;
   }
 
   /**
@@ -104,16 +119,22 @@ export function updates(cx) {
     const known = new Set((app().info().files ?? []).map((f) => f.file));
     const onDisk = findEntryFiles(folders);
     const entryChange = onDisk.length !== known.size || onDisk.some((f) => !known.has(f));
-    const end = Date.now() + 3000;
-    while ((pending.length || entryChange) && Date.now() < end) {
-      pending = pending.filter((f) => mtime(f) > (seen.get(f) ?? 0));
+    const isListed = () => {
       const nowKnown = new Set((app().info().files ?? []).map((f) => f.file));
-      const listed = onDisk.length === nowKnown.size && onDisk.every((f) => nowKnown.has(f));
-      if (!pending.length && (!entryChange || listed)) break;
-      await sleep(10);
-    }
+      return onDisk.length === nowKnown.size && onDisk.every((f) => nowKnown.has(f));
+    };
+    await waitUntil("canvas.watcher", () => {
+      pending = pending.filter((f) => mtime(f) > (seen.get(f) ?? 0));
+      return pending.every(isDropped) && (!entryChange || isListed());
+    }, {
+      ms: 3000,
+      every: 10,
+      why: () => [
+        pending.length ? `the watcher did not report ${pending.map((f) => relative(KIT, f)).join(", ")}` : "",
+        entryChange && !isListed() ? "the entry list did not follow the entry files" : "",
+      ].filter(Boolean).join("; "),
+    });
     const watchMs = Date.now() - t0;
-    let slow = null;
     for (const f of pending) { onChange(f); vite.watcher.emit("change", f); } // the watcher missed it: tell Vite
     const inGraph = new Set(graphFiles());
     const entrySet = new Set(onDisk);
@@ -152,15 +173,18 @@ export function updates(cx) {
         return (!entries || (app().info().version ?? 0) > v0) && (!others || lastUpdatedAt >= styleUpdate.t);
       };
       const reached = () => sheet ? sheetReached() : lastRefreshAt >= firstChange || (app().info().version ?? 0) > v0;
-      while (!reached() && Date.now() - firstChange < 3000) await sleep(5);
-      if (!reached()) slow = "the update did not reach the app within 3 s";
+      await waitUntil("canvas.update", reached, {
+        ms: 3000 - (Date.now() - firstChange),
+        every: 5,
+        why: () => `the update of ${updated.map((f) => relative(KIT, f)).join(", ")} did not reach the app within 3 s of the save`,
+      });
       // Overrides are for trying values: a hot update clears them.
       await ins.call({ op: "clear" }).catch(() => {});
     }
     changes = changes.filter((c) => c.t >= Date.now());
     lastSync = Date.now();
     await settle();
-    return { updated: updated.map((f) => relative(KIT, f)), ms: Date.now() - t0, watchMs, missed: pending.map((f) => relative(KIT, f)), ...(slow ? { slow } : {}) };
+    return { updated: updated.map((f) => relative(KIT, f)), ms: Date.now() - t0, watchMs, missed: pending.map((f) => relative(KIT, f)) };
   }
 
   return { waitApp, settle, sync };

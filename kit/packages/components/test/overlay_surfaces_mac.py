@@ -47,6 +47,7 @@ sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # No pictures here: the macOS runner's python has no PIL, which behaviour.py imports.
 from verdicts import check, failures, known_or_check  # noqa: E402
 from kitapp import find, inspect_path, line_call  # noqa: E402
+from waits import at_rest  # noqa: E402
 from overlay_surfaces import BUNDLE, CONTEXT, MENU, TRIES, fields, lines, opened_ids, placed, readout  # noqa: E402
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
@@ -132,10 +133,7 @@ class MacApp:
         return r.stdout.strip() if r.returncode == 0 else ""
 
     def settle(self):
-        try:
-            self.call("idle", wait=8, timeout=3)
-        except Exception:
-            pass
+        at_rest("os.mac.idle", lambda: self.call("idle", wait=8, timeout=3))
 
     def stop(self):
         self.p.terminate()

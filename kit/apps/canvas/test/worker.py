@@ -21,6 +21,7 @@ import glob, json, os, subprocess, sys, tempfile, time
 KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from kitapp import App, Inspect, InspectError, RESULTS, RUN, find  # noqa: E402
+from waits import at_rest, wait_until  # noqa: E402
 
 NODE = os.environ.get("KIT_NODE", "node")
 CANVAS = os.path.join(KIT, "packages", "canvas", "node", "cli.mjs")
@@ -95,10 +96,7 @@ def canvas_check():
         return next((k for k, x in rows().items() if "selected" in (x.get("states") or [])), None)
 
     def idle():
-        try:
-            ins.call("idle", wait=10, timeout=3)
-        except InspectError:
-            pass
+        at_rest("worker.idle", lambda: ins.idle(3))
         time.sleep(0.3)
 
     def press(entry):
@@ -116,7 +114,7 @@ def canvas_check():
         main = next(k for k in ids if k.endswith("#Main"))
         photos = next(k for k in ids if k.endswith("#Photos"))
         record = lambda: glob.glob(os.path.join(run, "live-*.json"))
-        wait(record, 20)
+        wait_until("worker.record", record, 20, 0.3)
         before = record()
         press(main)
         # A hot update of the stage: its effects run again while the entry stays shown. The file
@@ -124,11 +122,11 @@ def canvas_check():
         n = refreshes()
         with open(STAGE, "w") as f:
             f.write(orig + "\n// a hot update (apps/canvas/test/worker.py)\n")
-        wait(lambda: refreshes() > n, 30)
+        wait_until("worker.update", lambda: refreshes() > n, 30, 0.1)
         n = refreshes()
         with open(STAGE, "w") as f:
             f.write(orig)
-        wait(lambda: refreshes() > n, 30)
+        wait_until("worker.update-back", lambda: refreshes() > n, 30, 0.1)
         idle()
         time.sleep(2.5)  # the stage closes a database it lets go of 2 s later
         press(photos)
@@ -211,10 +209,7 @@ def built_checks():
         check("gone.drawn-busy", bool(b.get("gone") and b.get("shown")), b)
         # The picture, for a person to look at: the window dimmed, with the loader.
         shot = os.path.join(RESULTS, "worker-gone.png")
-        try:
-            ins.idle(3)
-        except InspectError:
-            pass
+        at_rest("worker.gone-idle", lambda: ins.idle(3))
         ins.call("snapshot", path=shot)
         print("picture: " + shot, flush=True)
         check("gone.window-open", a.p.poll() is None and find(a.tree(), "count") is not None, {"exit": a.p.poll()})
