@@ -5,7 +5,8 @@
 //   bar         a top bar that reserves its thickness, SHELL_TEST_BAR_HEIGHT points (28 by default),
 //               read again from the file SHELL_TEST_STATE (`{"barHeight": N}`); its content is as
 //               tall, or `{"contentHeight": N}` (T390). With SHELL_TEST_UNDECLARED=1 it declares no
-//               thickness, and is not shown
+//               thickness, and is not shown. `{"ends": "error"}` ends the app's thread with an
+//               error thrown from a timer, `{"ends": "exit"}` with `process.exit(3)` (T809)
 //   overlay     a surface filling the display above everything, pointer="none", that draws a
 //               200 by 200 square (#2040c0) at its center
 //   panel       a panel above everything with keyboard="whileShown" and a field that prints what is
@@ -19,8 +20,13 @@
 //               (si-clock, "12:34"), a button that counts presses (si-press, its label "pressed N"),
 //               and from the first press a square that fades in over 3 s (si-fader), mounted
 //               again at each press
+//   launcher    a top bar 40 high that never takes the keyboard and starts a program (T511), the
+//               one SHELL_TEST_START gives as JSON (`file`, `args`, `cwd`, `env`): a button that
+//               passes on what lets it come forward for the press (sl-open, 80 wide from 16), and
+//               one that starts it without (sl-bare, from 112)
+import { spawn } from "node:child_process";
 import { useEffect, useState, type FC } from "react";
-import { render, ShellSurface } from "@rouge-kit/react";
+import { launchEnvironment, render, ShellSurface } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 
 //
@@ -149,6 +155,14 @@ function useTestState(): Record<string, unknown> {
   return state;
 }
 
+/** Ends the app's thread, in the way the state file names. */
+function useThreadEnd(ends: unknown) {
+  useEffect(() => {
+    if (ends === "exit") process.exit(3);
+    if (ends === "error") setTimeout(() => { throw new Error("on purpose"); }, 0);
+  }, [ends]);
+}
+
 const WindowPage: FC = () => {
   const [count, setCount] = useState(0);
 
@@ -185,10 +199,25 @@ const RegionsBar: FC = () => {
   );
 };
 
+const start = (env: Readonly<Record<string, string>>) => {
+  const program = JSON.parse(process.env.SHELL_TEST_START ?? "{}");
+  spawn(program.file, program.args, { cwd: program.cwd, env: { ...program.env, ...env }, stdio: "ignore" });
+};
+
+const LauncherBar: FC = () => (
+  <ShellSurface name="launcher-bar" level="aboveWindows" edge="top" isSpaceReserved thickness={40} keyboard="never">
+    <InspectRow>
+      <SmallButton testID="sl-open" role="button" aria-label="open" onPress={async () => start(await launchEnvironment())} />
+      <SmallButton testID="sl-bare" role="button" aria-label="bare" onPress={() => start({})} />
+    </InspectRow>
+  </ShellSurface>
+);
+
 const App: FC = () => {
   const state = useTestState();
   const barHeight = Number(state.barHeight ?? process.env.SHELL_TEST_BAR_HEIGHT ?? 28);
   const contentHeight = Number(state.contentHeight ?? barHeight);
+  useThreadEnd(state.ends);
 
   switch (MODE) {
     case "background":
@@ -223,6 +252,8 @@ const App: FC = () => {
       return <InspectBar />;
     case "regions":
       return <RegionsBar />;
+    case "launcher":
+      return <LauncherBar />;
     default:
       return <WindowPage />;
   }

@@ -21,6 +21,7 @@ It lists every change the base system carries on someone else's source, and says
 | bootc (1.17.6), composefs backend | `os/files/bootc/patches/0001-composefs-remove-stale-state-dir.patch` | An update back to an image the machine ran before failed ("Failed to create symlink for /var: File exists") on the state directory a dropped deployment left behind. | 29 changed lines | 2026-12-15 | Not reported; the owner has not been asked. |
 | Flatpak (1.18.6) | `os/patches/flatpak/0001-app-data-dir-and-system-overrides.patch` | Two general options: where each app's data directory lives (a variable, default unchanged), and the system's overrides applied to per-user installations too. Written to be offered (D108). | 215 changed lines | 2026-12-17 | Not reported; the owner has not been asked. |
 | Flatpak (1.18.6) | `os/patches/flatpak/0002-do-not-pass-host-home-paths.patch` | Four variables that name files in the host's home (`GNUPGHOME`, `HISTFILE`, `PYTHON_HISTORY`, `SQLITE_HISTORY`) were passed into the sandbox, where the paths are hidden or mean something else. | 10 changed lines | 2026-12-18 | Not reported; the owner has not been asked. |
+| Flatpak (1.18.6) | `os/patches/flatpak/0005-app-folders-of-their-own.patch` | Builds on 0001. Each of an app's directories is a mount of its own, so that nothing else kept beside them is seen; `tmp` is the app's `TMPDIR` and `/var/tmp`; on btrfs `cache` and `tmp` are subvolumes, left out of snapshots. Nothing changes when the variable is unset. | 195 changed lines | 2026-12-23 | Not reported; the owner has not been asked. |
 
 What a report of the first row would rest on is in task T270's log: the table of cuts on both architectures (10 cuts a row, with and without the patch), the block traces that show which write is late, and the two outside readings' findings. The patch's own header says what it does not cover.
 
@@ -32,6 +33,7 @@ Behaviour we work around without changing the project's source. Each could be re
 
 | Project (version we pin) | What we saw | What we do instead |
 | --- | --- | --- |
+| xdg-desktop-portal | It translates an app's `/var/data` and `/var/config` to `~/.var/app/<id>`, a path written into it (`src/xdp-app-info-flatpak.c`), whatever Flatpak's data directory is. With ours that path does not exist. | Nothing. It matters only to an app that hands a portal one of those two paths; the paths in its variables are right. |
 | bootc (1.17.6), composefs backend | Its check of free space before an update asks for the sum of the compressed sizes of all the target's layers (2.1 GB on 2026-12-21), whatever the update will fetch or write: an update that fetched 214 MB and wrote 485 MB was held to 2.1 GB, and one that changed most of the image wrote 4.4 GB after passing the same check. The number is too large for a small update and too small for a large one. | `rouge-update` asks the account service for the room before it starts the updater (task T262; `specs/31-folders-and-free-space.md`). |
 
 ## Ours to carry

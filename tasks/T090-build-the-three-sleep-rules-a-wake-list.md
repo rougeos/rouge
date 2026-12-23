@@ -5,7 +5,7 @@ status: queued
 owner: os coordinator
 area: os
 created: 2026-12-17
-updated: 2026-12-23T11:38Z
+updated: 2026-12-23T13:56Z
 ---
 
 ## Goal
@@ -33,3 +33,4 @@ Rule 3 and rule 1 need nothing from the desktop; rule 2 needs to know about inpu
   - Idle times are asked for by the session's power part, not fixed in the compositor; the lengths are the owner's to choose.
   - The time starts again at a wake, and only a person's input counts, so that 'no input since the wake for N seconds' can be asked.
   - After a wake with nobody there the screen stays off until input, the lid or the power button
+- 2026-12-23T13:56Z Coordinator: rule 2 (a wake that nobody follows goes back to sleep) gets its place: the program os/services/power, which T601 starts with the lights. The compositor's idle notice (T764, on main) gives it what it needs to know about input.

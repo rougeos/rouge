@@ -31,6 +31,6 @@ export { controller, fake, realOf, Fakes } from "./fakes.tsx";
 export { useDisplayScale } from "./displayScale.ts";
 export { onClosing } from "./closing.ts";
 export type { ClosingReason, ClosingHandler } from "./closing.ts";
-export { onLaunch } from "./launch.ts";
+export { launchEnvironment, onLaunch } from "./launch.ts";
 export type { Launch, LaunchHandler } from "./launch.ts";
 export type { Fake } from "./fakes.tsx";

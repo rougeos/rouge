@@ -1,11 +1,11 @@
 ---
 id: T698
 title: Checks: the scroll bar's time after a glide reads short on a slow machine
-status: done
+status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:26Z
+updated: 2026-12-23T14:12Z
 ---
 
 ## Goal
@@ -56,6 +56,20 @@ By reading: the check asks for a strip of the window and for the offset in turn.
 - 2026-12-23T10:30Z checked: The other timed checks of scroll_bar.py read for the same lean
 - 2026-12-23T11:16Z done
 - 2026-12-23T12:26Z No x86_64 run with the new check has finished since it landed: the last one that ran x86_64 (51318282845) still held the old check. The next ones to read are the joint runs in progress.
+- 2026-12-23T13:06Z Watched on x86_64: scroll-bar.holds-after-glide judged in 2 of 4 joint runs. 1223l and 1223p PASS; 1223n and 1223o UNJUDGED after three tries each. No wrong verdict.
+  - The two ends lie 0.22 to 0.29 s apart there, and with one picture's time they may be 0.25 at most.
+  - Most of that should be the two readings of the list's offset: each fetches the whole window's tree.
+  - What would let it judge: the inspect interface's lists recording, which notes each presented frame with its time and the lists' offsets. The moment the content stopped is then known to about one frame. Not tried yet.
+- 2026-12-23T13:12Z started: The stop is taken from the lists' recording (the coordinator, #6048), so that the check judges on every run.
+- 2026-12-23T13:14Z The stop now comes from the frames the app drew: cb3a70293 on kit/t698-recorded-stop.
+  - A correction to the plan: the recording's list offsets leave out plain scroll areas, which this list is. The same recording notes each drawn frame's place of a named element, so the entry has an element around the long list's rows, bar-long-content, and the check reads that. Nothing changes in how it looks.
+  - The proof runs on the build machine (20261223-131400-7be1): 10 verdicts each on all processors, on two and on one, the whole group, and builds whose hold is wrong by 0.3 s.
+- 2026-12-23T13:15Z Waiting for the build machine: the proof batch is queued, 11th in line (20261223-131400-7be1). The hosted x86_64 run comes after it, on the same commit if the batch is good.
+- 2026-12-23T14:12Z The proof batch on the build machine is good, on cb3a70293 (20261223-131400-7be1).
+  - Right hold (0.7 s): 30 of 30 PASS, 10 each on all processors, on two and on one. Wrong holds (0.4 s and 1.0 s): 30 of 30 FAIL. Nothing unjudged, every verdict on the first try.
+  - The two readings lie 0.08 to 0.13 s apart. With one picture's time the widest is 0.17 s, and the limit is 0.25 s. The runs that gave no verdict on hosted x86_64 were 0.24 to 0.29 s apart before.
+  - The whole scroll bar group passes, 29 of 29, on all processors and on two.
+  - Next: the one hosted x86_64 run, on the same commit.
 
 ## Result
 

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:52Z
-blocked: Kit has accepted the updated d8d9c5083 on T722 for the T625 joint run with T726. Pushed the reviewed branch. The later T714 mapping and its tests will follow T625.
+updated: 2026-12-23T14:57Z
+blocked: Watching the concurrent open fix in Kit 51352112081 at 85f827ec8. The arm64 unit job was still running at 14:49 UTC. Check both targets with Kit. Hold the Files operation until T625 lands.
 parent: T644
 ---
 
@@ -58,3 +58,27 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T11:47Z blocked: The signed local integration is ready for review. Both hosted architectures and Kit’s native launch mapping remain pending.
 - 2026-12-23T11:50Z Reviewed d8d9c5083, including the controlled openFile result, malformed parent and leaf cases, and exact keys. All 12 focused checks passed. The broader local run passed 79 with 21 platform skips. Verified clean merges separately with df2106785 and 0c180092d. The native DidNotStart mapping remains with Kit.
 - 2026-12-23T11:52Z blocked: Kit has accepted the updated d8d9c5083 on T722 for the T625 joint run with T726. Pushed the reviewed branch. The later T714 mapping and its tests will follow T625.
+- 2026-12-23T13:13Z unblocked: Checking T625 d643384a7 and its public canceled response in an isolated Files copy with controlled calls. Keeping the separate local dialog state unchanged.
+- 2026-12-23T13:15Z Reproduced the single failure against d643384a7. The real Kit wrapper returned canceled before delivery. Updating the two controlled outcomes and one assertion in openItem.test.mjs only.
+- 2026-12-23T13:16Z Signed local f3e504532 for Apps review. Only openItem.test.mjs changed. The dialogRequest result is still private and unchanged.
+  - All 12 controlled cases now pass against d643384a7, including exact parent and leaf bytes, literal escapes, rejected names, cancellation before handoff, uncertain delivery afterwards and a late success without retry.
+  - T625 alone lacks the T726 move exports expected by Files. Combining its packages with main in scratch kept the apps package identical and passed Files types and the same 12 checks. The Kit branches have separate documentation and tsconfig conflicts, reported to Kit.
+  - Whitespace and separate trial merges of Files with d472bfa40, local main and d643384a7 passed. No live launches, pushes, native work or workflow.
+- 2026-12-23T13:16Z blocked: Waiting for Apps review and the shared Kit T625 checks on both Linux architectures.
+- 2026-12-23T13:17Z Reviewed the three test changes against the exported Kit results and openFile in d643384a7. Pushed f3e504532 for use with T625 in the shared run. Both architectures and the actual launch still need checking.
+- 2026-12-23T13:17Z blocked: Reviewed and pushed f3e504532. Waiting on the T625 joint run for both Linux architectures and the native handoff.
+- 2026-12-23T13:24Z Kit confirmed that f3e504532 will be included with T625 once it addresses its external review. No separate run.
+- 2026-12-23T13:38Z The next T625 API refuses a path under /tmp or /var/tmp before delivery with reason temporaryFolder and no chosen app. Preserve that response without retrying. T644 owns the localized explanation.
+- 2026-12-23T13:39Z unblocked: Rechecking public T625 3a5e68807 temporaryFolder results through the actual Files controller and controlled calls. No live launch, service or native work.
+- 2026-12-23T13:40Z Both new cases failed against the older T625 results module with byApp and app undefined. With 3a5e68807 all 14 passed. The Files typecheck passed in the same isolated copy. These are generated host answers. No temporary folder was visited.
+  - Open, Open With and the app list all preserved the exact temporaryFolder refusal with no app field. The selection survived redraw, and selecting another item cleared it. No repeated open or copy. A one-option noDefault result required an explicit choice.
+- 2026-12-23T13:40Z Signed local c8830ec70 on kit/t713-temp-refusal over f3e504532. The only change is two nonvisual regression checks. Clean separate trial merges with main and 3a5e68807. The hosted branch is untouched. T644 owns the explanation, and Kit owns the native refusal.
+- 2026-12-23T13:40Z blocked: Controlled checks are ready for review with T625 at 3a5e68807. Waiting for native and shared hosted verification.
+- 2026-12-23T13:41Z Reviewed and pushed c8830ec70 for the next T625 integration. The two new cases exercise the real response mapping with controlled host answers. The earlier mapping failed both.
+- 2026-12-23T13:47Z The shared run 51345979024 on 5d24f3f3f includes Kit 3a5e68807 and Files f3e504532. ARM64 built in 8m09s and tests are running. The two later tests in c8830ec70 are still separate. Check both Linux results by 14:39 UTC.
+- 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
+- 2026-12-23T14:07Z Kit reproduced a false fileUnreadable for simultaneous opens on x86_64 in 51340931841. T625 is correcting the four-read limit. Hold this change until the fixed revision passes both Linux targets, even if 51351437019 passes.
+- 2026-12-23T14:10Z Kit is testing the fix for concurrent opens at 85f827ec8 in 51352112081. T850 covers a group of selected files in a single handoff. Keep Files opening one at a time pending the new interface. The receiving app controls its own windows.
+- 2026-12-23T14:49Z blocked: Watching the concurrent open fix in Kit 51352112081 at 85f827ec8. The arm64 unit job was still running at 14:49 UTC. Check both targets with Kit. Hold the Files operation until T625 lands.
+- 2026-12-23T14:54Z At 14:53 UTC the arm64 unit job in 51352112081 had run for 38 minutes. Kit T625 reports 13 minutes is usual. Kit is isolating a suspected hang in the concurrent open change on both affected runs. Do not land against this revision. Await a verified correction.
+- 2026-12-23T14:57Z Read kit/packages/apps/test/openFile.test.mjs at 7660310d6. In x86_64 job 158672834379 the 300 ms cancellation during an absent user manager returned noAnswer, failing line 361. Reported to Kit and T625 separately from the suspected arm64 stall on 85f827ec8. Neither revision is cleared.

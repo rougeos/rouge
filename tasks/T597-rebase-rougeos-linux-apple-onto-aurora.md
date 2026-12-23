@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T11:03Z
+updated: 2026-12-23T13:33Z
 ---
 
 ## Goal
@@ -74,3 +74,6 @@ Batched with T470 (drop CAP_SYS_ADMIN from rouge-apple-biometrics) and T595 (rea
   - Bare-metal M1 (J313) cold-booted 0300da2a (7.4.0-rouge-apple, 16 KiB, lockdown=[integrity], module.sig_enforce=1, all 6 audit Kconfig disables verified in /proc/config.gz).
   - Verified on bare-metal M1: T470 zero-cap biometrics (UID 851, CapEff=0), T595/D405 UID 853 speaker-lock gate, Wi-Fi (wld0) + Bluetooth (hci_bcm4377) via fwextract (367 ms), SEP nodes (/dev/sep-key/bio/attest/pnon), camera ISP + V4L2 scaler/AVE/JPEG.
   - Remaining for item 3: SEP derive/clear, scaled cursor at 1.75 (on next DE image boot), and sleep/wake on NVMe-backed root (not USB-NBD).
+- 2026-12-23T13:33Z Recorded live M1 (7.4.0-rouge-apple rev2) hibernation root-cause from dmesg and drivers/soc/apple/aura-hibernate.c:
+  - CONFIG_HIBERNATION=y is already compiled in, but hibernation is blocked at boot by two explicit guards: (1) drivers/soc/apple/aura-hibernate.c blocks hibernation without an aura bootloader fixed-layout / coprocessor-restore handoff ('coprocessor firmware state is not restored from an image'), and (2) lockdown=integrity restricts unauthenticated hibernation ('Lockdown: hibernation is restricted').
+  - Enabling hibernation requires both the aura bootloader handoff (T605) and an OS-level signed/encrypted hibernate policy under lockdown.

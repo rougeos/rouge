@@ -25,6 +25,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `include/` | YAML shared by several elements: `oci-image.yml` (the body of every image element), `accounts-sources.yml` and `graphics-test-sources.yml` (a crate's source plus its pinned crate list), `aliases.yml` (source URL aliases). |
 | `plugins/` | Our local BuildStream plugins: `file-owners`, which records which element installed each file, for layerkeep ([29](../specs/29-image-layers.md)); `cargo-vendor`, a source that gives an element the crates of a Cargo workspace, vendored by Cargo and pinned by digest ([docs/cargo-source.md](docs/cargo-source.md)). |
 | `accounts/` | The account service, a Rust crate ([26](../specs/26-account-service.md)). `own/` holds the unit, PAM service and drop-ins of the default service; `homed/` those of the earlier front end over systemd-homed ([23](../specs/23-accounts-build.md)). |
+| `picture-helper/` | The program that gives the pixels of a picture or a PDF page nobody vouches for, and the decoders it starts in a sandbox, a Rust crate ([docs/picture-helper.md](docs/picture-helper.md)). |
 | `layerkeep/` | The tool that cuts the image into layers, a Rust crate ([29](../specs/29-image-layers.md) section 11). |
 | `graphics-test/` | The graphics test tools for the TEST image: the compositor `anvil`, the test clients, and patches (spec [28](../specs/28-hardware-profiles.md) section 10.7). |
 | `tests/` | The test suites and their helpers (see "Tests" below). |
@@ -48,6 +49,7 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | [install.md](docs/install.md) | Installing the TEST/dev image on a machine from a USB stick with `rouge-install`, and updating it (T214). |
 | [mac-vm.md](docs/mac-vm.md) | `os/tools/mac-vm`: the aarch64 TEST image in a VM on an Apple Silicon Mac, with a screen (T209). |
 | [node.md](docs/node.md) | Node from source: what is shared, what it costs, how to move its version. |
+| [picture-helper.md](docs/picture-helper.md) | The picture helper: how a program gets the pixels of a picture or a PDF page it does not trust. The interface, and what it costs (T675). |
 | [sealing.md](docs/sealing.md) | What the image binds to the machine today, for whoever adds a second backend beside the TPM (T229). |
 | [service.md](docs/service.md) | Adding a service: the element, the hardened units, state, the caller check, the tests. |
 | [upstream.md](docs/upstream.md) | The running list of changes we carry that their projects should have. |
@@ -60,7 +62,9 @@ The specs that matter most here: [07](../specs/07-from-source-base.md) (why a fr
 | `bst` | Runs BuildStream in freedesktop-sdk's pinned `bst2` container, with `buildstream.conf` (`BST_CACHE`, `BST_RUNTIME`, `BST_IMAGE`). |
 | `bst-fetch-retry` | Runs a BuildStream command again when it failed while fetching sources, three attempts in all by default ([docs/ci.md](docs/ci.md), task T138). |
 | `buildstream.conf` | The user configuration for BuildStream runs through `bst`. |
-| `ci-apt-update` | `apt-get update` on a hosted Ubuntu runner from Ubuntu's own package sources only: the other sources set aside, three tries (task T259). |
+| `ci-apt-install` | Installs Ubuntu packages in a job on a hosted runner, and leaves a slow package server after a minute for the next one of the runner's list, keeping what it has (task T824). |
+| `ci-apt-update` | `apt-get update` there, from Ubuntu's own package sources only: the other sources set aside, three tries of two minutes at most (tasks T259, T824). `ci-apt-install` calls it. |
+| `ci-has-artifacts` | Notes for a job's save step whether a cache folder has anything to save, without the runner's `hashFiles`, which fails the job after two minutes (task T833). |
 | `ci-keys` | Prints, for `$GITHUB_ENV`, the names of the GitHub cache entries keyed on parts of our tree: our kernel, freedesktop-sdk's two families, Node, the framework's module and build tools, and a hardware variant's kernel ([docs/ci.md](docs/ci.md)). |
 | `ci-plan` | Which jobs a run of `base.yml` has: on a push to a work branch, those its head commit's message names in square brackets (`[integrity]`, `[updates]`, …), all of them when it names none. `plan` runs in the workflow's first job, `show` prints the plan a message would give, and `self-test` checks its decisions ([docs/ci.md](docs/ci.md), task T327). |
 | `ci-prepare` | Prepares a hosted runner: frees disk, chooses where BuildStream's cache lives (`BST_CACHE`), and prints the starting point for measurements. |
@@ -147,7 +151,7 @@ The physical test machine and its remote tools. [lab/README.md](../lab/README.md
 | Suite | Letters |
 | --- | --- |
 | `integrity.py` | `B` baseline (the untouched disk); `T` tamper, numbered as in spec 21 section 9.1, with lettered sub-results such as `T4a`; `E` state kept or lost across a reboot (`E1` is spec 21's T9); `V` the fs-verity reproduction; `S` start-up; `SL` sleep; `P` product image (`P0`, `P1`, `P2`; `PN` for `rouge-nvidia`; `PD`, and `PC` with `PA` and `PE`, what the product image refuses); `U` update and factory reset; `MS` the machine's secret; `G` graphics; `M` memory; `D` the development door and the dev image without a TPM; `N` Node; `F` fonts. |
-| `accounts.py` | `O1` to `O29` the ordinary path; `F1` to `F11` Flatpak; `SV1` to `SV12` the service skeleton; stress parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product), each part's stress result recorded as `S-<part>`. |
+| `accounts.py` | `O1` to `O29` the ordinary path; `F1` to `F12` Flatpak; `SV1` to `SV12` the service skeleton; stress parts `A`, `B-*`, `CDE`, `F`, `P-power`, `P-kill` (P is password changes, not product), each part's stress result recorded as `S-<part>`. |
 | `updates.py` | `M-<tag>` measurement, `F-<tag>` failure path, `S-<name>` updates in sequence, `R` room for an update, `I` the install command, `P-<a, b or c>` power cuts. |
 
 Spec 22's promises are also called P1 to P10; they are not test IDs.

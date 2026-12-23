@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:13Z
+updated: 2026-12-23T14:27Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -217,3 +217,7 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T13:02Z Iteration 7 uses the same Quick Look entry on kit/t650-shared-panel. Canvas source matches main. The two 200 ms springs are motion-state for the entrance from 75% and motion-appear-out for the outer view’s exit to 85% on this host. Main uses 96% for exit-scale.
   - A separate delayed first picture with no thumbnail showed a compact Loading… status, then the complete picture. Offscreen frames during both transitions retain the picture. The actual overlay and rapid live input remain unverified.
 - 2026-12-23T13:13Z The shared Kit component is on main in e62ff6e85. Files controllers landed in 3a82ed5f3 and d472bfa40. Use the standard shortcut for Space so holding it does not toggle the panel repeatedly. The visual trial in iteration 7 remains separate from these changes.
+- 2026-12-23T13:20Z Kit reports that the next picture reader on ef6775d8d2 returns pixels and original size. The first drawable frame already contains the picture. Preserve the timing and visibility settled in this design round when Kit ports the motion. An encoded fixture and an onLoad callback belong only to this version of the sample.
+  - The helper still needs T762, T675 and a real Linux window. The sample on the Mac cannot verify real files.
+- 2026-12-23T13:40Z OS T675 landed in d40388eb8 for TEST and dev. Apps use Kit T681. The helper alone took 91 ms for the 24 MP JPEG and 398 ms for the large AVIF on the x86_64 test machine. These are decode times. The T102 check from key press to visible pixels still depends on the Kit window and image. Keep the design trial separate.
+- 2026-12-23T14:27Z T854 checked the small 500 × 350 picture view. Parts of the browser toolbar show behind the panel. Recheck the real overlay, rapid selection, repeated Space and focus return before changing the accepted motion.

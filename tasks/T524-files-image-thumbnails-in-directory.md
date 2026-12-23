@@ -5,8 +5,8 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T12:44Z
-blocked: Waiting on the T642 edge and size comparison and T767 integration. T775 already shows sample thumbnails in the three views.
+updated: 2026-12-23T14:27Z
+blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
 ---
@@ -221,3 +221,7 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - In T775 the large icons need a fresh visible row report when switching from the list. Retire the previous keys before any new background reads.
 - 2026-12-23T12:16Z blocked: Waiting on the T642 edge and size comparison and T767 integration. T775 already shows sample thumbnails in the three views.
 - 2026-12-23T12:44Z T711 landed in 5d5dad814, with a bounded in-memory queue and the common picture reader. This does not enable the table preview. T767 and the appearance round continue separately.
+- 2026-12-23T13:20Z blocked: T767 is on main at d472bfa40. The shared picture source is available. The icon, thumbnail and selection edge still await T642 for the visible table.
+- 2026-12-23T13:40Z T675 is now in the TEST and dev image definitions on main. Continue using the shared Kit picture reader. The TEST and dev results cannot establish availability in a product image.
+- 2026-12-23T14:14Z OS confirmed T756 part 1 in 4a40ef4fd. The separate cache and temporary folders are available to Flatpaks. Files ships in the image, so keep its real thumbnails in memory until part 2 and Kit T757. A temporary file for atomic replacement must be beside its destination.
+- 2026-12-23T14:27Z T854 checked the small image sample. Keep the compact row and readable fallback. Check the very thin panorama and selection edge with real images when T642 supplies the control.

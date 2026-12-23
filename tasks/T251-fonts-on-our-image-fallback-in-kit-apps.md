@@ -5,8 +5,10 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T12:38Z
-preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
+updated: 2026-12-23T14:16Z
+blocked: waiting for the owner's answer
+waiting: the owner
+preview: page Thai letters: with loops or without
 ---
 
 ## Goal
@@ -21,25 +23,22 @@ Two parts:
 
 ## Choice
 
-Fonts on the image, one choice of yours: what "system-ui" means for apps of other toolkits (GTK, Qt, a browser).
+Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph.
 
-Our own apps draw in Inter. Other apps ask the system for its interface font.
+Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart.
 
-The base system is installing the font preferences now with option 1, and changes one block if you say otherwise. Not urgent.
+- With loops: the usual choice for running text.
 
-Two things come with it either way:
+- Without: closer to Inter, and common in headings and advertising. For long text it is disputed.
 
-- text with no language draws Han characters in their Simplified Chinese forms; a Japanese, Korean or Traditional Chinese app or page gets its own forms
-- the image has no SemiBold of Noto Sans, and Chinese, Japanese and Korean have only Regular and Bold; more weights are queued on the base system's side
+We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer.
 
-1. Inter first, then Noto Sans: other apps look like ours
-2. Noto Sans throughout: other apps look like other Linux desktops
+This only changes what people who read Thai see.
+
+1. With loops
+2. Without loops
 
 Lean: 1
-
-## Answer
-
-- 2026-12-22T13:05Z wrote: Why is Noto Sans in the picture at all here? I never mentioned it. Is it because Inter lacks characters? Also, we have a separate task to pick an emoji font.
 
 ## Thread
 
@@ -309,3 +308,14 @@ Lean: 1
   - Latin only, 15 starts each: 31 ms without the script files and 30 with; 156.7 and 156.4 MB. No script file is opened before its script is drawn.
   - 504 of our pictures are the same with and without. None of them has Thai or Korean text.
   - The picture of the two Thai forms failed (a fault of my job's script) and is to be made again. The build machine takes no new run for now: 14 GB free, 15 wanted, part of it my scratch. Asked the coordinator.
+- 2026-12-23T13:25Z The picture of the two Thai forms is made, with the Linux renderer, and sent to the coordinator. It shows a sidebar, a menu, buttons and a paragraph at 13 pt, light and dark, at scale 1 and 2.
+  - At scale 2 the loops are clear. At scale 1 they shrink to small dots, and the text without loops is crisper.
+  - The image's rules, over its full set of fonts: system-ui gives Inter, then our Thai and Korean; the other families' answers are unchanged.
+  - A fault found in them: system-ui in Japanese and Chinese gives the Korean Han forms, today and with the first patch. Corrected in the patch; its check is in the build machine's line.
+- 2026-12-23T13:28Z asked: Thai letters in our font: with loops, or without? Press Open Preview to see both, in menus, buttons and a paragraph. Many Thai letters start with a small circle, the loop. It is the shape taught at school, and it helps tell similar letters apart. - With loops: the usual choice for running text. - Without: closer to Inter, and common in headings and advertising. For long text it is disputed. We recommend with loops, because everyone reads an interface. On an ordinary display, not Retina, the loops shrink to small dots and the text looks a little softer. This only changes what people who read Thai see. (1: With loops; 2: Without loops)
+- 2026-12-23T13:29Z preview: page Thai letters: with loops or without
+- 2026-12-23T14:16Z The image's rules are checked over its full set of fonts, with the correction.
+  - system-ui and Rouge System give Inter, our Thai and Korean, then Noto. Japanese and Chinese get their own Han forms; Arabic, Hebrew and Devanagari get Noto Sans. The other families are unchanged.
+  - Checked with fontconfig 2.17.0; the image has 2.18.4. The image's own font test was not run.
+  - The patch is with the coordinator. It waits for the owner's choice of the Thai letters.
+  - With Korean on screen, the renderer still opens the system's Han fonts (38.6 MB read) though ours are drawn. It did so before this change. Proposed as a task of its own.

@@ -88,7 +88,7 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   // at once, and the two words with it.
   const Jumps = tiwi(Row)`items-center gap-2`;
   // This one follows: the row and the words move on the text's curve.
-  const Follows = tiwi(Row)`items-center gap-2 spring-settle`;
+  const Follows = tiwi(Row)`items-center gap-2 motion-resize`;
 
   <Follows><Words>by</Words><CrossFade>{title}</CrossFade><Words>now</Words></Follows>
   ```
@@ -109,9 +109,10 @@ decided per batch. The rule is in `crates/core/src/motion.rs` (`plan`), with uni
   such a thing.
 - **Entering and leaving.** An element with an `enter` style plays it when it is added in an
   animated batch; one with an `exit` style plays it when it is removed, and is drawn until it
-  ends. Both run on the element's motion curve if it has one, otherwise on the design's dialog
-  curves: 150 ms ease-out in, 120 ms ease-in out (`theme::ENTER_CURVE`, `theme::EXIT_CURVE`). An
-  element without an `enter` appears whole, one without an `exit` is gone at once.
+  ends. Both run on the element's motion curve if it has one, otherwise on the standard's Appear
+  (D229): springs with no bounce, 0.25 s in and 0.2 s out (`theme::ENTER_CURVE`,
+  `theme::EXIT_CURVE`). An element without an `enter` appears whole, one without an `exit` is
+  gone at once.
   `enter_delay` (`enter-delay-40`; seconds on the wire) holds the entrance that long after the
   element is added, on the backend's clock: it is laid out at once and not drawn while it waits.
   Without an `enter` it means nothing, and under reduced motion it stays.
@@ -191,11 +192,20 @@ an id, so nothing already drawn depends on the table. An id names one content fo
 that defined it: a style whose content changes (a theme saved, a hot update) gets a new id, and a
 definition always replaces what its id held. The table lives as long as the interface (for
 React, its JavaScript thread); a `tws` that names no defined style refuses the batch. Templates
-(`tlist`) keep their styles inline.
+(`tlist`) keep their styles and the glyphs they choose among (a `case`) inline: they are sent once
+a list.
 
 An icon's glyph is shared the same way, with its own ids: `["gl", id, glyph]` defines it, and
 the icon carries `"gls": id` instead of `"glyph": glyph` (the same path data is otherwise sent
 once for every icon that shows it).
+
+A record of a `tlist` names the drawing of its row's icon the same way: `{"gls": id}` in the field
+that the template binds to an icon's glyph, where the glyph itself may also stand. A folder of
+12,000 files then sends its few drawings once each. The core does not put the drawing back in each
+record: the rows share one, held by the list while a record names it, so that nothing already
+drawn depends on the table here either. A record that names no defined glyph does not refuse the
+batch: its row draws no icon, everything else of the batch applies, and the native side prints a
+warning, once for each such id.
 
 A batch that does not decode (bad JSON, an unknown op, a bad kind) is refused whole: `apply`
 throws. An op that names an unknown node is skipped when the batch is applied, the others
@@ -436,6 +446,7 @@ JSON strings passed to `onEvent`, with `t` naming the event.
 | `closed` | |
 | `windowclosed` | The person closed the window of an app that runs without one (`kit.runsWithoutWindow`; docs/app-structure.md, "An app that runs without a window"): the window is gone and the process goes on, with no `closing`. Never sent to any other app |
 | `launch` | A launch reached the app (docs/app-structure.md, "Launches"): its start's own, or one handed to it on the session bus, checked first by `kit_core::launch`. `kind` is `activate`; `open` with `paths`, absolute and normalised; or `action` with `name` and, for an action that takes one, `input`. The React client gives it to `onLaunch`, holding those that come before the first handler |
+| `activationtoken` | `req`, and `token` unless the desktop gives none: the answer to the request of the same number (`{"op":"activationToken"}`). A secret for a few seconds: never written to a log |
 | `closing` | `reason` (`closed`, `quit`, `ended`): the process is about to end; answer with `closingDone()` when the app's handlers have settled, or it ends at the bound (200 ms; docs/app-structure.md, "When the process ends") |
 
 ### Merged events
@@ -476,6 +487,7 @@ The host does not merge: a client in another language receives every event.
 | `{"op":"launch","launch":"native"\|"chosen"}` | How fast a flick's glide starts, for the whole process: `native` (the default) or the launch first chosen (docs/scrolling.md). Used by the canvas's scrolling entry. |
 | `{"op":"drags"}` | The delay of the recent drags (below, "Drag delay"); `native.drags()`. |
 | `{"op":"window","open":true\|false}` | An app that runs without a window opens or closes it, after the batches sent before the request are applied, so that the window's first frame draws them; the React client sends it as its `<Window>` is rendered or removed. Returns `true`; an error for any other app. |
+| `{"op":"activationToken","req":N}` | Asks for what lets a program the app starts now bring its window forward, for the press the app is answering (T511; desktop/compositor/docs/activation.md). Returns `true`; the answer is one `activationtoken` event with the same number, with no token from an ordinary window or where the desktop has none. `launchEnvironment()` in the React client. |
 
 ### Drag delay
 
