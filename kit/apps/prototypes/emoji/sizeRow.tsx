@@ -54,7 +54,7 @@ const Detail = tiwi.text`
 export const SizeRow: FC<SizeRowProps> = props => {
   const { folder, size, source, title, detail } = props;
   // A pixel of the picture is a pixel of a 2x display: each box is half its picture's size.
-  const enlarged = { 13: 288, 14: 309, 16: 354 }[size] ?? 0;
+  const enlarged = { 13: 240, 14: 258, 16: 294 }[size] ?? 0;
   const name = `${folder}/${size}-${source}`;
 
   return (
@@ -63,8 +63,8 @@ export const SizeRow: FC<SizeRowProps> = props => {
         <Title>{title}</Title>
         <Detail>{detail}</Detail>
       </Words>
-      <Image source={{ path: `${name}-light.png` }} label={t.string`Drawn at its actual size, light`} style={{ w: 334, h: 30 }} />
-      <Image source={{ path: `${name}-dark.png` }} label={t.string`Drawn at its actual size, dark`} style={{ w: 334, h: 30 }} />
+      <Image source={{ path: `${name}-light.png` }} label={t.string`Drawn at its actual size, light`} style={{ w: 290, h: 30 }} />
+      <Image source={{ path: `${name}-dark.png` }} label={t.string`Drawn at its actual size, dark`} style={{ w: 290, h: 30 }} />
       <Image source={{ path: `${name}-light-x3.png` }} label={t.string`The first six, three times larger`} style={{ w: enlarged, h: 63 }} />
     </Layout>
   );
