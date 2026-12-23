@@ -290,18 +290,21 @@ In the sandbox the distances are the same.
 
 **The glide**, after a flick at 3,000 points a second. Our own apps' content would go 1,041.5 points
 if nothing ends it. The others are ended 0.25 s after the lift. Each cell is how far the content went
-past the point where our glide ended, the least and the most of the tries. Three tries each; eight
-for GTK 3 and Firefox, but three in the cells marked with a star.
+past the point where our glide ended, the least and the most of the tries. Three tries or more each;
+eight or more for GTK 3 and Firefox where a glide is ended, but three in the cells marked with a star.
 
 | The ending | GTK 4 | GTK 3 | Qt Widgets | Firefox | Chromium | Electron |
 | --- | --- | --- | --- | --- | --- | --- |
 | it runs out | 2 to 5 | 0 | -1 to 1 | 0 | -1 | -1 |
-| a finger touches | -13 to -3 | -22 to 51 | -12 to 0 | -28 to 60 | 0 to 1 | 1 to 7 |
+| two fingers rest | -17 to 0 | -22 to 51 | -12 to 4 | -28 to 60 | 0 to 6 | 0 to 11 |
 | a key | -9 to 2 | -10 to -1 * | -11 to -4 | -57 to -18 * | -18 to -8 | -15 to 1 |
-| the touchpad moves the pointer | -10 to 0 | -116 to 17 | -12 to -6 | -17 to 12 | 1 to 4 | 1 to 65 |
+| one finger rests for 0.3 s (ends nothing) | 4 | 0 | -2 to 1 | 0 | -1 | -1 |
+| one finger rests, then moves the pointer over the window (ends nothing) | 3 to 5 | 0 | -2 to 1 | 0 | -1 | -1 |
 | a mouse moves over the window (ends nothing) | 4 | 0 * | -1 to 1 | 0 * | -1 | 1 |
 | a mouse moves the pointer off the window | -9 to -3 | -62 to 1 | -10 to 0 | -17 to 52 | 1 to 15 | 3 to 16 |
 
+- **Two fingers stop it, and one does not**, as in our own apps (kit/docs/scrolling.md, "Fingers that
+  rest"). The app is told of the one finger in the middle of our glide, and follows the glide on.
 - **No toolkit adds a glide of its own**, in any ending. The ones seen before this were of 400 points
   or more.
 - At the cut one frame of the glide is about 20 points, so a few points either way are the frame in
@@ -334,8 +337,8 @@ python3 desktop/compositor/test/toolkits/toolkits.py --root build/toolkits/root 
 ```
 
 With `--fingers` the scrolls go in as a touchpad's, so the compositor corrects them and glides, and
-the cases are `distance`, `own`, `own-slow`, `own-touch`, `own-key`, `own-pointed`, `own-mouse` and
-`own-mouse-away`. `brief.py` beside it prints the lines short.
+the cases are `distance`, `own`, `own-slow`, `own-touch`, `own-one`, `own-pointed`, `own-key`,
+`own-mouse` and `own-mouse-away`. `brief.py` beside it prints the lines short.
 
 Run it from the repository's root, with the compositor built at `desktop/compositor/target/release/`.
 Each case prints one JSON line:

@@ -15,13 +15,16 @@
 //! docs/toolkits.md):
 //!
 //! - a glide that ran out is stopped at once: it moves no more;
-//! - fingers put down stop it at once, and then the hold event says that they
-//!   rest there, which ends a toolkit's own glide;
+//! - two fingers put down stop it at once, and then the hold event says that
+//!   they rest there, which ends a toolkit's own glide;
 //! - whatever else ends it (a key, a button), and a lift too slow to glide:
 //!   nothing more is sent, so the content stands still, and the stop follows
 //!   `QUIET_US` after the last movement. For GTK 3 and Firefox, which the hold
 //!   event does not stop or not always, that is every ending (`rests`);
 //! - a pointer that leaves is as fingers put down, or for those two no stop.
+//!
+//! One finger that rests, or moves the pointer over the same window, ends
+//! nothing, nor does a mouse: as in our own apps.
 //!
 //! `Glides` takes its input as `FingerScroll`, whoever reads the touchpad, and
 //! holds no clock and nothing of Wayland; the rest of this file sends what it
@@ -58,7 +61,7 @@ pub enum FingerScroll {
     Move { time_us: u64, by: [f64; 2] },
     /// They lifted.
     Lift { time_us: u64 },
-    /// Fingers were put down; `told`: the app is told so, right after (the
+    /// Two fingers were put down; `told`: the app is told so, right after (the
     /// hold event).
     Touch { told: bool },
 }
@@ -230,7 +233,7 @@ impl Comp {
         true
     }
 
-    /// Fingers were put down; the hold event that says so to the app follows,
+    /// Two fingers were put down; the hold event that says so to the app follows,
     /// if `told`.
     pub fn glide_touched(&mut self, told: bool) {
         let say = self.glides.on(FingerScroll::Touch { told }, rests(self.glide_toolkit()));
@@ -241,15 +244,6 @@ impl Comp {
     pub fn glide_end(&mut self) {
         self.glides.end();
         self.glide_says(None, self.now_us());
-    }
-
-    /// The touchpad moves the pointer: a finger is on it.
-    pub fn glide_pointed(&mut self) {
-        if rests(self.glide_toolkit()) {
-            self.glide_leave();
-        } else {
-            self.glide_end();
-        }
     }
 
     /// The pointer is about to leave the surface that glides, or a grab to

@@ -337,7 +337,10 @@ impl Comp {
             .map(|g| g.client.clone());
         let may_begin = menu_client.is_none() || menu_client == focus_client;
         let sends = self.holds.on(device, hold, may_begin);
-        if matches!(hold, Hold::Begin { .. }) {
+        // Two fingers stop a glide, as in our own apps (kit/docs/scrolling.md,
+        // "Fingers that rest"): one is a pointer about to move, and more than
+        // two do not scroll.
+        if matches!(hold, Hold::Begin { fingers: 2 }) {
             self.glide_touched(sends.iter().flatten().any(|h| matches!(h, Hold::Begin { .. })));
         }
         for sent in sends {

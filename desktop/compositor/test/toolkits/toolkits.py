@@ -515,7 +515,9 @@ def cases(sign):
         "own-slow": chain([(i * 0.010, {"dy": s * 0.8}) for i in range(40)], 0.010, stops("together")),  # (does not glide)
         "own-touch": ended(s, [(0.0, {"hold": "begin"})], 0.3, [(0.0, {"hold": "end"})]),
         "own-key": ended(s, [(0.0, {"key": 29})]),
-        "own-pointed": ended(s, [(t, dict(f, touchpad=True)) for t, f in [(0.0, {"motion": 1.0})] + wiggle(18)]),
+        # (Not ended by these: it glides on.)
+        "own-one": ended(s, [(0.0, {"hold": "begin", "fingers": 1})], 0.3, [(0.0, {"hold": "end"})]),
+        "own-pointed": ended(s, [(0.0, {"hold": "begin", "fingers": 1})], 0.1, [(0.0, {"hold": "end", "cancelled": True})], wiggle(18)),
         "own-mouse": ended(s, [(0.0, {"motion": 1.0})], wiggle(18)),
         "own-mouse-away": ended(s, [(0.0, {"away": True})]),
         # Section 7.4 as written: the glide as finger frames, three zeros, 200 ms, both stops in one frame.
@@ -637,7 +639,7 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
         elif "key" in frame:
             req = {"cmd": "test_key", "code": frame["key"]}
         elif "motion" in frame:
-            req = {"cmd": "test_motion", "dx": frame["motion"], "dy": 0.0, "touchpad": bool(frame.get("touchpad"))}
+            req = {"cmd": "test_motion", "dx": frame["motion"], "dy": 0.0}
         elif "away" in frame:
             req = {"cmd": "test_motion", "x": 0.0, "y": 0.0}
         elif args_fingers:
@@ -694,7 +696,7 @@ def run_case(ctl, positions, frames, stop_at, settle=2.5):
         v0 = speeds[0]
         for v in speeds[1:]:
             v0 = 0.2 * v + 0.8 * v0
-        ends = stop_at if stop_at > lift + 0.001 and not any("motion" in f and not f.get("touchpad") for _, f in frames) else 1e9
+        ends = stop_at if stop_at > lift + 0.001 and not any("motion" in f or f.get("fingers") == 1 for _, f in frames) else 1e9
         length = 0.063 * abs(v0) ** (1 / 3)
         glides = abs(v0) >= 100 and lift - moves[-1][0] < 0.1
 

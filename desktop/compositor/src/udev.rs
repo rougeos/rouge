@@ -873,9 +873,6 @@ impl Comp {
                 }
             }
             InputEvent::PointerMotion { event } => {
-                if crate::touchpad::is_touchpad(&event.device()) {
-                    self.glide_pointed();
-                }
                 let out = self.output_rect();
                 let pointer = self.seat.get_pointer().unwrap();
                 let mut pos = pointer.current_location() + event.delta();

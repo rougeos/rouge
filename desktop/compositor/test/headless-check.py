@@ -10169,10 +10169,11 @@ def glides(renderer, target, work):
     (kit/docs/scrolling.md: 681.5 points from 3000 a second), and holds the
     stop back until that is over. What the app gets is read from the probe's
     log, each event with its own time. An app of no known toolkit gets its
-    stop at the lift and nothing more. Then what ends a glide: fingers put
-    down (the stop, then the hold), a key, a button, a wheel's click, the
-    touchpad moving the pointer, the pointer leaving, the window going away;
-    fingers that scroll on; and a lift too slow to glide."""
+    stop at the lift and nothing more. Then what ends a glide: two fingers
+    put down (the stop, then the hold), a key, a button, a wheel's click, the
+    pointer leaving, the window going away; what does not, as in our own apps:
+    one finger that rests and then moves the pointer over the window, three
+    fingers, a mouse; fingers that scroll on; and a lift too slow to glide."""
     rt = os.path.join(work, renderer + "-glides")
     os.mkdir(rt, 0o700)
     name = f"{renderer}: glides"
@@ -10195,8 +10196,8 @@ def glides(renderer, target, work):
         point(w)
         return p, w
 
-    def point(w, dx=150, dy=100, **more):
-        ask(ctl, dict({"cmd": "test_motion", "x": w["x"] + dx, "y": w["y"] + dy}, **more))
+    def point(w, dx=150, dy=100):
+        ask(ctl, {"cmd": "test_motion", "x": w["x"] + dx, "y": w["y"] + dy})
 
     def stroke(dy=24.0, n=10):
         """The fingers move `n` times, 8 ms apart, and lift 8 ms after the
@@ -10278,18 +10279,13 @@ def glides(renderer, target, work):
                   and (order[:2] == ["scroll-end", "hold-begin"] and wait < 0.1 if rests else order[0] == "hold-begin" and 0.299 <= wait < 0.45),
                   f"{name}: {who}: fingers put down at {hold * 1000:.0f} ms: it stands from {steps[-1][0] * 1000:.0f} ms at {far:.0f} points, the stop {wait * 1000:.0f} ms after: {order}")
             if mark == "libgtk-3.so.0":
-                # It is not told that a finger rests: its stop waits when the
-                # touchpad moves the pointer, and does not come once it left.
-                for what, pointed, want in (("the touchpad moves the pointer", lambda: point(w, 155, 100, touchpad=True), 1), ("the pointer leaves the window", lambda: point(w, -40, 100), 0)):
-                    def go(lift):
-                        until(lift, 0.2)
-                        pointed()
-                    lift, ev = rec(p, go)
-                    steps, stops = after(ev, lift)
-                    wait = stops[0] - steps[-1][0] if stops else -1.0
-                    check(steps[-1][0] < 0.35 and len(stops) == want and (not want or 0.299 <= wait < 0.45) and not any(e["k"] == "hold" for e in ev),
-                          f"{name}: {who}: {what}: it stands from {steps[-1][0] * 1000:.0f} ms, {len(stops)} stop, {wait * 1000:.0f} ms after")
-                    point(w)
+                # A stop at once would set it gliding, and it is not told that
+                # a finger rests: once the pointer left, it gets neither.
+                lift, ev = rec(p, lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+                steps, stops = after(ev, lift)
+                check(steps[-1][0] < 0.35 and stops == [] and not any(e["k"] == "hold" for e in ev),
+                      f"{name}: {who}: the pointer leaves the window: it stands from {steps[-1][0] * 1000:.0f} ms, stops {stops}")
+                point(w)
             p.close()
             wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 3)
 
@@ -10310,26 +10306,33 @@ def glides(renderer, target, work):
                   f"{name}: {what} at {did[0] * 1000:.0f} ms ends it: the last step at {steps[-1][0] * 1000:.0f} ms, one stop {wait * 1000:.0f} ms later")
         ask(ctl, {"cmd": "test_button", "x": w["x"] + 150, "y": w["y"] + 100, "state": "release"})
 
-        # The mouse moves over the same window: it glides on. Then it leaves.
-        def move(lift):
-            for i in range(10):
-                until(lift, 0.1 + i * 0.03)
-                point(w, 150 + i, 100)
-        lift, ev = rec(p, move)
-        steps, stops = after(ev, lift)
-        check(abs(steps[-1][1] * 2.5 - curve(9)) < 2 and len(stops) == 1 and sum(e["k"] == "move" for e in ev) == 10,
-              f"{name}: a mouse that moves over the window does not end it: {steps[-1][1] * 2.5:.1f} points, {len(stops)} stop")
-        for what, pointed in (("the pointer leaves the window", lambda: point(w, -40, 100)), ("the touchpad moves the pointer", lambda: point(w, 155, 100, touchpad=True))):
-            def go(lift):
+        # Over the same window it glides on: under a mouse, under one finger
+        # that rests (the app is told) and then moves the pointer, and under
+        # three that rest (it is not).
+        def move(lift, fingers=0):
+            until(lift, 0.1)
+            if fingers:
+                ask(ctl, {"cmd": "test_hold", "phase": "begin", "fingers": fingers})
                 until(lift, 0.2)
-                pointed()
-            left = p("leaves")
-            lift, ev = rec(p, go)
+                ask(ctl, {"cmd": "test_hold", "phase": "end", "cancelled": True})
+            for i in range(10):
+                until(lift, 0.2 + i * 0.03)
+                point(w, 150 + i, 100)
+        for what, fingers, holds in (("a mouse that moves", 0, 0), ("one finger that rests and moves the pointer", 1, 2), ("three fingers that rest", 3, 0)):
+            lift, ev = rec(p, lambda lift: move(lift, fingers))
             steps, stops = after(ev, lift)
-            order = [k for k in kinds(ev, lift) if k != "scroll-change"]
-            check(steps[-1][0] < 0.35 and order[:2] == ["scroll-end", "hold-begin"] and order.count("hold-end") == len(stops) == 1,
-                  f"{name}: {what}: the stop, then a finger that rests a moment: {order} ({left}, {p('leaves')})")
-            point(w)
+            told = sum(e["k"] == "hold" for e in ev)
+            check(abs(steps[-1][1] * 2.5 - curve(9)) < 2 and len(stops) == 1 and stops[0] > 0.8 and told == holds and sum(e["k"] == "move" for e in ev) == 10,
+                  f"{name}: {what} over the window: it glides on, {steps[-1][1] * 2.5:.1f} points, stops {stops}, {told} hold events (want {holds})")
+
+        # The pointer leaves it.
+        left = p("leaves")
+        lift, ev = rec(p, lambda lift: (until(lift, 0.2), point(w, -40, 100)))
+        steps, stops = after(ev, lift)
+        order = [k for k in kinds(ev, lift) if k != "scroll-change"]
+        check(steps[-1][0] < 0.35 and order[:2] == ["scroll-end", "hold-begin"] and order.count("hold-end") == len(stops) == 1,
+              f"{name}: the pointer leaves the window: the stop, then a finger that rests a moment: {order} ({left}, {p('leaves')})")
+        point(w)
 
         # The fingers scroll on, in a glide and in the wait after a slow lift:
         # one scroll, with one stop.
@@ -13643,8 +13646,9 @@ STEP_SECONDS = {
     "materials": (25, 23),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
-    "toolkits": (6, 6),
-    "glides": (27, 27),
+    # T755: 10.6 and 34.3 s pixman, 10.5 and 34.3 s gles on run 51354134611.
+    "toolkits": (11, 11),
+    "glides": (34, 34),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
     "touchpad": (1, 1),
     # T449: not yet measured on a runner; 5.0 s on an arm64 build machine.

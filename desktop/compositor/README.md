@@ -67,7 +67,7 @@ shares no build with the renderer.
     | `libgtk-4.so*` | GTK 4 | 2.5 |
     | `libgtk-3.so*` | GTK 3 | the window's height to the power 2/3, over 10; from 3.4 to 7.9 |
     | `libQt6Widgets.so*` | Qt Widgets | 6 (a list, which moves by whole rows, then goes 15% less far) |
-    | `libQt6Quick.so*` | Qt Quick | 1 |
+    | `libQt6Quick.so*` | Qt Quick | 1 (it drops the first three frames of each stroke, so 100 points move it 88) |
     | `libxul.so` | Firefox | 4 |
     | `chrome_100_percent.pak` | Chromium, Electron | 12 |
     | both Qt libraries, `libcef.so` (our own web views), or none of these | unknown | 1: nothing is changed |
@@ -97,12 +97,13 @@ shares no build with the renderer.
     | What ends it | What the app gets |
     | --- | --- |
     | it ran out | the stop, at once |
-    | fingers put down on the touchpad | the stop at once, then the hold that says fingers rest there |
-    | the touchpad moves the pointer; or the pointer leaves the window, whatever moves it, or a grab takes it | the stop at once, then a hold of one finger for 100 ms |
+    | two fingers put down on the touchpad | the stop at once, then the hold that says fingers rest there |
+    | the pointer leaves the window, whatever moves it, or a grab takes it | the stop at once, then a hold of one finger for 100 ms |
     | a key that goes to the app, a button, a wheel | nothing more, so its content stands; the stop 300 ms after the last movement |
     | any of these in GTK 3 and in Firefox, which the hold does not stop, or not always | the stop 300 ms after the last movement; none if the pointer left |
 
-    - A mouse that moves over the same window does not end it.
+    - One finger that rests, or that moves the pointer over the same window, does not end it, nor do
+      three, nor a mouse: as in our own apps.
     - A lift too slow to glide gets its stop 300 ms after the last movement too, or the toolkit might
       glide by rules of its own.
   - Fingers resting on a touchpad (T449; `src/scroll.rs`, `Holds`): libinput's hold gesture
@@ -1930,10 +1931,11 @@ read from the probe's log, by the events' own times: after a flick at 3,000 poin
 content of a GTK 4, a GTK 3, a Firefox and a Chromium window goes 681.5 points, as in our apps, never
 more than 5 off our curve; one stop, at once or 300 ms after the last movement as the README's table
 says; each thing that ends a glide, a window that opens over it too, with what is sent and in which
-order, and for GTK 3 the pointer that leaves, after which it is sent nothing; a mouse that moves over
-the window ends nothing; a second flick in the first's glide is one scroll with one stop; a lift at 50
-points a second does not glide; the screen is not drawn any more once a glide is over; and a window
-closed in its glide leaves none of it to the one behind.
+order, and for GTK 3 the pointer that leaves, after which it is sent nothing; a mouse, one finger that
+rests and then moves the pointer over the window, and three fingers end nothing; a second flick in
+the first's glide is one scroll with one stop; a lift at 50 points a second does not glide; the
+screen is not drawn any more once a glide is over; and a window closed in its glide leaves none of it
+to the one behind.
 
 Then holds in progress (T449, `holds`), with probes that count what they get and say when a begin
 is still open or an event came out of order: two begins in a row (the first cancelled at the

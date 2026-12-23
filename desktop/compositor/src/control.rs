@@ -211,9 +211,8 @@ enum Request {
     /// The pointer moved to (x, y), or by (dx, dy) as a touchpad's motion
     /// moves it (T478: a trace's replay), no button changed; answers the
     /// cursor shown there, whether a client has the pointer, and a frame's
-    /// edges. `time_us` as for `test_scroll`. `touchpad`: it is a touchpad's
-    /// (glide.rs).
-    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, time_us: Option<u64>, touchpad: Option<bool> },
+    /// edges. `time_us` as for `test_scroll`.
+    TestMotion { x: Option<f64>, y: Option<f64>, dx: Option<f64>, dy: Option<f64>, time_us: Option<u64> },
     /// A button (default the left, 0x110) pressed or released at (x, y);
     /// `still`: where the pointer stands, with no motion first (x and y
     /// unused), so that a focus the scene left stale is what a press meets.
@@ -1010,7 +1009,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.button_input(BTN_LEFT, ButtonState::Released, InputTime::now());
             json!({"ok": true})
         }
-        Request::TestMotion { x, y, dx, dy, time_us, touchpad } => {
+        Request::TestMotion { x, y, dx, dy, time_us } => {
             let out = state.output_rect();
             // To a place, or by an amount from where the pointer stands, as
             // the seat moves it for a touchpad's motion (udev.rs).
@@ -1024,9 +1023,6 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             };
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
             let time = time_us.map_or_else(smithay::backend::input::InputTime::now, smithay::backend::input::InputTime::from_micros);
-            if touchpad == Some(true) {
-                state.glide_pointed();
-            }
             state.pointer_to(pos, time);
             // What the pointer shows there (our cursor's name, null for a
             // client's own), whether a client has it, and a frame's edges
