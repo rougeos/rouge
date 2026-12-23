@@ -93,7 +93,7 @@ Lean: 1
 
 - [x] A research note with the references' published values and an inventory of every curve and duration we use today
 - [x] A proposed named set, with a canvas entry where each curve is felt on real motions (a panel sliding, a popover appearing, a thing changing size, a dismissal)
-- [ ] The owner has chosen; the choice is recorded as a decision
+- [x] The owner has chosen; the choice is recorded as a decision
 - [ ] Components and prototypes use the set, with a check that no one-off curve remains
 
 ## Log
@@ -201,3 +201,5 @@ Lean: 1
 - 2026-12-23T05:24Z The standard landed on main as 6bef165b, with D229 and its row in the decisions index: the tokens, the classes, kit/docs/motion.md, the inventory of every motion in the tree and four compare entries. Read on kit run 51248981920, green on both architectures, reference pictures unchanged.
   - No control and no prototype changes its motion with it. Which places take it is the owner's answer in the thread, place by place.
   - The apps coordinator is told. The transition-beside-a-spring fault is T614, next.
+- 2026-12-23T05:24Z The coordinator landed the standard on main (6bef165b, with D229; hosted run 51248981920 green on both architectures). The round goes on in the thread: the owner's answer on which places take the standard; the adoption branch will be cut from main.
+- 2026-12-23T05:24Z checked: The owner has chosen; the choice is recorded as a decision
