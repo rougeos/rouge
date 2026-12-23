@@ -3887,5 +3887,94 @@ class TestOutsideReviewHardening(unittest.TestCase):
         self.assertNotIn("ProcSubset=pid", wl_active_lines)
 
 
+class ISPSetfileExtractionTests(unittest.TestCase):
+    @staticmethod
+    def _make_setfile_blob(magic: int, raw_size: int, fill: int = 0x5A) -> bytes:
+        hdr = struct.pack(">8I", magic, 0x1, 0, 0, 0x01000000, 0x00010000, 0, 0x3C00000)
+        return hdr + bytes([fill]) * (raw_size - len(hdr))
+
+    def test_allowlist_accepts_only_strict_isp_setfile_names(self) -> None:
+        self.assertEqual(validate_relpath("apple/isp_1820_01XX.dat"), "apple/isp_1820_01XX.dat")
+        self.assertEqual(validate_relpath("apple/isp_1925_03XX.dat"), "apple/isp_1925_03XX.dat")
+        for bad in (
+            "apple/isp_1820_01XX.bin",
+            "apple/isp_1820_01ab.dat",
+            "apple/isp_182_01XX.dat",
+            "apple/../isp_1820_01XX.dat",
+            "isp_1820_01XX.dat",
+        ):
+            with self.assertRaises(ExtractError):
+                validate_relpath(bad)
+
+    def test_extract_isp_setfiles_dedup_padding_and_refusals(self) -> None:
+        from fwextract import extract_isp_setfiles_from_bytes
+
+        # 1. Valid setfile + identical second slice + short file (1925_03XX: 0xcba6 -> 0xcbc0).
+        s1 = self._make_setfile_blob(0x18200103, 0x442C, fill=0x22)
+        s2 = self._make_setfile_blob(0x19250306, 0xCBA6, fill=0x33)
+        pad1 = bytes((0x1000 - (len(s1) % 0x1000)) % 0x1000)
+        pad2 = bytes((0x1000 - (len(s2) % 0x1000)) % 0x1000)
+        buf = bytes(0x1000) + s1 + pad1 + s1 + pad1 + s2 + pad2
+        res = extract_isp_setfiles_from_bytes(buf, "test")
+        self.assertEqual(sorted(res), ["apple/isp_1820_01XX.dat", "apple/isp_1925_03XX.dat"])
+        self.assertEqual(len(res["apple/isp_1820_01XX.dat"].data), 0x4440)
+        self.assertEqual(res["apple/isp_1820_01XX.dat"].data[:0x442C], s1)
+        self.assertEqual(res["apple/isp_1820_01XX.dat"].data[0x442C:], bytes(0x4440 - 0x442C))
+        self.assertEqual(len(res["apple/isp_1925_03XX.dat"].data), 0xCBC0)
+        self.assertEqual(res["apple/isp_1925_03XX.dat"].data[0xCBA6:], bytes(0xCBC0 - 0xCBA6))
+
+        # 2. Conflicting duplicate slice must raise ExtractError.
+        s1_alt = self._make_setfile_blob(0x18200103, 0x442C, fill=0x99)
+        with self.assertRaises(ExtractError):
+            extract_isp_setfiles_from_bytes(s1 + pad1 + s1_alt + pad1, "test")
+
+        # 3. Truncated setfile must raise ExtractError.
+        with self.assertRaises(ExtractError):
+            extract_isp_setfiles_from_bytes(s1[:-16], "test")
+
+    def test_end_to_end_isp_extraction_and_disabled_node(self) -> None:
+        s1 = self._make_setfile_blob(0x18200103, 0x442C, fill=0x44)
+        daemon = bytes(0x1000) + s1 + bytes(0x1000)
+        b = SyntheticAPFSBuilder()
+        b.add_volume(
+            name="SystemVol",
+            role=APFS_VOL_ROLE_SYSTEM,
+            files={
+                "usr/share/firmware/wifi/placeholder": {"data": b"x"},
+                "usr/sbin/appleh13camerad": {"data": daemon},
+            },
+        )
+        img = b.build()
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dt = root / "dt"
+            (dt / "soc" / "isp@22a000000").mkdir(parents=True)
+            (dt / "compatible").write_bytes(b"apple,j313\x00apple,t8103\x00")
+            (dt / "soc" / "isp@22a000000" / "compatible").write_bytes(
+                b"apple,t8103-isp\x00apple,isp\x00"
+            )
+            out_dir = root / "fw"
+            rep = run_extraction(
+                dt_root=dt,
+                macos_media=BytesMedia(img),
+                output_dir=out_dir,
+                manifest_path=None,
+                sealed_firmware_dir=None,
+            )
+            self.assertTrue(rep.profile.isp_present)
+            self.assertEqual(rep.subsystems["isp"].status, "extracted")
+            self.assertEqual(rep.subsystems["isp"].files, ["apple/isp_1820_01XX.dat"])
+            staged = out_dir / "apple" / "isp_1820_01XX.dat"
+            self.assertTrue(staged.is_file())
+            self.assertEqual(stat.S_IMODE(os.lstat(staged).st_mode), 0o644)
+            self.assertEqual(staged.stat().st_size, 0x4440)
+
+            # Disabled ISP node in DT must be skipped cleanly.
+            (dt / "soc" / "isp@22a000000" / "status").write_bytes(b"disabled\x00")
+            prof_dis = probe_device_tree(dt)
+            self.assertFalse(prof_dis.isp_present)
+
+
 if __name__ == "__main__":
     unittest.main()

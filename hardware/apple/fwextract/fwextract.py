@@ -20,6 +20,7 @@ import re
 import secrets
 import shutil
 import stat
+import struct
 import time
 from typing import Any, Iterator, Optional
 
@@ -73,10 +74,14 @@ FACTORY_DATA_PATH = [
 ]
 MACOS_WIFI_PATH = ["usr", "share", "firmware", "wifi"]
 MACOS_BT_PATH = ["usr", "share", "firmware", "bluetooth"]
+MACOS_ISP_DAEMON_DIR = ["usr", "sbin"]
+ISP_H13_DAEMON = "appleh13camerad"
+ISP_H16_DAEMON = "appleh16camerad"
 
 # Per-file and aggregate caps.
 MAX_WIFI_FILE_BYTES = 8 * 1024 * 1024
 MAX_BT_FILE_BYTES = 4 * 1024 * 1024
+MAX_ISP_DAEMON_BYTES = 20 * 1024 * 1024
 MAX_TOUCHID_RECORD_BYTES = 1 * 1024 * 1024
 MAX_TRUST_OBJECTS = 16
 MAX_STAGED_FILES = 64
@@ -97,6 +102,35 @@ ALLOWED_RELPATH_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^apple/mesacal-[a-z0-9]+\.bin$"),
     re.compile(r"^apple/mesa_calibration\.bin$"),
     re.compile(r"^apple/msrk-[a-z0-9]+\.bin$"),
+    re.compile(r"^apple/isp_[0-9]{4}_[0-9]{2}XX\.dat$"),
+)
+
+# Active Apple ISP sensor tuning setfiles supported by our pinned 7.4.0 kernel
+# (drivers/media/platform/apple/isp/isp-cam.c), keyed by big-endian magic word.
+# Each entry is (name, padded_target_size, raw_file_size).
+ISP_SETFILE_ALIGNMENT = 0x1000
+ISP_SETFILES: dict[int, tuple[str, int, int]] = {
+    0x18200103: ("1820_01XX", 0x442C, 0x442C),
+    0x18220201: ("1822_02XX", 0x442C, 0x442C),
+    0x87200103: ("8720_01XX", 0x36AC, 0x36AC),
+    0x87230101: ("8723_01XX", 0x361C, 0x361C),
+    0x19210106: ("1921_01XX", 0xAD40, 0xAD40),
+    0x19220201: ("1922_02XX", 0xAD40, 0xAD40),
+    0x19250306: ("1925_03XX", 0xCBC0, 0xCBA6),
+    0x22240106: ("2224_01XX", 0x6FF4, 0x6FF4),
+    0x22260101: ("2226_01XX", 0x7024, 0x7024),
+    0x62210102: ("6221_01XX", 0x1B80, 0x1B80),
+    0x62220102: ("6222_01XX", 0x1B80, 0x1B80),
+}
+ISP_H13_H14_COMPAT_MARKERS = (
+    "t8103",
+    "t6000",
+    "t6001",
+    "t6002",
+    "t8112",
+    "t6020",
+    "t6021",
+    "t6022",
 )
 
 MAX_RELPATH_LEN = 128
@@ -210,6 +244,8 @@ class MachineProfile:
     bt_has_dt_taurus_bf: bool = False
     touchid_cal_fw: Optional[str] = None
     touchid_msrk_fw: Optional[str] = None
+    isp_present: bool = False
+    isp_compat: list[str] = field(default_factory=list)
     avd_present: bool = False
     avd_compat: list[str] = field(default_factory=list)
 
@@ -263,6 +299,8 @@ class ExtractionReport:
                 "bt_has_dt_taurus_bf": self.profile.bt_has_dt_taurus_bf,
                 "touchid_cal_fw": self.profile.touchid_cal_fw,
                 "touchid_msrk_fw": self.profile.touchid_msrk_fw,
+                "isp_present": self.profile.isp_present,
+                "isp_compat": self.profile.isp_compat,
                 "avd_present": self.profile.avd_present,
                 "avd_compat": self.profile.avd_compat,
             },
@@ -417,6 +455,15 @@ def probe_device_tree(dt_root: Path = DEFAULT_DT_ROOT) -> MachineProfile:
                     profile.touchid_cal_fw = fw
                 elif fw.startswith("apple/msrk-") and fw.endswith(".bin"):
                     profile.touchid_msrk_fw = fw
+
+        if any(
+            (c == "apple,isp" or c.endswith("-isp")) and c.startswith("apple,")
+            for c in node_compat
+        ):
+            status_vals = _read_dt_strings(node / "status") if "status" in file_set else []
+            if not status_vals or status_vals[0] != "disabled":
+                profile.isp_present = True
+                profile.isp_compat = node_compat
 
         if any("avd" in c and c.startswith("apple,") for c in node_compat):
             profile.avd_present = True
@@ -840,6 +887,106 @@ def extract_bluetooth_from_container(
                 raise ExtractError(f"ambiguous duplicate firmware target {rel!r}")
             staged[rel] = StagedFile(relpath=rel, data=data, mode=0o644, subsystem="bluetooth", source=source_label)
     return [staged[k] for k in sorted(staged)]
+
+
+def _isp_setfile_header_valid(hdr: tuple[int, ...]) -> bool:
+    """Validate the 8 big-endian u32 header fields of an Apple ISP setfile."""
+    return (
+        hdr[2] == 0
+        and hdr[3] == 0
+        and (hdr[4] & 0xFF000000) == hdr[4]
+        and hdr[4] != 0
+        and (hdr[5] & 0xFFFF0000) == hdr[5]
+        and hdr[5] != 0
+        and hdr[6] == 0
+        and hdr[7] == 0x3C00000
+    )
+
+
+def _isp_daemon_candidates(isp_compat: list[str]) -> tuple[str, ...]:
+    """Select the Apple camera daemon(s) matching the SoC ISP compatible list."""
+    compat_lower = " ".join(isp_compat).lower()
+    if any(m in compat_lower for m in ISP_H13_H14_COMPAT_MARKERS):
+        return (ISP_H13_DAEMON,)
+    if any(
+        m in compat_lower
+        for m in ("t8122", "t6030", "t6031", "t6034", "t8132", "t6040", "t6041", "t8140", "t8142", "t6050")
+    ):
+        return (ISP_H16_DAEMON,)
+    return (ISP_H13_DAEMON, ISP_H16_DAEMON)
+
+
+def extract_isp_setfiles_from_bytes(
+    data: bytes,
+    source_label: str,
+    existing: Optional[dict[str, StagedFile]] = None,
+) -> dict[str, StagedFile]:
+    """Scan a 4 KiB-aligned camera daemon image for known ISP sensor setfiles.
+
+    Identical copies across fat Mach-O slices are deduplicated; conflicting
+    payloads for the same setfile name raise ExtractError.
+    """
+    staged: dict[str, StagedFile] = {} if existing is None else existing
+    mv = memoryview(data)
+    limit = len(data) - 32
+    for offset in range(0, limit + 1, ISP_SETFILE_ALIGNMENT):
+        hdr = struct.unpack_from(">8I", mv, offset)
+        if not _isp_setfile_header_valid(hdr):
+            continue
+        spec = ISP_SETFILES.get(hdr[0])
+        if spec is None:
+            continue
+        name, target_size, raw_size = spec
+        if offset + raw_size > len(data):
+            raise ExtractError(f"truncated ISP setfile {name!r} at offset {offset:#x}")
+        padded_len = (target_size + 63) & ~63
+        payload = bytes(mv[offset : offset + raw_size]) + bytes(padded_len - raw_size)
+        rel = validate_relpath(f"apple/isp_{name}.dat")
+        prev = staged.get(rel)
+        if prev is not None:
+            if prev.data != payload:
+                raise ExtractError(f"conflicting ISP setfile payloads for {rel!r}")
+            continue
+        staged[rel] = StagedFile(
+            relpath=rel,
+            data=payload,
+            mode=0o644,
+            subsystem="isp",
+            source=source_label,
+        )
+    return staged
+
+
+def extract_isp_from_container(
+    container: APFSContainer,
+    sys_vol: VolumeInfo,
+    isp_compat: list[str],
+    source_label: str,
+    budget: Optional[RunBudget] = None,
+) -> list[StagedFile]:
+    """Extract ISP camera sensor tuning setfiles from sealed macOS System volume."""
+    run_budget = budget if budget is not None else container.budget
+    sbin_dir = container.lookup_path(sys_vol, MACOS_ISP_DAEMON_DIR)
+    if sbin_dir.kind != DT_DIR:
+        raise APFSRefusal("malformed", "/usr/sbin is not a directory")
+    entries = container.list_dir(sys_vol, sbin_dir.inode)
+    by_name = {e.name: e for e in entries if e.kind in (DT_REG, DT_LNK)}
+
+    staged: dict[str, StagedFile] = {}
+    for daemon_name in _isp_daemon_candidates(isp_compat):
+        entry = by_name.get(daemon_name)
+        if entry is None:
+            continue
+        target = container.resolve_dir_entry(sys_vol, entries, entry)
+        data = container.read_file(
+            sys_vol, target.inode, MAX_ISP_DAEMON_BYTES, allow_compressed=True
+        )
+        extract_isp_setfiles_from_bytes(data, source_label, existing=staged)
+
+    result = [staged[k] for k in sorted(staged)]
+    for _ in result:
+        run_budget.charge_staged_file()
+    return result
 
 
 def verify_isc_ownership(container: APFSContainer, expected_preboot_uuid: str) -> None:
@@ -1431,8 +1578,8 @@ def run_extraction(
                             else:
                                 macos_open_err = f"{p}: {exc}"
 
-            # 1 & 2. Wi-Fi and Bluetooth from sealed macOS System APFS volume.
-            if profile.wifi_board_type or profile.bt_board_type:
+            # 1, 2 & 3. Wi-Fi, Bluetooth, and ISP camera setfiles from sealed macOS System APFS volume.
+            if profile.wifi_board_type or profile.bt_board_type or profile.isp_present:
                 sys_matches: list[tuple[str, APFSContainer, VolumeInfo]] = []
                 sys_fatal_err: Optional[str] = macos_open_err
                 if sys_fatal_err is None:
@@ -1470,6 +1617,10 @@ def run_extraction(
                         report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "error", msg)
                     else:
                         report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "no Bluetooth DT node")
+                    if profile.isp_present:
+                        report.subsystems["isp"] = SubsystemReport("isp", "error", msg)
+                    else:
+                        report.subsystems["isp"] = SubsystemReport("isp", "skipped", "no ISP DT node")
                 else:
                     src_label, sys_cont, sys_vol = sys_found
                     if profile.wifi_board_type:
@@ -1529,9 +1680,38 @@ def run_extraction(
                             report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "error", str(exc))
                     else:
                         report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "no Bluetooth DT node")
+
+                    if profile.isp_present:
+                        try:
+                            isp_files = extract_isp_from_container(
+                                sys_cont,
+                                sys_vol,
+                                profile.isp_compat,
+                                src_label,
+                                budget=run_budget,
+                            )
+                            if not isp_files:
+                                report.subsystems["isp"] = SubsystemReport(
+                                    "isp",
+                                    "skipped",
+                                    "no matching ISP sensor setfiles found in camera daemon",
+                                )
+                            else:
+                                staged_files.extend(isp_files)
+                                report.subsystems["isp"] = SubsystemReport(
+                                    "isp",
+                                    "dry_run" if (dry_run or check_only) else "extracted",
+                                    f"extracted {len(isp_files)} ISP tuning setfile(s)",
+                                    files=[f.relpath for f in isp_files],
+                                )
+                        except (APFSError, ExtractError) as exc:
+                            report.subsystems["isp"] = SubsystemReport("isp", "error", str(exc))
+                    else:
+                        report.subsystems["isp"] = SubsystemReport("isp", "skipped", "no ISP DT node")
             else:
                 report.subsystems["wifi"] = SubsystemReport("wifi", "skipped", "no Wi-Fi DT node")
                 report.subsystems["bluetooth"] = SubsystemReport("bluetooth", "skipped", "no Bluetooth DT node")
+                report.subsystems["isp"] = SubsystemReport("isp", "skipped", "no ISP DT node")
 
             # 3. Touch ID calibration (+ optional MSRK) from iBootSystemContainer.
             touchid_required = bool(profile.touchid_cal_fw or profile.touchid_msrk_fw)
@@ -1604,13 +1784,13 @@ def run_extraction(
 
             hard_errors = [
                 name
-                for name in ("wifi", "bluetooth", "touchid")
+                for name in ("wifi", "bluetooth", "touchid", "isp")
                 if report.subsystems.get(name) is not None and report.subsystems[name].status == "error"
             ]
 
             if not hard_errors and all(
                 report.subsystems.get(name) is not None and report.subsystems[name].status == "skipped"
-                for name in ("wifi", "bluetooth", "touchid")
+                for name in ("wifi", "bluetooth", "touchid", "isp")
             ):
                 raise ExtractError("device tree requested no extractable firmware subsystems")
 
