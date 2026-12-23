@@ -128,6 +128,22 @@ export interface KindsUnavailable {
   readonly reason: "sandboxed" | "timedOut";
 }
 
+/** What became of a choice that was to be saved. Read the kind again after any of them. */
+export type SaveResult =
+  /** The person's list has it, read back. */
+  | { readonly kind: "saved" }
+  /** No file or link has this kind here, as for {@link KindResult}. */
+  | { readonly kind: "unknownKind" }
+  /** The app is not installed any more, or does not open the kind. */
+  | { readonly kind: "appUnavailable" }
+  /** The list of the person's choices cannot be read whole. It was left as it is: writing would lose the others.
+   *  It can come where the kind's own default is shown, for a fault in another line. */
+  | { readonly kind: "choicesUnreadable" }
+  /** It was not written, or for the web only half. Saving it again is safe. */
+  | { readonly kind: "failed" }
+  /** In a sandbox nothing was done. `timedOut`: it may still be saved. */
+  | KindsUnavailable;
+
 /** The apps for a selection. */
 export type SelectionAppsResult =
   | {

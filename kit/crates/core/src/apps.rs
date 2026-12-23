@@ -37,6 +37,7 @@ use crate::opens::{self, MimeDb, PathKind};
 use crate::stuck::{Late, MAX_STUCK, Stuck};
 
 pub mod kinds;
+pub mod save;
 
 /// The image's own files: no variable moves them.
 const IMAGE_SHARE: &str = "/usr/share";

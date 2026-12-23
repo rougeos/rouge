@@ -365,11 +365,21 @@ through a shell, as the system values for sound are written.
 - The kind is checked against the registered kinds (the MIME database).
 - The app's id is checked against the installed entries that declare that kind.
 - Only Settings and the chooser's "always" do it.
+- **Built** as `saveDefaultApp` of `@rouge-kit/apps` (T625, 2026-12-23; `kit/crates/core/src/apps/save.rs`). The
+  chooser's window is not.
 - **Nothing is written over a list that cannot be read** (the kit coordinator, 2026-12-23). The platform's
   tool does write over it: when it cannot load the person's list, or one line of it is of no known form,
   it starts from an empty one, and every other choice is lost (read in GLib 2.88). So the writer looks
   first, by the tool's own strict rule and not by our reader's, which passes over a bad line. If the list
   would not load, it writes nothing and says why.
+  - The same for a list that loads and has none of the tool's groups: it starts from an empty one then too.
+  - A check gives the tool itself some two thousand lists, each one byte away from a good one, and holds that none
+    that we call whole loses a choice.
+- **A list that is a link** is written where it leads. The tool follows links by itself and looks for a path that is not
+  whole in the folder it runs in, so it is run in the list's. A chain of links that it would follow to another file
+  is not written.
+- **The choice is read back**, and only then said to be saved. The tool is ended if it takes more than 10 s; it
+  replaces the list in one step, so the list is then the old one or the new one.
 
 The image has GIO's: `/usr/bin/gio`; the freedesktop `xdg-mime` is not on it (OS coordinator,
 tried on the image in a throwaway account, 2026-12-22). What was seen:

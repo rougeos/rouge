@@ -43,6 +43,7 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
 | `appsForFiles(paths)` | For the Open With menu of a selection: `files`, what `appsForFile` says of each, and `common`, the apps that every file has. Empty, they have none in common; `undefined`, a file has no list, being missing or not readable. |
 | `appsForKind(kind)`, `openableKinds()` | For Settings: the same as `appsForFile`, for a kind with no file at hand, and for every kind that an app opens. The section "Kinds of file" has the rest. |
+| `saveDefaultApp(kind, appId)` | For Settings and "Always open with…": saves the app that the person chose for a kind. The section "Saving the person's choice" has its results. |
 | `matchFilters(names, filters, options?)` | Which names of a folder each filter of a file dialog lets through. The section "Filters of a file dialog" has the rest. |
 
 - **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is read byte for byte, for a Linux
@@ -148,7 +149,7 @@ const one = await appsForKind("application/pdf");
   always there.
 - **`group`** tells links from files. `web` is `x-scheme-handler/https` and `mail` is `x-scheme-handler/mailto`.
 - **The browser is one choice for http and https.** Ask for https. `x-scheme-handler/http` answers `unknownKind`,
-  which does not mean that there is no browser. What saves the choice has to save both.
+  which does not mean that there is no browser. `saveDefaultApp` saves both.
 - **`name`** is the system's name for the kind in the session's language ("PDF document"), and `extensions` are the
   endings of such files. The web and mail have no name, and a kind may have none: show its endings then, or
   `fileKind`.
@@ -159,6 +160,27 @@ const one = await appsForKind("application/pdf");
 - **A kind from a link can be passed as it is.** It is checked, and nothing of the text comes back. Show what the
   answer says, never what was asked. The links of Settings itself are `unknownKind`: there is no app to choose.
 - **`unavailable`:** `sandboxed`, or `timedOut` when the system's disk did not answer.
+
+### Saving the person's choice
+
+For Settings, and for "Always open with…" where a person picks an app:
+
+```ts
+const result = await saveDefaultApp("application/pdf", app.id);
+if (result.kind !== "saved") say(result);
+```
+
+- **Only for a choice that the person makes there.** An app that wants to be the default opens Settings at the
+  kind (`openSettings`), and the person decides.
+- **`appId`** is one of the kind's `apps`. Another one, or one that was removed meanwhile, is `appUnavailable`.
+- **Save also the app that is the default already,** when its `defaultFrom` is `onlyApp` and the person picks it:
+  a second app that is installed later then changes nothing.
+- **`saved`** means that the choice was read back. The next `appsForKind` and the next file opened go by it.
+- **`choicesUnreadable`:** the list of the person's choices has something that would make the system's tool lose the
+  others. Nothing was written. `appsForKind` may still show a default, for it passes over a damaged line.
+- **`failed`:** nothing was written, or for the web only http. It can be saved again.
+- **There is no way back to "no choice" yet** (T575): offer another app, and no reset.
+- The system's own tool (`gio mime`) writes the list, on Linux only. It drops comments that someone wrote in it.
 
 ## Filters of a file dialog
 

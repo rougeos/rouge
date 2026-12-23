@@ -555,17 +555,27 @@ impl Defaults {
 
     /// The list in `file`; an empty one when there is none.
     pub fn read(file: &Path) -> Defaults {
-        match read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }) {
-            Ok(bytes) => Defaults::parse(&bytes),
-            // Not there. A link to a list that is not is one that cannot be read.
-            Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) && file.symlink_metadata().is_err() => Defaults::default(),
-            Err(_) => Defaults { is_unread: true, ..Default::default() },
-        }
+        read_list(file).map_or_else(|_| Defaults { is_unread: true, ..Default::default() }, |bytes| Defaults::parse(&bytes.unwrap_or_default()))
+    }
+
+    /// The kinds that have a line.
+    #[cfg(test)]
+    pub(crate) fn kinds(&self) -> impl Iterator<Item = &str> {
+        self.lines.keys().map(String::as_str)
     }
 
     /// What the line for `kind` names; none is an empty list.
     pub fn for_kind(&self, kind: &str) -> &[String] {
         self.lines.get(kind).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The bytes of the list of default apps in `file`; None when there is none.
+pub(crate) fn read_list(file: &Path) -> io::Result<Option<Vec<u8>>> {
+    match read_within(file, MAX_FILE_BYTES, &mut { MAX_FILE_BYTES }) {
+        // Not there. A link to a list that is not is one that cannot be read.
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) && file.symlink_metadata().is_err() => Ok(None),
+        read => read.map(Some),
     }
 }
 

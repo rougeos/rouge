@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use kit_core::apps::kinds::{self, Group, KindApps, Unavailable};
+use kit_core::apps::save::{self, Saved};
 use kit_core::apps::{self, App, Candidates, DefaultFrom, Disks, Outcome, Places, Reason, RefusedBy, Request, Unreadable};
 use kit_core::backend::Backend;
 use napi::Env;
@@ -266,5 +267,23 @@ pub fn apps_for_kinds(env: &Env, kind: Option<String>) -> Result<Object<'_>> {
             Ok(found) => KindsAnswer { unavailable: None, kinds: found.into_iter().map(KindAnswer::from).collect() },
             Err(why) => KindsAnswer { unavailable: Some(if why == Unavailable::Sandboxed { "sandboxed" } else { "timedOut" }.into()), kinds: Vec::new() },
         }
+    })
+}
+
+/// JavaScript thread: saves the installed app `id` as the one that opens `kind`, by any of its names and not
+/// trusted. What became of it, by name.
+#[napi(ts_return_type = "Promise<SaveAnswer>")]
+pub fn save_default_app(env: &Env, kind: String, id: String) -> Result<Object<'_>> {
+    on_a_thread(env, move |places| {
+        let answer = match save::save(&kind, &id, places, disks()) {
+            Saved::Saved => "saved",
+            Saved::UnknownKind => "unknownKind",
+            Saved::AppUnavailable => "appUnavailable",
+            Saved::ChoicesUnreadable => "choicesUnreadable",
+            Saved::Unavailable(Unavailable::Sandboxed) => "sandboxed",
+            Saved::Unavailable(Unavailable::TimedOut) => "timedOut",
+            Saved::Failed => "failed",
+        };
+        answer.to_string()
     })
 }
