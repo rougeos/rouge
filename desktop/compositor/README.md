@@ -316,6 +316,8 @@ shares no build with the renderer.
   - A shell process that exits, is killed or cannot be started is started again after 100 ms. If
     it ends again it waits twice as long each time, 30 s at most, and is never given up (T809; an
     app's unit does the same, T693). Once it has run for a minute, its next end counts as a first.
+    At the session's start, a piece that keeps ending holds `READY=1` to its 2 s bound: the bound
+    is there for that.
     Each end is one log line, with how it ended, its last line of standard error and the wait.
     Exit status 69 (`EX_UNAVAILABLE`, as ours for "the seat cannot be taken") means "do not start
     me again" (a kit app that asked for a shell surface where none can be had): it is left stopped
