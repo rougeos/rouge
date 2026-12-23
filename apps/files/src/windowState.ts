@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { LiveDb } from "@rouge-kit/live-query";
+import { tellReaders, type LiveDb } from "@rouge-kit/live-query";
 import type { ClosingReason } from "@rouge-kit/react";
 import { isNameKey } from "./byteNames.ts";
 import type { FolderCache } from "./folderCache.ts";
@@ -141,22 +141,31 @@ export class FilesWindows {
     };
     // Keep the entry live through async preload, before React subscribes.
     const listeners = new Set<() => void>();
+    let revision = 0;
     // A visit away and back can leave identical values in SQLite. Observe
     // each committed change while following the result of a file operation.
     let following: { readonly row: WindowRow } | undefined;
     const stop = this.db.subscribe(entry, () => {
-      if (following) {
-        const row = this.db.current(entry)[0];
-        if (row?.path !== following.row.path || row.selected !== following.row.selected) {
+      revision++;
+      try {
+        if (following) {
+          // A failed read may hide a visit away. Keep following only after
+          // confirming that the path and selection still match.
+          const operation = following;
           following = undefined;
+          const row = this.db.current(entry)[0];
+          if (row?.path === operation.row.path && row.selected === operation.row.selected) {
+            following = operation;
+          }
         }
+      } finally {
+        tellReaders(listeners);
       }
-      listeners.forEach(notify => notify());
     });
     let finished = false;
     const sidebar = this.db.entry(READ_SIDEBAR, [key], TABLES);
     const sidebarListeners = new Set<() => void>();
-    const stopSidebar = this.db.subscribe(sidebar, () => sidebarListeners.forEach(notify => notify()));
+    const stopSidebar = this.db.subscribe(sidebar, () => tellReaders(sidebarListeners));
     let layout: SidebarLayout | undefined;
     const getSidebar = () => {
       const row = this.db.current(sidebar)[0];
@@ -173,18 +182,22 @@ export class FilesWindows {
     let pending = new AbortController();
     const restore = async (signal: AbortSignal) => {
       if (!visible || !observe) return;
-      const row = this.db.get<{ selection_proof: string | null }>(
-        "SELECT selection_proof FROM open_windows WHERE window_key = ?", [key],
-      );
-      const proof = row?.selection_proof;
-      if (!proof) return;
-      const confirmed = await confirmedSelection(initial, proof, observe, signal);
-      if (signal.aborted || !confirmed.length || !sameSelection(saved()) || !this.db.get(
-        "SELECT 1 FROM open_windows WHERE window_key = ? AND selection_proof = ?", [key, proof],
-      )) return;
-      visible = confirmed;
-      shown = undefined;
-      listeners.forEach(notify => notify());
+      try {
+        const row = this.db.get<{ selection_proof: string | null }>(
+          "SELECT selection_proof FROM open_windows WHERE window_key = ?", [key],
+        );
+        const proof = row?.selection_proof;
+        if (!proof) return;
+        const confirmed = await confirmedSelection(initial, proof, observe, signal);
+        if (signal.aborted || !confirmed.length || !sameSelection(saved()) || !this.db.get(
+          "SELECT 1 FROM open_windows WHERE window_key = ? AND selection_proof = ?", [key, proof],
+        )) return;
+        visible = confirmed;
+        shown = undefined;
+      } catch {
+        return; // Keep unconfirmed names hidden.
+      }
+      tellReaders(listeners);
     };
     const update = (change: Partial<WindowState>) => {
       if (finished) {
@@ -197,7 +210,7 @@ export class FilesWindows {
         return;
       }
       following = undefined;
-      const original = saved();
+      const beforeWrite = revision;
       const before = get();
       const next = { ...before, ...change };
       if (next.path !== before.path && !change.selected) next.selected = [];
@@ -217,9 +230,9 @@ export class FilesWindows {
         throw error;
       }
       prior.abort();
-      // Saving the same names while they were hidden changes only
-      // the view. No live query change will publish that choice.
-      if (masked && original === saved()) listeners.forEach(notify => notify());
+      // Saving the same hidden names may change only the view. Check for
+      // a notification instead of reading a possibly failed refresh.
+      if (masked && beforeWrite === revision) tellReaders(listeners);
       if (capture.aborted || !observe || !marker) return;
       const remember = async () => {
         const current = saved();
@@ -232,7 +245,7 @@ export class FilesWindows {
       void remember().catch(() => { /* Keeping the marker cannot restore a selection. */ });
     };
     return {
-      restored: restore(pending.signal).catch(() => { /* Keep unconfirmed names hidden. */ }),
+      restored: restore(pending.signal),
       key,
       get,
       cancelRestore() {

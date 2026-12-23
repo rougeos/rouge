@@ -11,7 +11,12 @@ the session's first windows are. On each renderer (pixman, gles):
   commit, which carries no buffer, already holds its exclusive zone, and the usable area shrank
   before the strip's first frame was presented (the strip says when, with KIT_SHELL_TRACE), and
   before its first commit with a buffer when the compositor logged one (it logs commits only
-  until READY=1, which the strip's zone now lets out before the strip draws).
+  until READY=1, which the strip's zone now lets out before the strip draws);
+- then another app opens a window by itself (T511): it stays under the first one, which keeps the
+  keyboard and covers it whole, and the strip names its app as asking for attention. The screen
+  is kept as a picture (`session-start/asking-<renderer>.png`, with the job's logs in the
+  workflow, else in tests/results). Once the first window is closed, the other has the
+  keyboard and its first frame on the screen, and the strip names nobody.
 
 The window asks for a frame taller than what the strip leaves (as the image's first two windows
 did): placed against the whole screen it would reach behind the strip.
@@ -30,44 +35,26 @@ import datetime, json, os, re, select, shutil, signal, socket, subprocess, sys, 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
+from kitapp import Inspect, InspectError, find, inspect_path  # noqa: E402
+from lifetime import folder as app_folder  # noqa: E402
+from painter import ask, wait_for  # noqa: E402
 
 CLI = os.path.join(KIT, "packages", "cli", "node", "cli.mjs")
 COMPOSITOR = os.environ.get("KIT_COMPOSITOR") or os.path.join(KIT, "target", "compositor", "rouge-compositor")
+LOGS = os.path.join(KIT, "..", "build", "ci-logs")
 WINDOW_BUNDLE = os.path.join(HERE, "app", "dist", "appWindow.mjs")
 SIZE = (1280, 800)
 # The window's content, asked with --size: its frame is taller than what the strip leaves.
 WINDOW = (900, 760)
+UNASKED = {"id": "com.rougeos.test.Unasked"}
 # The pieces, as the image declares them (os/elements/kit/play.bst): name, app folder, order,
 # extra flags of `kit-react shell-piece`.
 PIECES = [
     ("painter", "shell-painter", 5, []),
     ("dev-strip", "dev-strip", 90, ["--reserves"]),
 ]
-
-
-def ask(path, req, timeout=10):
-    s = socket.socket(socket.AF_UNIX)
-    s.settimeout(timeout)
-    s.connect(path)
-    s.sendall((json.dumps(req) + "\n").encode())
-    data = b""
-    while not data.endswith(b"\n"):
-        chunk = s.recv(65536)
-        if not chunk:
-            break
-        data += chunk
-    s.close()
-    return json.loads(data)
-
-
-def wait_for(pred, timeout=10.0, step=0.1):
-    end = time.monotonic() + timeout
-    while True:
-        v = pred()
-        if v or time.monotonic() > end:
-            return v
-        time.sleep(step)
 
 
 def stamp(line):
@@ -84,8 +71,9 @@ def usable(line):
     return tuple(int(v) for v in m.groups()) if m else None
 
 
-def pieces(work):
-    """The pieces' folder, written by kit-react shell-piece, and the launcher they name."""
+def pieces(work, strip):
+    """The pieces' folder, written by kit-react shell-piece, and the launcher they name. The strip
+    serves its tree at `strip`."""
     node = shutil.which("node") or "node"
     launcher = os.path.join(work, "bin", "kit-react")
     os.makedirs(os.path.dirname(launcher))
@@ -94,7 +82,8 @@ def pieces(work):
         # A piece from a folder gets PATH=/usr/bin and little else (the compositor's README): the
         # launcher names node and the native module itself, as /usr/bin/kit-react does on the image.
         # KIT_SHELL_TRACE: the strip says when its first frame was presented (T390).
-        f.write("#!/bin/sh\nexport KIT_SHELL_TRACE=1\n" + (f"export KIT_ADDON={addon}\n" if addon else "") + f'exec {node} {CLI} "$@"\n')
+        f.write("#!/bin/sh\nexport KIT_SHELL_TRACE=1\n" + (f"export KIT_ADDON={addon}\n" if addon else "")
+                + f'case "$*" in *dev-strip*) export KIT_INSPECT={strip};; esac\nexec {node} {CLI} "$@"\n')
     os.chmod(launcher, 0o755)
     folder = os.path.join(work, "shell.d")
     os.mkdir(folder)
@@ -112,7 +101,8 @@ def run(renderer, work):
     tag = f"session-start.{renderer}"
     rt = os.path.join(work, renderer)
     os.mkdir(rt, 0o700)
-    folder = pieces(os.path.join(rt, "p"))
+    strip = inspect_path(os.path.join(rt, "strip"))
+    folder = pieces(os.path.join(rt, "p"), strip)
     bindir = os.path.join(rt, "bin")
     os.mkdir(bindir)
     with open(os.path.join(bindir, "systemctl"), "w") as f:
@@ -132,8 +122,8 @@ def run(renderer, work):
     comp = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{SIZE[0]}x{SIZE[1]}", "--scale", "1", "--renderer", renderer,
                              "--socket", name, "--control", "--shell-folders", folder],
                             cwd=KIT, env=env, stdout=log, stderr=subprocess.STDOUT)
-    app = None
-    app_err = open(os.path.join(rt, "app.err"), "w")
+    app = other = None
+    app_err, other_err = (open(os.path.join(rt, n), "w") for n in ("app.err", "other.err"))
     try:
         r, _, _ = select.select([note], [], [], 10)
         ready = round((time.monotonic() - t0) * 1000) if r and "READY=1" in note.recv(4096).decode(errors="replace").split("\n") else None
@@ -185,14 +175,47 @@ def run(renderer, work):
             print(f"--- {tag}: the strip's {len(said)} line(s) in the compositor's log, the first 40:")
             for l in said[:40]:
                 print("    " + l[:300])
-    finally:
-        if app:
-            app.send_signal(signal.SIGTERM)
+
+        def named():
             try:
-                app.wait(10)
-            except subprocess.TimeoutExpired:
-                app.kill()
+                return (find(Inspect(strip).tree(), "asking") or {}).get("label")
+            except (OSError, InspectError) as e:
+                return repr(e)
+
+        def windows():
+            return {x["id"]: x for x in ask(ctl, {"cmd": "windows"}).get("windows", []) if x.get("mapped", True)}
+
+        if w:
+            before = wait_for(lambda: named() is None, 10) and windows()
+            other = subprocess.Popen(["node", CLI, "start", "--bundle", WINDOW_BUNDLE, "--size", "300x200"],
+                                     cwd=app_folder(rt, "unasked", UNASKED), env=aenv, stdout=subprocess.DEVNULL, stderr=other_err)
+            says = f"Asking for attention: {UNASKED['id']}"
+            told = wait_for(lambda: named() == says, 30)
+            seen = list(windows().values())
+            time.sleep(0.3)
+            with open(os.path.join(rt, "asking.png"), "wb") as f:
+                f.write(ask(ctl, {"cmd": "picture"})["png"])
+            drawn = lambda: '"event":"first-frame"' in open(other_err.name, errors="replace").read()  # noqa: E731
+            inside = lambda x, y: x["x"] >= y["x"] and x["y"] >= y["y"] and x["x"] + x["width"] <= y["x"] + y["width"] and x["y"] + x["height"] <= y["y"] + y["height"]  # noqa: E731
+            check(tag + ".unasked", before and told and len(seen) == 2 and inside(*seen) and not drawn()
+                  and [(x["id"] == w["id"], x["focused"], x["attention"]) for x in seen] == [(False, False, True), (True, True, False)],
+                  {"the strip": named(), "wanted": says, "windows, the front one last": seen, "drawn": drawn(), "before": before})
+            app.terminate()
+            app.wait(10)
+            ended = wait_for(lambda: named() is None and drawn(), 10)
+            left = [(x["app_id"], x["focused"], x["attention"]) for x in windows().values()]
+            check(tag + ".uncovered", told and ended and left == [(UNASKED["id"], True, False)],
+                  {"the strip": named(), "drawn": drawn(), "windows": left})
+    finally:
+        for a in (app, other):
+            if a and a.poll() is None:
+                a.terminate()
+                try:
+                    a.wait(10)
+                except subprocess.TimeoutExpired:
+                    a.kill()
         app_err.close()
+        other_err.close()
         comp.send_signal(signal.SIGTERM)
         try:
             comp.wait(10)
@@ -200,10 +223,13 @@ def run(renderer, work):
             comp.kill()
         log.close()
         note.close()
-        saved = os.path.join(KIT, "tests", "results", "session-start")
+        saved = os.path.join(LOGS if os.path.isdir(LOGS) else os.path.join(KIT, "tests", "results"), "session-start")
         os.makedirs(saved, exist_ok=True)
         shutil.copy(log_path, os.path.join(saved, f"compositor-{renderer}.log"))
-        shutil.copy(os.path.join(rt, "app.err"), os.path.join(saved, f"app-{renderer}.err"))
+        for n in ("app", "other"):
+            shutil.copy(os.path.join(rt, n + ".err"), os.path.join(saved, f"{n}-{renderer}.err"))
+        if os.path.exists(os.path.join(rt, "asking.png")):
+            shutil.copy(os.path.join(rt, "asking.png"), os.path.join(saved, f"asking-{renderer}.png"))
 
 
 def main():

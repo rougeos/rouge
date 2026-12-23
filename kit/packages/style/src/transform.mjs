@@ -18,7 +18,7 @@
 // for Vite, esbuild and Bun.
 import { parseSync } from "oxc-parser";
 import MagicString from "magic-string";
-import { styledPass, TIWI_MODULE } from "./tiwi-transform.mjs";
+import { IDLE, isIdle, styledPass, TIWI_MODULE } from "./tiwi-transform.mjs";
 import { intlPass, INTL_MODULE, unwrappedTextPass } from "@rouge-kit/intl/transform";
 
 const HELPERS = new Set(["cn", "clsx", "classNames", "cx", "twMerge", "classnames"]);
@@ -66,7 +66,10 @@ export function transformSource(code, id, resolver, opts = {}) {
       if (i.level === "info" && !opts.verbose) continue;
       diagnostics.push({ ...where(node), level: i.level, cls: i.cls, message: `${i.cls}: ${i.message}` });
     }
-    for (const c of classes) if (!single.has(c)) single.set(c, null);
+    for (const c of new Set(classes)) {
+      if (!issues.some((i) => i.cls === c) && isIdle(c, [classes], resolver.resolveClasses)) diagnostics.push({ ...where(node), level: "error", cls: c, message: `${c}: ${IDLE}` });
+      if (!single.has(c)) single.set(c, null);
+    }
     const name = `__tw${consts.size}`;
     consts.set(key, name);
     decls.push(`const ${name} = ${JSON.stringify(style)};`);

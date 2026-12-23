@@ -4,11 +4,14 @@
 
 import { loadHost, log } from "./platform.ts";
 
-/** What a launch asks: show the app; show these files or folders (absolute paths); or run one
- *  of the actions the app's declaration exports (`kit.actions`), with its text when it takes one. */
+/** What a launch asks: show the app; show these files or folders (absolute paths); follow a link of a
+ *  scheme the app declares (`kit.links`), text that anybody may have written, a web page included; or
+ *  run one of the actions the app's declaration exports (`kit.actions`), with its text when it takes
+ *  one. */
 export type Launch =
   | { readonly kind: "activate" }
   | { readonly kind: "open"; readonly paths: readonly string[] }
+  | { readonly kind: "link"; readonly uri: string }
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 
 /** What an app does with a launch. */

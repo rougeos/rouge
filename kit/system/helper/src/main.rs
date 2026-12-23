@@ -1,65 +1,6 @@
-//! `kit-system FAMILY`: the framework's helper for system values (kit/system/README.md, D228).
-//!
-//! The app's package (`@rouge-kit/system`) starts it at the first watch of a value of FAMILY and
-//! reads its standard output as lines of JSON: first `{"family":"…","protocol":1}`, then a line
-//! for a source each time what it holds changes. A write to a source comes as a line on its
-//! standard input. It ends when its standard input is closed (the app ended, or watches nothing
-//! of the family any more), or when a write to its output fails.
-//!
-//! Nothing here polls: between changes every thread sleeps. One reading is by the clock, that of
-//! the apps' folders every five minutes (folders.rs).
-mod apps;
-mod artwork;
-mod bus;
-mod dump;
-mod entry;
-mod folders;
-mod icons;
-mod input;
-mod lines;
-mod player;
-mod power;
-mod reads;
-mod sound;
-
+//! `kit-system`: the framework's helper for system values (lib.rs).
 use std::process::ExitCode;
 
-/// The protocol's number, on the first line. The package refuses a helper of another number.
-pub const PROTOCOL: u32 = 1;
-
 fn main() -> ExitCode {
-    let family = std::env::args().nth(1).unwrap_or_default();
-    if !["power", "sound", "player", "apps"].contains(&family.as_str()) {
-        eprintln!("kit-system: usage: kit-system power|sound|player|apps");
-        return ExitCode::from(2);
-    }
-    lines::send(&serde_json::json!({ "protocol": PROTOCOL, "family": family }));
-    if family == "sound" {
-        sound::run();
-        return ExitCode::SUCCESS;
-    }
-
-    // Power and the apps take no writes: their input only ends them. The player's family reads its
-    // own.
-    if family != "player" {
-        input::spawn(|_| true, || std::process::exit(0));
-    }
-    if family == "apps" {
-        apps::run();
-    }
-
-    // One thread runs everything. The bus connection's start uses Tokio's pool for a blocking
-    // call or two; its threads end as soon as they are done (by default one waits ten seconds and
-    // then wakes to end), so that at rest the helper is this thread and the input's.
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .thread_keep_alive(std::time::Duration::from_millis(1))
-        .build()
-        .expect("a runtime of one thread");
-    if family == "power" {
-        runtime.block_on(power::run());
-    } else {
-        runtime.block_on(player::run());
-    }
-    ExitCode::SUCCESS
+    kit_system::run(kit_system::Outside { group_of: kit_artwork::process::group_of, units: "/usr/lib/systemd/user".into() })
 }

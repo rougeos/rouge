@@ -160,8 +160,8 @@ Limits of this first version:
 
 - A screen reader does not read such a menu yet: its items are in no accessibility or inspect tree
   (T535, the next step).
-- Its material is not blurred, and not quite opaque: about 5% of what lies under the menu shows
-  through, sharp, a window's text included. The compositor's blur does not cover popups yet (T530).
+- Its material is opaque, in the material's own tone: the compositor's blur does not cover popups
+  yet (T530).
 - A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
 - No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
 
@@ -216,15 +216,15 @@ would not wait for it at all, and the first windows could be placed before the p
 
 `feed = yes` is written from the declaration, not from a flag: an app that declares
 `"readsShellFeed": true` (with `hasWindow` false) gets the compositor's feed to the shell's
-pieces, below. The development strip, the background and the painter do not declare it, and so
-never have it.
+pieces, below. The background and the painter do not declare it, and so never have it.
 
 ## The compositor's feed
 
 The compositor tells the pieces that ask for it (`feed = yes`) what they cannot learn otherwise:
-today, which window has the focus (its app id and title; the format, its limits and who may read
-it are in desktop/compositor/README.md and T431). It hands the piece one end of a socket, named in
-`ROUGE_SHELL_FEED`, and writes JSON lines to it. An app reads it from the framework:
+today, which window has the focus (its app id and title) and which apps ask for attention. The
+format, its limits and who may read it are in desktop/compositor/README.md and T431. It hands the
+piece one end of a socket, named in `ROUGE_SHELL_FEED`, and writes JSON lines to it. An app reads
+it from the framework:
 
 ```tsx
 import { shellFeed } from "@rouge-kit/react";
@@ -236,6 +236,12 @@ Read it once in a controller, open it once (`new Socket({ fd, readable: true, wr
 from `node:net`) and keep it for the life of the process. What it says is the compositor's, but an
 app id and a title in it are the focused app's own claim: draw them as text that cannot change
 its neighbours' direction, and never act on them.
+
+While windows ask for attention (T511), the same line names their apps:
+`"attention":[{"app_id":"com.rougeos.Tasks"}]`. Such a window opened, or asked to come forward,
+without the person having asked for it, and may be covered whole. Each line with a `focus` is the
+whole state: with no `attention` in it, none asks. The development strip reads it in
+`apps/dev-strip/src/useAskingApps.ts`.
 
 The one piece that also declares `takesSystemKeys` (the menu bar; `keys = system` in its piece
 file, T555) gets more on the same feed: its state line says `"capsLock"` (true while Caps Lock is
@@ -319,13 +325,15 @@ Declared once, in the `kit` section of the app's `package.json`:
   opened. Kit always states a minimum, so no renderer's own default decides it. A person's resize
   is the compositor's, held to that minimum; a compositor's own command (sway's `resize set`) is
   not held by any window's minimum, and an app has no call to resize its own window. It is a fact
-  about the app's layout, so it is declared here once, never on a command line.
-  - **On Linux a window is never smaller than the minimum it states** (since 2026-12-22, T410):
-    a size asked below it (the inspect interface's `resize`, which the agent canvas fits its
-    window with) is given the minimum on that axis. The renderer holds to it because xdg-shell
-    lets a compositor treat a smaller window as a protocol error. The `resize` answer is the size
-    the window was given, and the app's log says it once: `kit: the window was asked to be
-    528x288 points and was given 528x400, its minimum size 420x400`.
+  about the app's layout, so it is declared here, never on a command line.
+  - **A window can give a minimum of its own**, over this one: `<Window minSize={{ width, height }}>`
+    (T439; [app-structure.md](app-structure.md), "The smallest a window may be"). It may change while
+    the window is open.
+  - **A size the app asks is held to the minimum too**, on Linux and on macOS: one asked below it
+    (the inspect interface's `resize`, which the agent canvas fits its window with) is given the
+    minimum on that axis. The `resize` answer is the size the window was given, and the app's log
+    says it: `kit: the window was asked to be 528x288 points and was given 528x400, its minimum
+    size 420x400`.
 - **`size`**: for an app with a window, the size its window first opens at, `[width, height]` in
   points, two whole numbers from 1 to 10000, at least `minSize` on each side (`"size": [980,
   600]`; T561). It is the window's first size, not a fixed one: the person resizes the window, and
@@ -339,12 +347,6 @@ Declared once, in the `kit` section of the app's `package.json`:
   the unit and the desktop entry the image ships (which carry no window flag), a start by the
   session bus, and a window a kept app opens again (docs/app-structure.md, "An app that runs
   without a window").
-  - A launcher whose window is not an app's states its own minimum with `launch({ minSize })`
-    (`packages/cli/node/launch.mjs`): the agent canvas, whose stage may be any size, states 1 by 1.
-  - On macOS a size asked is given as asked, below the minimum too (AppKit holds only a person's
-    resize to it): seen on the macOS test VM on 2026-12-22, 248x148 asked of a window whose
-    minimum is 420x400, and given.
-  - A window cannot change its minimum while it is open: there is no window prop for it.
 - **`readsShellFeed`**: with `hasWindow` false, `true` for a piece that reads the compositor's
   feed ("The compositor's feed", above). The default is `false`.
 - **`takesSystemKeys`**: with `readsShellFeed`, `true` for the one piece told of the system keys
@@ -390,7 +392,8 @@ Each is a present limit of what is built, not a principle:
   tree's refusal of a surface below the top (`cargo test -p kit-core`).
 - `packages/components/test/session_start.py`, the behaviour part `session-start` (second shard,
   against our compositor): the development strip's first commit, with no buffer, holds its zone,
-  and the usable area shrank before its first frame was presented.
+  and the usable area shrank before its first frame was presented. Then an app opens a window by
+  itself, and the strip names it until the window is gone (T511).
 - `packages/cli/test/declaration.test.mjs`: the id's rules, the namespace, what the launcher sets.
 - `packages/components/test/shell_feed.py`, the behaviour part `shell-feed`, under headless sway:
   a piece started as the compositor starts it, with an inheritable display connection and feed,

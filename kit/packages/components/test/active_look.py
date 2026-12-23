@@ -6,7 +6,7 @@ its menus in a surface of their own (KIT_OVERLAY_SURFACES=1). For each composito
 - `active.<c>.front`: a window that opens in front is active and was never drawn inactive;
 - `active.<c>.behind`: a window that opens behind another, and so never had the keyboard, is
   drawn inactive once it is shown, and the one in front stays active. (On sway a `no_focus` rule
-  for its process; on ours a button is held on the front window while the other opens.)
+  for its process; on ours any window does that nobody asked for, T511.)
 - `active.<c>.behind-comes-forward`: made the active window then, it is drawn active;
 - `active.<c>.menu-held`: a menu open in its popup, which holds the keyboard: still active, with
   no change of the look on the way;
@@ -122,25 +122,20 @@ class Ours:
         return next(w for w in self.windows() if w["id"] == self.ids[a])
 
     def bare(self, a):
-        """The middle of a window's lower edge, where the app has no control."""
+        """The left of a window's lower edge, where the app has no control: the wide one shows there
+        past the one in front."""
         w = self.window(a)
-        return w["x"] + w["width"] / 2, w["y"] + w["height"] - 12
+        return w["x"] + 20, w["y"] + w["height"] - 12
 
     def app(self, size, n, behind=False):
         before = {w["id"] for w in self.windows()}
-        if behind:
-            # A press held on the front window: a window that opens meanwhile is not brought forward.
-            held = self.bare(next(iter(self.ids)))
-            self.ask(cmd="test_button", x=held[0], y=held[1], state="press")
-        try:
-            a = start(size, n, {"XDG_RUNTIME_DIR": self.rt, "WAYLAND_DISPLAY": "active"})
-            ready(a)
-            w = wait_for(lambda: next((w for w in self.windows() if w["id"] not in before), None), 10)
-        finally:
-            if behind:
-                self.ask(cmd="test_button", x=held[0], y=held[1], state="release")
+        a = start(size, n, {"XDG_RUNTIME_DIR": self.rt, "WAYLAND_DISPLAY": "active"})
+        ready(a)
+        w = wait_for(lambda: next((w for w in self.windows() if w["id"] not in before), None), 10)
         if not w:
             raise RuntimeError("our compositor shows no window of the app")
+        if w["focused"] == behind:
+            raise RuntimeError(f"the window opened {'in front' if behind else 'behind'}: {w}")
         self.ids[a] = w["id"]
         return a
 

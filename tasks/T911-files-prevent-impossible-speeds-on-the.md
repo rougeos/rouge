@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:32Z
-blocked: Awaiting the coordinator’s joint Kit run and Linux results on both targets for 6347986a2.
+updated: 2026-12-23T17:16Z
+blocked: Kit corrected both renderer initializers and started 51391698860 on c52558028. Confirmed no Apps files changed. Check both Linux results by 18:21 UTC.
 parent: T814
 ---
 
@@ -36,3 +36,6 @@ Use a measured interval. Keep unknown speed distinct from a real stall. Leave di
 - 2026-12-23T16:26Z The signed tree matches the reviewed change. Sent it to Kit for review and inclusion in the next joint Linux run.
 - 2026-12-23T16:30Z Kit reviewed the meter against T847. The reporter may still pause for more than two seconds on a slow disk. Kit will consider shorter writeback steps after measuring. Started gh-51382196707 on arm64 against matching modules to exercise all transfer tests, including the Linux position checks.
 - 2026-12-23T16:32Z Verified arm64 gh-51382196707 at 6347986a2 using the matching native modules from 51375569159. All 69 tests passed, including the 13 cases that hold real Linux directory handles. No skips. This is a targeted trial. Kit accepted the change for the next combined run.
+- 2026-12-23T17:08Z blocked: Verified that the reviewed patch is in Kit run 51389935984 on kit/joint-j4 at 6aef276f4. Waiting for both Linux targets by 18:07 UTC.
+- 2026-12-23T17:10Z blocked: Kit 51389935984 at 6aef276f4 stopped before Apps tests. The arm64 renderer build was missing material_filled. Notified Kit and requested new checks on both Linux targets.
+- 2026-12-23T17:16Z blocked: Kit corrected both renderer initializers and started 51391698860 on c52558028. Confirmed no Apps files changed. Check both Linux results by 18:21 UTC.

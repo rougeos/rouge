@@ -232,6 +232,9 @@ mod tests {
     fn one_that_another_app_started_does_not() {
         assert!(!judge(&[(400, stat(1, 400, 900)), (PROGRAM, stat(400, 400, 5_001))], PROGRAM));
         assert!(!judge(&[], PROGRAM), "a process that cannot be read");
+        // Everything descends from process 1: were it an app, all would count.
+        let read = |pid| Some(if pid == PROGRAM { stat(1, PROGRAM, 5_001) } else { stat(0, 1, 0) });
+        assert!(!asked_for(read, Process { pid: PROGRAM, connected: 5_020 }, Process { pid: 1, connected: 10 }, PRESS));
     }
 
     #[test]

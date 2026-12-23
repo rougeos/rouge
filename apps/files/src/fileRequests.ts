@@ -1,4 +1,4 @@
-import type { Dialog, DialogResult } from "./dialogRequest.ts";
+import type { CheckChoice, Dialog, DialogResult } from "./dialogRequest.ts";
 import type { startFiles } from "./startFiles.tsx";
 
 type Session = Pick<Awaited<ReturnType<typeof startFiles>>, "requestDialog">;
@@ -14,7 +14,9 @@ interface Pending {
 export function fileRequests(session: Session) {
   const requests = new Map<string, Pending>();
 
-  async function choose(dialog: Dialog & { readonly id: string }, signal: AbortSignal): Promise<DialogResult> {
+  async function choose(
+    dialog: Dialog & { readonly id: string }, signal: AbortSignal, check?: CheckChoice,
+  ): Promise<DialogResult> {
     const { id, ...choice } = dialog;
     if (signal.aborted) {
       return { kind: "cancelled" };
@@ -25,7 +27,7 @@ export function fileRequests(session: Session) {
     const pending: Pending = { signal };
     requests.set(id, pending);
     try {
-      pending.request = session.requestDialog(choice, signal);
+      pending.request = session.requestDialog(choice, signal, check);
       const result = await pending.request.result;
       // Close can arrive between a local confirmation and its delivery.
       return result.kind === "confirmed" && signal.aborted ? { kind: "cancelled" } : result;

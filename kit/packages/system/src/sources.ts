@@ -190,8 +190,10 @@ export interface MediaPlayer {
   /** A number the helper gives the song: another when its title, its artist or the player's own id
    *  for it changes. `player.artwork` names its song by it. */
   readonly track: number | undefined;
-  /** The player's own name ("Music"). */
-  readonly name: string | undefined;
+  /** The id of the app behind the player, found from its process and never from what it says of
+   *  itself, which any program can say. Undefined for a program that is no app (one started in a
+   *  terminal), or where it is not certain: show its track, and no app. */
+  readonly appId: string | undefined;
   readonly title: string | undefined;
   /** The artists, joined with ", ". */
   readonly artist: string | undefined;
@@ -200,6 +202,8 @@ export interface MediaPlayer {
   readonly canPause: boolean;
   readonly canGoNext: boolean;
   readonly canGoPrevious: boolean;
+  /** Whether it can go to a place in its track (the `seek` write): never in a stream. */
+  readonly canSeek: boolean;
   /** The track's length in seconds; undefined for a stream, or where the player does not say
    *  (or says what cannot be: a length of 0 or less, or past a week). */
   readonly length: number | undefined;
@@ -228,11 +232,12 @@ export function mediaPositionAt(position: MediaPosition, length: number | undefi
 
 export type MediaPlayerAction = "play" | "pause" | "next" | "previous";
 
-/** A press on the player shown: what, and on which (its `player`). */
-export interface MediaPlayerWrite {
-  readonly action: MediaPlayerAction;
-  readonly player: number;
-}
+/** A press on the player shown: what, and on which (its `player`). `seek` goes to a place in its
+ *  track, in seconds from its start (past its end is its end), and names the song it was pressed on
+ *  (its `track`): one that has gone since is `superseded`, and nothing moves. */
+export type MediaPlayerWrite =
+  | { readonly action: MediaPlayerAction; readonly player: number }
+  | { readonly action: "seek"; readonly player: number; readonly track: number; readonly seconds: number };
 
 const PLAYER_STATES: readonly MediaPlayerState[] = ["playing", "paused", "stopped"];
 
@@ -252,7 +257,7 @@ function readMediaPlayer(json: unknown, at: number): MediaPlayer {
     isPresent,
     player: isPresent ? numberOf(o.player) : undefined,
     track: isPresent ? numberOf(o.track) : undefined,
-    name: text(o.name),
+    appId: text(o.appId),
     title: text(o.title),
     artist: text(o.artist),
     state: PLAYER_STATES.find((s) => s === o.state),
@@ -260,6 +265,7 @@ function readMediaPlayer(json: unknown, at: number): MediaPlayer {
     canPause: o.canPause === true,
     canGoNext: o.canGoNext === true,
     canGoPrevious: o.canGoPrevious === true,
+    canSeek: o.canSeek === true,
     length: length !== undefined && length > 0 ? length : undefined,
     position: readMediaPosition(o.position, at),
   };
@@ -269,7 +275,10 @@ const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
   family: "player",
   name: "player.current",
   read: readMediaPlayer,
-  write: (value) => ({ action: value.action, player: value.player }),
+  write: (value) =>
+    value.action === "seek"
+      ? { action: value.action, player: value.player, track: value.track, seconds: value.seconds }
+      : { action: value.action, player: value.player },
 };
 
 /** The picture of the song shown. It comes after the song: until its `track` is that of

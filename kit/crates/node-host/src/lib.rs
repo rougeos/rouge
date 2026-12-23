@@ -32,6 +32,7 @@ use napi_derive::napi;
 #[cfg(feature = "web")]
 mod web;
 mod apps;
+mod filters;
 #[cfg(feature = "test-hooks")]
 mod test_surface;
 mod here;

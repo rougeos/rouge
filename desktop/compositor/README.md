@@ -1077,7 +1077,8 @@ shares no build with the renderer.
   `test/toolkits/`, docs/toolkits.md), `test_hold`, `test_focus` (the keyboard on a window by its id, mapped or not) and
   `test_idle` (how often the timer for an unused machine woke, how many requests there are) and
   `test_units` (which unit programs are in and where apps are looked up, for `src/awake.rs`) answer only on
-  the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`.
+  the headless backend started with `ROUGE_COMPOSITOR_TEST_INPUT=1`. `test_token` (an activation
+  token for a press made there, so that a check's window opens in front) answers on every headless one.
 
   | Request | Answer |
   | --- | --- |
@@ -1195,6 +1196,8 @@ What a client can and cannot do today:
     to be a layer surface (a piece's own, or its popup) changes nothing; anything else the
     keyboard is on (a window not mapped, a surface of no known role) is no focus, and a window
     unmapped or gone is no longer the focus. A reader ignores keys it does not know.
+  - While windows ask for attention (T511), the state line names their apps:
+    `"attention":[{"app_id":…}]`, each app once, 32 at most. With no such key none asks.
   - The app id and the title are what a client claims, not an identity: any client can call
     itself any app. Control characters (C0 and C1), U+2028 and U+2029 and the explicit
     bidirectional controls (U+202A to U+202E, U+2066 to U+2069) are taken out, then a title is cut
@@ -1310,11 +1313,21 @@ What a client can and cannot do today:
     piece without `keys = system` has no `capsLock` and no key lines.
   - A piece hands the feed's descriptor to nothing it starts: kit's launcher closes it before the
     piece's code runs. A piece not built on the toolkit must do the same.
-- Any client can take the keyboard, and with it the clipboard, by opening a window: a new window
-  is focused when it maps, so that a window the user just opened comes to the front. The rule for
-  a window nobody asked for is the second part of `docs/activation.md`, not built yet. A window is
-  not focused when it maps while a menu or a move holds the input, and a maximize does not raise
-  or activate a window in the background.
+- A client cannot take the keyboard, and with it the clipboard, by opening a window
+  (`src/activation.rs`; `docs/activation.md`). Six new windows still get it:
+  1. one with a good token (below);
+  2. the first of a program that the person's last press started;
+  3. one of the app that press went to, once; not for a press that was typing;
+  4. one of the app that has the keyboard;
+  5. one of an app whose window went with the keyboard, once, within 10 s of the last that went and
+     with nothing pressed since (a splash screen, then the app's window);
+  6. any, when nothing has the keyboard.
+
+  Any other opens directly under the window that has the keyboard, or a dialog directly over its
+  parent, and is marked as asking for attention. A window is not focused when it maps while a menu
+  or a move holds the input, and a maximize does not raise or activate a window in the background.
+  - What stays open: when nothing has the keyboard (after a press on the desktop, or once the last
+    window is closed), any client's new window takes it.
 - An open window comes forward by itself only with an activation token (xdg-activation,
   `src/activation.rs`; the rule and its reasons are in `docs/activation.md`). A token stands for
   the person's last press, a click or a key: it is good once, for at most 10 s, and only while
@@ -1322,18 +1335,16 @@ What a client can and cannot do today:
   same and opens nothing; a window that uses one keeps its place and is marked as asking for
   attention (`attention` in the control socket's `windows`) until it has the keyboard. At most 16
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
-  processes, and 1,024 in all, a minute at most;
-  one that was made for no press goes with its client. No line of the log holds a token.
-- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
-  `surface_parents`).
-- A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
-  (`popup_refused`, state.rs; `popup_parents`).
   processes, and never more than 1,024 in all (a good one then takes the place of one that opens
   nothing), a minute at most; one that was made for no press goes with its client. No line of the
   log holds a token.
   - A program that the app with the last press started after that press asks as that app would: a
     command typed in a terminal (`src/launched.rs`; "Started by another app" in the same note). Who
     started whom is read from `/proc` by a thread of its own, once, when the program connects.
+- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
+  `surface_parents`).
+- A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
+  (`popup_refused`, state.rs; `popup_parents`).
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the
@@ -2273,6 +2284,10 @@ one, another client's, an enter's, a second use, a later press or key anywhere, 
 client that is not answering) leaves the keyboard and the order as they were and marks the window;
 a token whose window goes, or is shown, before it is used; the mark's end; the limits, and what a
 client that goes leaves behind; and a log at its most detailed that holds none of the tokens given.
+A new window with no token opens under the one with the keyboard, marked, and the feed names its
+app, but for the exceptions, each a case. In every other step the check's windows open as ones the
+person asked for: with `PROBE_CONTROL`, the client gets a press's token from the control socket
+(`test_token`, headless only).
 
 Then the shell's pieces from folders (task T253), in two folders of the check's own
 (`--shell-folders`): the pieces start in their order; the later folder's file replaces the

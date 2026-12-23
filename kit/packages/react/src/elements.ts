@@ -57,7 +57,10 @@ export interface BaseProps {
   testID?: string;
   id?: string;
   role?: Role;
+  /** The accessible name: short, what the element is. */
   "aria-label"?: HostText;
+  /** The accessible description: a longer text that assistive technology offers after the name. */
+  "aria-description"?: HostText;
   /** `"mixed"`: neither on nor off (reported as mixed; selects `checked:` styles). */
   "aria-checked"?: boolean | "mixed";
   "aria-disabled"?: boolean;
@@ -144,6 +147,14 @@ export interface BaseProps {
    *  the element calls neither, and a move of more than 4 pt inside it leaves an ordinary press.
    *  Of nested elements that listen, the innermost is called. */
   onLongPress?: (e: PressEvent) => void;
+  /** What a person using assistive technology can do with the element beside pressing it: opening a
+   *  list's row, which a press only selects. VoiceOver lists them under Actions. The pointer and the
+   *  keyboard do not reach them, so give each another way too. None while the element is disabled. */
+  accessibleActions?: readonly AccessibleAction[];
+  /** A press only selects the element: a list's row. Assistive technology then hears whether it is
+   *  selected (`aria-selected`), and is offered the press only while it is not, because the
+   *  platforms ask to take an element out of a selection by pressing it. */
+  pressSelects?: boolean;
   onFocus?: (e: unknown) => void;
   onBlur?: (e: unknown) => void;
   /** The focus entered this element or a descendant (true), or left them all (false): moved
@@ -280,6 +291,13 @@ export interface ZoomEvent {
   phase: "begin" | "change" | "end";
   /** It came from a wheel (Control with the wheel), not a pinch. */
   wheel: boolean;
+}
+
+/** An action of an element for assistive technology (`accessibleActions`). */
+export interface AccessibleAction {
+  /** What it does, as it is read out: "Open". */
+  readonly name: HostText;
+  readonly onInvoke: () => void;
 }
 
 /** A press: by the pointer, a key (Space, Return) or assistive technology; or a press the pointer

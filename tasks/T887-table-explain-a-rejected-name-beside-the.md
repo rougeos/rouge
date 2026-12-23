@@ -5,7 +5,7 @@ status: in-progress
 owner: t642-table-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:56Z
+updated: 2026-12-23T16:54Z
 waiting: the owner
 parent: T634
 preview: canvas kit/t887-edit-error: Table: why a name is refused
@@ -59,3 +59,4 @@ TableEdit exposes isInvalid. Files has no public way to put a message next to th
   - With the hiding taken out it now gives 2 fails, one just past the list's start and one just past its end. So each of the three faults put in on purpose is caught.
   - Looked at the pictures of both edges: with the fault the reason hangs over another row; as written it is gone with its row.
   - Not checked yet: a full hosted run, x86_64, macOS, a screen reader. The full run waits for the owner's word on the look (iteration 1).
+- 2026-12-23T16:54Z Main now has T871 in the same file (ae4703ecd). This branch still merges with it without a conflict; the merge and the full run come after the owner's word on iteration 1.

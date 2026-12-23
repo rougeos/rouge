@@ -497,6 +497,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     if let Some(l) = &p.label {
         e = e.label(l.clone())
     }
+    if let Some(d) = &p.description {
+        e = e.description(d.clone())
+    }
     if p.mixed {
         e = e.checked_mixed()
     } else if let Some(c) = p.checked {
@@ -530,8 +533,21 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     // A list box's chosen option, a selected tab or toolbar button (the selectable roles).
     // An option reports selected or not (Rune otherwise reads an option it cannot focus as a group).
-    if p.selected || p.role == Some(kit_core::role::Role::Option) {
+    // So does what a press only selects, a table's row.
+    if p.selected || p.press_selects || p.role == Some(kit_core::role::Role::Option) {
         e = e.a11y_selected(p.selected)
+    }
+    // The renderer turns a client's request to take an element out of the selection into a press,
+    // which here would select it alone. With no press offered the request is refused. The pointer's
+    // press stays, and so do the named actions.
+    if p.press_selects && p.selected {
+        e = e.a11y_actions(&[])
+    }
+    for (n, name) in p.actions.iter().enumerate() {
+        e = e.a11y_action(n.to_string(), name.clone(), move |_h: &mut Host, tx: &mut Tx| {
+            emit(Event::Action { id, n });
+            tx.live_only();
+        });
     }
     if p.default_action {
         e = e.default_button()

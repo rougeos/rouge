@@ -15,6 +15,10 @@ tree is the one from before, where the second control is still disabled.
   (`pointer-burst`, `pointer-slow-app`, `keys-slow-app`); now it waits in the renderer until the
   app has answered (docs/threads.md, "Input in order"). The control (the second control already
   enabled) must pass.
+  After real input the check waits for the answer itself, ANSWER_S at most, and says how long the
+  slowest took (`slowest_ms`). An app asked whether it is idle knows nothing of a click still on
+  its way to it: read 0.1 s after that, 18 of 1,500 second clicks were taken for lost, and each was
+  chosen 7 to 40 ms later (T627).
 """
 import os, subprocess, sys, time
 
@@ -26,6 +30,7 @@ from kitapp import App, InspectError, centre, send_input  # noqa: E402
 from behaviour import check, failures, focused, node  # noqa: E402
 
 N = 15
+ANSWER_S = 3.0
 def main():
     a = App(bundle=os.path.join(HERE, "app", "dist", "backToBack.mjs"), size="600x300")
     try:
@@ -86,8 +91,14 @@ def main():
         def send(text):
             send_input(text)
 
+        def answered(pred):
+            """The answer to the input just sent, in ms, if it comes within ANSWER_S."""
+            at = time.time()
+            until(pred, ANSWER_S)
+            return round((time.time() - at) * 1000)
+
         def clicks(gap, start):
-            lost = first_lost = 0
+            lost = first_lost = slowest = 0
             for i in range(N):
                 corner(start)
                 want = next_bar(i)
@@ -99,12 +110,13 @@ def main():
                     send(two)
                 else:
                     send(one + two)
+                slowest = max(slowest, answered(lambda: "checked" in states("b2b-corner-round") and "checked" in states(f"b2b-bar-{want}")))
                 settle()
                 if "checked" not in states("b2b-corner-round"):
                     first_lost += 1
                 elif "checked" not in states(f"b2b-bar-{want}"):
                     lost += 1
-            return {"tries": N, "gap_s": gap, "second_lost": lost, "first_lost": first_lost}
+            return {"tries": N, "gap_s": gap, "second_lost": lost, "first_lost": first_lost, "slowest_ms": slowest}
 
         set_answer("fast")
         # The control: the bar already enabled (the corner rounder first), the same burst.
@@ -124,13 +136,14 @@ def main():
         # enabled, or past it to the answer control. (With the app answering at once, this small
         # app answers before the Tab arrives; the screen corners prototype, which draws its whole
         # desktop again, did not, 16 times of 20.)
-        skipped = elsewhere = 0
+        skipped = elsewhere = slowest = 0
         where = []
         for _ in range(N):
             corner("square")
             a.action("b2b-corner-round", "focus")
             settle()
             subprocess.run(["wtype", "-k", "space", "-k", "Tab"], check=True, timeout=10)
+            slowest = max(slowest, answered(lambda: any(str(x).startswith(("b2b-bar-", "b2b-answer-")) for x in focused(a))))
             settle()
             f = [str(x) for x in focused(a) if x]
             if not any(x.startswith("b2b-bar-") for x in f):
@@ -140,7 +153,7 @@ def main():
                     elsewhere += 1
                     if len(where) < 3:
                         where.append(f)
-        seen = {"tries": N, "tab_skipped_the_bar": skipped, "focus_elsewhere": elsewhere, "elsewhere": where}
+        seen = {"tries": N, "tab_skipped_the_bar": skipped, "focus_elsewhere": elsewhere, "elsewhere": where, "slowest_ms": slowest}
         check("back-to-back.keys-focus", elsewhere == 0, seen)
         check("back-to-back.keys-slow-app", skipped == 0, seen)
         set_answer("fast")

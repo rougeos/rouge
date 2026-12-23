@@ -2,6 +2,7 @@ import { constants, fstat, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
+import type { FilePath } from "@rouge-kit/apps";
 import {
   identifyEntries, moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type DirectoryIdentities, type FileFacts,
   type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
@@ -148,13 +149,15 @@ export class FolderCache {
   // Never let a delayed watch turn the replacement at a selected name
   // into the proof for the original. Check the accepted listing before
   // the batch and reopen its path after it, including every ancestor.
-  async observeSelection(
-    { path, selected }: WindowState, signal: AbortSignal, identify: typeof identifyEntries,
+  private async readSelection(
+    { path, selected }: Pick<WindowState, "path" | "selected">, signal: AbortSignal, identify: typeof identifyEntries,
+    shown?: FolderSnapshot, mode?: "save",
   ) {
     const folder = this.folders.get(path);
     const listing = folder?.snapshot;
     const stamp = folder?.stamp;
     if (!folder || !listing || !stamp || listing.error || !selected.length) return;
+    if (shown && listing !== shown) return;
     // Mounting the first view resubscribes after prepareForOpen. Without a
     // watch that triggers another read, even for an unchanged directory.
     // Wait at most once for that read. Never accept a new listing or stamp.
@@ -177,16 +180,28 @@ export class FolderCache {
       if (stamp !== `${dev}:${ino}:${mtimeNs}:${ctimeNs}` || !await current()) return;
       // Let the opening view prepare its index during the directory read.
       listed = folderIndex(listing);
-      const names = selected.filter(name => listed.has(name));
-      if (!names.length) return;
+      // Only Save may ask Kit about a name absent from this listing.
+      const names = mode === "save" ? selected : selected.filter(name => listed.has(name));
+      if (!names.length || (shown && names.length !== selected.length)) return;
       result = await identify(parent, names.map(name => name.startsWith("\0") ? nameBytes(name) : name));
-      if (result.directory.kind !== "identified" || !result.directory.identity.length
-        || result.entries.length !== names.length) return;
+      if (result.entries.length !== names.length) return;
+      // Restoration needs a proven parent. A chooser also needs to know why
+      // the parent is unproven, after the same stamp and path checks.
+      if (!shown && (result.directory.kind !== "identified" || !result.directory.identity.length)) return;
       if (!await current() || await this.currentStamp(path, parent) !== stamp) return;
     } finally {
       await parent.close();
     }
     if (!await current()) return;
+    return { listed, result };
+  }
+
+  async observeSelection(state: WindowState, signal: AbortSignal, identify: typeof identifyEntries) {
+    const read = await this.readSelection(state, signal, identify);
+    if (!read || signal.aborted) return;
+    const { listed, result } = read;
+    if (result.directory.kind !== "identified") return;
+    const { selected } = state;
     let index = 0;
     // Only requested names consume answers. Keep the original positions
     // even if one name disappeared or another points to the same item.
@@ -196,6 +211,19 @@ export class FolderCache {
       return entry?.kind === "identified" ? entry.identity : undefined;
     });
     return { parent: result.directory.identity, items };
+  }
+
+  async observeChoice(state: WindowState, shown: FolderSnapshot, signal: AbortSignal, identify: typeof identifyEntries) {
+    const read = await this.readSelection(state, signal, identify, shown);
+    return signal.aborted ? undefined : read?.result;
+  }
+
+  async observeSaveName(
+    path: string, name: string, shown: FolderSnapshot, signal: AbortSignal, identify: typeof identifyEntries,
+  ) {
+    if (!isTextName(name) || Buffer.byteLength(name) > 255) return;
+    const read = await this.readSelection({ path, selected: [name] }, signal, identify, shown, "save");
+    return signal.aborted ? undefined : read?.result;
   }
 
   // The caller cancels this preparation when its selection or visit changes.
@@ -685,23 +713,32 @@ export class FolderCache {
     }
   }
 
-  // Kit supplies decoded absolute paths. Never resolve away a parent step,
+  // Ordinary launch requests accept exactly one decoded folder.
+  async prepareRequest(paths: readonly string[], signal: AbortSignal): Promise<string | undefined> {
+    if (paths.length !== 1 || typeof paths[0] !== "string") return;
+    return this.prepareFolderHint(paths[0], signal);
+  }
+
+  // Test Home before splitting components. Never resolve away a parent step,
   // decode a display label, or accept an internal byte key from a caller.
   // Abort on cancellation or once the real listing subscription takes over.
-  async prepareRequest(paths: readonly string[], signal: AbortSignal): Promise<string | undefined> {
-    if (this.closed || signal.aborted || paths.length !== 1) {
-      return undefined;
+  async prepareFolderHint(target: FilePath, signal: AbortSignal): Promise<string | undefined> {
+    if (this.closed || signal.aborted) return;
+    const bytes = Buffer.from(target);
+    const home = Buffer.from(this.home);
+    if ((typeof target === "string" && bytes.toString() !== target) || bytes.includes(0)
+      || !bytes.subarray(0, home.length).equals(home)
+      || (bytes.length > home.length && bytes[home.length] !== 47)) return;
+    const parts: string[] = [];
+    for (let start = home.length + 1; start < bytes.length;) {
+      const slash = bytes.indexOf(47, start);
+      const part = nameKey(bytes.subarray(start, slash < 0 ? bytes.length : slash));
+      if (part === ".." || (process.platform !== "linux" && part.startsWith("\0"))) return;
+      if (part && part !== ".") parts.push(part);
+      if (slash < 0) break;
+      start = slash + 1;
     }
-    const [target] = paths;
-    if ((target !== this.home && !target.startsWith(this.home + "/"))
-      || target.includes("\0") || Buffer.from(target).toString() !== target) {
-      return undefined;
-    }
-    const parts = target.slice(this.home.length).split("/");
-    if (parts.includes("..")) {
-      return undefined;
-    }
-    const path = parts.filter(part => part && part !== ".").join("/");
+    const path = parts.join("/");
     const release = this.subscribe(path, () => {});
     signal.addEventListener("abort", release, { once: true });
     await this.prepareForOpen(path);

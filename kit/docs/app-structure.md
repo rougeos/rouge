@@ -477,7 +477,7 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
 - **The last size given before the window is shown counts.** A later one does nothing, and in
   development a line in the log says so. So read the size before the pixels: the window waits
   150 ms at most for an app that says it `isLoading`, then opens at `kit.size` and stays so.
-- **The window stays within the screen and never goes under `kit.minSize`**, which wins. A size too
+- **The window stays within the screen and never goes under its smallest size** (below), which wins. A size too
   big is cut on each side on its own, as a page wants. With `isProportional: true` it keeps its
   shape, as a picture wants.
 - **Fit the document inside all the same.** The window may be larger than it (the minimum) or
@@ -487,6 +487,25 @@ design is [proposals/window-content-size.md](proposals/window-content-size.md)):
   is a new window, with its own first size.
 - Which size a window opens at, the first that is given: `--size`, `initialContentSize`, `size` in
   the declaration, the framework's default.
+
+### The smallest a window may be
+
+- **Most apps declare it once**: `kit.minSize`, `[width, height]` in points, for every window of the
+  app. With none, it is 420 by 400, or `kit.size` on a side where that is smaller.
+- **A window whose minimum depends on what it shows gives its own** (T439), which goes over it:
+
+  ```tsx
+  <Window minSize={isInspectorOpen ? WITH_INSPECTOR : ALONE} onClose={onClose}>
+  ```
+
+  `minSize` is `{ width, height }`, of the whole window, as `kit.minSize` is. Keep the values in
+  constants.
+- **It holds the person and the app**, on Linux and on macOS: a drag stops there, and no size the
+  app gives its window goes under it.
+- **It may change while the window is open.** A window smaller than its new minimum grows to it at
+  once. When the minimum goes down again, the window keeps its size.
+- **A window opens at its minimum** when that is larger than its first size.
+- There is no maximum: a window may always be maximized or tiled, and an app draws at those sizes.
 
 ## When the window is first shown
 
@@ -648,13 +667,14 @@ while it runs reaches that process instead of starting another (T486, D225; the 
 running starts, opens its window, and ends with its last window, as before. A piece of the desktop
 (`hasWindow: false`) and an app without an id own nothing.
 
-A launch is one of three things, and the app gets each as it comes with `onLaunch` from
+A launch is one of four things, and the app gets each as it comes with `onLaunch` from
 `@rouge-kit/react`, in a controller's effect like `onClosing`:
 
 ```ts
 type Launch =
   | { readonly kind: "activate" }                                  // show the app
   | { readonly kind: "open"; readonly paths: readonly string[] }  // show these files or folders
+  | { readonly kind: "link"; readonly uri: string }                // follow this link (Settings only)
   | { readonly kind: "action"; readonly name: string; readonly input?: string };
 ```
 
@@ -725,6 +745,17 @@ type Launch =
   desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
   `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
   launch; an app that opens nothing has neither.
+- **Links** (T646, [the design](proposals/settings-links.md)). `"links": ["rouge-settings"]` says that the
+  app is opened with links of that scheme. Settings declares it, for the links to its pages. No other app
+  and no other scheme is taken today: a web page can hold a link of any scheme, and which apps one may
+  open is not decided.
+  - A link comes alone, as `{ kind: "link", uri }`, at most 512 bytes of visible ASCII. Anything else is
+    refused with `com.rougeos.Launch.BadLink`, before any of the app's code runs. One that names no page an
+    app may open is ignored: the app does not hear of it and does not come forward.
+  - It is text that anybody may have written. Settings reads it with `readSettingsLink` of
+    `@rouge-kit/apps`, never shows it, and only goes to the page. No link carries a secret.
+  - The desktop entry lists the scheme as `x-scheme-handler/rouge-settings`. A link comes by the bus
+    alone: started by its Exec line, the app opens without one.
 - **Where the app opens them** may be declared beside it, by a word (T630,
   [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
   is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is

@@ -206,4 +206,9 @@ test("a row whose record is not sent again calls the handlers given last", async
   await new Promise((r) => setImmediate(r));
   event({ t: "row", id: sent.id, key: "d", action: 0, count: 2 });
   assert.deepEqual(calls, [["second", ["d"]], ["second", "open", ["d"]]]);
+  // The row's action Open (its number follows the press's) selects and opens another row at once.
+  await new Promise((r) => setImmediate(r));
+  calls.length = 0;
+  event({ t: "row", id: sent.id, key: "b", action: 1 });
+  assert.deepEqual(calls, [["second", ["b"]], ["second", "open", ["b"]]]);
 });

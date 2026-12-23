@@ -5,7 +5,7 @@ status: in-progress
 owner: t616-emoji-picker
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T16:52Z
+updated: 2026-12-23T17:02Z
 ---
 
 ## Goal
@@ -58,3 +58,5 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
 - 2026-12-23T16:50Z The short run (51384414924): the repaired drawing and the refusal in a secure field pass three times of three. The insert during a composition waits as meant, but went in just before the composed text instead of after it. Being repaired; the check stays as it is.
 - 2026-12-23T16:52Z The insert during a composition: the input method ends the composition and gives its text as two inputs, and the second could still be held behind the first when the waiting text went in. Now the text waits for that one too.
   - T791's 9ce552ef7 is merged (its trial passed): one head for both, 581087950 on kit/t873-caret-place. A short run on Linux tries the caret's checks five times, and twice without the repair (51387046233).
+- 2026-12-23T17:02Z The short run passed (51387046233, Linux arm64): the core's tests, the types, the caret's checks five times of five, scroll-into-view once. Without the repair the composition's check fails, twice of twice.
+  - Main's 829a6291c is merged: the head for landing, with T791, is b45fdbc0b on kit/t873-caret-place. Not run on that merge itself, nor on macOS and x86_64: the joint tree's run covers them.

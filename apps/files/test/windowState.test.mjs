@@ -10,7 +10,6 @@ import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
-import { FilesWindows, visibleSelection } from "../src/windowState.ts";
 
 // Kit uses TypeScript parameter properties, which Node cannot strip directly.
 const root = fileURLToPath(new URL("../../../build/", import.meta.url));
@@ -22,6 +21,7 @@ await build({
   stdin: {
     contents: `
       export { LiveDb } from "@rouge-kit/live-query";
+      export { FilesWindows, visibleSelection } from "./src/windowState.ts";
       export { openFilesDb } from "./src/openFilesDb.ts";
       export { FolderCacheContext, useFolder } from "./src/useFolder.ts";
       export { FilesWindowContext, useWindowState } from "./src/useWindowState.ts";
@@ -37,7 +37,7 @@ await build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
 const liveUrl = pathToFileURL(bundle).href;
-const { LiveDb, openFilesDb, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
+const { LiveDb, FilesWindows, visibleSelection, openFilesDb, FilesWindowContext, useWindowState, FolderCacheContext, useFolder } = await import(liveUrl);
 const left = { path: "work", selected: [".draft", "gone"], direction: "descending" };
 const right = { path: "work", selected: ["second"], direction: "ascending" };
 
@@ -66,6 +66,29 @@ test("a quit keeps two views of one folder, a close retires just its own key", a
   assert.equal(windows.get(a), undefined);
   assert.deepEqual(windows.get(b), right);
   db.raw.close();
+});
+
+test("a failing sidebar reader cannot hide a resize from another reader", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const view = windows.open();
+  const failure = new Error("sidebar reader broke");
+  const report = t.mock.method(console, "error", () => {});
+  const stop = view.sidebar.subscribe(() => { throw failure; });
+  const widths = [];
+  view.sidebar.subscribe(() => widths.push(view.sidebar.get().width));
+  view.sidebar.resize(240);
+  assert.deepEqual(widths, [240]);
+  stop();
+  view.sidebar.resize(260);
+  assert.deepEqual(widths, [240, 260]);
+  assert.equal(report.mock.callCount(), 1);
+  view.finish("quit");
+  const reopened = windows.open(view.key);
+  reopened.sidebar.resize(280);
+  assert.deepEqual(widths, [240, 260]);
+  reopened.finish("quit");
 });
 
 test("sidebar choices survive restart by window key without changing navigation", async () => {
@@ -268,8 +291,7 @@ test("a killed process recovers exactly its last committed window edit", async (
   for (const beforeCommit of [true, false]) {
     const child = spawnSync(process.execPath, ["--input-type=module"], {
       input: `
-        import { LiveDb } from ${JSON.stringify(liveUrl)};
-        import { FilesWindows } from ${JSON.stringify(new URL("../src/windowState.ts", import.meta.url).href)};
+        import { LiveDb, FilesWindows } from ${JSON.stringify(liveUrl)};
         const db = await LiveDb.open(${JSON.stringify(path)});
         const windows = new FilesWindows(db);
         db.transaction(() => {
@@ -550,6 +572,110 @@ test("a later selection or visit wins even after returning to the same folder an
   assert.deepEqual(await Promise.all([old, latest]), ["superseded", "selected"]);
   assert.deepEqual(view.get().selected, ["Later"]);
   view.finish("closed");
+});
+
+test("an unreadable visit supersedes a pending rename even after the original row returns", async t => {
+  const path = join(dir, "unreadable-visit.db");
+  const db = await LiveDb.open(path);
+  const windows = new FilesWindows(db);
+  const writer = await LiveDb.open(path);
+  t.after(() => { writer.raw.close(); db.raw.close(); });
+  const other = new FilesWindows(writer);
+  const view = windows.open();
+  view.update(right);
+  const gate = Promise.withResolvers();
+  const rename = t.mock.fn(() => gate.promise);
+  const result = view.edit({ rename }, { kind: "rename", key: "second", name: "renamed" });
+  const report = t.mock.method(console, "error", () => {});
+  const told = t.mock.fn();
+  view.subscribe(() => view.get());
+  view.subscribe(told);
+  const failure = new Error("window read failed");
+  other.save(view.key, { ...right, path: "away" });
+  t.mock.method(db.raw, "all", () => { throw failure; }, { times: 1 });
+  // Starting the watch checks for an external commit synchronously.
+  db.watchExternal(path)();
+  assert.throws(() => view.get(), failure);
+  assert.equal(other.get(view.key).path, "away");
+  const first = told.mock.callCount();
+  other.save(view.key, right);
+  db.watchExternal(path)();
+  assert.deepEqual(view.get(), right);
+  gate.resolve();
+  const outcome = await result;
+  assert.deepEqual({ first, outcome }, { first: 1, outcome: "superseded" });
+  assert.equal(told.mock.callCount(), 2);
+  assert.equal(rename.mock.callCount(), 1);
+  assert.deepEqual(other.get(view.key), right);
+  assert.ok(report.mock.calls.some(call => call.arguments.includes(failure)));
+  view.finish("quit");
+});
+
+test("a saved selection survives an unreadable refresh after creating a folder", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const key = windows.create();
+  windows.save(key, right);
+  const view = windows.open(key);
+  const createFolder = t.mock.fn(async () => {});
+  const failure = new Error("selection read failed");
+  const operation = view.edit({ createFolder }, { kind: "createFolder", name: "New" });
+  t.mock.method(db.raw, "all", () => { throw failure; }, { times: 1 });
+  const result = await operation;
+  assert.throws(() => view.get(), failure);
+  assert.deepEqual(windows.get(key).selected, ["New"]);
+  assert.equal(result, "selected");
+  view.update({ direction: "descending" });
+  assert.deepEqual(view.get().selected, ["New"]);
+  assert.equal(createFolder.mock.callCount(), 1);
+  view.finish("quit");
+});
+
+test("a local reveal propagates the errors that stop unbounded updates", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const observe = async () => ({ parent: token(1), items: [token(2)] });
+  const initial = windows.open(undefined, observe);
+  initial.update(right);
+  await settled();
+  initial.finish("quit");
+  const restore = windows.open(initial.key, observe);
+  restore.subscribe(() => { throw new Error("Maximum update depth exceeded"); });
+  await assert.rejects(restore.restored, /Maximum update depth exceeded/);
+  restore.finish("quit");
+
+  const view = windows.open(initial.key);
+  view.subscribe(() => { throw new RangeError("Maximum call stack size exceeded"); });
+  assert.throws(() => view.update(right), /Maximum call stack size exceeded/);
+  view.finish("quit");
+});
+
+test("revealing the same saved name tells every reader without changing a completed edit", async t => {
+  const db = await LiveDb.open(":memory:");
+  t.after(() => db.raw.close());
+  const windows = new FilesWindows(db);
+  const key = windows.create();
+  windows.save(key, right);
+  const view = windows.open(key);
+  assert.deepEqual(view.get().selected, []);
+  const failure = new Error("reader broke");
+  const report = t.mock.method(console, "error", () => {});
+  const stop = view.subscribe(() => { throw failure; });
+  const seen = [];
+  view.subscribe(() => seen.push(view.get().selected));
+  const createFolder = t.mock.fn(async () => {});
+  assert.equal(await view.edit({ createFolder }, { kind: "createFolder", name: "second" }), "selected");
+  assert.equal(createFolder.mock.callCount(), 1);
+  assert.deepEqual(seen, [["second"]]);
+  stop();
+  view.update({ selected: ["next"] });
+  assert.deepEqual(seen, [["second"], ["next"]]);
+  assert.equal(report.mock.callCount(), 1);
+  view.finish("quit");
+  windows.save(key, right);
+  assert.equal(seen.length, 2);
 });
 
 test("closing or ending a window during an edit cannot revive it or write to a reopened key", async t => {
@@ -989,8 +1115,7 @@ test("restart checks the exact parent and each opaque identity independently, in
   const child = spawnSync(process.execPath, ["--input-type=module"], {
     input: `
       import assert from "node:assert/strict";
-      import { LiveDb } from ${JSON.stringify(liveUrl)};
-      import { FilesWindows } from ${JSON.stringify(new URL("../src/windowState.ts", import.meta.url).href)};
+      import { LiveDb, FilesWindows } from ${JSON.stringify(liveUrl)};
       const db = await LiveDb.open(${JSON.stringify(database)});
       const token = n => Uint8Array.of(1, n);
       const window = new FilesWindows(db).open(${JSON.stringify(first.key)}, async () => ({

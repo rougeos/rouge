@@ -61,7 +61,7 @@ started from the prepared image when there is one.
 
 | Job | What it runs |
 | --- | --- |
-| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace`; the system helper (stage `system-helper`: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the four files to the other jobs |
+| build | frees disk and adds a 24 GB swap file (`tests/ci/host-prepare.sh`); restores the renderer build of an earlier run; `crates/node-host/build-addon.sh` with the checks' hooks (`KIT_ADDON_FEATURES=test-hooks`, never in the image's build), `cargo build --release -p vinput`, `cargo build --release -p kit-backend-rune --example scroll_trace` with the optimizer off for that crate; the backend crate's own tests (stage `backend-tests`, both below); the system helper (stage `system-helper`: `cargo build --release --locked` in its own workspace, `kit/system`, with network, put beside the native module as `target/addon/kit-system`, where the package's lookup finds it; for the `menubar` part, T555), 32 s on arm64 and 29 s on x86_64 from an empty cargo home (hosted run 51231011661, 2026-12-23); hands the four files to the other jobs |
 | unit-pictures: unit | `npm ci`, `npm run typecheck`, `cargo test -p kit-core -p kit-style-resolve -p kit-macros -p kit-autocorrect` (offline, below), the autocorrect lists' hashes (`sha256sum -c`), `npm test`, `tests/style-conformance/run.sh` (the two style resolvers give the same style for a class list and for components: two lines), `tools/task_test.py` (the task tool the Tasks app runs, one line per test, through `tests/ci/unittest-lines.py`), Cargo.lock unchanged and the three Cargo workspaces apart (`tests/ci/locks.py`: kit's, the compositor's and the system helper's share no path dependency, and zbus and Tokio are in the helper's only), the system helper's crates against their list of record (`system/tests/licences.py`, from the lock alone, 26 ms with locks.py), the system helper's own check (`system/tests/run.sh`, with network: its build, its unit tests, the power family against a stand-in power service on a private bus, an app's side with 10 s at rest, opened once every process has been still for 3 s, the sound family against stand-ins of its tools with 10 s at rest, the player family against stand-in players on a private session bus with 10 s at rest, the licences as cargo reads them; 84 lines, 2 m 01 s in the workflow's arm64 unit job and 2 m 02 s in its x86_64 one, from an empty cargo home with the helper's build (36 s and 34 s; run 51225879831), and 76 s on the remote build machine with a warm cargo home; T570, T587), then the image's own package resolver on a clean copy of the commit's tree (`tests/ci/image-resolver.sh`: `os/files/kit-launcher/node-modules.mjs` run with a stand-in for the build tools made from `package-lock.json`; 0.2 to 0.4 s, Node only, no network), which exists because npm and our checks skip a folder under `apps/*` with no `package.json` while the image's build refuses it, so `main` was green and could not be pinned by the image (T257) |
 | behaviour-1 to -4 | the behaviour checks in four shards (below): the parts of `packages/components/test/behaviour.sh` (the components, the prototypes' behaviour, the settled checks, the lists, the caret's height, blur), `apps/tasks/test/behaviour.sh`, `apps/canvas/test/worker.sh` (the app's thread does not stop behind a live window) |
 | behaviour (arm64 only) | no container, about 10 s once the shards end: every part ran in exactly one shard and every shard passed (`tests/ci/shards.py check`); the shards' counts summed in one line, and every FAIL line |
@@ -342,6 +342,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `caret` (the caret's height, from T048) | 24 s | 2 |
 | `switch` (the switch thumb's curve, frame by frame, from T147) | about 35 s, estimated; 28 s on 2026-12-22 | 3 (since T418) |
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
+| `min-prop` (the smallest size a window gives itself, T439) | 11 (hosted, arm64) | 4 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
@@ -397,7 +398,9 @@ seconds either way; x86_64 gives the same order):
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
+| `cut-text-layout` (the control that shows a cut name whole changes nothing in the layout around it, in boxes and in popovers; T957, added after the measure) | 8 (job gh-51408042647) | 4 |
 | `new-emoji` (the characters new in Emoji 18.0 drawn from an emoji font the check makes; T652, added after the measure) | under 1 (job gh-51395286688) | 4 |
+| `emoji-layers` (an emoji of colored layers keeps its colors at soft edges, on white and on black; T945, added after the measure) | 1 (job gh-51398234970) | 4 |
 
 The parts that use our compositor (above, "Our compositor") stay in
 shard 2, the one job that fetches it, so it is fetched once. Shard 2 then holds about 590 s of
@@ -453,6 +456,8 @@ machine, with the fonts' fetch) in shard 2, `back-to-back` (T440, 36 s) in shard
 about 5 s in behaviour-3 (arm64) of run 51022116794, from the last line of `live-query` to its
 own last line, with its test app built before the session; it is in shard 1, the shortest
 without the compositor (9m27s, against 2's 9m09s plus `image-fonts` and the fonts' fetch).
+`input-at-once` (T908: keys and clicks while something moves, and what is typed fast in a long text)
+took 28 s on a hosted arm64 runner (run gh-51399800080); it needs no compositor and is in shard 3.
 `lifetime` (T486: an app that runs without a window, 15 short app starts, on sway and under our
 compositor) needs the compositor and is in shard 2: 8 to 9 s in the workflow's container on the
 remote machine (arm64), where `closing` took 2 s; 25 s there with T561's declared-size starts,
@@ -528,6 +533,8 @@ compositor and is in shard 2; without the binary it is UNJUDGED. Its script runs
 `list-top` (T874: a list shown with one row first in view), `long-press` (T872: a press held still,
 by a real pointer) and `scroll-place` (T549: scroll views that open where they were left; 3 s on a
 hosted runner) are in shard 1.
+`description` (T544: an element's name and description, read from outside the app) takes 1 s on a hosted
+runner (arm64, gh-51395234365), beside its app's bundle, and is in shard 4.
 
 `launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
 the press's token does not; T773: so does a start by the app's id, `startApp`, running or not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
@@ -686,7 +693,13 @@ Another, `os.mac.present` (T843; `packages/components/test/present_mac.py`), ask
 stands still for one more frame (the inspect request `present`) again and again, with the painter
 the renderer chooses and with its software one, and holds a still window to drawing nothing. A
 request fails when no frame was drawn for it. The runner's display gives no frame a time on screen,
-so its answers say `discarded`, or `sent` after 3 s, and both count.
+so its answers say `discarded`, or `sent` after 3 s, and both count. The software painter answers
+itself, in milliseconds. About 80 s (81 in run 51398035679).
+
+A sixth, `window.min-prop` (T439; `packages/components/test/window_min_prop.py`), is the Linux
+part's own script (`min-prop`): the smallest size a window gives itself holds a drag of its corner,
+posted through the system, and a size asked. The drags are UNJUDGED where the session takes no
+posted input.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
@@ -696,6 +709,11 @@ it runs, so they are not checked; x86_64 Macs are not built for. A patched rende
 `scroll-into-view` (T779) runs there too, the same script and app as the Linux part of that name: it
 drives the app through the inspect interface and posts no input, so it is never UNJUDGED. Its one check
 that needs real keys, the focus ring's, is Linux's only.
+
+`description` (T544) runs there too, the same script and app as the Linux part of that name: an element's
+name and description read from outside the app, there through the system's accessibility interface
+(`macax.swift`, compiled by the check). It posts no input. UNJUDGED where the system does not let the
+check read other apps.
 
 Its last check, `macos.fs` (T641, T690, T726), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename and the move that never replace another item and the open that takes only a regular
@@ -772,6 +790,33 @@ a second time for the example (the call names the backend, so its `default` feat
 changes the crate's hash), and links the example with thin LTO. Both in one cargo call took
 2m36s (run 50980006574): the second compile is a few seconds, the cost is the two links, and
 one call saved 7 s, so it was not kept (T418).
+
+## Which job runs a crate's own tests
+
+Every crate of `kit/`'s workspaces that has tests, and where they run (T542, 2026-12-23):
+
+| Crate | Tests run in |
+| --- | --- |
+| `kit-core`, `kit-style-resolve`, `kit-macros` | unit |
+| `kit-autocorrect` | unit; its four floors, which need dictionaries, in the autocorrect job |
+| `kit-backend-rune` | build, stage `backend-tests` |
+| the system helper's workspace, `system/` (`artwork`, `helper`) | unit, stage `system` |
+| `kit-node-host`, `kit-web`, `kit-web-cef`, `vinput`, `web-probe` | they have none |
+
+The backend's tests link with the renderer, which only the build job has compiled. As the release
+profile has it, that link took 77 s on arm64 and 86 s on x86_64, and every verdict waits for the
+build job. The stage turns the optimizer off for this one crate: 17 s and 19 s (hosted runs
+51400203052 and 51400214190), with the 42 tests themselves under a second. The renderer is not
+compiled again, and neither the module nor `scroll_trace` is rebuilt after it. The test program (79
+MB) is left out of the kept renderer build. The renderer's own tests are not built.
+
+A test that fails there fails the build job, so the run's other test jobs do not start.
+
+The headless scrolling tool (`scroll_trace`) is linked the same way since T959: 22 s, against 93 s
+(arm64, hosted run 51403740287). The conformance checks read its output, so both builds were run on
+all 289 traces those checks ask for: the output was the same, byte for byte (8.2 MB). It takes
+4.4 s for all of them, against 2.4 s. The file is 77 MB, against 34. The native module is not linked so:
+its speed is what the checks time.
 
 ## The prepared image
 

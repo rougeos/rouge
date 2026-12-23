@@ -829,6 +829,7 @@ def empty_checks(folder):
     try:
         e = [n.get("label") for n in walk(node(a, "tasks-empty")) if n.get("label")]
         check("empty.folder", node(a, "tasks-empty").get("label") == "No Tasks"
+              and node(a, "tasks-empty").get("description") == "Task files in this folder show here as they are written."
               and "Task files in this folder show here as they are written." in e and rows(a) == [], e)
         # No list of areas: no Areas section; nothing waits, so it opens on All Tasks.
         check("empty.no-areas-section", list(sidebar(a)) == ["inbox", "all", "reports"] and sidebar(a)["all"][2]
@@ -968,8 +969,9 @@ def no_reports_checks(folder):
     try:
         show(a, "reports")
         e = texts_of(a, "tasks-no-reports")
-        # The state speaks its title; the sentence is a text of its own.
+        # The state is named by its title and described by its sentence, which is a text of its own too.
         check("reports.none-yet", node(a, "tasks-no-reports").get("label") == "No Reports Yet"
+              and "reports folder" in (node(a, "tasks-no-reports").get("description") or "")
               and any("reports folder" in t for t in e) and days(a) == [], [e, days(a)])
     finally:
         a.stop()

@@ -71,7 +71,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
-use kit_core::apps::{Command, Deliver, Handing, Reply as Handed};
+use kit_core::apps::{Command, Deliver, Handing, Reply as Handed, is_settings_link};
 use kit_core::backend::Claim;
 use kit_core::copies::{self, Copies, Sandbox};
 use kit_core::launch::{self, Action, AfterCall, Caller, Known, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, UnitRun, Verdicts};
@@ -1553,6 +1553,7 @@ fn forward(conn: &Connection, id: &str, own: Option<&Launch>, shipped: Option<&s
                 let within = FORWARD_OPEN_WITHIN.saturating_sub(first_sent.elapsed());
                 conn.call(Some(&owner), &path, Some(APPLICATION), "Open", &(uris, platform_data.clone()), within)
             }
+            Launch::Link { uri } => conn.call(Some(&owner), &path, Some(APPLICATION), "Open", &(vec![uri.clone()], platform_data.clone()), FORWARD_WITHIN),
             Launch::Action { name, input } => {
                 let parameter: Vec<Value> = input.iter().map(|t| Value::Str(t.clone())).collect();
                 conn.call(Some(&owner), &path, Some(APPLICATION), "ActivateAction", &(name.clone(), parameter, platform_data.clone()), FORWARD_WITHIN)
@@ -1761,7 +1762,7 @@ impl Deliver for Apps {
     /// is not used: there would be nothing to check the holder of the name by.
     fn on_bus(&self, id: &str, is_image: bool, uris: &[String], handing: &Handing) -> Handed {
         let not_started = |why: &str| {
-            eprintln!("kit: {} was not opened{}: {why}", launch::printable(id), if uris.is_empty() { "" } else { " with a file" });
+            eprintln!("kit: {} was not opened{}: {why}", launch::printable(id), if uris.is_empty() { "" } else { " with what it was to open" });
             Handed::NotStarted
         };
         // Asked to start, with no answer that says it will not. The files are still here; with none, the
@@ -2450,19 +2451,29 @@ impl Interface for Application {
                 // here JUDGE_INLINE at most; past it, the reply is deferred. While an open is
                 // judged that way, another is answered `Busy` before anything of it is read, its
                 // URIs not even decoded: no thread is begun for it, so a launcher that sends it
-                // again adds none (they would fill the count of reads with its own retries).
-                if held(&self.shared.gate).judged.is_some() {
+                // again adds none (they would fill the count of reads with its own retries). A link
+                // is judged by its text and waits for no file, so an app that takes links has them
+                // decoded first.
+                let is_judging = held(&self.shared.gate).judged.is_some();
+                let busy = |unread: usize| {
                     if is_traced() {
-                        eprintln!(r#"{{"event":"trace-launch","what":"busy","unread":{}}}"#, args.remaining());
+                        eprintln!(r#"{{"event":"trace-launch","what":"busy","unread":{unread}}}"#);
                     }
-                    return Err(refuse(Refusal::Busy));
+                    Err(refuse(Refusal::Busy))
+                };
+                if is_judging && !self.judge.takes_links() {
+                    return busy(args.remaining());
                 }
                 let uris = Vec::<String>::decode(args)?;
                 // Its count and each URI's length before a thread is begun for it: a judging holds
                 // at most MAX_URIS of MAX_URI_BYTES, however long it is stuck. No URI is an
                 // activate, which reads nothing.
                 launch::check_uri_bounds(&uris).map_err(refuse)?;
-                if uris.is_empty() {
+                if let Some(link) = self.judge.check_link(&uris) {
+                    link.map_err(refuse)?
+                } else if is_judging {
+                    return busy(args.remaining());
+                } else if uris.is_empty() {
                     Launch::Activate
                 } else {
                     match self.judge.begin(uris).verdict_within(JUDGE_INLINE) {
@@ -2488,6 +2499,13 @@ impl Interface for Application {
         // The platform data last, and only for a call that passed the rest.
         launch::check_platform_data(args.remaining()).map_err(refuse)?;
         let platform_data = VarDict::decode(args)?;
+        if matches!(&launch, Launch::Link { uri } if !is_settings_link(uri)) {
+            // A link to no page that Settings has: the app is not given it, nor its token, and does
+            // not come forward. The log says so. The caller is answered as for any link, since
+            // which pages there are is not its to know: so all of the call is read before this.
+            refuse(Refusal::BadLink);
+            return Ok(EncodedBody::empty());
+        }
         // The stop is checked again, and the launch given, under the gate `release` sets it under:
         // a call read as `closing` begins is answered `Ending`, not taken. Only the clean
         // `closing` is kept in step this way: a process killed or crashing after a launch was
