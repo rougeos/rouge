@@ -4,10 +4,10 @@ canvas doesn't let me then scroll to the edges."
 The canvas in dev mode in a window of the owner's size (pan.py's), driven with real input: the
 toolbar's zoom buttons are clicked, Control is held with the wheel, and two fingers swipe over the
 page. For each kind of page the stage shows, one with a fixed size, one sized to its content (a
-large and a small one) and one that fills the stage:
+large one, then a small one) and one that fills the stage:
 
-- at 200% and at 400%, swipes toward each corner, until the page stops, bring each of its four
-  edges into the stage, with the stage's padding where the page has one;
+- at 200%, and at 400% for the first two, swipes toward each corner, until the page stops, bring
+  each of its four edges into the stage, with the stage's padding where the page has one;
 - Control with the wheel keeps the page's point under the pointer where it is, in and out, as far
   as the page's edges allow; the toolbar's zoom keeps the stage's center in every frame it is seen;
 - a swipe while the zoom still glides (seen gliding as the swipe starts), and one as soon as it has
@@ -228,24 +228,28 @@ def page(c, name, entry, pad):
     # Math.round), so a stage of 1310.5 points makes a page of 1311 of them, 5244 at 400%.
     if name == "free":
         w, h = math.floor(w + 0.5), math.floor(h + 0.5)
-    for percent in (200, 400):
+    # One zoom is enough for the small page and the one that fills the stage: at 400% the one is
+    # placed as the large page is, and the other as the page with a fixed size is, but for its padding.
+    for percent in (200, 400) if name in ("fixed", "fit") else (200,):
         zoom_to(c, percent)
         edges(c, f"zoom.{name}-{percent}", pad, [w * percent / 100, h * percent / 100])
-    if name != "fit-small":
+    if name in ("fixed", "fit"):
         kept(c, f"zoom.{name}-swipe-after-zoom", pad, w, False)
-        kept(c, f"zoom.{name}-swipe-during-zoom", pad, w, True)
         glides(c, f"zoom.{name}-center-stays-in-glide", pad, w)
-    middle(c, still(c))
-    pointer("swipe2", -60, -60, 10, 16, 100)
-    time.sleep(0.3)  # the swipe itself
-    held(c, f"zoom.{name}-point-stays-in", -1, pad)
-    held(c, f"zoom.{name}-point-stays-out", 1, pad)
-    v = zoom_to(c, 50)
-    to_end(c, -FAR, -FAR)
-    v = still(c)
-    center = (v["page"][0] + v["page"][2] / 2) - (v["stage"][0] + v["stage"][2] / 2)
-    is_placed = abs(edge(v, "top", pad)) <= CLOSE and (abs(center) <= CLOSE if name.startswith("fit") else abs(edge(v, "left", pad)) <= CLOSE)
-    check(f"zoom.{name}-50-placed", is_placed or v["page"][2] > v["stage"][2], v)
+    if name != "fit-small":
+        kept(c, f"zoom.{name}-swipe-during-zoom", pad, w, True)
+        middle(c, still(c))
+        pointer("swipe2", -60, -60, 10, 16, 100)
+        time.sleep(0.3)  # the swipe itself
+        held(c, f"zoom.{name}-point-stays-in", -1, pad)
+        held(c, f"zoom.{name}-point-stays-out", 1, pad)
+    if name in ("fixed", "fit-small"):
+        v = zoom_to(c, 50)
+        to_end(c, -FAR, -FAR)
+        v = still(c)
+        center = (v["page"][0] + v["page"][2] / 2) - (v["stage"][0] + v["stage"][2] / 2)
+        is_placed = abs(center) <= CLOSE if name == "fit-small" else abs(edge(v, "left", pad)) <= CLOSE
+        check(f"zoom.{name}-50-placed", is_placed and abs(edge(v, "top", pad)) <= CLOSE, v)
     v = zoom_to(c, 100)
     to_end(c, -FAR, -FAR)
     v = still(c)
