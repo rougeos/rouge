@@ -40,6 +40,21 @@ export interface AppsAnswer {
   readonly isTimedOut?: boolean;
 }
 
+/** What the native module answers about a kind of file, or about all of them. */
+export interface KindsAnswer {
+  /** Then there are no kinds. */
+  readonly unavailable?: "sandboxed" | "timedOut";
+  readonly kinds: readonly KindAnswer[];
+}
+
+export interface KindAnswer {
+  readonly group: "file" | "web" | "mail";
+  readonly name?: string;
+  readonly extensions: readonly string[];
+  /** As for a file of the kind. */
+  readonly found: AppsAnswer;
+}
+
 /** One request to open files, or to start an app, to give it up: what became of each, in their order. */
 export interface NativeOpenRequest {
   giveUp(): AppsAnswer[];
@@ -119,6 +134,8 @@ export interface NativeHost {
   OpenRequest?: new (files: number) => NativeOpenRequest;
   openFiles?(paths: Uint8Array[], appId: string | undefined, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>;
+  /** One kind, or none when the system has no such kind; null, every kind that an app opens. */
+  appsForKinds?(kind: string | null): Promise<KindsAnswer>;
   /** Opens Settings with a link to one of its pages. One answer; the request is made for one. */
   openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */
