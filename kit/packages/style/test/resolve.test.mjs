@@ -223,9 +223,17 @@ test("a ring's color with no ring to color is an error that says why (T679)", ()
   const why = (s) => resolve(s).issues.map((i) => `${i.cls}: ${i.message}`);
   // Painted without a rebuild, a hovered element cannot change its ring.
   assert.match(why("ring-2 ring-red-500 hover:ring-blue-500").join(), /^hover:ring-blue-500: "ring" cannot change on hover/);
-  // Two states at once are not a part of the style: the ring they would make together is refused.
-  assert.match(why("ring-red-500 open:ring-2 selected:ring-blue-500").join(), /^selected:ring-blue-500: .*selected and open at once/);
-  assert.deepEqual(why("open:ring-2 open:ring-red-500 selected:ring-1 selected:ring-blue-500"), [], "each whole: nothing is made of both");
+  // Two interaction states at once are not a part of a style: the ring they would make together is refused.
+  assert.match(why("ring-red-500 focus:ring-2 focus-visible:ring-blue-500").join(), /^focus-visible:ring-blue-500: .*focus_visible and focus at once/);
+  assert.deepEqual(why("focus:ring-2 focus:ring-red-500 focus-visible:ring-1 focus-visible:ring-blue-500"), [], "each whole: nothing is made of both");
+});
+
+test("two component states written together are one part, whatever the order (T971)", () => {
+  const both = { selected: { open: { fill: "#000000ff" } } };
+  for (const s of ["open:selected:bg-black", "selected:open:bg-black"]) assert.deepEqual(resolve(s), { style: both, issues: [] });
+  assert.deepEqual(resolve("dark:open:selected:bg-black").style, { dark: both });
+  // And two under a state each make one thing where both hold.
+  assert.deepEqual(resolve("ring-red-500 open:ring-2 selected:ring-blue-500").style, { open: { ring: [2, 0, RED] }, selected: { open: { ring: [2, 0, BLUE] } } });
 });
 
 test("a shadow's color in a variant colors the shadow of another", () => {

@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. Two component states can be written together** (T971;
+  [packages/style/README.md](../packages/style/README.md), "What a class means here").
+  `open:selected:bg-raised` draws while the element is both open and selected, over what `open:` and
+  `selected:` say alone, and `dark:` and `md:` go in front of it. Such a class was accepted before and
+  never drawn; none was written on `main`. Two interaction states (`hover:focus:`) are still an error.
 - **Changed. What a shell surface draws appears and leaves at once, as in a window** (T808). For the
   desktop's own parts; an app with a window sees no difference. An element with no motion of its own
   faded in and out over 0.3 s there, though nothing asked for it. Where you want that, ask for it:

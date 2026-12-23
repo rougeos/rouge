@@ -67,9 +67,20 @@ fn a_ring_across_variants() {
 fn a_ring_that_cannot_be_drawn() {
     let why = |c: &str| resolved(c).1.join("\n");
     assert!(why("ring-2 ring-red-500 hover:ring-blue-500").starts_with("hover:ring-blue-500: \"ring\" cannot change on hover"));
-    let two = why("ring-red-500 open:ring-2 selected:ring-blue-500");
-    assert!(two.starts_with("selected:ring-blue-500: ") && two.contains("selected and open at once"), "{two}");
-    assert_eq!(why("open:ring-2 open:ring-red-500 selected:ring-1 selected:ring-blue-500"), "", "each whole: nothing is made of both");
+    let two = why("ring-red-500 focus:ring-2 focus-visible:ring-blue-500");
+    assert!(two.starts_with("focus-visible:ring-blue-500: ") && two.contains("focus_visible and focus at once"), "{two}");
+    assert_eq!(why("focus:ring-2 focus:ring-red-500 focus-visible:ring-1 focus-visible:ring-blue-500"), "", "each whole: nothing is made of both");
+}
+
+/// T971: two component states written together are one part, and two under a state each make one
+/// thing where both hold.
+#[test]
+fn two_component_states() {
+    let both = json!({"selected": {"open": {"fill": "#000000ff"}}});
+    assert_eq!(style("open:selected:bg-black"), both);
+    assert_eq!(style("selected:open:bg-black"), both);
+    assert_eq!(style("dark:open:selected:bg-black"), json!({"dark": both}));
+    assert_eq!(style("ring-red-500 open:ring-2 selected:ring-blue-500"), json!({"open": {"ring": [2.0, 0.0, RED]}, "selected": {"open": {"ring": [2.0, 0.0, BLUE]}}}));
 }
 
 /// T700: a gradient's stops and its direction may be under different variants.

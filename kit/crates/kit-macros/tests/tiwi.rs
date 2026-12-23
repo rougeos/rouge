@@ -121,3 +121,18 @@ fn states_and_window_lengths() {
     assert!(s.invalid.is_some() && s.disabled.is_some());
     assert_eq!(s, resolved("h-9 px-3 rounded-lg w-[50vw] invalid:border-red-500 disabled:opacity-40"));
 }
+
+tiwi! {
+    Tab = view "bg-white open:bg-red-500 selected:bg-green-500 open:selected:bg-blue-500"
+}
+
+/// From the class to what is drawn, for an element in both states (T971).
+#[test]
+fn two_component_states_draw_when_both_hold() {
+    use kit_core::style::{Env, States};
+    let env = Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 800.0, height: 600.0 };
+    let fill = |open, selected| Tab::new().style().resolve(&env, States { open, selected, ..States::default() }).fill;
+    for (open, selected, cls) in [(false, false, "bg-white"), (true, false, "bg-red-500"), (false, true, "bg-green-500"), (true, true, "bg-blue-500")] {
+        assert_eq!(fill(open, selected), resolved(cls).fill, "open {open}, selected {selected}");
+    }
+}
