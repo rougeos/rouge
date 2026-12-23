@@ -73,7 +73,8 @@ The Rust interface for apps (`crates/kit`) is not started, so there is no Rust `
 
 **When the order matters.** A pane that keeps its smallest width, and collapses once the pointer is
 well past it: the stop at 0 is outside the limit, so it comes after it, and it is measured from the
-pointer, which goes on where the limit holds the divider back.
+pointer, which goes on where the limit holds the divider back. A stop after a limit is deliberate
+here, so nothing warns about the order of a list.
 
 ```tsx
 constraints={[
