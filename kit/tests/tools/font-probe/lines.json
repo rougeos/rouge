@@ -3,7 +3,7 @@
     {"key": "ja", "name": "Japanese", "text": "日本語の直角と骨格を写す", "intended": "Noto Sans CJK JP"},
     {"key": "zh-hans", "name": "Simplified Chinese", "text": "简体中文的直角与骨骼", "intended": "Noto Sans CJK SC"},
     {"key": "zh-hant", "name": "Traditional Chinese", "text": "繁體中文的直角與骨骼", "intended": "Noto Sans CJK TC"},
-    {"key": "ko", "name": "Korean", "text": "한국어의글자시험", "intended": "Noto Sans CJK KR"},
+    {"key": "ko", "name": "Korean", "text": "한국어의글자시험", "intended": "Rouge System Korean"},
     {"key": "ar", "name": "Arabic", "text": "مرحبابالعالم", "intended": "Noto Sans Arabic"},
     {"key": "he", "name": "Hebrew", "text": "שלוםעולם", "intended": "Noto Sans Hebrew"},
     {"key": "th", "name": "Thai", "text": "ข้อความภาษาไทย", "intended": "Noto Sans Thai"},

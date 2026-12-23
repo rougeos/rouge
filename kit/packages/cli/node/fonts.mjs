@@ -5,6 +5,7 @@
 //
 //   node packages/cli/node/fonts.mjs check      exit 1, naming the files, if one is missing
 //   node packages/cli/node/fonts.mjs describe   one line: the fonts in use, file and short hash
+//   node packages/cli/node/fonts.mjs get ROLE   the role's variable as the launcher sets it
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
@@ -85,5 +86,6 @@ if (process.argv[1] && basename(fileURLToPath(import.meta.url)) === "fonts.mjs" 
   const cmd = process.argv[2];
   if (cmd === "check") requireFonts(process.argv[3] || "this run");
   else if (cmd === "describe") console.log(describeFonts());
-  else { console.error("usage: fonts.mjs check [what] | describe"); process.exit(2); }
+  else if (cmd === "get" && FONT_FILES[process.argv[3]]) console.log(fontsOf(process.argv[3]).join(":"));
+  else { console.error("usage: fonts.mjs check [what] | describe | get ROLE"); process.exit(2); }
 }

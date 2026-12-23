@@ -8,7 +8,8 @@ on a background thread, and the box shows the boxes until it arrives.
 
 - `fallback-fonts.first-frame`: in each of STARTS (12) fresh starts of test/app/fallbackFonts.tsx, held
   to two cores with a busy loop on each (a loaded runner, where the background load is late),
-  Hebrew lines are shown, then Arabic lines, each the first text of its script in the process;
+  Hebrew lines are shown, then Arabic lines, then Korean ones (drawn in our own file for Hangul,
+  opened then: KIT_FONT_SCRIPTS, D232), each the first text of its script in the process;
   every sampled picture of each change is the one before it or the settled one
   (tests/lib/frames.py, `watch`).
 
@@ -62,7 +63,7 @@ def one(i):
         time.sleep(0.3)
         win = Window(a.inspect.path, os.path.join(RUN, "fallback-fonts", f"{i:02}"))
         bad = {}
-        for script in ("hebrew", "arabic"):
+        for script in ("hebrew", "arabic", "korean"):
             r = watch(win, lambda: a.action(f"ff-{script}"), f"{script}")
             if not r["ok"]:
                 bad[script] = r.get("bad")
