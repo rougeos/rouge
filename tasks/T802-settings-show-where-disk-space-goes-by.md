@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:02Z
+updated: 2026-12-23T21:09Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -95,3 +95,5 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
 - 2026-12-23T19:45Z Storage’s Back button is simulated in the preview. On integration, let Settings handle its navigation and command availability.
 - 2026-12-23T21:02Z T1040 found two lookalike folder labels that led to different directories. A normal folder launch can leave a previous selection in place. Keep Show in Files in the preview only for now.
   - OS T803 covers referring to the measured item. Kit T1041 covers returning the outcome to Settings. Apps T1042 tries selection with filters and history.
+- 2026-12-23T21:09Z T1042 showed how to reveal a file hidden by the current search and return to the search with Back. The visit can store the proof it matched once. Kit T1041 proposes waiting for the frame that shows the selection. OS T803 still needs a comparable identity.
+  - Forward could select a later replacement by name. T1049 checks whether ordinary history has the same problem.

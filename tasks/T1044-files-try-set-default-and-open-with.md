@@ -1,11 +1,11 @@
 ---
 id: T1044
 title: Files — Try Set Default and Open with separate answers for each action
-status: queued
+status: in-progress
 owner: Files session agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:06Z
+updated: 2026-12-23T21:08Z
 parent: T644
 ---
 
@@ -25,3 +25,4 @@ Use an isolated trial with a controlled recipient and generated documents. Keep 
 
 - 2026-12-23T21:06Z Kit confirmed the intended sequence in the chooser. Start opening the file first. Send the explicit preference choice separately without waiting for the opening to finish. Preserve each answer, including uncertainty, without an automatic retry. Try both completion orders.
   - The T644 visual round remains open. This trial can use a controlled recipient and the public Kit calls.
+- 2026-12-23T21:08Z started: Reading the current chooser and Kit T625 writer. Will try both completion orders with controlled answers and generated names only.

@@ -5,7 +5,8 @@ status: in-progress
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T21:05Z
+updated: 2026-12-23T21:09Z
+blocked: Waiting for the joint Linux workflow with Kit T625 on both architectures and Apps review before landing.
 parent: T645
 ---
 
@@ -17,11 +18,20 @@ Keep the page design, reset and installed tests separate. Exercise the public re
 
 ## Done when
 
-- [ ] Accept an explicit choice only for the current kind and an app it offers. Check stale presses, double submission, switching types and a new invitation while saving. A late answer must never change another selection.
-- [ ] Read back the current list after a save, including the web choice. Distinguish a removed handler, unknown type, unreadable choices, failure, unavailability and uncertain delivery. Never automatically write twice. No invitation alone can write.
+- [x] Accept an explicit choice only for the current kind and an app it offers. Check stale presses, double submission, switching types and a new invitation while saving. A late answer must never change another selection.
+- [x] Read back the current list after a save, including the web choice. Distinguish a removed handler, unknown type, unreadable choices, failure, unavailability and uncertain delivery. Never automatically write twice. No invitation alone can write.
 - [ ] Review controller tests and types against the proposed interface. Verify the agreed Kit writer and Settings changes together on both Linux architectures before landing.
 
 ## Log
 
 - 2026-12-23T21:04Z started
 - 2026-12-23T21:05Z Read D506, D234 and T625 at 6a43907ff. Explicitly saving a sole handler is valid. HTTPS is the only browser write. A timed-out write may still land and a failed browser save can be partial. Will replace any earlier pending list with a fresh read after completion, never retry the write automatically.
+- 2026-12-23T21:07Z The new cases catch an important distinction. The writer can detect an unreadable choice list even when the reader still returns an inferred default. The initial check failed there, as expected. Keeping the write disabled across selection changes until an explicit refresh can reassess the choices.
+- 2026-12-23T21:08Z checked: Accept an explicit choice only for the current kind and an app it offers. Check stale presses, double submission, switching types and a new invitation while saving. A late answer must never change another selection.
+- 2026-12-23T21:08Z checked: Read back the current list after a save, including the web choice. Distinguish a removed handler, unknown type, unreadable choices, failure, unavailability and uncertain delivery. Never automatically write twice. No invitation alone can write.
+- 2026-12-23T21:08Z All 33 Settings tests, scoped no-emit types, controller structure and diff checks passed on arm64 at 561377b63 with the 6a43907ff public JS package and host types overlaid in temporary test storage. Verified exact source hashes. Generated host only, no preference or network access.
+  - One pending choice per mounted controller. Stale presses and repeated submission did not write. A new invitation or selection survived the save. A new list replaced an earlier refresh whether it finished before or after the writer. Verified the HTTPS choice, a removed handler, all writer answers and a rejected promise. A known unreadable list stays blocked across kinds until explicit refresh.
+- 2026-12-23T21:08Z blocked: Waiting for Apps review of the two-file diff 4fdb86d8b301, Kit T625 and joint checks on both Linux targets.
+- 2026-12-23T21:08Z Signed 8664ec1f07ba93c32e9649cf8f2caf1c61f634d4 locally on kit/t1043-settings-save. Verified SSH signature, parent 561377b63 and unchanged approved two-file Settings diff 4fdb86d8b301 before and after signing. Clean worktree, no push.
+- 2026-12-23T21:08Z blocked: Waiting for the joint Linux workflow with Kit T625 on both architectures and Apps review before landing.
+- 2026-12-23T21:09Z Verified the two-file patch and signature at 8664ec1f0. The public writer was from 6a43907ff. The test host gave controlled answers. Sent the reviewed change to Kit for a joint run after T625.
