@@ -2375,6 +2375,12 @@ def t_session():
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
         ev.append(f"--- before the session: Wayland sockets, WAYLAND_DISPLAY in the manager: {before.split()}")
 
+        # Without the play set's two windows (kit/play.bst): the clients below
+        # are started by nobody's press, and beside a window that has the
+        # keyboard such a one opens under it (T511), its pixels covered. The
+        # same when the session's target starts again after a crash (G5).
+        v.run("mkdir -p /run/systemd/user && ln -sfn /dev/null /run/systemd/user/rouge-dev-apps.service && "
+              f"{mgr} systemctl --user daemon-reload", check=True)
         # No option: ours, which chooses its renderer itself (T301).
         rc, out = rcrun(f"rouge-session start {user}", timeout=150, lines=40)
         checks["session starts"] = rc == 0
@@ -3004,14 +3010,15 @@ echo "same_unit=$(same systemd/user/$unit $u/$unit)"
 echo "mode_desktop=$(stat -c '%a %U:%G' /usr/share/applications/$id.desktop 2>&1)"
 echo "mode_bus=$(stat -c '%a %U:%G' /usr/share/dbus-1/services/$id.service 2>&1)"
 echo "mode_unit=$(stat -c '%a %U:%G' $u/$unit 2>&1)"
-echo "mode_dropin=$(stat -c '%a %U:%G' $u/$unit.d/50-at-sign-in.conf 2>&1)"
+echo "dropins=$(ls $u/$unit.d 2>/dev/null | tr '\n' ' ')"
+echo "follows=$(grep -c -x -e After=graphical-session.target -e PartOf=graphical-session.target $u/$unit)"
 echo "wants=$(readlink $u/graphical-session.target.wants/$unit 2>&1)"
 echo "app=$(ls "$a" "$a/dist" 2>&1 | tr '\n' ' ')"
 echo "list=$(grep -v '^#' /usr/lib/rouge/system-apps.list 2>&1 | grep -v '^$' | tr '\n' ' ')"
 echo "mode_list=$(stat -c '%a %U:%G' /usr/lib/rouge/system-apps.list 2>&1)"
 v=$(desktop-file-validate /usr/share/applications/$id.desktop 2>&1); echo "validate=$? $(printf '%s' "$v" | tr '\n' ' ' | cut -c1-300)"
 echo "--- the generator's output"; cut -c1-200 /run/g7/service-files.log | head -5
-for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.service $u/$unit $u/$unit.d/50-at-sign-in.conf; do
+for f in /usr/share/applications/$id.desktop /usr/share/dbus-1/services/$id.service $u/$unit; do
   echo "--- $f"; cut -c1-200 "$f" 2>&1 | grep -v '^#'
 done
 """
@@ -3577,7 +3584,8 @@ def t_play():
              "service-files --installed /usr/lib/rouge/apps/files, run in that folder) exits 0 and writes exactly the "
              "three files, each byte for byte the installed /usr/share/applications/com.rougeos.Files.desktop, "
              "/usr/share/dbus-1/services/com.rougeos.Files.service and /usr/lib/systemd/user/app-com.rougeos.Files.service, "
-             "each root's and 644, as is the drop-in app-com.rougeos.Files.service.d/50-at-sign-in.conf; "
+             "each root's and 644; the unit itself says After= and PartOf= graphical-session.target (T574), with no "
+             "drop-in of the image's for it; "
              "graphical-session.target.wants/app-com.rougeos.Files.service links to ../app-com.rougeos.Files.service; "
              "/usr/lib/rouge/system-apps.list (root's, 644) names com.rougeos.Files and nothing else; "
              "desktop-file-validate accepts the desktop entry. After `rouge-session start`, within 60 s: "
@@ -3621,7 +3629,12 @@ def t_play():
              "com.rougeos.Files is listed, its unit active and a new main process owning the name, the only one running "
              "Files. Recorded, not judged: that start's trace-launch lines from the unit's journal, waited for up to "
              "30 s, first-commit and first-frame with their ms from the launcher's start ('not seen' for a line that "
-             "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. Recorded: the unit's journal, the installed files, the data folder")
+             "did not come), and the first frame of as many starts more as fit in two minutes, with the median, the worst and each traced step's median, beside as many of the Files that main last published, taking turns on the same machine (os/tests/first-frame-guest.py); a median over 1.10 times main's is written as a finding. "
+             "Last (T1032, os/tests/follows-session-guest.py), with the compositor's start limit lifted and the play set "
+             "kept out for this step: the compositor killed four times within a minute, Files stops and is back each time, "
+             "by the session's target (its unit counts no restart of its own), and an Activate then opens its window; with "
+             "a copy of its unit that lacks After= and PartOf= the session's target, one kill does not read the same. "
+             "Recorded: the unit's journal, the installed files, the data folder")
     checks8, ev8 = {}, []
     # G9, recorded from the same machine and session (task T571, D228,
     # kit/system.bst): the framework's helper for system values.
@@ -3853,7 +3866,9 @@ def t_play():
                                                                  f"./dbus-1/services/{id8}.service",
                                                                  f"./systemd/user/{unit8}"])
             and all(fs.get(f"same_{k}") == "yes" for k in ("desktop", "bus", "unit"))
-            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit", "dropin")))
+            and all(fs.get(f"mode_{k}") == "644 root:root" for k in ("desktop", "bus", "unit")))
+        checks8["the unit follows the session by its own lines, with no drop-in"] = (
+            fs.get("follows") == "2" and fs.get("dropins", "?").strip() == "")
         checks8["started at sign-in by the session's target"] = fs.get("wants") == f"../{unit8}"
         checks8["the list of system apps names Files alone"] = (
             fs.get("list", "").split() == [id8] and fs.get("mode_list") == "644 root:root")
@@ -4833,7 +4848,7 @@ def t_play():
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         ev.append(f"--- stop (rc {rc})\n{out}")
 
-        # G8: Files is stopped with the session (its drop-in's PartOf=).
+        # G8: Files is stopped with the session (its unit's PartOf=).
         end, f_end = time.time() + 15, {}
         while time.time() < end:
             _, o = v.run(f"echo state=$({mgr} systemctl --user show -P ActiveState {files_unit} 2>&1 | head -1); "
@@ -5162,6 +5177,32 @@ def t_play():
                    + "\n".join(five_c) +
                    f"\n--- its trace-launch lines: {json.dumps(trace_c)}"
                    f"\n--- KIT_TRACE_LAUNCH unset (rc {rc_cu}); the cold start took {round(time.time() - t_cold)} s")
+
+        # G8, the session's compositor killed four times (T1032, kit T574). Its
+        # unit's own limit, three starts in 60 s, would end the session at the
+        # fourth (G5), and each return would open the play set's windows
+        # again: both are kept out for this step, which ends G8.
+        t_fo = time.time()
+        push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "follows-session-guest.py"),
+                  "/run/g7/follows-session-guest.py")
+        v.run("d=/run/systemd/user; mkdir -p $d/rouge-compositor.service.d && "
+              "printf '[Unit]\\nStartLimitIntervalSec=0\\n' > $d/rouge-compositor.service.d/90-g8-no-limit.conf && "
+              f"ln -sfn /dev/null $d/rouge-dev-apps.service && {mgr} systemctl --user daemon-reload", check=True)
+        _, o = v.run(f"{mgr} python3 -I /run/g7/follows-session-guest.py /run/g7/windows.py 2>&1 | tail -1", timeout=400)
+        try:
+            fo = json.loads(o.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            fo = {"failed": o[-1500:]}
+        kills = fo.get("kills") or []
+        checks8["the compositor killed four times in a minute: Files stops and comes back with the session each time"] = (
+            len(kills) == 4 and all(k["followed"] for k in kills) and fo.get("took_s", 99) < 60)
+        checks8["then a launch opens its window"] = fo.get("launch", [1])[0] == 0 and fo.get("window") is True
+        checks8["without the unit's two lines the same reading fails"] = (
+            len(fo.get("lines") or []) == 2 and fo.get("copy in use") is True and (fo.get("without") or {}).get("followed") is False)
+        v.run("d=/run/systemd/user; rm -rf $d/rouge-compositor.service.d $d/rouge-dev-apps.service; "
+              f"{mgr} systemctl --user daemon-reload")
+        ev8.append(f"--- the compositor killed four times, then once without the unit's two lines ({round(time.time() - t_fo)} s): "
+                   f"{json.dumps(fo)}")
         rc, out = rcrun(f"rouge-session stop {u}", timeout=60)
         rc2, so = rcrun(f"rouge-accounts signout {u}", timeout=120, lines=3)
         checks["stop and sign-out"] = rc == 0 and rc2 == 0
