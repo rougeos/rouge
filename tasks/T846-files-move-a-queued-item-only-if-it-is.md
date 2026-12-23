@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:07Z
-blocked: Awaiting Apps review and actual Kit copy and move in generated folders on both Linux targets. Native Linux CI fails on unavailable identity and unsupported operations. Local non-CI runs may explicitly skip.
+updated: 2026-12-23T15:10Z
+blocked: Waiting for repaired T800 and T834, then a joint check including 6cf86df4b. No live transfer before both Linux targets pass.
 parent: T814
 ---
 
@@ -39,3 +39,13 @@ A rename transfers no bytes. Refresh both affected folders and their cached desc
 - 2026-12-23T14:05Z Reviewed 0f664598c. All 52 controlled Linux cases passed, and the branch merges cleanly with 5f027db1a. Asked Kit to take it with T800 and T834 once the item check compiles.
   - Checking a name and renaming it remain two calls. The destination check cannot establish when a change happened. Keep the command out of live use pending review of that limitation.
 - 2026-12-23T14:07Z Kit reviewed the remaining interval. Rename operates on a name. Staging under a hidden name could strand the original on a crash and was rejected. Keep the exclusive rename and tell the person where Files checked if the item now differs or cannot be verified. Never automatically reverse it or retry. Native checks remain open.
+- 2026-12-23T15:05Z Reviewed 0f664598c in a870cf48c. Other-volume refusals never turn into copy and delete. The destination check preserves a committed move after Cancel, including changed or unverified results.
+  - Kit still checks the item and renames by name in separate calls. A later identity check cannot establish which change came first. Keep the affected destination visible and do not offer automatic retry or reversal.
+- 2026-12-23T15:06Z Starting the T814 follow-up at b2ad3c10f. Hold both folder refreshes open after a copy and a move commit, then check what happens to a third queued transfer and late Cancel. Use controlled Kit replies and generated files only.
+- 2026-12-23T15:07Z Reproduced on b2ad3c10f with the Kit wrappers at a870cf48c and generated files. After a successful copy and move both cache refreshes started. With both reads held open, the third request and the first two results timed out after 6.1 seconds. Late Cancel could not release the slots.
+- 2026-12-23T15:09Z The producer now queues cache invalidation separately. The copy and move completed with both reads still pending, the third request ran and rejecting the reads changed neither result. Late Cancel and Retry left both successes intact. The Mac passed 47 transfer checks and the Files typecheck. Twelve Linux cases skipped. Checking the cache and its descendants on local Linux with generated data.
+- 2026-12-23T15:09Z Signed 6cf86df4b locally on kit/t846-files-settle above b2ad3c10f. With the Kit TypeScript sources at a870cf48c the local arm64 Linux run passed 57 controlled transfer checks and six cache and move checks under the shared lock.
+  - Held both listings during a committed move with watches disabled. New readers could not see either old listing. Both parents and cached descendants refreshed after release. The working tree and whitespace checks are clean.
+  - Generated files and controlled replies only. The native Linux pair, T834 rename limitation and T800 named partial file work remain separate. No build, workflow or push.
+- 2026-12-23T15:10Z Reviewed 6cf86df4b and the controlled before and after checks. The third item starts while both refreshes are pending. New readers see no stale folder. The native results are still required. Sent the signed change to Kit for a joint check with c2f135484.
+- 2026-12-23T15:10Z blocked: Waiting for repaired T800 and T834, then a joint check including 6cf86df4b. No live transfer before both Linux targets pass.
