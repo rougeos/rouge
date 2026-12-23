@@ -2,13 +2,15 @@
 // the code's, that each kind of change moves what it should, and the line a bundle starts with.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bundle } from "../node/build.mjs";
 import { KIT } from "../node/create.mjs";
 import { bundleProblem, interfaceLine, versionProblem } from "../node/interface-line.mjs";
 import { compare, versionFor } from "../interface/compare.mjs";
-import { check } from "../interface/interface.mjs";
+import { check, publish } from "../interface/interface.mjs";
 import { shared } from "../interface/shared.mjs";
 
 const at = (f) => join(KIT, "packages/cli/interface", f);
@@ -127,4 +129,41 @@ test("kit-react build writes the line first, and the launcher reads it from the 
   assert.equal(interfaceLine(), `// kit-interface ${json("version.json").version}\n`);
   assert.equal(bundleProblem(outfile), undefined);
   assert.match(bundleProblem(outfile, "0.9"), /the framework is too old/);
+});
+
+test("a number's first publication keeps a bundle, which is only ever added", async () => {
+  const here = join(ROOT, "interface");
+  const kept = join(here, "published", "1");
+  mkdirSync(here);
+  for (const f of ["core.json", "shared.json", "version.json"]) copyFileSync(at(f), join(here, f));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@localhost", "-c", "commit.gpgsign=false", ...args], { cwd: here, stdio: "pipe" });
+  git("init", "-q");
+  const commit = () => (git("add", "-A"), git("commit", "-qm", "a step"));
+  const wrong = () => check(here);
+
+  assert.deepEqual(await publish(here, "0123abc"), []);
+  assert.deepEqual(wrong(), []);
+  const first = readFileSync(join(kept, "app.mjs"));
+  const older = JSON.parse(readFileSync(join(kept, "older.json"), "utf8"));
+  assert.equal(older.commit, "0123abc");
+  assert.match(readFileSync(join(kept, "LICENSES.txt"), "utf8"), /^react \d.*\n\nMIT License/m);
+  commit();
+  assert.deepEqual(wrong(), []);
+
+  // The next step of the same number leaves it as it is.
+  assert.deepEqual(await publish(here, "4567def"), []);
+  assert.equal(JSON.parse(readFileSync(join(kept, "older.json"), "utf8")).commit, "0123abc");
+  assert.deepEqual(readFileSync(join(kept, "app.mjs")), first);
+
+  // Changed: its sum says so, and git does once the sum is changed with it, committed or not.
+  appendFileSync(join(kept, "app.mjs"), "\n");
+  const changed = (f) => `published/1/${f} was changed after it was published: a bundle is only ever added`;
+  assert.deepEqual(wrong(), ["published/1/app.mjs is not the one published", changed("app.mjs")]);
+  rmSync(join(kept, "older.json"));
+  assert.deepEqual(wrong(), ["published/1 has no bundle beside its lists", changed("app.mjs"), changed("older.json")]);
+  await publish(here, "4567def").then((said) => assert.equal(said.length, 3));
+  writeFileSync(join(kept, "older.json"), JSON.stringify({ ...older, sha256: { ...older.sha256, "app.mjs": createHash("sha256").update(readFileSync(join(kept, "app.mjs"))).digest("hex") } }));
+  assert.deepEqual(wrong(), [changed("app.mjs"), changed("older.json")]);
+  commit();
+  assert.deepEqual(wrong(), [changed("app.mjs"), changed("older.json")]);
 });

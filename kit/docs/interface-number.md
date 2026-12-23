@@ -103,8 +103,25 @@ only listed.
 - What a request answers: only that it is known, with its fields.
 - How the values of a declaration's field are read: only the field's name.
 
-The older bundle's run in the workflow is the net for those, for what it does and no more. It is not
-built yet.
+The older bundle's run is the net for those, for what it does and no more.
+
+## The older bundle
+
+Each published number keeps the bundle of one small app, `packages/cli/interface/app/`, as it was
+built when the number was first published. The part `older-bundle` of the behaviour checks
+(`packages/cli/test/older_bundle.py`) starts it on today's module and launcher, in a real session. It is
+pressed, typed into and scrolled; it opens a menu and a dialog, takes a launch, has its window closed
+and opened again, and quits. A bundle of an earlier number must be refused.
+
+- **Only the first bundle of a number is kept**, for all its steps: the oldest asks the most of the
+  framework. What a later step added is held by the lists alone.
+- **It is only ever added.** `npm test` compares each file with its sum in `older.json`, and git's history
+  with both. The workflow's checkout has no history: there a file changed together with its sum passes,
+  and the ordinary checkout of whoever lands it is what stops it.
+- Beside it: its declaration, its source, the licenses of what is in it, and the commit and command it
+  was built with. It is minified, as every app's is, and at most 400 KB (319 KB today).
+- **The run proves itself.** The same steps run on the app as today's code builds it, and on four copies
+  spoiled on purpose, each of which must fail at its own step. So it runs before anything is published.
 
 ## The check at start
 
@@ -136,8 +153,9 @@ Read in Flatpak's source by the Flatpak coordinator, not run yet:
 
 ## Publishing
 
-`node kit/packages/cli/interface/interface.mjs publish` copies the lists to `published/<number>/`. It
-is a step of publishing the framework, never of a change.
+`node kit/packages/cli/interface/interface.mjs publish` copies the lists to `published/<number>/` and, for
+a new number, builds the bundle kept there. It is a step of publishing the framework, never of a
+change, and wants a clean checkout.
 
 A raised number leaves the old branch on people's machines for as long as one app names it, with
 its own Node. How long that branch is kept and repaired is the base system's to say, and is open.

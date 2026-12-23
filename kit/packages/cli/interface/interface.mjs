@@ -4,14 +4,17 @@
 //   node interface.mjs write                     writes shared.json and the version the change asks for
 //   node interface.mjs write --judged AT "why"   an older bundle is still served by the changed AT
 //   node interface.mjs write --new-number "why"  something is taken away for good: the next number
-//   node interface.mjs publish                   copies the lists to published/NUMBER; part of a
+//   node interface.mjs publish                   copies the lists to published/NUMBER, and builds the
+//                                                bundle kept there for a new number; part of a
 //                                                publication, never of a change
+//   node interface.mjs app DIR                   writes into DIR what `publish` would keep of the app
 //
 // The core's list, core.json, is written by its own test (crates/core/tests/interface/main.rs).
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compare, versionFor } from "./compare.mjs";
+import { cleanCommit, olderProblems, writeApp } from "./older.mjs";
 import { REPLACED, gaps, shared } from "./shared.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -29,7 +32,7 @@ export function published(here = HERE) {
 
 /** What stands against the lists as they are: nothing, when all is well. */
 export function check(here = HERE, now = shared(), missing = gaps()) {
-  const wrong = [...missing];
+  const wrong = [...missing, ...olderProblems(join(here, "published"))];
   const said = json(join(here, "version.json"));
   if (JSON.stringify(json(join(here, "shared.json"))) !== JSON.stringify(now)) wrong.push("shared.json is not what the code has: node kit/packages/cli/interface/interface.mjs write");
   const last = published(here);
@@ -71,23 +74,26 @@ function write(args) {
   return [];
 }
 
-function publish() {
-  const wrong = check();
+/** `here`: where the lists are read and written; `commit`: what is published. */
+export async function publish(here = HERE, commit = cleanCommit()) {
+  const wrong = check(here);
   if (wrong.length) return wrong;
-  const said = json(join(HERE, "version.json"));
-  const at = join(HERE, "published", said.version.split(".")[0]);
-  mkdirSync(at, { recursive: true });
-  for (const f of ["core.json", "shared.json"]) writeFileSync(join(at, f), readFileSync(join(HERE, f)));
+  const said = json(join(here, "version.json"));
+  const at = join(here, "published", said.version.split(".")[0]);
+  // The bundle of a number's first publication stays for all its steps: the oldest asks the most.
+  if (!existsSync(join(at, "older.json"))) await writeApp(at, commit);
+  for (const f of ["core.json", "shared.json"]) writeFileSync(join(at, f), readFileSync(join(here, f)));
   // The reasons were this publication's: the next change starts with none.
   writeFileSync(join(at, "version.json"), text(said));
-  writeFileSync(join(HERE, "version.json"), text({ version: said.version }));
+  writeFileSync(join(here, "version.json"), text({ version: said.version }));
   process.stdout.write(`published ${said.version}\n`);
   return [];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...args] = process.argv.slice(2);
-  const wrong = command === undefined ? check() : command === "write" ? write(args) : command === "publish" ? publish() : [`no command ${command}: see the top of interface.mjs`];
+  const commands = { write: () => write(args), publish: () => publish(), app: () => writeApp(args[0], null).then(() => []) };
+  const wrong = command === undefined ? check() : command in commands ? await commands[command]() : [`no command ${command}: see the top of interface.mjs`];
   if (wrong.length) {
     process.stderr.write(`the interface toward an installed app:\n${wrong.join("\n")}\n`);
     process.exit(1);
