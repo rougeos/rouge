@@ -72,10 +72,11 @@ async function controlled(t, refresh, now) {
     copyWithoutReplacing(source, name, item, target, targetName, control) {
       return host.dispatch(source, name, item, target, targetName, control);
     },
+    itemAt: () => token(statSync(join(from, request.name))),
     dispatch(source, name, item, target, targetName, control) {
       const answer = Promise.withResolvers();
       calls.push({ source, name, item, target, targetName, control, finish: answer.resolve });
-      if (Buffer.compare(item, token(statSync(join(from, request.name)))) !== 0) {
+      if (Buffer.compare(item, host.itemAt(name)) !== 0) {
         answer.resolve({ kind: "otherItem" });
       }
       return answer.promise;
@@ -481,6 +482,150 @@ test("an unavailable identity, missing item or failed read cannot start a job", 
   assert.deepEqual(calls, []);
 });
 
+async function copySelection(t) {
+  const { home, from, to, host, calls } = await controlled(t);
+  const path = name => Buffer.concat([Buffer.from(from + "/"), name]);
+  await writeFile(path(Buffer.of(255)), "byte");
+  await writeFile(join(from, "\\xFF"), "literal");
+  await writeFile(join(from, "last"), "last");
+  await mkdir(join(from, "folder"));
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
+  const { source, target } = await displayed(cache, request.name);
+  const { byName } = folderRows(source.listing, "ascending", "");
+  const entries = ["\0ff", "\\xFF", request.name, "last"].map(name => byName.get(name));
+  const identify = host.identifyEntries;
+  host.itemAt = name => Buffer.from(String(statSync(path(name)).ino));
+  host.identifyEntries = (fd, bytes, lengths) => {
+    if (!bytes.length) return identify(fd);
+    let offset = 0;
+    const items = Array.from(lengths, length => host.itemAt(bytes.subarray(offset, offset += length)));
+    const ids = [Buffer.from(String(fstatSync(fd).ino)), ...items];
+    return { kinds: ids.map(() => 0), values: ids.map(id => id.length), identities: Buffer.concat(ids) };
+  };
+  const lifetime = new AbortController();
+  const start = (selected = entries) => cache.startCopies({
+    path: source.path, listing: source.listing, entries: selected,
+  }, target, lifetime.signal);
+  return { start, entries, byName, host, calls, from, to, lifetime, queue: cache.transfers };
+}
+
+test("a delayed selection admits every job before a fast copy changes the listing", linux, async t => {
+  const { start, entries, host, calls, to, queue, lifetime } = await copySelection(t);
+  const gate = Promise.withResolvers();
+  const identify = host.identifyEntries;
+  const lookups = [];
+  host.identifyEntries = async (fd, bytes, lengths) => {
+    lookups.push([...lengths]);
+    const answer = identify(fd, bytes, lengths);
+    if (bytes.length) await gate.promise;
+    return answer;
+  };
+  const selected = [...entries];
+  const ready = start(selected);
+  await until(() => lookups.length === 2);
+  assert.deepEqual(lookups, [[1, 4, 4, 4], []]);
+  assert.deepEqual(queue.snapshot().transfers, []);
+  assert.equal(calls.length, 0);
+  selected.reverse();
+  gate.resolve();
+  const result = await ready;
+  lifetime.abort();
+  const jobs = queue.snapshot().transfers;
+  assert.deepEqual(result, { kind: "queued", ids: jobs.map(job => job.id) });
+  assert.deepEqual(jobs.map(job => job.name), entries.map(entry => entry.name));
+  assert.deepEqual(jobs.map(job => job.isQueued), [false, false, true, true]);
+  await until(() => calls.length === 2);
+  const byte = calls.find(call => call.name.equals(Buffer.of(255)));
+  const literal = calls.find(call => call.name.equals(Buffer.from("\\xFF")));
+  assert.ok(byte && literal);
+  assert.deepEqual(byte.targetName, byte.name);
+  assert.deepEqual(literal.targetName, literal.name);
+  assert.notDeepEqual(byte.item, literal.item);
+  await writeFile(Buffer.concat([Buffer.from(to + "/"), byte.name]), "byte", { flag: "wx" });
+  queue.cancel(jobs[3]);
+  byte.finish(copied);
+  literal.finish({ kind: "exists" });
+  (await until(() => calls[2])).finish(copied);
+  await until(() => queue.snapshot().transfers.every(job => job.result));
+  assert.deepEqual(queue.snapshot().transfers.map(job => job.result.kind), ["copied", "exists", "copied", "canceled"]);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(lookups.slice(2), [[], [], [], [], [], []]);
+});
+
+test("an empty, repeated, invalid or unlisted row never submits part of a copy", linux, async t => {
+  const { start, entries, host, queue, byName } = await copySelection(t);
+  host.identifyEntries = assert.fail;
+  assert.deepEqual(await start([]), { kind: "failed", code: "EINVAL" });
+  assert.deepEqual(await start([...entries, entries[0]]), { kind: "failed", code: "EINVAL" });
+  assert.deepEqual(await start([...entries, byName.get("folder")]), { kind: "unsupported" });
+  assert.deepEqual(await start([...entries, { ...entries[0] }]), { kind: "staleListing" });
+  assert.deepEqual(queue.snapshot().transfers, []);
+});
+
+test("a last item without proof refuses the entire copy selection", linux, async t => {
+  const { start, queue, host } = await copySelection(t);
+  const identify = host.identifyEntries;
+  for (const [value, kind] of [[1, "staleListing"], [3, "unsupported"], [5, "failed"]]) {
+    host.identifyEntries = (fd, bytes, lengths) => {
+      const answer = identify(fd, bytes, lengths);
+      if (bytes.length) {
+        answer.kinds[lengths.length] = value;
+        answer.values[lengths.length] = 5;
+      }
+      return answer;
+    };
+    assert.equal((await start()).kind, kind);
+    assert.deepEqual(queue.snapshot().transfers, []);
+  }
+});
+
+for (const change of ["destination write", "replacement", "cancel", "quit"]) {
+  test("a delayed selection and " + change + " start no copies", linux, async t => {
+    const { start, from, to, lifetime, queue, host, calls } = await copySelection(t);
+    const gate = Promise.withResolvers();
+    const identify = host.identifyEntries;
+    let reads = 0;
+    host.identifyEntries = async (...args) => {
+      const answer = identify(...args);
+      reads++;
+      await gate.promise;
+      return answer;
+    };
+    const ready = start();
+    await until(() => reads === 2);
+    if (change === "destination write") {
+      await writeFile(join(to, "unrelated"), "other");
+    } else if (change === "replacement") {
+      await rename(join(from, "last"), join(from, "old"));
+      await writeFile(join(from, "last"), "new");
+    } else if (change === "cancel") {
+      lifetime.abort();
+    } else {
+      queue.end();
+    }
+    gate.resolve();
+    const isCanceled = change === "quit" || change === "cancel";
+    assert.deepEqual(await ready, { kind: isCanceled ? "canceled" : "staleListing" });
+    assert.deepEqual(queue.snapshot().transfers, []);
+    assert.equal(calls.length, 0);
+  });
+}
+
+test("a waiting copy keeps its own original name and identity", linux, async t => {
+  const { start, queue, from, calls } = await copySelection(t);
+  assert.equal((await start()).kind, "queued");
+  await until(() => calls.length === 2);
+  await rename(join(from, "last"), join(from, "old"));
+  await writeFile(join(from, "last"), "new");
+  calls[0].finish(copied);
+  calls[1].finish(copied);
+  await until(() => calls.length === 4);
+  calls.find(call => call.name.toString() === request.name).finish(copied);
+  await until(() => queue.snapshot().transfers.every(job => job.result));
+  assert.deepEqual(queue.snapshot().transfers.map(job => job.result.kind), ["copied", "copied", "copied", "otherItem"]);
+});
+
 let native = linux;
 if (!linux.skip && !process.env.CI) {
   try {
@@ -505,6 +650,35 @@ async function nativeBinding(t, from, to, name) {
     await Promise.all([source.close(), target?.close()]);
   }
 }
+
+test("Kit copies one selection with a byte name, its literal spelling and a conflict", native, async t => {
+  const { home, from, to } = await folders(t);
+  const raw = dir => Buffer.concat([Buffer.from(dir + "/"), Buffer.of(255)]);
+  await writeFile(raw(from), "byte");
+  await writeFile(join(from, "\\xFF"), "literal");
+  await writeFile(join(to, request.name), "existing");
+  if (!await nativeBinding(t, from, to, Buffer.of(255))) return;
+  const cache = new FolderCache(home);
+  t.after(() => cache.close());
+  const { source, target } = await displayed(cache, request.name);
+  const { byName } = folderRows(source.listing, "ascending", "");
+  const entries = ["\0ff", request.name, "\\xFF"].map(name => byName.get(name));
+  const started = await cache.startCopies({
+    path: source.path, listing: source.listing, entries,
+  }, target, new AbortController().signal);
+  assert.equal(started.kind, "queued");
+  const queue = cache.transfers;
+  await until(() => queue.snapshot().transfers.every(job => job.result));
+  const jobs = queue.snapshot().transfers;
+  assert.deepEqual(jobs.map(job => job.id), started.ids);
+  const kinds = jobs.map(job => job.result.kind);
+  if (!process.env.CI && kinds.includes("unsupported")) return t.skip("volume cannot copy without replacement");
+  assert.deepEqual(kinds, ["copied", "exists", "copied"]);
+  assert.equal(await readFile(raw(to), "utf8"), "byte");
+  assert.equal(await readFile(join(to, request.name), "utf8"), "existing");
+  assert.equal(await readFile(join(to, "\\xFF"), "utf8"), "literal");
+  await until(() => cache.get(request.destination)?.entries.length === 3);
+});
 
 test("Kit copies a byte name once and refuses a replacement behind Keep Both", native, async t => {
   const { home, from, to } = await folders(t);
