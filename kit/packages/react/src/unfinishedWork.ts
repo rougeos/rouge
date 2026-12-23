@@ -36,9 +36,9 @@ const send = (request: object) => void loadHost().request(JSON.stringify(request
  */
 export function setUnfinishedWork(work: UnfinishedWork | undefined): void {
   const k = kept();
-  const before = k.work?.summary;
+  // Sent before it is kept: if the host throws, the next call sends it again.
+  if (work?.summary !== k.work?.summary) send({ op: "unfinished", summary: work?.summary ?? null });
   k.work = work;
-  if (work?.summary !== before) send({ op: "unfinished", summary: work?.summary ?? null });
 }
 
 /** Ends the app now, without a question. `onClosing` runs with `quit`. */
