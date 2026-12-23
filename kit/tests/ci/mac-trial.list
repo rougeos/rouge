@@ -1,0 +1,7 @@
+# What this branch tries: see mac-trial beside this file. T535: a screen reader in a popup.
+patches=(popup-submenu-focus.patch popup-accessibility-macos.patch)
+keep=(kit/packages/components/test/app/dist/overlay_surfaces.mjs)
+parts() {
+  bundle overlaySurfaces.tsx overlay_surfaces.mjs
+  part os.mac 600 env OS_MAC_KEEP="$logs/overlay-mac" python3 kit/packages/components/test/overlay_surfaces_mac.py
+}
