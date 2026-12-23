@@ -10,7 +10,7 @@
 #
 # With "wayland" (the session test, integrity G3; spec 34), the runtime also
 # holds our Wayland test client (rouge-gfx-client, TEST image), the
-# libraries it links and libwayland-client, which it loads, and an app com.rougeos.test.Wayland runs it with the
+# libraries it links and libwayland-client, which it loads, and an app org.rouge.Test.Wayland runs it with the
 # Wayland socket and nothing else.
 #
 # Leaves DIR/repo (the repository, world-readable), DIR/key.gpg (the public
@@ -192,7 +192,7 @@ ceil Wild '[Context]\nshared=network;\n\n[Session Bus Policy]\norg.freedesktop.*
 if [ "$with_wayland" = wayland ]; then
   wl="$dir/wayland"
   mkdir -p "$wl/files" "$wl/export"
-  printf '[Application]\nname=com.rougeos.test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
+  printf '[Application]\nname=org.rouge.Test.Wayland\nruntime=org.rouge.Test.Platform/%s/1\nsdk=org.rouge.Test.Platform/%s/1\ncommand=rouge-gfx-client\n\n[Context]\nsockets=wayland;\n' \
     "$arch" "$arch" > "$wl/metadata"
   flatpak build-export --gpg-sign="$fpr" --gpg-homedir="$GNUPGHOME" "$dir/repo" "$wl" stable >/dev/null
   rm -rf "$wl"

@@ -2246,7 +2246,7 @@ def t_session():
         rc0, out = rcrun("bash /run/g3/flatpak-repo.sh /run/g3/repo-dir wayland", lines=5)
         rc, out2 = rcrun(f"{U} sh -c 'flatpak remote-add --user --gpg-import=/run/g3/repo-dir/key.gpg rouge-test "
                          f"file:///run/g3/repo-dir/repo && flatpak install --user -y --noninteractive rouge-test "
-                         f"com.rougeos.test.Wayland'", timeout=900, lines=5)
+                         f"org.rouge.Test.Wayland'", timeout=900, lines=5)
         checks["Flatpak app installed"] = rc0 == 0 and rc == 0
         ev.append(f"--- test repository and install (rc {rc})\n{out}\n{out2}")
         _, before = v.run(f"ls /run/user/{uid} | grep -c '^wayland-'; {mgr} systemctl --user show-environment | grep -c WAYLAND_DISPLAY")
@@ -2349,10 +2349,10 @@ def t_session():
             _, _, px = screendump(qsock, "G3-session")
             draw("client", f"{U} /usr/libexec/rouge-test/graphics/rouge-gfx-client shm --color {colours['client']} "
                            f"--size {size[0]}x{size[1]} --seconds 8")
-            _, inside = v.run(f"{U} flatpak run --command=bash com.rougeos.test.Wayland -c "
+            _, inside = v.run(f"{U} flatpak run --command=bash org.rouge.Test.Wayland -c "
                               f"'echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; echo $XDG_RUNTIME_DIR/*' 2>&1 | head -12", timeout=180)
             ev.append(f"--- inside the sandbox\n{inside}")
-            draw("flatpak", f"{U} flatpak run com.rougeos.test.Wayland shm --color {colours['flatpak']} "
+            draw("flatpak", f"{U} flatpak run org.rouge.Test.Wayland shm --color {colours['flatpak']} "
                             f"--size {size[0]}x{size[1]} --seconds 8")
 
         # G4: what else the session has, recorded for spec 34's list.
@@ -2931,7 +2931,7 @@ def g8_gio_mime(out, kind):
 
 # G10 (task T591, kit T584): a sandboxed app's launch to an app of ours is
 # refused. Run by bash inside the tests' own Flatpak app (flatpak-repo.sh's
-# com.rougeos.test.Wayland, whose runtime holds bash and gdbus), its script
+# org.rouge.Test.Wayland, whose runtime holds bash and gdbus), its script
 # on standard input: the session bus policy its /.flatpak-info holds, one
 # `policy: ` line each, then gdbus's call of Activate on com.rougeos.Files
 # with an empty platform-data dictionary (typed, so that gdbus needs no
@@ -3436,8 +3436,8 @@ def t_play():
     # kit T584): a sandboxed app's launch to Files is refused, running or not.
     title10 = "A sandboxed app's launch to an app of ours is refused, whether the app runs or the bus starts it"
     crit10 = ("In the second session, before it, as root: the tests' Flatpak repository (flatpak-repo.sh, with its Wayland "
-              "app) is made and com.rougeos.test.Wayland installed for the user, and for this run only a grant file "
-              "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland (root's, 644: 'rouge-flatpak-grant 1', 'talk "
+              "app) is made and org.rouge.Test.Wayland installed for the user, and for this run only a grant file "
+              "/var/lib/rouge/flatpak/grants/org.rouge.Test.Wayland (root's, 644: 'rouge-flatpak-grant 1', 'talk "
               "com.rougeos.Files') lets the image's permission ceiling pass the talk that `flatpak run "
               "--talk-name=com.rougeos.Files` asks; the file is removed at the end. Files running (started at sign-in, its "
               "main process owning com.rougeos.Files, no window of it in a checked reading of the control socket): inside "
@@ -4611,12 +4611,12 @@ def t_play():
         # --talk-name, removed after G10.
         t10 = time.time()
         U10 = f"{mgr} systemd-run --user --wait --pipe --quiet --collect --"
-        grant10 = "/var/lib/rouge/flatpak/grants/com.rougeos.test.Wayland"
+        grant10 = "/var/lib/rouge/flatpak/grants/org.rouge.Test.Wayland"
         push_file(v, os.path.join(os.path.dirname(os.path.abspath(__file__)), "flatpak-repo.sh"), "/run/g7/flatpak-repo.sh")
         rc_r, o_r = rcrun("bash /run/g7/flatpak-repo.sh /run/g7/repo-dir wayland", timeout=600, lines=5)
         rc_i, o_i = rcrun(f"{U10} sh -c 'flatpak remote-add --user --if-not-exists "
                           f"--gpg-import=/run/g7/repo-dir/key.gpg rouge-test file:///run/g7/repo-dir/repo && "
-                          f"flatpak install --user -y --noninteractive rouge-test com.rougeos.test.Wayland'",
+                          f"flatpak install --user -y --noninteractive rouge-test org.rouge.Test.Wayland'",
                           timeout=900, lines=5)
         rc_g, o_g = rcrun(f"printf 'rouge-flatpak-grant 1\\n# G10 (T591): this run only\\ntalk com.rougeos.Files\\n' > {grant10} "
                           f"&& chown 0:0 {grant10} && chmod 644 {grant10} && stat -c '%U:%G %a' {grant10}", timeout=60)
@@ -4628,7 +4628,7 @@ def t_play():
         checks10["the test app installed and the talk granted for this run"] = rc_r == 0 and rc_i == 0 and rc_g == 0
         ev10.append(f"--- the test repository (rc {rc_r})\n{o_r}\n--- install (rc {rc_i})\n{o_i}\n--- the grant file (rc {rc_g})"
                     f"\n{o_g}\n--- set up in {round(time.time() - t10)} s")
-        sandboxed = (f"{U10} flatpak run --talk-name=com.rougeos.Files --command=bash com.rougeos.test.Wayland -s "
+        sandboxed = (f"{U10} flatpak run --talk-name=com.rougeos.Files --command=bash org.rouge.Test.Wayland -s "
                      f"< /run/g7/g10-sandbox.sh")
 
         def g10_call(label):
