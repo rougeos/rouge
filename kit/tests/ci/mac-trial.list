@@ -1,0 +1,9 @@
+# What this branch tries: see mac-trial beside this file. T991: a window hears Control-Tab.
+patches=(control-tab-reaches-the-view-macos.patch)
+keep=()
+parts() {
+  bundle controlTab.tsx controlTab.mjs
+  part os.mac.control-tab 120 python3 kit/packages/components/test/control_tab_mac.py
+  bundle documentTab.tsx documentTab.mjs
+  part os.mac.document-tab 120 python3 kit/packages/components/test/document_tab_mac.py
+}
