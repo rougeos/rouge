@@ -9,6 +9,7 @@
     "id": "com.rougeos.Files",
     "name": "Files",
     "summary": "Browse folders in Home",
+    "description": "Shows the folders in Home, and filters the one that is open by name.",
     "icon": "icon.svg",
     "hasWindow": true,
     "runsWithoutWindow": true,

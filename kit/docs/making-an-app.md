@@ -130,11 +130,12 @@ npx kit-react package --framework framework.json --arch x86_64 --out ../../build
 - The same input gives the same bytes.
 
 Everything comes from the app's `package.json`. Beside what the app has already (`id`, `name`,
-`opens`), its `kit` section needs two fields:
+`opens`), its `kit` section needs three fields:
 
 | Field | What it is |
 | --- | --- |
 | `summary` | One line that says what the app does: `"Browse folders in Home"`. |
+| `description` | A few sentences about the app, on one line: the text of its page in a store. |
 | `icon` | The app's icon, one square SVG drawing in its folder: `"icon.svg"`. |
 
 What the folder holds is in the proposal's
@@ -142,8 +143,8 @@ What the folder holds is in the proposal's
 
 **What is refused**, each with one line that says why:
 
-- no id, name, summary, icon or license, or an icon that is not there, not an SVG or
-  not square;
+- no id, name, summary, description, icon or license, or an icon that is not there, not an SVG
+  or not square;
 - a field of `kit` that is not one, such as a misspelled word;
 - any permission. An app gets its window and the graphics card, and no word for more exists yet
   (D184). An app that needs the network or anything else says so in a task of area `kit`;

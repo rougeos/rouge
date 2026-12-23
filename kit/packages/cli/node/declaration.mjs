@@ -45,9 +45,10 @@
 //   Only for an app with a window. Default none: the app opens nothing, and every open launch for
 //   it is refused.
 // - `summary`: one line that says what the app does, in English: its desktop entry's comment and
-//   its description in a store (`kit-react package`, T656).
+//   the line under its name in a store (`kit-react package`, T656).
+// - `description`: a few sentences, in English, on one line: the text of its page in a store.
 // - `icon`: the app's icon, one SVG drawing, its path from the app's folder ("icon.svg"). A
-//   package needs both `summary` and `icon`; nothing else reads them yet.
+//   package needs `summary`, `description` and `icon`; nothing else reads them yet.
 import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -56,7 +57,7 @@ export const APP_ID_NAMESPACE = "com.rougeos";
 
 /** Every field of the declaration. A package refuses any other (package.mjs): a new field is added
  *  here and in readDeclaration. */
-export const DECLARED_FIELDS = ["id", "name", "summary", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens"];
+export const DECLARED_FIELDS = ["id", "name", "summary", "description", "icon", "hasWindow", "hasSurfaces", "readsShellFeed", "takesSystemKeys", "minSize", "size", "titleBar", "runsWithoutWindow", "actions", "opens"];
 
 /** The most kinds an app may declare in kit.opens: the native side's bound
  *  (crates/core/src/opens.rs, MAX_DECLARED), which refuses more and opens nothing. A test on each
@@ -153,6 +154,7 @@ export function readDeclaration(dir = process.cwd()) {
   }
   if (kit.name !== undefined && typeof kit.name !== "string") throw new Error(`${file}: kit.name must be a string`);
   if (kit.summary !== undefined && typeof kit.summary !== "string") throw new Error(`${file}: kit.summary must be a string`);
+  if (kit.description !== undefined && typeof kit.description !== "string") throw new Error(`${file}: kit.description must be a string`);
   if (kit.icon !== undefined && (typeof kit.icon !== "string" || !kit.icon.endsWith(".svg") || kit.icon.startsWith("/") || kit.icon.split("/").includes(".."))) {
     throw new Error(`${file}: kit.icon must be the path of an SVG drawing in the app's folder ("icon.svg")`);
   }
@@ -210,6 +212,7 @@ export function readDeclaration(dir = process.cwd()) {
     id: kit.id, name: kit.name, hasWindow: kit.hasWindow ?? true, hasSurfaces: kit.hasSurfaces ?? true,
     readsShellFeed: kit.readsShellFeed ?? false, takesSystemKeys: kit.takesSystemKeys ?? false, runsWithoutWindow: kit.runsWithoutWindow ?? false,
     ...(kit.summary ? { summary: kit.summary } : {}),
+    ...(kit.description ? { description: kit.description } : {}),
     ...(kit.icon ? { icon: kit.icon } : {}),
     ...(kit.minSize ? { minSize: [kit.minSize[0], kit.minSize[1]] } : {}),
     ...(kit.size ? { size: [kit.size[0], kit.size[1]] } : {}),

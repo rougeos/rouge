@@ -82,9 +82,9 @@ autodelete=false
   assert.deepEqual(readdirSync(join(PACKAGE, "files/lib/kit")), []);
   assert.deepEqual(readFileSync(join(PACKAGE, "files/lib/app/package.json")), readFileSync(join(SAMPLE, "package.json")));
   assert.deepEqual(readFileSync(join(PACKAGE, "export/share/icons/hicolor/scalable/apps/com.rougeos.Sample.svg")), readFileSync(join(TEMPLATE, "icon.svg")));
-  const { summary } = readDeclaration(SAMPLE);
+  const { summary, description } = readDeclaration(SAMPLE);
   assert.equal(read(PACKAGE, "export/share/applications/com.rougeos.Sample.desktop"), `[Desktop Entry]\nType=Application\nName=Sample\nComment=${summary}\nIcon=com.rougeos.Sample\nExec=start\n`);
-  assert.match(read(PACKAGE, "export/share/metainfo/com.rougeos.Sample.metainfo.xml"), new RegExp(`<summary>${summary}</summary>`));
+  assert.match(read(PACKAGE, "export/share/metainfo/com.rougeos.Sample.metainfo.xml"), new RegExp(`<summary>${summary}</summary>\n  <description>\n    <p>${description}</p>\n  </description>`));
   assert.deepEqual(readdirSync(join(PACKAGE, "files/share/licenses/com.rougeos.Sample")).sort(), ["icons", "react", "react-reconciler", "rouge", "scheduler", "tiwi"]);
 });
 
@@ -112,7 +112,7 @@ test("Files, a real app: the kinds it opens are in its entry", async () => {
 });
 
 test("texts are escaped as each file writes them, and an app's translations are carried", async () => {
-  const dir = app((pkg) => { pkg.kit.name = "Cut & <Paste>"; pkg.kit.summary = "A \\ and an &"; });
+  const dir = app((pkg) => { pkg.kit.name = "Cut & <Paste>"; pkg.kit.summary = "A \\ and an &"; pkg.kit.description = "1 < 2 & 3."; });
   mkdirSync(join(dir, "locales"));
   writeFileSync(join(dir, "locales", "pt-BR.json"), '{ "aaaaaaaa": "Olá" }');
   const out = await packaged(dir);
@@ -120,6 +120,7 @@ test("texts are escaped as each file writes them, and an app's translations are 
   const info = read(out, "export/share/metainfo/com.rougeos.Sample.metainfo.xml");
   assert.match(info, /<name>Cut &amp; &lt;Paste&gt;<\/name>/);
   assert.match(info, /<summary>A \\ and an &amp;<\/summary>/);
+  assert.match(info, /<p>1 &lt; 2 &amp; 3\.<\/p>/);
   assert.equal(read(out, "files/lib/app/locales/pt-BR.json"), '{ "aaaaaaaa": "Olá" }');
 });
 
@@ -135,6 +136,10 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
     [(p) => { p.kit.name = "Sample\nExec=sh"; }, /kit\.name holds a line break/],
     [(p) => { delete p.kit.summary; }, /kit\.summary is missing/],
     [(p) => { p.kit.summary = "a\nb"; }, /kit\.summary holds a line break/],
+    [(p) => { p.kit.summary = " "; }, /kit\.summary is missing/],
+    [(p) => { delete p.kit.description; }, /kit\.description is missing/],
+    [(p) => { p.kit.description = "a\nb"; }, /kit\.description holds a line break/],
+    [(p) => { p.kit.description = ["a"]; }, /kit\.description must be a string/],
     [(p) => { delete p.license; }, /license is missing/],
     [(p) => { delete p.kit.icon; }, /kit\.icon is missing/],
     [(p) => { p.kit.icon = "other.svg"; }, /other\.svg is not there/],

@@ -80,8 +80,8 @@ function readApp(dir) {
     if (!DECLARED_FIELDS.includes(key)) throw new Error(`${file}: kit.${key} is not a field of the declaration (${DECLARED_FIELDS.join(", ")})`);
   }
   if (decl.hasWindow === false) throw new Error(`${file}: kit.hasWindow is false: a piece of the desktop ships in the image, not as a package`);
-  for (const key of ["name", "summary", "icon"]) if (!decl[key]) throw new Error(`${file}: kit.${key} is missing`);
-  for (const key of ["name", "summary"]) oneLine(`kit.${key}`, decl[key]);
+  for (const key of ["name", "summary", "description", "icon"]) if (!decl[key]?.trim()) throw new Error(`${file}: kit.${key} is missing`);
+  for (const key of ["name", "summary", "description"]) oneLine(`kit.${key}`, decl[key]);
   if (typeof pkg.license !== "string" || !pkg.license) throw new Error(`${file}: license is missing`);
   return { ...decl, license: oneLine("license", pkg.license) };
 }
@@ -210,6 +210,9 @@ const metainfo = (app) => `<?xml version="1.0" encoding="UTF-8"?>
   <project_license>${xml(app.license)}</project_license>
   <name>${xml(app.name)}</name>
   <summary>${xml(app.summary)}</summary>
+  <description>
+    <p>${xml(app.description)}</p>
+  </description>
   <launchable type="desktop-id">${app.id}.desktop</launchable>
 </component>
 `;

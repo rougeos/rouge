@@ -627,10 +627,11 @@ nothing of ours runs that tool. `metadata` is the manifest.
 | `files/bin/start` | Runs the framework's start program on `/app/lib/app` | `framework.json` |
 | `files/share/licenses/<id>/` | The licenses of what the bundle holds (React, the style library, the icons) | the packages the build put in the bundle |
 | `export/share/applications/<id>.desktop` | The desktop entry | `kit.name`, `kit.summary`, `kit.opens` |
-| `export/share/metainfo/<id>.metainfo.xml` | The app's description, as a store reads it | `kit.id`, `kit.name`, `kit.summary`, `license` |
+| `export/share/metainfo/<id>.metainfo.xml` | The app's description, as a store reads it | `kit.id`, `kit.name`, `kit.summary`, `kit.description`, `license` |
 | `export/share/icons/hicolor/scalable/apps/<id>.svg` | The icon | the drawing `kit.icon` names |
 
-- **New in the declaration:** `kit.icon` and `kit.summary`. The template gets both.
+- **New in the declaration:** `kit.icon`, `kit.summary` and `kit.description`. The template gets
+  all three.
 - **The same input gives the same bytes:** no date, lists sorted, modes 644 and 755. The
   architecture is always named, never taken from the machine, and it changes only `metadata`. So
   the metainfo file has no release entry, which needs a date: that comes with publishing.
@@ -668,8 +669,8 @@ for it. The template and Files do not need it, so the owner is asked with the fi
 
 **What the check refuses**, before the folder is handed over:
 
-- in the declaration: a missing or invalid id, a word that is not known, a missing name or
-  summary, an icon that is not there or not square;
+- in the declaration: a missing or invalid id, a word that is not known, a missing name,
+  summary or description, an icon that is not there or not square;
 - an id that differs between `package.json`, `metadata`, the desktop entry and the metainfo file;
 - a path outside the layout, any link (the step writes none), anything that is not a plain file
   or a folder, and any mode but the two above, so a setuid, setgid or sticky bit too;
@@ -702,7 +703,9 @@ that too. That the app starts from its package is not shown by this.
 description and icon from `files/share/app-info` (a compressed catalogue entry, and PNG icons at 64
 and 128), not from the metainfo file. Without it the app installs, and a store that reads the
 source's catalogue shows nothing for it. The step does not write it: it needs a date, a version
-and PNG icons. Who writes it, and when, is open between the two coordinators.
+and PNG icons. The base system composes it when an app is published (T669), from this folder's
+metainfo file and SVG icon; so the step refuses an app without a name, a summary, a description
+or a square icon.
 
 ### What is verified and what is assumed about Flatpak
 
