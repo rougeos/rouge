@@ -6,8 +6,8 @@
 //! Before the window opens, [`probe`] asks the compositor, in a connection of its own that it
 //! closes before returning, whether it offers the protocol; it waits at most [`PROBE_BOUND`], and
 //! a compositor that has not answered by then is taken as one without it (one line on stderr).
-//! With it, the window opens with no frame (window.rs), and after each drawn frame [`frame_drawn`]
-//! works out the shape from the tree as drawn and tells the compositor what changed:
+//! With it, the window opens with no frame (window.rs), and just before each frame is handed over
+//! [`frame_ready`] works out the shape from the tree as drawn and tells the compositor what changed:
 //!
 //! - the radius: the `window_radius` of the tree (the components' frame gives the
 //!   `rounded-window` token);
@@ -21,8 +21,10 @@
 //! ([`drawn_in`]), and its shadow, that line and its buttons follow (T812). A compositor whose
 //! protocol is older than the request is not told, and draws light's.
 //!
-//! The requests take effect with the window's next commit, so after sending them we ask the
-//! renderer for one more frame. A maximized or fullscreen window keeps its declaration: the
+//! The requests take effect with the window's next commit, which is that frame's own: a window that
+//! turns dark is never shown with light's shadow for a frame, nor a bar that moved with its old
+//! controls. A frame with nothing new to show may have no commit, so once told we also ask the
+//! renderer for one more ([`frame_drawn`]). A maximized or fullscreen window keeps its declaration: the
 //! compositor decides what applies in each state (its README, "A window's shape"). The objects are
 //! made on the window's own Wayland connection (`rune::wayland_toplevel`), as the renderer does
 //! for its own extensions.
@@ -193,7 +195,7 @@ pub(crate) fn rim(cx: &rune::Cx<Host>, dark: bool) -> Option<El> {
     Some(line.border(kit_core::theme::WINDOW_RIM_WIDTH, crate::paint::cv(&kit_core::theme::window_rim(), dark)).motion(rune::Spring::NONE).inert())
 }
 
-/// The appearance the window's view is being built in: the compositor is told after the frame that
+/// The appearance the window's view is being built in: the compositor is told with the frame that
 /// draws it, as with the rest of the shape.
 pub(crate) fn drawn_in(dark: bool) {
     DARK.with(|d| d.set(dark));
@@ -287,14 +289,31 @@ thread_local! {
     static TOO_COMPLEX: Cell<bool> = const { Cell::new(false) };
 }
 
-/// After each drawn frame of the window: what changed in the shape, told to the compositor, and
-/// one more frame asked for, whose commit carries it.
+#[cfg(target_os = "linux")]
+thread_local! {
+    /// Something was told just before the frame being handed over ([`frame_ready`]).
+    static TOLD: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Just before a frame of the window is handed over (the renderer's hook, on the window's thread,
+/// with the frame's rectangles known): what changed in the shape, told to the compositor, so that
+/// the frame's own commit carries it.
+pub(crate) fn frame_ready() {
+    #[cfg(target_os = "linux")]
+    if active() && wl::declare(current) {
+        TOLD.with(|t| t.set(true));
+    }
+}
+
+/// After each drawn frame of the window: what changed in the shape and was not told with it (a
+/// frame that is not handed over, because it looks like the last one), and one more frame asked for
+/// when anything was told, whose commit carries it if this frame had none.
 pub(crate) fn frame_drawn() {
     if !active() {
         return;
     }
     #[cfg(target_os = "linux")]
-    if wl::declare(current) {
+    if wl::declare(current) | TOLD.with(|t| t.replace(false)) {
         if let Some(h) = crate::HANDLE.get() {
             h.update_if(|_h: &mut Host, tx: &mut rune::Tx| {
                 // Drawn even with nothing changed (present.rs).
@@ -649,7 +668,10 @@ mod wl {
                 }
             }
             let shaped = s.as_mut().unwrap();
-            let d = current(shaped.told.as_ref());
+            let mut d = current(shaped.told.as_ref());
+            // A compositor from before the request draws light's whatever the window is drawn in:
+            // nothing to tell it, and nothing to report as told.
+            d.dark &= shaped.shape.version() >= 2;
             shaped.tell(d)
         })
     }

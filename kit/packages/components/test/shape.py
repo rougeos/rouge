@@ -24,7 +24,10 @@ inspect tree:
 - the compositor reached through a proxy: when the first connection (the app's probe) gets no
   answer, the window opens anyway, with the compositor's frame and no shape, and the app says so
   in one line that names the wait, within the bound (300 ms, and less than a second); when it is
-  answered, the probe's connection is closed before the window's is opened.
+  answered, the probe's connection is closed before the window's is opened;
+- a frame and its shape are shown together (T812): when the window turns dark, and light again, the
+  app tells the compositor before that frame's own commit, by its own requests in their order, on
+  the processor and on the GPU.
 
 Then the same app in the session's compositor, which has no such protocol: nothing changes
 (the inspect interface's `window`: not shaped, not frameless).
@@ -94,10 +97,11 @@ def stop(comp, log, log_path, saved_as):
     shutil.copy(log_path, os.path.join(saved, saved_as))
 
 
-def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT):
+def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT, painter="cpu"):
     env = dict(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY=display, **(extra_env or {}))
-    a = App(bundle=BUNDLE, size=size, n=n, painter="cpu", env=env, cwd=cwd, args=("--title-bar", "hidden"))
-    a.wait_first_frame(30)
+    a = App(bundle=BUNDLE, size=size, n=n, painter=painter, env=env, cwd=cwd, args=("--title-bar", "hidden"))
+    # The first frame can take long on a software GPU (drawn_on.py).
+    a.wait_first_frame(30 if painter == "cpu" else 90)
     a.wait_sockets()
     return a
 
@@ -137,6 +141,40 @@ def outlived(log):
             if kind == "wl_surface":
                 gone.add((kind, id_))
     return {"made": made, "kept": kept, "late": late}
+
+
+def requests(log, since=0):
+    """An app's own requests (WAYLAND_DEBUG=client) from a place in its log, in order."""
+    with open(log, errors="replace") as f:
+        f.seek(since)
+        return [m.groups() for m in map(REQUEST.search, f) if m]
+
+
+def told_first(a, dark):
+    """The window turned dark or light, from rest: whether the compositor was told before the first
+    commit of the window's surface after that, and what was asked up to the third commit."""
+    size = lambda: os.path.getsize(a.err_path)
+    before = size()
+    for _ in range(20):
+        time.sleep(0.5)
+        at_rest, before = size() == before, size()
+        if at_rest:
+            break
+    # `get_xdg_surface(new id xdg_surface#5, wl_surface#4)`: the window's surface.
+    window = next((OBJECT.findall(args)[1][1] for _, _, what, args in requests(a.err_path) if what == "get_xdg_surface"), None)
+    a.inspect.call("appearance", dark=dark)
+
+    def asked():
+        got = []
+        for kind, id_, what, args in requests(a.err_path, before):
+            if kind == "rouge_window_shape_v1" and what == "set_appearance":
+                got.append(f"set_appearance({args})")
+            elif (kind, id_, what) == ("wl_surface", window, "commit"):
+                got.append("commit")
+        return got
+    wait_for(lambda: "commit" in asked() and any(s != "commit" for s in asked()), 10)
+    got = asked()
+    return at_rest and got[:2] == [f"set_appearance({int(dark)})", "commit"], {"window": window, "asked": got[:4], "at_rest": at_rest}
 
 
 def cells(rects):
@@ -513,6 +551,27 @@ def run_probe(work):
         stop(comp, log, log_path, "compositor-probe.log")
 
 
+def run_order(work):
+    """T812: what a frame changes in the shape is told before that frame's own commit."""
+    for n, painter in ((40, "cpu"), (41, "gpu")):
+        name, tag = f"kit-shape-order-{painter}", f"shape.order.{painter}"
+        comp, log, log_path, rt, ctl = start(1, work, name)
+        a = None
+        try:
+            a = open_app(n, rt, name, extra_env={"WAYLAND_DEBUG": "client"}, painter=painter)
+            settled(a, ctl, "large")
+            for dark in (True, False):
+                ok, seen = told_first(a, dark)
+                on = (a.inspect.call("window").get("drawnOn") or {}).get("on") or ""
+                check(f"{tag}.{'dark' if dark else 'light-again'}", ok and on.startswith(painter), dict(seen, drawn_on=on))
+        except Exception as e:  # noqa: BLE001
+            check(f"{tag}.ran", False, repr(e))
+        finally:
+            if a:
+                a.stop()
+            stop(comp, log, log_path, f"compositor-order-{painter}.log")
+
+
 def run_elsewhere():
     """The session's compositor, which has no shape protocol: the window as before."""
     a = None
@@ -547,6 +606,7 @@ def main():
         for scale in (1, 2):
             run(scale, work)
         run_probe(work)
+        run_order(work)
         run_elsewhere()
     finally:
         shutil.rmtree(work, ignore_errors=True)

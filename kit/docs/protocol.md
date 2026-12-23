@@ -305,8 +305,8 @@ window's own controls go (`window_controls`), and says how round the window's co
   inside them that take presses (buttons, fields, anything that listens for a press, a drag or
   a track), less the `window_controls` node and an overlay drawn over them, is the compositor's:
   it moves the window at once, with no round trip to the app, and a double press zooms. The
-  backend declares again what changed after each frame (a resize, a change of layout), and the
-  compositor's next commit of the window carries it. A maximized or fullscreen window keeps its
+  backend declares again what changed (a resize, a change of layout, light to dark) just before it
+  hands a frame over, so that the frame and its shape are shown together. A maximized or fullscreen window keeps its
   declaration; the compositor decides what applies (no radius when maximized, nothing in full
   screen). Before the window opens, the backend asks the compositor in a connection of its own
   whether it offers the protocol, and closes it; a compositor that does not answer within 300 ms
