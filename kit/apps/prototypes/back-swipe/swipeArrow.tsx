@@ -42,7 +42,6 @@ const Side = tiwi.view`
   flex
   flex-col
   justify-center
-  pointer-events-none
 
   ${{
     way: {

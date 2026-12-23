@@ -1,6 +1,7 @@
 // One page of the window (backSwipeWindow.tsx): a row of cards that scrolls sideways, over folders
 // that open the next page. The page itself scrolls up and down.
 import type { FC } from "react";
+import { Tr } from "@rouge-kit/intl";
 import { chevronRight, folder } from "@rouge-kit/icons";
 import { Column, Icon, Pressable, Row } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
@@ -118,7 +119,7 @@ export const SwipePage: FC<SwipePageProps> = props => {
   return (
     <Page testID={testID}>
       <Content>
-        <Heading>Recent (this row scrolls sideways)</Heading>
+        <Heading><Tr>Recent (this row scrolls sideways)</Tr></Heading>
         <Strip horizontal scrollBar={false} testID={`${testID}-strip`}>
           <Cards>
             {CARDS.map(n => (
@@ -128,7 +129,7 @@ export const SwipePage: FC<SwipePageProps> = props => {
             ))}
           </Cards>
         </Strip>
-        <Heading>Folders</Heading>
+        <Heading><Tr>Folders</Tr></Heading>
         <Folders>
           {place.folders.map(name => (
             <Folder key={name} label={name} onPress={onOpen}>

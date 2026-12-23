@@ -5,6 +5,7 @@
 // - `give` (C): the page moves a little, the arrow in the gap.
 import { useEffect, useState, type FC } from "react";
 import { instantly } from "@rouge-kit/react";
+import { t } from "@rouge-kit/intl";
 import { chevronLeft, chevronRight } from "@rouge-kit/icons";
 import { IconButton, JoinedButtons, Toolbar, ToolbarSpace, ToolbarTitle, WindowContent, WindowFrame } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
@@ -93,7 +94,6 @@ const Veil = tiwi.view`
   bg-black
   opacity-0
   motion-move
-  pointer-events-none
 `;
 
 //
@@ -163,9 +163,9 @@ export const BackSwipeWindow: FC<BackSwipeWindowProps> = props => {
       testID={testID}
       toolbar={(
         <Toolbar>
-          <JoinedButtons label="Navigation">
-            <IconButton icon={chevronLeft} label="Back" isDisabled={!canGoBack} onPress={() => step(-1)} testID={`${testID}-back`} />
-            <IconButton icon={chevronRight} label="Forward" isDisabled={!canGoForward} onPress={() => step(1)} testID={`${testID}-forward`} />
+          <JoinedButtons label={t`Navigation`}>
+            <IconButton icon={chevronLeft} label={t`Back`} isDisabled={!canGoBack} onPress={() => step(-1)} testID={`${testID}-back`} />
+            <IconButton icon={chevronRight} label={t`Forward`} isDisabled={!canGoForward} onPress={() => step(1)} testID={`${testID}-forward`} />
           </JoinedButtons>
           <ToolbarTitle title={PLACES[stack[at]!]!.name} testID={`${testID}-title`} />
           <ToolbarSpace />
