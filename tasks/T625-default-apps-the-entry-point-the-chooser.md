@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:47Z
+updated: 2026-12-23T12:49Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -179,3 +179,4 @@ Lean: 1
 - 2026-12-23T12:47Z Found, on the coordinator's rule about binaries left in a build slot: my mutation jobs left the last native module they built, with one fix taken out, in the slot (slot 2 from 10:42Z, slot 1 from 11:39Z, each until the next build there).
   - The script now deletes it. The job in the queue was sent before that and will leave one more: told to the coordinator.
 - 2026-12-23T12:47Z Correction to the entry before: slot 1 held such a module from 10:05Z as well, until the next build there, and again from 11:39Z.
+- 2026-12-23T12:49Z The coordinator started a kit run with x86_64 on 9562e83b6: run 51336124569. It is the first compile of this head; I read it myself. The job on the build machine stays for what only it shows: each fix taken out, and whether a real user manager and namespaces work there.

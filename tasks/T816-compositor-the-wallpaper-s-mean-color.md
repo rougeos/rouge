@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:47Z
+updated: 2026-12-23T12:49Z
 parent: T612
 ---
 
@@ -42,3 +42,8 @@ The plan is in `kit/docs/proposals/wallpaper-tint.md`, section 7, on T612's bran
   - What 'done' means now, in place of the tint event above: version 2 with set_fill; the fill drawn wherever the surface is; tinted 30% in Oklab, in light and dark, against the note's numbers; a version 1 client unchanged.
   - The branch is kit/t816-material-fill.
 - 2026-12-23T12:47Z The coordinator, on #5812: the plan changes. The compositor draws the window's fill, tinted, over the blur; the app only tells its fill (T815) and learns nothing of the wallpaper. The Done-when items that speak of a tint event to the app are replaced by the design's section 7. Start now with a color given by the check.
+- 2026-12-23T12:49Z First form written and pushed (4c57269b2); nothing of it is compiled yet.
+  - The fill is a scene element of its own (src/fill.rs), in front of the blur and behind the surface, so that no cap or failure of the blur can leave a hole. The protocol's version 2 has set_fill, one color; no event was added.
+  - No cross-fade: the wallpaper itself changes in one frame (T810), and the tint changes in that same frame.
+  - A new step of the headless check, fills: tones against the design's numbers, the blur off, failing and past its caps, fullscreen, a stopped client, a killed one, a popup, a layer surface.
+  - The desktop workflow is started by hand on it; the build machine has 12 jobs waiting.

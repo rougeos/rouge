@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:47Z
+updated: 2026-12-23T12:49Z
 parent: T497
 ---
 
@@ -16,7 +16,7 @@ T497 observed an external SQLite commit with data_version advancing from 2 to 3.
 ## Done when
 
 - [x] Reproduce with generated data and check other supported platforms. Preserve the synchronous in-process update path and shared reads.
-- [ ] Agree how to recover missed events while a reader is subscribed. Keep idle cost bounded and stop monitoring after the last reader leaves.
+- [x] Agree how to recover missed events while a reader is subscribed. Keep idle cost bounded and stop monitoring after the last reader leaves.
 
 ## Log
 
@@ -37,3 +37,6 @@ T497 observed an external SQLite commit with data_version advancing from 2 to 3.
   - Tests: 14 new ones in external.test.mjs. Each part of the repair was taken out in turn, and a test failed each time. Under load on Linux, external.test.mjs passed 100 of 100.
   - Not checked: x86_64, and an app with a window.
 - 2026-12-23T12:47Z checked: Reproduce with generated data and check other supported platforms. Preserve the synchronous in-process update path and shared reads.
+- 2026-12-23T12:48Z checked: Agree how to recover missed events while a reader is subscribed. Keep idle cost bounded and stop monitoring after the last reader leaves.
+- 2026-12-23T12:48Z The coordinator agrees to item 2 as built: no regular check while all is well, five short checks in 4 s after each write to the log, nothing without a reader, and one check a second only when the system refuses the watch, said once in the app's log. The limit is accepted: a commit that becomes readable more than 4 s after its last write shows with the next one. Its run is the joint one 1223s, with macOS.
+- 2026-12-23T12:49Z Under load on Linux, live.test.mjs passed 100 of 100 too.

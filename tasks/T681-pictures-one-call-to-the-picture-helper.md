@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:47Z
+updated: 2026-12-23T12:49Z
 ---
 
 ## Goal
@@ -126,3 +126,15 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 - 2026-12-23T12:47Z checked: The call takes an open file, a size in display pixels, fit or fill, and a page; it can be canceled; it gives a DecodedImage with the original size, the number of pages and the kind, or one of the helper's error words
 - 2026-12-23T12:47Z checked: What the helper sends is checked before it is believed: one short line, whole sizes no larger than asked, exactly that many bytes
 - 2026-12-23T12:47Z checked: On main, with its entry in changes.md; the apps coordinator told
+- 2026-12-23T12:48Z The real helper passes the framework's script on the x86_64 test machine: 15 of 15, exit 0.
+  - The helper takes 91 ms for the 24-megapixel JPEG at the panel's size. The bar of 100 ms runs from the key press to the screen, so 9 ms are left for everything else.
+  - A miss of about one frame is expected for that photo: an estimate, not a measurement. The thumbnail stands in the panel meanwhile.
+  - Told to the coordinator before anything is built around it. It is measured from key press to screen in the panel's step.
+- 2026-12-23T12:49Z The helper's 91 ms is a median of 20 runs, 87.7 to 93.6, timed until its process has closed.
+  - The call waits for that close too, since the exit status is part of the check of an answer.
+  - For the panel's step: measure the time from the last pixel to the close, and only then judge whether the picture can be handed over before it.
+  - The base's side offers to look at the decoder if the panel, measured from the key press, misses the bar.
+- 2026-12-23T12:49Z The coordinator's word on the bar (12:49Z): nothing changes now.
+  - A miss of one frame on the heavy photo is accepted, if the thumbnail stands until the picture is there and the change is not seen as a jump.
+  - Decoding the next row ahead stays out.
+  - For the panel's step: figures from the key press to the picture on screen, for the heavy photo and an ordinary one; and a check that thumbnail and picture fill the same box, with no empty frame between.

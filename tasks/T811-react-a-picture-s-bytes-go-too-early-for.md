@@ -1,11 +1,11 @@
 ---
 id: T811
 title: React: a picture's bytes go too early for an off-screen picture, and stay after the last window has closed
-status: queued
+status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:47Z
+updated: 2026-12-23T12:49Z
 ---
 
 ## Goal
@@ -29,3 +29,4 @@ The kit coordinator's order (#5690): the first, then T806, then the second.
   - Items 1 and 2 fall away until pictures draw images. They are left unticked: no test was written.
   - Item 3, the bytes kept after the last window has closed, stands. It comes after T806.
 - 2026-12-23T12:47Z Items 1 and 2 are struck by the coordinator: the blank off-screen picture was not a fault of the bytes (T736's agent traced it). Item 3 stands: an app without a window must hold no picture's bytes.
+- 2026-12-23T12:49Z started

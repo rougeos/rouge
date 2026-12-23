@@ -5,8 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
-waiting: the owner
+updated: 2026-12-23T12:51Z
 preview: canvas kit/t612-wallpaper-tint: Window edge: light, today and the double line; Wallpaper tint: choose; Wallpaper tint: the tones
 ---
 
@@ -72,6 +71,17 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - Its one cost: over something dark the line is lighter than what is around it, so it reads as a thin gray outline. The new Night row shows that.
   - In "Wallpaper tint: choose", the "Light line" switch has both on whole windows.
   - My pick: the gray. The double line then shows over every wallpaper, which is what you liked in dark. Your turn: the gray, the black, or something between.
+- 2026-12-23T12:48Z owner: What does macOS do in light mode?
+- 2026-12-23T12:48Z agent, state: seen
+- 2026-12-23T12:49Z agent: In light, macOS has one faint, see-through dark line outside the window. It is close to the black one, on the left in the preview.
+  - We measured it earlier, from outside, on macOS 27 in the test machine. Below the window's bottom edge, the first pixel is 42% dark and the next one, which is only shadow, is 31%. So the line itself adds about 16%. Ours is 22%.
+  - At the top edge it is fainter still: the first pixel is about 20% dark, line and shadow together.
+  - In dark, macOS's line is nearly solid black, 90 to 98%. So it has the same difference between light and dark that you noticed in ours.
+  - What I can't tell you: whether macOS also has a light line inside the edge in light mode. We only measured that one in dark, where it is there.
+  - So the black at 22% is the macOS look. The gray is our own: firmer, and visible over a dark wallpaper, where macOS's line mostly disappears. I still prefer the gray for that reason, but if you want it to feel like macOS, take the black.
+  - Your turn: the gray, or the black?
+- 2026-12-23T12:51Z owner: Let's go for the 22% option we already had.
+- 2026-12-23T12:51Z agent, state: seen
 
 ## Done when
 
@@ -149,3 +159,6 @@ Clean room: public documentation and behavior observed from outside only; no cod
 - 2026-12-23T12:39Z The framework's and the compositor's pieces are tasks now: T815 and T816.
   - The design note's section 7 is rewritten: the compositor paints the tinted fill, and no app is told the wallpaper's color (d66a04a71).
   - The light line is still the owner's to choose: the gray, the black, or something between.
+- 2026-12-23T12:49Z The owner, 2026-12-23T12:48Z: "What does macOS do in light mode?"
+  - Answered from the measurements in kit/design/tokens.md (T142, T155): one faint see-through dark line outside, about 16% on top of the shadow; ours is 22%. Whether it has a light line inside in light was never measured, and the answer says so.
+  - The choice, gray or black, is still open.
