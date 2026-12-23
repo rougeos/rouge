@@ -15679,6 +15679,23 @@ def dialogs(renderer, target, work):
         a("d close q")
         f("d close ask")
 
+        # A dialog that is not modal is over its window, which has the keyboard.
+        a("d open loose 160 100 33aaaa over=main")
+        got = {}
+        for what in ("a launcher", "a menu of the bar"):
+            k.click(k.corner(ia))
+            at = k.keyboard()
+            if what == "a launcher":
+                k.strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+                k.strip("layer-destroy launcher")
+            else:
+                k.click((400, 10))
+                k.strip("popup-of strip 380 60 40 22aa22 grab last")
+                k.strip("popup-destroy")
+            got[what] = (at, k.keyboard(), k.order())
+        a("d close loose")
+        expect(list(got.values()) == [(ia, ia, [ib, ia, "loose"])] * 2, f"a window has the keyboard under its own dialog that is not modal, and has it back after a launcher and after a menu of the bar: {got}")
+
         # The dialog between goes, and the handle after it.
         f(opens)
         f("d open sub 80 60 33aaaa modal over=ask")
