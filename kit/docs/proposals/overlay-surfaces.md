@@ -334,8 +334,8 @@ into the image's, whose element names its own features); the popup path runs onl
   points, before the switch can ever be the default.
 - **The material behind a popup (T530).** On our desktop, the compositor's blur behind a popup's
   region. On macOS the material stays opaque until the owner rules (section 14, item 5).
-- **The safe triangle across surfaces,** with a check that moves through it and one that leaves
-  it (`os.<path>.triangle`, `triangle-out`).
+- **The safe triangle across surfaces:** done, with a check that moves through it and one that
+  leaves it (`os.<path>.triangle`, `triangle-out`).
 - **The cost:** one frame at 60 Hz at most over the in-window menu, from the press to the first
   frame, on the laptop's GPU (measured at its trial). On the CPU painter it is about 8 ms, all
   after the view (the surface's creation, its configure and its first paint); the figures are in
@@ -356,15 +356,17 @@ points tall. So there the popup path is on whatever `KIT_OVERLAY_SURFACES` says.
 first version: a screen reader does not read such a menu yet, and its material is opaque until the
 compositor's blur covers popups (T530).
 
-What follows was read in the sources, not run.
-
-**The compositor.** Its rules allow it today:
+**The compositor.** Its rules allow such a popup:
 
 - A popup's grab is accepted from a layer surface, for a press the client itself received (its last
   16 inputs are remembered) while it has the pointer. The bar need not have the keyboard.
 - Such a popup is kept within the whole output, not the usable area.
-- No headless step opens a popup from a layer surface. One is added: opened by a press, the keyboard
-  in the menu, a press on a window and on the desktop, the keyboard back where it was.
+- No headless step opened a popup from a layer surface. `bar_menus` does: opened by a press, the
+  keyboard in the menu, then each way it can end, the keyboard back where it was.
+- What it had to learn: a bar never takes the keyboard, so when its menu ends the keyboard goes to
+  the active window, never to the menu's root, and to nobody when no window is active. A bar's press
+  still opens its next title's menu, though the keyboard went to the window between the two. A layer
+  surface that goes takes its open menu's grab with it.
 
 **The renderer (P5, `popup-of-layer`).** A layer surface and the popups share one connection, so a
 popup needs only another kind of parent. From its window a popup host takes four things, and an
@@ -373,26 +375,29 @@ overlay on a layer surface has each:
 | | From a window | From a layer surface |
 | --- | --- | --- |
 | Parent object | its `xdg_surface`, given to `get_popup` | none given to `get_popup`; then the layer surface's own `get_popup`, before the first commit |
-| The press for the grab | the listener on its surface | the serial its own input code keeps, presses only |
+| The press for the grab | the record of presses, by the window's surface | the same record, by the layer surface: it holds the presses of every surface of the app |
 | Geometry | the window's geometry | the surface's size, from 0, 0 |
 | Scale and wake | the window's handle | the overlay's handle |
 
 - `PopupHost::bind_overlay` beside `bind_window`; the rest of the host does not change.
-- The popups go before their parent: when the surface is hidden, closed or made again, the host
-  dismisses them first, as the protocol asks.
+- The popups go before their parent, as the protocol asks: just before the renderer destroys a
+  layer surface, for whatever reason (hidden, closed, made again), it ends the popups that hang from
+  it, topmost first, and tells their host.
 
-**Our backend.** `popups.rs` binds to the window when it is made; for a shell app it binds to the
-overlay once that is shown, and again when it is shown anew. `enabled()` is true for a shell app.
-The rest works on the tree and stays.
+**Our backend.** `popups.rs` binds to the window when it is made; for a shell app it binds once to the
+overlay the tree lives in, which finds its layer surface anew each time it is shown. `enabled()` is
+true for a shell app. The rest works on the tree and stays.
 
-**Along the bar with a menu open.** The pointer's moves over the bar should still reach it, being
-the same app's surface. To see when it runs:
+**Along the bar with a menu open.** The pointer's moves over the bar still reach it, being the same
+app's surface.
 
-- The next menu opens after the first is destroyed, with the first press's serial: whether the
-  renderer still offers that serial, and the compositor still takes it.
-- The layer that catches a press outside a menu fills the bar's tree: it must not hide the other
-  titles from the pointer.
-- The keyboard must not go to the window and back between two menus.
+- The next menu opens after the first is destroyed, with the first press's serial.
+- A menu bar hears the pointer over its other titles through live areas laid over them, which it
+  puts inside the open menu's overlay (`menuBar.tsx`). In a popup they had no title to stand on, so a
+  popup path had no such moves, in a window either. They stay in the window now, above the layer that
+  catches a press outside the menu.
+- The keyboard goes to the window and back between two menus, in one turn of the compositor. The
+  window's look does not change.
 
 **Opened by a key** (not in the first version). The bar reads the system's keys from the
 compositor's feed, so it has no input of its own to show for a grab. The way: the compositor accepts

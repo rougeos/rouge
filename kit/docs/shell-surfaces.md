@@ -125,6 +125,30 @@ with the same fields.
   is what the display shows there, not the app's own render ([backend.md](backend.md), "The
   inspect interface").
 
+## Menus
+
+A `Menu`, a `MenuBar` or a `ContextMenu` in a `<ShellSurface>` is written as in a window (T879):
+
+- **It opens out of the surface**, in a surface of its own: under a bar 28 points tall there is room
+  for nothing. It does so whatever the switch for ordinary windows says (`KIT_OVERLAY_SURFACES`,
+  [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md)), and stays on the screen.
+- **It has the keyboard while it is open**, also from a surface that never takes it
+  (`keyboard="never"`, the default): arrows, Return, Escape and letters go to the menu. The window that
+  was active stays active, and has the keyboard again once the menu closes.
+- **A press anywhere else closes it**, and does nothing more: not in a window, on the desktop or on
+  the bar. A press on the open menu's own title closes it too.
+- **It goes with its surface**: when the surface is removed, made again or closed by the display
+  server with a menu open, the menu closes first and the keyboard goes back to the window.
+- **With no window active** (after a press on the desktop), a menu opened and closed leaves it so.
+
+Limits of this first version:
+
+- A screen reader does not read such a menu yet: its items are in no accessibility or inspect tree
+  (T535, the next step).
+- Its material is opaque: the compositor's blur does not cover popups yet (T530).
+- A tooltip, and a dialog placed against nothing, still draw inside the surface, clipped to it.
+- No key opens a menu of the bar yet: a popup takes the keyboard on a press only.
+
 ## Where no shell surface can be had
 
 A shell surface is made only where the display server offers one to this process: our compositor
@@ -336,8 +360,6 @@ Each is a present limit of what is built, not a principle:
   (271 ms after a kill, when started again), 291 MB resident (peak 318 MB), idle 20 ms of CPU in
   10 s and no frame. The memory is the cost to cut: a painter on the CPU for surfaces is the
   candidate, measured against this.
-- **Popups from a surface** (a menu opened from a bar) are needed before the menu bar is a real
-  piece; not built.
 - **The exit with 69 is not checked in CI**: sway offers layer surfaces to every client, and our
   compositor is not in the job yet. It was seen by hand against our compositor (an ordinary client
   exits 69 with its reason line; a shell process is shown), and the path is a unit test of
@@ -375,5 +397,9 @@ Each is a present limit of what is built, not a principle:
   not `shown`, until it is on screen; and the desktop's background (`apps/shell-background`) as it
   ships, from its own declaration: shown, the display's size, its wallpaper's colors at two corners
   and a window over it. Each check waits for `shown`, bounded, and reads once.
-- Our compositor (`desktop/compositor`, T241) is not in this job yet: adding it is the next step,
-  its cost said first (its build is about a minute on an arm64 runner).
+- `packages/components/test/shell_menus.py`, the behaviour part `shell-menus` (second shard, against
+  our compositor): menus out of a bar that never takes the keyboard, the list above step by step,
+  the bar taken away and the scale changed with a menu open included. The compositor's side is its
+  own check's step `bar_menus` (`desktop/compositor/test/headless-check.py`).
+- Our compositor (`desktop/compositor`, T241) is not in the `shell` part's job yet: adding it is the
+  next step, its cost said first (its build is about a minute on an arm64 runner).
