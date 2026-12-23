@@ -239,9 +239,11 @@ class Shared(unittest.TestCase):
         def jobs(done):
             names = ["build (arm64)", "macos (arm64)", "conformance (arm64)", "behaviour (arm64)", "unit-pictures (arm64)"]
             state = lambda ended: {"status": "completed" if ended else "in_progress", "conclusion": "success" if ended else None}
-            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": 6, "jobs": [
+            self.write("runs_105_jobs_per_page_100_page_1", json.dumps({"total_count": 7, "jobs": [
                 {"id": 1, "name": n, "started_at": at(0), "completed_at": at(9), **state(done)} for n in names]
-                + [{"id": 2, "name": "build (x86_64)", "started_at": at(0), "completed_at": None, **state(False)}]}))
+                + [{"id": 2, "name": "build (x86_64)", "started_at": at(0), "completed_at": None, **state(False)},
+                   # Red, and it decides nothing (T1034).
+                   {"id": 3, "name": "macos-27 (arm64)", "started_at": at(0), "completed_at": at(9), "status": "completed", "conclusion": "failure"}]}))
         jobs(False)
         said = io.StringIO()
         def wait(runs):
@@ -253,6 +255,7 @@ class Shared(unittest.TestCase):
         (code, when), = self.together([wait], [(1000, lambda: jobs(True))])
         self.assertEqual(code, 0, said.getvalue())
         self.assertIn("the jobs that count have ended: passed; x86_64 is still running", said.getvalue())
+        self.assertIn("failure      macos-27 (arm64)", said.getvalue())
         self.assertLessEqual(when, 1000 + 140)
         asked = [t for t, path in self.calls() if "jobs" in path]
         self.assertGreater(asked[0], 12 * 60)
