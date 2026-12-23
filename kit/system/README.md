@@ -108,7 +108,8 @@ shown, among the players that announce themselves
 on the session bus by the media player interface (MPRIS, names under `org.mpris.MediaPlayer2.`).
 The helper subscribes to three things the bus filters for it, the namespace's names changing owner,
 the players' `PropertiesChanged` and their `Seeked`, so that the bus's other traffic never wakes it; it lists the
-players once at the start and reads each whole (`GetAll` of the root and the player interfaces), in
+players once at the start and reads each whole (`GetAll` of the player interface, and who the player
+is, of the bus), in
 a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody. What
 such a read leaves out is not there, a song included; what a change leaves out is as it was.
 
@@ -118,10 +119,20 @@ such a read leaves out is not there, a song included; what a change leaves out i
   until one starts playing; the bar's is the one that matters.
 - **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
   player, never a bus name), `track` (a number it counts for each song: another when the title, the
-  artist or the player's `mpris:trackid` changes, past what is shown of them too), `name` (its
-  `Identity`), `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
+  artist or the player's `mpris:trackid` changes, past what is shown of them too), `appId` (below),
+  `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
   (`playing`, `paused`, `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` (all
   false when its `CanControl` is); `length` and `position` (below).
+- **The app behind it** (`artwork/src/process.rs`, D408). `appId` is found from the process that holds
+  the player's connection, by the descriptor the bus gives. It is an app's in two cases:
+  - it is in the scope of a running instance of a sandboxed app, whose facts say the same app;
+  - it is in the unit the image ships for the app, `app-<id>.service`, in the account's `app.slice`.
+
+  Every other is `null`, a program started in a terminal among them. Every doubt is too.
+  - The names a player gives itself, on the bus and in its `Identity`, are not read or passed on: any
+    program can take them.
+  - A sandboxed app can enter no other app's scope or unit. A program outside every sandbox could, as
+    it could do anything else in the person's name.
 - **The length and the position.** `length` is the track's `mpris:length` in seconds (to the
   millisecond), `null` for a stream with none. `position` is `{"seconds","rate"}`: where the track
   is as the line is written, and how fast it moves from there, its `Rate` while it plays and 0
@@ -148,7 +159,7 @@ such a read leaves out is not there, a song included; what a change leaves out i
     have ended. A read that follows holds up nobody.
   - A read is of a player by its number: one that leaves and comes back on its connection is another
     player, read afresh, and the answer of a read begun before is not taken for it.
-- **Another app's text.** `name` is cut to 128 characters, `title` and `artist` to 256. Control
+- **Another app's text.** `title` and `artist` are cut to 256 characters. Control
   characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
   controls go, the ends are trimmed, and nothing left is `null`.
 - **Ten lines a second at most.** A player can change its title as often as it likes; the helper
@@ -248,7 +259,7 @@ its first step: a picture inside the player's message (`data:`), and a file of a
   a person listens to.
 - **Who may name a file:** a player whose process, by the descriptor the bus gives, is in the scope
   of a running instance of a sandboxed app, whose facts say the same app and name another process
-  of that scope. Every doubt is "no": such a player may send a picture inside its message, no more.
+  of that scope (`artwork/src/process.rs`). An app of the image in its own unit is not one. Every doubt is "no": such a player may send a picture inside its message, no more.
 - **Which file:** in the app's own `/tmp`, its data folder or its runtime folder, found from the
   folder above that the app cannot replace, with no link followed at any step.
 - **The bytes** are copied into a sealed memory file, 10 MB at most, and that is all the decoder is
@@ -308,6 +319,8 @@ python3 tests/licences.py --metadata        # the crates against the list below
   wakeups are counted on its own threads; the JavaScript engine's (its scheduler of delayed tasks
   and its workers, which run the engine's own housekeeping at times of its choosing, seen once
   more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
+- `fake-helper/` is the helper with stand-in control groups and units, for the player family's checks
+  only; it is never shipped, and `kit-system` itself reads no setting that changes them.
 - `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process
   a player, so that a check can stop one (SIGSTOP) to make a player that never answers, or hold
   its reads from its first moment (`--hold`). `tests/player.py` starts a private session bus and

@@ -2,8 +2,11 @@
 
     python3 tests/player.py TARGET_DIR
 
-TARGET_DIR holds kit-system and kit-system-fake-player (cargo's release folder). Prints one PASS or
-FAIL line a case, and exits non-zero on any FAIL. The cases: no bus, one that cannot be followed,
+TARGET_DIR holds kit-system, kit-system-fake-helper and kit-system-fake-player (cargo's release
+folder). Prints one PASS or FAIL line a case, and exits non-zero on any FAIL. A check cannot put a
+process in a control group of its choosing, so most cases run the first's stand-in, the same
+program told each player's group; each player is an app of the image's in its own unit unless its
+case says otherwise. The cases: no bus, one that cannot be followed,
 the bus found with no address given, no player, one, two (the last to start playing shown), the
 shown one ending, the writes (done, pressed on another player, refused in the player's words, one
 the player cannot do, in order behind a slow one), a player that never answers (a read and a write,
@@ -14,6 +17,10 @@ The track's length and position: read with the track, moving while it plays (and
 while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
 track never with the last one's position, a stream with no length, lengths, positions and rates
 that lie, a position not answered (null in 2 s) or refused, and a seek of a player not shown.
+The app behind a player (T825, D408): a sandboxed app, an app in its own unit, and nobody for a
+program that takes another app's name on the bus and in what it says of itself, for a unit that is
+not the image's and for a sandbox whose facts name another app; and nobody, by the shipped program,
+for a player that is no app.
 What a player says in its errors, on the helper's standard error: one line, no control character.
 The start (T719): a bus that comes later, one that takes the connection and never answers, one that
 lets nobody follow it, each said and then found by itself; the input closed at each of these
@@ -23,7 +30,8 @@ a few times a second at most; and one that leaves and comes back on its connecti
 import json, math, os, select, signal, socket, subprocess, sys, tempfile, time
 
 target = sys.argv[1]
-HELPER = os.path.join(target, "kit-system")
+SHIPPED = os.path.join(target, "kit-system")
+HELPER = os.path.join(target, "kit-system-fake-helper")
 FAKE = os.path.join(target, "kit-system-fake-player")
 SOURCE = "player.current"
 failed = 0
@@ -86,16 +94,29 @@ daemon = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=
 bus_pid = int(daemon.stdout.split()[1])
 others = []
 address = f"unix:path={bus_path}"
-env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, MALLOC_ARENA_MAX="2")
+# What the stand-in helper is told of the processes and the units there.
+groups, units = os.path.join(state, "groups"), os.path.join(state, "units")
+open(groups, "w").close()
+os.mkdir(units)
+SLICE = f"/user.slice/user-{os.getuid()}.slice/user@{os.getuid()}.service/app.slice"
+env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, XDG_RUNTIME_DIR=state, KIT_FAKE_GROUPS=groups, KIT_FAKE_UNITS=units, MALLOC_ARENA_MAX="2")
 
 
 class Fake:
     """A stand-in player, a process of its own."""
 
-    def __init__(self, name, *args, bus=None, **change):
+    def __init__(self, name, *args, bus=None, group=None, **change):
         self.name = name
         its = dict(env, DBUS_SESSION_BUS_ADDRESS=f"unix:path={bus}") if bus else env
-        self.proc = subprocess.Popen([FAKE, name, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=its)
+        if group is None:
+            group = f"{SLICE}/app-org.example.{name}.service"
+            open(os.path.join(units, f"app-org.example.{name}.service"), "w").close()
+
+        def join():
+            # In its group before it is on the bus.
+            with open(groups, "a") as f:
+                f.write(f"{os.getpid()} {group}\n")
+        self.proc = subprocess.Popen([FAKE, name, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=its, preexec_fn=join)
         self.out = Lines(self.proc)
         assert self.out.next() == "fake-player: ready", f"the stand-in {name} did not start"
         self.calls, self.reads = [], 0
@@ -136,11 +157,11 @@ class Fake:
         self.proc.wait(5)
 
 
-def start_helper(extra_env=None, drop=(), stderr=None):
+def start_helper(extra_env=None, drop=(), stderr=None, program=HELPER):
     e = dict(env, **(extra_env or {}))
     for k in drop:
         e.pop(k, None)
-    proc = subprocess.Popen([HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=e)
+    proc = subprocess.Popen([program, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=e)
     return proc, Lines(proc)
 
 
@@ -184,7 +205,7 @@ def timed(out, quiet=0.3):
     return got
 
 
-NONE = {"isPresent": False, "player": None, "track": None, "name": None, "title": None, "artist": None, "state": None,
+NONE = {"isPresent": False, "player": None, "track": None, "appId": None, "title": None, "artist": None, "state": None,
         "canPlay": False, "canPause": False, "canGoNext": False, "canGoPrevious": False, "length": None, "position": None}
 
 try:
@@ -234,28 +255,28 @@ try:
     report(first == {"family": "player", "protocol": 1} and value(line) == NONE, "no-player", json.dumps(line))
 
     # One player, read whole when it comes.
-    alpha = Fake("alpha", status="Paused", title="Song", artist=["One", "Two"], identity="Alpha")
-    v, _ = until_value(out, lambda v: v["isPresent"] and v["title"] == "Song" and v["name"] == "Alpha")
-    report(v == {"isPresent": True, "player": v and v["player"], "track": v and v["track"], "name": "Alpha", "title": "Song", "artist": "One, Two",
+    alpha = Fake("alpha", status="Paused", title="Song", artist=["One", "Two"])
+    v, _ = until_value(out, lambda v: v["isPresent"] and v["title"] == "Song")
+    report(v == {"isPresent": True, "player": v and v["player"], "track": v and v["track"], "appId": "org.example.alpha", "title": "Song", "artist": "One, Two",
                  "state": "paused", "canPlay": True, "canPause": True, "canGoNext": True, "canGoPrevious": True,
                  "length": None, "position": {"seconds": 0.0, "rate": 0.0}},
            "one-player", json.dumps(v))
     alpha_id = v and v["player"]
 
     # A second: shown once it starts playing (the last to start), and the first again when it does.
-    beta = Fake("beta", status="Stopped", title="Other", identity="Beta")
+    beta = Fake("beta", status="Stopped", title="Other")
     out.drain()
     beta.tell({"status": "Playing"})
-    v, _ = until_value(out, lambda v: v["name"] == "Beta")
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.beta")
     report(v and v["state"] == "playing", "the-last-to-start-playing", json.dumps(v))
     beta_id = v and v["player"]
     alpha.tell({"status": "Playing"})
-    v, _ = until_value(out, lambda v: v["name"] == "Alpha")
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.alpha")
     report(v and v["state"] == "playing" and v["player"] == alpha_id, "the-last-to-start-playing-again", json.dumps(v))
 
     # The shown one ends: the one before it is shown.
     alpha.quit()
-    v, _ = until_value(out, lambda v: v["name"] == "Beta")
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.beta")
     report(v and v["player"] == beta_id, "the-shown-one-ends", json.dumps(v))
     out.drain()
 
@@ -325,17 +346,17 @@ try:
     time.sleep(2.5)
     gamma.tell({"hold": False, "status": "Paused", "title": "Third"})
     v, seen = until_value(out, lambda v: v["isPresent"])
-    report(v and v["name"] == "Beta", "read-again-when-it-speaks", json.dumps(seen[-1:]))
+    report(v and v["appId"] == "org.example.beta", "read-again-when-it-speaks", json.dumps(seen[-1:]))
     gamma.quit()
     out.drain()
 
     # Text of any length, cut; control characters become a space or go; nothing left is null. (No
     # NUL: the bus refuses a string that holds one, and ends the connection that sent it.)
-    beta.tell({"title": "x" * 10_000, "artist": ["\u202e\u2066"], "identity": "B\u0001e\nt\u0085a\u2028!"})
-    v, _ = until_value(out, lambda v: v["title"] and v["title"].startswith("x") and v["name"] != "Beta")
-    report(v and len(v["title"]) == 256 and v["artist"] is None and v["name"] == "B e t a !", "text-cut-and-cleaned",
-           json.dumps({k: (v[k][:20] + f"... ({len(v[k])})" if k == "title" else v[k]) for k in ("title", "artist", "name")} if v else None))
-    beta.tell({"title": "a\u202eb\u200fc\u2069", "identity": "Beta"})
+    beta.tell({"title": "x\u0001y\nz\u0085a\u2028!" + "x" * 10_000, "artist": ["\u202e\u2066"]})
+    v, _ = until_value(out, lambda v: v["title"] and v["title"].startswith("x"))
+    report(v and len(v["title"]) == 256 and v["artist"] is None and v["title"].startswith("x y z a !xx"), "text-cut-and-cleaned",
+           json.dumps({k: (v[k][:20] + f"... ({len(v[k])})" if k == "title" else v[k]) for k in ("title", "artist")} if v else None))
+    beta.tell({"title": "a\u202eb\u200fc\u2069"})
     v, _ = until_value(out, lambda v: v["title"] and v["title"].startswith("a"))
     report(v and v["title"] == "abc", "bidirectional-controls-go", json.dumps(v and v["title"]))
     out.drain()
@@ -492,7 +513,7 @@ try:
     many[-1].quit()
     many = many[:-1]
     line = out.json(3.0)
-    report(value(line) and value(line)["name"] == "Beta", "under-the-cap-again", json.dumps(line))
+    report(value(line) and value(line)["appId"] == "org.example.beta", "under-the-cap-again", json.dumps(line))
     for f in many:
         f.quit()
     out.drain(1.0)
@@ -500,7 +521,7 @@ try:
     # At rest: two players, one of them playing a track; nothing changing. No line, and no wakeup
     # of any of the helper's threads.
     delta = Fake("delta", status="Playing", title="Fourth", length=300_000_000)
-    v, _ = until_value(out, lambda v: v["name"] == "delta" and v["position"])
+    v, _ = until_value(out, lambda v: v["appId"] == "org.example.delta" and v["position"])
     out.drain(1.0)
     before = threads_of(helper.pid)
     time.sleep(10)
@@ -532,7 +553,7 @@ try:
         other, other_out = start_helper(stderr=said)
         other_out.drain()
         delta.tell({"gone": words, "status": "Playing"})
-        v, _ = until_value(other_out, lambda v: v["name"] == "delta" and v["state"] == "playing")
+        v, _ = until_value(other_out, lambda v: v["appId"] == "org.example.delta" and v["state"] == "playing")
         a, _ = write(other, other_out, 1, "next", v and v["player"])
         other.stdin.close(); other.wait(2)
         said.seek(0)
@@ -555,7 +576,7 @@ try:
     took = time.monotonic() - t
     report(first and took < 1.0, "one-that-speaks-at-each-read-holds-nobody", f"the first value in {took:.2f} s: {json.dumps(first)}")
     beta.tell({"status": "Playing"})
-    v, _ = until_value(other_out, lambda v: v["name"] == "Beta" and v["state"] == "playing", 1.0)
+    v, _ = until_value(other_out, lambda v: v["appId"] == "org.example.beta" and v["state"] == "playing", 1.0)
     report(v is not None, "and-another-is-shown", json.dumps(v and v["title"]))
     talker.called(); talker.reads = 0
     end = time.monotonic() + 3
@@ -581,10 +602,40 @@ try:
     back.tell({"status": "Playing", "title": "Back"})
     v, _ = until_value(other_out, lambda v: v["title"] == "Back" and v["state"] == "playing", 1.0)
     # `sayReads` is said once Back is there, so its first read may be before it.
-    report(after - before >= 1 and v and v["name"] == "back", "one-that-comes-back-is-read-afresh", f"{before} read(s), then {after}: {json.dumps(v)}")
+    report(after - before >= 1 and v and v["appId"] == "org.example.back", "one-that-comes-back-is-read-afresh", f"{before} read(s), then {after}: {json.dumps(v)}")
     back.quit()
     other.stdin.close(); other.wait(2)
     beta.tell({"status": "Paused"})
+    out.drain()
+
+    # The app behind a player: never what it says of itself, nor the name it takes on the bus.
+    facts = os.path.join(state, ".flatpak", "77")
+    os.makedirs(facts)
+    for name, content in (("info", "[Application]\nname=org.example.Sand-Box\n"), ("pid", str(os.getpid()))):
+        with open(os.path.join(facts, name), "w") as f:
+            f.write(content)
+    scope = f"{SLICE}/app-flatpak-org.example.Sand\\x2dBox-77.scope"
+    with open(groups, "a") as f:
+        f.write(f"{os.getpid()} {scope}\n")
+    behind = {
+        "of-a-unit": (None, "org.example.own"),
+        "sandboxed": (scope, "org.example.Sand-Box"),
+        "of-a-program-that-claims-another": (f"/user.slice/user-{os.getuid()}.slice/session-2.scope", None),
+        "of-a-unit-not-the-images": (f"{SLICE}/app-com.rougeos.Files.service", None),
+        "of-a-sandbox-whose-facts-name-another": (f"{SLICE}/app-flatpak-com.rougeos.Files-77.scope", None),
+        "of-no-group": ("", None),
+    }
+    for case, (group, app) in behind.items():
+        one = Fake("own" if group is None else "com.rougeos.Files", group=group, status="Playing", title=case, identity="Files")
+        v, _ = until_value(out, lambda v: v["title"] == case)
+        report(v and v["appId"] == app and "Files" not in json.dumps(v), f"app-{case}", json.dumps(v and v["appId"]))
+        one.quit()
+    shipped, shipped_out = start_helper(program=SHIPPED)
+    one = Fake("com.rougeos.Files", status="Playing", title="shipped", identity="Files")
+    v, _ = until_value(shipped_out, lambda v: v["title"] == "shipped")
+    report(v and v["appId"] is None, "app-of-no-app-by-the-shipped-program", json.dumps(v))
+    one.quit()
+    shipped.stdin.close(); shipped.wait(2)
     out.drain()
 
     # The input closed: the helper ends at once.

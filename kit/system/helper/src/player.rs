@@ -7,10 +7,15 @@
 //!   one that did not answer), and none of those it has read is playing; or the bus lets nobody
 //!   follow it;
 //! - a value: `isPresent` (false with no player), then the player's `player` (a small number the
-//!   helper counts, never a bus name), its `name`, `title`, `artist` and `state`, and what it says
+//!   helper counts, never a bus name), its `appId`, `title`, `artist` and `state`, and what it says
 //!   it can do (`canPlay`, `canPause`, `canGoNext`, `canGoPrevious`); the track's `length` in
 //!   seconds, and its `position`, `{seconds, rate}`: where the track is as the line is written,
 //!   and how fast it moves from there (0 when it does not), so that the app advances it itself.
+//!
+//! The app is the one behind the player, found from its process (kit_artwork::process), and null
+//! where that is not certain: a program that is neither a sandboxed app nor one of the image's in
+//! its own unit. The names a player gives itself, on the bus and in its `Identity`, are no app's
+//! (D408): any program can take them, and neither is passed on.
 //!
 //! The position is read, never polled: a player does not signal it as it moves. It is read with
 //! the player whole, again at a change of track, of state or of rate, and a seek (`Seeked`) says it
@@ -36,9 +41,11 @@
 //! none that answers, does it try again by the clock (bus.rs).
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_lite::StreamExt;
+use kit_artwork::process::Process;
 use kit_artwork::song::{Digest, song};
 use serde_json::{Value as Json, json};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -49,6 +56,7 @@ use zbus::message::Type as MessageType;
 use zbus::zvariant::{OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
 
+use crate::Outside;
 use crate::artwork::{self, Address, Asker, Song, Step};
 use crate::bus::{self, Failure, Tries};
 use crate::lines;
@@ -57,7 +65,6 @@ use crate::reads::{Reads, Who};
 const SOURCE: &str = "player.current";
 const PREFIX: &str = "org.mpris.MediaPlayer2";
 const PATH: &str = "/org/mpris/MediaPlayer2";
-const ROOT_INTERFACE: &str = "org.mpris.MediaPlayer2";
 const PLAYER_INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
 
 /// How long a player has to answer a read or a call.
@@ -65,8 +72,7 @@ const CALL_LIMIT: Duration = Duration::from_secs(2);
 /// The most players kept; past it a newcomer is not read (a desktop has a few; any program on the
 /// bus can announce many).
 const MAX_PLAYERS: usize = 32;
-/// The longest name, and the longest title or artist, in characters.
-const MAX_NAME: usize = 128;
+/// The longest title or artist, in characters.
 const MAX_TEXT: usize = 256;
 /// The longest refusal passed on.
 const MAX_DETAIL: usize = 400;
@@ -89,8 +95,8 @@ enum Event {
     /// A player's properties changed: (its unique name, the interface, the values, the names of
     /// those that changed without their value).
     Changed(String, String, HashMap<String, OwnedValue>, Vec<String>),
-    /// A player was read: its root's and player's properties, with when the player's answered.
-    Read(Who, Option<(HashMap<String, OwnedValue>, HashMap<String, OwnedValue>, Instant)>),
+    /// A player was read: the app behind it, and its properties with when they were answered.
+    Read(Who, Option<(Option<String>, HashMap<String, OwnedValue>, Instant)>),
     /// A player's position was read: the count of its position's changes when the read was sent,
     /// and the value with when it came.
     Position(Who, u64, Option<(OwnedValue, Instant)>),
@@ -105,7 +111,8 @@ enum Event {
 
 /// Writes the source's state, and again at each change, until the bus goes. The input's end ends
 /// the process from the input's own thread, whatever this one waits for.
-pub async fn run() {
+pub async fn run(outside: Outside) {
+    let outside = Arc::new(outside);
     let (tx, mut rx) = unbounded_channel::<Event>();
     crate::input::spawn(
         {
@@ -147,7 +154,7 @@ pub async fn run() {
             && reads.want(&who, Instant::now())
         {
             starting.insert(who.clone());
-            spawn_read(&conn, &tx, who);
+            spawn_read(&conn, &tx, &outside, who);
         }
     }
     let mut out = Throttle::default();
@@ -194,7 +201,7 @@ pub async fn run() {
                     if let Some(who) = model.who(&owner)
                         && reads.want_for_artwork(&who, now)
                     {
-                        spawn_read(&conn, &tx, who);
+                        spawn_read(&conn, &tx, &outside, who);
                     }
                 }
                 Step::Wait(until) => break until,
@@ -215,7 +222,7 @@ pub async fn run() {
                         out.flush(now);
                     }
                     for who in reads.due(now) {
-                        spawn_read(&conn, &tx, who);
+                        spawn_read(&conn, &tx, &outside, who);
                     }
                     continue;
                 }
@@ -244,7 +251,7 @@ pub async fn run() {
                     && let Some(who) = model.who(&new)
                     && reads.want(&who, Instant::now())
                 {
-                    spawn_read(&conn, &tx, who);
+                    spawn_read(&conn, &tx, &outside, who);
                 }
             }
             Event::Changed(owner, interface, values, invalidated) => {
@@ -255,7 +262,7 @@ pub async fn run() {
                     // without its value: read whole again; and once more after a read in flight.
                     if matches!(applied, Applied::ReadAgain) || !invalidated.is_empty() || reads.is_under_way(&who) {
                         if reads.want(&who, now) {
-                            spawn_read(&conn, &tx, who);
+                            spawn_read(&conn, &tx, &outside, who);
                         }
                     } else if matches!(applied, Applied::Moved) {
                         if reading_position.contains(&who) {
@@ -273,7 +280,7 @@ pub async fn run() {
                     && (matches!(applied, Applied::ReadAgain) || reads.is_under_way(&who))
                     && reads.want(&who, Instant::now())
                 {
-                    spawn_read(&conn, &tx, who);
+                    spawn_read(&conn, &tx, &outside, who);
                 }
             }
             Event::Read(who, props) => {
@@ -283,7 +290,7 @@ pub async fn run() {
                 // Not of a player that has gone, nor taken for another on its connection since.
                 if model.is_kept(&who) {
                     match props {
-                        Some((root, player, at)) => model.read(&who.owner, &root, &player, is_news, at),
+                        Some((app, player, at)) => model.read(&who.owner, app, &player, is_news, at),
                         None => {
                             eprintln!("kit-system: player: a player did not answer in {} s; left out until it changes", CALL_LIMIT.as_secs());
                             model.position_not_read(&who.owner);
@@ -291,7 +298,7 @@ pub async fn run() {
                     }
                 }
                 if ended.is_again {
-                    spawn_read(&conn, &tx, who);
+                    spawn_read(&conn, &tx, &outside, who);
                 }
             }
             Event::Position(who, count, got) => {
@@ -468,27 +475,21 @@ async fn subscribe(conn: &Connection, tx: &UnboundedSender<Event>) -> zbus::Resu
 
 /// Reads a player whole, in a task of its own with its bound, so that a player that never answers
 /// holds up nobody.
-fn spawn_read(conn: &Connection, tx: &UnboundedSender<Event>, who: Who) {
+fn spawn_read(conn: &Connection, tx: &UnboundedSender<Event>, outside: &Arc<Outside>, who: Who) {
     let conn = conn.clone();
     let tx = tx.clone();
+    let outside = Arc::clone(outside);
     tokio::spawn(async move {
-        let get_all = |interface: &'static str| {
-            let conn = conn.clone();
-            let owner = who.owner.clone();
-            async move {
-                let reply = conn
-                    .call_method(Some(owner.as_str()), PATH, Some("org.freedesktop.DBus.Properties"), "GetAll", &(interface,))
-                    .await?;
-                reply.body().deserialize::<HashMap<String, OwnedValue>>()
-            }
-        };
         let read = tokio::time::timeout(CALL_LIMIT, async {
-            let player = get_all(PLAYER_INTERFACE).await?;
+            let reply = conn
+                .call_method(Some(who.owner.as_str()), PATH, Some("org.freedesktop.DBus.Properties"), "GetAll", &(PLAYER_INTERFACE,))
+                .await?;
             // The position in it is as of its answer.
             let at = Instant::now();
-            // A player whose root says nothing is still a player: its name is then unknown.
-            let root = get_all(ROOT_INTERFACE).await.unwrap_or_default();
-            zbus::Result::Ok((root, player, at))
+            let player: HashMap<String, OwnedValue> = reply.body().deserialize()?;
+            // Asked of the bus, not of the player. One whose app is not known is still a player.
+            let app = Process::behind(&conn, &who.owner).await.ok().and_then(|p| p.app(outside.group_of, &outside.units));
+            zbus::Result::Ok((app, player, at))
         })
         .await;
         let props = match read {
@@ -803,7 +804,8 @@ struct Player {
     /// Its names in the namespace (one, nearly always).
     names: BTreeSet<String>,
     is_read: bool,
-    name: Option<String>,
+    /// The id of the app behind it, where that is certain.
+    app: Option<String>,
     title: Option<String>,
     artist: Option<String>,
     status: Status,
@@ -914,10 +916,10 @@ impl Model {
     /// A player read whole. `is_news`: read after the start, so that a player found playing has
     /// just started.
     /// `at`: when the player's properties were answered.
-    fn read(&mut self, owner: &str, root: &HashMap<String, OwnedValue>, player: &HashMap<String, OwnedValue>, is_news: bool, at: Instant) {
+    fn read(&mut self, owner: &str, app: Option<String>, player: &HashMap<String, OwnedValue>, is_news: bool, at: Instant) {
         let Some(p) = self.players.get_mut(owner) else { return };
         p.is_read = true;
-        p.name = text(root, "Identity", MAX_NAME);
+        p.app = app;
         Self::set_player(p, player, &mut self.counts, is_news, Some(at), at);
     }
 
@@ -928,11 +930,6 @@ impl Model {
             return Applied::ReadAgain;
         }
         match interface {
-            ROOT_INTERFACE => {
-                if values.contains_key("Identity") {
-                    p.name = text(values, "Identity", MAX_NAME);
-                }
-            }
             PLAYER_INTERFACE => {
                 if Self::set_player(p, values, &mut self.counts, true, None, now) {
                     return Applied::Moved;
@@ -1132,7 +1129,7 @@ impl Model {
         let mut position = None;
         let value = match shown {
             None => json!({
-                "isPresent": false, "player": null, "track": null, "name": null, "title": null, "artist": null, "state": null,
+                "isPresent": false, "player": null, "track": null, "appId": null, "title": null, "artist": null, "state": null,
                 "canPlay": false, "canPause": false, "canGoNext": false, "canGoPrevious": false,
                 "length": null, "position": null,
             }),
@@ -1146,7 +1143,7 @@ impl Model {
                     "isPresent": true,
                     "player": p.id,
                     "track": p.song,
-                    "name": p.name,
+                    "appId": p.app,
                     "title": p.title,
                     "artist": p.artist,
                     "state": match p.status {
@@ -1286,13 +1283,13 @@ mod tests {
         ])
     }
 
-    fn root(name: &str) -> HashMap<String, OwnedValue> {
-        HashMap::from([("Identity".to_string(), owned(Value::from(name.to_string())))])
+    fn app(name: &str) -> Option<String> {
+        Some(format!("org.example.{name}"))
     }
 
     fn add(m: &mut Model, n: &str, status: &str, is_news: bool) {
         assert!(m.name_owned(&format!("{PREFIX}.{n}"), &format!(":1.{n}")));
-        m.read(&format!(":1.{n}"), &root(n), &player(status, &format!("{n} song")), is_news, Instant::now());
+        m.read(&format!(":1.{n}"), app(n), &player(status, &format!("{n} song")), is_news, Instant::now());
     }
 
     /// The line as written now.
@@ -1321,7 +1318,7 @@ mod tests {
 
     fn one(m: &mut Model, props: &HashMap<String, OwnedValue>, at: Instant) {
         assert!(m.name_owned(&format!("{PREFIX}.a"), ":1.a"));
-        m.read(":1.a", &root("a"), props, false, at);
+        m.read(":1.a", app("a"), props, false, at);
     }
 
     fn status(s: &str) -> HashMap<String, OwnedValue> {
@@ -1340,7 +1337,7 @@ mod tests {
         add(&mut m, "a", "Paused", false);
         assert_eq!(
             line(&m)["value"],
-            json!({ "isPresent": true, "player": 1, "track": 1, "name": "a", "title": "a song", "artist": "One, Two", "state": "paused",
+            json!({ "isPresent": true, "player": 1, "track": 1, "appId": "org.example.a", "title": "a song", "artist": "One, Two", "state": "paused",
                     "canPlay": true, "canPause": true, "canGoNext": false, "canGoPrevious": true, "length": null, "position": null })
         );
     }
@@ -1360,7 +1357,7 @@ mod tests {
         m.apply(":1.a", PLAYER_INTERFACE, &status("Paused"), t0);
         assert_eq!((line(&m)["value"]["title"].clone(), m.song().is_some_and(|(_, a)| a.is_some())), (json!("x"), true));
         // All of it, with the state alone: no song, and not the last one's anything.
-        m.read(":1.a", &root("a"), &status("Playing"), true, t0);
+        m.read(":1.a", app("a"), &status("Playing"), true, t0);
         let after = line(&m)["value"].clone();
         for field in ["title", "artist", "length", "position"] {
             assert_eq!(after[field], Json::Null, "{field}");
@@ -1371,10 +1368,10 @@ mod tests {
         assert_ne!(after["track"], before["track"]);
         assert!(m.song().is_some_and(|(_, a)| a.is_none()));
         // Its rate too: 1, not the last one said.
-        m.read(":1.a", &root("a"), &HashMap::from([("PlaybackStatus".to_string(), owned(Value::from("Playing".to_string()))), ("Position".to_string(), owned(Value::from(0i64)))]), true, t0);
+        m.read(":1.a", app("a"), &HashMap::from([("PlaybackStatus".to_string(), owned(Value::from("Playing".to_string()))), ("Position".to_string(), owned(Value::from(0i64)))]), true, t0);
         assert_eq!(m.line(t0).unwrap().at(t0)["value"]["position"], json!({ "seconds": 0.0, "rate": 1.0 }));
         // And its state.
-        m.read(":1.a", &root("a"), &HashMap::new(), true, t0);
+        m.read(":1.a", app("a"), &HashMap::new(), true, t0);
         assert_eq!(line(&m)["value"]["state"], Json::Null);
     }
 
@@ -1425,7 +1422,7 @@ mod tests {
         m.apply(":1.a", PLAYER_INTERFACE, &change("x"), t0);
         let said = shown(&m);
         assert_eq!((&said[0], &said[1], &said[2]), (&json!("x"), &Json::Null, &Json::Null), "news, the first time");
-        m.read(":1.a", &root("a"), &whole("x"), true, t0);
+        m.read(":1.a", app("a"), &whole("x"), true, t0);
         let again = shown(&m);
         assert_eq!(again[..3], read[..3]);
         assert!(matches!(m.apply(":1.a", PLAYER_INTERFACE, &change("x"), t0), Applied::Done));
@@ -1436,7 +1433,7 @@ mod tests {
             assert_eq!(shown(&m)[..2], [json!(title), Json::Null]);
         }
         // Read on another song it had not said, then back on the one it said last.
-        m.read(":1.a", &root("a"), &whole("other"), true, t0);
+        m.read(":1.a", app("a"), &whole("other"), true, t0);
         assert_eq!(shown(&m)[0], json!("other"));
         m.apply(":1.a", PLAYER_INTERFACE, &change("x"), t0);
         assert_eq!(shown(&m)[0], json!("x"));
@@ -1465,19 +1462,19 @@ mod tests {
         add(&mut m, "b", "Playing", false);
         add(&mut m, "a", "Paused", false);
         // None seen to start: the first playing one.
-        assert_eq!(line(&m)["value"]["name"], json!("b"));
+        assert_eq!(line(&m)["value"]["appId"], json!("org.example.b"));
         let play = HashMap::from([("PlaybackStatus".to_string(), owned(Value::from("Playing".to_string())))]);
         m.apply(":1.a", PLAYER_INTERFACE, &play, Instant::now());
-        assert_eq!(line(&m)["value"]["name"], json!("a"));
+        assert_eq!(line(&m)["value"]["appId"], json!("org.example.a"));
         // Paused, it is still the last to have started.
         let pause = HashMap::from([("PlaybackStatus".to_string(), owned(Value::from("Paused".to_string())))]);
         m.apply(":1.a", PLAYER_INTERFACE, &pause, Instant::now());
-        assert_eq!(line(&m)["value"]["name"], json!("a"));
+        assert_eq!(line(&m)["value"]["appId"], json!("org.example.a"));
         m.name_lost(&format!("{PREFIX}.a"), ":1.a");
-        assert_eq!(line(&m)["value"]["name"], json!("b"));
+        assert_eq!(line(&m)["value"]["appId"], json!("org.example.b"));
         // A player that comes playing has just started.
         add(&mut m, "c", "Playing", true);
-        assert_eq!(line(&m)["value"]["name"], json!("c"));
+        assert_eq!(line(&m)["value"]["appId"], json!("org.example.c"));
     }
 
     #[test]
@@ -1488,7 +1485,7 @@ mod tests {
         assert_eq!(line(&m), json!({ "source": SOURCE, "state": "unknown" }));
         let play = HashMap::from([("PlaybackStatus".to_string(), owned(Value::from("Playing".to_string())))]);
         m.apply(":1.a", PLAYER_INTERFACE, &play, Instant::now());
-        assert_eq!(line(&m)["value"]["name"], json!("a"));
+        assert_eq!(line(&m)["value"]["appId"], json!("org.example.a"));
         assert!(matches!(m.apply(":1.slow", PLAYER_INTERFACE, &play, Instant::now()), Applied::ReadAgain));
     }
 

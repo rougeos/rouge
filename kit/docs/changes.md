@@ -29,6 +29,13 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Act. `player.current` gives the app behind the player, not the player's name** (T825, D408).
+  `name` is gone: it was what the player says of itself, which any program can say. `appId` is new:
+  the id of the app the player's process belongs to.
+  - It is `undefined` for a program that is no app, such as one started in a terminal. Show its track,
+    and no app.
+  - No app on `main` read `name`.
+
 - **Note. Fix: a page left and opened again quickly keeps its system values** (T793). A helper that
   was still ending made every value of its family `unknown` again, and a second or so later the app
   had two of them. It is no longer heard once its last watch has ended.

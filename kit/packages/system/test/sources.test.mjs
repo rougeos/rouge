@@ -20,14 +20,16 @@ test("no battery, and a value it cannot read", () => {
 });
 
 test("the player shown, read as the helper writes it, and a press on it", () => {
-  const json = { isPresent: true, player: 3, track: 8, name: "Music", title: "Song", artist: "One, Two", state: "paused",
+  const json = { isPresent: true, player: 3, track: 8, appId: "com.example.Music", title: "Song", artist: "One, Two", state: "paused",
     canPlay: true, canPause: true, canGoNext: false, canGoPrevious: true, length: 215.5, position: { seconds: 30.25, rate: 0 } };
   assert.deepEqual(player.current.read(json, 1234.5), { ...json, position: { seconds: 30.25, rate: 0, at: 1234.5 } });
   assert.deepEqual(player.current.read({ isPresent: true, player: 3, title: null, state: "rewinding" }, 0), {
-    isPresent: true, player: 3, track: undefined, name: undefined, title: undefined, artist: undefined, state: undefined,
+    isPresent: true, player: 3, track: undefined, appId: undefined, title: undefined, artist: undefined, state: undefined,
     canPlay: false, canPause: false, canGoNext: false, canGoPrevious: false, length: undefined, position: undefined,
   });
   assert.equal(player.current.read({ isPresent: false, player: null }, 0).player, undefined);
+  // A name the player gives itself is no app's, whoever wrote it on the line.
+  assert.equal("name" in player.current.read({ isPresent: true, player: 1, name: "Files" }, 0), false);
   // What cannot be is not passed on: a length of 0 or less, a position before the start, a rate
   // backwards, anything not a number.
   for (const [length, position] of [[0, { seconds: -1, rate: 1 }], [-3, { seconds: 1, rate: -1 }], ["215", { seconds: "1", rate: 1 }],

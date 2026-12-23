@@ -132,8 +132,10 @@ export interface MediaPlayer {
   /** A number the helper gives the song: another when its title, its artist or the player's own id
    *  for it changes. `player.artwork` names its song by it. */
   readonly track: number | undefined;
-  /** The player's own name ("Music"). */
-  readonly name: string | undefined;
+  /** The id of the app behind the player, found from its process and never from what it says of
+   *  itself, which any program can say. Undefined for a program that is no app (one started in a
+   *  terminal), or where it is not certain: show its track, and no app. */
+  readonly appId: string | undefined;
   readonly title: string | undefined;
   /** The artists, joined with ", ". */
   readonly artist: string | undefined;
@@ -194,7 +196,7 @@ function readMediaPlayer(json: unknown, at: number): MediaPlayer {
     isPresent,
     player: isPresent ? numberOf(o.player) : undefined,
     track: isPresent ? numberOf(o.track) : undefined,
-    name: text(o.name),
+    appId: text(o.appId),
     title: text(o.title),
     artist: text(o.artist),
     state: PLAYER_STATES.find((s) => s === o.state),
