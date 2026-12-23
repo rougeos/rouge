@@ -1077,3 +1077,36 @@ test("a selected directory cannot submit or replace a draft in the parent folder
   assert.equal(check.mock.callCount(), 1);
   assert.deepEqual(await request.result, { kind: "confirmed", target: "photo" });
 });
+
+test("Save folder retires an outstanding check and blocks reentrant Save until creation settles", async t => {
+  const { cache } = await fixture(t);
+  const checking = Promise.withResolvers();
+  const answer = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const create = t.mock.method(cache, "createFolder", () => finish.promise);
+  const check = t.mock.fn((choice, signal) => {
+    checking.resolve(signal);
+    return answer.promise;
+  });
+  const request = dialogRequest(cache, save, new AbortController().signal, undefined, {
+    identify: async () => draftProof, check,
+  });
+  const shown = await listed(request);
+  const pending = request.confirm(shown);
+  const signal = await checking.promise;
+  const creating = request.createFolder(shown, "Album");
+  assert.ok(signal.aborted);
+  assert.equal(await request.createFolder(request.get(), "Duplicate"), false);
+  answer.resolve(true);
+  await pending;
+  await request.confirm(request.get());
+  assert.equal(check.mock.callCount(), 1);
+  assert.ok(request.get());
+  finish.resolve();
+  assert.equal(await creating, true);
+  assert.equal(await request.createFolder(shown, "Stale"), false);
+  request.subscribe(request.cancel);
+  assert.equal(await request.createFolder(request.get(), "Canceled"), false);
+  assert.deepEqual(await request.result, { kind: "cancelled" });
+  assert.equal(create.mock.callCount(), 1);
+});
