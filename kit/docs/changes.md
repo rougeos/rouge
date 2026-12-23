@@ -69,6 +69,14 @@ Each entry says what changed, and one of:
     shows the next: what is on screen stays until that render.
   - With `onRowsInView` (below) Files writes: ask for the pictures of those keys, put each in a map
     as it comes, and drop the ones it no longer wants from the map.
+- **New. A List that is a window's sidebar: `isInSidebar`** (T691; `packages/components/src/list.tsx`).
+  For a sidebar of conversations or mailboxes, drawn with `List` rather than `Sidebar`:
+  `<List isInSidebar … />`.
+  - Its rows fade out at both ends as the Sidebar's do. In a unified window it keeps 8 points under
+    its last row at the end, and its scroll bar stops where the Sidebar's does. So give the pane no
+    bottom padding of its own, and let the list run to the window's bottom.
+  - Its first row keeps the List's own 3 points above it. The other lists are unchanged.
+  - The Messages prototype uses it.
 
 - **New. The person's Projects folder: `projects` in `folders.standard`** (T689, D407), beside
   `documents` and `downloads` and under the same rules: a directory that is there now, strictly
