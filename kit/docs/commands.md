@@ -263,7 +263,9 @@ How a key reaches the registry:
    `Mod+Shift+Z`, and `Mod+Y` outside macOS), Cut and Copy when there is a selection, Paste, and
    Bold, Italic, Underline in rich text. Every other Command or Control chord goes on. This is the
    macOS rule (a field's editor answers the keys it understands and the rest go to the menu bar),
-   and it is the renderer's own behaviour today; we did not change it.
+   and it is the renderer's own behaviour today; we did not change it. Outside macOS, Alt with an
+   arrow is one of the editing keys (it moves by a word), so `Alt+Left` goes Back only when no field
+   has the focus.
 2. An element with a `keys` prop (a list, a table, a sidebar) claims the keys it names, and **only
    the chords it names** (`Mod+a`, not `a` with any modifiers). Before T094, a focused list took
    its keys with every modifier, so Command-Up in a focused sidebar moved the sidebar's selection
@@ -302,7 +304,8 @@ asking the app.
 
 An app that handles the standard `Back` and `Forward` gets the mouse's two side buttons with them
 (T548): `useCommandHandler(Back, …, { isEnabled: canGoBack })` answers `Mod+[`, the menu item, a
-button of the app's and the mouse's back button.
+button of the app's and the mouse's back button. With `STANDARD_ALTERNATES` in the table, `Alt+Left`
+and `Alt+Right` run them too outside macOS.
 
 - The command runs as the button goes down, from outside, as for a key: the deepest scope in play
   wins, and a dialog's scope keeps it from the window behind.
