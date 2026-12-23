@@ -1,0 +1,74 @@
+# The account service's root tests (os/accounts, spec 26): the tests of
+# src/space.rs that need root, loop devices, dm-crypt and btrfs, and that
+# `cargo test` leaves out ("ignored"), so that the image's build
+# (os/elements/rouge/accounts.bst) runs none of them. Here they run on a
+# hosted runner, one at a time, in a private mount namespace.
+#
+# The kernel, btrfs-progs and libcryptsetup are the runner's, not the
+# image's: the booted machines of accounts.yml test the service on ours. A
+# runner without dm-crypt or btrfs fails the job; nothing is skipped.
+#
+# Started by a push that changes the service. The job is root on a machine
+# that is thrown away: read-only permission, no secret, no cache.
+name: accounts-root
+
+on:
+  workflow_dispatch:
+  # A work branch that wants it adds its own name here, on that branch only.
+  push:
+    branches: [main, base/full-mark]
+    paths: [os/accounts/**, .github/workflows/accounts-root.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: accounts-root-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  space:
+    name: space, as root (x86_64)
+    runs-on: ubuntu-24.04
+    # Not measured here yet; the suite alone took 20 min on a busy machine.
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: What the tests need
+      run: |
+        os/tools/ci-apt-install btrfs-progs libcryptsetup12 dmsetup
+        # The tests put stand-ins over /usr/sbin/btrfs; Ubuntu has it in /usr/bin.
+        [ -e /usr/sbin/btrfs ] || sudo ln -s /usr/bin/btrfs /usr/sbin/btrfs
+        missing=()
+        sudo modprobe loop || true
+        sudo modprobe btrfs || true
+        sudo modprobe dm-crypt || true
+        grep -qw btrfs /proc/filesystems || missing+=(btrfs)
+        sudo dmsetup targets | grep -q '^crypt ' || missing+=(dm-crypt)
+        [ -e /dev/loop-control ] || missing+=(loop)
+        uname -r; btrfs --version | head -1; dpkg-query -W libcryptsetup12; rustc --version; nproc; df -h /var/tmp
+        if [ ${#missing[@]} -gt 0 ]; then
+          echo "::error::the runner's kernel $(uname -r) lacks: ${missing[*]}"; exit 1
+        fi
+    - name: Build the test program
+      id: build
+      working-directory: os/accounts
+      run: |
+        # Outside /home, which the tests cover with a tmpfs of their own.
+        sudo install -d -o "$(id -u)" /var/tmp/accounts-root /var/tmp/accounts-root/tmp
+        cargo test --locked --features test-hook --no-run
+        cp "$(cargo test --locked --features test-hook --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable' | head -1)" /var/tmp/accounts-root/this
+    - name: The space suite
+      run: |
+        cd /var/tmp/accounts-root
+        t=$(date +%s); rc=0
+        sudo env TMPDIR=/var/tmp/accounts-root/tmp unshare -m --propagation private \
+          ./this --ignored --test-threads=1 --nocapture space::root 2>&1 | tee suite.log || rc=$?
+        { echo "### The space suite: $(( $(date +%s) - t )) s"; echo '```'; grep -E '^test result|^    space::|panicked|^held sign-out' suite.log | sort -u; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+        exit "$rc"
