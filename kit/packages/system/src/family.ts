@@ -122,7 +122,8 @@ function onLine(family: Family, line: string): void {
   }
   const source = typeof o.source === "string" ? family.sources.get(o.source) : undefined;
   if (source === undefined) return;
-  const value: SystemValue<unknown> = o.state === "value" ? { kind: "value", value: source.read(o.value) }
+  // Stamped here, once: a watch that comes later gets the same value, `at` included.
+  const value: SystemValue<unknown> = o.state === "value" ? { kind: "value", value: source.read(o.value, performance.now()) }
     : o.state === "noService" ? NO_SERVICE : UNKNOWN;
   family.values.set(source.name, value);
   for (const onChange of [...(family.watchers.get(source.name) ?? [])]) onChange();

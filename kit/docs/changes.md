@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The media player's track length and position** (T610, D228). `player.current`'s value
+  gains `length` (seconds; `undefined` for a stream) and `position`, `{ seconds, rate, at }`:
+  where the track was at `at`, the app's own `performance.now()` as the line came, moving at
+  `rate` (0 when paused or stopped). [packages/system/README.md](../packages/system/README.md).
+  - A new position comes with each change of track, state or rate and each seek, never while the
+    track merely plays: the app advances it itself with `mediaPositionAt(position, length, now)`.
+  - Advance it only while it is drawn: a timer at the step the text needs, started with the row
+    and stopped with it. The README's `usePlayerTime` does so.
+  - A player that buffers while it says it plays is ahead in the app until its next change.
+  - **Note** for an app with a source of its own: `Source.read` now takes a second argument,
+    `at`. A reader that ignores it needs no change.
+
 - **New. A launch whose caller cannot be read in time is refused `com.rougeos.Launch.Stalled`**
   (T584, step 1; [proposals/opens.md](proposals/opens.md), the limits). An app's launches are
   bounded against one local client:
