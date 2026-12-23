@@ -192,6 +192,9 @@ counts is the launch the shell made, not the client's word:
 - A piece of the shell names the app X it starts when it asks for the token (`set_app_id`, part of the
   protocol). Only a name given by one of the shell's own clients counts.
 - While that token is good and not spent, the first new window of app id X may spend it. Then it is gone.
+- Only a window of a client that already had one of app id X when the press came. That is Chromium's case. A
+  fresh start hands its token in, in all four toolkits, and needs no such rule. To take X's place, a program
+  would have to show itself as X beforehand.
 
 **How is a client that only claims X's id told apart?**
 
@@ -200,11 +203,9 @@ counts is the launch the shell made, not the client's word:
 - **A client with no sandbox:** it cannot be told apart for certain. Our launches put each app in a unit named
   after its id, which the compositor could read from the client's process. That stops a mistake, not an attack:
   a program of the same person can start a unit of any name.
-- **Proposed, to narrow it:** the rule holds only for a client that already had a window of app id X when the
-  press came. That is Chromium's case. A fresh start hands its token in, in all four toolkits, and needs no
-  such rule. To take X's place, a program would have to show itself as X beforehand.
 
-**What is lost if it is not told apart?** One window, once, for one press on X's icon:
+**What is lost if it is not told apart?** A program with no sandbox could pose as X once, for one press on X's
+icon:
 
 - The other program's window opens in front with the keyboard, where the person expects X's. It could look like
   X and ask for a password. X's own window then opens behind, with the mark.
