@@ -5,7 +5,7 @@ status: in-progress
 owner: our-apps agent
 area: os
 created: 2026-12-22
-updated: 2026-12-23T15:17Z
+updated: 2026-12-23T16:41Z
 ---
 
 ## Goal
@@ -48,3 +48,4 @@ It waits for a first app of ours that exists as a Flatpak, and for where apps ar
   - At sign-in a small step removes an account's older copy. It cannot see the apps' data.
   - First comes the rule of T527: our Flatpak starts an app under one of our ids only from the image. It is in work now. The installation itself follows the desktop's pin (T704).
 - 2026-12-23T15:17Z The design is accepted by the coordinator. T527's first half is built first; the installation in the image starts when T704 has landed.
+- 2026-12-23T16:41Z Its first stage (the ids kept for the image's own apps) is built and passes in a VM; see T527. The next stage waits for T704.
