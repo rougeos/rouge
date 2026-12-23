@@ -38,11 +38,12 @@ def out(a, name):
 
 
 def offsets(rect):
-    """How far each area's content is from its start, from where both are (`rect` of an id)."""
+    """How far each area's content is from its start, from where both are (`rect` of an id, None
+    for one that is not there: its area then has no place)."""
     got = {}
     for name in AREAS:
         area, content = rect(name), rect(f"{name}-content")
-        got[name] = (round(area[0] - content[0], 1), round(area[1] - content[1], 1))
+        got[name] = (round(area[0] - content[0], 1), round(area[1] - content[1], 1)) if area and content else None
     return got
 
 
@@ -50,11 +51,11 @@ def at_rest(a):
     a.inspect.idle(5)
     time.sleep(0.2)
     tree = a.tree()
-    return offsets(lambda id: find(tree, id)["bounds"])
+    return offsets(lambda id: (find(tree, id) or {}).get("bounds"))
 
 
 def same(got, want):
-    return all(abs(got[n][i] - want[n][i]) <= NEAR for n in AREAS for i in (0, 1))
+    return all(got[n] and abs(got[n][i] - want[n][i]) <= NEAR for n in AREAS for i in (0, 1))
 
 
 def press(a, id):
@@ -62,10 +63,14 @@ def press(a, id):
     return at_rest(a)
 
 
-def drawn(a, id):
-    """The places in each frame drawn for the press that shows the areas."""
+def leave_and_come_back(a):
+    """The page taken away, then built again: the places in each frame drawn with it."""
+    a.action("leave")
+    until = time.time() + 5
+    while not find(a.tree(), "away") and time.time() < until:
+        time.sleep(0.05)
     a.inspect.call("lists", record=True)
-    a.action(id)
+    a.action("back")
     a.inspect.idle(5)
     time.sleep(0.4)
     frames = [f["nodes"] for f in a.inspect.call("lists", record=False)["drawn"]]
@@ -101,8 +106,7 @@ def run(a):
     got = press(a, "move")
     check("scroll-place.move", same(got, MOVED), got)
 
-    press(a, "leave")
-    frames = drawn(a, "back")
+    frames = leave_and_come_back(a)
     check("scroll-place.back.first-frame", bool(frames) and all(same(f, MOVED) for f in frames), {"frames": len(frames), "first": frames[:1], "last": frames[-1:]})
     ok, said = told_only(a, MOVED)
     check("scroll-place.back.tells-no-other-place", ok, said)
@@ -129,8 +133,7 @@ def main():
     try:
         got = at_rest(a)
         check("scroll-place.window.a-place-past-the-end", got["down"] == (0, 1040) and got["both"] == (620, 50) and got["strip"] == (0, 0), got)
-        press(a, "leave")
-        frames = drawn(a, "back")
+        frames = leave_and_come_back(a)
         check("scroll-place.back.a-place-past-the-end", bool(frames) and all(f["down"] == (0, 1040) and f["both"] == (620, 50) for f in frames), frames[:1])
     finally:
         a.stop()
