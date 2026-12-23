@@ -21,5 +21,6 @@ export type {
 } from "./serviceCall.ts";
 export { appsService, appsServiceError } from "./appsService.ts";
 export type {
-  AppCatalogue, AppExtra, AppsServiceError, AppSource, CatalogueRefresh, Given, InstalledApp, InstalledApps, OfferedApp,
+  AppCatalogue, AppExtra, AppPermission, AppPermissions, AppsServiceError, AppSource, CatalogueRefresh, Given, GivenPermission,
+  InstalledAccess, InstalledApp, InstalledApps, OfferedApp, RefusedPermission,
 } from "./appsService.ts";
