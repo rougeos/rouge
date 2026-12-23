@@ -98,9 +98,9 @@ test("one focus ring for every component", () => {
 // from the scale, so no control template has size variants or a height class of its own.
 const SCALED = new Set(["ButtonFrame", "IconButtonFrame", "Field", "Area", "SegTrack", "Segment", "CheckRow", "CheckBox", "RadioCircle", "OptionRow", "LabelledRow"]);
 // No ring of its own (focus.ts, NO_FOCUS_RING) only on a list, a table or a sidebar whose selection
-// shows the focus by itself: anything else that takes the focus keeps its ring.
-test("no element turns its focus ring off but the lists", () => {
-  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx"]);
+// shows the focus by itself, and on a menu's rows: anything else that takes the focus keeps its ring.
+test("no element turns its focus ring off but the lists and the menus", () => {
+  const allowed = new Set(["list.tsx", "table.tsx", "sidebar.tsx", "menuList.tsx"]);
   const bad = [];
   for (const f of files(components)) {
     if (f.endsWith(".canvas.tsx")) continue;
@@ -108,7 +108,29 @@ test("no element turns its focus ring off but the lists", () => {
       if (/(?<![\w:-])(\w+:)*outline-none(?![\w-])/.test(t.text) && !allowed.has(f.split("/").pop())) bad.push(`${relative(kit, f)}: ${t.name}`);
     }
   }
-  assert.deepEqual(bad, [], `outline-none outside the lists:\n${bad.join("\n")}`);
+  assert.deepEqual(bad, [], `outline-none outside the lists and the menus:\n${bad.join("\n")}`);
+});
+
+// The renderer draws a ring of its own, blue and three points wide, around an element that takes
+// the focus and says nothing about it: a menu had one after a key press.
+test("every element that takes the focus says how it shows it", () => {
+  // Its look is the app's, given by `tiwi(Pressable)`.
+  const exempt = new Set(["pressable.tsx: Frame"]);
+  const seen = [], bad = [];
+  for (const f of files(components)) {
+    if (f.endsWith(".canvas.tsx") || !f.endsWith(".tsx")) continue;
+    const src = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    for (const m of src.matchAll(/\sfocusable(?!=\{false\})(?=[\s/>]|=\{)/g)) {
+      const name = [...src.slice(0, m.index).matchAll(/<([A-Z]\w*)(?=\s)/g)].at(-1)?.[1];
+      const from = src.search(new RegExp(`const ${name} = tiwi[.(]`));
+      const text = from < 0 ? "" : src.slice(from, src.indexOf("`;", from));
+      const id = `${f.split("/").pop()}: ${name}`;
+      seen.push(id);
+      if (!exempt.has(id) && !/(focus|focus-visible):ring-2|outline-none/.test(text)) bad.push(id);
+    }
+  }
+  for (const id of ["menuList.tsx: Rows", "list.tsx: Rows", "table.tsx: Rows"]) assert.ok(seen.includes(id), `${id} is not found taking the focus: ${seen.join(", ")}`);
+  assert.deepEqual(bad, [], `elements that take the focus with no ring and no \`outline-none\`:\n${bad.join("\n")}`);
 });
 
 test("controls take their metrics from the one control scale", () => {

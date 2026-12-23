@@ -7,10 +7,22 @@ The owner chose Files as the first app in T118 on 2026-12-22. The first read-onl
 - **Nothing is hidden (D90, owner, 2026-12-17).** "No concept of hidden files. The user should feel in control and always see what's there." No dot-file rule, no setting, no key. Record: [D90](../decisions/D090-the-files-app-has-no-hidden-files.md).
 - **Opening a folder is instant (D91, owner, 2026-12-17).** "As much as possible we should aim for instant load time when opening a folder. That will be done through heuristics to preload the content of folders, and register file watchers to update that cache while we maintain it. This should also be the case when no Files window are visible, so that opening a window is always INSTANT." Record: [D91](../decisions/D091-opening-a-folder-is-instant.md).
 - **Its keyboard shortcuts follow Finder's** (D63; compared on the macOS test VM in task T081).
-- **Requests from other apps ([D504](../decisions/D504-files-refused-folder-requests.md), T594).** When another app asks Files to show a folder outside Home, return an error so the requesting app can explain the refusal. Leave the Files view unchanged and open no new window. The current image still reports success for this request. T630, T632 and T631 track the change.
+- **Requests from other apps ([D504](../decisions/D504-files-refused-folder-requests.md), T594).** When another app asks Files to show a folder outside Home, return an error so the requesting app can explain the refusal. Leave the Files view unchanged and open no new window. Kit and Files enforce this on `main` (T630, T632). T631 checks the result in the installed image.
 - **It may run with no window open, unseen (owner, 2026-12-17).** "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So the folder cache of D91 can be kept by the Files app itself or by a service of the desktop, with no indicator (D85's refinement).
 
 Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
+
+## Folder views
+
+**Decided on 2026-12-23 ([D514](../decisions/D514-files-folder-views.md), T775).** Offer large icons, list and columns. Files arranges the icons. There is no free placement or saved position for individual icons.
+
+**Design round (T775).** Try a single view switch in the toolbar. Keep the current folder, search, sort and selection as the person switches. Identify the selected item by its exact filename key, including when two display names look alike. Switching the presentation should leave Back and Forward intact.
+
+- **Large icons.** Try a grid in sort order that fits as many items on each row as the window allows. Keep the selected item in view on resize. Request thumbnails only for visible items and keep an ordinary icon when a picture is unavailable (Kit T777).
+- **List.** Keep the current table. The owner confirmed the existing 16 pt thumbnail size is useful in this view (T524). A thumbnail uses the icon slot without changing row height.
+- **Columns.** Try adjacent lists along the current folder path. Selecting a folder shows its contents to the right. Selecting a sibling replaces the columns that belonged to the previous selection (T776).
+
+Restore the window’s working view with its other saved state ([D501](../decisions/D501-restoring-work-in-apps.md)). Whether to remember a choice for one folder in other windows remains open. [Folder sort options](#folder-sort-options) covers the separate question of sort order.
 
 ## Standard folders
 
@@ -94,6 +106,14 @@ The trial sandbox rule concealed the contents from the test app only when the di
 T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
 
 The storage layout, permanent deletion, automatic cleanup and other volumes remain open.
+
+## Apps location under review
+
+The owner proposed an Apps location on 2026-12-23 (Q31, T771). Try a sidebar entry that lists installed apps by their localized names and icons. A double-click would start the app. Include built-in apps even before they have saved any data. T778 asks whether a person should be able to browse an app’s saved data, settings and state and what they may change.
+
+The owner also suggested keeping removed apps visible when the person chose to keep their data. Try dimming these rows below the installed apps, with an explicit status and the saved name and icon. They remain selectable (Kit T772). A double-click could offer to reinstall the app. How to handle a different installation source belongs to OS T770.
+
+Review the distinction between removing an app and keeping its data, deleting both, and resetting a built-in app. The [app model](03-app-model.md) separates the installed program from the folder holding its data. Directory names alone cannot tell Files which apps are installed. This proposal leaves the Home limit on requests from other apps unchanged.
 
 ## Next interactions under review
 

@@ -158,7 +158,8 @@ What the folder holds is in the proposal's
 
 **Not there yet for an installed app:**
 
-- A click on its icon while it is open does nothing: its window does not come to the front (T661).
+- A click on its icon while it is open reaches the open app, as an activate (T661). On the image this is
+  still to be tried, and the window coming to the front waits for T511.
 - It always starts with its window, even one that declares `runsWithoutWindow`.
 - It carries no version that a store can show: that comes with publishing.
 

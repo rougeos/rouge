@@ -570,8 +570,9 @@ type Launch =
   refused; at most 10 calls a second from one caller and 50 from all; an open carries at most 64
   local `file:` URIs, each naming an absolute path of at most 4,096 bytes once decoded (a bad
   escape, an escaped slash, a NUL or a raw blank refused; a name that is not valid UTF-8 refused,
-  `NotText`, since the paths an app is given are text); each path, in order, is of a kind the app
-  opens (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
+  `NotText`, since the paths an app is given are text); each path, in order, is in the place the
+  app opens files and folders in, when it declares one (`kit.opensWithin`), and of a kind it opens
+  (`kit.opens`), judged within 10 s (a disk or a network folder that does not answer is
   refused, `Stalled`); an action is one the app exports, with its input. A refusal is answered to the caller as an error with its name
   (`com.rougeos.Launch.TooMany` and so on) and named in the app's log, at most once a second for each
   kind.
@@ -617,6 +618,12 @@ type Launch =
   desktop entry the image ships gets the kinds as its `MimeType=`, and its Exec ends with
   `--files %F`, so that a launcher that runs it hands over the paths it opens, all of them in one
   launch; an app that opens nothing has neither.
+- **Where the app opens them** may be declared beside it, by a word (T630,
+  [the rule](proposals/opens.md#the-place)): `"opensWithin": "home"` for an app that opens only what
+  is in the person's Home (`$HOME/user`). A path outside, or one that a link leads out of it, is
+  refused before any of the app's code runs, and brings no window forward. The caller gets
+  `com.rougeos.Launch.NotInHome`, "this app opens only what is in Home", which names no path. The app
+  keeps its own checks: what a path leads to may change after this one.
 - **A second start that cannot hand its launch over** says why in one line and ends with 1,
   having sent nothing: the name held by a program that is not the app (a sandboxed app's, always;
   on the image, a process outside the app's own unit `app-<id>.service`; elsewhere, another

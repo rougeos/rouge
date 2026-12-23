@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T11:26Z
+updated: 2026-12-23T11:38Z
 ---
 
 ## Goal
@@ -99,3 +99,12 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
 - 2026-12-23T11:26Z Coordinator: the Mac coordinator tried the sound rules with the person's own PipeWire (check C4), and it found two faults before anyone could hear them.
   - The loopback card was hidden from the session, as its control node was closed. It is opened, and the service locks the two controls that matter.
   - PipeWire drops a whole card when one of its nodes is closed to it, so the headphone jack would have gone with the speakers. New check C5: with the rules on, headphones and their microphone behave as today. The rules and the service stay off until it passes
+- 2026-12-23T11:37Z Proved C5 Option 1 live on M1 (7.4.0-rouge-apple + PipeWire 1.6.11 + WirePlumber 0.5.19):
+  - With pcmC1D1p (raw speakers) and pcmC1D2c (IV-sense) strictly EACCES for dev seat0, a 45-line WirePlumber Lua component (/usr/share/wireplumber/wireplumber.conf.d/50-rouge-apple.conf -> /usr/share/rouge/variants/apple/wireplumber/macaudio-acp.lua, both already permitted by variant-check) attaches SpaDevice('api.alsa.acp.device') dynamically for any card with alsa.driver_name == 'snd_soc_macaudio'.
+  - Live wpctl status + pw-dump confirmed full ACP device with Headphones sink, Headset Microphone source, live jack-detection routes (analog-output-headphones, analog-input-headset-mic), and full profile switching — zero PipeWire patches, zero hardcoded card indices, zero PCM isolation relaxation.
+- 2026-12-23T11:38Z Coordinator: C5's first half answered by the Mac coordinator, tried on the machine with the sound rules on.
+  - The headphone jack and its microphone appear with their profiles and plug detection, while the raw speaker and sense devices stay closed. No patch to PipeWire, no device opened.
+  - How: a short WirePlumber component of ours makes the card's device by its driver's name.
+  - Before C5 is checked: a real plug and unplug during playback, the speakers as the default with nothing plugged in, the saved volume after a new sign-in, a restart of WirePlumber and a sleep with the device there exactly once, and the rest of the sound unharmed if the component fails.
+  - The rules stay off until G2, C5 and the owner's yes
+- 2026-12-23T11:38Z Logged os-coordinator #5313 acceptance of C5 Option 1 and its 6 verification criteria (unplugged default to Built-in Speakers, live plug/unplug routing for headphones + headset mic, persisted volume/routes across sign-in, restart/sleep/late-card single-instance dedup, minimal card discovery, optional component load).

@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:28Z
+updated: 2026-12-23T11:45Z
 ---
 
 ## Goal
@@ -60,3 +60,17 @@ What it brings: no window is shown before its first content (T590), the blur beh
   - B: the sample's icon passes the export, in the build.
   - C: DL1 to DL4 fail by a fault of my test: the ordinary app it makes had no export folder, so the setup stopped before anything was published. Fixed. The image does carry the TEST app's own override.
   - D: left out, reverted; the reason is in T657.
+- 2026-12-23T11:30Z Files' late first frame: where the time goes, from the recorded evidence and the sources at the pin. The full run's three starts will say how much, without the private /tmp.
+  - What changed: on main an app's window is drawn by the CPU painter in the VM (Messages' drawnOn says cpu). At this pin it is drawn by software Vulkan (Messages' drawnOn and Files' journal say gpu-software).
+  - Why: since T530 (e2b84dd2b) an app's window on our compositor is opened transparent, so that the blur can show through. The renderer lets only an opaque window start on the CPU painter; a transparent one goes to the GPU whenever there is one, a software one included (its opens_on_cpu, at the pinned commit).
+  - So the first frame now waits for the GPU's device and its programs, where it was painted by the CPU at once. The first commit comes earlier and is not the matter.
+  - With a real graphics card, by the same rule, the CPU no longer paints the first frame either: it waits for the driver there too. How long is not known; the lab PC can say.
+  - For Kit: a transparent window that starts on the CPU painter. The renderer has one already, used only when no GPU can be had.
+- 2026-12-23T11:30Z Coordinator: the late first frame is Kit's T766 (a see-through window does not start on the CPU painter). The pin waits for the three readings of the full run and for Kit's word on a quick fix
+- 2026-12-23T11:31Z Coordinator: on the lab PC's RTX 5080 a window that does not start on the CPU painter shows its first frame at 161 ms instead of 82 (middle of five, Messages on main's image). Details in T766
+- 2026-12-23T11:32Z Coordinator: the landing waits for Kit's next pin of the renderer, expected today: it lets a see-through window start on the CPU painter (T766), and brings T668, T593 and T684 with it. Nothing urgent waits for this pin, and a real card showed 161 ms against 82, over the 10 % allowed.
+  - The full run goes on: it settles B and C and everything else of the pin, so that only the renderer's part is looked at again
+- 2026-12-23T11:45Z Coordinator: since the pin moves once more anyway (T766), that move takes main as it is then, and the tests change with it:
+  - G8: Files refuses a path outside Home with com.rougeos.Launch.NotInHome (T631; T630 at 91c3f27d, T632 to land).
+  - The registry test's kept list: wp_security_context_manager_v1 (T609 at a793d4b40), and the idle notice if it has landed (T764), offered to the shell's own pieces only.
+  - T643's and T759's work on Files needs nothing in the image
