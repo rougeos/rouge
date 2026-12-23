@@ -16013,8 +16013,8 @@ def pointer_lookup(renderer, target, work):
                 self.do("test_key", code=k, state=state)
 
         def drag(self, which, dx, dy, then=lambda: None, corner=False):
-            """A window moved with the modifiers, from its middle, or from near its bottom left, which a
-            dialog over its middle leaves free; `then` with the button still down."""
+            """A window moved with the modifiers, from its middle, or from near its bottom left, where
+            another one over its middle leaves it free; `then` with the button still down."""
             x, y, w, h = self.at(which)
             x, y = (x + 14, y + h - 14) if corner else (x + w // 2, y + h // 2)
             self.keys("press")
@@ -16062,7 +16062,7 @@ def pointer_lookup(renderer, target, work):
             k.do("test_drag", x=x, y=y, to_x=x + dx, to_y=y + dy)
             p("frame 500")
         x, y, w, h = k.at(ia)
-        k.moved(ia, lambda: pull(a, x - 2, y + h // 2, -40, 0), "resized from its left")
+        k.moved(ia, lambda: pull(a, x - 2, y + 30, -40, 0), "resized from its left")  # above the one over its lower part
         x, y, w, h = k.at(ia)
         k.moved(ia, lambda: pull(a, x + w // 2, y - 30, 0, -20), "resized from its top")
         x, y, w, h = k.at(ib)
@@ -16087,7 +16087,7 @@ def pointer_lookup(renderer, target, work):
         # A smaller buffer than its mode asks, and one on its way back; the
         # frame that covers it put aside first.
         x, y, _, _ = k.at(ia)
-        k.moved(ia, lambda: k.drag(ia, 40 - x, 60 - y), "the first one put aside")
+        k.moved(ia, lambda: k.drag(ia, 40 - x, 60 - y, corner=True), "the first one put aside")
         k.do("test_click", x=k.at(ic)[0] + 60, y=k.at(ic)[1] + 80)
         c("fullscreen on")
         k.same("fullscreen with its old small buffer", ok=k.win(ic)["mode"]["mode"] == "fullscreen")
@@ -19292,7 +19292,7 @@ STEP_SECONDS = {
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
     "activation": (33, 32), "dialogs": (25, 3),
     # T1039: not yet measured; it draws nothing of its own, so with gles it returns at once.
-    "pointer_lookup": (12, 0),
+    "pointer_lookup": (10, 0),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
