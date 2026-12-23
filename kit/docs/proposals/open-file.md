@@ -137,7 +137,11 @@ one we have, and GIO is not linked or run: this step writes no default.
 - **Never as part of the caller.** An app started from Files would sit in Files' own unit, and end
   when Files does. So it gets a scope of its own in `app.slice` (spec 32), asked of the user manager
   before it runs. It keeps none of the caller's open files, of the framework's variables or of what
-  the caller's unit gave it alone, its temporary folder (`TMPDIR`) among them. A session
+  the caller's unit gave it alone, its temporary folder (`TMPDIR`) among them. An app with a data and a
+  cache folder of its own (T756) has the session's beside them, as `HOST_XDG_DATA_HOME` and the like:
+  the started app gets those as its `XDG_DATA_HOME` and so on, and the person's entries and choices are
+  read there. With the caller's own, the app would keep its files in the caller's folder, and Flatpak
+  would grant it that folder where its permission means the person's. A session
   that has no user manager has no scopes, and the app starts without one; a bus that is there and does
   not answer is a failure, and nothing starts.
 - **An id that the image names is the image's entry**, as for names in the menu bar
@@ -231,7 +235,11 @@ unit as the caller.
   run by a process forked from the caller. An app of the image whose unit says `PrivateTmp=yes` is in a
   user namespace of its own (T657), and what it starts would be too: it would see the caller's `/tmp`, and
   `sudo` fails there. No app of the image has it today. Before Files gets it, such programs need another
-  way to start. An app reached on the bus is not concerned.
+  way to start (next). An app reached on the bus is not concerned.
+- **The next step is to start such programs through the user manager,** as units of their own (the kit
+  coordinator, 2026-12-23). They would begin with the session's own variables, with no list to keep here,
+  and in none of the caller's namespaces. It is not in this step: a sandboxed app cannot ask for it, the
+  bus carries only names that are text, and it needs a review of its own.
 - **An app that answers with the bus's own errors** is asked again until the 10 seconds end. The errors
   "nobody has this name" and "disconnected" mean that the app was ending, and they do not say who sent
   them. An app outside a sandbox can send them itself; it only delays its own opening.

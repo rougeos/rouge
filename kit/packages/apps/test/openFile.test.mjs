@@ -77,6 +77,7 @@ after(() => {
 // The apps of a test are its own, also when it fails.
 afterEach(() => {
   rmSync(at("installed/applications"), { recursive: true, force: true });
+  rmSync(at("data/applications"), { recursive: true, force: true });
   rmSync(at("image/applications", "org.example.Image.desktop"), { force: true });
 });
 
@@ -143,6 +144,35 @@ test("a program gets the file's exact name, the session's variables and nothing 
   // Its three standard ones (Node marks the last two as closed when a program begins), and the
   // shell's own: its hold on its script (10 or 255, by the shell) and on the output it set aside.
   assert.match(open, /^0 1 (10 )?2 (255 )?\/dev\/null$/);
+});
+
+test("a program gets the session's folders where this app has its own, and the person's apps and choices are found there", { skip }, async () => {
+  const said = `echo "$XDG_DATA_HOME $XDG_CACHE_HOME $XDG_CONFIG_HOME \${HOST_XDG_DATA_HOME-none} \${HOST_XDG_CACHE_HOME-none}" >"$0.part"; mv "$0.part" "$0.folders"`;
+  const app = (id, name) => put(at("data/applications", `${id}.desktop`), `[Desktop Entry]\nType=Application\nName=${id}\nExec=${program(name, said)} %f\nMimeType=${KIND};\n`);
+  app("org.example.Chosen", "chosen");
+  app("org.example.Other", "other");
+  put(at("config/mimeapps.list"), `[Default Applications]\n${KIND}=org.example.Chosen.desktop;\n`);
+  const own = {
+    XDG_DATA_HOME: at("own/data"),
+    XDG_CACHE_HOME: at("own/cache"),
+    XDG_CONFIG_HOME: at("own/config"),
+    HOST_XDG_DATA_HOME: at("data"),
+    HOST_XDG_CACHE_HOME: at("cache"),
+    HOST_XDG_CONFIG_HOME: at("config"),
+  };
+  const before = Object.fromEntries(Object.keys(own).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, own);
+  try {
+    assert.deepEqual(await openFile(file("folders.kit")), { kind: "delivered", app: { id: "org.example.Chosen", name: "org.example.Chosen" } });
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(at("config/mimeapps.list"));
+  }
+  await until(() => existsSync(at("bin/chosen.folders")), "report of its folders");
+  assert.equal(readFileSync(at("bin/chosen.folders"), "utf8"), `${at("data")} ${at("cache")} ${at("config")} none none\n`);
 });
 
 test("a started program goes on when the app that started it ends", { skip }, async () => {

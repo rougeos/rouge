@@ -150,7 +150,7 @@ pub struct Places {
     pub locale: Locale,
     /// The folder an app is started in when its entry names none: the person's.
     pub home: PathBuf,
-    /// What an app started from here has as its environment ([`is_handed_on`]).
+    /// What an app started from here has as its environment ([`session_env`]).
     pub env: Vec<(OsString, OsString)>,
 }
 
@@ -162,7 +162,8 @@ impl Places {
     /// variables have them (the XDG Base Directory Specification: a path that is not absolute is
     /// ignored). The behaviour checks' build moves the image's with `KIT_TEST_IMAGE_SHARE`.
     pub fn from_env() -> Places {
-        let absolute = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| p.is_absolute());
+        let env = session_env(std::env::vars_os());
+        let absolute = |k: &str| env.iter().find(|(name, _)| name == k).map(|(_, v)| PathBuf::from(v)).filter(|p| p.is_absolute());
         let home = absolute("HOME").unwrap_or_else(|| "/".into());
         let data = absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
         let config = absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
@@ -191,7 +192,7 @@ impl Places {
             programs: list("PATH", "/usr/bin"),
             locale: Locale::from_env(),
             home,
-            env: std::env::vars_os().filter(|(k, _)| is_handed_on(&k.to_string_lossy())).collect(),
+            env,
         }
     }
 }
@@ -245,6 +246,31 @@ impl Deliver for Nowhere {
     fn start(&self, _: &str, _: &Command, _: &Handing) -> Reply {
         Reply::NotStarted
     }
+}
+
+/// The session's variables, from this process's: what an app started from here has as its
+/// environment, and by which the person's folders are found.
+///
+/// An app may be given base folders of its own (T756): the session's then come beside them, under
+/// the names Flatpak uses for the same thing in a sandbox (`HOST_XDG_DATA_HOME`). They take their
+/// plain names again here. An app that got ours would keep its files in our folder, and Flatpak
+/// would give a sandbox our folder where the person's is what its permission means.
+pub fn session_env(ours: impl Iterator<Item = (OsString, OsString)>) -> Vec<(OsString, OsString)> {
+    const FOLDERS: [(&str, &str); 4] = [
+        ("XDG_DATA_HOME", "HOST_XDG_DATA_HOME"),
+        ("XDG_CONFIG_HOME", "HOST_XDG_CONFIG_HOME"),
+        ("XDG_CACHE_HOME", "HOST_XDG_CACHE_HOME"),
+        ("XDG_STATE_HOME", "HOST_XDG_STATE_HOME"),
+    ];
+    let mut env: Vec<_> = ours.filter(|(k, _)| is_handed_on(&k.to_string_lossy())).collect();
+    for (plain, sessions) in FOLDERS {
+        if let Some(at) = env.iter().position(|(k, _)| k == sessions) {
+            let (_, value) = env.remove(at);
+            env.retain(|(k, _)| k != plain);
+            env.push((plain.into(), value));
+        }
+    }
+    env
 }
 
 /// Whether a variable of this process's environment goes to an app it starts: the session's do,
@@ -1002,6 +1028,22 @@ mod tests {
         let look = Look::at(&w.0.join("files/a.png"), None, &w.places()).unwrap();
         w.remove("bin/view");
         assert_eq!(look.apps[0].command(Path::new("/x.png"), &w.places()).unwrap().program, w.0.join("bin/view"));
+    }
+
+    #[test]
+    fn an_app_gets_the_sessions_folders_where_we_have_our_own() {
+        let env = |of: &[(&str, &str)]| {
+            let mut env = session_env(of.iter().map(|(k, v)| (k.into(), v.into())));
+            env.sort();
+            env.into_iter().map(|(k, v)| format!("{}={}", k.to_string_lossy(), v.to_string_lossy())).collect::<Vec<_>>()
+        };
+        // Ours and the session's, in either order; one the session has no value for but its own name.
+        assert_eq!(
+            env(&[("XDG_DATA_HOME", "/ours"), ("HOST_XDG_DATA_HOME", "/person"), ("HOST_XDG_CACHE_HOME", "/cache"), ("XDG_CACHE_HOME", "/ours"), ("HOST_XDG_CONFIG_HOME", "/config"), ("TMPDIR", "/ours")]),
+            ["XDG_CACHE_HOME=/cache", "XDG_CONFIG_HOME=/config", "XDG_DATA_HOME=/person"]
+        );
+        // None said: the session's are the ones we have.
+        assert_eq!(env(&[("XDG_DATA_HOME", "/person"), ("XDG_STATE_HOME", "/state"), ("LANG", "C")]), ["LANG=C", "XDG_DATA_HOME=/person", "XDG_STATE_HOME=/state"]);
     }
 
     #[test]
