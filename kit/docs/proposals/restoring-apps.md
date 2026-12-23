@@ -30,7 +30,8 @@ How claims are marked: **(R)** read in our code or our documents; **(S)** read i
 - **One small file in the person's own folder,** in the state folder, written by the compositor alone: at
   most every 2 s while something changes, aside and then renamed.
 - **It holds app ids, window ids and numbers.** Never a title, a path or a picture. So an app's window `id`
-  must not be a path or a name: the page for authors says so.
+  must not be a path or a name: the page for authors says so. Files makes a random one for each window
+  (T1113).
 - The folder is locked until sign-in **(R)**, so the sign-in screen knows nothing of it.
 - The app is the one whose unit the window's process runs in, as in
   [app-states.md](app-states.md) (T662), and never the id that the window claims.
@@ -82,19 +83,41 @@ Held, it leaves the apps closed this once.
 Nothing new for its windows: it renders those in its database, each with its `id`, as
 [several-windows.md](several-windows.md) has it.
 
-An app that runs without a window needs to be told. Files is started at every sign-in with none, and must
-not show yesterday's windows by itself. So a launch gains a kind:
+Some apps need to be told which ones. Files is started at every sign-in with no window, and must not show
+yesterday's by itself. Its database also keeps folders whose windows were left behind by an earlier start
+(T1113). So a launch gains a kind, with the windows to bring back:
 
 ```ts
 type Launch =
   | …
-  | { readonly kind: "restore" };  // show the windows you had
+  | { readonly kind: "restore"; readonly windows: readonly string[] };
 ```
 
-- An app that ends with its last window shows the same windows for `restore` as for `activate`: those of its
-  database. It has nothing to write.
-- [app-lifetime.md](app-lifetime.md) reserved this launch with one window's key. One launch for all the
-  windows is better: the app knows them, and draws them in one commit.
+- **`windows` holds the ids of the app's windows that were open,** as the desktop's record has them: the
+  `id` of each `<Window>`, handed back as it came. All of them come in this one launch, so the app draws them in
+  one commit. ([app-lifetime.md](app-lifetime.md) reserved a launch for each window.)
+- **The app brings back those and no other.** An id that it no longer knows is passed over.
+- **The list can be empty:** none of the windows that were open had an `id`. It then means "open none of the
+  old ones", and never "all that you have".
+- **It comes once, as the app's first launch,** when the desktop starts it to come back. A running app never
+  gets it. An app that the person opened meanwhile gets the person's launch alone, and that stays what it is:
+  in Files, a fresh window.
+- An app that ends with its last window, and whose database holds the open ones alone, has nothing to write: it
+  shows them for `restore` as for `activate`. Nor has an app with one window, which needs no `id`.
+
+**A window without an `id` is not in the list,** since the desktop has no name for it.
+
+- Its place is kept for the app, one place for all its windows without an `id`: the one used last. The next
+  window of the app without an `id` opens there. So an app with one window is back in its place. A dialog
+  of a window is placed by that window, as today.
+- It never takes the place of a window that has an `id`, nor gives its own to one.
+- **A window that is not to come back is given no `id`:** a chooser, Quick Look, a transfer. One of these open
+  at the end brings no other window back: Files, with only a transfer open, gets an empty list and opens no
+  folder.
+- The windows that are to come back need theirs. Files gives its folder windows none yet.
+
+What an app shows for it has its limits:
+
 - **An app that shows no window for it gains nothing by it.** It ends, unless it may stay without a window
   as any app may: it shows a status icon (D173), or it declares that it runs without one, under the same
   rule and named in the same place as every app that does (D225; spec 32, section 3.1). Coming back is no
@@ -168,8 +191,8 @@ could take it out: the compositor crashed or was ended for not answering, or the
   a development copy of an app of ours.
 - They get a plain start: no file is opened again for them, and what they show is their own affair.
   Browsers bring their own pages back.
-- With the protocol, each window goes to its place. Without it, the first window takes the place of the one
-  that was in front, and the others are placed as new.
+- With the protocol, each window goes to its place. Without it, the app's first window takes the place kept for
+  its windows without a name (above), and the others are placed as new.
 
 ## What does not come back
 
@@ -184,12 +207,13 @@ could take it out: the compositor crashed or was ended for not answering, or the
 - **An app that comes back counts as started by the person.** It was open, and they left it open. It gets no
   permission it did not have, and it carries no press, so it cannot take the keyboard. This is the base's
   open question; the answer here is a proposal.
-- An app that starts at sign-in by its own permission and was open too starts once: it is one process.
+- An app that starts at sign-in by its own permission and was open too starts once: it is one process, and
+  that start carries `restore`.
 
 ## Updating an app behind a picture (T112)
 
-The same parts serve it later: the app ends, starts with `restore`, and each window finds its place by its
-`id`. What T112 adds is the picture, the app's word that it can be stopped now, and when to do it.
+The same parts serve it later: the app ends, starts with `restore` and its open windows, and each finds its
+place by its `id`. What T112 adds is the picture, the app's word that it can be stopped now, and when to do it.
 
 ## How it is built
 
