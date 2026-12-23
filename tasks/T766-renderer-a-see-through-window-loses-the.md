@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:51Z
+updated: 2026-12-23T13:49Z
 ---
 
 ## Goal
@@ -66,3 +66,19 @@ It holds up the desktop's pin in the image (T704): the bar there is a first fram
   - The first form of the new check (a window closed and opened again in one process) did not catch the fault: it opened again too soon. Changed, to be shown failing in the same run.
 - 2026-12-23T12:50Z Waiting for the build machine: the run with the backtrace and the changed check is tenth of eleven in its line. Meanwhile the fix and its texts are made ready on the branch.
 - 2026-12-23T12:51Z The fix for the closed window's surface goes to main first and by itself, with t258 (T668), who found the same fault from the other side: its objects are released just before the window is destroyed. My fix, the reproduction and the new check are handed over. This branch takes main's fix when it lands.
+- 2026-12-23T12:52Z Which checks change painter with the patch: those that ask for the painter by name (only) and open a see-through window, so those under our compositor. They ran on the software GPU before and run on the CPU painter with it.
+  - shape, material, painter, focus-dismiss, focus-at-start, held-bar, scroll-points, window-size, closing, lifetime, flick, hold, compositor-gone, first-content, patches, session-start.
+  - All of them pass with the patch, with no expected picture or bound changed. For lifetime that is with a fix of the closed window's surface in.
+  - None of them needs the GPU by name. The checks that do (drawn-on.gpu, gpu-pictures, and the system's own check of the demo) ask for it already, with off.
+  - The patch's note and the tighter margin of the new check (30 ms; the old behavior is 65 ms late) are on the branch, fe47d57da.
+- 2026-12-23T13:31Z The backtrace confirms the cause of the crash, and two things said earlier here are corrected.
+  - 13 of 24 processes died without a fix, every one on the same path: the app empties the closed window's tree, and the backend sets the opaque region on the freed surface. 0 of 24 with my fix.
+  - Corrected: the new check with repeated closes did not catch it, also in its changed form (32 closes without a fix, all passed). The form on main reads the order of the app's requests, and does not depend on where memory lands.
+  - Corrected: the fault has nothing to do with the memory given back 200 ms after a close. The process dies at once.
+  - main's fix (T668) is merged into the branch, 433cd999c. A run of the patch with that fix, 72 single closes and the parts under our compositor, is in the build machine's line. The patch waits for it.
+- 2026-12-23T13:38Z The run with the backtrace has ended (20261223-124731-a791). With the patch and this task's own form of the fix, the twelve parts under our compositor pass (287 checks), and lifetime passes twice more. It says nothing about the fix that is on main: that is the run still in the line (20261223-133144-2ff0).
+- 2026-12-23T13:49Z A small piece from the coordinator while this waits: the check decoded-pixels.many.gone failed by chance in run 51336207434 (x86_64), with nothing leaked.
+  - What it reads: the process's memory after each of two turns of 200 dropped pictures, and it takes a difference as growth. The allocator may keep free room at the end of a turn, or give it back.
+  - To be measured on the build machine: what decides which, over many turns, and with the allocator's own threshold set low and high.
+  - A first form of the rule reads the bytes in use by the allocator's own count, which free room does not change. It is to be shown failing with a picture kept each turn, and with 4 MiB kept each turn that our own count does not see.
+  - Tests only, on its own branch from main, kit/decoded-pixels-growth. The run is 20261223-134946-5d34, in the line.

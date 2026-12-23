@@ -145,6 +145,15 @@
 //!                                                "ok K", K the titles set
 //!   exit N REASON                                REASON on standard error, then exit with status N
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
+//!   number GLOBAL                                the global's number, 0 when it is not offered
+//!   idle-ask NAME MS [input]                     ext_idle_notify_v1 (T764): a notice after MS with nobody at
+//!                                                the machine (input: counting input alone); the manager is
+//!                                                destroyed at once, the notice outlives it
+//!   idle-told NAME                               what it was told, with the ms since it was asked for:
+//!                                                "idled 412 resumed 640 ..." ("-": nothing)
+//!   idle-drop NAME                               the notice destroyed
+//!   keep-awake on|off                            zwp_idle_inhibit_manager_v1 on the window's surface: one
+//!                                                more object; every one destroyed
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
@@ -199,6 +208,12 @@
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
 //!                                                asking presentation feedback: "done D presented P ms T"
 //!   damages N SIDE STEP                          its picture again, with N separate damages of SIDE pixels
+//!   token last|release|enter|none|N              xdg-activation-v1: a token asked with the serial of the last
+//!                                                press, the last release or the last pointer enter, with none,
+//!                                                or with N, and the window's surface if there is one:
+//!                                                "token TEXT"
+//!   tokens N                                     N tokens asked with no serial: "tokens FIRST LAST"
+//!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
 
@@ -274,6 +289,11 @@ use wayland_client::{
     },
 };
 use wayland_protocols::{
+    ext::idle_notify::v1::client::{
+        ext_idle_notification_v1::{self, ExtIdleNotificationV1},
+        ext_idle_notifier_v1::ExtIdleNotifierV1,
+    },
+    wp::idle_inhibit::zv1::client::{zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1},
     wp::pointer_gestures::zv1::client::{
         zwp_pointer_gesture_hold_v1::{self, ZwpPointerGestureHoldV1},
         zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
@@ -292,6 +312,10 @@ use wayland_protocols::{
         wp_presentation_feedback::{self, WpPresentationFeedback},
     },
     xdg::{
+        activation::v1::client::{
+            xdg_activation_token_v1::{self, XdgActivationTokenV1},
+            xdg_activation_v1::XdgActivationV1,
+        },
         decoration::zv1::client::{
             zxdg_decoration_manager_v1::ZxdgDecorationManagerV1,
             zxdg_toplevel_decoration_v1::{self, ZxdgToplevelDecorationV1},
@@ -334,6 +358,8 @@ struct State {
     /// enter, with the device it is set through.
     cursor_shape: Option<(WpCursorShapeDeviceV1, wp_cursor_shape_device_v1::Shape)>,
     enter_serial: u32,
+    /// The activation tokens given and not yet read (`token`).
+    tokens: Vec<String>,
     /// Where the pointer last entered or moved, surface-local.
     pointer_at: (f64, f64),
     /// The scroll received (T369): the axis values summed, horizontal and
@@ -432,6 +458,8 @@ struct State {
     /// 64 kept.
     order: Vec<&'static str>,
     activated: bool,
+    /// Each notice (`idle-ask`): when it was asked for, and what it was told.
+    idle: std::collections::HashMap<wayland_client::backend::ObjectId, (Instant, Vec<String>)>,
 }
 
 /// A pointer frame's axis events, gathered for one line of the probe log.
@@ -581,6 +609,8 @@ fn main() {
     // Drags started (`drag`): their sources and devices, kept alive.
     let mut drags = Vec::new();
     let mut layers: std::collections::HashMap<String, (WlSurface, ZwlrLayerSurfaceV1)> = Default::default();
+    let mut notices: std::collections::HashMap<String, ExtIdleNotificationV1> = Default::default();
+    let mut keepers: Vec<ZwpIdleInhibitorV1> = Vec::new();
     let args: Vec<String> = std::env::args().collect();
     let (input_fd, mut output): (OwnedFd, Box<dyn std::io::Write>) = match args.get(1).map(String::as_str) {
         Some("--connect") => {
@@ -1501,6 +1531,10 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("serial {}", cx.state.input_serial)
             }
+            ["serial", "release"] => {
+                cx.dispatch_for(Duration::from_millis(100));
+                format!("serial {}", cx.state.release_serial)
+            }
             ["pointer"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let (x, y) = cx.state.pointer_at;
@@ -1755,6 +1789,50 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
+            ["token", which] => {
+                let seat = cx.state.seat.clone().unwrap();
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                let t = act.get_activation_token(&cx.qh, ());
+                let serial = match *which {
+                    "last" => Some(cx.state.input_serial),
+                    "release" => Some(cx.state.release_serial),
+                    "enter" => Some(cx.state.enter_serial),
+                    "none" => None,
+                    n => Some(n.parse().unwrap()),
+                };
+                if let Some(s) = serial {
+                    t.set_serial(s, &seat);
+                }
+                if let Some(wn) = win.as_ref() {
+                    t.set_surface(&wn.surface);
+                }
+                t.commit();
+                cx.roundtrip();
+                t.destroy();
+                act.destroy();
+                format!("token {}", cx.state.tokens.pop().unwrap_or_else(|| "(none)".into()))
+            }
+            ["tokens", n] => {
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                cx.state.tokens.clear();
+                for i in 0..n.parse::<u32>().unwrap() {
+                    let t = act.get_activation_token(&cx.qh, ());
+                    t.commit();
+                    if i % 50 == 49 {
+                        cx.roundtrip();
+                    }
+                }
+                cx.roundtrip();
+                let all = std::mem::take(&mut cx.state.tokens);
+                format!("tokens {} {}", all.first().unwrap(), all.last().unwrap())
+            }
+            ["activate", text] => {
+                let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
+                act.activate(text.to_string(), &win.as_ref().unwrap().surface);
+                cx.roundtrip();
+                act.destroy();
+                "ok".into()
+            }
             // Every global it is offered, sorted.
             ["globals"] => {
                 let mut names = cx.globals.contents().with_list(|l| l.iter().map(|g| g.interface.clone()).collect::<Vec<_>>());
@@ -1764,6 +1842,42 @@ fn main() {
             ["has", name] => {
                 let found = cx.globals.contents().with_list(|l| l.iter().any(|g| g.interface == *name));
                 (if found { "yes" } else { "no" }).to_string()
+            }
+            ["number", name] => {
+                cx.globals.contents().with_list(|l| l.iter().find(|g| g.interface == *name).map_or(0, |g| g.name)).to_string()
+            }
+            ["idle-ask", name, ms, input @ ..] => {
+                let m: ExtIdleNotifierV1 = cx.globals.bind(&cx.qh, 2..=2, ()).expect("ext_idle_notifier_v1");
+                let (seat, ms) = (cx.state.seat.clone().unwrap(), ms.parse().unwrap());
+                let asked = Instant::now();
+                let n = if input == ["input"] { m.get_input_idle_notification(ms, &seat, &cx.qh, ()) } else { m.get_idle_notification(ms, &seat, &cx.qh, ()) };
+                m.destroy();
+                cx.state.idle.insert(n.id(), (asked, Vec::new()));
+                notices.insert(name.to_string(), n);
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["idle-told", name] => {
+                cx.roundtrip();
+                let told = &cx.state.idle[&notices[*name].id()].1;
+                if told.is_empty() { "-".into() } else { told.join(" ") }
+            }
+            ["idle-drop", name] => {
+                notices.remove(*name).unwrap().destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "on"] => {
+                let m: ZwpIdleInhibitManagerV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("zwp_idle_inhibit_manager_v1");
+                keepers.push(m.create_inhibitor(&win.as_ref().unwrap().surface, &cx.qh, ()));
+                m.destroy();
+                cx.roundtrip();
+                "ok".into()
+            }
+            ["keep-awake", "off"] => {
+                keepers.drain(..).for_each(|k| k.destroy());
+                cx.roundtrip();
+                "ok".into()
             }
             ["layer", name, layer, w, h, rgb, opts @ ..] => {
                 use zwlr_layer_shell_v1::Layer as L;
@@ -2348,6 +2462,15 @@ impl Dispatch<WlRegistry, GlobalListContents> for State {
 }
 
 delegate_noop!(State: WlCompositor);
+delegate_noop!(State: XdgActivationV1);
+
+impl Dispatch<XdgActivationTokenV1, ()> for State {
+    fn event(st: &mut Self, _: &XdgActivationTokenV1, ev: xdg_activation_token_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let xdg_activation_token_v1::Event::Done { token } = ev {
+            st.tokens.push(token);
+        }
+    }
+}
 delegate_noop!(State: ZwpPointerGesturesV1);
 
 impl Dispatch<ZwpPointerGestureHoldV1, ()> for State {
@@ -2432,6 +2555,22 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
 delegate_noop!(State: ignore WpPresentation);
 delegate_noop!(State: ZxdgDecorationManagerV1);
 delegate_noop!(State: ZwlrLayerShellV1);
+delegate_noop!(State: ExtIdleNotifierV1);
+delegate_noop!(State: ZwpIdleInhibitManagerV1);
+delegate_noop!(State: ZwpIdleInhibitorV1);
+
+impl Dispatch<ExtIdleNotificationV1, ()> for State {
+    fn event(st: &mut Self, n: &ExtIdleNotificationV1, ev: ext_idle_notification_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let word = match ev {
+            ext_idle_notification_v1::Event::Idled => "idled",
+            ext_idle_notification_v1::Event::Resumed => "resumed",
+            _ => return,
+        };
+        if let Some((asked, told)) = st.idle.get_mut(&n.id()) {
+            told.push(format!("{word} {}", asked.elapsed().as_millis()));
+        }
+    }
+}
 
 impl Dispatch<ZwlrLayerSurfaceV1, ()> for State {
     fn event(st: &mut Self, ls: &ZwlrLayerSurfaceV1, ev: zwlr_layer_surface_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {

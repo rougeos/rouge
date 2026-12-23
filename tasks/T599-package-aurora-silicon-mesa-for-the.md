@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T05:34Z
+updated: 2026-12-23T13:33Z
 ---
 
 ## Goal
@@ -45,3 +45,8 @@ Coordinate with os-coordinator on the cleanest variant overlay mechanism under o
   - Compositor (EGL/GLES): 'OpenGL ES on Apple M1 (G13G B1) (GPU)', dmabuf=true, 2560x1600 @ 1.75x.
   - Kit/Rune apps and shell pieces (Vulkan via asahi_icd.aarch64.json / libvulkan_asahi.so): 'gpu (GPU: Apple M1 (G13G B1))' (Honeykrisp hardware Vulkan active out of the box).
   - No Flatpak installed on this dev disk yet to sample inside a sandbox; will record a Flatpak reading on next sandbox test.
+- 2026-12-23T13:33Z Verified live sandboxed Flatpak hardware GPU acceleration on bare-metal M1 (7.4.0-rouge-apple, 253cc2fe, stock fdsdk Mesa 26.2.8, volatile signed offline repo under /tmp):
+  - Sandbox (/.flatpak-info=True, devices=dri; under Rouge's flatpak ceiling) exposed /dev/dri/{card0,card1,renderD128}.
+  - Vulkan: vkCreateInstance rc=0 -> Apple M1 (G13G B1), deviceType=1 (integrated GPU), Vulkan API 1.4.354, vendor 0x10005 (Honeykrisp).
+  - OpenGL ES: EGL 1.5 on GBM /dev/dri/renderD128 -> GL_VENDOR=Mesa, GL_RENDERER=Apple M1 (G13G B1), GL_VERSION=OpenGL ES 3.2 Mesa 26.2.8 (zero llvmpipe fallback).
+  - Completes os-coordinator #3519 Step 1 (session + Flatpak GPU readings on M1); aurora-silicon/mesa packaging stays gated on an explicit owner proposal when M3-M6 hardware is a testable target.

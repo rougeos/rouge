@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:21Z
+updated: 2026-12-23T13:18Z
 ---
 
 ## Goal
@@ -146,3 +146,4 @@ Lean: 1
   - The second commit: there is no primary selection any more, by the owner's answer (b). No client is offered it, the shell included, and there is no data-control protocol. Copy and paste are now checked both ways, between a program of the person's and a sandboxed app.
   - Checked: the steps layer_first, callback_times, stage1, scrolling and sandboxed on both renderers, 0 failed; unit tests 178 of 178; clippy clean.
   - Not checked: our own apps with the earlier callback. Only the workflow does that, and it needs the coordinator's word.
+- 2026-12-23T13:18Z Merged T511's first step (5c45b4de0) into kit/t609-callbacks: both changes kept in the four files they share. The whole headless check runs on it now; it is pushed when that is read.
