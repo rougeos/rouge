@@ -182,6 +182,9 @@ the current base. Each move comes with a dated reading of upstream's direction i
 
    So `patched` keeps meaning what kit pins, a fix between moves is still a commit on `patched`
    and a `pin-` tag, and the old line stays reachable from the merge and by its tags.
+9. At once after any landing that moves the pin, a fix between moves included, start a kit run on
+   `main`: `gh workflow run kit.yml --ref main`. Other branches take the compiled renderer only
+   from `main`, so until that run has kept it, each of them builds it from nothing.
 
 Upstream base today: `3df7625150d05d5b8a1f9b7b5abf056893e9d7f5` (upstream's head on 2026-12-21; the
 fork's branch `patched-2026-12-21`). The base before it was `2276b3dec29c5a7b4e03c38ee813e25e446d3348`.
