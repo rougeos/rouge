@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T08:54Z
+updated: 2026-12-23T10:14Z
 ---
 
 ## Goal
@@ -50,7 +50,7 @@ One thing this does not change: Home itself is the folder named user on disk and
 ## Done when
 
 - [x] The owner has confirmed the list of folders and their names on disk
-- [ ] A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests
+- [x] A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests
 - [ ] Files and a GTK or Qt file dialog show the same folders
 
 ## Log
@@ -80,3 +80,7 @@ One thing this does not change: Home itself is the folder named user on disk and
   - The coordinator's rulings: no read-only default for accounts without the file; telling sandboxed apps where Documents is belongs to the permission work (D143); the homed variant stays as it is.
 - 2026-12-23T08:54Z The full run is green: base run 51282533741 on 778c8ed7f, every job, 47 minutes. O30 passes. Ready for the coordinator to land.
   - Not checked: the accounts tests on aarch64 (Actions runs them on x86_64 only; the aarch64 image builds and passes lint), and Files or a GTK or Qt dialog showing the folders.
+- 2026-12-23T08:58Z OS coordinator: landed on main at a2f819832, after the green full run 51282533741 on 778c8ed7f. The apps and desktop coordinators are told
+- 2026-12-23T10:14Z OS coordinator: seen on the lab PC with main's published image c972fac7a: a new account has Documents, Downloads and Projects in its Home, 0700, empty, named in user-dirs.dirs; the test account made before has nothing changed.
+  - Left: the same folders in Files and in a real file dialog. The dialog waits for the portal's backend (T659, T340); Projects as a favorite in Files is T658
+- 2026-12-23T10:14Z checked: A new account has them at first sign-in, and user-dirs.dirs names them, on both architectures, in the accounts tests

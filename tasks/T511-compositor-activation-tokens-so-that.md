@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:53Z
+updated: 2026-12-23T10:43Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -78,3 +78,30 @@ Lean: 1
   - The compositor's new step passes on both renderers; the framework's tests and the launches part pass.
   - Failed on the new check's own set-up (a press before the bar was drawn, an old build of its test app). Fixed. The whole headless check has not run yet.
   - Correction on the toolkits: an ordinary second start of Chromium does hand its token in; only --app does not. The second-start figures are measured again, because the app may have had the keyboard already.
+- 2026-12-23T08:58Z OS coordinator: rouge-dev-app now passes XDG_ACTIVATION_TOKEN on by its name (on main at a2f819832). With a token the app has it and it is on no command line; without one it is absent
+- 2026-12-23T09:57Z The third job passed (a05f6f9f9), read line by line.
+  - The whole headless check: 1,432 PASS on pixman, 1,389 on gles, 0 failed. The activation step alone: 0 failed on both. 169 unit tests, 10 of 10 mutants caught.
+  - The framework's side: the part launch-token, five of five; launches, types, client and core tests pass.
+  - Chromium's second start uses its token as a new window and as a new tab; only --app does not. So the rule by app id is not built, and docs/activation.md says why, with the four lines.
+- 2026-12-23T09:57Z Main is merged into kit/t511-activation (three small joins in the framework, none in the compositor); the head is 1132abdcc, and only the note differs from 036e964ab, which the job in the line checks: units with mutants, the activation step, the framework's parts, then the whole headless check.
+  - The prompt for both outside readers is ready, names masked, 136,450 bytes: the design, activation.rs whole, every other source line as a diff, the functions around it whole, the library's side, the check. The coordinator starts them.
+- 2026-12-23T09:58Z Both outside readers are at work on landing 1; their findings come back through the coordinator in one round.
+  - The landing waits for them, for the job on the merged head and for the owner's answer on offering the protocol to every app.
+  - T609's listener lands first; its one conflict with this branch, in test/headless-check.py, is joined here.
+- 2026-12-23T10:07Z Both outside readers have read landing 1. Nine points to fix and one sentence of the doc to correct; none changes the rule.
+  - The ones that matter to a person: a launch that arrives while the app is still starting now brings its window forward, and one app cannot keep others from asking for attention.
+  - The checks move from the build machine to the hosted runs. The landing still waits for the owner's answer.
+- 2026-12-23T10:11Z Both outside readers have answered on landing 1, and the coordinator checked each point and ruled on it: nine to fix in code, one in the note, three to check. The job on the old head is stopped.
+  - Main is merged again (T609's listener is in it; its one conflict in the check is joined).
+  - Next: the checks first, seen to fail, then the fixes; built on a Linux machine under the shared lock.
+- 2026-12-23T10:25Z The readers' points in the compositor are fixed and committed (5e4283381), each with its check: eight of the activation step's new lines fail on the code the readers had and pass now, on both renderers; 183 unit tests pass.
+  - Counted for a process with all its connections; a token made for no press goes with its client; one that opens something is never dropped for one that does not.
+  - A held button is waited for with no menu left; a token ends with the window it was for.
+  - Found while checking the coordinator's three questions: a key the seat absorbs (held already on another keyboard) named the focused client for an event it was never sent. Fixed, with a check that failed.
+  - The framework's side (a launch held until the app's thread connects, a token's age, the start's token out of the environment) is written; its build and check are running on the Linux machine.
+- 2026-12-23T10:43Z Landing 1, the framework's half is written and checked on the Linux machine (69e9e71c4, not pushed yet).
+  - A launch held until the app's thread connects now brings the window forward once the held events are out.
+  - A launch's token waits ten seconds, then the renderer asks for its own.
+  - The start's own token leaves the process's environment before any of the app's code runs, on whichever thread that is.
+  - The part `launch-token` passes, 7 of 7 lines. Each new rule was then broken on purpose, and its own line failed: `held`, `first` and `start-only`.
+  - The compositor's rules were broken the same way: 15 of 16 were caught. The one that was not (tokens counted whoever made them) has a new line in the activation step, being run now with the whole headless check.

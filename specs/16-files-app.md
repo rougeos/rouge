@@ -36,6 +36,12 @@ If Files crashes with two dialogs open, both callers must receive an error and t
 
 The Files and Kit integration plan (T650, T102, T681) gives each version of the selected item its own identifier. Change it when the selection changes or Files detects new content, including a replacement under the same name. Discard a late picture for an earlier identifier. If a folder reports no changes, a person may need to reopen Quick Look to see an edit.
 
+Renaming an unrelated file should leave the selected picture visible. In the T650 trial, a folder change during opening triggers one extra check of the selected entry. Files compares the parent directory, the exact row and the file’s device, inode, size, modification time and metadata change time. It can do this without scanning the folder again or waiting for a notification.
+
+The listing records names and kinds. The first open establishes the file’s identity. If the file was already replaced and no notification arrived, Quick Look reads the current file at that name.
+
+When the person moves to another item or dismisses the panel, Kit signals Files to stop opening the old item. Files closes handles it still owns. Kit closes any file handed to it, even if it arrives after dismissal.
+
 Quick Look compares the open file’s size, modification time and metadata change time before and after decoding. If they change, keep any thumbnail while retrying once from the beginning of the same file. If the file changes again, stop loading and show the ordinary icon and unavailable message until the item changes or the panel reopens.
 
 Before keeping a thumbnail (T524), Files also checks that the directory entry still refers to the same file. An open file can outlive its name.
@@ -46,7 +52,15 @@ Before keeping a thumbnail (T524), Files also checks that the directory entry st
 
 T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
 
-For T576 the Apps coordinator requested `com.rougeos.Files.desktop` as the image default for `inode/directory` wherever the image ships that entry with folder support. Installing a second app that accepts folders should leave Files as the default. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home. OS will check the behavior on the image.
+The [image defaults](../os/docs/desktop-entries.md) include `com.rougeos.Files.desktop` for `inode/directory` where Files ships with folder support (T576). Installing another folder browser leaves that default intact. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home.
+
+The shared chooser in Files and Settings (T644, T645) needs to distinguish a saved preference from the app that would open a file today.
+
+- With only one viewer installed, **Always** still saves a choice. If another viewer is installed later, that explicit choice holds. Opening once leaves the preference alone.
+- If the chosen viewer is missing, offer the available alternatives. Opening once preserves the original choice in case the viewer returns.
+- If preferences cannot be read, allow **Open Once** with a compatible app. Disable **Always** and explain why. Leave the preference file untouched.
+
+Use Kit’s list of compatible apps. Kit will use the image’s `text-kinds.list` to include plain-text editors for scripts and other file types the system treats as text. Keep the system’s refusal entry out of the chooser.
 
 ## First read-only window
 
@@ -57,9 +71,29 @@ The owner approved **Browse Home**, iteration 4 of T484, for the first version o
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
 - Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
 
+## Restoring a selection
+
+**Open in T739 (Q516).** Files saves the folder, selected names and sort order under the window’s key. If the folder is unavailable, Files keeps the saved state. If a name is missing, no row is highlighted for that name.
+
+With an explicit restore key in T737, a different item at the exact same path inherited the selection. Even a folder replacing a file was highlighted. Restoring the highlight did not open the item or change it.
+
+The proposal is to highlight only an item Files recognizes at that location. Some editors save by replacing a file, so this could clear the highlight on a normal save. The other options are to check the name and kind or keep matching the name alone. The desktop handoff of window keys remains open in T423 and T426.
+
 ## Renaming without overwriting
 
 [Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
+
+## Trash and restore under review
+
+**Open in T723 (Q515).** Should a sandboxed app with general access to Home still see an item after a person moves it to Trash? The proposal is to keep discarded items and their original locations private from those apps. [Q179](open-questions.md) separately covers an app’s ability to move a file it already has to Trash.
+
+In T724 the stock image at `c972fac7a` refused the move. With a trial mount option, the standard `.Trash-<uid>` directory on the Home volume worked. A rename took under 0.1 ms for a 300 MB file and for a folder of 2,000 items. The proposed Home listing would show that directory as Trash, keeping the entry visible to the person (D90).
+
+The trial sandbox rule concealed the contents from the test app only when the directory existed before the app started. Writes into the app’s view of that directory went to temporary storage and could be lost. Unsandboxed programs retained access. The portal could not move a file opened through a document grant alone. These limits remain to be addressed.
+
+T721 proposes starting in Home. Undo and Put Back would refer to one specific move, so two discarded files with the same name could be restored independently. Keep the original in place if a move cannot be completed safely. If the original folder has disappeared or a new file occupies the name, offer another destination. Cancelling would leave the item in Trash.
+
+The storage layout, permanent deletion, automatic cleanup and other volumes remain open.
 
 ## Next interactions under review
 

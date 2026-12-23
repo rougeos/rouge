@@ -8,6 +8,9 @@
   "kit": {
     "id": "com.rougeos.Files",
     "name": "Files",
+    "summary": "Browse folders in Home",
+    "description": "Shows the folders in Home, and filters the one that is open by name.",
+    "icon": "icon.svg",
     "hasWindow": true,
     "runsWithoutWindow": true,
     "opens": ["inode/directory"],
@@ -31,11 +34,13 @@
     "@rouge-kit/canvas": "*",
     "@rouge-kit/commands": "*",
     "@rouge-kit/components": "*",
+    "@rouge-kit/fs": "*",
     "@rouge-kit/icons": "*",
     "@rouge-kit/intl": "*",
     "@rouge-kit/live-query": "*",
     "@rouge-kit/react": "*",
-    "@rouge-kit/style": "*"
+    "@rouge-kit/style": "*",
+    "@rouge-kit/system": "*"
   },
   "devDependencies": {
     "@rouge-kit/cli": "*",

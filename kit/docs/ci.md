@@ -447,16 +447,40 @@ the kept process with no window, is set from that container's figures: 32.9 to 3
 runs (the test app, a window of 40 rows). The room, about 40 %, is for the x86_64 runner, whose
 figure the first workflow run gives, and for the framework's own growth; what the bound is there
 to catch is the allocator's pools coming back, which put the same process at about 88 MB.
-Two cases of T541 open and close a heavier window many times, kept between, and read the private
-memory after two forced collections and the backend's release of free memory to the system.
+Two cases of T541 open and close a heavier window many times, kept between, and read the memory
+after two forced collections and the backend's release of free memory to the system.
 `cycles`, a page of 1,000 buttons opened and closed 60 times, is judged where it has levelled
-off (by the 20th close): growth from close 40 to 60 within 8 MB, and the 60th close within 34 MB
-of the windowless start. Ten runs grew -0.3 to 1.8 MB and sat 20.1 to 24.1 MB over the start.
-The reconciler keeping removed descendants (a leak at each close) grew 51.3 MB, 170 MB over the
-start; the core's node map kept (a fault that is bounded, so growth -1.4 to 0.3 MB) sat 47.1 to
-50.8 MB over it. `list-cycles`, a list of 1,000 template rows opened and closed 30 times: the
-30th close within 4 MB of the tenth. Seven runs gave 0.4 to 1.4 MB; with each list's scratch tree
-kept, 18.7 MB. Their cycles take about 8 s and 3 s on the remote machine's container (4.0 s for 30
+off (by the 20th close): what is in use grows within 2 MB from close 40 to 60, and the private
+memory at the 60th close is within 34 MB of the windowless start's. Ten runs sat 20.1 to 24.1 MB
+over the start; the reconciler keeping removed descendants (a leak at each close), 170 MB; the
+core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. `list-cycles`, a
+list of 1,000 template rows opened and closed 30 times: what is in use at the 30th close within
+2 MB of the tenth.
+
+What is in use is the native allocations' bytes, by the allocator's own count, and the worker's
+script heap (T696). Both cases judged the growth of private memory at first, and `list-cycles`
+failed on 2026-12-23 at 4.3 MB over a room of 4 with nothing kept (run 51287451091): private memory
+also counts free pages, held at one reading and given back at the other. The figures, in MB over
+the 20 closes each case is judged on:
+
+| | Private memory | In use |
+| --- | --- | --- |
+| `list-cycles`, 49 readings on the workflow's runners | 0.3 to 4.3 | 0.2 to 0.8 |
+| `list-cycles`, ten runs on 2 processors and ten on 4 (20261223-090201-dc59) | 0.2 to 0.8 | 0.2 to 0.3 |
+| `list-cycles`, each list's scratch tree kept, three runs | 17.8 to 19.8 | 17.9 to 18.0 |
+| `cycles`, 49 readings on the workflow's runners | -1.5 to 7.6 | -0.7 to 0.3 |
+| `cycles`, ten runs on 2 processors and ten on 4 | -1.5 to 1.6 | -0.7 to 0.2 |
+| `cycles`, the reconciler keeping removed descendants, three runs | 51.5 to 53.2 | 23.5 to 24.4 |
+
+The room of 2 MB, 100 KB a close, is 2.5 times the worst good reading and 9 times under the smaller
+fault. The private memory keeps a wide room of its own over the same 20 closes, 16 MB: twice the
+most seen with nothing kept, it is there for memory mapped outside the allocator and the script
+heap (a buffer a window, for one), which the count of what is in use does not see, from 0.8 MB a
+close. `cycles`' bound over the start and `rest` are still on private memory alone. Both have the
+room for the swing: over the start 10.8 to 21.3 MB of 34 in the same 49 readings, and `rest` -0.1
+to 4.6 MB of 16. `rest` is there to judge what the machine holds, so in-use bytes would not do.
+
+The cycles of the two cases take about 8 s and 3 s on the remote machine's container (4.0 s for 30
 of the buttons' in T541's runs), and each settled read about 1 s more. `rest`, the buttons' page opened and closed 60
 times read with no collection of the check's own, needs a collection at rest before each read and
 the 60th close within 16 MB of the tenth: fourteen runs gave +2.4 to +9.2 MB; with the collection
@@ -486,6 +510,10 @@ Rust); where cargo is and no helper was handed over (the remote machine, a devel
 build makes one, 10 to 11 s on the remote machine with the crates fetched; with neither, one FAIL
 line, `menubar.system-helper`, says so.
 
+`table-in-view`, `table-pictures` and `decoded-pixels` (T642: the rows in view a table reports, the
+pictures in its rows, and pixels decoded elsewhere with what they cost) took 26 s, 6 s and 15 s on
+the remote machine (20261223-065715-26d9 and 20261223-064723-66dd); they are in shard 1.
+
 `overlay-surfaces` (T535: a menu at a small window's edge, in the window and in a popup of its
 own, under our compositor on the CPU painter, 5 opens a path and the behaviors of each) took
 30 s on the remote machine's container at 2 CPUs and at 4, with the compositor of T583 (run
@@ -493,6 +521,12 @@ own, under our compositor on the CPU painter, 5 opens a path and the behaviors o
 compositor and is in shard 2. The backend's `overlay-surfaces` feature is built in by default,
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
+
+`canvas-zoom` (T674: a zoomed page of each kind swiped to its four edges, and swiped while the zoom
+still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s before it looked only
+once at what the kinds of page share). Most of it is real swipes and the waits for the page to come
+to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` is, already holds
+`lifetime` and `launches`.
 
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
@@ -564,8 +598,10 @@ with the module above: its menus in the window, then in child panels of their ow
 (`KIT_OVERLAY_SURFACES=1`), input posted through the system (`apps/tasks/test/macpointer.swift`,
 compiled by the check with the runner's Xcode). The step runs the workspace's `npm ci` with the
 runner's own Node, installs nothing else, and builds the app's bundle. It presses no point of
-the window's own buttons, which lie over the content's top left. UNJUDGED (exit 2) is a warning
-with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
+the window's own buttons, which lie over the content's top left. The press on the desktop beside
+the window comes last, each path's in an app of its own: macOS can take it as the press that
+reveals the desktop, and the window does not always come back. UNJUDGED (exit 2) is a warning
+with its reason, as for the flick; what one part could not judge does not stop the others. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
@@ -573,10 +609,11 @@ scripts, the JavaScript workspace and the fonts are not exercised; the Metal sha
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
 
-Its last check, `macos.rename` (T641), runs the tests of `@rouge-kit/fs` with the module just built:
-a rename that never replaces another item, on a Mac's own file system. It opens no window and
-compiles nothing in Rust. Its line gives the counts, the two sides of the race, what a rename that
-changes only the case of a name answers there, and the time it took.
+Its last check, `macos.fs` (T641, T690), runs the tests of `@rouge-kit/fs` with the module just
+built: the rename that never replaces another item and the open that takes only a regular file, on a
+Mac's own file system. It opens no window and compiles nothing in Rust. Its line gives the counts,
+how both races went, what a rename that changes only the case of a name answers there, and the time
+it took.
 
 It needs only the few seconds of `plan` (and on `main` not even that), so it runs beside the Linux builds and does not delay them. On a `kit/` branch it runs only when Rust or its build changed, or when asked ("What runs where"). Measured on
 2026-12-17: 9m17s cold (10m52s at the next pin, on 2026-12-18; the build 8m24s, the renderer's main crate included; packing the

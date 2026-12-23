@@ -5,7 +5,7 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:43Z
+updated: 2026-12-23T10:46Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -20,20 +20,22 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
 
 ## Choice
 
-When you pick a file in an Open dialog, may the app also save changes to that file?
+When you give an app a file, may the app also save changes to that file?
 
-This is about apps in a sandbox: they see none of your files until you pick one. Our Files app will draw the Open dialog for all of them.
+You give an app a file in two ways: you pick it in an Open dialog, or you open it from Files with a double click or Open With. This is about apps in a sandbox, which see none of your files until you do that.
 
 - If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it.
 - If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this.
 
+A file opened from Files can already be changed by the app today. The app format we use always gives both rights there, but we can give reading only.
+
 What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick.
 
-My pick is the first. You chose that file for that app, and the file history we plan would let you go back.
+My pick is the first, for both ways. You chose that file for that app, and the file history we plan would let you go back. An app that only shows files, such as Preview, would say so itself and then get reading only.
 
-1. Yes, the app may read and save the file you picked (my pick)
-2. Yes, with a "read only" checkbox in the dialog, as the GTK one has
-3. No, reading only: the app has to ask again to save
+1. Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick)
+2. Yes, read and save, with a "read only" checkbox in the Open dialog, as the GTK one has
+3. No, reading only, both ways: the app has to ask again to save
 
 Lean: 1
 
@@ -129,3 +131,21 @@ Lean: 1
 - 2026-12-23T08:43Z The fix round of the second outside review is written and pushed, not yet compiled
   - All 13 fixes are in, with checks for those that can have one; the two known limits are in open-file.md.
   - Its one job (form, tests, module, package, and real desktop entries through the stricter reader) waits on the build machine.
+- 2026-12-23T08:59Z Found while reading what landed for T657: a program started from Files would have inherited Files' own temporary folder, which is removed when Files stops
+  - TMPDIR is now kept back, like the other folders a unit gives its app. It goes with the fixes of the job that is waiting.
+- 2026-12-23T09:08Z The fix round compiles and its checks pass: all core and hostile tests, and the package's 17 with real programs and a real bus (arm64)
+  - The stricter reader was run over 2,117 real desktop entries: of 449 that declare a kind, 7 are refused, none of them a loss for files.
+  - A second job, on the head with the coordinator's three rulings (whose choice the default is, choices that cannot be read, the text kinds), waits on the build machine.
+- 2026-12-23T09:33Z A file opened from Files in a sandboxed app can be changed by that app, tried by the OS coordinator (T701): the same question as for the Open dialog
+  - The kit coordinator is asked to widen the owner's question to both before it is answered.
+  - Written as a known limit in open-file.md; step 1 does not wait for it.
+- 2026-12-23T09:33Z reworded: When you give an app a file, may the app also save changes to that file? You give an app a file in two ways: you pick it in an Open dialog, or you open it from Files with a double click or Open With. This is about apps in a sandbox, which see none of your files until you do that. - If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it. - If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this. A file opened from Files can already be changed by the app today. The app format we use always gives both rights there, but we can give reading only. What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick. My pick is the first, for both ways. You chose that file for that app, and the file history we plan would let you go back. An app that only shows files, such as Preview, would say so itself and then get reading only. (1: Yes, read and save, both ways; an app that says it only shows files gets reading only (my pick); 2: Yes, read and save, with a "read only" checkbox in the Open dialog, as the GTK one has; 3: No, reading only, both ways: the app has to ask again to save)
+- 2026-12-23T10:09Z The checks of the fix round, second look, and main merged (branch at 49c6d908e).
+  - The check for a process without its own input and output let its fix be taken out unseen: the native module took the two numbers first. It now loads the module before it closes them, and looks at where the program's output goes.
+  - Six other checks had failed with the fixes taken out only because a failed check left its app for the next ones. Each now clears its own.
+  - One limit found in the merge and written in open-file.md: a program that an app with a private /tmp starts would inherit that app's namespaces (T657). No app of the image has a private /tmp today.
+  - One remote job queued on the merged head: 20261223-100913-59b4, twelfth in the line.
+- 2026-12-23T10:46Z Remote job 20261223-100913-59b4 on the merged head read: 16 of 17 package tests pass, and each of the five fixes in the native module, taken out alone, is held by its check.
+  - One check fails, the one made stricter today. A program started from a process that closed its own input and output has a pipe as its output, where /dev/null was expected. What holds that number is not known yet: an experiment is queued (20261223-104528-537e). The head is not sent until it is.
+  - Two weaknesses of the tests were found and fixed (91332f66b): a failed one left its image entry for the next, and signals 32 and 33, the C library's own, are ignored in anything started by timeout.
+  - The type check complains on the build machine about main's DecodedImage, read there under two paths. On the Mac the same head has no type error.

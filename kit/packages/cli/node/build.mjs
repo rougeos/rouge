@@ -1,7 +1,7 @@
 // The production bundle: one minified ESM file, React in production mode, classes compiled.
 import { build } from "esbuild";
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { styleCompilerEsbuild } from "@rouge-kit/style/plugins";
 
 export async function bundle({ entry, outfile, css, metafile = false, write = true }) {
@@ -20,7 +20,7 @@ export async function bundle({ entry, outfile, css, metafile = false, write = tr
     define: { "process.env.NODE_ENV": '"production"' },
     external: ["bun:sqlite", "bun:jsc", "node:*"],
     banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-    plugins: [styleCompilerEsbuild({ css: css && resolve(css) })],
+    plugins: [styleCompilerEsbuild({ css: css && resolve(css), root: dirname(resolve(entry)) })],
     logLevel: "warning",
     metafile,
   });

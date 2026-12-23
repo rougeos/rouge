@@ -695,7 +695,9 @@ def header_checks(a):
           {"knob": top, "first_row_top": first_top, "header": hb[3]})
     check("messages.thread-bar-ends-with-last-row", end is not None and last_end is not None and abs(end[1] - last_end) <= 1.5,
           {"knob": end, "last_row_end": last_end, "list": lb[3]})
-    # The conversation list: a plain List, rows 3 pt in from its ends.
+    # The conversation list is the window's sidebar (List's isInSidebar, T691): its first row 3 pt
+    # under its top, as in any List; its last row's bottom on the content card's bottom line, the
+    # toolbar inset (8) above the list's own; and its bar 2 pt inside both, as the Sidebar's (T298).
     lb = bounds(a, "messages-list-list")
     top = knob_at(a, "messages-list-list", "top")
     opts = sorted((o for o in walk(node(a, "messages-list")) if o.get("role") == "option" and o.get("bounds")), key=lambda o: o["bounds"][1])
@@ -703,10 +705,11 @@ def header_checks(a):
     end = knob_at(a, "messages-list-list", "end")
     opts = sorted((o for o in walk(node(a, "messages-list")) if o.get("role") == "option" and o.get("bounds")), key=lambda o: o["bounds"][1])
     last_end = opts[-1]["bounds"][1] + opts[-1]["bounds"][3] - lb[1] if opts else None
-    check("list.bar-starts-with-first-row", top is not None and first_top is not None and abs(first_top - 3) < 0.5 and abs(top[0] - first_top) <= 1,
+    card_end = cb[1] + cb[3] - lb[1]
+    check("list.bar-starts-inside-the-list", top is not None and first_top is not None and abs(first_top - 3) < 0.5 and abs(top[0] - 2) <= 0.5,
           {"knob": top, "first_row_top": first_top})
-    check("list.bar-ends-with-last-row", end is not None and last_end is not None and abs(lb[3] - last_end - 3) < 0.5 and abs(end[1] - last_end) <= 1.5,
-          {"knob": end, "last_row_end": last_end, "list": lb[3]})
+    check("list.bar-ends-inside-the-card", end is not None and last_end is not None and abs(last_end - card_end) < 0.5 and abs(lb[3] - last_end - 8) < 0.5
+          and abs(end[1] - (card_end - 2)) <= 0.5, {"knob": end, "last_row_end": last_end, "card_end": card_end, "list": lb[3]})
     a.inspect.call("scroll", id="messages-list-list", y=0)
     a.inspect.idle(5)
 

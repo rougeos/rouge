@@ -1,8 +1,8 @@
 # @rouge-kit/fs
 
-Changes to a person's files that Node's own calls cannot make safely. One today: renaming an item
-without ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)).
-Everything else an app does with files is `node:fs`. It runs in the app, with the app's own
+What Node's own calls cannot do safely with a person's files. Two today: renaming an item without
+ever replacing another ([D505](../../../decisions/D505-rename-without-overwriting.md)), and opening
+an item only if it is a regular file. Everything else an app does with files is `node:fs`. It runs in the app, with the app's own
 permissions; there is no service behind it.
 
 ## `renameWithoutReplacing(directory, from, to)`
@@ -60,7 +60,65 @@ The promise gives one of these. Only `renamed` changed anything:
 - No result holds a path or a word to show: the words are the component's
   ([app-structure.md](../../docs/app-structure.md#what-goes-where)).
 
+## `openRegularFile(directory, name)`
+
+For an app that hands files it did not make to something that reads them: a thumbnail, a preview.
+Between listing a folder and opening an item, the item can become a link to another file, a pipe
+that never answers, or a device. This opens an entry of an open directory for reading only if it is
+a regular file, and never follows a link.
+
+```ts
+const result = await openRegularFile(directory, name);
+if (result.kind !== "opened") {
+  return result.kind;
+}
+const { file, facts } = result;
+try {
+  return await decode(file); // reads file.fd
+} finally {
+  await file.close();
+}
+```
+
+- **`directory` and `name`** are as for the rename: an open directory, and one entry's name as a
+  string or its bytes.
+- **What is opened is what had the name at one moment**, whatever becomes of the name afterwards.
+- It does not block: it runs on Node's thread pool.
+
+| `kind` | |
+| --- | --- |
+| `opened` | `file` is open for reading, at its start. `facts` are its `dev`, `ino`, `size`, `mtimeNs` and `ctimeNs` as it was opened, each a `bigint`. |
+| `notRegular` | The entry is a link (even to a file), a folder, a pipe, a socket or a device. |
+| `missing` | No entry has the name. |
+| `invalidName` | As for the rename. |
+| `failed` | Any other reason, as the system's `code`: `EACCES` and so on. |
+
+- **Whoever opened the file closes it**, once nothing reads it any more. Only `opened` leaves
+  anything open. A second `close` does nothing, and `fd` is -1 after the first.
+- **Keep `file` itself for as long as its `fd` is used**, never the number alone. A file whose object
+  is dropped is closed when the object is collected; in development, a warning says so.
+- **Do not close `fd` with `node:fs`**, which would leave the object to close whatever is opened
+  next under that number.
+- **An open cannot be canceled.** An app that no longer wants the file awaits it and closes it.
+- **To know whether the file changed while it was read**, compare `facts` with
+  `fstat(file.fd, { bigint: true })`. Whether the name still leads to it is the app's own look at
+  the folder.
+- `OpenFile`, the type of `file`, is `{ fd, close }`. A `FileHandle` is one too, so what takes an
+  `OpenFile` takes both.
+
 ## Platforms
+
+The open:
+
+- **Linux**: the entry is pinned without being opened (`O_PATH`), its type is read from the pin, and
+  only a regular file is then opened, through the pin. **A pipe or a device is never opened.** It
+  needs `/proc`: without it the answer is `failed` with `ENOSYS`.
+- **macOS**: a weaker promise, since its public interface has no such pin. A link is not followed and
+  a pipe cannot hang the open. But a pipe or a device that takes the entry's place at the very
+  moment of the open is opened and closed again, never read. Enough to develop an app on made-up
+  files; not for a person's own.
+
+The rename:
 
 - **Linux**: `renameat2` with `RENAME_NOREPLACE`.
   - A person's home is btrfs, a local file system: the kernel holds the directory through the check
@@ -83,13 +141,14 @@ The promise gives one of these. Only `renamed` changed anything:
 
 ## In Rust
 
-The operation is `kit_core::fs::rename_without_replacing` (`crates/core/src/fs.rs`), with the same
-results as `Result<(), RenameError>`. It blocks, as `std::fs` does: call it away from the interface
-thread. The Rust interface's crate (`crates/kit`, not started) will export it.
+The operations are `kit_core::fs::rename_without_replacing` (`crates/core/src/fs.rs`) and
+`kit_core::fs::open_regular_file` (`crates/core/src/fs/open.rs`), with the same results as
+`Result<(), RenameError>` and `Result<File, OpenError>`. They block, as `std::fs` does: call them
+away from the interface thread. The Rust interface's crate (`crates/kit`, not started) will export it.
 
 ## Checks
 
-- `cargo test -p kit-core fs::`: the operation, with 4,000 renames against another thread that
-  creates the new name.
+- `cargo test -p kit-core fs::`: the operations, with 4,000 renames against another thread that
+  creates the new name, and 4,000 opens of an entry that another thread keeps changing.
 - `npm test -w @rouge-kit/fs`: the same through the native module. Without a module they are
   skipped, and say so; where `CI` is set they fail instead.

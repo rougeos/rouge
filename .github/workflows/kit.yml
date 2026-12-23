@@ -263,7 +263,7 @@ jobs:
           esac
           return 1
         }
-        macos() { # and the macOS job's own checks (os.mac, T535; macos.rename, T641)
+        macos() { # and the macOS job's own checks (os.mac, T535; macos.fs, T641, T690)
           native "$1" && return 0
           case "$1" in
             kit/packages/fs/src/*|kit/packages/fs/test/*|\
@@ -854,23 +854,52 @@ jobs:
         fi
         { echo; echo "os.mac: ${s}s in all (npm ci ${n}s, the bundle ${b}s, the check $(( s - n - b ))s), exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|KNOWN|FIXED|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: A rename that never replaces another item, on a Mac's file system (macos.rename, T641)
+    - name: A window's first frame on screen holds its content (os.mac, T590)
+      # T590: the app of kit/packages/components/test/app/firstContent.tsx with its first render
+      # kept back 1.5 s, and the native module above: the window must not come on screen before
+      # that render's frame (the owner's rule: a window never opens blank). Uses the workspace's
+      # npm ci from the step above. UNJUDGED (2): the app drew nothing, or the window server never
+      # listed its window; a warning with its reason.
+      if: ${{ !cancelled() }}
+      run: |
+        t=$(date +%s); code=0
+        (cd kit/packages/components/test/app && node ../../../cli/node/cli.mjs build --entry firstContent.tsx --css app.css --out dist/firstContent.mjs) \
+          >"$KIT_CI_LOGS/first-content-mac.log" 2>&1 || code=$?
+        if [ "$code" != 0 ]; then
+          tail -30 "$KIT_CI_LOGS/first-content-mac.log"
+          echo "FAIL os.mac.first-content: its app does not build (exit $code)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+        fi
+        # Two minutes at most (perl's alarm, as above).
+        out=$(KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
+          perl -e 'alarm shift; exec @ARGV or die "exec: $!"' 120 python3 kit/packages/components/test/first_content_mac.py 2>>"$KIT_CI_LOGS/first-content-mac.log") || code=$?
+        printf '%s\n' "$out"
+        { printf '%s\n' "$out" | grep -E '^UNJUDGED ' || true; } | while IFS= read -r l; do echo "::warning title=os.mac.first-content UNJUDGED::${l:0:900}"; done
+        if [ "$code" = 2 ]; then code=0; fi
+        if [ -z "$out" ]; then
+          [ "$code" != 0 ] || code=1
+          out="FAIL os.mac.first-content: the check printed nothing (exit $code): $(tail -3 "$KIT_CI_LOGS/first-content-mac.log" | tr '\n' ' ' | cut -c1-600)"
+          echo "$out"
+        fi
+        { echo; echo "os.mac.first-content: $(( $(date +%s) - t ))s, exit $code"; printf '%s\n' "$out" | grep -E '^(PASS|FAIL|UNJUDGED|MEASURE) ' || true; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+    - name: The rename that never replaces and the open of a regular file only, on a Mac's file system (macos.fs, T641, T690)
       # The tests of @rouge-kit/fs with the native module above and the workspace os.mac installed.
       # The names that are not UTF-8 are skipped: the Mac's file systems take none.
       run: |
         t=$(date +%s); code=0
-        test=$PWD/kit/packages/fs/test/renameWithoutReplacing.test.mjs
-        # A Node that does not load TypeScript is given the test compiled (bun:*: the modules of
+        tests=("$PWD"/kit/packages/fs/test/*.test.mjs)
+        # A Node that does not load TypeScript is given the tests compiled (bun:*: the modules of
         # another runtime, which the package's platform file names and Node never loads).
         if ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
-          npx --no-install esbuild "$test" --bundle --platform=node --format=esm '--external:bun:*' --outfile="$RUNNER_TEMP/rename.test.mjs" || code=$?
-          test=$RUNNER_TEMP/rename.test.mjs
+          npx --no-install esbuild "${tests[@]}" --bundle --platform=node --format=esm '--external:bun:*' --outdir="$RUNNER_TEMP/fs-tests" --out-extension:.js=.mjs || code=$?
+          tests=("$RUNNER_TEMP"/fs-tests/*.test.mjs)
         fi
         [ "$code" != 0 ] || CI=1 KIT_ADDON="$PWD/kit/target/addon/kit_node_host.node" \
-          node --test --test-reporter=tap "$test" >"$KIT_CI_LOGS/macos-rename.log" 2>&1 || code=$?
+          node --test --test-reporter=tap "${tests[@]}" >"$KIT_CI_LOGS/macos-fs.log" 2>&1 || code=$?
         # (bash -e and pipefail: a log with none of these lines is not an error here.)
-        seen=$({ grep -E '^# (pass|fail|skipped) |a\.txt to A\.txt|rounds:' "$KIT_CI_LOGS/macos-rename.log" || true; } | sed 's/^ *# //' | paste -sd ';' -)
-        if [ "$code" = 0 ]; then line="PASS macos.rename"; else line="FAIL macos.rename"; tail -80 "$KIT_CI_LOGS/macos-rename.log" || true; fi
+        seen=$({ grep -E '^# (pass|fail|skipped) |a\.txt to A\.txt|rounds:' "$KIT_CI_LOGS/macos-fs.log" || true; } | sed 's/^ *# //' | paste -sd ';' -)
+        if [ "$code" = 0 ]; then line="PASS macos.fs"; else line="FAIL macos.fs"; tail -80 "$KIT_CI_LOGS/macos-fs.log" || true; fi
         echo "$line: $seen ($(( $(date +%s) - t ))s, exit $code)" | tee -a "$GITHUB_STEP_SUMMARY"
         exit "$code"
     - name: Keep the renderer build for later runs

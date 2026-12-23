@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:31Z
+updated: 2026-12-23T10:18Z
 parent: T658
 ---
 
@@ -19,7 +19,7 @@ Projects has no standard entry in the current design. Files recognizes it separa
 
 ## Done when
 
-- [ ] Supply Files with the current account’s Documents and Downloads locations. Handle missing configuration, redirected folders including a nested one, and entries that resolve to Home or lie outside it.
+- [x] Supply Files with the current account’s Documents and Downloads locations. Handle missing configuration, redirected folders including a nested one, and entries that resolve to Home or lie outside it.
 - [ ] Agree on the interface with Apps before binding it. Verify exact folder identity, fallback on an old account and behavior on a new account with OS T493. Keep the first Files listing independent of a slow read.
 
 ## Log
@@ -49,3 +49,8 @@ Projects has no standard entry in the current design. Files recognizes it separa
   - It is judged on the hosted machines, both processors, in one run with the canvas zoom fix (T674), and lands as its own commit with a line in D228.
 - 2026-12-23T08:29Z The standard folders are on main at 09edf4a7; run 51278129413 green, its 17 tests passed on both architectures. D228 has one more line: a value that is only files needs no helper.
 - 2026-12-23T08:31Z Correction by the coordinator: main has Documents and Downloads. Projects is T689's; the landing commit's title names it too early.
+- 2026-12-23T08:58Z checked: Supply Files with the current account’s Documents and Downloads locations. Handle missing configuration, redirected folders including a nested one, and entries that resolve to Home or lie outside it.
+- 2026-12-23T08:58Z The base system's half is on main (c972fac7a, T493), 2026-12-23: a new account now has Documents, Downloads and Projects.
+  - What is left here: Files read on a new account in that image, and the test that counted too many wakeups at rest, whose cause is being measured.
+- 2026-12-23T10:18Z Correction: the run of ef500617 on the build machine was on aarch64, not x86_64 as written above. That machine is arm64 only. So what that run did not show is x86_64.
+  - The at-rest test on main can fail when the tests' output is written into the temporary folder: the test's fault, not the source's. Its replacement is e47d1cbd3; the measurements are in T689's log.

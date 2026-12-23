@@ -21,9 +21,10 @@
 //   runs; with none (the unit started by hand, at sign-in, after a crash) it goes on as a start
 //   with none. An app that runs without a window (`kit.runsWithoutWindow`) starts with none
 //   (`--windowless`) and the allocator's two pools (MALLOC_ARENA_MAX=2, which saves the
-//   launcher's new start), and is started again after a crash, three times a minute at most; an
-//   app without the field starts with its window and ends with it, and is not restarted. The unit
-//   is Type=dbus, BusName= the app's id: it follows the app's name (T579).
+//   launcher's new start), and is started again after a crash, more and more slowly when it
+//   crashes again; an app without the field starts with its window and ends with it, and is not
+//   restarted. No unit has a start limit (T693). The unit is Type=dbus, BusName= the app's id: it
+//   follows the app's name (T579).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
@@ -31,16 +32,15 @@ import { readDeclaration, unitName, unitNameProblem } from "./declaration.mjs";
 export { systemdEscape, unitName } from "./declaration.mjs";
 import { DEFAULT_LAUNCHER, pathProblem } from "./piece.mjs";
 
-/** A kept app's unit is started again after a crash, at most this many times in this many
- *  seconds; launches that start it count too. */
-export const START_LIMIT_BURST = 3;
-export const START_LIMIT_INTERVAL_S = 60;
-
 /** A line of a desktop entry or a unit: no line break, which would start another key. */
-function oneLine(what, v) {
+export function oneLine(what, v) {
   if (/[\r\n]/.test(v)) throw new Error(`${what} holds a line break`);
   return v;
 }
+
+/** The desktop entry's line of the kinds the app opens (`kit.opens`), none for an app that opens
+ *  nothing. */
+export const mimeTypes = (decl) => (decl.opens?.length ? [`MimeType=${decl.opens.map((k) => oneLine("kit.opens", k)).join(";")};`] : []);
 
 /**
  * The three files for the app whose declaration is `decl` (readDeclaration), as
@@ -72,7 +72,7 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // A launcher that does not call the bus runs this, with the paths it opens for %F (none
       // for a plain start), so that an open reaches the app as one: never a plain start.
       `Exec=${start}${decl.opens?.length ? " --files %F" : ""}`,
-      ...(decl.opens?.length ? [`MimeType=${decl.opens.map((k) => oneLine("kit.opens", k)).join(";")};`] : []),
+      ...mimeTypes(decl),
       "DBusActivatable=true",
       "",
     ].join("\n"),
@@ -88,13 +88,13 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       header,
       "[Unit]",
       `Description=${name}`,
-      // Refused calls cannot spend this: a start by the bus whose calls are all refused stays
-      // QUIET_FOR (60 s, crates/backend-rune/src/bus.rs) after the last, no less than this
-      // interval, so it outlives the interval it began in, and a valid call goes to it while it
-      // lives: a valid call's start after it finds no other start in its interval, whatever
-      // starts of its own the app had before. The other units keep systemd's default (5 in 10 s),
-      // whose interval it outlives too. A test reads both numbers.
-      ...(kept ? [`StartLimitBurst=${START_LIMIT_BURST}`, `StartLimitIntervalSec=${START_LIMIT_INTERVAL_S}`] : []),
+      // No start limit, for any app (T693). The manager counts every start toward one, a person's
+      // clicks after clean ends too, and does not tell the bus when it refuses the next: the bus
+      // then holds that call, and every one after it, for its own 120 s (seen on the lab machine,
+      // 2026-12-23, with three starts a minute; systemd's default is five in 10 s). Nothing needs
+      // one: a kept app that crashes is started again more and more slowly (below), and the
+      // others are started only by a call.
+      "StartLimitIntervalSec=0",
       "",
       "[Service]",
       // Type=dbus with the app's name (T579): the unit follows the name. The app lets its name go
@@ -105,12 +105,15 @@ export function serviceFiles(decl, { installed, bundle = "dist/app.mjs", launche
       // bus's start stayed pending two minutes (measured by the base system, lab machine,
       // 2026-12-22). The unit is started once the name is owned, which the app does before any of
       // its code runs. A start that finds the name held by another process ends with status 0
-      // (bus.rs, Claim::Yielded), so that this does not start it again until its limit.
+      // (bus.rs, Claim::Yielded), so that this does not start it again and again.
       "Type=dbus",
       `BusName=${decl.id}`,
       "Slice=app.slice",
       `ExecStart=${start}${kept ? " --windowless" : ""} --from-bus`,
-      ...(kept ? ["Environment=MALLOC_ARENA_MAX=2", "Restart=on-failure", "RestartSec=1"] : []),
+      // After a crash: started again 1 s later, then after longer and longer, up to 30 s, in five
+      // steps. A call does not wait for that: it has the unit started at once (measured by the base
+      // system on the lab machine, 2026-12-23: 32 to 36 ms after each of six crashes).
+      ...(kept ? ["Environment=MALLOC_ARENA_MAX=2", "Restart=on-failure", "RestartSec=1", "RestartSteps=5", "RestartMaxDelaySec=30s"] : []),
       "TimeoutStopSec=5",
       "",
     ].join("\n"),

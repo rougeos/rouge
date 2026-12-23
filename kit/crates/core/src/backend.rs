@@ -49,6 +49,11 @@ pub struct WindowSpec {
     /// With `runs_without_window`, the process starts with no window (`kit-react start
     /// --windowless`): the app opens one when it wants it.
     pub starts_windowless: bool,
+    /// For our checks only (`KIT_TEST_SHOW_BEFORE_CONTENT`, docs/environment.md): no window's
+    /// first present is held until its content (docs/proposals/first-content.md), so that the
+    /// checks of a window shown before its content (T569's early close) still run, as on a
+    /// platform that cannot hold one. Never an app's choice: no declaration or call sets it.
+    pub test_shows_before_content: bool,
 }
 
 /// What [`Backend::claim`] found.
@@ -63,8 +68,8 @@ pub enum Claim {
     Refused(String),
     /// The same, for a start that is the app's own unit and finds its name held by a process
     /// outside it (a development copy; T579, [`crate::launch::is_held_elsewhere`]): the start
-    /// ends with this line and status 0, so that the service manager does not start it again
-    /// until its start limit and lock the app out once that process has gone.
+    /// ends with this line and status 0, so that the service manager does not start it again and
+    /// again while that process lives.
     Yielded(String),
     /// Started by the bus (`--from-bus`), its first call was refused, and answered: the start
     /// ends, successfully, having shown nothing and run none of the app's code (T558).
