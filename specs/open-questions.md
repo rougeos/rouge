@@ -430,3 +430,5 @@ Questions that were answered by a finding, not by a choice.
 | D508 | [Files ships Quick Look and the native Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md). Refines D168 and settles packaging in Q509 (T651). Refined by D509. | 2026-12-23 | Owner |
 | D509 | [The Files process hosts Open and Save](../decisions/D509-file-dialogs-in-the-files-process.md). Keep heavy work in the background. Revisit if Files cannot stay responsive. Refines D508 and resolves Q510 (T666). | 2026-12-23 | Owner |
 | D510 | [Preview starts with viewing images and PDFs](../decisions/D510-preview-starts-with-viewing.md). Editing choices come later. Refines D168 and settles the initial Preview scope in Q163 (T103). | 2026-12-23 | Owner |
+| D511 | [Prepare a bootable USB drive in a first-party Kit app](../decisions/D511-bootable-usb-app.md). This can follow launch (T607, T745). | 2026-12-23 | Owner |
+| D512 | [Agent manager scope](../decisions/D512-agent-manager-scope.md) includes usage, a goal of switching between subscriptions, selected system actions through MCP and background work. Q22 stays open (T607, T746–T748). | 2026-12-23 | Owner |

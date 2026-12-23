@@ -38,6 +38,9 @@ For apps we ship, use `com.rougeos` as the namespace and confirm it with the own
 6. **Try native Settings rows from an independently updated test Flatpak (T398, Q208).** The owner selected this [experiment](18-settings.md). T488 examines React across processes. In T489 test a React provider and a host with one switch and a status row, then try an update. T491 checks private pipes and test packaging independently of the UI. OS T494 checked the channel with a shell provider on the x86_64 image. T399 to T401 cover the page, service boundaries and precedents. T403 covers running a Flatpak process inside that flow.
 7. **Propose the shared data design (Q209)** before starting a second app that needs libraries and adapters. The [first proposal](19-adapters.md) covers Mail and the Apple and Google packages (T405, D500). Shared protocol adapters ship as signed Flatpaks with an offline copy in the image ([D503](../decisions/D503-offline-protocol-adapters.md)). Trace how a configured account selects protocol adapters (T406) and how a local edit reaches one without delaying [reactive queries](10-reactive-data.md) (T407). Check that the same lifecycle works for other apps, including cloud storage in Files and separate Photos libraries (T408). Allow future first-party services to reuse the signed-in system account (T409).
 8. **Terminal belongs with the developer experience (T458).** The system terminal is exclusive to development images. The [candidate review](../decisions/D502-terminal-and-development-images.md) keeps the emulator and multiplexing choices open (T459, Q150).
+   - Coordinate a possible shortcut to a new terminal with Kit (T507, T742). Keep the selected development environment visible and never fall back to a host shell.
+9. **Agent manager (T746–T748).** Start with usage reporting from the reference app. Check the supported account boundaries before proposing automatic switching. Agree with Kit and OS which system actions to expose through MCP. Background tasks can follow launch.
+10. **Bootable USB tool (T745).** Coordinate image selection and verification with OS before designing the Kit app. This can follow launch.
 
 ## Weekly reviews
 
@@ -75,4 +78,6 @@ Use Mail and Calendar to exercise one account across two apps. Follow with Messa
 | Terminal (T507) | When the developer experience is defined, open a shell in the selected development sandbox. | OS session access, Kit support for grid rendering, keyboard input and composition. The system shell is limited to development images. |
 | App store (T508) | Search the catalog and inspect permissions. | OS installation and permission interfaces. Store packaging remains open (Q212). |
 
-Also in the queue are screen capture with window shadows (T065, compositor support and Q158) and the ChatGPT and Claude desktop clients (T082, distribution and sandbox questions in Q160). Music is open (Q207).
+Also in the queue are screen capture with window shadows (T065, compositor support and Q158) and the ChatGPT and Claude desktop clients (T082, distribution and sandbox questions in Q160). Discuss scrolling capture, extracting text and redaction when T065 starts. Music is open (Q207).
+
+The owner’s T607 answers also extend the first battery reading to a full power panel in Settings (T498) and defer installing websites as apps to a possible later browser discussion (T503).
