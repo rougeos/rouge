@@ -61,11 +61,19 @@
 // scroll under the header; it is the rows' padding, unbanded, and the scroll bar's track keeps its
 // ends (written, as the inset would move them otherwise). The keyboard's move to the first or the
 // last row shows the list's start or end, the inset with it, and End scrolls to the end with it.
+//
+// The rows in view (T642): `onRowsInView` gives the keys of the rows the list shows, for an app
+// that does work only for those (Files asks for the thumbnails of the image files in view). The
+// list's range of indexes comes from the core, which sends it only when it changes, at most once a
+// frame; the table reads it through its rows' order, so a sort or other rows under the same range
+// are reported too, and never reports the same keys twice in a row. The core works the range out
+// from the rows' height alone, without the inset above them (ROW_INSET): a row of which the last
+// 8 pt or less show at the top is before the range, so the table starts one row earlier.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import { native, TemplateList, type AdjustEvent, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
@@ -246,6 +254,13 @@ export interface TableProps<T> {
    *  say the app used it (the shortcut modifier with an arrow: Finder's open and enclosing
    *  folder). */
   readonly onKeyDown?: (e: KeyDownEvent) => boolean | void;
+  /** The rows in view changed: their keys, in the order shown, for an app that does work only
+   *  for them (a thumbnail). Every row at least partly in view is there, and at most two more
+   *  just outside it; `[]` when the table has no rows. Called when the keys change (the table opens,
+   *  scrolls, changes height, is sorted, is given other rows), as often as every frame while it
+   *  scrolls, and never twice in a row with the same keys: keep only the last call's keys
+   *  waiting, and drop the work for the others. */
+  readonly onRowsInView?: (keys: readonly string[]) => void;
 }
 
 //
@@ -643,7 +658,7 @@ export function Table<T>(props: TableProps<T>) {
     label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`,
     isFramed = false, shouldBounce = false, shouldAutoFocus, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
-    onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown,
+    onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
   const forced = useForced(forceState);
   // In the unified window's card, or framed, the list's bottom meets the rounded corners of a
@@ -687,6 +702,33 @@ export function Table<T>(props: TableProps<T>) {
   // batch), so no frame shows the list elsewhere first.
   const shown = reveal !== undefined && order.includes(reveal) ? reveal : undefined;
   const sent = useRef<{ list: unknown; row: string | undefined; content: unknown }>({ list: undefined, row: shown, content: contentKey });
+  // The rows in view (`onRowsInView`): the list's range of indexes, read through the rows' order
+  // as it is now, so that a sort or other rows under the same range are reported too.
+  const inView = useRef(onRowsInView);
+  inView.current = onRowsInView;
+  const range = useRef<readonly [number, number] | undefined>(undefined);
+  const reported = useRef<readonly string[] | undefined>(undefined);
+  const orderNow = useRef(order);
+  orderNow.current = order;
+  const reportInView = useCallback(() => {
+    const o = orderNow.current, r = range.current;
+    // Rows whose range the list has not given yet are reported when it does.
+    if (!inView.current || (o.length > 0 && !r)) {
+      return;
+    }
+    // One row earlier than the range, which leaves out the inset above the rows.
+    const keys = r ? o.slice(Math.max(0, r[0] - 1), r[1]) : [];
+    const was = reported.current;
+    if (was && was.length === keys.length && was.every((k, i) => k === keys[i])) {
+      return;
+    }
+    reported.current = keys;
+    inView.current(keys);
+  }, []);
+  const onVisibleRange = useCallback((first: number, last: number) => {
+    range.current = [first, last];
+    reportInView();
+  }, [reportInView]);
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
@@ -696,10 +738,26 @@ export function Table<T>(props: TableProps<T>) {
     }
     if (was.content !== contentKey) {
       native.show(list, shown !== undefined ? { row: shown } : "start");
+      // Where the list goes, as far as is known before it is laid out there: as many rows as it
+      // showed, from its start or around the row. The list's own range follows and corrects it
+      // (it sends none when its indexes do not change, at the start again).
+      const r = range.current;
+      if (r) {
+        const n = r[1] - r[0];
+        const at = shown !== undefined ? Math.max(0, order.indexOf(shown) - Math.floor(n / 2)) : 0;
+        range.current = [at, at + n];
+      }
     } else if (shown !== undefined && shown !== was.row) {
       native.show(list, { row: shown });
     }
   }, [shown, contentKey, rows.length === 0]);
+  // A table with no rows has no list: the next one's range is its own.
+  useLayoutEffect(() => {
+    if (order.length === 0) {
+      range.current = undefined;
+    }
+    reportInView();
+  }, [order, reportInView, !onRowsInView]);
 
   // A record keeps its identity while its row and its selection are unchanged, so a change of
   // selection sends only the records that changed.
@@ -910,6 +968,7 @@ export function Table<T>(props: TableProps<T>) {
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown !== undefined ? { row: shown } : undefined}
+            onVisibleRange={onVisibleRange}
             $bar={isRounded ? "rounded" : "square"}
             $bounce={shouldBounce}
             testID={`${testID}-list`}

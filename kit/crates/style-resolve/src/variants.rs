@@ -2,7 +2,7 @@
 //! split of a class into its variants and its utility.
 
 pub(crate) const VARIANTS: &[(&str, &str)] = &[
-    ("dark", "dark"), ("inactive", "inactive"), ("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl"), ("2xl", "xxl"),
+    ("dark", "dark"), ("inactive", "inactive"), ("translucent", "translucent"), ("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl"), ("2xl", "xxl"),
     ("disabled", "disabled"), ("aria-disabled", "disabled"), ("open", "open"), ("aria-expanded", "open"),
     ("checked", "checked"), ("aria-checked", "checked"), ("selected", "selected"), ("aria-selected", "selected"),
     ("highlighted", "highlighted"), ("invalid", "invalid"), ("aria-invalid", "invalid"),
@@ -12,7 +12,7 @@ pub(crate) const VARIANTS: &[(&str, &str)] = &[
 /// Nesting order, outermost first (as in resolve.mjs).
 pub(crate) fn rank(p: &str) -> u8 {
     match p {
-        "dark" | "inactive" => 0,
+        "dark" | "inactive" | "translucent" => 0,
         "sm" | "md" | "lg" | "xl" | "xxl" => 1,
         "open" | "checked" | "selected" | "highlighted" | "invalid" | "disabled" => 2,
         "placeholder" | "selection" => 4,

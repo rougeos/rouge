@@ -1,0 +1,42 @@
+---
+id: T658
+title: Files — Follow the account’s standard folders and translate their labels
+status: in-progress
+owner: Preview window agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T07:19Z
+parent: T493
+---
+
+## Goal
+
+D407 names Documents, Downloads and Projects on disk for new accounts. The desktop shows localized labels. Desktop is no longer one of the standard folders.
+
+Coordinate with Kit and OS on reading user-dirs.dirs and identifying the corresponding folders. Show ordinary user-created folders as usual. Existing accounts must remain intact.
+
+Start with the path and display model. Keep the active Quick Look and Files action previews independent of this branch.
+
+## Done when
+
+- [ ] Resolve Documents and Downloads from the account configuration. Recognize Projects in Home. Never create, rename or hide folders in an existing account.
+- [ ] Review localized labels and favorites with the owner. Keep the exact identity for opening and renaming. A Home fallback must not duplicate Home in the sidebar.
+- [ ] Check new and pre-existing accounts, redirected folders, missing folders, translation collisions and a change of language. Verify no additional work delays folder opening.
+
+## Log
+
+- 2026-12-23T06:52Z started: Checking how Kit supplies account folders and how Files keeps exact names separate from display labels.
+- 2026-12-23T06:53Z Files currently checks for Desktop, Documents and Downloads by literal name in Home. Kit has no reader for the account folder settings on main.
+  - The design will keep the exact path for actions and selection, and translate only display labels. Requested account paths from Kit through the Apps coordinator.
+- 2026-12-23T06:53Z Kit T660 requests configured Documents and Downloads. OS T493 is checking older accounts. Prepare the sample with injected locations. Project folders still use the exact names on disk.
+- 2026-12-23T06:56Z The Files type check passed. The first design uses two sample accounts, one with the three D407 folders and another with Downloads redirected to Work/Incoming beside an ordinary Downloads directory.
+  - The offscreen draw is waiting behind two other builds for the Mac canvas module. The oldest lock holder has run for 17 minutes. No cached module matches this checkout’s inputs.
+- 2026-12-23T06:59Z The sidebar now distinguishes a redirected location from its namesake in Home. Translations that match another standard label or an ordinary name get the exact name as a hint.
+  - Only the affected folder labels change. The table still uses exact names for selections and navigation. The focused type check passed again. Asked Kit about updates and nested destinations in T660.
+- 2026-12-23T06:59Z blocked: The matching offscreen canvas build is queued behind two other builds since 06:55 UTC. T660 covers connecting real accounts.
+- 2026-12-23T07:03Z Kit confirmed that Documents and Downloads will identify existing directories by exact Home-relative paths. The account settings distinguish a pending read from no destination. Changes are observed. T660 will send types before integration.
+- 2026-12-23T07:05Z Agreed on the T660 value for Files. Kit will provide exact paths as strings or bytes and resolve links to the real folder inside Home. Files will reuse its current byte-name keys and leave all ordinary names intact.
+  - The draw has waited ten minutes for the shared Mac build. The first job is compiling the host module.
+- 2026-12-23T07:12Z Prepared the Files controller against the T660 source at ef5006174. It asks Kit for both folders together and preserves byte names using the same per-name keys as the folder cache. Unknown settings hold only the optional preload hints.
+  - The sample uses injected folder values exclusively. Files passed its focused type check. No real account was opened. Kit’s source and the two T295 build scripts remain temporary in this worktree.
+- 2026-12-23T07:19Z unblocked: T658 acquired the Mac lock at 07:17 UTC after about 21 minutes. The workspace install completed offline. The matching native module is compiling now.

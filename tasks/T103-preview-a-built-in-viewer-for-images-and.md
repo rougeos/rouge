@@ -5,9 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-23T06:16Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T07:21Z
 ---
 
 ## Goal
@@ -39,6 +37,10 @@ Editing adds decisions about undo, saving and preserving the original. We can de
 
 Lean: 1
 
+## Answer
+
+- 2026-12-23T07:17Z option 1: Viewing first, choose editing features later
+
 ## Done when
 
 - [x] The app's scope put to the owner: viewing only, or which editing
@@ -55,3 +57,9 @@ Lean: 1
 - 2026-12-23T06:16Z The owner picked Preview after Files in T118. The first common work is displaying local images and PDFs. OS T640 is checking image decoding for Files, Quick Look and Preview.
 - 2026-12-23T06:16Z asked: How far should the first release of Preview go? I recommend opening images and PDFs with zoom, fit and page navigation first. This gets a viewer working in Files and gives Quick Look a shared rendering path. Editing adds decisions about undo, saving and preserving the original. We can design the viewer while you choose. (1: Viewing first, choose editing features later; 2: Include basic image editing, such as crop and rotate; 3: Include PDF markup and forms; 4: Include both image editing and PDF markup)
 - 2026-12-23T06:16Z checked: The app's scope put to the owner: viewing only, or which editing
+- 2026-12-23T06:32Z The owner put Quick Look ahead of the standalone viewer in T118. Keep the design available and give T650 and Kit T102 priority for shared image and PDF work. This leaves the editing choice open.
+- 2026-12-23T07:17Z answered: option 1 (Viewing first, choose editing features later)
+- 2026-12-23T07:18Z The owner, 2026-12-23 UTC
+  - “Viewing first, choose editing features later”
+  - The first release covers images and PDFs, including zoom, fit and page navigation. The sample and the shared decoder can proceed. Opening real files by default on both architectures is still outstanding.
+- 2026-12-23T07:21Z OS T675 proposes one confined helper for pictures and PDF pages. Requested original dimensions, page size and count with the first image to support a correctly sized window and navigation without a second decode.

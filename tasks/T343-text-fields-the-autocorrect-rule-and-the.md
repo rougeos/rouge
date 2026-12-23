@@ -5,7 +5,7 @@ status: in-progress
 owner: spell-check agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T06:22Z
+updated: 2026-12-23T06:34Z
 blocked: Landed (21acae15). Waiting on the owner's variant choice in the thread; nothing to do until it comes.
 waiting: the owner
 preview: canvas kit/t343-variant: Text fields: autocorrect
@@ -242,3 +242,8 @@ Lean: 1
   - So the default becomes Common Slips Too (A-1000-T2). wifi to wife is A-1000's (Common Typos Too) only; under Common Slips Too wifi is left alone (proposal, the cost of each variant).
   - The dev switch goes with the choice (kit/docs/proposals/autocorrect.md). The change comes after T639, unless the coordinator orders otherwise.
   - Correction from the sentence's context (a model) is for the coordinator to place: not this task.
+- 2026-12-23T06:34Z The owner's choice is written on kit/t343-variant (95b68fa6, not built yet): Common Slips Too is the rule's one form.
+  - The two other forms, their switch in the canvas and the dev setting behind it are gone; the entry's note says what is corrected (teh, untill) and what is not (wifi, perf).
+  - The floors hold the chosen form's figures, and a new floors test holds the words the choice was made on, with the real dictionary: teh, thier, untill, adress, becasue corrected; wifi, perf, musl, util, txt, goverment left.
+  - The Mac stand-in stays in the canvas entry, since the question of macOS (Apple's correction, or our rule there) is not answered yet: without it the entry would correct nothing on a Mac.
+  - Next: one remote job after T639's (crate tests, floors, the behaviour part).

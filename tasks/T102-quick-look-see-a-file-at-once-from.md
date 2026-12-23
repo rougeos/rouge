@@ -1,11 +1,11 @@
 ---
 id: T102
 title: Quick Look: see a file at once from anywhere files are shown (D168)
-status: queued
-owner: kit coordinator
+status: in-progress
+owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-17T23:27Z
+updated: 2026-12-23T06:38Z
 ---
 
 ## Goal
@@ -34,3 +34,12 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-17T23:27Z assigned: kit coordinator
 - 2026-12-17T23:27Z Taken by the kit coordinator; queued for the vision, not started (the owner: for the DE vision, not for now).
   - It leans on the Files prototype and on a sandbox for previewers, neither of which is there yet.
+- 2026-12-23T06:37Z assigned: t102-quick-look
+- 2026-12-23T06:37Z Moved to the front of kit's plan. The owner, 2026-12-23, in T118: "Quick look is more important than preview by the way. Even though they will probably share some code."
+  - Files is the first place to try it (T650, the apps side), in one round with the owner, in Files.
+  - Who ships the panel is the owner's open choice in T651 (with Files, or in the desktop). Kit's part is the same in each case: the interface an app calls (show, update, dismiss), and what the framework lacks for such a panel.
+  - First step: that interface as a one-page proposal, sent to the apps side before anything is built on it. PDF is left out of the first sample, on the OS side's advice (T640).
+- 2026-12-23T06:37Z started
+- 2026-12-23T06:38Z Stage 1 started: the interface proposal, on kit/t102-quick-look cut from main at 5b2fd15d2.
+  - Read so far, from the code and not run: the Window element, the overlay prop, popups in a surface of their own (T535), the Files app, the table's keys, the compositor's focus on a new window.
+  - An app has one window today, and a new window takes the keyboard when it is mapped: the two facts that decide what can carry the panel.

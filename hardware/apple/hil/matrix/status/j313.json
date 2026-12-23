@@ -4,7 +4,7 @@
   "pin": {
     "kernel_release": "7.4.0-rouge-apple",
     "image_commit": "cee5fa24",
-    "updated_utc": "2026-12-23T05:33:45Z"
+    "updated_utc": "2026-12-23T06:45:14Z"
   },
   "features": {
     "ane": {
@@ -13,6 +13,18 @@
       "evidence": "no Apple Neural Engine accel/platform device found",
       "task": "T605"
     },
+    "auto-brightness": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "kbd_backlight + iio (aop-sensors-als) present, rouge-auto-brightness/rouge-kbd-light inactive",
+      "task": "T601"
+    },
+    "awdl": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "brcmfmac AWDL enabled (awdl=1)",
+      "task": null
+    },
     "battery": {
       "state": "pass",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
@@ -20,16 +32,16 @@
       "task": null
     },
     "bench-cpu": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual bare-metal M1 CPU benchmark.",
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "8-core sustained compute 362.1M ops / 10.02s (36.1 Mops/s), policy0=2064MHz policy4=3204MHz, 27.25W sys / 23.06W SoC, 37.8->88.2C -> 44C cooldown, 0 errors/taint",
       "task": null
     },
     "bench-gpu": {
-      "state": "untested",
-      "pin": null,
-      "evidence": "Pending manual bare-metal M1 GPU benchmark.",
-      "task": "T599"
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "Honeykrisp Vulkan 1.4.354 (Mesa 26.2.8, Apple M1 G13G B1): 40.0 GiB GPU fill in 0.690s (58.0 GiB/s) + 1259 composited 2560x1600@60Hz frames (1.22ms GPU, 0 overdue), 0 dmesg errors",
+      "task": null
     },
     "bluetooth": {
       "state": "pass",
@@ -92,10 +104,10 @@
       "task": null
     },
     "deep-sleep": {
-      "state": "pass",
+      "state": "partial",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
-      "evidence": "mem_sleep=s2idle [deep], suspend_success=0",
-      "task": null
+      "evidence": "mem_sleep=s2idle [deep], suspend_success=0 \u2014 advertised in mem_sleep, no verified wake cycle on this boot",
+      "task": "T597"
     },
     "device-security": {
       "state": "pass",
@@ -109,11 +121,23 @@
       "evidence": "card1-eDP-1 2560x1600, backlight=apple-panel-bl (max=420)",
       "task": null
     },
+    "display-p3": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "card1-eDP-1 active without verified wide-gamut Display P3 color-management pipeline",
+      "task": "T598"
+    },
     "ext-display": {
       "state": "untested",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
       "evidence": "2 external DRM connector(s) present, none currently connected",
       "task": null
+    },
+    "flatpak-gpu": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending manual Flatpak hardware GPU acceleration check.",
+      "task": "T599"
     },
     "gpu": {
       "state": "pass",
@@ -121,10 +145,28 @@
       "evidence": "render=renderD128, driver=aurora",
       "task": null
     },
+    "haptics-palm": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "trackpad=Apple SPI Trackpad Force Click, haptic=Apple SPI Trackpad Force Click",
+      "task": null
+    },
     "headphones": {
       "state": "pass",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
       "evidence": "card=1 [AppleJ313      ]: macaudio - MacBook Air J313, jack_input=MacBook Air J313 Headphone Jack",
+      "task": null
+    },
+    "hibernation": {
+      "state": "fail",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "disk hibernation not advertised in /sys/power/state (freeze mem)",
+      "task": "T597"
+    },
+    "idle-power": {
+      "state": "pass",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "hwmon power (power1_input=3.96W, Total System Power=3.93W), suspended_darts=15(22c0e8000.iommu)",
       "task": null
     },
     "input": {
@@ -193,11 +235,17 @@
       "evidence": "Clean macsmc-reboot verified on bare-metal M1 (cee5fa24, 7.4.0-rouge-apple)",
       "task": null
     },
+    "rouge-only-install": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending manual standalone Rouge-only install and firmware update check.",
+      "task": "T474"
+    },
     "s2idle": {
-      "state": "pass",
+      "state": "partial",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
-      "evidence": "mem_sleep=s2idle [deep], suspend_success=0",
-      "task": null
+      "evidence": "mem_sleep=s2idle [deep], suspend_success=0 \u2014 advertised in mem_sleep, no verified wake cycle on this boot",
+      "task": "T597"
     },
     "scaler": {
       "state": "pass",
@@ -212,10 +260,10 @@
       "task": null
     },
     "sensors-aop": {
-      "state": "pass",
+      "state": "partial",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
-      "evidence": "iio sensors (1): aop-sensors-als",
-      "task": null
+      "evidence": "iio device present (aop-sensors-als) but channels unreadable/ENODATA \u2014 calibration missing",
+      "task": "T601"
     },
     "sep": {
       "state": "pass",
@@ -226,8 +274,14 @@
     "smc": {
       "state": "pass",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
-      "evidence": "smc=macsmc_battery, thermal=28.1C",
+      "evidence": "smc=macsmc_battery, thermal=27.7C",
       "task": null
+    },
+    "speaker-dsp-tuning": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "card=1 [AppleJ313      ]: macaudio - MacBook Air J313, pipewire=demonic.conf present, rouge-audio-dsp inactive",
+      "task": "T600"
     },
     "speakers": {
       "state": "partial",
@@ -283,11 +337,23 @@
       "evidence": "video10: apple-ave",
       "task": null
     },
+    "webcam-pipeline": {
+      "state": "partial",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "video0 (apple-isp) present without active rouge-camera-pipeline",
+      "task": "T602"
+    },
     "wifi": {
       "state": "pass",
       "pin": "7.4.0-rouge-apple (cee5fa24)",
       "evidence": "wifi=wld0(brcmfmac)",
       "task": null
+    },
+    "x86-compat": {
+      "state": "fail",
+      "pin": "7.4.0-rouge-apple (cee5fa24)",
+      "evidence": "neither kernel user4k nor FEXInterpreter found",
+      "task": "T604"
     }
   }
 }
