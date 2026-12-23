@@ -16,6 +16,12 @@ opens in a surface of its own.
   place, with no press, and the keyboard is in it (Down, Return);
 - `shell-menus.side`: Right goes to the next title's menu, its first row highlighted (Return);
 - `shell-menus.alone`: a menu that is not a menu bar's opens, picks and closes the same way;
+- `shell-menus.second`: a menu out of the program's other surface, at the bottom of the screen, opens
+  above it, as far from its title as one under the bar, and picks by a press and by keys;
+- `shell-menus.across`: a press on the one surface, on its menu's title, closes the menu open out of
+  the other and does nothing more; both ways, and the next press opens that surface's menu;
+- `shell-menus.dock-gone`: the other surface taken away with its menu open: the menu goes with it,
+  the window has the keyboard, and the next press on the bar opens its menu and is not lost;
 - `shell-menus.scale`: the display's scale changed with a menu open: it closes, the window has the
   keyboard, and the next one opens;
 - `shell-menus.opaque`: nothing shows through the menu's material, light and dark: a pixel of it is
@@ -53,6 +59,10 @@ NAME = "kit-shell-menus"
 BAR_HEIGHT, BAR = 28, (0xC0, 0x20, 0x40)
 KEY_A = 30
 ROUNDS = 3
+# The program's other surface: 200 points wide and 28 tall, centered at the bottom of the screen.
+DOCK_AT = (500, 772)
+# Between a menu and its title, on the screen (menu.tsx).
+GAP = 2
 
 
 def main():
@@ -107,9 +117,13 @@ def main():
             w, b = win(), find(window.tree(), node)["bounds"]
             return w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2
 
+        def surface_at(node):
+            """Where the surface that holds `node` is on the screen."""
+            return DOCK_AT if node == "dock" else (0, 0)
+
         def title(node):
-            b = find(bar_inspect.tree(), node)["bounds"]
-            return b[0] + b[2] / 2, b[1] + b[3] / 2
+            (x, y), b = surface_at(node), find(bar_inspect.tree(), node)["bounds"]
+            return x + b[0] + b[2] / 2, y + b[1] + b[3] / 2
 
         def menus():
             """The ids of the popups open now, oldest first."""
@@ -122,12 +136,16 @@ def main():
                     open_ = [i for i in open_ if i != (m.group(2) or m.group(3))]
             return open_
 
-        def place():
-            """Where the one open menu is on the screen, once the compositor has said so."""
+        def place(at=(0, 0)):
+            """Where the one open menu is on the screen, once the compositor has said so; `at`: where
+            its surface is."""
             def last():
                 ids = menus()
                 got = [fields(ln) for ln in said("overlay-placed") if ids and f"id={ids[-1]} " in ln]
-                return [float(got[-1][k]) for k in ("x", "y", "w", "h")] if len(ids) == 1 and got else None
+                if len(ids) != 1 or not got:
+                    return None
+                x, y, w, h = (float(got[-1][k]) for k in ("x", "y", "w", "h"))
+                return [at[0] + x, at[1] + y, w, h]
             return wait_for(last, 5, 0.02)
 
         def row(p, i, rows=3):
@@ -138,7 +156,7 @@ def main():
             """A press on a title; where its menu then is, or None."""
             wait_for(lambda: not menus(), 3)
             click(title(node))
-            return place()
+            return place(surface_at(node))
 
         def closed():
             return bool(wait_for(lambda: not menus(), 3, 0.02))
@@ -229,6 +247,42 @@ def main():
         got = picked(lambda: click(row(p, 2))) if p else None
         shut, back = closed(), keyboard()
         check("shell-menus.alone", p and got == ["status-three"] and shut and back, {"place": p, "picked": got, "closed": shut, "keyboard": back})
+
+        p = opened("dock")
+        got = picked(lambda: click(row(p, 1))) if p else None
+        shut, back = closed(), keyboard()
+        p2 = opened("dock")
+        got2 = picked(down_return)
+        shut2, back2 = closed(), keyboard()
+        check("shell-menus.second", p and p[1] + p[3] == DOCK_AT[1] - GAP and p[1] > 400 and got == ["dock-two"] and shut and back and p2 == p
+              and got2 == ["dock-one"] and shut2 and back2,
+              {"place": p, "picked": [got, got2], "closed": [shut, shut2], "keyboard": [back, back2], "again": p2})
+
+        crossed = []
+        for here, there in (("bar-file", "dock"), ("dock", "bar-file")):
+            r = {"open out of": here, "place": opened(here)}
+            click(title(there))
+            r.update(closed=closed(), keyboard=keyboard())
+            time.sleep(0.3)
+            r.update(nothing_more=not menus())
+            r.update(then=opened(there), picked=picked(down_return))
+            crossed.append(r)
+        first_of = {"dock": ["dock-one"], "bar-file": ["file-one"]}
+        check("shell-menus.across", all(r["place"] and r["closed"] and r["keyboard"] and r["nothing_more"] and r["then"] for r in crossed)
+              and [r["picked"] for r in crossed] == [first_of["dock"], first_of["bar-file"]], crossed)
+
+        p = opened("dock")
+        with open(state, "w") as f:
+            f.write(json.dumps({"isDockShown": False}))
+        shut, back = closed(), keyboard()
+        p2 = opened()
+        got = picked(down_return)
+        with open(state, "w") as f:
+            f.write(json.dumps({}))
+        p3 = wait_for(lambda: find(bar_inspect.tree(), "dock"), 5) and opened("dock")
+        got3 = picked(down_return)
+        check("shell-menus.dock-gone", p and shut and back and p2 and got == ["file-one"] and p3 and got3 == ["dock-one"],
+              {"place": p, "closed": shut, "keyboard": back, "the bar's": p2, "picked": [got, got3], "brought back": p3})
 
         p = opened()
         ask(ctl, {"cmd": "set_scale", "scale": 1.5})

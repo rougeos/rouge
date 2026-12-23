@@ -314,8 +314,11 @@ impl Inspector for RuneInspector {
     fn reduced_motion(&self, on: Option<bool>) -> Result<(), String> {
         // Read by the view, which hands it to the renderer for each build it makes.
         let h = crate::HANDLE.get().ok_or("not running")?;
-        h.update_if(move |s: &mut crate::view::Host, tx: &mut rune::Tx| {
+        h.app.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
             s.program.reduced_motion_override.set(on);
+            false
+        });
+        h.update_each(|_s: &mut crate::view::Host, tx: &mut rune::Tx| {
             tx.instant();
             true
         });
@@ -336,7 +339,6 @@ impl Inspector for RuneInspector {
         let (send, recv) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
             let mut c = s.tree().counts();
-            c["editors"] = json!(s.editors.len());
             c["template"] = crate::template::counts();
             c["rows"] = crate::rows::counts();
             let sh = crate::live::shared();
@@ -345,7 +347,22 @@ impl Inspector for RuneInspector {
             let _ = send.send(c);
             false
         });
-        let tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
+        let mut tree = recv.recv_timeout(Duration::from_secs(10)).map_err(|_| "the interface thread did not answer in 10 s")?;
+        // Each surface has its own: they are counted until the last has answered.
+        let (send, recv) = std::sync::mpsc::channel();
+        h.update_each(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
+            let _ = send.send(s.editors.len());
+            false
+        });
+        let mut editors = 0;
+        loop {
+            match recv.recv_timeout(Duration::from_secs(10)) {
+                Ok(n) => editors += n,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => return Err("the interface thread did not answer in 10 s".into()),
+            }
+        }
+        tree["editors"] = json!(editors);
         let st = *crate::STATS.lock().unwrap();
         let forget = json!({ "times": st.forgets, "nodes": st.forgot_nodes, "us": st.forget_us, "max_us": st.max_forget_us });
         let (pictures, bytes) = kit_core::image::pixels_held();
@@ -359,8 +376,9 @@ impl Inspector for RuneInspector {
 
     fn scroll(&self, id: &str, y: f32, glide_ms: Option<f32>) -> Result<(), String> {
         let h = crate::HANDLE.get().ok_or("not running")?;
-        let key = id.to_string();
-        h.update_if(move |_s: &mut crate::view::Host, tx: &mut rune::Tx| {
+        let (key, named) = (id.to_string(), id.to_string());
+        let drawn = move |t: &kit_core::tree::Tree| t.nodes.iter().find(|(_, n)| n.key == named).map(|(id, _)| *id);
+        h.update_where(drawn, move |_s: &mut crate::view::Host, tx: &mut rune::Tx| {
             match glide_ms {
                 None => tx.scroll_to_instant(key, 0.0, y),
                 Some(ms) => tx.scroll_to_glide(key, 0.0, y, rune::ScrollGlide::new().spring(rune::Spring::new(ms / 1000.0, 0.0)).pre_jump(false)),
@@ -526,7 +544,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
+            let env = s.program.last_env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
             let _ = tx_r.send(f(CoreView { tree: &s.tree(), overrides: &s.overrides(), env }));
             false
         });
@@ -537,7 +555,7 @@ impl Inspector for RuneInspector {
         let h = crate::HANDLE.get().ok_or("not running")?;
         let (tx_r, rx) = std::sync::mpsc::channel();
         h.update_if(move |s: &mut crate::view::Host, _tx: &mut rune::Tx| {
-            let env = s.env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
+            let env = s.program.last_env.get().unwrap_or(Env { dark: false, inactive: false, translucent: false, material_filled: false, width: 0.0, height: 0.0 });
             let r = f(CoreEdit { tree: &mut s.tree_mut(), overrides: &mut s.overrides_mut(), env });
             let _ = tx_r.send(r);
             true
