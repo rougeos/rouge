@@ -60,8 +60,10 @@ label.set(texts.text(&serde_json::from_str(received)?));
   a catalog for. A message that catalog lacks is looked for in the language's parents (`fr-CA`,
   then `fr`), then in English. It is never shown in the person's second language: one window does
   not mix two.
-- With no text at all, the person sees "This message cannot be shown.", and the domain and the id
-  go to the error output. That line can be translated too, in the domain `kit-intl`.
+- With no text at all, the person sees "This message cannot be shown." That line can be translated
+  too, in the domain `kit-intl`.
+- The domain and the id then go to the error output, each once. After a hundred lines one more says
+  that no more are told, so another program's messages cannot fill the journal.
 - When the languages change, make another `Texts`.
 
 ## Catalogs

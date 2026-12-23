@@ -10,16 +10,19 @@
 //! A language is named by the shortest tag that means it: `pt` for the Portuguese of Brazil,
 //! `pt-PT` for that of Portugal, `zh` and `zh-Hant`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Deserialize;
 
 use crate::format::Part;
 use crate::language::{with_parents, Rules};
 use crate::msg::{text_of, Msg};
+
+/// The most lines said on the error output of messages that cannot be shown.
+const MOST_TOLD: usize = 100;
 
 /// Shows messages in a person's languages. The catalogs of a domain are read at its first
 /// message, and kept. When the languages change, make another.
@@ -28,6 +31,8 @@ pub struct Texts {
     formats: Option<String>,
     folder: PathBuf,
     domains: Mutex<HashMap<String, Arc<Domain>>>,
+    /// The lines that were said on the error output.
+    told: Mutex<HashSet<String>>,
 }
 
 /// The catalogs of a domain that messages are looked for in, in order: the language's own, its
@@ -48,7 +53,7 @@ impl Texts {
     /// catalogs. A tag that is not a language's is passed over; with none left, all is in English.
     pub fn new<L: Into<String>>(languages: impl IntoIterator<Item = L>, folder: impl Into<PathBuf>) -> Texts {
         let languages = languages.into_iter().map(Into::into).collect();
-        Texts { languages, formats: None, folder: folder.into(), domains: Mutex::default() }
+        Texts { languages, formats: None, folder: folder.into(), domains: Mutex::default(), told: Mutex::default() }
     }
 
     /// Writes numbers as another language's region does (`de-CH`), whatever language the text is in.
@@ -71,23 +76,38 @@ impl Texts {
             let Some(message) = catalog.messages.get(msg.id()) else { continue };
             match msg.parts(message, &catalog.rules) {
                 Ok(parts) => return parts,
-                Err(e) => eprintln!("kit-intl: the message {} of {} cannot be read: {e}", shown(msg.id()), shown(msg.domain())),
+                Err(e) => self.tell(format!("the message {} of {} cannot be read: {e}", shown(msg.id()), shown(msg.domain()))),
             }
         }
         msg.parts_in_english(&domain.english).unwrap_or_else(|| {
-            eprintln!("kit-intl: no text for the message {} of {}", shown(msg.id()), shown(msg.domain()));
+            self.tell(format!("no text for the message {} of {}", shown(msg.id()), shown(msg.domain())));
             self.parts(&Msg::english("kit-intl", "This message cannot be shown."))
         })
     }
 
+    /// Says a line on the error output, once. Another process may send any number of messages that
+    /// have no text, so after a hundred lines the last one says that no more are told.
+    fn tell(&self, line: String) {
+        let mut told = locked(&self.told);
+        if told.len() > MOST_TOLD || told.contains(&line) {
+            return;
+        }
+        if told.len() == MOST_TOLD {
+            eprintln!("kit-intl: no more of these are told");
+        } else {
+            eprintln!("kit-intl: {line}");
+        }
+        told.insert(line);
+    }
+
     fn domain(&self, name: &str) -> Arc<Domain> {
-        if let Some(domain) = self.domains.lock().unwrap_or_else(PoisonError::into_inner).get(name) {
+        if let Some(domain) = locked(&self.domains).get(name) {
             return domain.clone();
         }
         let domain = Arc::new(self.read_domain(name));
         // A name with no catalog is not kept: another process may send any number of them.
         if !domain.catalogs.is_empty() {
-            self.domains.lock().unwrap_or_else(PoisonError::into_inner).insert(name.to_owned(), domain.clone());
+            locked(&self.domains).insert(name.to_owned(), domain.clone());
         }
         domain
     }
@@ -124,18 +144,22 @@ impl Texts {
             Ok(text) => text,
             Err(e) if e.kind() == ErrorKind::NotFound => return None,
             Err(e) => {
-                eprintln!("kit-intl: the catalog {language} of {} cannot be read: {e}", shown(domain));
+                self.tell(format!("the catalog {language} of {} cannot be read: {e}", shown(domain)));
                 return None;
             }
         };
         match serde_json::from_str::<File>(&text) {
             Ok(file) => Some(file.messages),
             Err(e) => {
-                eprintln!("kit-intl: the catalog {language} of {} is not one: {e}", shown(domain));
+                self.tell(format!("the catalog {language} of {} is not one: {e}", shown(domain)));
                 None
             }
         }
     }
+}
+
+fn locked<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// A name another process may have sent, short and on one line.
