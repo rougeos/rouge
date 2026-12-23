@@ -287,8 +287,8 @@ pub enum AlignSelf {
     Auto,
 }
 
-/// How a text that does not fit is cut. JSON: `true` (an ellipsis), `false` (neither) or
-/// `"fade"`. Later wins, so `truncate truncate-fade` fades and `truncate-fade text-ellipsis`
+/// How a text that does not fit is cut. JSON: `true` (an ellipsis), `false` (neither), `"fade"`
+/// or `"middle"`. Later wins, so `truncate truncate-fade` fades and `truncate-fade text-ellipsis`
 /// ends with an ellipsis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Truncate {
@@ -298,6 +298,9 @@ pub enum Truncate {
     Ellipsis,
     /// One line, no ellipsis: it fades out over its last stretch, and only when it is cut.
     Fade,
+    /// One line, an ellipsis in its middle where it is cut: both ends stay (a file's name keeps
+    /// its extension).
+    Middle,
 }
 
 impl<'de> Deserialize<'de> for Truncate {
@@ -312,8 +315,9 @@ impl<'de> Deserialize<'de> for Truncate {
             Raw::Flag(true) => Ok(Truncate::Ellipsis),
             Raw::Flag(false) => Ok(Truncate::Off),
             Raw::Mode(m) if m == "fade" => Ok(Truncate::Fade),
+            Raw::Mode(m) if m == "middle" => Ok(Truncate::Middle),
             Raw::Mode(m) if m == "ellipsis" => Ok(Truncate::Ellipsis),
-            Raw::Mode(m) => Err(serde::de::Error::custom(format!("truncate {m:?} (true, false or \"fade\")"))),
+            Raw::Mode(m) => Err(serde::de::Error::custom(format!("truncate {m:?} (true, false, \"fade\" or \"middle\")"))),
         }
     }
 }
@@ -325,6 +329,7 @@ impl Truncate {
             Truncate::Off => "off",
             Truncate::Ellipsis => "ellipsis",
             Truncate::Fade => "fade",
+            Truncate::Middle => "middle",
         }
     }
 }

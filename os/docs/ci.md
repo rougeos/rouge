@@ -10,7 +10,7 @@ os/tools/ci-wait status RUN_ID                 # its state; once ended, one line
 os/tools/ci-wait wait RUN_ID [--max-minutes N] # waits, then prints as status does
 ```
 
-It keeps the shared API rule: one call per pass, no sooner than every two minutes, and one more call for the jobs at the end. A call that fails prints `not known` and is never read as finished or failed. Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
+It asks GitHub for nothing by itself: all agents read one answer, the hundred newest runs, kept in `build/github-runs.json` of the main checkout and asked for again when it is a minute old (`kit/tests/tools/github_runs.py`, T918). Only the jobs of an ended run cost a call, once for everyone. So any number may wait, and none needs a loop of its own; `latest` may miss a push of the last minute. A call that fails prints `not known` and is never read as finished or failed; when GitHub refuses calls, the wait says until when and goes on. Exit status: 0 passed, 1 failed or cancelled, 2 not ended yet, 3 not known. Do not use `gh run watch`, which asks every three seconds. Run `wait` as a background job and go on with other work: a run takes about 40 minutes.
 
 ## Getting a run on a work branch
 

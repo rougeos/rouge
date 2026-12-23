@@ -18,6 +18,7 @@ await build({
     contents: `
       export { appsService } from "@rouge-kit/system";
       export { useAppAccess } from "./src/useAppAccess.ts";
+      export { useStoreInventory } from "./src/useStoreInventory.ts";
     `,
     resolveDir: app,
   },
@@ -28,7 +29,7 @@ await build({
   external: ["react", "react/*", "react-reconciler", "react-reconciler/*", "bun:*"],
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 });
-const { appsService, useAppAccess } = await import(pathToFileURL(bundle).href);
+const { appsService, useAppAccess, useStoreInventory } = await import(pathToFileURL(bundle).href);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const id = "org.example.Studio";
@@ -39,10 +40,10 @@ const listing = { id, ...offer, branch: "beta", name: "Studio", version: "1", ca
 
 // Kit decodes every generated reply. This stand-in only schedules delivery,
 // including answers already on their way when a request is retired.
-async function session(t) {
+async function session(t, useController = useAppAccess) {
   const calls = [];
   function call(method, parameters, { signal }) {
-    assert.ok(method === appsService.look || method === appsService.access);
+    assert.ok(method === appsService.list || method === appsService.look || method === appsService.access);
     const { promise, resolve } = Promise.withResolvers();
     calls.push({
       method: method.method, parameters, signal,
@@ -53,13 +54,13 @@ async function session(t) {
   }
   const views = [];
   function Probe({ selection }) {
-    views.push(useAppAccess(selection, call));
+    views.push(useController(selection, call));
     return null;
   }
   let root;
   await act(() => { root = create(createElement(Probe)); });
   t.after(() => act(() => root.unmount()));
-  assert.equal(calls.length, 0);
+  assert.deepEqual(calls.map(c => c.method), useController === useStoreInventory ? ["List"] : []);
   return {
     calls,
     get current() { return views.at(-1); },
@@ -217,4 +218,150 @@ test("a service error or interrupted read is distinct from no requests", async t
   await s.calls[2].finish(stopped);
   assert.deepEqual(s.current.offered, stopped);
   assert.equal(s.current.installed.kind, "loading");
+});
+
+const source = { name: "store", title: "Store", ours: true, state: "on", branch: "stable",
+  catalogue: { path: "/generated/apps", asked: 50 } };
+const active = { id, source: "previous", commit: "old", place: "account", disk: 425,
+  in_image: true, running: true, update_missing: "unknown-source" };
+const inventory = { apps: [active], sources: [source], shared_disk_missing: "not-measured" };
+const page = { id, offer };
+const offline = { kind: "failed", error: "io.rouge.Apps.Offline", parameters: {} };
+
+test("one List for thousands of apps, then one chosen offer and one active copy", async t => {
+  const s = await session(t, useStoreInventory);
+  const apps = Array.from({ length: 5_406 }, (_, i) => ({ ...active, id: `org.example.Tool${i}`, in_image: false }));
+  apps.push(active);
+  const answer = { ...inventory, apps };
+  assert.ok(Buffer.byteLength(JSON.stringify(answer)) < (1 << 20));
+  assert.equal(s.current.isLoading, true);
+  await s.calls[0].answer(answer);
+  assert.equal(s.current.inventory.apps.length, 5_407);
+  assert.equal(s.calls.length, 1);
+  await s.select(page);
+  assert.deepEqual(s.calls.map(c => [c.method, c.parameters]), [
+    ["List", {}], ["Look", { id, source: "store" }], ["Access", { id }],
+  ]);
+  await s.calls[2].answer({ ...installed, access: empty });
+  await s.calls[1].finish(offline);
+  const view = s.current.page;
+  assert.equal(view.source.name, "store");
+  assert.equal(view.installed.place, "account");
+  assert.equal(view.installed.isInImage, true);
+  assert.deepEqual(view.installed.hasUpdate, { kind: "missing", reason: "unknown-source" });
+  assert.equal(view.access.value.source, "previous");
+  assert.deepEqual(view.offered, offline);
+  assert.equal(s.current.isStale, false);
+  await s.select(undefined);
+  assert.equal(s.current.page, undefined);
+  assert.equal(s.calls.length, 3);
+});
+
+test("missing and disabled offer sources do not redirect the page to the installed source", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.select(page);
+  const image = { ...active, source: "image", place: "image", update_missing: undefined, update: false };
+  const fromImage = { ...source, name: "image" };
+  await s.calls[0].answer({ apps: [image], sources: [fromImage] });
+  assert.equal(s.current.page.selection.offer.source, "store");
+  assert.equal(s.current.page.source, undefined);
+  assert.deepEqual(s.current.page.installed.hasUpdate, { kind: "value", value: false });
+  await s.calls[1].answer({ ...installed, source: "image", place: "image", access: empty });
+  assert.equal(s.current.page.access.value.place, "image");
+  await act(() => s.current.reload());
+  await s.calls[2].answer({ apps: [image], sources: [fromImage, { ...source, state: "off" }] });
+  assert.equal(s.current.page.source.isOn, false);
+  assert.equal(s.current.page.offered, undefined);
+  assert.deepEqual(s.calls.map(c => c.method), ["List", "Access", "List", "Access"]);
+});
+
+test("changing pages retires both reports, including replies already in flight", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer(inventory);
+  await s.select(page);
+  const other = "org.example.Other";
+  const first = await s.select({ id: other, offer });
+  assert.equal(first.page.installed, undefined);
+  assert.equal(first.page.access, undefined);
+  assert.equal(first.page.offered.kind, "loading");
+  assert.ok(s.calls[1].signal.aborted && s.calls[2].signal.aborted);
+  await s.calls[3].answer({ ...listing, id: other, permissions: empty });
+  await s.calls[1].answer({ ...listing, permissions: empty });
+  await s.calls[2].answer({ ...installed, access: empty });
+  assert.equal(s.current.page.offered.value.id, other);
+  assert.equal(s.current.page.access, undefined);
+  assert.equal(s.calls.length, 4);
+});
+
+test("a second source changes only Look, and Access must still match the active build", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].answer({ ...inventory, sources: [source, { ...source, name: "second" }] });
+  await s.select(page);
+  await s.select({ id, offer: { source: "second" } });
+  const [, former, access, current] = s.calls;
+  assert.equal(s.calls.length, 4);
+  assert.ok(former.signal.aborted);
+  assert.ok(!access.signal.aborted);
+  assert.deepEqual(current.parameters, { id, source: "second" });
+  await current.answer({ ...listing, source: "second", permissions: empty });
+  await former.answer({ ...listing, permissions: empty });
+  await access.answer({ ...installed, commit: "replaced", access: empty });
+  assert.equal(s.current.page.offered.value.source, "second");
+  assert.equal(s.current.page.installed.commit, "old");
+  assert.deepEqual(s.current.page.access, { kind: "changed" });
+});
+
+test("refresh retires builds and grants even at identical source, path, time and commit", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.select(page);
+  await s.calls[0].answer(inventory);
+  await s.calls[1].answer({ ...listing, permissions: empty });
+  assert.equal(s.current.page.offered.value.hasRequests, false);
+  await act(() => s.current.reload());
+  assert.equal(s.current.page, undefined);
+  assert.equal(s.current.isStale, true);
+  assert.ok(s.calls[2].signal.aborted);
+  await s.calls[3].answer(inventory);
+  assert.equal(s.current.page.offered.kind, "loading");
+  assert.equal(s.current.page.access.kind, "loading");
+  const permissions = { gets: given(network), refused: [] };
+  await s.calls[5].answer({ ...installed, access: permissions });
+  await s.calls[4].answer({ ...listing, branch: "stable", permissions });
+  await s.calls[2].answer({ ...installed, access: empty });
+  assert.equal(s.current.page.access.value.hasRequests, true);
+  assert.equal(s.current.page.offered.value.branch, "stable");
+  assert.equal(s.current.page.offered.value.hasRequests, true);
+  assert.equal(s.calls.length, 6);
+});
+
+test("a failed newer List keeps stale rows only, ignores older replies and waits for a retry", async t => {
+  const s = await session(t, useStoreInventory);
+  await s.calls[0].finish({ kind: "notSent", reason: "noService" });
+  assert.equal(s.current.inventory, undefined);
+  assert.equal(s.current.failure.reason, "noService");
+  await act(() => s.current.reload());
+  await s.calls[1].answer(inventory);
+  const original = s.current.inventory;
+  await s.select(page);
+  await s.calls[2].answer({ ...listing, can: "yes", permissions: empty });
+  await act(() => s.current.reload());
+  await act(() => s.current.reload());
+  assert.ok(s.calls[4].signal.aborted);
+  await s.calls[5].finish(offline);
+  await s.calls[4].answer({ apps: [], sources: [] });
+  await s.calls[3].answer({ ...installed, access: empty });
+  await s.select({ ...page });
+  assert.equal(s.current.inventory, original);
+  assert.equal(s.current.isLoading, false);
+  assert.equal(s.current.isStale, true);
+  assert.deepEqual(s.current.failure, offline);
+  assert.equal(s.current.page, undefined);
+  assert.equal(s.calls.length, 6);
+  await act(() => s.current.reload());
+  await s.calls[6].answer({ apps: [], sources: [source] });
+  assert.equal(s.current.isStale, false);
+  assert.equal(s.current.failure, undefined);
+  assert.equal(s.current.page.installed, undefined);
+  assert.equal(s.current.page.offered.kind, "loading");
+  assert.deepEqual(s.calls.slice(6).map(c => c.method), ["List", "Look"]);
 });

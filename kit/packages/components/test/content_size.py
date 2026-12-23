@@ -137,7 +137,7 @@ class Session:
         env.pop("NOTIFY_SOCKET", None)
         self.log_path = os.path.join(self.rt, "compositor.log")
         self.log = open(self.log_path, "w")
-        self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{OUTPUT[0] * scale}x{OUTPUT[1] * scale}", "--scale", str(scale),
+        self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", f"{round(OUTPUT[0] * scale)}x{round(OUTPUT[1] * scale)}", "--scale", str(scale),
                                    "--renderer", "pixman", "--socket", self.name, "--control", "--no-shell-folders"],
                                   cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.ctl = os.path.join(self.rt, self.name + ".control")

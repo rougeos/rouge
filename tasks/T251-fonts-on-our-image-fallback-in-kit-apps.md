@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T15:28Z
+updated: 2026-12-23T15:53Z
 blocked: waiting for the owner's answer
 waiting: the owner
 preview: page Thai letters: with loops or without
@@ -333,3 +333,6 @@ Lean: 1
   - Both landing patches also bring the description of the font test up to date, and apply to that commit.
   - Main has moved 53 commits since. Merging it gives one conflict again, in the list of changes; it is merged at the landing, so that the head that was tested stays.
   - Waiting for the owner's answer on the Thai letters.
+- 2026-12-23T15:48Z T857 has a fix for the extra memory of the first Korean line, one commit on this branch's head (8497f89e3). It is not taken in yet: the Kit coordinator was asked, and I propose to take it at the landing, before the final run.
+  - Both prepared Thai files' patches apply on top of it.
+- 2026-12-23T15:53Z The Kit coordinator settled when T857's fix goes in: at the landing, in the push with the Thai file, before the last run with x86_64, with its check run for Thai too.

@@ -1,11 +1,11 @@
 ---
 id: T593
 title: A window's active look follows its activated state on Wayland
-status: in-progress
+status: done
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:24Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -20,9 +20,9 @@ The cure is a patch to our renderer fork: the Wayland window reports a change of
 
 ## Done when
 
-- [ ] The patch on the fork, with its row among the carried patches and a check that fails without it: a window whose popup was dismissed by another client taking the keyboard draws inactive, with no timer
-- [ ] The backend's own rule for a popup holding the keyboard is removed; held keys and the caret still follow the keyboard
-- [ ] Checked under our compositor and under the second compositor the checks use; changes.md says it if an app can notice
+- [x] The patch on the fork, with its row among the carried patches and a check that fails without it: a window whose popup was dismissed by another client taking the keyboard draws inactive, with no timer
+- [x] The backend's own rule for a popup holding the keyboard is removed; held keys and the caret still follow the keyboard
+- [x] Checked under our compositor and under the second compositor the checks use; changes.md says it if an app can notice
 
 ## Log
 
@@ -61,3 +61,11 @@ The cure is a patch to our renderer fork: the Wayland window reports a change of
   - By T511's document a new window without a token still takes the keyboard, so what the check expects holds. Its second step will change that.
   - Not compiled since the merge; the shared pin's run would be the first.
 - 2026-12-23T15:24Z Nothing changed: it is done on its branch and waits for the shared renderer pin, which now has every part it waited for from my side (T624's head went to the coordinator).
+- 2026-12-23T16:32Z checked: The patch on the fork, with its row among the carried patches and a check that fails without it: a window whose popup was dismissed by another client taking the keyboard draws inactive, with no timer
+- 2026-12-23T16:32Z checked: The backend's own rule for a popup holding the keyboard is removed; held keys and the caret still follow the keyboard
+- 2026-12-23T16:32Z checked: Checked under our compositor and under the second compositor the checks use; changes.md says it if an app can notice
+- 2026-12-23T16:32Z done
+
+## Result
+
+A window's active look follows its activated state on Wayland. On main with the renderer's pin (46d500b7d); the check passes under our compositor and under a second one, in kit run 51367326535 on arm64, macOS and x86_64.

@@ -151,12 +151,21 @@ const result = await copyWithoutReplacing(
 | `copying` | First at 0 bytes. `totalBytes` is the file's size when it was opened. |
 | `finalizing` | All is written, and the disk is waited for. The copy can still fail. |
 
-`completedBytes` is what was written, and the system can still hold much of it in memory. On a slow
-stick a file can be at its full count in seconds and then `finalizing` for minutes: show that phase as
-a wait without an end in sight, never as done.
+`completedBytes` is what reached the disk, so on a slow stick it grows at the stick's speed, and
+`finalizing` is short. The count can stand still there for a second or more, at the beginning above
+all. In two places it is of what was written, and `finalizing` can last minutes:
+
+- on macOS;
+- in a container, for a folder of the container's own layers. A folder that is mounted into it counts
+  as on the system itself.
+
+So show `finalizing` as a wait without an end in sight, never as done.
+
+To show a speed, take it over a second or more, never between two calls: the one at 0 bytes and the
+next can come at the same moment, and the count grows in steps.
 
 **`signal`** stops the copy. Wait for the result, which alone tells how it ended: a copy that has its
-name already is `copied`, and in `finalizing` a cancel can take a moment.
+name already is `copied`, and a cancel can take a moment, in `finalizing` and on a slow stick.
 
 | `kind` | |
 | --- | --- |

@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T15:08Z
+updated: 2026-12-23T16:49Z
 ---
 
 ## Goal
@@ -535,3 +535,8 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T15:08Z The coordinator's order, 2026-12-23 (#6611): menus out of a <ShellSurface> (section 11, the piece P5) become a task of their own and come before screen readers; the menu bar, Control Center and T868's sign wait for it. Started once T624's two tests are through.
   - Read, not run: our compositor already accepts a popup's grab from a layer surface; the renderer's popup host binds to a window only, so a patch is needed.
   - Asked the coordinator: may menus in a shell surface always open in a surface of their own, whatever the switch for windows says, before screen readers and blur are there.
+- 2026-12-23T16:49Z Waits behind T879 (menus out of a bar), which is in work and uses this task's popups; the log is there.
+  - Read meanwhile for the screen readers (P2), nothing written yet:
+  - on Linux the renderer's accessibility host makes a tree for a surface without a window already, for its overlays;
+  - each popup has a runtime of its own, so the patch would give each popup one such tree and serve it where the popup is stepped;
+  - macOS is not looked at yet.

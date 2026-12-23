@@ -714,15 +714,20 @@ What replaces them:
 | The glide ends because | What is sent | Measured |
 |---|---|---|
 | it ran out | the stop, at once | no glide added by any toolkit (GTK 3 moves on by up to 18 points) |
-| a finger touches the pad | the stop at once, then the hold event that says fingers rest on the pad | no glide in GTK 4 (12 tries), Firefox (12), Chromium (16), Electron (2); Qt never glides |
-| the same, in a GTK 3 app | nothing more at once; the stop 300 ms after the last movement | GTK 3 does not know the hold event and glides without the wait (2 of 2); with it, none of 2 |
+| two fingers rest on the pad | the stop at once, then the hold event that says fingers rest on the pad | no glide in GTK 4 (12 tries), Chromium (16), Electron (2); Qt never glides |
+| the same, in a GTK 3 app or Firefox | nothing more at once; the stop 300 ms after the last movement | GTK 3 does not know the hold event and glides without the wait (2 of 2). Firefox does, and still glided in 2 of 9 tries once the compositor did it all by itself (stage 3). With the wait, none of 8 each |
 | a key is pressed | the stop 300 ms after the last movement, in every toolkit | no glide in any, with the key inside the wait (4 tries each). With the stop at once, all but Qt glide |
-| the touchpad moves the pointer | as a finger's touch, which it is | the ending of a touch: as above. A movement right after it: **not measured** |
-| another device moves the pointer (a mouse) | open: stage 3 tries the endings on Chromium | the 300 ms wait with movements inside it: no glide in GTK 4, GTK 3, Qt and Firefox; Chromium and Electron glide in 4 of 4 |
+| one finger rests, or moves the pointer over the same window; three rest; a mouse moves | nothing: the glide goes on, as in our own apps | the whole glide in every toolkit, and nothing after it (one finger 4 tries each, a mouse 3) |
+| the pointer leaves the window, whatever moves it | the stop at once, then the hold of one finger, for 100 ms; in GTK 3 and Firefox, no stop | no glide in any (3 tries each; GTK 3 and Firefox 8). With a stop at once GTK 3 glides (3 of 3) |
 
-- **The last three rows correct a mistake.** This section said that the stop could be sent at once
-  there. It cannot: a stop that comes while the content moves fast is a flick to the app, whatever
-  ended the glide. For a key the hold event would not be true, as no finger is on the pad.
+- **Two fingers, not one**: the rule our own apps have, which the owner tried and found right. One
+  finger on the pad is most often a pointer about to move.
+- **The rows of a key and of a pointer that leaves correct a mistake.** This section said that the
+  stop could be sent at once there. It cannot: a stop that comes while the content moves fast is a
+  flick to the app, whatever ended the glide. For a key the hold event would not be true, as no
+  finger is on the pad.
+- **A mouse that takes the pointer off the window** is told to the app as a finger that rested for a
+  moment, which is not true. No other ending without a wait was found for Chromium.
 - **In every row the content stands still from the moment the glide ends**, because nothing more is
   sent. The 300 ms delay only what an app does at the stop: its scroll bar fades that much later.
 - **Why a key ends a glide**: a modifier pressed during one would otherwise zoom a browser, as the
@@ -735,15 +740,16 @@ finger's scroll and the glide alike. A mouse wheel is not touched.
 |---|---|---|
 | GTK 4 | 2.5 | 100 points for 100, within 0.2% |
 | Firefox | 4 | the same |
-| Chromium, Electron | 12 | the same in Chromium; Electron's was not tried |
+| Chromium, Electron | 12 | the same |
 | Qt Widgets | 6 in a scroll area; 5.1 in a list, which moves by whole rows | the same in a scroll area; a list is close |
-| Qt Quick | 1, after the first three frames of a stroke, which it drops | none needed |
-| GTK 3 | depends on the height of what scrolls: 3.4, 5.0, 6.3 and 7.9 at 200, 350, 500 and 700 points | not tried. The compositor knows the window's height only, so it is close where the page fills the window |
+| Qt Quick | 1, after the first three frames of a stroke, which it drops | none: 88 points for 100, whatever is done. To make up for the dropped frames would take a jump at the fourth |
+| GTK 3 | depends on the height of what scrolls: 3.4, 5.0, 6.3 and 7.9 at 200, 350, 500 and 700 points | 100 for 100 at those four heights. The compositor knows the window's height only, so it is close where the page fills the window, and it never goes outside those measured ends |
 
 - **The toolkit is known from the files the app's process has mapped**, never from the app's name:
   a toolkit's library, or for Chromium and Electron the engine's own data file, as their engine is
-  part of the program. An Electron app whose program was renamed was known too. The browsers load
-  GTK 3 as well, so a browser's mark wins.
+  part of the program. An Electron app whose program was renamed was known too, and so were all seven
+  in a sandbox like Flatpak's. The browsers load GTK 3 as well, so a browser's mark wins. The rule and
+  its table are in the compositor's README; an app is read once, before its first window appears.
 - **An app of no known toolkit gets no correction**: the protocol's plain values, as today.
 - **An app that mixes toolkits** (a web view in a Qt or GTK app) gets one factor for all of it.
 - **Settings from outside are not used.** Firefox and Chromium take a variable; GTK, Qt and Electron
@@ -765,11 +771,11 @@ finger's scroll and the glide alike. A mouse wheel is not touched.
 - **A table of about five factors**, checked again at each toolkit's release with stage 2's check,
   which is run by hand.
 
-**Not tried yet**, for stage 3 to try where it can:
+**Not tried yet:**
 
 - an app busy in its main thread during a glide, the case where Chromium's timing by arrival could
   break;
-- an app inside a Flatpak sandbox, and the versions of GTK and Qt its runtime carries;
+- an app installed by Flatpak itself, and the versions of GTK and Qt its runtime carries;
 - a glide at the left edge of a browser page (it must not go back in history), a pinch right after a
   glide, a pull to refresh, and libadwaita's swipes;
 - a real touchpad.
@@ -1033,7 +1039,7 @@ enum FingerScroll {
     Move { time_us: u64, dx: f64, dy: f64 },
     /// The fingers lifted.
     Lift { time_us: u64 },
-    /// A finger touched the pad (to stop a glide).
+    /// Two fingers rest on the pad (to stop a glide; one does not, 7.4).
     Touch { time_us: u64 },
 }
 ```
@@ -1045,7 +1051,7 @@ events with the stop where it belongs, the hold events, and our protocol's event
 - **From the stock library (stage 3):** `Move` from its finger-scroll events after T369's
   mapping; `Lift` from its terminating zero ("a scroll sequence is terminated with a scroll value
   of 0") **(P)** [libinput.h](https://gitlab.freedesktop.org/libinput/libinput/-/blob/main/src/libinput.h);
-  `Touch` from the beginning of its hold gesture, which exists for exactly this ("a subsequent hold
+  `Touch` from the beginning of its hold gesture of two fingers, which exists for exactly this ("a subsequent hold
   gesture can be used to stop that kinetic scroll motion") **(P)**
   [libinput: gestures](https://wayland.freedesktop.org/libinput/doc/latest/gestures.html). The
   library starts a hold only after a short wait with the fingers still (two such waits are
@@ -1054,7 +1060,7 @@ events with the stop where it belongs, the hold events, and our protocol's event
   tens of milliseconds after the touch. That is the one thing stage 5 improves.
 - **From our library (stage 5):** `Move` from the two fingers' travel in millimeters through the
   scroll mapping; `Lift` when the last scrolling finger lifts; `Touch` on the first device frame
-  with a contact, so the stop is at the touch.
+  with two contacts, so the stop is at the touch.
 
 The engine, its checks and the toolkit handling are unchanged when the source changes. Stage 5
 replaces only what feeds it.

@@ -38,7 +38,8 @@ export interface TemplateListProps<T extends object> {
   /** The list's node, for `native.scroll`, `native.rect`, `native.scrollTo` and `native.show`. */
   readonly listRef?: Ref<HostNode>;
   /** Where the list shows from when it is built, before its first frame: its start, its end, or
-   *  a row by key. Later moves: `native.show` from a layout effect. */
+   *  a row by key (`{ top: key }`: that row first in view). Later moves: `native.show` from a
+   *  layout effect. */
   readonly initialScroll?: ScrollPlace;
   /** Follows its end, as a conversation does: opens at its end, and while it is there, records
    *  added at the end stay in view in the frame that draws them; scrolled away, it stays put. */

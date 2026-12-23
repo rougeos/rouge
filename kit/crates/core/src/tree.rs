@@ -58,11 +58,13 @@ pub enum Effect {
     /// Move keyboard focus to the node with this key.
     Focus(String),
     Blur,
-    /// Scroll the scroll area with this key to an offset.
-    ScrollTo(String, f32, f32),
+    /// Scroll the scroll area or the multi-line input with this key and id to an offset.
+    ScrollTo(String, NodeId, f32, f32),
     /// Show a place in the list or scroll area with this key (the node's id for a template
     /// list's rows): on its creation (`scroll_start`) or by the `show` op.
     Show(String, NodeId, crate::props::ScrollPlace),
+    /// Insert this text at an input's caret, over its selection.
+    InsertText(NodeId, String),
     /// Bring the node with this key into view, by the smallest move on each axis.
     Reveal(String),
     /// Focus this node or the first thing in it that can take the focus, bring the node into
@@ -363,9 +365,17 @@ impl Tree {
             }
             Op::ScrollTo { id, x, y } => {
                 if let Some(n) = self.nodes.get(&id) {
-                    self.effects.push(Effect::ScrollTo(n.key.clone(), x, y))
+                    self.effects.push(Effect::ScrollTo(n.key.clone(), id, x, y))
                 }
                 Ok(false)
+            }
+            Op::InsertText { id, text } => {
+                // The editor's text changes, and the app may answer nothing: drawn again for it.
+                let takes = self.takes_insert(id);
+                if takes {
+                    self.effects.push(Effect::InsertText(id, text))
+                }
+                Ok(takes)
             }
             Op::Show { id, place } => {
                 if let Some(n) = self.nodes.get(&id) {
@@ -459,6 +469,12 @@ impl Tree {
         let seq = i.seq;
         self.bump(id);
         Some(seq)
+    }
+
+    /// Whether the app may insert text in this node: an input, not one that is disabled (it takes
+    /// no typing either), nor a secure one, which the app reads and writes as a whole only.
+    pub fn takes_insert(&self, id: NodeId) -> bool {
+        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled && !n.props.secure)
     }
 
     /// The child of virtual list `list` that renders row `index`, if the interface sent it.

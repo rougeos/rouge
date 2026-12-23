@@ -292,6 +292,7 @@ impl Comp {
     /// Build each framed window's frame for the next picture (before each
     /// frame; asks the painter for what is missing).
     pub fn frames_prepare(&mut self) {
+        self.leaving_prepare();
         self.frame_draws.clear();
         let scale = self.draw_scale();
         let s120 = (scale * 120.0).round() as u32;

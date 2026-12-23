@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:31Z
+updated: 2026-12-23T17:11Z
 ---
 
 ## Goal
@@ -61,3 +61,23 @@ What must hold: a script error in one surface leaves the others standing, a surf
 - 2026-12-23T15:31Z The coordinator has read the design and approved it at 8d7475c22 (#6764). Step 1 starts: the tree shared, with one surface as today, on top of the renderer pin's branch (c6e9280d2).
   - An unmounted surface stays hidden under its name, as today; step 2 measures it and may change it.
   - Two additions to the design: a window's node is a root of the shared tree from the start, and step 2 measures how long one part's update holds up another's animation.
+- 2026-12-23T15:39Z Step 1 is written: kit/t808-surfaces at 159151f38, on the renderer pin's branch. It is not compiled or checked yet.
+  - The tree is in the program once, and the state of each surface or window reads it. A batch is applied in one place, and what it asks for (focus, scrolling, a field's text) is a step of its own, done by the root's state.
+  - The core has a window node, a root as a shell surface is. No app sends one yet.
+  - The design has the check of a part that holds up the others: the lock screen and the launcher, in one program and in two.
+  - The build machine refused the job for lack of disk space. The kit coordinator is asked for a hosted run of the whole suite.
+- 2026-12-23T15:43Z The whole kit suite runs on 159151f38, both architectures and macOS: run 51372101789, started 15:42Z by the coordinator.
+  - The backend crate's own tests, two of them new, run as a hosted job once that tool is on main and in this branch. The branch is not pushed to while its run is going.
+- 2026-12-23T15:55Z The suite's run on 159151f38 (51372101789) stopped at the compile, with one error: the state now holds a counted reference, and the closure that hands it to the surface's overlay took the field out of the wrapper that says it stays on its thread. No check ran.
+  - Corrected in f0d480432, with main merged. A hosted job compiles it and runs the core's and the backend crate's own tests (gh-51374894260); the whole suite is asked for again when that passes.
+- 2026-12-23T16:00Z f0d480432 compiles, and the crates' own tests pass on arm64 (hosted job gh-51374894260): the backend's 35 and the core's 18 tree tests, the new ones among them.
+  - The whole kit suite is started on it, both architectures and macOS. Nothing is pushed to the branch until it ends.
+- 2026-12-23T17:01Z The whole kit suite passes on step 1, f0d480432 (run 51375800981): arm64, x86_64 and macOS, no FAIL.
+  - On x86_64 the parts under our own compositor were not judged, as no compositor is built for that half; they passed on arm64. Four launch cases are judged on neither, since the runner allows no user namespace, and macOS leaves out two display-scale checks.
+  - Tonight's batch on main is merged: f1d687e2b, pushed. Three files conflicted, and two places in main's new code read the tree the old way and are converted. A hosted job compiles that head and runs the crates' own tests (gh-51388790652).
+- 2026-12-23T17:05Z The merged head f1d687e2b compiles and the crates' own tests pass (hosted job gh-51388790652, arm64: the backend's 44, the core's 18 tree tests). It is given to the coordinator for the joint tree.
+  - Step 2 (several surfaces) begins: T809, which it waited for, is on main.
+- 2026-12-23T17:06Z Step 1 does not go in tree A: four pieces that landed beside it read the state's own tree. Its branch takes tree A (6aef276f4), converts them, and is given again for tree B.
+- 2026-12-23T17:08Z Tree A is merged (e50fc6061). Converted to the program's one tree: where a field's caret is told and drawn, the text put at a caret, the question about cut text, the box a multi-line field scrolls in, the reach of a scroll fade, and the dialog that scrolls to its first field. The followed sizes and the work under way read no tree.
+  - Hosted job gh-51390346609 compiles it and runs the crates' tests and those pieces' checks, with the surfaces' own.
+- 2026-12-23T17:11Z Hosted job gh-51390346609 stopped at the compile, on two faults of tree A itself (a field missing in host.rs, an event's new form in the launches' test). Told to the coordinator, repaired the same way here, and the job runs again.
