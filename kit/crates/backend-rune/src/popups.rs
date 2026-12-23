@@ -238,6 +238,7 @@ pub(crate) fn bind(window: &WindowHandle) {
     let mut host = PopupHost::new();
     host.bind_window(window.clone());
     host.set_waker(poll_soon);
+    host.set_accessibility_waker(poll_soon);
     eprintln!("kit: overlays in surfaces of their own: on (native popups here: {})", host.is_native_supported());
     ST.with(|s| s.borrow_mut().host = Some(host));
     WINDOW.with(|w| *w.borrow_mut() = Some(window.clone()));
@@ -249,6 +250,7 @@ pub(crate) fn bind_shell(overlay: &OverlayHandle<Host>) {
     let mut host = PopupHost::new();
     host.bind_overlay(overlay);
     host.set_waker(poll_soon);
+    host.set_accessibility_waker(poll_soon);
     ST.with(|s| s.borrow_mut().host = Some(host));
     // It has the keyboard only once it is told so (`parent_focus`): a bar never is.
     WINDOW_FOCUSED.set(false);

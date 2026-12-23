@@ -20,12 +20,16 @@ opens in a surface of its own.
   keyboard, and the next one opens;
 - `shell-menus.hidden`: the bar taken away with a menu open: the menu goes with it, the window has the
   keyboard; brought back, its menu opens and picks. ROUNDS times;
+- `shell-menus.reader`: what an assistive client has of a bar's menu through the accessibility bus
+  (T535): `items`, its three items while it is open; `focus`, on the item Down moves to; `press`, an
+  item pressed from the bus is picked and the menu closes; `gone`, then nothing of the menu is
+  left, and a press on an item of it is refused;
 - `shell-menus.alive`: through all of it the app was started once, and nothing logged a protocol
   error.
 
 Whether a menu is open is read from the backend's trace, and its place from the compositor's
-answer to it (KIT_OVERLAY_TRACE), as in overlay_surfaces.py: a popup's items are in no tree yet
-(T535, P2).
+answer to it (KIT_OVERLAY_TRACE), as in overlay_surfaces.py: a popup's items are not in the inspect
+tree yet (T535).
 
 The compositor's binary as for the painter's check (painter.py): KIT_COMPOSITOR, or
 target/compositor/rouge-compositor; without one an UNJUDGED line, except on arm64 in the workflow,
@@ -39,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from atspi import Client  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 from kitapp import App, CLI, Inspect, NODE, PAINTER_ENV, find, inspect_path  # noqa: E402
 from overlay_surfaces import DOWN, ENTER, ESC, RIGHT, fields, glide  # noqa: E402
@@ -50,7 +55,41 @@ OUT = os.path.join(KIT, "tests", "results", "shell-menus")
 NAME = "kit-shell-menus"
 BAR_HEIGHT, BAR = 28, (0xC0, 0x20, 0x40)
 KEY_A = 30
+FOCUSED = 12  # AT-SPI's state of that name
 ROUNDS = 3
+
+
+def reader(pid, opened, closed, picked, key):
+    """The bar's menu on the accessibility bus: its items while it is open, the focus as Down moves
+    it, an item pressed from the bus, and nothing of it once it is closed."""
+    switch = lambda on: subprocess.run([os.path.join(KIT, "tests", "lib", "session.sh"), "assistive", on], check=True, capture_output=True, timeout=10)
+    NAMES = ["One", "Two", "Three"]
+    switch("on")
+    try:
+        opened()
+        client = Client(pid)
+        items = lambda: [n for n in client.walk() if n["name"] in NAMES and "Action" in n["ifaces"]]
+        got = wait_for(lambda: (lambda i: i if len(i) == 3 else None)(items()), 5) or items()
+        check("shell-menus.reader.items", [n["name"] for n in got] == NAMES and len({n["role"] for n in got}) == 1,
+              {"items": [(n["role"], n["name"]) for n in got], "tree": [] if len(got) == 3 else client.tree()[:40]})
+        focused = lambda: [n["name"] for n in items() if FOCUSED in n["states"]]
+        moves = []
+        for name in NAMES[:2]:
+            key(DOWN)
+            moves.append((name, wait_for(lambda: focused() == [name], 3) is True, focused()))
+        check("shell-menus.reader.focus", all(ok for _, ok, _ in moves), {"moves": moves})
+        two = next((n for n in items() if n["name"] == "Two"), None)
+        said = picked(lambda: two and client.call(two["path"], "org.a11y.atspi.Action.DoAction", "0"))
+        check("shell-menus.reader.press", said == ["file-two"] and closed(), {"picked": said})
+        left = [] if wait_for(lambda: not items(), 3) else items()
+        # A call the bus refuses reads as "" (atspi.py): the item is gone, and nobody runs the press.
+        answers = []
+        late = picked(lambda: answers.append(two and client.call(two["path"], "org.a11y.atspi.Action.DoAction", "0")))
+        check("shell-menus.reader.gone", bool(two) and not left and not late and answers == [""], {"left": left, "answered": answers, "picked": late})
+    except (LookupError, RuntimeError) as e:
+        check("shell-menus.reader.items", False, {"error": str(e)})
+    finally:
+        switch("off")
 
 
 def main():
@@ -252,6 +291,9 @@ def main():
             rounds.append(r)
         check("shell-menus.hidden", all(r["place"] and r["gone"] and r["closed"] and r["keyboard"] and r["again"] and r["then"] and r["picked"] == ["file-one"] for r in rounds),
               rounds)
+
+        # What an assistive client reads of the bar's menu, through the accessibility bus (T535).
+        reader(int(re.search(r"\(pid (\d+)", said("` started (pid ")[-1]).group(1)), opened, closed, picked, key)
 
         # The compositor says each start of the bar's process, and starts one again that ends.
         started, errors = said("` started (pid "), [ln for ln in said("rror") if re.search(r"protocol error|panicked|wl_display", ln)]

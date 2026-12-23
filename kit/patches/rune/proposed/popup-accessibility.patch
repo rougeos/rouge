@@ -1,0 +1,268 @@
+Subject: [PATCH] popup: assistive clients read native popups on Linux
+
+A popup in a surface of its own had no accessibility: its nodes were in no tree a client could
+reach, so a screen reader could not read a menu that opened that way.
+
+Each popup now has an adapter, the one a layer-surface overlay has (`Adapter::windowless`), from when
+it is on screen until it starts to close. `PopupHost::poll_events` takes in what clients asked for
+before the poll's frames, which run it, and sends what changed after them. A client is told that the
+popup has the focus while it holds the keyboard. An update held back for pacing joins
+`PopupHost::schedule_retry_wake`.
+
+A client's request comes on a thread of its own and wakes the bound window or overlay; a host that is
+polled another way gives its own wake with `PopupHost::set_accessibility_waker`.
+
+A popup that closes leaves the bus first: a request that comes later is refused, and one not yet
+taken in is dropped. The bus answers a press when it arrives, not when it has run, so a press in
+that short gap was answered as done.
+
+Not covered: macOS and Windows, where an adapter is made from a window (`windowless` gives none, and
+popups stay as they were). A popup's place on the screen is not told, as an overlay's is not.
+
+To check: with an assistive client reading, open a popup with buttons. The client finds them, hears
+the focus move between them, and can press one; after the popup closes, a press on it is refused.
+
+---
+ .../unreleased/2026-12-23-popup-accessibility.md   |   1 +
+ crates/rune-shell/src/popup/host.rs                |  17 +++-
+ crates/rune-shell/src/popup/host/access.rs         | 100 +++++++++++++++++++++
+ crates/rune-shell/src/popup/host/effects.rs        |   3 +
+ crates/rune-shell/src/popup/host/input.rs          |  13 ++-
+ 5 files changed, 125 insertions(+), 9 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-23-popup-accessibility.md b/changelog/unreleased/2026-12-23-popup-accessibility.md
+new file mode 100644
+index 000000000..b166865f0
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-popup-accessibility.md
+@@ -0,0 +1 @@
++- Native popups are read by assistive clients on Linux: their nodes, the focus in them and presses. `PopupHost::set_accessibility_waker` for a host polled other than by its window or overlay.
+diff --git a/crates/rune-shell/src/popup/host.rs b/crates/rune-shell/src/popup/host.rs
+index ef7154f14..3b2c87929 100644
+--- a/crates/rune-shell/src/popup/host.rs
++++ b/crates/rune-shell/src/popup/host.rs
+@@ -12,6 +12,7 @@ use rune_core::fx::FxHashMap;
+ use crate::WindowHandle;
+ use crate::overlay::OverlayHandle;
+ 
++#[doc(hidden)] pub mod access;
+ #[doc(hidden)] pub mod backend;
+ #[doc(hidden)] pub mod content;
+ #[doc(hidden)] pub mod effects;
+@@ -117,6 +118,7 @@ struct PopupEntry {
+     scale_authority: ScaleAuthority,
+     frame_wait: PendingFrameWait,
+     content: Option<Box<PopupContent>>,
++    access: access::PopupAccess,
+ }
+ 
+ impl PopupEntry {
+@@ -184,6 +186,8 @@ pub struct PopupHost {
+     retry: FrameRetryState,
+     clock: PopupClock,
+     pending_parent_focus_restore: bool,
++    /// Gets the host polled for an assistive client, from any thread.
++    access_wake: Option<crate::Waker>,
+     backend: HostBackend,
+     _not_send_sync: PhantomData<*const ()>,
+ }
+@@ -266,6 +270,7 @@ impl PopupHost {
+             retry: FrameRetryState::Idle,
+             clock: PopupClock::System,
+             pending_parent_focus_restore: false,
++            access_wake: None,
+             backend,
+             _not_send_sync: PhantomData,
+         }
+@@ -286,6 +291,11 @@ impl PopupHost {
+         if let Some(baseline) = self.backend.as_ref().peek_input_serial(Some(&parent)) {
+             self.last_observed_wire_serial = Some(baseline);
+         }
++        #[cfg(any(target_os = "windows", all(unix, not(target_os = "ios"), not(target_os = "android"))))]
++        {
++            let window = parent.clone();
++            self.access_wake = Some(std::sync::Arc::new(move || window.wake_app()));
++        }
+         self.parent = Some(parent);
+     }
+ 
+@@ -304,7 +314,9 @@ impl PopupHost {
+         }
+         self.serials.invalidate_all();
+         self.parent = None;
+-        self.backend.as_mut().attach_overlay(&overlay.popup_overlay());
++        let overlay = overlay.popup_overlay();
++        self.backend.as_mut().attach_overlay(&overlay);
++        self.access_wake = Some(std::sync::Arc::new(move || overlay.wake()));
+         self.follow_overlay_scale();
+     }
+ 
+@@ -533,6 +545,7 @@ impl PopupHost {
+                 scale_authority: ScaleAuthority::Parent,
+                 frame_wait: PendingFrameWait::None,
+                 content: None,
++                access: access::PopupAccess::default(),
+             },
+         );
+         self.order.push(id);
+@@ -676,7 +689,9 @@ impl PopupHost {
+     pub fn poll_events(&mut self) -> Vec<PopupNotification> {
+         let now = self.clock.now();
+         let deferred = self.drain_backend_events(now);
++        self.hear_assistive_clients();
+         self.flush_dirty_popups(&deferred, now);
++        self.tell_assistive_clients();
+         if !self.has_retryable_frames() {
+             self.reset_frame_retry();
+         }
+diff --git a/crates/rune-shell/src/popup/host/access.rs b/crates/rune-shell/src/popup/host/access.rs
+new file mode 100644
+index 000000000..9fd62ad72
+--- /dev/null
++++ b/crates/rune-shell/src/popup/host/access.rs
+@@ -0,0 +1,100 @@
++//! What assistive clients see of a popup: a tree of its own beside its parent's, as an overlay on
++//! a layer surface has.
++
++use std::sync::Arc;
++
++use super::PopupHost;
++use crate::Waker;
++use crate::a11y_host::Adapter;
++use crate::runtime::RuntimeCore;
++use crate::time::Instant;
++
++/// One popup's side of the accessibility bus.
++#[derive(Default)]
++#[doc(hidden)] pub enum PopupAccess {
++    /// Not offered yet: the popup is not on screen.
++    #[default]
++    Waiting,
++    /// Assistive clients can find the popup. `focused` is what they were last told.
++    Offered { adapter: Box<Adapter>, focused: bool },
++    /// The popup closes, or there is no adapter to be had here.
++    Closed,
++}
++
++impl PopupAccess {
++    /// Takes in what assistive clients asked of the popup, and tells them whether it has the
++    /// keyboard. Returns whether something was queued on `rt`, which needs a frame.
++    fn hear(&mut self, rt: &mut RuntimeCore, focused: bool, wake: Option<&Waker>) -> bool {
++        if matches!(self, Self::Waiting) {
++            let Some(wake) = wake else { return false };
++            *self = Adapter::windowless(Arc::clone(wake))
++                .map_or(Self::Closed, |a| Self::Offered { adapter: Box::new(a), focused: false });
++        }
++        let Self::Offered { adapter, focused: told } = self else { return false };
++        if *told != focused {
++            adapter.focus(focused);
++            *told = focused;
++        }
++        adapter.receive_core(rt, "popup")
++    }
++
++    /// Sends what the last frame changed.
++    fn tell(&mut self, rt: &mut RuntimeCore) {
++        if let Self::Offered { adapter, .. } = self {
++            adapter.sync_core(rt);
++        }
++    }
++
++    /// Takes the popup off the bus: what is asked of it from now on is answered as gone, and what
++    /// was asked and not yet taken in is not run.
++    #[doc(hidden)] pub fn close(&mut self) {
++        *self = Self::Closed;
++    }
++
++    fn deadline(&self) -> Option<Instant> {
++        match self {
++            Self::Offered { adapter, .. } => adapter.sync_deadline(),
++            Self::Waiting | Self::Closed => None,
++        }
++    }
++}
++
++impl PopupHost {
++    /// Sets how an assistive client's request, which comes on a thread of its own, gets this host
++    /// polled. Without it the bound window or overlay is woken, so call this after binding.
++    pub fn set_accessibility_waker(&mut self, wake: impl Fn() + Send + Sync + 'static) {
++        self.access_wake = Some(Arc::new(wake));
++    }
++
++    /// Before the frames of a poll, which then run what was asked for.
++    #[doc(hidden)] pub fn hear_assistive_clients(&mut self) {
++        let wake = self.access_wake.as_ref();
++        for id in &self.order {
++            let Some(entry) = self.entries.get_mut(id) else { continue };
++            if !entry.state.is_mapped() {
++                continue;
++            }
++            let focused = entry.state.holds_keyboard_focus();
++            if let Some(content) = entry.content.as_deref_mut()
++                && entry.access.hear(content.core_mut(), focused, wake)
++            {
++                content.mark_deferred_dirty();
++            }
++        }
++    }
++
++    /// After the frames of a poll.
++    #[doc(hidden)] pub fn tell_assistive_clients(&mut self) {
++        for entry in self.entries.values_mut() {
++            if let Some(content) = entry.content.as_deref_mut() {
++                entry.access.tell(content.core_mut());
++            }
++        }
++    }
++
++    /// Seconds until an update held back for assistive clients is due.
++    #[doc(hidden)] pub fn next_access_delay(&self) -> Option<f64> {
++        let due = self.entries.values().filter_map(|e| e.access.deadline()).min()?;
++        Some(due.saturating_duration_since(crate::time::now()).as_secs_f64())
++    }
++}
+diff --git a/crates/rune-shell/src/popup/host/effects.rs b/crates/rune-shell/src/popup/host/effects.rs
+index f47ea5bcc..70213a2c5 100644
+--- a/crates/rune-shell/src/popup/host/effects.rs
++++ b/crates/rune-shell/src/popup/host/effects.rs
+@@ -464,6 +464,9 @@ impl PopupHost {
+     }
+ 
+     fn finish_native_destroy(&mut self, id: PopupId) {
++        if let Some(entry) = self.entries.get_mut(&id) {
++            entry.access.close();
++        }
+         self.clear_pointer_focus_for_destroyed(id);
+         self.backend.as_mut().destroy(id);
+         let parent_and_focus = self.entries.get(&id).map(|e| {
+diff --git a/crates/rune-shell/src/popup/host/input.rs b/crates/rune-shell/src/popup/host/input.rs
+index b692bfcf4..4fc83fc58 100644
+--- a/crates/rune-shell/src/popup/host/input.rs
++++ b/crates/rune-shell/src/popup/host/input.rs
+@@ -179,8 +179,9 @@ impl PopupHost {
+     }
+ 
+     /// Convenience helper for `AppSpec::poll`: schedules `tx.wake_at(due)` for the earliest
+-    /// pending acquire-miss retry deadline ([`Self::next_retry_deadline`]) or popup animation /
+-    /// timed-wake deadline ([`Self::next_motion_delay`]), returning `Some(due)`.
++    /// pending acquire-miss retry deadline ([`Self::next_retry_deadline`]), popup animation /
++    /// timed-wake deadline ([`Self::next_motion_delay`]) or update held back for assistive
++    /// clients, returning `Some(due)`.
+     pub fn schedule_retry_wake(&mut self, tx: &mut Tx) -> Option<f64> {
+         let now = tx.clock();
+         let retry_due = self.next_retry_deadline(now);
+@@ -189,12 +190,8 @@ impl PopupHost {
+         } else {
+             None
+         };
+-        let due = match (retry_due, motion_due) {
+-            (Some(a), Some(b)) => Some(a.min(b)),
+-            (Some(a), None) => Some(a),
+-            (None, Some(b)) => Some(b),
+-            (None, None) => None,
+-        }?;
++        let access_due = self.next_access_delay().map(|delay| now + delay);
++        let due = [retry_due, motion_due, access_due].into_iter().flatten().reduce(f64::min)?;
+         tx.wake_at(due);
+         Some(due)
+     }
