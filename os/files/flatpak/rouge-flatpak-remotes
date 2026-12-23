@@ -54,8 +54,11 @@ ours() {
     ${disabled:+"--set=xa.disable=$disabled"} "$1" "$2"
   checked "$1" "$2" && return 0
   # Better no source than one that is not checked.
-  say "$1 cannot be made a checked source: removed"
-  ostree --repo="$repo" remote delete --if-exists "$1"
+  if ostree --repo="$repo" remote delete --if-exists "$1"; then
+    say "$1 cannot be made a checked source: removed"
+  else
+    say "$1 is NOT a checked source and cannot be removed"
+  fi
   return 1
 }
 

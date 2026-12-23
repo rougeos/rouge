@@ -1,0 +1,124 @@
+# Delivering our apps
+
+How an app of ours reaches a machine apart from the OS image (task T245; decisions D402 and D406). Nothing is published yet, and no real key exists: this describes what is built and tested, and what a first publication still needs.
+
+In short:
+
+- An app runs on the **stock Freedesktop Platform**. It carries its own bundle and nothing else.
+- The app framework is **one Flatpak extension**, which every app declares and which is on the machine once.
+- Both come from **our own source**, in Flatpak's native format (an ostree repository), as plain files.
+- The keys a machine trusts are **in the OS image only** (`/usr/share/ostree/trusted.gpg.d`), never in an account. So changing a key is an OS update.
+
+## What a build makes
+
+Three elements in `os/elements/delivery/`. No image depends on them, and `os/files/product-absent` makes the build fail if a product image ever did.
+
+| Element | What it holds |
+| --- | --- |
+| `framework.bst` | the extension `com.rougeos.Platform.Kit`: Node, libcares, the native module, its fonts and word lists, the framework's launcher, their licences, and a small start script |
+| `test-app.bst` | a TEST app, `com.rougeos.test.Sample`: what the framework's `create` command makes from its template |
+| `repo.bst` | both in one repository. **Not signed**: signing is never part of a build |
+
+The framework's files are the image's own, copied from the same artifacts and compared after the copy. libcares is there because Node links it and the stock Platform does not have it. Every other library Node and the module link must be in the list `os/files/delivery/platform-libraries`: a new one stops the build, since an app would not start.
+
+`framework.json`, beside the extension, holds the names an app's packaging needs: `extension`, `branch`, `platform`, `directory`, `libraries`, `start`, `app_branch`. They are written there once.
+
+### The extension's branch
+
+`<first 12 digits of the framework's commit>-<platform's branch>`, for example `aaa818afd4dc-26.08`. The elements read both, so moving the framework's pin changes nothing by hand.
+
+**This is only good until the framework's interface has a number of its own (T427), and that number is a condition of the first real publication.** With the commit in the name, every change of the framework is another branch, so every app has to be built again to use it, and a machine keeps one framework for each branch its apps name. That is not what D402 is for: one framework, updated once for all apps. With a number, a framework release that keeps the interface updates the branch in place.
+
+### When they are built
+
+In the image job of a base run, after the image. The repository is kept in the cache of our elements, so a run that changes neither the framework's pin nor these files does not build them again.
+
+## The source in an account
+
+The image will describe our source in `/usr/share/rouge/flatpak/sources/<name>.source`, two lines and no key:
+
+```
+url=https://…
+title=…
+```
+
+The folder is empty today: the source has no address. At each sign-in, `rouge-flatpak-remotes` reads it and makes sure the account's source is:
+
+- checked, with `gpg-verify` and `gpg-verify-summary` both on;
+- at the image's address;
+- without a key file of its own in the account, and without a `gpgkeypath`. A key file there would be used **instead of** the image's folder.
+
+Anything else is put right in one replacement of the configuration file. If it still cannot be read as checked, the source is removed: better no source than one that is not checked. A source the person disabled stays disabled.
+
+It is written with `ostree remote add --force` and not with `flatpak remote-add`, for two reasons found in Flatpak's source:
+
+- a `.flatpakrepo` file with no `GPGKey` is added with the checks **off**;
+- from an address, Flatpak writes the address first and the checks after. A crash between the two leaves a source that is not checked.
+
+Flathub is handled as before: its file holds its key, and a source that exists is not touched. A `.flatpakrepo` file with no key is now refused.
+
+**What this does not do.** The configuration is the account's own file. A program that runs as the person, outside a sandbox, can turn the checks off until the next sign-in.
+
+## Publishing a version
+
+`os/tools/app-publish` does it, into folders on the machine it runs on. No workflow calls it.
+
+You need three things: the built repository, **the whole published repository as the last publication left it** (the state), and the two signing keys. The state is needed because clients update from what it holds, and its list of contents replaces the one before: starting from an empty folder would drop every other app.
+
+```sh
+app-publish sign BUILT STATE --key FINGERPRINT --key FINGERPRINT   # --new for the very first
+app-publish upload STATE SERVED
+app-publish clean STATE SERVED                                      # later: see 5
+```
+
+1. **One at a time.** Each command holds a lock on the state, and fails if another has it. The lock is a file, so it only holds on one machine: publications from a workflow need that workflow's own (one concurrency group, never cancelled).
+2. **The state is checked first**: every object against its name, and the list and the commits against our keys. A damaged one, or one we did not sign, stops the publication.
+3. **Signed twice.** Each app and extension is committed again on top of its last version, with the time of now, and signed with both keys. The newest commit of everything already published gets the signatures it lacks too: a new key must also cover an app that has not changed for months. Then come deltas, the list of contents, and pruning (the newest commit and the three before it stay). At the end the result is read as a machine that trusts only one of the keys would, once for each key.
+4. **Uploaded with the list last.** Objects, deltas and signatures first, then the list, and `summary.idx` last of all: it is the one file that turns clients to the new version. Until then they see the version before, whole.
+5. **Cleaned later.** `upload` deletes nothing, for the machines in the middle of a download. `clean` removes what the state no longer holds; run it once those downloads are over, for example just before the next publication.
+
+If `sign` is interrupted, run it again: nothing has been uploaded.
+
+### Rolling back
+
+Publish the older build again: `sign` with the older `BUILT`, then `upload`. It becomes a new commit with the older files and the time of now. Putting the older commit back would not do, because Flatpak refuses an update older than what is installed.
+
+With branches named by commit, an app's older build may name an older framework: that branch must still be in the state. `app-publish` never removes a branch.
+
+### Changing a key
+
+1. An OS update brings the new public key; both are trusted.
+2. Publications are signed with both, or with the new one and the next.
+3. An OS update removes the old key. From then on, something signed only with it is refused.
+
+A refused signature is quiet: `flatpak update` says there is nothing to do and exits 0. A machine that has not taken the OS update of step 1 sees no updates once the old key is no longer used, so leave time between the steps.
+
+## The tests
+
+DL1 to DL3, in the integrity group `memory` (`os/tests/integrity.py`, `os/tests/app-delivery-guest.py`). The image is not changed for them: the two empty folders are stood in for with bind mounts, and the keys are made in the machine.
+
+| Test | What it shows |
+| --- | --- |
+| DL1 | sign-in adds the source, checked and with no key; the TEST app, the framework and the platform install from it; the app's window opens in the session |
+| DL2 | an update signed with a new key is taken while both are trusted; one signed with a withdrawn key is refused; a rollback is taken; `app-publish` refuses a second publication at the same time, and a single signature |
+| DL3 | seven ways the source can be wrong are each put right; the script killed at 24 moments never leaves it unchecked; the account holds no key but Flathub's |
+
+The platform in these tests is a **stand-in** made from the machine's own libraries, under the stock platform's name. It proves the delivery, not that the stock platform has everything an app needs.
+
+## What a real app's element changes
+
+`test-app.bst` with these differences:
+
+- its sources are the app's folder in our repository, at the framework's commit, instead of `create`;
+- its id is `com.rougeos.<Name>`;
+- the framework's packaging command replaces `os/files/delivery/app-files.mjs`, a stand-in for it;
+- any permission beyond a window and the graphics card is declared by the app and has to pass the ceiling ([flatpak-ceiling.md](flatpak-ceiling.md)).
+
+## Not built
+
+- **The address, the storage and the real keys**, with who holds the second one: the owner's choices, asked when a publication is near.
+- **A workflow that publishes**, with its own lock and its copy of the state.
+- **The interface number** (T427), a condition of the first publication as said above.
+- **The catalogue entry** of each app (T669). Flatpak builds a source's catalogue from `files/share/app-info`, which nothing writes yet. An app installs without it, but a store would have no name, icon or description to show.
+- **The platform in our own source** (D402). `app-publish` takes it like any other built repository; nothing makes that repository yet.
+- **The framework's helper for system values** (`kit-system`): left out of the extension, as it needs the system bus and programs of the image, which a sandboxed app does not have.

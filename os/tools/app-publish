@@ -49,7 +49,7 @@ while [ $# -gt 0 ]; do
     *) usage ;;
   esac
 done
-# Commits kept of each ref: the newest and the ones deltas start from.
+# Commits kept of each ref before its newest.
 DEPTH=3
 
 [ "$cmd" = sign ] && state=$to || state=$from
@@ -90,7 +90,7 @@ sign)
     ostree --repo="$state" init --mode=archive
   elif [ -e "$state/summary" ]; then
     # Nothing is built on a state that is damaged, or that we did not sign.
-    ostree --repo="$state" fsck --quiet || die "$state is damaged"
+    ostree --repo="$state" fsck --quiet >/dev/null || die "$state is damaged"
     gpghome --export > "$tmp/known.gpg"
     read_as "$tmp/known.gpg" || die "$state is not as a publication of ours left it"
   fi
@@ -118,7 +118,7 @@ sign)
 upload|clean)
   served=$to
   mkdir -p "$served"
-  ostree --repo="$state" fsck --quiet || die "$state is damaged"
+  ostree --repo="$state" fsck --quiet >/dev/null || die "$state is damaged"
   # What a client reads. The rest (refs/, tmp/, state/) is the publisher's.
   (cd "$state" && find config objects deltas summaries -type f 2>/dev/null | sort) > "$tmp/files"
   last=(summary.idx.sig summary.sig summary summary.idx)
