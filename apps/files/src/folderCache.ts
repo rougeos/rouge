@@ -2,6 +2,7 @@ import { constants, fstat, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
+import type { FilePath } from "@rouge-kit/apps";
 import {
   identifyEntries, moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type DirectoryIdentities, type FileFacts,
   type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
@@ -702,23 +703,32 @@ export class FolderCache {
     }
   }
 
-  // Kit supplies decoded absolute paths. Never resolve away a parent step,
+  // Ordinary launch requests accept exactly one decoded folder.
+  async prepareRequest(paths: readonly string[], signal: AbortSignal): Promise<string | undefined> {
+    if (paths.length !== 1 || typeof paths[0] !== "string") return;
+    return this.prepareFolderHint(paths[0], signal);
+  }
+
+  // Test Home before splitting components. Never resolve away a parent step,
   // decode a display label, or accept an internal byte key from a caller.
   // Abort on cancellation or once the real listing subscription takes over.
-  async prepareRequest(paths: readonly string[], signal: AbortSignal): Promise<string | undefined> {
-    if (this.closed || signal.aborted || paths.length !== 1) {
-      return undefined;
+  async prepareFolderHint(target: FilePath, signal: AbortSignal): Promise<string | undefined> {
+    if (this.closed || signal.aborted) return;
+    const bytes = Buffer.from(target);
+    const home = Buffer.from(this.home);
+    if ((typeof target === "string" && bytes.toString() !== target) || bytes.includes(0)
+      || !bytes.subarray(0, home.length).equals(home)
+      || (bytes.length > home.length && bytes[home.length] !== 47)) return;
+    const parts: string[] = [];
+    for (let start = home.length + 1; start < bytes.length;) {
+      const slash = bytes.indexOf(47, start);
+      const part = nameKey(bytes.subarray(start, slash < 0 ? bytes.length : slash));
+      if (part === ".." || (process.platform !== "linux" && part.startsWith("\0"))) return;
+      if (part && part !== ".") parts.push(part);
+      if (slash < 0) break;
+      start = slash + 1;
     }
-    const [target] = paths;
-    if ((target !== this.home && !target.startsWith(this.home + "/"))
-      || target.includes("\0") || Buffer.from(target).toString() !== target) {
-      return undefined;
-    }
-    const parts = target.slice(this.home.length).split("/");
-    if (parts.includes("..")) {
-      return undefined;
-    }
-    const path = parts.filter(part => part && part !== ".").join("/");
+    const path = parts.join("/");
     const release = this.subscribe(path, () => {});
     signal.addEventListener("abort", release, { once: true });
     await this.prepareForOpen(path);

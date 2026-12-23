@@ -1,6 +1,6 @@
-import { MAX_NAMES, matchFilters, type FileFilter, type FilterMatches } from "@rouge-kit/apps";
+import { MAX_NAMES, matchFilters, type FileFilter, type FilterMatches, type FilePath } from "@rouge-kit/apps";
 import type { DirectoryIdentities, identifyEntries } from "@rouge-kit/fs";
-import { isTextName, nameBytes } from "./byteNames.ts";
+import { isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
 import type { FolderCache, FolderSnapshot } from "./folderCache.ts";
 import { folderIndex } from "./folderRows.ts";
 import type { WindowState } from "./windowState.ts";
@@ -9,24 +9,36 @@ import type { WindowState } from "./windowState.ts";
 const MAX_CHOICES = 1_000;
 
 export type Dialog = {
+  readonly folder?: FilePath;
   readonly filters?: readonly FileFilter[];
   readonly filter?: number;
 } & (
   | { readonly kind: "open"; readonly picks?: undefined; readonly allowsSeveral?: undefined }
   | { readonly kind: "open"; readonly picks: "files"; readonly allowsSeveral: boolean }
   | { readonly kind: "open"; readonly picks: "folders"; readonly allowsSeveral: false }
-  | { readonly kind: "save"; readonly name: string }
+  | { readonly kind: "save"; readonly name?: string; readonly file?: FilePath }
 );
 
-// These are internal choices. Decline unhandled options such as
-// a starting path before acquiring a listing, even from an untyped caller.
+// Reject malformed requests before acquiring a listing. A well-formed
+// absolute hint can still be unavailable or outside Home.
+function isPath(value: unknown) {
+  if (value === undefined) return true;
+  if (typeof value !== "string" && !(value instanceof Uint8Array)) return false;
+  const bytes = Buffer.from(value);
+  return bytes.length <= 4095 && bytes[0] === 47 && !bytes.includes(0)
+    && (typeof value !== "string" || bytes.toString() === value);
+}
+
 function supported(dialog: Dialog) {
-  const fields = dialog.kind === "save" ? ["kind", "name"] : ["kind", "picks", "allowsSeveral"];
-  if (Object.keys(dialog).some(key => key !== "filters" && key !== "filter" && !fields.includes(key))) return false;
+  const fields = dialog.kind === "save" ? ["kind", "name", "file"] : ["kind", "picks", "allowsSeveral"];
+  if (Object.keys(dialog).some(key => key !== "folder" && key !== "filters" && key !== "filter"
+    && !fields.includes(key))) return false;
   const strings = (items: unknown) => Array.isArray(items) && items.every(item => typeof item === "string");
   if (dialog.filters !== undefined && (!Array.isArray(dialog.filters) || !dialog.filters.every(filter =>
     filter && typeof filter.name === "string" && strings(filter.kinds) && strings(filter.patterns)))) return false;
-  if (dialog.kind === "save") return typeof dialog.name === "string" && (!dialog.name || isTextName(dialog.name));
+  if (!isPath(dialog.folder)) return false;
+  if (dialog.kind === "save") return isPath(dialog.file) && (dialog.name === undefined || dialog.name === ""
+    || (typeof dialog.name === "string" && isTextName(dialog.name) && Buffer.byteLength(dialog.name) <= 255));
   if (dialog.kind !== "open") return false;
   if (dialog.picks === undefined) return dialog.allowsSeveral === undefined;
   if (dialog.picks === "folders") return dialog.allowsSeveral === false;
@@ -77,6 +89,7 @@ export function dialogRequest(
   let leave: (() => void) | undefined;
 
   const filters = dialog.filters ?? [];
+  let preparing: AbortController | undefined;
   let pending: AbortController | undefined;
   let matches: FilterMatches[] = [];
   let applyOnMatch = false;
@@ -145,6 +158,7 @@ export function dialogRequest(
     if (!state) {
       return;
     }
+    preparing?.abort();
     pending?.abort();
     caller.removeEventListener("abort", cancel);
     leave?.();
@@ -232,18 +246,64 @@ export function dialogRequest(
     refresh();
   }
 
+  // Only present a listing once the initial destination is known. An
+  // existing file supplies both parts. For a new file the separate hints
+  // take priority. A byte-only leaf must never become a different name.
+  async function start() {
+    const pin = new AbortController();
+    preparing = pin;
+    function show(path: string, name: string) {
+      if (pin.signal.aborted || !state) return;
+      preparing = undefined;
+      void visit(path);
+      if (state) publish(isSaving ? { ...state, path, name } : { ...state, path });
+    }
+    try {
+      const folder = dialog.folder === undefined ? undefined : Buffer.from(dialog.folder);
+      let path: string | undefined;
+      let name = isSaving ? dialog.name ?? "" : "";
+      if (isSaving && dialog.file !== undefined) {
+        const file = Buffer.from(dialog.file);
+        const slash = file.lastIndexOf(47);
+        const basename = file.subarray(slash + 1);
+        const leaf = nameKey(basename);
+        if (basename.length <= 255 && isNameKey(leaf)) {
+          const parent = await cache.prepareFolderHint(file.subarray(0, slash), pin.signal);
+          if (pin.signal.aborted) return;
+          const snapshot = parent === undefined ? undefined : cache.get(parent);
+          if (parent !== undefined && snapshot && !snapshot.error) {
+            const row = folderIndex(snapshot).get(leaf);
+            if (leaf.startsWith("\0")) return show(parent, "");
+            if (row?.kind === "file") return show(parent, leaf);
+            if (!row) {
+              path = parent;
+              name ||= leaf;
+            }
+          }
+        }
+      }
+      if (folder) path = await cache.prepareFolderHint(folder, pin.signal) ?? path;
+      show(path ?? "", name);
+    } catch {
+      if (!pin.signal.aborted) dispose();
+    } finally {
+      pin.abort();
+    }
+  }
+
   const hint = dialog.filter;
   const filter = hint !== undefined && Number.isInteger(hint) && hint >= 0 && hint < filters.length
     ? hint : filters.length ? 0 : undefined;
   const initial = { path: "", selected: Object.freeze([]), direction: "ascending", filters, filter, isMatching: false } as const;
-  state = Object.freeze(isSaving ? { ...initial, name: dialog.name } : initial);
+  state = Object.freeze(isSaving ? { ...initial, name: dialog.name ?? "" } : initial);
   if (caller.aborted) {
     cancel();
   } else if (!supported(dialog) || (open && isSaving)) {
     finish({ kind: "unsupported" });
   } else {
     caller.addEventListener("abort", cancel, { once: true });
-    void visit("");
+    if (dialog.folder !== undefined || (isSaving && dialog.file !== undefined)) void start();
+    else void visit("");
   }
 
   return {
@@ -280,7 +340,9 @@ export function dialogRequest(
         snapshot: moved ? undefined : state.snapshot,
       };
       const updated = isSaving ? { ...next, name: change.name ?? state.name } : next;
-      if (moved) {
+      if (moved || preparing) {
+        preparing?.abort();
+        preparing = undefined;
         void visit(path);
       }
       if (state === shown) {
