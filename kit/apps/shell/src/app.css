@@ -1,4 +1,4 @@
-/* The menu bar's Tailwind entry: the design tokens, as the canvas uses them. */
+/* The desktop's Tailwind entry, for every part: the design tokens, as the canvas uses them. */
 @import "tailwindcss/theme" theme(inline);
 @import "tailwindcss/utilities";
 @import "@rouge-kit/style/utilities.css";

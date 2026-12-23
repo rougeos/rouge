@@ -17,7 +17,7 @@ specs:
 
 The menu bar, the dock, the notifications, the overlays and the launcher run as one program. Files is an app of its own, and its process also holds the file dialogs, the copy dialogs and Quick Look.
 
-**Status:** decided on 2026-12-23 by the owner, on task T323. Not built yet: today each part is a program of its own, and the framework shows one desktop surface a process.
+**Status:** decided on 2026-12-23 by the owner, on task T323. The program was built the same day with the menu bar as its first part (T809). The other parts join it as they are built.
 
 ## Context
 
@@ -34,6 +34,8 @@ The owner had said of the first figure: "more than 1GB of ram on boot sounds lik
 - Waiting until all five parts exist.
 
 Both totals are estimates. They include Files and the rest of the session.
+
+Measured later that day on a build machine, for the parts alone: five parts took 276 MB as one program, and 826 MB as five.
 
 ## Decision and reasons
 

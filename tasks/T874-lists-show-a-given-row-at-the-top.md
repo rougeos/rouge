@@ -5,7 +5,7 @@ status: in-progress
 owner: t251-fonts
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:33Z
+updated: 2026-12-23T16:14Z
 ---
 
 ## Goal
@@ -39,3 +39,11 @@ Found in T616, `kit/docs/proposals/emoji-picker.md`, section 8.
 - 2026-12-23T15:33Z The Kit coordinator settled the words: `{ top: key, inset?: number }`.
   - Without `inset` the row stands clear of the whole fade; with it, its top stands that many points below the edge.
   - The emoji picker then passes 8, so the look the owner approved does not change. Building on `kit/t874-list-top`, from `kit/pin-land`.
+- 2026-12-23T15:39Z Built on `kit/t874-list-top` (d46b5cba6), from `kit/pin-land`; nothing has compiled it yet.
+  - The emoji picker now asks for `{ top, inset: 8 }` instead of working the offset out from its rows' heights, so its place stays the one the owner approved.
+  - The check `list-top` has rows of three heights with a padding above them, and judges every drawn frame.
+  - One hosted run checks it together with T872, whose branch is on top of it.
+- 2026-12-23T16:14Z The hosted run of T874 and T872 together (51371501834, at 182c1583c) passed but for four checks, one of them T874's.
+  - `list-top.first` had a wrong expectation of mine: in a list with no fade, the first row asked for at the top goes to the top, so the padding above it is scrolled past, as for any other row.
+  - The other seven `list-top` checks passed. The check now holds that, and a new case holds the fading list's first row at 12 pt, where the list starts (7d4feb58a).
+  - T874 gets a run of its own, since T872 now waits for a change in the renderer.

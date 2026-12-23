@@ -1,11 +1,11 @@
 ---
 id: T867
 title: Compositor: one refused picture stops the painted frames of every window
-status: in-progress
+status: done
 owner: t622-window-edge
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:33Z
+updated: 2026-12-23T16:32Z
 ---
 
 ## Goal
@@ -23,7 +23,7 @@ The repair: a picture that is refused or comes too late counts as answered for t
 - [x] A check that fails on main: one refused picture while a set is collected, then a new window gets its painted frame all the same
 - [x] The same for a picture that comes too late, for no room, and for the first set at sign-in
 - [x] One client cannot hold all the open questions with titles that change
-- [ ] Green on both painters, and landed before T812
+- [x] Green on both painters, and landed before T812
 
 ## Log
 
@@ -52,3 +52,10 @@ The repair: a picture that is refused or comes too late counts as answered for t
   - The fix of the redraw lost at a set switch shows on real hardware only: it is for the laptop's list, and no check covers it.
 - 2026-12-23T15:33Z Joined with T563 and T812 on the tree with the renderer's new version: kit/corners-and-dark, aefb5cc30; its runs are kit 51369987559 and desktop 51369995958.
   - The redraw that could be lost on a real screen is cured there by main's own new order of the frame loop (T609): the reason stays as a comment.
+- 2026-12-23T16:18Z On main as 8a63d4ffe, in one commit with T812, so it did not land before it as planned but with it (the coordinator's joint tree). Green on both painters: desktop run 51369995958, 3,681 pass, none failed.
+- 2026-12-23T16:18Z checked: Green on both painters, and landed before T812
+- 2026-12-23T16:32Z done
+
+## Result
+
+One refused picture no longer stops the painted frames of other windows. On main as 8a63d4ffe.

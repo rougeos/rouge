@@ -75,10 +75,12 @@ The v2 window store keeps the exact selected keys, folder and sort order.
 A saved name can only become a highlight after checking the identity of
 its parent and the entry in that folder. An unavailable folder retains its
 saved state. An unavailable entry or a replacement stays unselected.
-Files accepts Kit’s `identifyEntries` as an injected query. It compares
-the entire opaque identity and exact name. The launcher still awaits
-the native operation. Without it Files restores the folder and order
-with no highlights.
+Linux startup uses Kit’s `identifyEntries` to capture and compare opaque
+identities in one batch per selection. If the volume cannot supply them,
+or the app quits before capture finishes, the folder and sort order can
+still return without a highlight. Only a supplied window key restores a
+window. Ordinary activation starts fresh until the desktop can supply one
+(T423, T426).
 
 The upgrade adds a nullable proof column and a trigger in one transaction.
 Older rows retain their keys without proof. An existing v1 connection can
