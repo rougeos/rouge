@@ -53,6 +53,12 @@ export interface NativeOpenedFile {
   close(): Promise<void>;
 }
 
+/** What a running copy shares with the thread that shows it. One that is collected cancels its copy. */
+export interface NativeCopyControl {
+  cancel(): void;
+  progress(): { phase: "preparing" | "copying" | "finalizing"; completedBytes: number; totalBytes: number };
+}
+
 /** Decoded pixels held in the native module until released or collected. */
 export interface HeldPixels {
   /** Their number; 0 once released. */
@@ -103,8 +109,10 @@ export interface NativeHost {
   >;
   /** Moves an entry of an open directory to another only if its name is free there (`@rouge-kit/fs`;
    *  absent from older modules). `errno` is the system's own number, positive. */
-  moveWithoutReplacing?(fromDirectory: number, from: Uint8Array, toDirectory: number, to: Uint8Array): Promise<
-    | { kind: "moved" | "exists" | "missing" | "otherVolume" | "intoItself" | "unsupported" }
+  moveWithoutReplacing?(
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array,
+  ): Promise<
+    | { kind: "moved" | "exists" | "missing" | "otherItem" | "otherVolume" | "intoItself" | "unsupported" }
     | { kind: "invalidName"; name: "from" | "to" }
     | { kind: "failed"; errno: number }
   >;
@@ -138,6 +146,18 @@ export interface NativeHost {
     | { kind: "invalidName"; name: "from" | "to" }
     | { kind: "failed"; errno: number }
   >;
+  /** Copies a regular file of an open directory to another only if its name is free there, on a
+   *  thread of its own (`@rouge-kit/fs`; absent from older modules). `control` is a new one. */
+  copyWithoutReplacing?(
+    fromDirectory: number, from: Uint8Array, item: Uint8Array | undefined, toDirectory: number, to: Uint8Array, control: NativeCopyControl,
+  ): Promise<
+    | { kind: "copied"; completedBytes: number; isShared: boolean }
+    | { kind: "exists"; incoming?: number; existing?: number }
+    | { kind: "missing" | "notRegular" | "otherItem" | "sourceChanged" | "canceled" | "unsupported" | "noSpace" }
+    | { kind: "invalidName"; name: "from" | "to" }
+    | { kind: "failed"; side: "from" | "to"; errno: number }
+  >;
+  NativeCopyControl?: new () => NativeCopyControl;
   /** The record of an item of an open Trash folder (`@rouge-kit/fs`; absent from older modules). */
   readTrashRecord?(trash: number, name: Uint8Array): Promise<
     | { kind: "read"; path?: Uint8Array; deletedAt?: string; parent?: Uint8Array; item?: Uint8Array }

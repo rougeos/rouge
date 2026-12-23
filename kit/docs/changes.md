@@ -341,6 +341,25 @@ Each entry says what changed, and one of:
   a `scroll` or a virtual list that draws its scroll bar played on a spring of 0.3 s, whatever its
   `motion-*` class said. It now plays on the class, or on the default. Nothing to change in an app.
 
+- **New. A move can be told which item is meant: `{ item }` of `moveWithoutReplacing`** (T834;
+  [packages/fs/README.md](../packages/fs/README.md)). Optional; without it nothing changes.
+  - `item` is the identity `identifyEntries` gave. If another item has taken the name since, the
+    answer is `otherItem` and nothing is moved: tell the person, and do not try again without `item`.
+  - An app that names every answer in a `switch` has one more to name.
+  - A Rust app gives `kit_core::fs::move_without_replacing` the item, or `None`, after the name.
+  - The native module must be built again: an older one refuses the call.
+
+- **New. A copy with a count and a cancel, never replacing anything: `copyWithoutReplacing` in
+  `@rouge-kit/fs`** (T800; [packages/fs/README.md](../packages/fs/README.md)). For one regular file,
+  between two folders the app has open.
+  - Nothing has the name until the copy is whole and on the disk. A cancel or a refusal leaves
+    nothing.
+  - `isShared` says that the volume made the copy at once, without writing: show no speed then.
+  - The count is of what was written, not of what is on the disk. The phase `finalizing` is the wait
+    for the disk, which can be long on a slow stick: show it as a wait.
+  - Given `item`, only that file is copied, not another that has come under its name.
+  - A folder, extended attributes and sparse files are not covered yet.
+
 - **New. To the Trash and back, never replacing anything: `moveToTrash`, `putBack` and
   `readTrashRecord` in `@rouge-kit/fs`** (T784; [packages/fs/README.md](../packages/fs/README.md)).
   - Over a Trash folder the app has open, in the freedesktop layout. One item a call.

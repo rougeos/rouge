@@ -51,7 +51,7 @@ controller: never by starting a program or by a call on the bus of the app's own
 A rename of a person's file goes through `renameWithoutReplacing` of
 [`@rouge-kit/fs`](../packages/fs/README.md), and a move to another folder through its
 `moveWithoutReplacing`, never `node:fs`'s `rename`, which replaces what already has the new name
-(D505). One that is deleted goes to the Trash through its `moveToTrash`, and back through `putBack`.
+(D505). A copy of one goes through `copyWithoutReplacing`. One that is deleted goes to the Trash through its `moveToTrash`, and back through `putBack`.
 An item of a listed folder that is opened to be shown (a thumbnail, a preview) is opened with
 `openRegularFile` of the same package: by then it can be a link or a pipe.
 
