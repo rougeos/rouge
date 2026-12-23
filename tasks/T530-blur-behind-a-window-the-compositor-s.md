@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T01:51Z
+updated: 2026-12-23T02:17Z
 ---
 
 ## Goal
@@ -288,3 +288,11 @@ This task is the compositor's part and the framework's request for it (Q96): how
   - 8 materials of about an output: 2 admitted, at most 2 blurs a frame, 2.77 (pixman) and 3.11 (OpenGL ES) outputs held.
   - Then 665869c2e for the coordinator's four questions: the retry blurs a small picture of the compositor's own; a drag in front and geometry at i32's ends as checks; README words. Job 20261223-011640-46a0 runs it.
 - 2026-12-23T01:51Z Job 20261223-014140-9795 (the materials step): geometry at i32's ends passes on both painters (6 blurs, 0 failed, alive). The drag-in-front case had its second press within the double press's time, so it zoomed the window instead of moving it; fixed with a pause. The full job runs again: 20261223-015146-89b9.
+- 2026-12-23T02:16Z Job 20261223-015146-89b9 at the cut's head:
+  - unit cases 21 of 21; clippy clean; the materials step 112 passed, 0 failed, both painters (the drag in front: no blur in 100 frames; geometry at i32's ends);
+  - the whole headless check exit 0, 2605 passes.
+  - Sent to the coordinator for the outside reading.
+- 2026-12-23T02:17Z The coordinator, 2026-12-23: the cut's head is f5438cbe2. On the build machine: 21 of 21 unit cases, the materials step 112 PASS and 0 FAIL on both painters, the whole compositor check 2605 PASS, clippy clean.
+  - Answers to the coordinator's four questions: the blur could have stayed off for good (an app told it is off declares its window opaque, which can cover its own material, leaving nothing to try on), so the try now blurs a small picture of the compositor's own; nothing in front changes what a material is (a window dragged over one for 100 frames: 0 blurs after the first, checked); the CPU blur's 32-bit operations are on rectangles cut where they enter (checked with geometry at the 32-bit limit under the checked profile); the README says who goes without.
+  - With 8 materials of an output each: 2 admitted, 2.8 to 3.1 outputs' worth held between frames, against a bound of 4.
+  - The one outside reading of the cut, by both readers, is started at 02:22Z from a prompt that names nothing of the project.

@@ -1,11 +1,11 @@
 ---
 id: T583
 title: Compositor: the keyboard returns to the parent as soon as its grabbing popup goes
-status: in-progress
+status: done
 owner: resize corners agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T01:50Z
+updated: 2026-12-23T02:24Z
 ---
 
 ## Goal
@@ -91,3 +91,20 @@ The framework's side keeps a window's active look while its own popup holds the 
 - 2026-12-23T01:50Z Job 9389 at 2 CPUs: the step's new point helper was named free, which shadowed the step's free grabs value, so 8 lines a renderer failed though their readings were right. Renamed in 143b90f3.
   - The new lines passed there: the own window's press, the wheel, and the next first press.
   - Job 20261223-015038-50e3 runs again at 2 and 4 CPUs.
+- 2026-12-23T02:10Z Job 20261223-015038-50e3, head 143b90f3: the popup steps at 2 and at 4 CPUs, 610 PASS, 0 FAIL, 0 UNJUDGED, 0 tracebacks each time. popup_keyboard takes 17.7 s (pixman) and 17.8 s (gles); STEP_SECONDS updated (00b4854c).
+  - Head 00b4854c sent to the coordinator for the hosted run. Main's 4 newer commits touch no compositor file.
+- 2026-12-23T02:11Z The coordinator, 2026-12-23: hosted desktop run 51217000611 (f7b43c98) read: three compositor parts and the touchpad part green; in the fourth, 252 PASS and 0 FAIL, the consumed-press lines among them on the CPU painter, then the step's script stopped on a point it could not find on a covered window. Fixed by the agent (the step places its windows itself; a point not clear is a FAIL line, not a stop), with the popup steps at 2 and at 4 processors on the build machine: 610 PASS, 0 FAIL, 0 UNJUDGED each. A new hosted run is started on 00b4854c.
+- 2026-12-23T02:23Z The menus agent's part on this head (run 20261223-021644-4db8, its branch at 23d9b43a1 with this compositor):
+  - 45/45 PASS at 2 and 4 CPUs, FIXED for os.surface.focus-away-consumed and os.surface.right-click.
+  - On main's compositor the same part gives 43 PASS, with both lines KNOWN.
+  - The no-focus line is gone. Sent to the coordinator.
+- 2026-12-23T02:24Z done
+
+## Result
+
+Landed on main as ef3e554d (one signed commit, 5 files).
+On our compositor, the keyboard now returns to the window in the same turn when an app destroys its menu, with no input needed; a submenu keeps its keyboard grab; and a press outside an open menu, on another app's window, on the bar or on nothing, is consumed: the menus close, no app receives the press or its release, nothing is activated or raised, and the next press on the other window behaves as a first press.
+Read by the coordinator: hosted compositor run 51225636591 on 00b4854c, four parts and the touchpad part green, 0 FAIL, 0 tracebacks, the 26 lines of this task passing on each painter; one frame-time line unjudged on a loaded runner, as on main.
+With it the menus' own check (T535) passes its two marked lines: the dismissing press reaches no other app, and a right-click after a menu closed opens at once.
+The compositor now keeps a list of what it works around in its libraries (desktop/compositor/docs/upstream.md): three behaviours, and the delivered press as a difference we keep by our own rule; reporting any of it upstream is the owner's call each time.
+A stated limit: one seat.

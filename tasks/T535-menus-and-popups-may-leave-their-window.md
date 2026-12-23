@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T01:53Z
+updated: 2026-12-23T02:23Z
 ---
 
 ## Goal
@@ -351,3 +351,20 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Head 1bcb0cc88 pushed with [skip ci]. The coordinator starts the hosted run.
 - 2026-12-23T01:41Z The coordinator, 2026-12-23: the failed run's four causes, by the agent, from the run's logs: the checks' module was built without the popup feature (now built with it, its switch off but for the part's popup path); the three window-path failures were the part's own timing reading a trace line that only the popup code printed (the change's fault, not the runner's; fixed, and seen on the build machine at 2 and 4 processors: 43 PASS each, no retry and no longer wait added); the Tasks app's line was only the new field in a window's record; the macOS step used a command macOS has not. A new run with both architectures and macOS is started on 1bcb0cc8.
 - 2026-12-23T01:53Z Hosted run 51220799755 on 1bcb0cc88 is in progress; the coordinator started it and reads it. I wait for its word, not polling the run.
+- 2026-12-23T02:03Z The coordinator, 2026-12-23: hosted run 51220799755 on 1bcb0cc8 read. On arm64 the popup path is judged on a hosted runner for the first time: 23 popup lines and 20 window lines pass, 0 FAIL, the two lines marked for T583 as expected. Two failures, neither in the menus: the power check that counts the engine's threads (fixed on main since ed7230fc), which also kept x86_64 from starting; and the macOS step, whose script imports a picture library the macOS runner has not. Back to the agent for the macOS import and a merge of main; then one more run.
+- 2026-12-23T02:06Z Hosted run 51220799755 on 1bcb0cc88 (#3445): the popup path was judged on a hosted run for the first time.
+  - Linux arm64, behaviour-2: 587 PASS, 0 FAIL, 0 UNJUDGED. os.surface 23 PASS, os.window 20 PASS. KNOWN: focus-away-consumed and right-click, both T583's.
+  - unit-pictures failed only on the power check that main has since fixed (ed7230fc).
+  - macOS: the step ran and failed honestly. The check imports behaviour.py, which needs PIL, and the runner's python has none.
+  - Fix (23d9b43a1): both overlay checks take their verdicts from tests/conformance/verdicts.py, which needs no pictures; overlay_surfaces.py imports painter.py only off macOS.
+  - Waiting from now on remote run 20261223-020646-a589: the imports and a Linux run of the macOS check with PIL made unimportable, then the part at 2 CPUs.
+- 2026-12-23T02:16Z Remote run 20261223-020646-a589 passed the import test that matters: imported as on macOS with PIL made unimportable, every shared name was there. My second test then failed, and it was my test's fault: it ran the script as on Linux with PIL blocked, but on Linux overlay_surfaces.py needs painter.py, which needs PIL. That killed the job before the part.
+  - Waiting from now on run 20261223-021644-4db8. It runs the import test, the macOS check as the step runs it on Linux, then the part at 2 CPUs on main's compositor, then on the T583 branch's compositor (00b4854c, the T583 agent's request #3448) at 2 and 4 CPUs.
+- 2026-12-23T02:23Z Remote run 20261223-021644-4db8:
+  - The macOS check's imports pass as on macOS without PIL, and the check run on Linux as the step runs it says SKIPPED, exit 0.
+  - On main's compositor at 2 CPUs: 43 PASS, exit 0, 61.3 s. KNOWN (T583): focus-away-consumed and right-click.
+  - On the T583 branch's compositor (00b4854c): 45 PASS, exit 0, at 2 CPUs (29.8 s) and 4 CPUs (30.2 s). focus-away-consumed and right-click print FIXED, and reactivated needs no second press.
+  - Head 23d9b43a1 is pushed with [skip ci]; the coordinator starts the hosted run with both architectures and macOS.
+  - Job 20261223-022302-cab9 removes a file the T583 copy left staged in my remote slot.
+- 2026-12-23T02:23Z The coordinator, 2026-12-23: the macOS check no longer needs the picture library (its verdict helpers come from a module without pictures), tried on the build machine with the library made unimportable. A third hosted run, both architectures and macOS, is started on 23d9b43a.
+  - With the popup keyboard fix's compositor (T583, 00b4854c) the part's two marked lines print FIXED and the part takes 30 s instead of 61, at 2 and at 4 processors, by the agent: so once T583 lands the marks go with no change here.
