@@ -5,7 +5,7 @@ status: in-progress
 owner: t135-draggable
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T15:33Z
+updated: 2026-12-23T15:41Z
 parent: T508
 ---
 
@@ -122,3 +122,5 @@ The current service contract allows 4096 UTF-8 request bytes before a zero termi
   - On the Mac after the merge: 80 of the package's tests pass, 3 are skipped, and 2 fail, both old ones that work only on Linux. Not run on Linux.
   - Two names collided with T613's. Settled by the coordinator: T817 keeps `InstalledApps`, T613's map of names becomes `AppNames`, and there is one `apps` object with `names` and `running`.
 - 2026-12-23T15:33Z T817 with the permission types is in the joint tree `kit/joint-j1` at `5dfa68d00`: its code and tests there are the same as at `47802e2d8`. Its run has started, on arm64, x86_64 and macOS; it is the first on Linux for the permission types.
+- 2026-12-23T15:41Z The apps service's final interface has a branch in three places, and the reader has them: a source's default (or not given), the one Look describes, and the installed one in Access. Commit ad2c7b2fd on kit/t817-permissions.
+  - Checked on the Mac against the service's file: 9 of 9 tests of the reader pass, and with any one of the file's branch lines taken out the interface test fails. Not run on Linux; the joint run under way does not have this commit.

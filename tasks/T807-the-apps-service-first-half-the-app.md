@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T16:11Z
+updated: 2026-12-23T16:52Z
 ---
 
 ## Goal
@@ -94,3 +94,10 @@ Then, each its own step: install, update and remove (B); the store as a sandboxe
 - 2026-12-23T16:11Z OS coordinator: the fourth and last outside reading of the apps service is in, so both outside harnesses have read all of it.
   - Of its points, six are new and right, and went to the agent. The two that matter: the account's configuration and an app's metadata must be read by the same reader as Flatpak's own, and one hostile catalogue that eats memory must not end the other calls.
   - All three lists of repairs go in one push, after the run in progress.
+- 2026-12-23T16:34Z The outside readings brought three lists; all points are made, as two local commits, not pushed while the run goes.
+  - The two that mattered most: a source no longer checked could pass as checked (our own reader of the configuration missed a group after a space), and one hostile catalogue could end the whole service.
+  - Each fix was taken away once in a copy, and its test failed. One test did not at first, and was made again.
+  - F14 has two checks more, 36: the filter tried by the real unit, and a hostile catalogue read six times at once.
+- 2026-12-23T16:52Z The start limit is repaired: a service that dies often comes back, and its socket stays. Measured with six kills in a row on the real units.
+  - systemd's own limit, five starts in ten seconds, took the socket down with the service. A socket's poll limit does not help: it counts anew after each death.
+  - The skeleton and os/docs/service.md say it too. The merge of main is ready and waits for the present run (51376186904), of which one job is left.

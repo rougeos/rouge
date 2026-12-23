@@ -53,6 +53,26 @@ fn own_curve(n: &kit_core::tree::Node) -> Option<Curve> {
     kit_core::motion::own_curve(p, &st)
 }
 
+/// The environment a node resolves in and the curve its size and place follow, as `build` works
+/// them out on its way down to it.
+pub(crate) fn way_down(h: &Host, id: NodeId, mut env: Env) -> (Env, Option<Curve>) {
+    let follow = |plan: &kit_core::motion::Plan, children: &[NodeId]| kit_core::motion::flow(plan, children.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
+    let (mut above, mut at) = (Vec::new(), id);
+    while let Some(n) = h.tree.nodes.get(&at) {
+        above.push((at, n));
+        at = n.parent;
+    }
+    let mut flow = follow(&Default::default(), &h.tree.root);
+    while let Some((at, n)) = above.pop() {
+        env = env.within(&n.props);
+        if at != id {
+            let (st, _) = h.overrides.effective_style(&h.tree, at, &env);
+            flow = follow(&kit_core::motion::plan(&n.props, &st, flow), &n.children);
+        }
+    }
+    (env, flow)
+}
+
 /// Whether a node is marked `group`, from its style before resolution (enough for its
 /// neighbours' `adjacent-active:`; a group is not made one by a variant).
 fn is_group(n: &kit_core::tree::Node) -> bool {
@@ -312,6 +332,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // A multi-line field is drawn as a box that scrolls its text inside (multiline_box): the box
     // takes the element's frame, paint and ring, the field inside it the padding and the text.
     let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
+    // The window's material where our compositor paints its background (material.rs).
+    if p.is_window_material && env.material_filled {
+        st.fill = None;
+    }
     match &boxed {
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
         None if n.kind == Kind::Image => e = crate::image::paint(e, &st, dark),
@@ -341,6 +365,8 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     // Its part in the window's shape on our compositor (shape.rs): what moves the window, what
     // keeps its presses there, where the controls go.
     e = crate::shape::element(e, h, n, id);
+    // The window's content, whose size the window may first be shown at (content_size.rs).
+    e = crate::content_size::element(e, n, id);
     if let Some(r) = forced_ring.as_ref().filter(|_| boxed.is_none()) {
         // A preview of keyboard focus: the ring drawn as the focus ring is, but always.
         e = e.outline(r.0, r.1, paint::cv(&r.2, dark))
@@ -531,7 +557,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         };
         e = if n.kind == Kind::Input { e.on_key_preview(handler) } else { e.on_key(handler) };
     }
-    if let Some(f) = p.focusable {
+    // Pressable things are Tab stops unless the app says otherwise (the core's rule, which
+    // `focusFirst` answers by).
+    if let Some(f) = p.focusable() {
         e = e.focusable(f)
     }
     // The pointer's shape over the element and while a press on it is held (the renderer keeps
@@ -545,12 +573,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // Return itself (a field with a submit handler and multi-line text decide in the field).
         if matches!(p.role, Some(Role::Link | Role::MenuItem | Role::Option)) {
             e = e.press_on_return()
-        }
-        // Pressable things are Tab stops unless the app says otherwise (`focusable: false`: the
-        // window controls, a field's clear button; still pressed by pointer and assistive
-        // technology).
-        if p.focusable != Some(false) {
-            e = e.focusable(true)
         }
         e = e.on_press(move |_h: &mut Host, tx: &mut Tx| {
             let m = tx.mods();
@@ -725,7 +747,14 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or_else(|| cx.system_dark()), inactive: h.window_inactive, translucent: crate::material::is_translucent(h), width, height };
+    let mut env = Env {
+        dark: h.dark_override.unwrap_or_else(|| cx.system_dark()),
+        inactive: h.window_inactive,
+        translucent: crate::material::is_translucent(h),
+        material_filled: false,
+        width,
+        height,
+    };
     // A test's stand-in for the system's reduced-motion setting (inspect `reduced_motion`): the
     // renderer then drops travel and keeps a short fade, as it does for the real setting.
     if let Some(on) = h.reduced_motion_override {
@@ -746,7 +775,9 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     } else {
         let root = col().key("kit-root").w_full().h_full().min_h(0.0);
         let background = color(theme::window_background(env.dark));
-        match crate::material::ground(h, cx, &env) {
+        let (ground, is_filled) = crate::material::ground(h, cx, &env);
+        env.material_filled = is_filled;
+        match ground {
             Ground::Whole => root.fill(background),
             // Beside the window's material, which lies over the compositor's blur (material.rs).
             Ground::Beside(rects) => rects.into_iter().enumerate().fold(root, |root, (i, [x, y, w, h])| {
@@ -757,37 +788,16 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     }
     .motion(Spring::NONE)
         // The window's activation: `inactive:` styles follow it, with no JavaScript render; and
-        // losing it closes what a press outside would close (overlay.rs, T560).
-        .on_window_focus(|h: &mut Host, focused: bool, _tx: &mut Tx| {
-            // The keyboard gone to a popup of this window's own is not the window left: the popup
-            // host closes its popups when the window really loses it (popups.rs).
-            #[cfg(feature = "overlay-surfaces")]
-            let to_popup = crate::popups::has_popups();
-            #[cfg(not(feature = "overlay-surfaces"))]
-            let to_popup = false;
-            if !focused && h.window_focused && !to_popup {
-                overlay::window_left(h);
-            }
-            let was_inactive = h.window_inactive;
-            h.window_focused = focused;
-            // A window whose menu holds the keyboard still looks active, as on macOS; drawn
-            // inactive, the whole window was drawn again as the menu opened, and again at the
-            // next press (a frame each on a slow painter: T535).
-            if focused || !to_popup {
-                h.window_inactive = !focused;
-            }
-            #[cfg(feature = "overlay-surfaces")]
-            crate::popups::parent_focus(focused);
-            // A focus event runs a view, and so a frame, only when the window's shown look
-            // changes (active or inactive): the focus=true after its own popup held the keyboard
-            // changes nothing, and drew a whole frame on a slow painter before the press.
-            if h.window_inactive == was_inactive {
-                _tx.live_only();
-            }
-        });
+        // leaving the window closes what a press outside would close (activation.rs, T560).
+        .on_window_focus(crate::activation::keyboard);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));
     for &c in &h.tree.root {
         root = child(h, root, c, &inh, env, flow)
+    }
+    // The window's edge, over the content and under what opens over it (shape.rs).
+    crate::shape::drawn_in(env.dark);
+    if let Some(rim) = crate::shape::rim(cx, env.dark) {
+        root = root.child(rim)
     }
     // The overlay layer, above the content (overlay.rs); the busy layer above both.
     root = root.child(overlay::layer());
@@ -816,7 +826,7 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
 /// no window hooks, no pruning of the window's pictures, no stats).
 pub(crate) fn picture_view(h: &Host, cx: &mut Cx<Host>) -> El {
     let (width, height) = cx.window_size();
-    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, translucent: false, width, height };
+    let env = Env { dark: h.dark_override.unwrap_or(false), inactive: h.window_inactive, translucent: false, material_filled: false, width, height };
     let inh = Inherited::default();
     let mut root = col().key("kit-picture").w_full().h_full().min_h(0.0).motion(Spring::NONE);
     let flow = kit_core::motion::flow(&Default::default(), h.tree.root.iter().map(|c| h.tree.nodes.get(c).and_then(own_curve)));

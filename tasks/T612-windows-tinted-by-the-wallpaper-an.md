@@ -5,8 +5,8 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:53Z
-preview: canvas kit/t612-wallpaper-tint: Window edge: light, today and the double line; Wallpaper tint: choose; Wallpaper tint: the tones
+updated: 2026-12-23T16:54Z
+preview: canvas kit/t612-wallpaper-tint: Wallpaper tint: choose; Wallpaper tint: the tones
 ---
 
 ## Goal
@@ -95,8 +95,8 @@ Clean room: public documentation and behavior observed from outside only; no cod
 
 - [x] A note on what macOS's wallpaper tinting does, from public sources, with what could not be established
 - [ ] Compare entries in the canvas: the candidates over several wallpapers, light and dark, with a strength control, looked at by the coordinator
-- [ ] The owner says which candidate and strength are right, in the task's thread
-- [ ] What the chosen one asks of the compositor and the framework, as tasks; nothing built before
+- [x] The owner says which candidate and strength are right, in the task's thread
+- [x] What the chosen one asks of the compositor and the framework, as tasks; nothing built before
 
 ## Log
 
@@ -175,3 +175,11 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - Nothing of the look is open now. What is left is T622's edge, T810, T816 and T815.
 - 2026-12-23T12:53Z The owner, 2026-12-23T12:51Z: "Time to go ahead and ship the tinted and double line."
   - Told them the order: the double line first (T622, in its checks), then the tint, which waits for the compositor to draw the wallpaper itself (T810).
+- 2026-12-23T16:20Z preview: canvas kit/t612-wallpaper-tint: Wallpaper tint: choose; Wallpaper tint: the tones
+- 2026-12-23T16:20Z checked: The owner says which candidate and strength are right, in the task's thread
+- 2026-12-23T16:20Z checked: What the chosen one asks of the compositor and the framework, as tasks; nothing built before
+- 2026-12-23T16:20Z The double line (T622) is on main since 5977a99ae, so the design branch no longer draws its own: main is merged in, and the tried line, its switch and the entry "Window edge: light, today and the double line" are gone. The windows there have the library's edge now.
+  - The preview opens the two entries left: "Wallpaper tint: choose" and "Wallpaper tint: the tones". The dragging of its windows moved to Draggable, as main did for all.
+  - Head ebb1c5f76, type check clean. Not looked at in a picture yet: main's workflow has not made the Mac module for the new renderer, and nothing is compiled on the Mac tonight. Until it is made, Open Preview would build it first, some minutes.
+  - Items 3 and 4 are ticked: the owner chose on 2026-12-23 ("Whole picture. Strong. Chrome. Material.", "Yes, double line", "the 22% option"), and the tasks are T622, T816 and T815.
+- 2026-12-23T16:54Z The tint (T815, 1cfe30f16) and the double line (T622) are both on main, and have been seen together in run 51379745714. The coordinator looks at those pictures before the owner is told.

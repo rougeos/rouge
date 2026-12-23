@@ -44,11 +44,13 @@
 import { closeSync, existsSync, fstatSync, writeSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addonPath } from "@rouge-kit/react/addon";
 import { FONT_FILES, fontsOf, warnMissingFonts } from "./fonts.mjs";
 import { readDeclaration, applyDeclaration, windowOf } from "./declaration.mjs";
+import { giveDevFolders } from "./dev-folders.mjs";
 import { failStart, unreadable } from "./start-failure.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -63,9 +65,14 @@ const APP_WORKER = `
 const { workerData } = require("node:worker_threads");
 const { writeSync } = require("node:fs");
 const { pathToFileURL } = require("node:url");
-import(pathToFileURL(workerData.bundle).href).catch((e) => {
-  writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
-  require(process.env.KIT_ADDON).exitNow(1);
+const host = () => require(process.env.KIT_ADDON);
+import(pathToFileURL(workerData.bundle).href).then(() => host().appLoaded?.(true), (e) => {
+  host().appLoaded?.(false);
+  try {
+    writeSync(2, "kit-react start: the app's bundle " + workerData.bundle + " failed to load: " + (e?.stack ?? e) + "\\n");
+  } finally {
+    host().exitNow(1);
+  }
 });
 `;
 
@@ -277,6 +284,10 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   // The first size and the title bar: a flag, then the declaration (kit.size, kit.titleBar).
   const win = windowOf(decl, { size, titleBar }, process.env.KIT_TITLE_BAR);
   const [w, h] = win.size;
+  // A size asked of this start wins over the one the app gives its window's content
+  // (`<Window initialContentSize>`, packages/react/src/reconciler.ts).
+  if (size !== undefined) process.env.KIT_SIZE_ASKED = "1";
+  else delete process.env.KIT_SIZE_ASKED;
   if (decl.runsWithoutWindow) {
     // The interface thread runs Node's loop through the window's state, which such an app gives
     // up while it has no window (docs/threads.md).
@@ -298,6 +309,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
   defaultFonts();
   defaultAutocorrect();
   applyDeclaration(decl, { dev: !!dev });
+  if (dev && decl.id) giveDevFolders(process.env, { id: process.env.KIT_APP_ID, home: homedir() });
   if (fromBus && (dev || isNewInstance || !decl.id)) throw new Error("--from-bus is for an installed app's own start by the session's bus: it needs an id, and no dev mode or second instance");
   claimInstance(host, decl, { open, windowless, isNewInstance, fromBus });
   if (minSize) process.env.KIT_MIN_SIZE = `${minSize[0]}x${minSize[1]}`;
@@ -329,7 +341,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     const start = () => {
       delete process.env[TEST_SHOWS]; // read as the window was made (runHere), before this
       trace("importing the app");
-      import(url).then(() => trace("app loaded"), (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
+      import(url).then(() => { trace("app loaded"); host.appLoaded?.(true); }, (e) => failStart(host, "start", `the app's bundle ${file} failed to load`, e));
     };
     // Started from a tick, not from here: this code may be running inside a promise reaction
     // (an awaited import), and promise reactions cannot run while one is running, so the app's
@@ -351,6 +363,7 @@ export async function launch({ bundle, dev, css, size, single = false, thread, t
     delete process.env[TEST_SHOWS]; // read as the call made the window's settings
     try {
       await import(pathToFileURL(file).href);
+      host.appLoaded?.(true);
     } catch (e) {
       failStart(host, "start", `the app's bundle ${file} failed to load`, e);
     }

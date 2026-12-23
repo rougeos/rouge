@@ -5,26 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { identifyEntries } from "../src/index.ts";
-import { folder } from "./folder.mjs";
+import { folder, provingPlace } from "./folder.mjs";
 import { needsNative } from "./native.mjs";
 
 const { reason, skip } = needsNative("identifyEntries");
 
-let volume;
-if (!skip && !reason) {
-  for (const path of [tmpdir(), "/dev/shm"]) {
-    const handle = await open(path).catch(() => undefined);
-    const own = handle && (await identifyEntries(handle, [])).directory;
-    await handle?.close();
-    if (own?.kind === "identified") {
-      volume = path;
-      break;
-    }
-  }
-}
+const volume = skip || reason ? undefined : await provingPlace();
 
 const hex = (answer) => {
   assert.equal(answer.kind, "identified", JSON.stringify(answer));
