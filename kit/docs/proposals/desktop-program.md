@@ -11,7 +11,7 @@ It stands on T808 (several desktop surfaces in one process), whose agent sent a 
 interface the same day. The first step here does not wait for the rest of T808.
 
 "Read" marks what was read in the code on `main` on 2026-12-23, and "Ruled" what the kit
-coordinator has ruled. Nothing here was measured for this page.
+coordinator has ruled. What was measured since says where.
 
 ## In short
 
@@ -228,6 +228,8 @@ Its limit of three restarts in a minute goes (above; on `kit/t809-exit`). Its fi
 1. **The program, with the menu bar as its only part.** `Part`, the handler for timers and promises,
    the bar's checks moved, the new ones (`kit/apps/shell/test/program.py`). It has one surface, so
    it needs nothing of T808. The image changes its one file.
+   Written. Killed on the workflow's arm64 runner, the bar was back on screen after 456 ms, 100 of
+   them the compositor's wait; after its thread's end, 460 ms. No window moved (2026-12-23).
 2. **A second part**, once T808 lands: the first that is ready among the notifications (T203) and
    the overlays. It shows whether adding a part is one line.
 3. **The memory** before and after on the test PC, by the base system's coordinator. With only the
