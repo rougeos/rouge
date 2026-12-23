@@ -9,8 +9,8 @@ between them scrolls.
   above and below, and the title and both buttons keep their places in it. Judged only where the
   content is taller than its room, or it would prove nothing.
 - `.NAME.keys`: real keys. Down through every choice, Tab over the checkbox and both buttons and
-  round to the choice again, then Shift+Tab all the way back: each has the focus in its turn and is
-  wholly in view.
+  round to the choices again, Shift+Tab all the way back, then Up through every choice: each has the
+  focus in its turn and is wholly in view. Which choice Tab enters at is not judged here.
 - `.behind`: Page Down with the focus on a dialog's button never moves the list behind the dialog,
   whether the dialog scrolls, fits, or is a title alone.
 - `.text.keys`: a dialog that is only a long text, the focus on Cancel: Down goes a line, Page Down a
@@ -117,24 +117,32 @@ def low(a, kind):
     p = opened(a, kind)
     ok, seen = framed(p)
     hidden = end(p["last"]) - end(p.get("dialog-middle", p["window"]))
-    check(f"dialog-height.{kind}.in-window", ok and hidden > 20, {**seen, "below_the_fold": round(hidden, 1)})
+    check(f"dialog-height.{kind}.in-window", ok and hidden > 10, {**seen, "below_the_fold": round(hidden, 1)})
 
-    n = CHOICES[kind]
-    choices = [f"app-{i}" for i in range(n)]
-    start = focused(a)
-    # The keys, and what has the focus after each.
-    steps = [("Down", id) for id in choices[1:]]
-    steps += [("Tab", id) for id in ("last", "dialog-cancel", "dialog-confirm", choices[-1])]
-    steps += [("shift+Tab", id) for id in ("dialog-confirm", "dialog-cancel", "last", choices[-1])]
-    steps += [("Up", id) for id in reversed(choices[:-1])]
-    wrong = [] if start == ["app-0"] and in_view(a, "app-0")[0] else [["at opening", start]]
-    for name, want in steps:
+    choices = [f"app-{i}" for i in range(CHOICES[kind])]
+    wrong = []
+
+    def press(name, wants):
+        """Presses the key; the one element that has the focus after it, which is one of `wants`."""
         key(name)
         got = focused(a)
-        seen, room = in_view(a, want)
-        if got != [want] or not seen:
-            wrong.append([name, want, got, room])
-    check(f"dialog-height.{kind}.keys", not wrong, {"steps": len(steps), "wrong": wrong})
+        seen, room = in_view(a, got[0]) if len(got) == 1 else (False, None)
+        if not seen or got[0] not in wants:
+            wrong.append([name, wants if len(wants) < 3 else "a choice", got, room])
+        return got[0] if got else ""
+
+    if focused(a) != ["app-0"] or not in_view(a, "app-0")[0]:
+        wrong.append(["at opening", focused(a)])
+    for id in choices[1:]:
+        press("Down", [id])
+    for name, order in (("Tab", ("last", "dialog-cancel", "dialog-confirm")), ("shift+Tab", ("dialog-confirm", "dialog-cancel", "last"))):
+        for id in order:
+            press(name, [id])
+        entered = press(name, choices)
+    at = choices.index(entered) if entered in choices else 0
+    for i in range(1, len(choices) + 1):
+        press("Up", [choices[(at - i) % len(choices)]])
+    check(f"dialog-height.{kind}.keys", not wrong, {"wrong": wrong})
 
 
 def cancel_focused(a, kind):

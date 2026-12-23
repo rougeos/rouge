@@ -38,8 +38,8 @@ Each entry says what changed, and one of:
     With a long description, its first control gets the focus from Tab, not at the opening.
   - An app with a long text of its own among the children gives the focus itself, with
     `shouldAutoFocus` on the control it wants: the dialog knows only of its description's length.
-  - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog,
-    and no longer a list behind it. Space presses the button.
+  - With the focus on a dialog's button, Up, Down, Page Up, Page Down, Home and End scroll the dialog.
+    Space presses the button.
   - A dialog that fits is drawn as before.
 
 - **Note. A Checkbox's and a Switch's long label wraps** (T870), as a radio's does, in place of ending

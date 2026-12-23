@@ -538,6 +538,10 @@ to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` i
 and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
 `desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
 
+`dialog-height` and `checkbox-label` (T860, T870: dialogs in a window 360 points high, with real keys
+through every choice, and labels too long for their row) took 35 s and 2 s on a hosted arm64 runner
+(job gh-51377483246). They need no compositor and are in shard 4, the shortest.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from

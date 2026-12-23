@@ -24,10 +24,9 @@
 // would press what nobody sees. The scrolling part has it: Space and the paging keys scroll, and Tab
 // goes to the control and brings it into view.
 //
-// The buttons are outside that part, so their row passes it the keys that scroll. Without that, a
-// dialog that is only a long text could not be read with the keyboard, and Page Down would move a
-// list behind the dialog: the renderer gives a paging key that nothing took to the first area in the
-// window that scrolls.
+// The buttons are outside that part, so their row passes it Up and Down. The paging keys, Home and
+// End reach it by themselves: the renderer gives one that nothing took to the first area in the
+// dialog that scrolls, and to none behind it.
 import { native, notifyOnNextCommit, type HostNode, type KeyDownEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useLayoutEffect, useRef, useState, type FC, type ReactNode } from "react";
@@ -41,12 +40,10 @@ import { t, type Text } from "@rouge-kit/intl";
 // Constants.
 //
 
-// Space is not one of them: it presses the button that has the focus.
-const SCROLL_KEYS = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"];
+const LINE_KEYS = ["ArrowUp", "ArrowDown"];
 
-// How far an arrow and a Page key go, as the renderer's own: 40 pt, and 90% of the height.
+// How far an arrow goes, as in an area that has the focus itself.
 const LINE = 40;
-const PAGE = 0.9;
 
 // From the description's end to the end of a control right below it: the gap, and a large control.
 const FIRST_CONTROL = 12 + 28;
@@ -210,16 +207,9 @@ export const Dialog: FC<DialogProps> = props => {
   useLayoutEffect(() => {
     if (isReading && middle.current) native.focus(middle.current);
   }, [isReading]);
-  const scrollMiddle = (e: KeyDownEvent) => {
-    const node = middle.current;
-    if (!node) return;
-    if (e.key === "Home") return native.show(node, "start");
-    if (e.key === "End") return native.show(node, "end");
-    const offset = native.scroll(node);
-    const bounds = native.rect(node);
-    if (!offset || !bounds) return;
-    const by = e.key.startsWith("Page") ? bounds[3] * PAGE : LINE;
-    native.scrollTo(node, 0, offset[1] + (e.key.endsWith("Up") ? -by : by));
+  const scrollLine = (e: KeyDownEvent) => {
+    const offset = middle.current ? native.scroll(middle.current) : null;
+    if (middle.current && offset) native.scrollTo(middle.current, 0, offset[1] + (e.key === "ArrowUp" ? -LINE : LINE));
   };
   return (
     <Scrim overlay={isPreview ? undefined : { modal: true, outside: false }} onDismiss={onCancel} testID={testID && `${testID}-scrim`}>
@@ -243,7 +233,7 @@ export const Dialog: FC<DialogProps> = props => {
                 {children ? <Body>{children}</Body> : undefined}
               </Middle>
             ) : undefined}
-            <Actions $spaced={!hasMiddle} keys={SCROLL_KEYS} onKeyDown={scrollMiddle}>
+            <Actions $spaced={!hasMiddle} keys={LINE_KEYS} onKeyDown={scrollLine}>
               <Button isCancel isDefault={isDestructive} onPress={onCancel} testID={testID && `${testID}-cancel`}>{cancelLabel}</Button>
               <Button variant={isDestructive ? "base" : "primary"} isDefault={!isDestructive} isDisabled={isConfirmDisabled} onPress={onConfirm} testID={testID && `${testID}-confirm`}>{confirmLabel}</Button>
             </Actions>
