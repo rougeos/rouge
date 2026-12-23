@@ -68,6 +68,7 @@ export type DialogResult =
 export type CheckChoice = (
   choice: { readonly path: string; readonly names: readonly string[]; readonly identities: DirectoryIdentities },
   signal: AbortSignal,
+  refreshChangedSave: () => Promise<void>,
 ) => Promise<boolean>;
 
 interface ChoiceCheck {
@@ -116,6 +117,7 @@ export function dialogRequest(
 
   let selection: { controller: AbortController; read: Promise<DirectoryIdentities | undefined> } | undefined;
   let checking: AbortController | undefined;
+  let changedSave: AbortController | undefined;
 
   let draft: { cancel: () => void; read: () => Promise<DirectoryIdentities | undefined> } | undefined;
   let replaceable: DialogState | undefined;
@@ -179,6 +181,19 @@ export function dialogRequest(
     return selected.some(key => !snapshot || folderIndex(snapshot).get(key)?.kind !== "file");
   }
 
+  // Kit can report a replacement before the watch fires, even when the
+  // folder still looks identical. Retire the evidence before awaiting I/O.
+  async function refreshChangedSave(shown: DialogState, attempt: AbortController) {
+    if (!isSaving || state !== shown || checking !== attempt || attempt.signal.aborted) return;
+    draft?.cancel();
+    draft = undefined;
+    replaceable = undefined;
+    changedSave = attempt;
+    checking = undefined;
+    await cache.prepareForOpen(shown.path);
+    if (state === shown) publish({ ...shown });
+  }
+
   // Only an explicit review can replace evidence lost on refresh. The
   // reviewed view still needs its own Save and, if occupied, Replace.
   function reviewFor(shown: DialogState) {
@@ -225,6 +240,12 @@ export function dialogRequest(
     }
     // An abort listener can immediately confirm the new selection.
     checking?.abort();
+    // Keep the change visible through the reload, until review or a new destination.
+    if (changedSave && (!next || draft || next.name !== previous?.name || next.path !== previous?.path)) {
+      const rejected = changedSave;
+      changedSave = undefined;
+      rejected.abort();
+    }
     listeners.forEach(notify => notify());
   }
 
@@ -502,7 +523,8 @@ export function dialogRequest(
             return "askReplace";
           }
           const picked = { path: shown.path, names, identities };
-          if (!await observer.check(picked, attempt.signal) || attempt.signal.aborted) return;
+          const pin = attempt;
+          if (!await observer.check(picked, pin.signal, () => refreshChangedSave(shown, pin)) || pin.signal.aborted) return;
         }
         await cache.prepareForOpen(shown.path);
       } catch {

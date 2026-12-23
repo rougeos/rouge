@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { MAX_NAMES } from "@rouge-kit/apps";
-import { fileRequests } from "../src/fileRequests.ts";
+import { fileRequests, fileRequestServer } from "../src/fileRequests.ts";
 import { dialogRequest } from "../src/dialogRequest.ts";
 import { FolderCache } from "../src/folderCache.ts";
 
@@ -996,6 +996,69 @@ test("a refresh never substitutes new evidence for a changed Save destination", 
     request.cancel();
   }
 });
+
+for (const change of ["appeared", "replaced", "same listing"]) {
+  test("Kit reports a changed Save destination before the watch fires: " + change, async t => {
+    t.mock.method(native, "watch", () => ({ close() {}, on() {} }));
+    syncBuiltinESMExports();
+    t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+    const { cache, home } = await fixture(t);
+    const name = change === "appeared" ? save.name : "photo";
+    const target = join(home, name);
+    const original = change === "appeared" ? missing : parentProof;
+    const fresh = { kind: "identified", identity: Uint8Array.of(2) };
+    let item = original;
+    const identify = t.mock.fn(async () => ({ directory: parentProof, entries: [item] }));
+    const match = async () => ({ kind: "matched", matches: { fits: () => false } });
+    const { server, get } = fileRequestServer({
+      cache,
+      requestDialog: (options, signal, check) => dialogRequest(cache, options, signal, match, { identify, check }),
+    });
+    const changed = { kind: "changed", items: [0] };
+    const pinChoice = t.mock.fn(async () => ({ kind: "pinned", choice: {} }));
+    pinChoice.mock.mockImplementationOnce(async () => {
+      if (change === "replaced") await rename(target, join(home, "old"));
+      if (change !== "same listing") await writeFile(target, "new");
+      item = fresh;
+      return changed;
+    });
+    const caller = new AbortController();
+    const result = server.choose({ ...save, name, id: "test", filters, filter: 1 },
+      { signal: caller.signal, pinChoice, releaseChoice() {} });
+    const { dialog } = get()[0];
+    const before = await listed(dialog);
+    if (change === "appeared") await dialog.confirm(before);
+    else {
+      assert.equal(await dialog.confirm(before), "askReplace");
+      await dialog.confirm(before, "replace");
+    }
+    const current = await listed(dialog);
+    assert.equal(pinChoice.mock.callCount(), 1);
+    assert.equal(identify.mock.callCount(), 1);
+    await dialog.confirm(before, change === "appeared" ? undefined : "replace");
+    assert.deepEqual(pinChoice.mock.calls.map(call => call.arguments[0].items[0].identity), [original]);
+    assert.deepEqual([current.path, current.name, current.filter], ["", name, 1]);
+    assert(current.snapshot.entries.some(row => row.name === name));
+    assert(!current.visible.entries.some(row => row.name === name));
+    if (change === "same listing") assert.equal(current.snapshot, before.snapshot);
+    assert.deepEqual(get()[0].check, changed);
+    await dialog.confirm(current);
+    await dialog.confirm(current, "replace");
+    assert.equal(identify.mock.callCount(), 1);
+    assert.equal(pinChoice.mock.callCount(), 1);
+    await dialog.reviewFor(current)();
+    const reviewed = dialog.get();
+    assert.equal(get()[0].check, undefined);
+    await dialog.confirm(reviewed, "replace");
+    assert.equal(await dialog.confirm(reviewed), "askReplace");
+    assert.equal(pinChoice.mock.callCount(), 1);
+    await dialog.confirm(reviewed, "replace");
+    assert.deepEqual(await result, { kind: "chosen", choice: {}, filter: 1 });
+    assert.equal(identify.mock.callCount(), 2);
+    assert.equal(pinChoice.mock.callCount(), 2);
+    assert.deepEqual(pinChoice.mock.calls[1].arguments[0].items, [{ name: Buffer.from(name), identity: fresh }]);
+  });
+}
 
 test("Save review of a new name can retry a failed read and never submits by itself", async t => {
   withoutWatch(t);
