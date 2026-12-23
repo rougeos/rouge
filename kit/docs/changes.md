@@ -128,6 +128,13 @@ Each entry says what changed, and one of:
 
 - **Note. The slider's knob and fill stay at the pointer while the app is busy** (T135). Nothing to
   change; its value, its keys and its look at rest are as they were.
+- **Note. The arrows go on from a selection the app sets** (T763). In a `List` or a `Table` given
+  `selected`, the first Down went to the first row and the first Up to the last, whichever row was
+  selected. They go to the row beside it now, at opening and after the app selects another.
+  - With several rows selected they go on from the one last clicked or moved to, else from the last
+    in `selected`. With none selected, Down goes to the first row, as before.
+  - Such a list focused from the keyboard shows the focus on the selected row, not a blue ring
+    around itself.
 
 - **Note. No blue ring around a menu or a web view after a key press** (T697). The renderer draws a
   ring of its own, blue and 3 points wide, around an element that takes the focus and says nothing
@@ -258,11 +265,6 @@ Each entry says what changed, and one of:
   `bytes` array share them. When one that had rendered more than once was removed, the other lost
   them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
   another panel with the same one, or a row's after the panel closed and the row changed size.
-
-- **Note. The arrows start from the row the app selected** (T102). In a list or a table with
-  `selected`, Up and Down went to the last and the first row until a row had been pressed, and went
-  on from the row pressed last when the app had moved the selection since (a "next" button, Quick
-  Look's own). They now go on from the app's row, and so does a Shift extension.
 
 - **Note. A key event says whether the key is repeating** (T102). `repeat` is on the window's keys
   and on `onKeyDown`, and a stroke's `doesRepeat: false` now counts.
