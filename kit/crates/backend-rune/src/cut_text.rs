@@ -15,7 +15,7 @@ use crate::view::Host;
 pub(crate) fn ask(req: u64, id: NodeId, at: [f32; 2]) {
     let nothing = move || emit(Event::CutText { req, text: None, rect: None });
     let Some(h) = crate::HANDLE.get() else { return nothing() };
-    h.update_if(move |h: &mut Host, tx: &mut Tx| {
+    h.update_where(move |_| Some(id), move |h: &mut Host, tx: &mut Tx| {
         // An element's path is its ancestors' keys and its own, joined by slashes.
         let Some(within) = h.tree().nodes.get(&id).map(|n| format!("/{}/", n.key)) else {
             nothing();

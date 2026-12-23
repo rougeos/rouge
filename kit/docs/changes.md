@@ -29,6 +29,18 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. One program can show several shell surfaces** (T808; [shell-surfaces.md](shell-surfaces.md),
+  "Several surfaces"). For the desktop's own parts; an app with a window sees no difference.
+  - Mount as many `<ShellSurface>` as you want, each with its own name, level, size, pointer, keyboard,
+    menus and `display`. One that changes draws nothing in the others.
+  - Unmounting one closes it. It used to be hidden and kept.
+  - `onClose` is now called when the surface's display goes away. It never was.
+  - A new `name`, or a `keyboard` changed to or from `onPress`, now takes effect at once. It used to
+    wait for the next start.
+  - `display` takes a display's name. It used to give the main display whatever the name.
+  - `useDisplayScale` gives the scale of the display the component's own surface is on.
+  - A listener for keys (`addKeyListener`) hears those of every surface. Pass it
+    `useContext(SurfaceContext)` to hear only those typed in the component's own.
 - **New. Alt+Left and Alt+Right run Back and Forward outside macOS** (T548;
   [commands.md](commands.md), "The mouse's back and forward buttons"). They are in
   `STANDARD_ALTERNATES`. A field that has the focus keeps them, to move by a word. The key shown in
