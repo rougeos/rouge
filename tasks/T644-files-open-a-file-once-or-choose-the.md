@@ -5,7 +5,7 @@ status: queued
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T06:37Z
+updated: 2026-12-23T06:45Z
 parent: T572
 ---
 
@@ -26,3 +26,5 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T06:17Z Depends on the Kit T625 interface. The first example for Preview is opening a local image while keeping the default unchanged unless requested.
 - 2026-12-23T06:30Z Asked Kit how to pass exact Linux names through the chooser and distinguish cancellation, delivery, a missing handler and denied access. Two different byte names can look identical in Files (T526).
 - 2026-12-23T06:37Z Kit confirmed that T625 will accept exact filename bytes and distinguish delivery, cancellation, no app and refusal. The caller interface is still being written.
+- 2026-12-23T06:45Z For T576 the Apps coordinator requested Files as the image default for folders wherever it ships. Another installed handler alone should leave that default intact. The person’s explicit choice takes precedence.
+  - OS will check the system list. The entry must be absent in images without Files. The scope of folders Files accepts is unchanged.

@@ -1,0 +1,100 @@
+# Rouge Auto-Brightness hardware profile: MacBook Air (M1, 2020) — J313
+#
+# Defines machine-specific sysfs device names, ambient light filtering, and
+# piecewise-linear lux-to-brightness curves. Per-user preferences (auto toggles,
+# keyboard idle timeout, manual brightness level, and curve bias offset) live
+# in user settings, never in this hardware profile.
+
+id = "apple-j313"
+model_name = "MacBook Air (M1, 2020)"
+compatibles = ["apple,j313"]
+
+[devices]
+kbd_led_name = "kbd_backlight"
+panel_backlight_name = "apple-panel-bl"
+als_iio_name = "aop-sensors-als"
+
+[sampling]
+poll_interval_ms = 250
+als_smoothing_num = 1
+als_smoothing_den = 4
+lux_hysteresis_pct = 15
+lux_hysteresis_min_lux = 2.0
+min_change_interval_ms = 1200
+
+[keyboard]
+# Turn keyboard backlight off above 45 lux; re-enable only below 30 lux.
+bright_off_lux = 45.0
+bright_on_lux = 30.0
+default_idle_timeout_sec = 30
+fade_in_ms = 350
+fade_out_ms = 1200
+ramp_ms = 500
+min_visible_pct = 4.0
+
+# Piecewise-linear ambient lux -> keyboard backlight (% of max_brightness).
+# Strictly ascending lux. Dark rooms use a soft glow to avoid glare; dim indoor
+# light peaks for key legibility; bright ambient light tapers smoothly to off.
+[[keyboard.curve]]
+lux = 0.0
+brightness_pct = 18.0
+
+[[keyboard.curve]]
+lux = 2.0
+brightness_pct = 32.0
+
+[[keyboard.curve]]
+lux = 8.0
+brightness_pct = 55.0
+
+[[keyboard.curve]]
+lux = 20.0
+brightness_pct = 38.0
+
+[[keyboard.curve]]
+lux = 35.0
+brightness_pct = 15.0
+
+[[keyboard.curve]]
+lux = 45.0
+brightness_pct = 0.0
+
+[display]
+# Optional display auto-brightness curve (opt-in until Settings alignment).
+enabled_by_default = false
+fade_ms = 800
+min_brightness_pct = 6.0
+max_brightness_pct = 100.0
+lux_hysteresis_pct = 18
+lux_hysteresis_min_lux = 5.0
+min_change_interval_ms = 1500
+
+# Piecewise-linear ambient lux -> panel backlight (% of max_brightness).
+# Strictly ascending lux and monotonically non-decreasing brightness.
+[[display.curve]]
+lux = 0.0
+brightness_pct = 10.0
+
+[[display.curve]]
+lux = 5.0
+brightness_pct = 18.0
+
+[[display.curve]]
+lux = 25.0
+brightness_pct = 34.0
+
+[[display.curve]]
+lux = 100.0
+brightness_pct = 52.0
+
+[[display.curve]]
+lux = 400.0
+brightness_pct = 74.0
+
+[[display.curve]]
+lux = 1200.0
+brightness_pct = 90.0
+
+[[display.curve]]
+lux = 3000.0
+brightness_pct = 100.0

@@ -15,6 +15,8 @@
 //   macpointer typeat GAP TEXT      types TEXT a character every GAP ms, printing when each key
 //                                   went down (wall-clock ms) on a line of its own (key_delay_mac.py)
 //   macpointer front                the pid of the frontmost application
+//   macpointer activate PID         makes the process the active application, all its windows
+//                                   in front; prints whether the system took it
 //   macpointer key CODE             a key by its virtual key code (no modifiers: a modifier posted
 //                                   to the HID state can stay down for the whole session)
 //   macpointer cmdkey CODE          the key with Command held, as a flag of the key's own events
@@ -133,6 +135,9 @@ case "typeat":
     }
 case "front":
     print(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0)
+case "activate":
+    let app = NSRunningApplication(processIdentifier: Int32(a[1])!)
+    print(app?.activate(options: [.activateAllWindows]) ?? false)
 case "key":
     let code = CGKeyCode(a[1])!
     for down in [true, false] {
@@ -150,6 +155,6 @@ case "cmdkey":
         usleep(30_000)
     }
 default:
-    print("usage: macpointer win PID | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | key CODE | cmdkey CODE")
+    print("usage: macpointer win PID | top X Y | windows [PID] | move X Y | click X Y [COUNT] | rclick X Y | drag X0 Y0 X1 Y1 | type TEXT | typeat GAP TEXT | front | activate PID | key CODE | cmdkey CODE")
     exit(2)
 }

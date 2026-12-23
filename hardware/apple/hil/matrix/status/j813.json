@@ -13,11 +13,23 @@
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T605"
     },
+    "auto-brightness": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T601"
+    },
     "av1": {
       "state": "untested",
       "pin": null,
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T603"
+    },
+    "awdl": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
     },
     "battery": {
       "state": "untested",
@@ -121,11 +133,23 @@
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T605"
     },
+    "display-p3": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T598"
+    },
     "ext-display": {
       "state": "untested",
       "pin": null,
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T605"
+    },
+    "flatpak-gpu": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T599"
     },
     "gpu": {
       "state": "untested",
@@ -145,11 +169,29 @@
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T599"
     },
+    "haptics-palm": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T478"
+    },
     "headphones": {
       "state": "untested",
       "pin": null,
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T605"
+    },
+    "hibernation": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
+    },
+    "idle-power": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T597"
     },
     "input": {
       "state": "untested",
@@ -241,11 +283,17 @@
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T605"
     },
+    "rouge-only-install": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T474"
+    },
     "s2idle": {
       "state": "untested",
       "pin": null,
       "evidence": "Pending M5 bare-metal bring-up sweep.",
-      "task": "T605"
+      "task": "T597"
     },
     "scaler": {
       "state": "untested",
@@ -282,6 +330,12 @@
       "pin": null,
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T597"
+    },
+    "speaker-dsp-tuning": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T600"
     },
     "speakers": {
       "state": "untested",
@@ -343,6 +397,12 @@
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T603"
     },
+    "webcam-pipeline": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T602"
+    },
     "wifi": {
       "state": "untested",
       "pin": null,
@@ -354,6 +414,12 @@
       "pin": null,
       "evidence": "Pending M5 bare-metal bring-up sweep.",
       "task": "T462"
+    },
+    "x86-compat": {
+      "state": "untested",
+      "pin": null,
+      "evidence": "Pending M5 bare-metal bring-up sweep.",
+      "task": "T604"
     }
   }
 }

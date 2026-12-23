@@ -159,8 +159,11 @@ surface of its own and leave its window, as on macOS: an xdg popup on Wayland, a
 macOS. The design is [proposals/overlay-surfaces.md](proposals/overlay-surfaces.md). Nothing
 changes for a component or an app.
 
-- It is built with the backend's `overlay-surfaces` feature and turned on at run time with
-  `KIT_OVERLAY_SURFACES=1`. Without them, every overlay is drawn in its window, as above.
+- It is built in by default (the backend's `overlay-surfaces` feature) and turned on at run time
+  with `KIT_OVERLAY_SURFACES=1`. Without the switch, every overlay is drawn in its window, as
+  above.
+- Not in the image yet: its element builds the module without default features, so the popup
+  path reaches the image by a change of that element when the switch's default changes.
 - Dialogs and their scrim stay in the window. The default waits for the list in the design's
   section 16.
 
@@ -181,6 +184,9 @@ Its limits today:
 - Our compositor, since T583: the press that closes a menu reaches no window, and the keyboard
   stays on the menu's window (D63). A second press on another window moves the press and the
   keyboard there. The checks hold both, with no second press.
+- macOS, until T621: the press that dismisses a menu reaches what is under it (the desktop, another
+  window), and Command-W with a popup menu open does not reach the window. Drawn in its window,
+  a menu can never take a press outside it, which is one more reason for the surface path.
 - Another compositor: a popup dismissed because another app took over can leave the window
   drawn active until its next keyboard event. The window's look follows the keyboard's enter
   and leave, which the renderer reports, and not the toplevel's activated state, which it does

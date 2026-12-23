@@ -88,12 +88,28 @@
       "criterion": "Target bootloader stub handoff boots the pinned kernel without regression."
     },
     {
+      "id": "rouge-only-install",
+      "name": "Standalone Rouge-Only Install & Firmware Updates",
+      "category": "boot",
+      "probe": "manual",
+      "owner_task": "T474",
+      "criterion": "Standalone Rouge-only installation and firmware update flow succeed without retaining macOS."
+    },
+    {
       "id": "display",
       "name": "Internal Panel & Backlight",
       "category": "display",
       "probe": "display",
       "owner_task": null,
       "criterion": "Internal eDP DRM connector is connected with native modes and active backlight control."
+    },
+    {
+      "id": "display-p3",
+      "name": "Display P3 Wide-Gamut Color Pipeline",
+      "category": "display",
+      "probe": "display_p3",
+      "owner_task": "T598",
+      "criterion": "Internal display exposes DRM color management (CTM/GAMMA_LUT or P3 gamut/ICC) with compositor color management."
     },
     {
       "id": "ext-display",
@@ -144,6 +160,14 @@
       "criterion": "Vulkan device exposes cooperative-matrix GPU neural accelerator extensions."
     },
     {
+      "id": "flatpak-gpu",
+      "name": "Sandboxed Flatpak Hardware GPU Acceleration",
+      "category": "gpu",
+      "probe": "manual",
+      "owner_task": "T599",
+      "criterion": "Sandboxed Flatpak apps render via hardware Vulkan/GL without falling back to llvmpipe."
+    },
+    {
       "id": "wifi",
       "name": "Wi-Fi (brcmfmac + Per-Machine Firmware)",
       "category": "networking",
@@ -174,6 +198,14 @@
       "probe": "thread",
       "owner_task": "T597",
       "criterion": "IEEE 802.15.4 / Thread radio interface enumerates cleanly without firmware errors."
+    },
+    {
+      "id": "awdl",
+      "name": "Apple Wireless Direct Link (AWDL)",
+      "category": "networking",
+      "probe": "awdl",
+      "owner_task": "T597",
+      "criterion": "Active AWDL network interface (awdl0) or brcmfmac AWDL capability is exposed."
     },
     {
       "id": "nvme",
@@ -217,11 +249,27 @@
     },
     {
       "id": "kbd-backlight",
-      "name": "Keyboard Backlight & ALS Auto-Brightness",
+      "name": "Keyboard Backlight Hardware (LED)",
       "category": "input",
       "probe": "kbd_backlight",
       "owner_task": "T601",
-      "criterion": "Keyboard backlight LED class device is present with positive max brightness."
+      "criterion": "Keyboard backlight LED class device (/sys/class/leds/*kbd_backlight*) exposes positive max_brightness."
+    },
+    {
+      "id": "auto-brightness",
+      "name": "ALS Auto-Brightness & Keyboard Light Service",
+      "category": "input",
+      "probe": "auto_brightness",
+      "owner_task": "T601",
+      "criterion": "rouge-auto-brightness (or rouge-kbd-light) service is active with a readable AOP ambient light sensor lux channel."
+    },
+    {
+      "id": "haptics-palm",
+      "name": "Trackpad Force Click Haptics & Palm Rejection",
+      "category": "input",
+      "probe": "haptics_palm",
+      "owner_task": "T478",
+      "criterion": "Apple trackpad and Force Click haptic device (hid_apple_mtp_haptic) are both enumerated."
     },
     {
       "id": "battery",
@@ -261,15 +309,23 @@
       "category": "power-thermal",
       "probe": "sensors_aop",
       "owner_task": "T601",
-      "criterion": "IIO sensor devices expose ambient light and AOP sensor telemetry."
+      "criterion": "IIO AOP sensor devices return valid numeric readings from in_illuminance_input or in_intensity_*_raw channels."
+    },
+    {
+      "id": "idle-power",
+      "name": "Idle Power Telemetry & SoC Low-Power States",
+      "category": "power-thermal",
+      "probe": "idle_power",
+      "owner_task": "T597",
+      "criterion": "macsmc hwmon power telemetry is live and at least one Apple DART runtime-suspends or apple-pmgr-misc reaches tier=idle."
     },
     {
       "id": "s2idle",
       "name": "Suspend-to-Idle (s2idle)",
       "category": "power-thermal",
       "probe": "s2idle",
-      "owner_task": null,
-      "criterion": "/sys/power/mem_sleep advertises s2idle capability."
+      "owner_task": "T597",
+      "criterion": "/sys/power/mem_sleep advertises s2idle and /sys/power/suspend_stats confirms >= 1 successful wake cycle with 0 failures."
     },
     {
       "id": "deep-sleep",
@@ -277,7 +333,15 @@
       "category": "power-thermal",
       "probe": "deep_sleep",
       "owner_task": "T597",
-      "criterion": "/sys/power/mem_sleep advertises deep suspend-to-RAM capability."
+      "criterion": "/sys/power/mem_sleep advertises deep S2R and /sys/power/suspend_stats confirms >= 1 successful wake cycle with 0 failures."
+    },
+    {
+      "id": "hibernation",
+      "name": "Hibernation (Suspend-to-Disk)",
+      "category": "power-thermal",
+      "probe": "hibernation",
+      "owner_task": "T597",
+      "criterion": "/sys/power/state advertises disk hibernation with an active swap device or kernel resume target."
     },
     {
       "id": "sep",
@@ -336,6 +400,14 @@
       "criterion": "macaudio ALSA card exposes speaker controls with rouge-audio-dsp active."
     },
     {
+      "id": "speaker-dsp-tuning",
+      "name": "Per-Machine Acoustic Speaker DSP Tuning (Phase 2)",
+      "category": "audio",
+      "probe": "speaker_dsp_tuning",
+      "owner_task": "T600",
+      "criterion": "rouge-audio-dsp is active alongside a per-machine Phase 2 acoustic tuning profile (PipeWire filter-chain or tuning filters beyond safety-only clamping)."
+    },
+    {
       "id": "headphones",
       "name": "3.5 mm Headphone Jack & Detection",
       "category": "audio",
@@ -366,6 +438,14 @@
       "probe": "camera",
       "owner_task": "T602",
       "criterion": "apple-isp V4L2 video capture device enumerates under /sys/class/video4linux."
+    },
+    {
+      "id": "webcam-pipeline",
+      "name": "Denoised Webcam Pipeline (ISP -> PipeWire)",
+      "category": "camera-media",
+      "probe": "webcam_pipeline",
+      "owner_task": "T602",
+      "criterion": "apple-isp V4L2 node is present alongside active rouge-camera-pipeline or libcamera/PipeWire denoised camera node."
     },
     {
       "id": "cam-privacy-led",
@@ -510,6 +590,14 @@
       "probe": "sme",
       "owner_task": "T597",
       "criterion": "/proc/cpuinfo advertises the sme hardware feature flag."
+    },
+    {
+      "id": "x86-compat",
+      "name": "x86_64 Compatibility (Kernel user4k + FEX)",
+      "category": "soc-compute",
+      "probe": "x86_compat",
+      "owner_task": "T604",
+      "criterion": "Kernel 4K user-page compatibility (user4k) is active and FEXInterpreter is installed."
     }
   ]
 }
