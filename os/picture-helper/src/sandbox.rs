@@ -1,0 +1,226 @@
+//! Starting a decoder in a sandbox of its own, and hearing it to its end.
+
+use std::io::{ErrorKind, PipeReader, Read};
+use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, Stdio};
+use std::time::Instant;
+
+use crate::answer::{Record, Status};
+use crate::inside::{FONTS, PIXELS, RECORD};
+
+const BWRAP: &str = "/usr/bin/bwrap";
+
+/// Why there is no picture: the word, and what a log should say.
+pub type Refusal = (Status, String);
+
+pub struct Sandbox {
+    /// The folder of the decoders.
+    pub folder: String,
+    pub in_flatpak: bool,
+    pub deadline: Instant,
+}
+
+/// A decoder and all it started end with this.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Sandbox {
+    fn command(&self, decoder: &str) -> Command {
+        let program = format!("{}/{decoder}", self.folder);
+        if self.in_flatpak {
+            // Flatpak's sandbox is around this process, and the decoder adds Landlock's rules.
+            let mut c = Command::new(program);
+            c.env_clear().env("LANG", "C.UTF-8").current_dir("/");
+            return c;
+        }
+        let mut c = Command::new(BWRAP);
+        c.args(["--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent", "--new-session"]);
+        c.args(["--clearenv", "--setenv", "LANG", "C.UTF-8", "--chdir", "/"]);
+        c.args(["--ro-bind", "/usr", "/usr", "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache"]);
+        for link in ["/bin", "/sbin", "/lib", "/lib64"] {
+            if let Some(to) = std::fs::read_link(link).ok().and_then(|to| to.into_os_string().into_string().ok()) {
+                c.args(["--symlink", &to, link]);
+            }
+        }
+        if decoder != "jpeg" {
+            for fonts in FONTS {
+                c.args(["--ro-bind-try", fonts, fonts]);
+            }
+            c.args(["--size", "1048576", "--tmpfs", "/tmp"]);
+        }
+        c.args(["--dev", "/dev", "--", &program]);
+        c
+    }
+
+    /// Runs a decoder on the file. `pixels`: the memory file it may write to. `caller`: the
+    /// output, whose other end closes when the caller has gone.
+    ///
+    /// The numbers 3 and 4 must be taken in this process, so that nothing the start itself needs
+    /// is there (main.rs, `prepare`).
+    pub fn run(&self, decoder: &str, args: &[String], file: &OwnedFd, pixels: &OwnedFd, caller: RawFd) -> Result<Record, Refusal> {
+        let broken = |e: std::io::Error| (Status::CannotConfine, format!("starting the decoder: {e}"));
+        let (mut record, record_in) = std::io::pipe().map_err(broken)?;
+        let (errors, errors_in) = std::io::pipe().map_err(broken)?;
+        let mut command = self.command(decoder);
+        command.args(args).stdout(Stdio::null()).stderr(errors_in);
+        let passed = [(file.as_raw_fd(), 0), (pixels.as_raw_fd(), PIXELS), (record_in.as_raw_fd(), RECORD)];
+        let helper = std::process::id() as i32;
+        unsafe {
+            command.pre_exec(move || {
+                // Beside the errors, these three alone go on: all others close as the program starts.
+                for (from, to) in passed {
+                    if libc::dup2(from, to) < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
+                libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+                // bwrap asks for this itself; in a Flatpak there is none.
+                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0);
+                if libc::getppid() != helper {
+                    libc::_exit(1);
+                }
+                Ok(())
+            });
+        }
+        let _running = Running(command.spawn().map_err(broken)?);
+        // This process's copies of the ends the decoder writes to.
+        drop((command, record_in));
+
+        let mut errors = Errors::new(errors);
+        let mut said = Vec::new();
+        while said.len() < 1 + Record::SIZE {
+            let left = self.deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err((Status::OutOfTime, "it took too long".into()));
+            }
+            let mut wait = [(record.as_raw_fd(), libc::POLLIN), (errors.fd(), libc::POLLIN), (caller, 0)]
+                .map(|(fd, events)| libc::pollfd { fd, events, revents: 0 });
+            unsafe { libc::poll(wait.as_mut_ptr(), 3, left.as_millis() as i32 + 1) };
+            if wait[2].revents != 0 {
+                return Err((Status::Failed, "the caller has gone".into()));
+            }
+            if wait[1].revents != 0 {
+                errors.read();
+            }
+            if wait[0].revents != 0 {
+                let mut some = [0; 1 + Record::SIZE];
+                match record.read(&mut some[said.len()..]) {
+                    Ok(n) if n > 0 => said.extend_from_slice(&some[said.len()..][..n]),
+                    // It ended early. Before its first byte, it never was confined.
+                    _ if said.is_empty() => return Err((Status::CannotConfine, errors.text())),
+                    _ => {
+                        let text = errors.text();
+                        // Rust's own words when there is no memory left.
+                        let memory = text.contains("memory allocation of");
+                        let status = if memory { Status::TooLarge } else { Status::Failed };
+                        return Err((status, format!("the decoder ended early. {text}")));
+                    }
+                }
+            }
+        }
+        match Record::from_bytes(said[1..].try_into().unwrap()) {
+            Some(r) if said[0] == Record::CONFINED => match r.status {
+                Status::Ok | Status::TryLibrary | Status::NoSuchPage => Ok(r),
+                status => Err((status, errors.text())),
+            },
+            _ => Err((Status::Failed, "the decoder's record makes no sense".into())),
+        }
+    }
+}
+
+/// What the decoder writes to standard error: the last of it is kept for `detail`. All of it is
+/// read, so that writing it never holds the decoder up.
+struct Errors {
+    pipe: Option<PipeReader>,
+    text: Vec<u8>,
+}
+
+impl Errors {
+    const KEPT: usize = 400;
+
+    fn new(pipe: PipeReader) -> Errors {
+        unsafe { libc::fcntl(pipe.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) };
+        Errors { pipe: Some(pipe), text: Vec::new() }
+    }
+
+    /// For `poll`, which passes over a number below 0.
+    fn fd(&self) -> RawFd {
+        self.pipe.as_ref().map_or(-1, |p| p.as_raw_fd())
+    }
+
+    /// Reads what is there. Whether there may be more.
+    fn read(&mut self) -> bool {
+        let mut some = [0; 4096];
+        match self.pipe.as_mut().map(|p| p.read(&mut some)) {
+            Some(Ok(n)) if n > 0 => {
+                self.text.extend_from_slice(&some[..n]);
+                self.text.drain(..self.text.len().saturating_sub(Self::KEPT));
+                true
+            }
+            Some(Err(e)) if e.kind() == ErrorKind::WouldBlock => false,
+            _ => {
+                self.pipe = None;
+                false
+            }
+        }
+    }
+
+    /// The last of it. A decoder writes its reason before its record, so it is there by now; one
+    /// that goes on writing is not listened to for long.
+    fn text(mut self) -> String {
+        for _ in 0..64 {
+            if !self.read() {
+                break;
+            }
+        }
+        String::from_utf8_lossy(&self.text).into_owned()
+    }
+}
+
+/// Whether this process is where `--in-flatpak` says: in a sub-sandbox, which Flatpak itself
+/// writes down in a file no app can change, and with no network but the machine's own loop.
+pub fn check_flatpak() -> Result<(), String> {
+    let read = |path: &str| std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"));
+    if !is_sub_sandbox(&read("/.flatpak-info")?) {
+        return Err("this is not a sub-sandbox of Flatpak's: ask for one with the portal's flag 4".into());
+    }
+    if has_network(&read("/proc/net/dev")?) {
+        return Err("this sub-sandbox has a network: ask for none with the portal's flag 8".into());
+    }
+    Ok(())
+}
+
+fn is_sub_sandbox(info: &str) -> bool {
+    let instance = info.lines().map(str::trim).skip_while(|l| *l != "[Instance]").skip(1);
+    instance.take_while(|l| !l.starts_with('[')).any(|l| l == "sandbox=true")
+}
+
+fn has_network(devices: &str) -> bool {
+    devices.lines().filter_map(|l| l.split_once(':')).any(|(name, _)| name.trim() != "lo")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sub_sandbox_is_known_by_flatpaks_own_file() {
+        assert!(is_sub_sandbox("[Application]\nname=a\n\n[Instance]\ninstance-id=1\nsandbox=true\n\n[Context]\n"));
+        assert!(!is_sub_sandbox("[Instance]\ninstance-id=1\n\n[Environment]\nsandbox=true\n"));
+        assert!(!is_sub_sandbox(""));
+    }
+
+    #[test]
+    fn a_network_is_any_interface_but_the_loop() {
+        let head = "Inter-|   Receive  |  Transmit\n face |bytes |bytes\n    lo:       0       0\n";
+        assert!(!has_network(head));
+        assert!(has_network(&format!("{head}  eth0: 12 0\n")));
+    }
+}

@@ -1,0 +1,40 @@
+[package]
+name = "picture-helper"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Gives the pixels of a picture or a PDF page that is not trusted, decoded in a sandbox made for that one file (os/docs/picture-helper.md)"
+publish = false
+
+[lib]
+name = "picture_helper"
+path = "src/lib.rs"
+
+# What a program starts. It never reads more of the file than its first bytes.
+[[bin]]
+name = "picture-helper"
+path = "src/main.rs"
+
+# What it starts in the sandbox, installed in picture-decoders/ beside it.
+[[bin]]
+name = "jpeg"
+path = "src/decoders/jpeg.rs"
+
+[[bin]]
+name = "library"
+path = "src/decoders/library.rs"
+
+[[bin]]
+name = "loader"
+path = "src/decoders/loader.rs"
+
+[[bin]]
+name = "page"
+path = "src/decoders/page.rs"
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+debug = false
+panic = "abort"
