@@ -102,19 +102,18 @@ with the same fields.
   was worked out from the laid-out size, and reached the compositor only with the surface's first
   drawn frame: on a slow machine (about a second of CPU on the image's virtual machine) the
   session's first windows were placed on the whole screen and moved when the space came.
-- **Mounted means shown.** Unmounting hides the surface (and gives back the keyboard and the
-  reserved space); mounting it again shows it.
+- **Mounted means shown.** Unmounting closes the surface, and gives back the keyboard, the reserved
+  space and its memory. Mounting it again makes another, as quickly as the first (T808).
 - **Several surfaces** (T808; [proposals/several-surfaces.md](proposals/several-surfaces.md)). An app
   mounts as many as it wants, each with its own level, size, pointer, keyboard and display. A change
   in one draws nothing in the others.
   - **A surface is known by its `name`.** One removed and mounted again in the same update, by
     another component too, never leaves the screen. Of two with one name, the second is not shown,
-    and one line says so. Do not make names up as the app runs: a surface that is gone is kept,
-    hidden, for its name.
+    and one line says so.
   - **A new `name`, or a `keyboard` changed to or from `onPress`, replaces the surface at once**: it
     is closed and another made, in one update. What is in it stays as it is: its components' state,
     and what was typed.
-  - **Those of one level** are stacked in the order they were first shown. One that must be above
+  - **Those of one level** are stacked in the order they were shown. One that must be above
     another has a higher level.
   - **`useDisplayScale`** gives a component the scale of the display its own surface is on. A
     listener for keys that nothing else used (`addKeyListener`) hears those of every surface; given

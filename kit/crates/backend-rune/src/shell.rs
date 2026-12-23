@@ -3,10 +3,9 @@
 //!
 //! The app starts without a window. Each `shell_surface` at the top of the program's tree has an
 //! overlay of the renderer, whose own state draws that root of the tree (host.rs). Mounted means
-//! shown: removing the element hides the surface, which is kept under its name, and mounting one of
-//! that name again shows it. A surface is known by its name: an element that goes and another of
-//! the same name that comes, in one batch or in two, are one surface. Of two with one name the
-//! second is not shown.
+//! shown: removing the element closes the surface. One is known by its name: an element that goes
+//! and another of the same name that comes in the same batch are one surface, which stays on the
+//! screen. Of two with one name the second is not shown.
 //!
 //! A batch is applied by the app's own state, which draws nothing; each surface it changed then
 //! takes its share (host.rs), and the others draw no frame for it ([`after_batch`]).
@@ -40,7 +39,7 @@ static APP_ID: OnceLock<Option<String>> = OnceLock::new();
 static TABLE: Mutex<Table> = Mutex::new(Table { surfaces: Vec::new(), declared: Vec::new(), slots: 0, shows: 0, is_ever_shown: false, used: Used { slot: None, node: None } });
 
 struct Table {
-    /// In the order they were made: those shown, and those hidden and kept under their name.
+    /// In the order they were made.
     surfaces: Vec<Surface>,
     /// What the tree declared at its last batch, in order.
     declared: Vec<Declared>,
@@ -57,7 +56,7 @@ struct Surface {
     /// renderer's inspect socket knows it.
     overlay: &'static str,
     handle: OverlayHandle<Host>,
-    /// The element it draws, or drew last.
+    /// The element it draws.
     node: NodeId,
     /// What was last asked of the overlay, to change only what changed.
     asked: ShellSurface,
@@ -139,7 +138,8 @@ fn table() -> MutexGuard<'static, Table> {
 /// its own number, so that an answer about an earlier show changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Phase {
-    Hidden,
+    /// Made, and not asked to be shown yet.
+    Made,
     Opening { show: u32 },
     Shown { show: u32 },
     /// The display server took it away (its display went), which the app was told (`onClose`). Its
@@ -154,15 +154,12 @@ enum PhaseEvent {
     ShowRequested { show: u32 },
     /// A frame of that show was presented.
     FramePresented { show: u32 },
-    /// We hid it.
-    Hidden,
-    /// It was hidden, that show or whichever it is, and not by us.
+    /// It was hidden, that show or whichever it is, and not by us, who only close.
     TakenAway { show: Option<u32> },
 }
 
 fn step(phase: Phase, event: PhaseEvent) -> Phase {
     match (phase, event) {
-        (_, PhaseEvent::Hidden) => Phase::Hidden,
         (_, PhaseEvent::ShowRequested { show }) => Phase::Opening { show },
         (Phase::Opening { show }, PhaseEvent::FramePresented { show: s }) if s == show => Phase::Shown { show },
         (Phase::Opening { show } | Phase::Shown { show }, PhaseEvent::TakenAway { show: s }) if s.is_none_or(|s| s == show) => Phase::Taken,
@@ -175,7 +172,7 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
-/// The overlay that draws the surface whose element is `node`, or did last.
+/// The overlay that draws the surface whose element is `node`.
 pub(crate) fn drawing(node: NodeId) -> Option<OverlayHandle<Host>> {
     table().of_node(node).map(|s| s.handle.clone())
 }
@@ -185,7 +182,7 @@ pub(crate) fn of_slot(slot: Slot) -> Option<OverlayHandle<Host>> {
     table().of_slot(slot).map(|s| s.handle.clone())
 }
 
-/// The overlays of all the surfaces, the hidden ones too.
+/// The overlays of all the surfaces, those taken away too.
 pub(crate) fn all() -> Vec<OverlayHandle<Host>> {
     table().surfaces.iter().map(|s| s.handle.clone()).collect()
 }
@@ -463,7 +460,8 @@ fn show(s: &mut Surface, show: u32) {
     s.step(PhaseEvent::ShowRequested { show });
 }
 
-/// The surface is hidden: unless we did it, its app is told that it was closed (`onClose`), once.
+/// The surface is hidden, which we never ask for: its app is told that it was closed (`onClose`),
+/// once.
 fn taken_away(slot: Slot, show: Option<u32>) {
     let node = {
         let mut table = table();
@@ -556,7 +554,7 @@ pub(crate) struct Batch {
 }
 
 /// After a batch has been applied to the tree, on the drawing thread: makes, shows, changes and
-/// hides the surfaces as the tree declares them, and leaves each its share of what the batch asks.
+/// closes the surfaces as the tree declares them, and leaves each its share of what the batch asks.
 pub(crate) fn after_batch(program: &Rc<Program>, batch: Batch) {
     let asked: Vec<(NodeId, ShellSurface)> = program.tree().shell_surfaces().into_iter().map(|(id, s)| (id, s.clone())).collect();
     let mut unanswered = Vec::new();
@@ -573,7 +571,8 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Batch) {
 
         let mut shares: HashMap<Slot, Share> = HashMap::new();
         let mut after: HashMap<NodeId, Slot> = HashMap::new();
-        // Taken out of the table: replaced by another, which their name or their keyboard asks.
+        // Taken out of the table: no longer declared, or replaced by another, which their name or
+        // their keyboard asks.
         let mut closing: Vec<Surface> = Vec::new();
         let shown: Vec<_> = asked.iter().zip(&table.declared).filter(|(_, d)| !d.is_second).map(|(a, _)| a.clone()).collect();
         for (node, s) in shown {
@@ -590,22 +589,9 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Batch) {
             }
             after.insert(node, slot);
         }
-        // Those the tree no longer declares: hidden and kept under their name, but for one whose
-        // element has another name now.
-        let mut i = 0;
-        while i < table.surfaces.len() {
-            let s = &mut table.surfaces[i];
-            let is_declared = after.values().any(|slot| *slot == s.slot);
-            if !is_declared && after.contains_key(&s.node) {
-                closing.push(table.surfaces.remove(i));
-                continue;
-            }
-            if !is_declared && s.phase != Phase::Hidden {
-                s.handle.hide();
-                s.step(PhaseEvent::Hidden);
-            }
-            i += 1;
-        }
+        let (declared, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut table.surfaces).into_iter().partition(|s| after.values().any(|slot| *slot == s.slot));
+        table.surfaces = declared;
+        closing.extend(gone);
         // An element drawn by another surface from here on takes what is typed in it along.
         for (node, slot) in &after {
             if let Some(from) = before.get(node).filter(|from| *from != slot) {
@@ -643,7 +629,7 @@ pub(crate) fn after_batch(program: &Rc<Program>, batch: Batch) {
             let Some(s) = s else { continue };
             share.is_animated = batch.is_animated && share.is_changed;
             share.landing.push(batch.landing.clone());
-            if share.is_changed && s.is_requested() && let Some(p) = &batch.presenting {
+            if share.is_changed && share.closes.is_none() && s.is_requested() && let Some(p) = &batch.presenting {
                 share.presenting.push(p.clone());
                 is_shown_by_one = true;
             }
@@ -681,7 +667,7 @@ impl Table {
                 true
             });
         }
-        self.surfaces.push(Surface { slot, overlay, handle, node, asked, phase: Phase::Hidden, is_ever_shown: false, is_said_taller: false, is_elsewhere: false });
+        self.surfaces.push(Surface { slot, overlay, handle, node, asked, phase: Phase::Made, is_ever_shown: false, is_said_taller: false, is_elsewhere: false });
         slot
     }
 
@@ -713,7 +699,7 @@ impl Table {
         }
         let wants_keys = now.keyboard == Keyboard::WhileShown;
         let had_keys = was_requested && was.keyboard == Keyboard::WhileShown;
-        // Also as it comes back: the display it names may have gone and come meanwhile.
+        // Also as it is shown again: the display it names may have gone and come meanwhile.
         if now.display != was.display || (!was_requested && now.display.is_some()) {
             if !is_made {
                 o.set_display(display(now));
@@ -917,13 +903,12 @@ mod tests {
 
     #[test]
     fn shown_only_once_its_first_frame_is_presented() {
-        let opening = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 1 });
+        let opening = step(Phase::Made, PhaseEvent::ShowRequested { show: 1 });
         assert!(matches!(opening, Phase::Opening { .. }), "asking is not showing");
         assert_eq!(step(opening, PhaseEvent::FramePresented { show: 1 }), Phase::Shown { show: 1 });
         // A frame of an earlier show changes nothing.
-        let again = step(Phase::Hidden, PhaseEvent::ShowRequested { show: 2 });
+        let again = step(Phase::Made, PhaseEvent::ShowRequested { show: 2 });
         assert_eq!(step(again, PhaseEvent::FramePresented { show: 1 }), again);
-        assert_eq!(step(Phase::Shown { show: 2 }, PhaseEvent::Hidden), Phase::Hidden);
     }
 
     #[test]
@@ -931,9 +916,8 @@ mod tests {
         let shown = Phase::Shown { show: 2 };
         assert_eq!(step(shown, PhaseEvent::TakenAway { show: Some(2) }), Phase::Taken);
         assert_eq!(step(shown, PhaseEvent::TakenAway { show: None }), Phase::Taken);
-        // The hide of an earlier show, answered late, and one we asked for.
+        // The hide of an earlier show, answered late.
         assert_eq!(step(shown, PhaseEvent::TakenAway { show: Some(1) }), shown);
-        assert_eq!(step(Phase::Hidden, PhaseEvent::TakenAway { show: Some(2) }), Phase::Hidden);
         assert_eq!(step(Phase::Taken, PhaseEvent::ShowRequested { show: 3 }), Phase::Opening { show: 3 });
     }
 

@@ -4,10 +4,14 @@ parts share one thread, so a part that takes long to draw holds up the rest.
 
 The bar's mark turns without end (test/app/surfaceGap.tsx). Meanwhile the launcher opens and closes,
 a word is typed in it, which changes its rows at each key, and the lock screen comes up and goes:
-the heaviest there are. The number is the longest time between two frames of the bar. Each is read
-twice: with the parts in one program, and in two, the bar in its own, which is what the program
-replaces. Every line has both, and the longest frame of the other part in the one program: its
-update (the view, layout, text) and its encoding (on the software path, the painting).
+the heaviest there are.
+
+- Held: no update of the launcher or the lock screen (its view, layout, text) takes as long as a
+  frame, 16 ms, so what they do on the thread makes the bar miss none.
+- Said: the longest time between two frames of the bar, with the parts in one program and in two, the
+  bar in its own, which is what the program replaces. Where there is no graphics card, as here, a
+  frame is painted by the processor (`encode`), which is most of that time; so it says nothing of a
+  machine that has one.
 
 Linux, in the headless session:
 
@@ -66,8 +70,7 @@ def read(work, together, rounds):
                 frames.setdefault((fr.get("window") or "").split(".")[-1], []).append(fr)
             seen = gaps([fr["at"] for fr in frames.pop("bar", [])])
             for name, drew in frames.items():
-                worst = max(drew, key=lambda fr: (fr["update"] or 0) + (fr["encode"] or 0))
-                seen[name] = {"frames": len(drew), "longest": {k: round(worst[k] or 0, 1) for k in ("update", "view", "encode")}, "built": worst["built"]}
+                seen[name] = {"frames": len(drew), "longest": {k: round(max(fr[k] or 0 for fr in drew), 1) for k in ("update", "view", "encode")}}
             return seen
 
         def opened(name):
@@ -109,7 +112,8 @@ def main():
             if a is None or b is None or two["at rest"]["longest_ms"] > 60:
                 not_judged(f"surface-gap.{what.replace(' ', '-')}", "the bar at rest missed frames here", seen)
             else:
-                check(f"surface-gap.{what.replace(' ', '-')}", True, seen)
+                updates = [part["longest"]["update"] for part in one[what].values() if isinstance(part, dict)]
+                check(f"surface-gap.{what.replace(' ', '-')}", (what == "at rest" or len(updates) > 0) and all(ms <= 16 for ms in updates), seen)
     except Exception as e:
         check("surface-gap", False, {"error": repr(e)[:800]})
     finally:

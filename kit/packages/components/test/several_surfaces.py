@@ -5,6 +5,7 @@ ordinary window, and under our compositor.
 - `five`: a background, a bar, a dock, a panel and an overlay of one program are shown, each at its
   size and place and on its level, with a window between them; a press on the overlay's square
   reaches the window under it (pointer="none"), one on the bar's button reaches the bar;
+- `memory`: what the three further surfaces cost the program, in memory only it uses;
 - `keys`: what is typed goes to the panel, which has the keyboard while it is shown, and is heard in
   no other surface; once it is gone, a press on the dock's field gives the dock the keyboard
   (keyboard="onPress");
@@ -106,6 +107,24 @@ def press(x, y):
 
 def value(a, id):
     return (find(a.tree(), id) or {}).get("value") or ""
+
+
+def used_mb(pid):
+    """What the process wrote itself and shares with no other."""
+    time.sleep(1)
+    with open(f"/proc/{pid}/smaps_rollup") as f:
+        return sum(int(l.split()[1]) for l in f if l.startswith("Private_Dirty:")) / 1024
+
+
+def memory(a, told):
+    """Two surfaces, five, and two again, once each was drawn before."""
+    readings = []
+    for names in (FIVE, ["background", "bar"], FIVE, ["background", "bar"]):
+        told.say(*names)
+        shown(a, *names)
+        readings.append(round(used_mb(a.p.pid), 1))
+    _, two, five_, again = readings
+    check("several.memory", True, {"two": two, "five": five_, "two_again": again, "first_five": readings[0]})
 
 
 def five(a, w, told):
@@ -377,7 +396,7 @@ def main():
         a.wait_sockets(30)
         ok, got = shown(a, "background", "bar", timeout=30)
         check("several.two.shown", ok, {"surfaces": got})
-        for name, f in (("five", lambda: five(a, w, told)), ("keys", lambda: keys(a, told)), ("others-stay", lambda: others_stay(a, told)),
+        for name, f in (("memory", lambda: memory(a, told)), ("five", lambda: five(a, w, told)), ("keys", lambda: keys(a, told)), ("others-stay", lambda: others_stay(a, told)),
                         ("same-name", lambda: same_name(a, w, told)), ("two-of-one-name", lambda: two_of_one_name(a, told)), ("replaced", lambda: replaced(a, told)),
                         ("display", lambda: display(a, told)), ("gap", lambda: gap(a, told))):
             try:
