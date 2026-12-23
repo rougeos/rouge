@@ -525,6 +525,21 @@ def through_the_helper(app):
     SEEN["the helper"] = {k: {a: str(b)[:60] for a, b in v.items()} for k, v in said.items()}
 
 
+def confined(pids):
+    """The program itself, while it is held: the two things that would undo the decoder's own sandbox,
+    or hide who the player is, are not there (os/services/now-playing/README.md)."""
+    manager = subprocess.run(["systemctl", "show", "-P", "MainPID", f"user@{UID}.service"], capture_output=True, text=True).stdout.strip()
+    spaces = lambda pid: [os.readlink(f"/proc/{pid}/ns/{n}") for n in ("mnt", "user", "pid", "net")]
+    said = []
+    for pid in pids:
+        with contextlib.suppress(OSError), open(f"/proc/{pid}/status") as f:
+            of = dict(l.split(":", 1) for l in f if ":" in l)
+            said.append([of["Seccomp"].strip(), of["NoNewPrivs"].strip(), of["CapEff"].strip(), spaces(pid) == spaces(manager)])
+    SEEN["the program: its system-call filter, new privileges, capabilities, the manager's namespaces"] = said
+    CHECKS["the program has no system-call filter and the namespaces of the person's manager, and can gain nothing"] = (
+        bool(said) and all(one == ["0", "1", "0" * 16, True] for one in said))
+
+
 # In the picture library's loader's place: memory it has written to, up to its own limit of 1 GiB.
 GREEDY = """#!/usr/bin/python3 -IS
 import time
@@ -540,9 +555,12 @@ JPEG_HEAD = "data:image/jpeg;base64," + text64(b"\xff\xd8\xff\xe0" + b"\0" * 400
 def limits(player):
     """The unit's: the largest picture fits, and what goes past ends with an answer and leaves nothing."""
     unit = dict(l.split("=", 1) for l in user(
-        "systemctl", "--user", "show", "-p", "MemoryMax,MemorySwapMax,TasksMax,RuntimeMaxUSec,LimitCORE,NoNewPrivileges,OOMPolicy,PrivateTmp,ProtectSystem,ProtectHome,"
-        "RestrictNamespaces,PrivateUsers,CollectMode,KillSignal", f"{NAME}@1.service").stdout.splitlines())
+        "systemctl", "--user", "show", "-p", "MemoryMax,MemorySwapMax,TasksMax,RuntimeMaxUSec,LimitCORE,NoNewPrivileges,OOMPolicy,CollectMode,DropInPaths",
+        f"{NAME}@1.service").stdout.splitlines())
     SEEN["the unit"] = unit
+    CHECKS["the unit's limits are the ones shipped"] = (
+        all(unit[k].isdigit() for k in ("MemoryMax", "TasksMax")) and unit["MemorySwapMax"] == "0" and unit["RuntimeMaxUSec"] == "6s"
+        and unit["LimitCORE"] == "0" and unit["NoNewPrivileges"] == "yes" and unit["OOMPolicy"] == "continue" and unit["DropInPaths"] == "")
     most = int(unit["MemoryMax"])
     for name, picture in LARGE.items():
         watch = Watch()
@@ -579,6 +597,7 @@ def limits(player):
             for pid in stopped:
                 with contextlib.suppress(OSError):
                     os.kill(int(pid), signal.SIGSTOP)
+            confined([pid for pid in stopped if stopped[pid] == "kit-artwork"])
             try:
                 got = s.recv(100)
             except OSError as e:
@@ -587,6 +606,20 @@ def limits(player):
         SEEN["a run that is stopped"] = [stopped, got[:40].decode("latin-1"), took]
         CHECKS["a run that is stopped: ended by the service manager after 6 seconds"] = "kit-artwork" in stopped.values() and got == b"" and 5.5 < took < 7.5
         CHECKS["and nothing is left of it"] = quiet() is not None
+    # Two connections that ask nothing, and a third.
+    start = time.monotonic()
+    ends = []
+    with connect() as a, connect() as b:
+        time.sleep(0.2)
+        for s in (connect(), a, b):
+            try:
+                got = s.recv(100)
+            except OSError as e:
+                got = type(e).__name__.encode()
+            ends.append([got.decode("latin-1"), round(time.monotonic() - start, 2)])
+    SEEN["a third connection, then the two that ask nothing"] = ends
+    CHECKS["a third connection is closed at once"] = ends[0][0] in ("", "ConnectionResetError") and ends[0][1] < 0.8
+    CHECKS["a connection that asks nothing is closed after a second"] = all(got == "" and at < 2.5 for got, at in ends[1:])
     one("a picture after all that", player.says("after the limits", INSIDE), "picture")
 
 

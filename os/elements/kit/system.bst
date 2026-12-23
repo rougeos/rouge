@@ -39,8 +39,8 @@
 # own lock: none of its crates enters kit's workspace, the renderer's build
 # or the compositor's. The helper is two packages of ours: kit-system, and
 # the library half of kit-artwork, which it links (what a song is, and what a
-# request for its picture says). So every crate of the program kit-artwork is
-# one of the helper's too, and the licence step's list covers both. The lock names 81 crates besides ours; Cargo
+# request for its picture says). The program kit-artwork is compiled from no
+# crate that the helper is not; the licence step reads both. The lock names 81 crates besides ours; Cargo
 # resolves a lock for every platform, so all 81 are vendored, and 58 are
 # compiled on Linux, the same on x86_64 and aarch64. Moving the commit: with the other five
 # elements, `os/tools/bst source track kit/system.bst`, then the git_repo
@@ -48,8 +48,8 @@
 #
 # Licences: the list of record is kit/system/README.md's table of the 58
 # compiled crates, which the framework's coordinator keeps with the lock.
-# The build fails if the crates compiled here (cargo tree, for this package
-# and platform) are not exactly that table's, if the packages of our own
+# The build fails if the crates compiled here (cargo tree, for both programs
+# and this platform) are not exactly that table's, if the packages of our own
 # among them are not kit-system and kit-artwork alone, if the vendored
 # folders are not exactly the lock's packages, if a compiled crate has neither
 # a licence file nor a licence field, or if its licence is MPL or GPL-family with no
@@ -149,13 +149,15 @@ config:
     [ "$nl" -eq 58 ] || { echo "licences: kit/system/README.md lists $nl compiled crates, 58 expected"; exit 1; }
     # To a file first: in a pipe, a failed cargo tree would leave an empty
     # list and a check that passes.
-    (cd kit/system && cargo tree --frozen --offline -p kit-system -e normal,build \
+    (cd kit/system && cargo tree --frozen --offline -p kit-system -p kit-artwork -e normal,build \
        --prefix none --format '{p}|{l}') > compiled.raw
     sort -u compiled.raw > compiled.txt
     mkdir -p "$out"
     printf 'crate\tlicence field\tfiles\n' > "$out/INDEX"
     n=0; ours=" "
     while IFS='|' read -r p lic; do
+      # The line between the two programs' trees.
+      [ -n "$p" ] || continue
       lic=${lic% (\*)}
       set -- $p
       c="$1-${2#v}"
