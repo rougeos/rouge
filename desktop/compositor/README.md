@@ -1416,6 +1416,9 @@ What a client can and cannot do today:
   thousands of windows makes every commit slower (not measured).
   - The lists a surface sends are bounded, and the lists an app's surfaces send are bounded
     together (`src/damage.rs`).
+  - The list of types a copy or a drag announces is bounded: the first 256, and of those as many as
+    come to 16 KiB with their names (`src/copied.rs`, T1008; step `copied_types`). It still pastes.
+    The longest lists found in real apps are 30 types and 1,076 bytes.
 - No panic a client can cause is known: arithmetic on client numbers saturates. The check runs
   the `checked` build, with overflow checks on, so that an overflow we missed fails the check;
   the product binary is the release build, where such an overflow wraps, so a client that caused

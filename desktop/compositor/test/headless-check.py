@@ -2017,6 +2017,63 @@ def kept_awake(renderer, target, work):
 
 
 
+def copied_types(renderer, target, work):
+    """A copy's list of types is bounded (src/copied.rs): the first ones are
+    kept, whether it is copied or dragged, and it pastes as before."""
+    rt = os.path.join(work, renderer + "-copied-types")
+    os.mkdir(rt, 0o700)
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-copied-types", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"})
+    probes = []
+    try:
+        a, b = (Probe(target, cenv) for _ in range(2))
+        probes += [a, b]
+        for pr in (a, b):
+            pr("toplevel 300 200 3355aa")
+            pr("clipboard")
+        windows = ask(ctl, {"cmd": "windows"})["windows"]
+
+        def told(i, types):
+            """What the second window is told of the first's copy, and what it pastes."""
+            ask(ctl, {"cmd": "test_focus", "id": windows[0]["id"]})
+            a(types)
+            a(f"copy {i}")
+            ask(ctl, {"cmd": "test_focus", "id": windows[1]["id"]})
+            r = b("told-types")
+            asked = b("paste")
+            a("told-types")  # (it reads its events)
+            return r, b("pasted") if asked == "asked" else asked
+
+        for i, (what, types, want) in enumerate((
+                ("a list of 30 types of 40 letters is told whole", "types 29 40", "30 types 1170 bytes first text/plain last x/28"),
+                ("of 256 types all are", "types 255 20", "256 types 5110 bytes first text/plain last x/254"),
+                ("of 257 the first 256", "types 256 20", "256 types 5110 bytes first text/plain last x/254"),
+                ("of 1,000 types the first 256", "types 999 20", "256 types 5110 bytes first text/plain last x/254"),
+                # (30 KB: a client's library gives up on much more than its socket takes at once.)
+                ("of 150 types with names of 200 letters, the first ones up to 16 KiB", "types 149 200", "82 types 16210 bytes first text/plain last x/80"))):
+            r = told(i, types)
+            check(r == (want, f"text {i}"), f"{renderer}: what is copied: {what}, and it pastes: {r} (T1008)")
+
+        # The same of a drag, over the other window.
+        ask(ctl, {"cmd": "test_focus", "id": windows[0]["id"]})
+        w = [next(w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == x["id"]) for x in windows]
+        at = (w[0]["x"] + 5, w[0]["y"] + 5)
+        n = int(a("pointer").split()[3])
+        ask(ctl, {"cmd": "test_motion", "x": at[0], "y": at[1]})
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": "press", "still": True})
+        wait_for(lambda: int(a("pointer").split()[3]) > n, 2)
+        a("types 999 20")
+        r = a("drag")
+        over = (w[1]["x"] + w[1]["width"] - 5, w[1]["y"] + w[1]["height"] - 5)
+        ask(ctl, {"cmd": "test_motion", "x": over[0], "y": over[1]})
+        r = (r, b("told-types"))
+        ask(ctl, {"cmd": "test_button", "x": over[0], "y": over[1], "state": "release", "still": True})
+        check(r == ("ok", "256 types 5110 bytes first text/plain last x/254"), f"{renderer}: what is dragged: of 1,000 types the first 256: {r} (T1008)")
+    finally:
+        for p in probes:
+            p.close()
+        stop(comp, log)
+
+
 def nobody_there(renderer, target, work):
     """T764: a piece of the shell is told when nobody has used the machine
     for the time it asks for, and at the first input again (idle.rs); what
@@ -16724,7 +16781,7 @@ STEP_SECONDS = {
     # arm64 build machine.
     "connections": (7, 7),
     "buffers_held": (8, 8),
-    "sandboxed": (3, 3),
+    "sandboxed": (3, 3), "copied_types": (2, 2),
     "callback_times": (4, 4),
     # T764: 15.8 s with each renderer on the remote build machine (7 s of it
     # fixed waits), 16.0 s at 2 CPUs; not yet measured on a runner.
@@ -16847,7 +16904,7 @@ def main():
     ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, nobody_there, kept_awake]
+    steps = [run, protocol, popup_grabs, popup_parents, surface_parents, shell, layer_first, callback_times, cascade, session_ready, stage1, painter, painter_front, window_frames, server_frames, shapes, dark_fallback, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, crowds, outermost, cursors, cursor_pictures, scrolling, toolkits, glides, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, bar_menus, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, popup_exit, fill_wallpaper, unreadable, connections, buffers_held, sandboxed, copied_types, nobody_there, kept_awake]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.pictures:
