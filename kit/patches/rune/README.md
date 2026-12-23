@@ -7,6 +7,7 @@ We make no requests to Rune's maintainers for now (D67).
 
 This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves), and a Wayland window's own activated state (`window-activated.patch`, T593, on `pin-2026-12-23c`): `App::on_activated`, which kit's module does not build without.
 This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), a gradient's parts drawn over their own stretch only (`gradient-segment-quads.patch`, T684, on `pin-2026-12-23b`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
+This folder is the record of what each patch is for: one note per patch, and the file of a patch when it has one. `proposed/` holds patches that are written but not carried on the fork (how to build with one: "Building with a proposed patch" below): a Vulkan fix for the Linux VM (spec 13, section 8.1), the input hold (`input-hold.patch`, T444, on `pin-2026-12-22f`; its note is below), a see-through window's first frame from the CPU painter on Wayland (`wayland-transparent-cpu-first.patch`, T766, on `pin-2026-12-23c`; its note is below), and upstream's fix of a use-after-free in the Wayland drag source on a lost display (`wayland-dead-display.patch`, upstream's `f61b535cf4` of 2026-12-17, taken onto today's base without its tests, and seen to compile with kit's native module on Linux, T042; D215 has security fixes picked onto the base between moves).
 
 ## Building with a proposed patch
 
@@ -1952,6 +1953,33 @@ once more, for content whose surroundings depend on the size.
 - **Upstream**: general, no change in pixels or interfaces: worth offering.
 - **Rebase**: `base_vs` in `shader.wgsl`, in its two copies (`rune-render-core` and
   `rune-paint`), which must stay the same.
+### Linux: a see-through window opens on the CPU painter too (T766)
+
+- **What**: `proposed/wayland-transparent-cpu-first.patch`, written on `0a1cf38f`
+  (`pin-2026-12-23c`). On Wayland, with the adapter chosen by the renderer (`WGPU_ADAPTER_NAME`
+  unset), a transparent window opens by the rules of an opaque one: its first frame comes from the
+  CPU painter, in `wl_shm` buffers with alpha, and it moves to the GPU once that is ready, or
+  stays on the painter when the GPU is a software one. `RUNE_CPU_FIRST=only` now keeps such a
+  window on the painter too; `off` still opens it on the GPU. X11, a pinned adapter and the other
+  systems are as before. One rule, `CpuFirst::linux_transparent_opens_as_opaque`, asked in
+  `opens_on_cpu`; the handover and the buffers were there already.
+- **Why**: every app window is transparent on our compositor since the material (T530), and so
+  waited for the GPU's driver, device and programs before its first frame.
+- **Used by**: every app window with its title bar hidden, on our compositor.
+- **Measured** on the remote build machine, which draws in software (medians of 12, 2026-12-23):
+  the first frame of Files after 68 ms where it took 125, of a small app after 35 where it took 97
+  (an opaque window: 32). With the software GPU counted as a real one for the test, the painter's
+  last frame and the GPU's first were the same to the pixel, nine times of nine.
+- **Needs**: the backend's fix of T668 (on `main` since 2026-12-23), which releases a window's shape
+  and material objects before the window is destroyed. Without a fix, 14 of 24 processes of an app
+  that runs without a window died as their see-through window was closed on the painter: the
+  backend sent a request to the closed window's freed surface.
+- **Tests**: none in the renderer (its suite is never compiled). In the framework, behaviour
+  `see-through-start.on-cpu` and `see-through-start.no-later`, which fail without the patch.
+- **To drop it**: `see-through-start` fails, and app windows open later by what the GPU takes.
+- **Upstream**: general; worth offering.
+- **Rebase**: `opens_on_cpu` in `rune-host`'s `window/cpu_first.rs`, and the comments that say
+  which windows open on the painter.
 - **In the pin**: not yet.
 
 ## Open
