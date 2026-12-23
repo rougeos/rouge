@@ -37,8 +37,9 @@
 //!   {"cmd":"scrolling"} how a finger's travel becomes scroll distance
 //!                       (scroll.rs): `gain`, `v_half`, `top`, `v_grow`, the
 //!                       defaults
-//!   {"cmd":"set_tint","color":"#ba6047"}  the wallpaper's color, which the
-//!                       materials' fills are tinted by (fill.rs); null for none
+//!   {"cmd":"set_tint","color":"#ba6047"}  what the materials' fills are
+//!                       tinted by (fill.rs) in place of the wallpaper's
+//!                       color; null for none. Only with test input on
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
 //!                       any of them set now, the others kept;
 //!                       "gain":"default" alone for the defaults
@@ -147,9 +148,8 @@ enum Request {
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
     SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64>, steps: Option<bool> },
-    /// The wallpaper's color, which the materials' fills are tinted by (fill.rs): "#rrggbb", or
-    /// null for none. Until the wallpaper is a picture the compositor draws (T810), only this
-    /// gives one.
+    /// The color the materials' fills are tinted by (fill.rs), in place of the wallpaper's own:
+    /// "#rrggbb", or null for none. The check's alone.
     SetTint { color: Option<String> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
@@ -874,7 +874,8 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                     None => Err("color: #rrggbb, or null"),
                 },
             };
-            match tint {
+            // The wallpaper's color is the wallpaper's to give: another is the check's alone.
+            match tint.and_then(|t| if state.test_input { Ok(t) } else { Err("test input is off") }) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok(tint) => {
                     state.set_tint(tint);

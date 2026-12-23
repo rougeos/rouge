@@ -682,8 +682,9 @@ shares no build with the renderer.
     at a time and never outside its curve, and the material's own are square.
   - What the window's mode shows of a larger buffer is cut straight, for the fill and the blur: a
     part keeps its own round corners and gets none where it is cut (`PxPart::cut`).
-  - `{"cmd":"set_tint","color":"#ba6047"}` on the control socket gives the color, `null` none.
-    Nothing else gives one until the compositor draws the wallpaper itself (T810).
+  - The color is the mean of the wallpaper the compositor draws (`src/wallpaper.rs`), and there is
+    no tint with no wallpaper. The check gives another with
+    `{"cmd":"set_tint","color":"#ba6047"}` on the control socket, `null` for none.
 - **Where a window resizes** (T448; `src/grips.rs`, one pure function, `grip`, that decides both
   the cursor shown and the resize a press starts; the study, the measurements and the pictures in
   [docs/proposals/resize-grips.md](docs/proposals/resize-grips.md)). For a server-framed window
@@ -1720,6 +1721,11 @@ in the end; under an opaque window none keeps a picture on pixman. A new color i
 a tint and without. Eleven round parts one over the other fill each of their pixels once, and none
 beside them, nor outside a window's curve. Sixteen round parts with a new color at each frame, then
 20,000 colors, leave the compositor answering (its times printed). A killed client leaves no fill.
+
+And the fill with the wallpaper the compositor draws (`fill_wallpaper`): the tint is the gradient's
+own mean, an opaque fill is the tone the design's code gives for it, light and dark, at scale 1 and
+2, and with no wallpaper there is none. `--pictures DIR` keeps the display with one window that is
+all chrome, tinted and not, to look at; the workflow keeps them beside its log.
 
 Then the outside reviews' round on the shape (`shape_review`, each check naming its point), each
 part on a compositor of its own: `set_controls` and a window geometry at the limits of an int, the

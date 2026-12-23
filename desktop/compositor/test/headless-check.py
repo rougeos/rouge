@@ -12850,6 +12850,69 @@ def materials(renderer, target, work):
         run_at(scale)
 
 
+# Where pictures to look at are kept (`--pictures`); None: nowhere.
+PICTURES = [None]
+
+
+def fill_wallpaper(renderer, target, work):
+    """T816 with T810: the fills take the color of the wallpaper that the compositor draws. With
+    nothing asked, the tint is the gradient's own mean, and an opaque fill is the tone that the
+    design's code gives for it (kit/apps/prototypes/materials/wallpaper-tint.ts, `tint` at 0.3),
+    light and dark. With `--pictures`, the display at scale 1 and 2, light and dark, to look at: a
+    window that is all chrome, filled by the compositor, and the same with no tint. With no
+    wallpaper there is no tint."""
+    MEAN = "#5f5064"
+    LOOKS = {"light": ("e5e5e5", "cc", (0xe8, 0xe3, 0xea)), "dark": ("181818", "c2", (0x1a, 0x17, 0x1b))}
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    global SIZE
+    size0 = SIZE
+    for scale, wall in ((1, True), (2, True), (1, False)):
+        name = f"{renderer} s{scale}{'' if wall else ' no wallpaper'}"
+        rt = os.path.join(work, f"{renderer}-fw-{scale}{'' if wall else 'n'}")
+        os.mkdir(rt, 0o700)
+        SIZE = (size0[0] * scale, size0[1] * scale)
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-fw-{scale}{'' if wall else 'n'}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{tp} --set s --design-shadow"), plain=not wall)
+        finally:
+            SIZE = size0
+        pr = None
+        try:
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            told = ask(ctl, {"cmd": "material"})["tint"]
+            check(told == (MEAN if wall else None), f"{name}: the fills are tinted by the wallpaper's own color: {told} (tint)")
+            for look, (rgb, alpha, tone) in LOOKS.items():
+                pr = Probe(target, cenv)
+                bad = [a for a in (pr(c) for c in ("material version 2", "toplevel 560 380 03000000", "shape radius 18", "shape commit",
+                                                   "material win rects 0 0 560 380 0", f"material win fill {rgb}ff", "material win commit"))[1:] if a != "ok"]
+                w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]), None), 5)
+                at = [round((w["x"] + 280) * scale), round((w["y"] + 190) * scale), 1, 1]
+                want = tone if wall else tuple(int(rgb[k:k + 2], 16) for k in (0, 2, 4))
+                got = [None]
+
+                def there():
+                    got[0] = pixel(png_rgba(ask(ctl, {"cmd": "picture", "rect": at}, timeout=30)["png"])[2], 0, 0)
+                    return close(got[0], want, 1)
+                ok = wait_for(there, 3, 0.1)
+                check(ok, f"{name}: {look}: an opaque fill: {got[0]}, want {want}; answers {bad} (tone)")
+                if PICTURES[0] and wall:
+                    pr(f"material win fill {rgb}{alpha}")
+                    pr("material win commit")
+                    for color, tag in ((MEAN, ""), (None, "-untinted")):
+                        ask(ctl, {"cmd": "set_tint", "color": color})
+                        time.sleep(0.4)
+                        with open(os.path.join(PICTURES[0], f"fill-{look}-{scale}-{renderer}{tag}.png"), "wb") as out:
+                            out.write(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])
+                    ask(ctl, {"cmd": "set_tint", "color": MEAN})
+                pr.close()
+                pr = None
+                wait_for(lambda: not ask(ctl, {"cmd": "windows"})["windows"], 5)
+        finally:
+            if pr:
+                pr.close()
+            stop(comp, log)
+
+
 def fills(renderer, target, work):
     """T816: the material's fill (rouge_material_v1 version 2, set_fill; src/fill.rs): the client
     leaves its material unpainted and the compositor paints the color it told, tinted by the
@@ -13668,6 +13731,8 @@ STEP_SECONDS = {
     "materials": (25, 23),
     # T816: 21.5 s pixman, 23.4 s gles on a runner (three compositors).
     "fills": (22, 23),
+    # T816 with T810: not yet measured on a runner (three compositors, two windows each).
+    "fill_wallpaper": (12, 14),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
@@ -13797,11 +13862,15 @@ def main():
     ap.add_argument("--target", default=os.environ.get("CARGO_TARGET_DIR", "target") + "/checked")
     ap.add_argument("--only", help="some steps, by name (comma-separated), for a quick local run")
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
+    ap.add_argument("--pictures", help="a folder to keep pictures to look at in (fill_wallpaper)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, unreadable, connections, buffers_held, sandboxed]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, wallpaper, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, fills, fill_wallpaper, unreadable, connections, buffers_held, sandboxed]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
+    if a.pictures:
+        os.makedirs(a.pictures, exist_ok=True)
+        PICTURES[0] = a.pictures
     if a.only:
         steps = [f for f in steps + ASKED if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]

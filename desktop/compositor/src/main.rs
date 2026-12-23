@@ -367,6 +367,8 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.shader_corners = state.backend.round_program();
     state.material_global.set_drawn(args.material);
     state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
+    // The materials' fills follow it (fill.rs).
+    state.set_tint(state.wallpaper.color);
     if let Some(why) = state.logical_refusal(state.scale()) {
         tracing::warn!("{why}: 1 instead");
         let _ = state.set_scale(1.0, None);
