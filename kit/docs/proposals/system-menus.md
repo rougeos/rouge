@@ -8,6 +8,37 @@ The owner, 2026-12-22, on the faults of our own popup menus on macOS (T621):
 > If macOS support is so annoying, could we use native menus on mac? They're close enough that
 > they should be compatible no?
 
+## The verdict so far
+
+Gains, the strongest first:
+
+- **The two faults of our own popup menus on macOS are gone (T621).** Command-W closes the window
+  with a menu open, and a press on the desktop beside an open menu only closes the menu. In a
+  popup of our own, Command-W does not reach the window, and the press on the desktop reaches the
+  desktop too, which moves every window aside.
+- The menu leaves the window at its edges, which is what the owner asked for, and has the
+  system's material: nothing of ours blurs what is behind it.
+- Keys, type-ahead, Escape, a press held and released on an item: the system's own.
+
+Losses that one small patch of ours to the renderer would fix, about 30 lines and its tests.
+Estimated from reading the renderer; the patch is not written.
+
+- **The look**, about 10 lines. The menu follows the system's light or dark, not the app's.
+  Nobody meets this today: only our tests and the canvas can give an app a look of its own. The
+  renderer works out the window's look for the menu and does not use it on macOS. Nothing stays
+  lost after it.
+- **The width**, about 10 lines. A button's menu is as wide as its text or its button, not our
+  160 points. A select's is already as wide as its button. After it, a submenu is still as wide
+  as its text.
+- **The gap**, about 10 lines. The menu covers about 5 points of its button's bottom edge, where
+  ours leaves 2: AppKit puts the menu's content, not its edge, at the place it is given. After
+  it, the 5 points are still a number we measured, on macOS 15.8.3 alone, so the gap may be off
+  by a little on another version.
+
+Losses that stay after that patch: no icons, start alignment only, a group's label as a disabled
+item, no red for a destructive item, the system's own rows and text instead of our design, and
+the first two limits below.
+
 ## What it is
 
 On macOS, with `KIT_SYSTEM_MENUS=1`, a menu, a context menu and a select's list open as the
@@ -57,8 +88,8 @@ Three limits come with the renderer's interface:
 - The menu shows the entries as they were when it opened. Ours follows a change.
 - An app cannot close it. If the app removes the menu's component meanwhile, the menu stays up
   until the person closes it, and what they choose then is dropped.
-- The menu has the system's look, light or dark, not the app's. They differ only in an app, or a
-  part of one, that names its own.
+- The menu has the system's look, light or dark, not the app's. They differ only where an app has
+  a look of its own, which only our tests and the canvas can ask for.
 
 What comes with it on macOS: the system's material, keyboard navigation, type-ahead, Escape and
 VoiceOver. On this path, that answers the blur (T530) and the screen reader question (P2) for
@@ -70,7 +101,7 @@ Nothing of the renderer or of AppKit appears in what a developer writes.
 
 - **Protocol.** `docs/protocol.md`, "A menu shown by the system": the entries as data (value,
   label, isDisabled, isChecked, shortcut, submenu, separator, group); where it opens (an
-  element's key, or a point in window points); a select's chosen value; a minimum width.
+  element's key, or a point in window points); a select's chosen value.
 - **Backend.** One file, `crates/backend-rune/src/system_menus.rs`, the only place that names
   the renderer's menu. (`platform.rs` asks it whether to leave the renderer's menus on.) It reads `KIT_SYSTEM_MENUS=1` once, on macOS only. Two request ops:
   `system-menus` (on or off) and `system-menu` (open one). One event, `system-menu-closed`
@@ -119,7 +150,7 @@ fallback is the macOS test VM's screen, of our own app only.
 
 ## What was measured
 
-Hosted run 51289986829, 2026-12-23, macOS 15.8 on the workflow's runner, input posted through the
+Hosted run 51289986829, 2026-12-23, macOS 15.8.3 on the workflow's runner, input posted through the
 system.
 
 - Work as asked: opening past the window's edge, Escape, the arrows and Enter, a typed letter, a
@@ -139,7 +170,8 @@ system.
 None of these is in the trial.
 
 - A call that closes an open menu, for an app that takes its menu away: not sized.
-- The app's own look, light or dark, given to the menu: not sized.
+- The window's look, a minimum width and a gap under the button: about 30 lines together ("The
+  verdict so far").
 - An item's image from our icon, drawn as a template image: about 100 to 150 lines.
 - Section headers for a group's label (macOS 14 and later; a disabled item before): about 40 to
   60 lines.

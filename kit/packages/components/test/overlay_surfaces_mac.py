@@ -576,7 +576,7 @@ def pictures(work, pointer, path, shooter, out):
     """The menu, the select, and the context menu with its submenu, light and dark. Dark is asked
     of the app and, by an argument AppKit reads for this process alone, of the system's own menus,
     which follow the system's look and not the app's; no setting is changed."""
-    taken = []
+    taken, without = [], []
     for look in ("light", "dark"):
         a = MacApp(work, pointer, path, f"pictures-{look}", ("-AppleInterfaceStyle", "Dark") if look == "dark" else ())
         try:
@@ -593,8 +593,9 @@ def pictures(work, pointer, path, shooter, out):
                 if not wait_for(lambda: is_open(a, node), 5, 0.05):
                     raise Unjudged(f"no {name} to take a picture of")
                 a.settle()
+                # One without its submenu is told at the end, so that the others are still taken.
                 if name == "context" and not open_submenu(a, w, before):
-                    raise Unjudged(f"no submenu to take a picture of; taken: {', '.join(taken)}")
+                    without.append(look)
                 time.sleep(0.6)
                 file = os.path.join(out, f"{name}-{look}-{path}.png")
                 taken.append(f"{os.path.basename(file)} {picture_of(a, shooter, file)}")
@@ -608,6 +609,8 @@ def pictures(work, pointer, path, shooter, out):
         finally:
             a.stop()
     print(f"MEASURE os.{path}.pictures: {', '.join(taken)}", flush=True)
+    if without:
+        raise Unjudged(f"the context menu's picture has no submenu: {', '.join(without)}")
 
 
 def desktop(work, pointer, path):
