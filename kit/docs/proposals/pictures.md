@@ -141,8 +141,8 @@ this step before it is installed that way.** A PDF there also waits for Poppler 
 
 The stand-in is a parameter inside the package, which only its tests reach. An app's environment
 cannot choose which program decodes. The real helper is only in the base's image, so its rows are a
-script of kit's that takes the helper's path, run by the base's image tests (asked of the OS
-coordinator).
+script of kit's, `packages/pictures/test/realHelper.mjs`, that takes the helper's path and is run by
+the base's image tests (agreed with the OS coordinator).
 
 ## 7. What is measured
 

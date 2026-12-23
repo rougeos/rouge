@@ -1,8 +1,9 @@
 # @rouge-kit/pictures
 
 The pixels of a picture, or of a page of a PDF, that the app did not make. The base's picture helper
-decodes the file in a sandbox made for it alone (T675, `os/docs/picture-helper.md`); the app gets pixels the framework draws, or one word for why there are none. Nothing is decoded in the
-app's process, and there is no way to decode without the helper.
+decodes the file in a sandbox made for it alone (T675, `os/docs/picture-helper.md`); the app gets
+pixels the framework draws, or one word for why there are none. Nothing is decoded in the app's
+process, and there is no way to decode without the helper.
 
 The design, and what is still to come, is in
 [docs/proposals/pictures.md](../../docs/proposals/pictures.md).
@@ -56,4 +57,8 @@ of a `failed` is written to the log, without the file's name.
 ## Tests
 
 `npm test` starts a program of the tests' own in the helper's place (`test/standIn.mjs`), on Linux
-and macOS. The real helper with real files is checked on the base's image, which is where it is.
+and macOS.
+
+The real helper is only on the base's image, so it is checked there, by a script the image's tests
+run: `node test/realHelper.mjs HELPER WORK`, with the helper's path and an empty folder. It needs
+itself and `src/helper.ts`, in their places in this package, and Node alone.

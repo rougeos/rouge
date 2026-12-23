@@ -1,11 +1,15 @@
 // The helper's side of `readPicture`: its arguments, its process and its answer, of which nothing is
-// believed before it is checked (os/docs/picture-helper.md, "What a caller must do"). What is logged
-// never names the file: the helper is not told its name, and the caller's is not asked for.
-import { decodedImage, type DecodedPixels } from "@rouge-kit/react";
-import { log } from "@rouge-kit/react/platform";
+// believed before it is checked (os/docs/picture-helper.md, "What a caller must do"). It gives plain
+// pixels and needs Node alone: test/realHelper.mjs runs this file by itself on the base's image.
+import type { DecodedPixels } from "@rouge-kit/react";
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
 import type { PictureFormat, PictureRequest, PictureResult } from "./readPicture.ts";
+
+/** As `PictureResult`, with the checked pixels where that has a picture made of them. */
+export type PixelsResult =
+  | (Facts & { readonly kind: "pixels"; readonly pixels: DecodedPixels })
+  | Exclude<PictureResult, { readonly kind: "picture" | "noRoom" }>;
 
 /** What was asked, as whole numbers the helper takes. */
 interface Asked {
@@ -34,17 +38,13 @@ const MAX_LINE = 1024;
 const MAX_SIDE = 8192;
 const MAX_BYTES = 128 * 1024 * 1024;
 
-/** Reads with the helper at `path`; with none, there is no decoder on this system. The path is a
- *  parameter for the tests alone, which put a program of theirs there: nothing outside this package
- *  chooses which program decodes. */
-export async function readWith(path: string | undefined, request: PictureRequest): Promise<PictureResult> {
+/** Reads with the helper at `path`. `onFailed` is told why an answer is `failed`; the words never
+ *  name the file, which nobody has told the helper or this. */
+export async function readPixels(path: string, request: PictureRequest, onFailed: (why: string) => void): Promise<PixelsResult> {
   const asked = askedOf(request);
   const { signal } = request;
   if (signal.aborted) {
     return { kind: "canceled" };
-  }
-  if (path === undefined) {
-    return { kind: "unsupported" };
   }
   const answer = await run(path, request, asked);
   if (signal.aborted) {
@@ -52,17 +52,12 @@ export async function readWith(path: string | undefined, request: PictureRequest
   }
   switch (answer.kind) {
     case "broken":
-      return failed(answer.why);
+      onFailed(answer.why);
+      return { kind: "failed" };
     case "word":
-      return resultOf(answer.word, answer.pages, answer.detail);
-    case "pixels": {
-      const made = decodedImage(answer.pixels);
-      if (made.kind === "decoded") {
-        return { kind: "picture", image: made.image, ...answer.facts };
-      }
-      // The size was checked against the limits of one picture, so only the total is left.
-      return made.kind === "tooLarge" ? { kind: "noRoom" } : failed("its pixels are refused");
-    }
+      return resultOf(answer, onFailed);
+    case "pixels":
+      return { kind: "pixels", ...answer.facts, pixels: answer.pixels };
   }
 }
 
@@ -210,7 +205,8 @@ function readLine(text: string, asked: Asked): Answer {
 }
 
 /** What an error word of the helper's means for the caller. */
-function resultOf(word: unknown, pages: unknown, detail: unknown): PictureResult {
+function resultOf(answer: Extract<Answer, { kind: "word" }>, onFailed: (why: string) => void): PixelsResult {
+  const { word, pages, detail } = answer;
   switch (word) {
     case "unsupported":
     case "damaged":
@@ -219,26 +215,27 @@ function resultOf(word: unknown, pages: unknown, detail: unknown): PictureResult
     case "outOfTime":
       return { kind: word };
     case "noSuchPage":
-      return isCount(pages) ? { kind: word, pages } : failed("it does not say how many pages there are");
+      if (isCount(pages)) {
+        return { kind: word, pages };
+      }
+      onFailed("it does not say how many pages there are");
+      return { kind: "failed" };
     case "cannotConfine":
     case "badRequest":
-    case "failed":
-      return failed(`it answered ${word}`, detail);
+    case "failed": {
+      // The detail can repeat a part of the file's content, so it is for a developer only.
+      const more = process.env.NODE_ENV !== "production" && typeof detail === "string" ? `: ${JSON.stringify(detail.slice(0, 200))}` : "";
+      onFailed(`it answered ${word}${more}`);
+      return { kind: "failed" };
+    }
     default:
-      return failed("it answered with a word that is not known");
+      onFailed("it answered with a word that is not known");
+      return { kind: "failed" };
   }
 }
 
-/** Logged without the file. What the decoder said may repeat a part of the file's content, so it is
- *  for a developer only. */
-function failed(why: string, detail?: unknown): PictureResult {
-  const more = process.env.NODE_ENV !== "production" && typeof detail === "string" ? `: ${JSON.stringify(detail.slice(0, 200))}` : "";
-  log(`[pictures] no picture from the picture helper: ${why}${more}`);
-  return { kind: "failed" };
-}
-
 /** The request as the helper takes it, or an error for a mistake in the caller's code. */
-function askedOf(request: PictureRequest): Asked {
+export function askedOf(request: PictureRequest): Asked {
   const { file, size, fit, page = 1, formats } = request;
   if (!Number.isInteger(file.fd) || file.fd < 0) {
     throw new TypeError("readPicture: the file is closed");

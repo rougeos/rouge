@@ -2,9 +2,10 @@
 // decodes it in a sandbox made for that one file (os/docs/picture-helper.md); nothing is decoded in
 // the app's process, and there is no way to decode without the helper.
 import type { OpenFile } from "@rouge-kit/fs";
-import type { DecodedImage } from "@rouge-kit/react";
+import { decodedImage, type DecodedImage } from "@rouge-kit/react";
+import { log } from "@rouge-kit/react/platform";
 import { existsSync } from "node:fs";
-import { readWith } from "./helper.ts";
+import { askedOf, readPixels } from "./helper.ts";
 
 /** What a file can be, told by its bytes and not by its name. */
 export type PictureFormat = "jpeg" | "png" | "webp" | "avif" | "gif" | "jxl" | "tiff" | "bmp" | "svg" | "pdf";
@@ -60,4 +61,35 @@ export async function readPicture(request: PictureRequest): Promise<PictureResul
   // There is no helper outside Linux, and in a Flatpak it is reached another way, which is not
   // written yet (docs/proposals/pictures.md, section 5).
   return readWith(process.platform === "linux" && !existsSync("/.flatpak-info") ? HELPER : undefined, request);
+}
+
+/** Reads with the helper at `path`; with none, there is no decoder on this system. The path is a
+ *  parameter for the tests alone, which put a program of theirs there: nothing outside this package
+ *  chooses which program decodes. */
+export async function readWith(path: string | undefined, request: PictureRequest): Promise<PictureResult> {
+  const { signal } = request;
+  if (path === undefined) {
+    // A mistake in the request is told on every system.
+    askedOf(request);
+    return { kind: signal.aborted ? "canceled" : "unsupported" };
+  }
+  const result = await readPixels(path, request, sayWhy);
+  if (result.kind !== "pixels") {
+    return result;
+  }
+  const { pixels, format, original, page, pages } = result;
+  const made = decodedImage(pixels);
+  if (made.kind === "decoded") {
+    return { kind: "picture", image: made.image, format, original, page, pages };
+  }
+  if (made.kind === "tooLarge") {
+    // The size was checked against the limits of one picture, so only the total is left.
+    return { kind: "noRoom" };
+  }
+  sayWhy("its pixels are refused");
+  return { kind: "failed" };
+}
+
+function sayWhy(why: string) {
+  log(`[pictures] no picture from the picture helper: ${why}`);
 }
