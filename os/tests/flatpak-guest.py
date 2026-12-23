@@ -1157,7 +1157,18 @@ def portal(user):
     dark = '{"colorScheme":"dark","accentColor":"#0000ff"}'
     res = {"folder": sh(f"stat -c '%U %a %F' {folder}")[1],
            "wanted": sh("readlink /usr/lib/systemd/user/graphical-session.target.wants/" + unit)[1]}
-    res["desktop"] = ctl("set-environment XDG_CURRENT_DESKTOP=Rouge")
+
+    def offers():
+        """The front end's process, and each portal it offers with its version."""
+        out = as_user(user, "busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop")[1]
+        lst, iface = [], None
+        for f in map(str.split, out.splitlines()):
+            if len(f) > 1 and f[1] == "interface":
+                iface = f[0]
+            elif len(f) > 3 and f[0] == ".version":
+                lst.append(f"{iface} {f[3]}")
+        return {"pid": ctl(f"show -P MainPID {front}")[1].strip(), "offers": sorted(lst),
+                "target": ctl("is-active graphical-session.target")[1].strip()}
     stand_in = "/run/systemd/user/rouge-compositor.service.d"
     os.makedirs(stand_in, exist_ok=True)
     with open(f"{stand_in}/90-fg.conf", "w") as f:
@@ -1166,8 +1177,25 @@ def portal(user):
     held_back = [w for w in os.listdir("/usr/lib/systemd/user/graphical-session.target.wants") if w != unit]
     ctl(f"mask --runtime {' '.join(held_back)}")
     ctl("daemon-reload")
+    # Asked before the session is up, and before its leader has told the
+    # manager the desktop's name: an answer, from a front end that then
+    # serves the session as one started in it does.
+    ctl("unset-environment XDG_CURRENT_DESKTOP")
+    ctl(f"stop {front} {unit}")
+    early = res["early"] = {"asked": app("settings"), "before": offers()}
+    res["desktop"] = ctl("set-environment XDG_CURRENT_DESKTOP=Rouge")
     res["session"] = ctl("start rouge-compositor.service")
     time.sleep(1)
+    early["asked_up"], early["up"] = app("settings"), offers()
+    ctl(f"restart {front}")
+    early["fresh"] = offers()
+    # And by an app that outlives the compositor, while it is down.
+    ctl("stop rouge-compositor.service")
+    time.sleep(1)
+    early["asked_down"], early["down"] = app("settings"), offers()
+    ctl("start rouge-compositor.service")
+    time.sleep(1)
+    early["asked_again"], early["again"] = app("settings"), offers()
     res["with_session"] = ctl(f"show -P ActiveState graphical-session.target {unit}")[1].split()
     ctl(f"stop {front} {unit}")
     res["first"] = app("settings settings file backend fonts")

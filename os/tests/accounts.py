@@ -1720,6 +1720,15 @@ def judge_portal(p, after, person="u1"):
         s = said(run)
         return "rc" in s and s["ms"] < STARTED and "color-scheme" not in s["words"]
     hidden = ("ServiceUnknown", "AccessDenied")
+    early = p.get("early") or {}
+
+    def same_front(down, up):
+        """One front end asked with the target down and still there with it
+        up, offering what one started in the session does."""
+        d, u, fresh = (early.get(k) or {} for k in (down, up, "fresh"))
+        return (d.get("target") == "inactive" and u.get("target") == "active" and d.get("pid") == u.get("pid") not in (None, "", "0")
+                and u["pid"] != fresh.get("pid") and u.get("offers") == fresh.get("offers")
+                and any(o.startswith("org.freedesktop.portal.Settings ") for o in fresh.get("offers") or []))
     signals = (p.get("change") or {}).get("signals") or []
     dm = p.get("damage") or {}
     six = p.get("kill_six") or {}
@@ -1729,6 +1738,10 @@ def judge_portal(p, after, person="u1"):
                   and after == f"{person} 700 directory",
         "with the session": p.get("with_session") == ["active", "active"]
                             and p.get("after_session") == ["inactive", "inactive", "inactive"],
+        "asked before the session": reads(early.get("asked"), 0, within=STARTED) and reads(early.get("asked_up"), 0)
+                                    and same_front("before", "up"),
+        "asked with the compositor down": reads(early.get("asked_down"), 0, within=STARTED) and reads(early.get("asked_again"), 0)
+                                          and same_front("down", "again"),
         "defaults": reads("first", 0, within=STARTED),
         "fonts": all(f"font={f}" in (p.get("first") or {}).get("out", "")
                      for f in ("InterVariable.ttf", "InterVariable-Italic.ttf", "FiraCode-VF.ttf")),
@@ -2084,7 +2097,9 @@ def part_fp():
     def ms(run):
         return ((po.get(run) or {}).get("settings") or {}).get("ms")
     record("F15", "A sandboxed app reads the desktop's appearance through the portal, and waits for nothing",
-           "the service starts and stops with graphical-session.target; under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
+           "the service starts and stops with graphical-session.target. Asked before that target is up and before the manager "
+           "knows the desktop's name, and again while the compositor is down, the front end answers, and the same process "
+           "then serves the session with every portal, by name and version, that one started in it offers. Under the TEST image's ceiling, an app reads light or dark, the accent and the fonts' names through the "
            "settings portal, and has the three font files; with the person's file replaced, it is told within a second. "
            "A file that is broken, of 1 MB, a link or a pipe leaves what was understood while the service runs and gives "
            "the defaults at its start, a missing one the defaults, each answered within a second by the same process. "

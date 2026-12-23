@@ -2111,7 +2111,8 @@ def t_session():
             "manager with no Wayland variable given, and a Flatpak app with only the Wayland socket, each fill "
             "90 to 101 % of their 280x176 window in their colour on the screen and report at least 10 frames. "
             "The desktop's portal service (rouge-portal.service) is running with the session, and the Flatpak app reads "
-            "through the portal the dark that the person's ~/config/desktop/appearance.json says (T341). "
+            "through the portal the dark that the person's ~/config/desktop/appearance.json says; the portal's front end has the desktop's name (XDG_CURRENT_DESKTOP) that "
+            "the session gives, in its environment and in its own unit (T341). "
             "`rouge-session scale USER 1.5` answers scale 1.5 drawn the exact way, `... shrink` the shrink way, "
             "`... exact` the exact way again (T352), and `... 1.5x` prints the usage and exits 2, as "
             "`rouge-session scale --help` does. "
@@ -2369,6 +2370,17 @@ def t_session():
             checks["a Flatpak app reads the person's dark through the portal service, started with the session"] = (
                 state.strip() == "active running" and rcp == 0 and "uint32 1" in said)
             ev.append(f"--- the portal service: {state}; what the app read (rc {rcp}): {said}")
+            # The desktop's name stands in the session's unit and in the front
+            # end's own (T341): the two must agree.
+            _, names = v.run(f"{mgr} systemctl --user show-environment | sed -n 's/^XDG_CURRENT_DESKTOP=/manager=/p'; "
+                             f"tr '\\0' '\\n' < /proc/$({mgr} systemctl --user show -P MainPID xdg-desktop-portal.service)/environ | "
+                             "sed -n 's/^XDG_CURRENT_DESKTOP=/front=/p'; "
+                             f"{mgr} systemctl --user show -P Environment xdg-desktop-portal.service | sed 's/^/unit=/'")
+            named = dict(re.findall(r"^(\w+)=(.*)$", names, re.M))
+            checks["the portal's front end has the desktop's name that the session gives"] = (
+                bool(named.get("manager")) and named.get("front") == named["manager"]
+                and named.get("unit") == f"XDG_CURRENT_DESKTOP={named['manager']}")
+            ev.append(f"--- the desktop's name: {named}")
 
         # G4: what else the session has, recorded for spec 34's list.
         _, have = v.run(

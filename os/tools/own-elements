@@ -73,7 +73,7 @@ cache_elements() {
   else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
   printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
     rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst rouge/desktop-fonts.bst rouge/not-opened.bst \
-    rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
+    rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst rouge/xdg-desktop-portal-files.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
   # The service skeleton with its tests, and two test elements of the TEST
   # image's stack: missing from this list until the review of 2026-12-21
