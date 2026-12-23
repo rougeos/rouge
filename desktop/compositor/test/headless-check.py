@@ -10461,6 +10461,63 @@ def materials(renderer, target, work):
             for pr in (pf, pb):
                 pr.close()
                 probes.remove(pr)
+            # A window dragged in front of a material, across its edge and
+            # inside it, changes nothing behind the material, whose place has
+            # nothing in front taken away: a hundred frames of the drag, no
+            # blur after the first.
+            pb, wb = new(f"toplevel 360 260 {LIGHT}")
+            pb("material win rects 0 0 360 260 0")
+            pb("material win commit")
+            back = byid(wb)
+            becomes(back["x"] + 180, back["y"] + 130, over(LIGHT, saturate(BG)))
+            pf, wf = new("toplevel 120 80 777777")
+            for c in ("shape drag 0 0 120 40", "shape commit", "opaque"):
+                pf(c)
+            front = byid(wf)
+            # Its middle on the material's left edge, then dragged right into it.
+            ask(ctl, {"cmd": "test_drag", "x": front["x"] + 60, "y": front["y"] + 15, "to_x": back["x"], "to_y": back["y"] + 100})
+            wait_for(lambda: byid(wf)["x"] == back["x"] - 60, 5)
+            x, y = back["x"], back["y"] + 100
+            ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+            s0, drawn_frames = None, 0
+            for k in range(100):
+                f = frames(ctl)
+                x += 2
+                ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+                if wait_for(lambda: frames(ctl) > f, 2):
+                    drawn_frames += 1
+                if k == 0:
+                    s0 = stats()
+            s1 = stats()
+            ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
+            moved = byid(wf)["x"] - (back["x"] - 60)
+            check(s1["blurs"] - s0["blurs"] == 0 and drawn_frames >= 95 and moved >= 190,
+                  f"{name}: a window dragged in front of a material, across its edge and inside it: {s1['blurs'] - s0['blurs']} blurs "
+                  f"in {drawn_frames} frames after the first, moved {moved} (in front)")
+            for pr in (pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # Geometry at i32's ends, under the checked profile: an opaque region
+            # of i32::MAX on a window at a positive place in front of a material,
+            # a material part of that size, a window geometry near i32::MAX
+            # with a material. The compositor lives on and still blurs.
+            pb, wb = new(f"toplevel 360 260 {LIGHT}")
+            pb("material win rects 0 0 360 260 0")
+            pb("material win commit")
+            pf, wf = new("toplevel 120 80 777777")
+            said = [pf("opaque-max"), pf("material win rects 0 0 2147483647 2147483647 0"), pf("material win commit")]
+            pg, wg = new(f"toplevel 100 80 {LIGHT}")
+            said += [pg("geometry 0 0 100 2147483647"), pg("material win rects 0 0 2147483647 2147483647 0"), pg("material win commit")]
+            s0 = stats()
+            bench = ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=60)
+            s1 = stats()
+            alive = comp.poll() is None and ask(ctl, {"cmd": "windows"}).get("ok")
+            check(alive and bench.get("ok") and s1["blurs"] > s0["blurs"] and s1["failed"] == s0["failed"],
+                  f"{name}: geometry at i32's ends: {said}; bench {'ok' if bench.get('ok') else bench.get('error')}, "
+                  f"{s1['blurs'] - s0['blurs']} blurs, {s1['failed'] - s0['failed']} failed, alive {alive} (ends)")
+            for pr in (pg, pf, pb):
+                pr.close()
+                probes.remove(pr)
             # A part near the window's corner, not on it, is
             # cut by the window's outline; none of the blur past the corner.
             p, wid = new(f"toplevel 240 160 {DARK}")

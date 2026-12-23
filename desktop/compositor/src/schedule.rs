@@ -110,10 +110,10 @@ pub fn drawing(look: u64, has_picture: bool) -> u64 {
 ///
 /// - **Off**: `FAILS_MAX` frames in a row, each with a blur failing, turn the blur off: nothing
 ///   is blurred and the clients are told. One window alone whose blur fails does it too.
-/// - **Tried again**: once off, one blur (of the first admitted material) is tried after a wait:
-///   10 s the first time. A try that fails doubles the wait, up to 5 minutes; a time with nothing
-///   to try waits again as long. A try that succeeds turns the blur on (drawn), but the clients
-///   are told only after a whole frame with no failure.
+/// - **Tried again**: once off, one blur (of a small picture of the compositor's own, blur.rs:
+///   no client's material is needed) is tried after a wait: 10 s the first time. A try that
+///   fails doubles the wait, up to 5 minutes. A try that succeeds turns the blur on (drawn), but
+///   the clients are told only after a whole frame with no failure.
 /// - **The wait** goes back to its first only once the blur has stayed on for as long as the
 ///   wait last served; off again before that, it doubles. So each of on and off is told at most
 ///   once a wait: off may follow an on at once, but the on after it waits the doubled wait.
@@ -193,22 +193,17 @@ impl Health {
         self.off && self.retry_at.is_some_and(|t| now >= t)
     }
 
-    /// A try at `now`: None, nothing to try (the same wait again); its result.
-    pub fn tried(&mut self, now: Instant, ok: Option<bool>) {
-        let w = self.wait.unwrap_or(self.first);
-        match ok {
-            None => self.retry_at = now.checked_add(w),
-            Some(true) => {
-                self.off = false;
-                self.streak = 0;
-                self.retry_at = None;
-                self.back_at = Some(now);
-            }
-            Some(false) => {
-                let w = w.saturating_mul(2).min(RETRY_MAX.max(self.first));
-                self.wait = Some(w);
-                self.retry_at = now.checked_add(w);
-            }
+    /// A try at `now`, and whether it was drawn.
+    pub fn tried(&mut self, now: Instant, ok: bool) {
+        if ok {
+            self.off = false;
+            self.streak = 0;
+            self.retry_at = None;
+            self.back_at = Some(now);
+        } else {
+            let w = self.wait.unwrap_or(self.first).saturating_mul(2).min(RETRY_MAX.max(self.first));
+            self.wait = Some(w);
+            self.retry_at = now.checked_add(w);
         }
     }
 
@@ -349,14 +344,14 @@ mod tests {
         assert!(h.off());
         let t1 = t0 + s(10);
         assert!(h.due(t1));
-        h.tried(t1, Some(true));
+        h.tried(t1, true);
         assert!(!h.off() && !h.told_on());
         // The window closes: frames with no material.
         assert_eq!(h.end_frame(t1, false), Told::On);
         assert!(h.told_on());
     }
 
-    /// Tried again after 10 s, doubling to 5 minutes; nothing to try waits again; off again
+    /// Tried again after 10 s, doubling to 5 minutes; off again
     /// before the wait served doubles it, healthy that long resets it; on then off at once,
     /// and no on before the doubled wait.
     #[test]
@@ -370,16 +365,14 @@ mod tests {
         let mut now = t0 + s(10);
         let mut waits = Vec::new();
         for _ in 0..7 {
-            h.tried(now, Some(false));
+            h.tried(now, false);
             let w = h.retry_in(now).unwrap();
             waits.push(w.as_secs());
             now += w;
         }
         assert_eq!(waits, [20, 40, 80, 160, 300, 300, 300]);
-        h.tried(now, None);
-        assert_eq!(h.retry_in(now), Some(s(300)));
         now += s(300);
-        h.tried(now, Some(true));
+        h.tried(now, true);
         assert_eq!(h.end_frame(now, true), Told::Same, "a failing frame: not told yet");
         assert_eq!(h.end_frame(now, false), Told::On);
         // Off again at once: the wait doubled (at its most), and no on before it.
@@ -393,7 +386,7 @@ mod tests {
             assert_eq!(h.end_frame(now + s(k), false), Told::Same);
         }
         now += s(300);
-        h.tried(now, Some(true));
+        h.tried(now, true);
         assert_eq!(h.end_frame(now, false), Told::On);
         // Healthy for the wait served: the first wait again.
         now += s(300);
@@ -408,7 +401,7 @@ mod tests {
             q.end_frame(t0, true);
         }
         assert_eq!(q.end_frame(t0, true), Told::Off(FAILS_MAX, Duration::from_millis(300)));
-        q.tried(t0, Some(false));
+        q.tried(t0, false);
         assert_eq!(q.retry_in(t0), Some(Duration::from_millis(600)));
     }
 }

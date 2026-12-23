@@ -1073,7 +1073,8 @@ What a client can and cannot do today:
     not fit on, every one is drawn without: no picture, no frame asked. A material not on the
     output, or wholly covered by one opaque rectangle of one element in front, takes no part and
     no room. At most 128 materials are looked at a frame (`LOOKED_MAX`); past them, drawn without.
-  - Who goes without when the caps are full: the materials last in that order, the windows
+  - Who goes without when the caps are full: everything after the first that does not fit, in
+    that order, a smaller one included (none jumps ahead of another frame by frame): the windows
     furthest back. An app that puts 32 material surfaces, or two outputs' worth of them, in front
     of another window denies that window its blur while they are in front; the shell's and the
     focused window's are first and keep theirs. There is no fairness by app.
@@ -1103,9 +1104,12 @@ What a client can and cannot do today:
     the blur's reach), a pass, a read-back or an upload, or (OpenGL ES) its programs missing.
     Any of them draws that material without in that frame, and the frame counts once toward the
     blur's health. Three failing frames in a row turn the blur off for every window; a failing
-    frame asks for another only while the blur is on. Its end of frame runs on every frame, one
-    with no material included.
-  - Once off, one blur of the first admitted material is tried again after 10 s. A try that
+    frame asks for another only while the blur is on. So failures ask for at most three frames,
+    then only the retry's timer draws one. Its end of frame runs on every frame, one with no
+    material included.
+  - Once off, one blur of a small picture of the compositor's own (over nothing: no client's
+    material is needed, so a client that stops declaring one when told cannot keep the blur off)
+    is tried again after 10 s. A try that
     fails doubles the wait, up to 5 minutes. One that is drawn turns the blur on, and the clients
     are told only after a whole frame with none failing. The wait goes back to 10 s only once the
     blur has stayed on for as long as the wait it served; off again before that, it doubles. So

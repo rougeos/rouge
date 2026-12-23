@@ -1512,6 +1512,16 @@ fn main() {
                     Err(e) => format!("dead ({e})"),
                 }
             }
+            ["opaque-max"] => {
+                // The window's surface declared opaque from its origin to i32's end.
+                let wn = win.as_ref().unwrap();
+                let r = cx.compositor.create_region(&cx.qh, ());
+                r.add(0, 0, i32::MAX, i32::MAX);
+                wn.surface.set_opaque_region(Some(&r));
+                wn.surface.commit();
+                cx.roundtrip();
+                "ok".into()
+            }
             ["opaque"] => {
                 // The window's surface declared opaque, whole.
                 let wn = win.as_ref().unwrap();

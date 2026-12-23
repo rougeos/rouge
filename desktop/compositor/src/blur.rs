@@ -107,6 +107,8 @@ pub const SATURATION: f32 = 2.4;
 /// none (nothing claimed opaque, every part drawn with the cut): more work,
 /// never a wrong picture.
 const PIECES_MAX: usize = 64;
+/// The side of the picture of our own a blur tried again is made of, at most, in pixels.
+const TRY_PX: i32 = 64;
 /// The most the admitted materials' pictures hold together, as outputs'
 /// worth of pixels (schedule.rs, `admit`). The passes' scratch and a blur's
 /// own pictures while it runs come on top (README, "Limits").
@@ -1179,26 +1181,24 @@ where
         Some(Own { key: m.key.clone(), parts: m.parts.clone(), outline: m.outline, geo: m.geo, grabbed: m.grabbed, look: look_of(m, at) })
     };
     if cache.no_programs || cache.health.off() {
-        // Off: one blur tried again when its time comes, of the first admitted, its picture not
-        // drawn; one that succeeds turns it on for the next frame (schedule.rs, `Health`).
+        // Off: one blur tried again when its time comes, of a small picture of our own through
+        // the same passes, over nothing (so that no client's material, nor its content, is
+        // needed: a client told the blur is off may stop declaring one, or cover it whole);
+        // one that succeeds turns it on for the next frame (schedule.rs, `Health`).
         let now = Instant::now();
         if !cache.no_programs && cache.health.due(now) {
-            let first = (0..idx.len()).filter(|&k| admitted[k]).min_by_key(|&k| (ranks[k].min(2), k));
-            let res = first.and_then(|k| {
-                let (seen, at) = places[k].clone()?;
-                let o = own(elems, idx[k], at)?;
-                let ins = inside(&o.parts, o.outline.as_ref());
-                let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &o.parts, outline: o.outline.as_ref(), inside: ins.as_deref(), scale };
-                Some(if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &elems[start(elems, idx[k])..], &job).map(|_| ()) })
-            });
-            cache.health.tried(now, res.as_ref().map(|r| r.is_ok()));
+            let at = Rectangle::from_size((out.w.clamp(1, TRY_PX), out.h.clamp(1, TRY_PX)).into());
+            let parts = [PxPart::new(at, [0.0; 4])];
+            let (seen, inside) = ([at], [at]);
+            let job = Job { region: region_of(at, out_rect, scale), at, seen: &seen, parts: &parts, outline: None, inside: Some(&inside), scale };
+            let res = if cache.fail { Err("made to fail by the check".into()) } else { blur(r, &mut cache.scratch, &[], &job).map(|_| ()) };
+            cache.health.tried(now, res.is_ok());
             match res {
-                Some(Ok(())) => {
+                Ok(()) => {
                     cache.refresh = true;
                     tracing::warn!("material: a blur tried again was drawn; materials are drawn again, and the clients told once a whole frame has none failing");
                 }
-                Some(Err(e)) => tracing::warn!("material: a blur tried again failed ({e}); the next try in {} s", cache.health.wait().as_secs_f64()),
-                None => {}
+                Err(e) => tracing::warn!("material: a blur tried again failed ({e}); the next try in {} s", cache.health.wait().as_secs_f64()),
             }
         }
         for &i in &idx {
@@ -2018,7 +2018,7 @@ mod tests {
         // A window placed far out: nothing of it meets the output, its box saturates.
         let far: Rect = Rectangle::new((i32::MAX - 5, i32::MAX - 5).into(), (400, 300).into());
         assert!(!meets(far, out) && clip(far, guard).is_none());
-        assert_eq!(merge(far, at), Rectangle::new((100, 100).into(), (i32::MAX - 100, i32::MAX - 100).into()));
+        assert_eq!(merge(far, at), Rectangle::new((100, 100).into(), (i32::MAX, i32::MAX).into()), "its far end saturated");
         assert_eq!(grow(far, 10).loc, Point::from((i32::MAX - 15, i32::MAX - 15)));
         let neg: Rect = Rectangle::new((i32::MIN, i32::MIN).into(), (10, 10).into());
         assert_eq!(shift(neg, Point::from((-5, -5))).loc, Point::from((i32::MIN, i32::MIN)));

@@ -238,7 +238,7 @@ slower CPU than the build machine's for pixman.
   - Any failure of a blur's steps (drawing what is behind included: on pixman, other clients'
     shm buffers are read then) draws that material without in that frame; a frame with any
     failure counts once. Three in a row turn the blur off (one window alone too), and the
-    clients are told (state 0), once. Once off, one blur of the first admitted material is tried
+    clients are told (state 0), once. Once off, one blur of a small picture of the compositor's own is tried
     again after 10 s, the wait doubling at each failure up to 5 minutes; one that is drawn turns
     the blur on, and the clients are told after a whole frame with none failing. A failing frame
     asks for another only while the blur is on.
