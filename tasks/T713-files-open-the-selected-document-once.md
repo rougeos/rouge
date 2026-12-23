@@ -5,8 +5,8 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:52Z
-blocked: Kit has accepted the updated d8d9c5083 on T722 for the T625 joint run with T726. Pushed the reviewed branch. The later T714 mapping and its tests will follow T625.
+updated: 2026-12-23T13:24Z
+blocked: Reviewed and pushed f3e504532. Waiting on the T625 joint run for both Linux architectures and the native handoff.
 parent: T644
 ---
 
@@ -58,3 +58,13 @@ Work on opening once and listing compatible apps only. Changing a default, chang
 - 2026-12-23T11:47Z blocked: The signed local integration is ready for review. Both hosted architectures and Kit’s native launch mapping remain pending.
 - 2026-12-23T11:50Z Reviewed d8d9c5083, including the controlled openFile result, malformed parent and leaf cases, and exact keys. All 12 focused checks passed. The broader local run passed 79 with 21 platform skips. Verified clean merges separately with df2106785 and 0c180092d. The native DidNotStart mapping remains with Kit.
 - 2026-12-23T11:52Z blocked: Kit has accepted the updated d8d9c5083 on T722 for the T625 joint run with T726. Pushed the reviewed branch. The later T714 mapping and its tests will follow T625.
+- 2026-12-23T13:13Z unblocked: Checking T625 d643384a7 and its public canceled response in an isolated Files copy with controlled calls. Keeping the separate local dialog state unchanged.
+- 2026-12-23T13:15Z Reproduced the single failure against d643384a7. The real Kit wrapper returned canceled before delivery. Updating the two controlled outcomes and one assertion in openItem.test.mjs only.
+- 2026-12-23T13:16Z Signed local f3e504532 for Apps review. Only openItem.test.mjs changed. The dialogRequest result is still private and unchanged.
+  - All 12 controlled cases now pass against d643384a7, including exact parent and leaf bytes, literal escapes, rejected names, cancellation before handoff, uncertain delivery afterwards and a late success without retry.
+  - T625 alone lacks the T726 move exports expected by Files. Combining its packages with main in scratch kept the apps package identical and passed Files types and the same 12 checks. The Kit branches have separate documentation and tsconfig conflicts, reported to Kit.
+  - Whitespace and separate trial merges of Files with d472bfa40, local main and d643384a7 passed. No live launches, pushes, native work or workflow.
+- 2026-12-23T13:16Z blocked: Waiting for Apps review and the shared Kit T625 checks on both Linux architectures.
+- 2026-12-23T13:17Z Reviewed the three test changes against the exported Kit results and openFile in d643384a7. Pushed f3e504532 for use with T625 in the shared run. Both architectures and the actual launch still need checking.
+- 2026-12-23T13:17Z blocked: Reviewed and pushed f3e504532. Waiting on the T625 joint run for both Linux architectures and the native handoff.
+- 2026-12-23T13:24Z Kit confirmed that f3e504532 will be included with T625 once it addresses its external review. No separate run.
