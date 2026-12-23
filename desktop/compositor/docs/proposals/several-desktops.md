@@ -98,8 +98,7 @@ So a desktop's position never changes by itself. This follows what the owner ask
   least twice as much travel across as up (the rule of T973).
 - **Swipes of three or more never reach an app,** whatever holds the pointer: a full screen game, a
   virtual machine, a remote desktop, an open menu. Today they reach nobody (R).
-- **Two-finger pinches do not reach apps either today** (R). The owner asked for that on 2026-12-15
-  (spec 02). It needs nothing from this page and should be a small task of its own.
+- **Two-finger pinches are the app's** (T1025), as the owner asked on 2026-12-15 (spec 02).
 
 **Keys.** Control with the arrows, as on macOS, moves by a word in most Linux apps, so it cannot be
 taken. The proposal is the Super key and Control with left or right, as on Windows (K). It goes in
