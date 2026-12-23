@@ -1,11 +1,11 @@
 ---
 id: T698
 title: Checks: the scroll bar's time after a glide reads short on a slow machine
-status: in-progress
+status: done
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:40Z
+updated: 2026-12-23T12:26Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ By reading: the check asks for a strip of the window and for the offset in turn.
 
 ## Done when
 
-- [ ] The verdict takes both ends of what the readings can say: the bar's time lies between two values, and 0.7 s must be between them within the frame's own error. The bound is argued in the check, not loosened
-- [ ] Seen to fail with the hold made 0.4 s and 1.0 s, and to pass ten times pinned at 2 processors
-- [ ] The other timed checks of scroll_bar.py read for the same lean
+- [x] The verdict takes both ends of what the readings can say: the bar's time lies between two values, and 0.7 s must be between them within the frame's own error. The bound is argued in the check, not loosened
+- [x] Seen to fail with the hold made 0.4 s and 1.0 s, and to pass ten times pinned at 2 processors
+- [x] The other timed checks of scroll_bar.py read for the same lean
 
 ## Log
 
@@ -42,3 +42,21 @@ By reading: the check asks for a strip of the window and for the offset in turn.
 - 2026-12-23T09:18Z A second reading for the record, 2026-12-23: the rerun of the failed job passed at 0.549 s, still far under the 0.7 s it asks for. It agrees with the cause found: the check times the bar after a spring-back, not after a glide.
 - 2026-12-23T09:40Z The proof is in line on the remote build machine, place 11 of 12: waiting on the machine.
   - It runs the scroll bar's checks on all processors and on 2, the glide's verdict ten times on 2, the old flick timed for comparison, and two builds with a wrong hold (0.4 s and 1.0 s), which must fail.
+- 2026-12-23T10:23Z 6a6844b9 is in the joint run 51308578790, started by the kit coordinator (#4891): arm64, x86_64 and macOS.
+  - The proof on the remote build machine has left the line and is running. Its figures are still what the "seen to fail" and "ten times at 2 processors" items wait for: the joint run does not hold those.
+- 2026-12-23T10:30Z The proof on 6a6844b9 is read (remote job eb56, 609 s). The new verdict holds, and both causes are confirmed.
+  - Ten verdicts on 2 processors: 10 pass, each at the first try. Least 0.615 to 0.677 s, most 0.772 to 0.829 s; 0.7 s is between them every time. Three more on all processors pass.
+  - The hold made 0.4 s: 6 of 6 fail, on all processors and on 2 (0.28 to 0.36 s at the least, 0.44 to 0.52 s at the most).
+  - The hold made 1.0 s: 6 of 6 fail (0.92 to 1.00 s, 1.08 to 1.16 s).
+  - The scroll bar's whole group: 29 of 29 on all processors and on 2, nothing UNJUDGED. With the wrong holds, the other timed checks that should notice fail too.
+  - The old flick: in 6 of 6 the list ended at offset 0, past its end and sprung back, with a hold between 0.45 to 0.51 and 0.61 to 0.65 s. That is the plain 0.55 s, not the glide's 0.7: the old check never timed a glide.
+  - docs/scrolling.md gets the measured figure, 0.68 to 0.80 s by the closest reading, in place of the old check's 0.63 to 0.66. Pushed on top of 6a6844b9: that one line of Markdown is the only difference.
+- 2026-12-23T10:30Z checked: The verdict takes both ends of what the readings can say: the bar's time lies between two values, and 0.7 s must be between them within the frame's own error. The bound is argued in the check, not loosened
+- 2026-12-23T10:30Z checked: Seen to fail with the hold made 0.4 s and 1.0 s, and to pass ten times pinned at 2 processors
+- 2026-12-23T10:30Z checked: The other timed checks of scroll_bar.py read for the same lean
+- 2026-12-23T11:16Z done
+- 2026-12-23T12:26Z No x86_64 run with the new check has finished since it landed: the last one that ran x86_64 (51318282845) still held the old check. The next ones to read are the joint runs in progress.
+
+## Result
+
+On main as de75906e. The check now judges the scroll bar's time from both ends of what its readings can say. It passed on arm64; on the slower x86_64 runner of that run its readings lay too far apart, and it said so instead of guessing.

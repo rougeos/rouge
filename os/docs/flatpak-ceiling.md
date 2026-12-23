@@ -156,10 +156,19 @@ How each is applied:
   `portal-service`. Such an app does not own its id unless an `own` line
   of the ceiling or of its grant file covers it; it keeps its own MPRIS
   name. None of the 4,224 apps of Flathub's metadata read for the audit
-  has such an id. No line gives one app another app's MPRIS name: the
-  126 Flathub apps that ask to own an MPRIS name outside their id (an
-  older player name such as `org.mpris.MediaPlayer2.rhythmbox`) lose it
-  and appear to media controls under their id's name only.
+  has such an id.
+- Media players ([D408](../../decisions/D408-player-names-an-app-declares.md)):
+  the line `own org.mpris.MediaPlayer2.*` lets an app own the player
+  names its package declares outside its id, as 126 apps on Flathub do:
+  one name (`org.mpris.MediaPlayer2.spotify`) or a family
+  (`org.mpris.MediaPlayer2.firefox.*`). An app that asks for every
+  player's name at once (`org.mpris.MediaPlayer2.*`; two apps do) gets
+  none by it, whatever the ceiling or a grant file says: owning a name
+  is also the right to call whoever holds it, so it would read and
+  control every player. For the same reason an app that declares
+  another player's name may call that player while it holds the name.
+  Whoever shows a player shows the app behind it, from the name's
+  process, never the name alone.
 - Portals: Flatpak's proxy normally lets every app call and receive
   signals from every `org.freedesktop.portal.*` name. With the patch, a
   `portal-service` line gives that one service (calls, and signals from

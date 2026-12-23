@@ -3,16 +3,18 @@
     python3 tests/player.py TARGET_DIR
 
 TARGET_DIR holds kit-system and kit-system-fake-player (cargo's release folder). Prints one PASS or
-FAIL line a case, and exits non-zero on any FAIL. The cases: no bus, the bus found with no address
-given, no player, one, two (the last to start playing shown), the shown one ending, the writes
-(done, pressed on another player, refused in the player's words, one the player cannot do, in order
-behind a slow one), a player that never answers (a read and a write, each bounded), text of any
-length and with control characters, a flood of changes held to ten lines a second, the cap, and the
-helper at rest: no line and no wakeup of any of its threads in 10 seconds, a player playing.
+FAIL line a case, and exits non-zero on any FAIL. The cases: no bus, one that cannot be followed,
+the bus found with no address given, no player, one, two (the last to start playing shown), the
+shown one ending, the writes (done, pressed on another player, refused in the player's words, one
+the player cannot do, in order behind a slow one), a player that never answers (a read and a write,
+each bounded), text of any length and with control characters, a flood of changes held to ten lines
+a second, the cap, and the helper at rest: no line and no wakeup of any of its threads in 10
+seconds, a player playing.
 The track's length and position: read with the track, moving while it plays (and nothing said
 while it does), still when paused, a seek, a storm of seeks held to ten lines a second, a new
 track never with the last one's position, a stream with no length, lengths, positions and rates
 that lie, a position not answered (null in 2 s) or refused, and a seek of a player not shown.
+What a player says in its errors, on the helper's standard error: one line, no control character.
 """
 import json, math, os, select, signal, subprocess, sys, tempfile, time
 
@@ -124,11 +126,11 @@ class Fake:
         self.proc.wait(5)
 
 
-def start_helper(extra_env=None, drop=()):
+def start_helper(extra_env=None, drop=(), stderr=None):
     e = dict(env, **(extra_env or {}))
     for k in drop:
         e.pop(k, None)
-    proc = subprocess.Popen([HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=e)
+    proc = subprocess.Popen([HELPER, "player"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr, env=e)
     return proc, Lines(proc)
 
 
@@ -172,7 +174,7 @@ def timed(out, quiet=0.3):
     return got
 
 
-NONE = {"isPresent": False, "player": None, "name": None, "title": None, "artist": None, "state": None,
+NONE = {"isPresent": False, "player": None, "track": None, "name": None, "title": None, "artist": None, "state": None,
         "canPlay": False, "canPause": False, "canGoNext": False, "canGoPrevious": False, "length": None, "position": None}
 
 try:
@@ -185,6 +187,29 @@ try:
     line = out.json()
     report(line == {"source": SOURCE, "write": 1, "result": "unavailable"}, "no-bus-write", json.dumps(line))
     helper.stdin.close(); helper.wait(2)
+
+    # A bus that lets nobody follow it: nothing is known, and a watch of the artwork and a write are
+    # answered as with no bus.
+    config = os.path.join(state, "deaf.conf")
+    with open(config, "w") as f:
+        f.write(f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:path={state}/deaf</listen><policy context="default">
+<allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/>
+<deny send_destination="org.freedesktop.DBus" send_interface="org.freedesktop.DBus" send_member="AddMatch"/>
+</policy></busconfig>""")
+    deaf = subprocess.run(["dbus-daemon", f"--config-file={config}", "--fork", "--print-address=1", "--print-pid=1"],
+                          capture_output=True, text=True, check=True)
+    helper, out = start_helper({"DBUS_SESSION_BUS_ADDRESS": f"unix:path={state}/deaf"})
+    first, line = out.json(), out.json()
+    send(helper, {"watch": ["player.artwork"]})
+    send(helper, {"watch": []})
+    send(helper, {"write": SOURCE, "id": 1, "value": {"action": "play", "player": 1}})
+    lines = [line, out.json(), out.json()]
+    report(lines == [{"source": SOURCE, "state": "unknown"}, {"source": "player.artwork", "state": "noService"},
+                     {"source": SOURCE, "write": 1, "result": "unavailable"}], "no-subscription", json.dumps(lines))
+    helper.stdin.close(); helper.wait(2)
+    os.kill(int(deaf.stdout.split()[1]), signal.SIGTERM)
 
     # No address given: the bus in the session's runtime folder, as zbus finds it.
     helper, out = start_helper({"XDG_RUNTIME_DIR": state}, drop=("DBUS_SESSION_BUS_ADDRESS",))
@@ -201,7 +226,7 @@ try:
     # One player, read whole when it comes.
     alpha = Fake("alpha", status="Paused", title="Song", artist=["One", "Two"], identity="Alpha")
     v, _ = until_value(out, lambda v: v["isPresent"] and v["title"] == "Song" and v["name"] == "Alpha")
-    report(v == {"isPresent": True, "player": v and v["player"], "name": "Alpha", "title": "Song", "artist": "One, Two",
+    report(v == {"isPresent": True, "player": v and v["player"], "track": v and v["track"], "name": "Alpha", "title": "Song", "artist": "One, Two",
                  "state": "paused", "canPlay": True, "canPause": True, "canGoNext": True, "canGoPrevious": True,
                  "length": None, "position": {"seconds": 0.0, "rate": 0.0}},
            "one-player", json.dumps(v))
@@ -487,6 +512,28 @@ try:
     time.sleep(1)
     print(f"INFO player.helper-memory: a helper started with two players there, {memory(fresh.pid)}", flush=True)
     fresh.stdin.close(); fresh.wait(2)
+
+    # A player's words in the log, from a read it refuses and from a write that it answers as if it
+    # had gone: still a line of the helper's own, with no control character, and cut.
+    words = "\x1b[31mred\nkit-system: player: a line of its own \u202e" + "x" * 1000
+    errors = Fake("errors", "--errors", words)
+    delta.tell({"status": "Paused"})
+    with open(os.path.join(state, "said"), "w+b") as said:
+        other, other_out = start_helper(stderr=said)
+        other_out.drain()
+        delta.tell({"gone": words, "status": "Playing"})
+        v, _ = until_value(other_out, lambda v: v["name"] == "delta" and v["state"] == "playing")
+        a, _ = write(other, other_out, 1, "next", v and v["player"])
+        other.stdin.close(); other.wait(2)
+        said.seek(0)
+        got = said.read().decode()
+    lines = got.splitlines()
+    said = [l for l in lines if "[31mred kit-system: player: a line of its own xxx" in l]
+    report(a and a["result"] == "unavailable" and len(said) == 2 and all(l.startswith("kit-system: player: ") and len(l) < 500 for l in lines)
+           and "cannot read a player" in said[0] and "a call to the player failed" in said[1]
+           and not any(c in got for c in "\x1b\u202e"), "words-in-the-log", json.dumps([l[:130] for l in lines]))
+    errors.quit()
+    out.drain()
 
     # The input closed: the helper ends at once.
     t = time.monotonic()

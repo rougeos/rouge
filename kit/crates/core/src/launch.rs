@@ -28,7 +28,13 @@
 //!    name ([`is_bus_proxy`]). Else refused (`Sandboxed`). Only Flatpak is told: another kind of
 //!    sandbox with access to the bus is not. The executable is never read: a sandboxed caller's
 //!    bus connection is its proxy's (where that proxy runs is checked on the image, T519).
-//! 4. At most [`MAX_PER_SECOND`] calls in any second from one caller (its control group), and
+//!
+//!    **An app that is itself in a Flatpak's sandbox** can apply none of the three: the bus names
+//!    every other program's proxy, and no process of it can be read there. It has one rule in their
+//!    place (T661, docs/proposals/second-start.md): the caller is a copy of the app, listed by its
+//!    unique name in the folder Flatpak gives all copies of one app and no other app
+//!    ([`Read::Copy`]). Else refused (`NotACopy`).
+//! 4. At most [`MAX_PER_SECOND`] calls in any second from one caller ([`rate_key`]), and
 //!    [`MAX_PER_SECOND_ALL`] from all of them. Else refused (`TooFast`).
 //! 5. The call is within bounds: its body at most its method's bound before anything of it is
 //!    decoded ([`check_body`]); an action found by its name before its parameter is decoded; an
@@ -53,6 +59,7 @@
 //! A second start of the app (`kit-react start`) that finds the name owned checks the owner
 //! before it sends anything ([`check_owner`]): never a Flatpak's process; on a system whose image
 //! ships the app's unit, a process in exactly that unit's group; elsewhere one of the same user.
+//! In a sandbox, a listed copy and nothing else ([`check_owner_read`]).
 //! That tells a mistake or a sandboxed app from the app; it does not tell a program of the person
 //! that put itself in the unit's group (a unit of the same name in the person's own folders).
 //! On such a system a start from outside the unit goes through it ([`route`]).
@@ -107,7 +114,9 @@ pub const ENDING: &str = "com.rougeos.Launch.Ending";
 /// [`BUSY_AGAIN_EVERY`].
 pub const BUSY: &str = "com.rougeos.Launch.Busy";
 /// How often a start sends an open again that was answered [`BUSY`]: 4 a second, well under the
-/// rate one caller is held to ([`MAX_PER_SECOND`]), so that the retries are never `TooFast`.
+/// rate one caller is held to ([`MAX_PER_SECOND`]). The count for all callers together
+/// ([`MAX_PER_SECOND_ALL`]) still holds: with more than a dozen starts that each send an open again,
+/// one of them may be answered `TooFast`, and ends.
 pub const BUSY_AGAIN_EVERY: Duration = Duration::from_millis(250);
 
 /// A launch the app is told of, once accepted: the `launch` event (docs/protocol.md).
@@ -135,6 +144,8 @@ pub enum Refusal {
     OtherUser,
     /// The caller runs in a sandbox.
     Sandboxed,
+    /// This app runs in a sandbox, and the caller is not listed as a copy of it.
+    NotACopy,
     /// The caller, or all callers, made more calls in a second than the rate allows.
     TooFast,
     /// More than [`MAX_URIS`] URIs.
@@ -159,6 +170,10 @@ pub enum Refusal {
     /// An open of a path not of a kind the app declares: the first such path, its kind (None: a
     /// file, for an app that opens no kind of file), and the kinds the app declares.
     KindNotOpened { path: String, kind: Option<String>, opens: Vec<String> },
+    /// An open of a path outside the one place the app opens files and folders in, the person's
+    /// Home (`kit.opensWithin`; crate::opens::Within), or of any path when that place cannot be
+    /// found. It names no path: the caller gave it, and the rule is about the app.
+    NotInHome,
     /// An open of a path that could not be read (`stat`).
     Unreadable { path: String },
     /// An open whose paths were not judged within crate::opens::JUDGE_WITHIN: the path being read
@@ -185,6 +200,7 @@ impl Refusal {
             Refusal::UnknownCaller => "com.rougeos.Launch.UnknownCaller",
             Refusal::OtherUser => "com.rougeos.Launch.OtherUser",
             Refusal::Sandboxed => "com.rougeos.Launch.Sandboxed",
+            Refusal::NotACopy => "com.rougeos.Launch.NotACopy",
             Refusal::TooFast => "com.rougeos.Launch.TooFast",
             Refusal::TooMany => "com.rougeos.Launch.TooMany",
             Refusal::TooLong => "com.rougeos.Launch.TooLong",
@@ -195,6 +211,7 @@ impl Refusal {
             Refusal::BadInput => "com.rougeos.Launch.BadInput",
             Refusal::OpensNothing => "com.rougeos.Launch.OpensNothing",
             Refusal::KindNotOpened { .. } => "com.rougeos.Launch.KindNotOpened",
+            Refusal::NotInHome => "com.rougeos.Launch.NotInHome",
             Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
             Refusal::Stalled { .. } | Refusal::CallerStalled => "com.rougeos.Launch.Stalled",
             Refusal::Busy => BUSY,
@@ -223,6 +240,7 @@ impl Refusal {
             Refusal::UnknownCaller => "the caller's process could not be read".into(),
             Refusal::OtherUser => "the caller is another user".into(),
             Refusal::Sandboxed => "a sandboxed app cannot launch another app this way; it opens files through the portal".into(),
+            Refusal::NotACopy => "the caller is not a copy of this app, which runs in a sandbox and takes launches from its own copies only".into(),
             Refusal::TooFast => format!("more than {MAX_PER_SECOND} calls in a second from one caller, or {MAX_PER_SECOND_ALL} from all"),
             Refusal::TooMany => format!("more than {MAX_URIS} URIs"),
             Refusal::TooLong => format!("over a bound: a path of {MAX_PATH_BYTES} bytes, an input of {MAX_INPUT_BYTES}, an action's name of {MAX_ACTION_NAME_BYTES}, or the call's size"),
@@ -238,6 +256,7 @@ impl Refusal {
                 kind.as_deref().map(printable).unwrap_or_else(|| "a file".into()),
                 opens.join(", ")
             ),
+            Refusal::NotInHome => "this app opens only what is in Home".into(),
             Refusal::Unreadable { path } => format!("{} could not be read", printable(path)),
             Refusal::Stalled { path: Some(path) } => format!(
                 "{} did not answer within {} s (a disk or a network folder that does not answer): nothing was opened",
@@ -294,6 +313,10 @@ pub enum Read {
     /// The look under the caller's own root did not answer within [`ROOT_READ_WITHIN`], or was
     /// not begun for earlier ones still stuck (crate::stuck).
     Stalled,
+    /// Asked in a sandbox only: it is listed as a copy of this app.
+    Copy,
+    /// Asked in a sandbox only: it is not listed.
+    NotListed,
 }
 
 impl Read {
@@ -305,6 +328,18 @@ impl Read {
             Read::Gone => "Gone",
             Read::Transport => "Transport",
             Read::Stalled => "Stalled",
+            Read::Copy => "Copy",
+            Read::NotListed => "NotListed",
+        }
+    }
+
+    /// What the log calls it, and what its calls are counted by ([`rate_key`]): its control group, or
+    /// the words that stand for one in a sandbox. Empty when neither is known.
+    pub fn group(&self) -> &str {
+        match self {
+            Read::Known(c) => &c.cgroup,
+            Read::Copy => COPIES,
+            _ => "",
         }
     }
 
@@ -316,13 +351,51 @@ impl Read {
     }
 }
 
+/// What stands for a copy's control group, which a sandbox cannot read: no group's path is it, for
+/// each begins with a slash.
+pub const COPIES: &str = "a copy of this app";
+
+/// The key a caller's calls are counted by (rule 4): its control group, so that it cannot get past
+/// the rate by connecting again. In a sandbox its unique name: every caller taken there is a copy
+/// of the app, and each click is a new one. Counted together, eleven files opened one by one within
+/// a second would lose one, and so would three copies that send an open again while another is
+/// judged. [`MAX_PER_SECOND_ALL`] still bounds them together.
+pub fn rate_key<'a>(group: &'a str, unique: &'a str) -> &'a str {
+    if group == COPIES { unique } else { group }
+}
+
+/// The app's id in the text of `/.flatpak-info`: `name` in its `[Application]` part.
+pub fn flatpak_app_id(info: &str) -> Option<&str> {
+    let mut is_application = false;
+    info.lines().find_map(|line| {
+        if line.starts_with('[') {
+            is_application = line.trim_end() == "[Application]";
+        }
+        line.strip_prefix("name=").filter(|id| is_application && !id.is_empty())
+    })
+}
+
+/// Whether a text is a unique name as the session bus gives them, `:1.42`: a colon, digits, a dot,
+/// digits. Asked before one is used as a file's name, so that no sender can name a path.
+pub fn is_unique_name(name: &str) -> bool {
+    let is_number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    name.len() <= 64 && name.strip_prefix(':').and_then(|n| n.split_once('.')).is_some_and(|(a, b)| is_number(a) && is_number(b))
+}
+
+/// Whether a text is a bus's id (`GetId`): 32 hexadecimal digits. It names a folder.
+pub fn is_bus_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// Whether a refusal of the caller itself (rules 1 to 3) is remembered for its unique name
 /// ([`Verdicts`]): only when its process was read (another user's, a sandbox's). Never when our
 /// own question failed, when the caller had gone, nor when its process could not be read, which
 /// may pass (a descriptor's read failing for want of descriptors): the caller is asked about
 /// again on its next call. What those cost is bounded by [`Questions`].
+///
+/// In a sandbox, one that is not listed is remembered: a copy lists itself before it makes any call.
 pub fn is_remembered(read: &Read) -> bool {
-    matches!(read, Read::Known(_))
+    matches!(read, Read::Known(_) | Read::NotListed)
 }
 
 /// Whether a caller sees our root, from two links under `/proc` (T584): its mount namespace
@@ -363,12 +436,15 @@ pub fn is_bus_proxy(comm: &str) -> bool {
 }
 
 /// Rules 1 to 3 for what reading a caller came to: [`check_caller`], and a read whose look under
-/// the caller's root did not answer in time refused as that (`CallerStalled`).
+/// the caller's root did not answer in time refused as that (`CallerStalled`). In a sandbox, the
+/// one rule there: a copy, or not.
 pub fn check_read(read: &Read, own_uid: u32) -> Result<(), Refusal> {
-    if *read == Read::Stalled {
-        return Err(Refusal::CallerStalled);
+    match read {
+        Read::Stalled => Err(Refusal::CallerStalled),
+        Read::Copy => Ok(()),
+        Read::NotListed => Err(Refusal::NotACopy),
+        _ => check_caller(read.caller(), own_uid),
     }
-    check_caller(read.caller(), own_uid)
 }
 
 /// Rules 1 to 3: whether calls from this caller may be acted on. `caller` is None when its
@@ -446,7 +522,9 @@ impl Rate {
 /// twice the calls all callers may have taken ([`MAX_PER_SECOND_ALL`]), so that callers within
 /// the rate never meet it. A question is one round trip to the bus and four reads of `/proc`, on
 /// the thread that serves the app's name; what callers that are refused but not remembered (too
-/// fast, not readable) can cost that thread is at most this many a second.
+/// fast, not readable) can cost that thread is at most this many a second. Not counted in a
+/// sandbox, where no question goes to the bus: a look there is one `stat` in memory, and a count
+/// that callers who are not copies could fill would refuse the copies.
 pub const MAX_QUESTIONS_PER_SECOND: usize = 2 * MAX_PER_SECOND_ALL;
 
 /// The questions about callers asked in the last second: one more is allowed, or the call is
@@ -745,6 +823,17 @@ pub enum OwnerRefusal {
     Sandboxed(String),
     /// The image ships the app's unit, and the owner does not run in it: its control group.
     NotTheUnit(String),
+    /// This start is in a sandbox, and the owner is not listed as a copy of the app.
+    NotACopy,
+}
+
+/// [`check_owner`] for what reading the owner came to; in a sandbox, whether it is a listed copy.
+pub fn check_owner_read(owner: &Read, own_uid: u32, unit: Option<&str>) -> Result<(), OwnerRefusal> {
+    match owner {
+        Read::Copy => Ok(()),
+        Read::NotListed => Err(OwnerRefusal::NotACopy),
+        _ => check_owner(owner.caller(), own_uid, unit),
+    }
 }
 
 /// Whether a second start may hand its launch, its paths and its token to the owner of the app's
@@ -770,10 +859,8 @@ pub fn check_owner(owner: Option<&Caller>, own_uid: u32, unit: Option<&str>) -> 
 /// Whether a refused handover is one that a start of the app's own unit ends with status 0
 /// ([`crate::backend::Claim::Yielded`]): the name held by a process outside the unit, another
 /// user's or a sandbox's included. Under its unit (Type=dbus) a failing status would have the
-/// manager start it again until its start limit, and real launches would then find the app
-/// locked out for minutes after that process has gone (measured by the base system, lab machine,
-/// 2026-12-22). A start from a terminal fails as before; an owner that could not be read is a
-/// fault, and fails.
+/// manager start it again and again, for as long as that process lives. A start from a terminal
+/// fails as before; an owner that could not be read is a fault, and fails.
 pub fn is_held_elsewhere(route: Route, unit: Option<&str>, why: &OwnerRefusal) -> bool {
     route == Route::Claim && unit.is_some() && matches!(why, OwnerRefusal::OtherUser | OwnerRefusal::Sandboxed(_) | OwnerRefusal::NotTheUnit(_))
 }
@@ -800,6 +887,16 @@ pub fn route(own_cgroup: Option<&str>, own_uid: u32, unit: Option<&str>) -> Rout
         (Some(unit), Some(own)) if own == unit_cgroup(own_uid, unit) => Route::Claim,
         (Some(_), Some(_)) => Route::ThroughUnit,
     }
+}
+
+/// How long a start through the app's unit waits before it asks the user manager to start the unit
+/// once more, nobody holding the name yet: `asked`, how often it has been asked. The unit may have
+/// been ending when it was asked first, so the second time comes soon; then the wait doubles. No
+/// unit has a start limit (T693), and a start that is asked for does not wait as the manager's own
+/// restarts do: at a fixed 200 ms, an app that dies before it owns its name would be started up to
+/// fifty times in the 10 s one launch waits, where this asks six times.
+pub fn unit_again_after(asked: u32) -> Duration {
+    Duration::from_millis(200) * 2u32.saturating_pow(asked.saturating_sub(1)).min(1 << 10)
 }
 
 /// What a forwarding start does after a call to the name's owner failed.
@@ -883,7 +980,7 @@ pub struct Verdicts {
 /// What [`Verdicts`] knows of a caller.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Known {
-    /// Allowed by rules 1 to 3 before: its control group, for the rate.
+    /// Allowed by rules 1 to 3 before: its control group, or [`COPIES`].
     Allowed(String),
     /// Refused before: remembered, or refused less than [`ASK_AGAIN_AFTER`] ago.
     Refused(Refusal),
@@ -910,7 +1007,7 @@ impl Verdicts {
     /// to it ([`check_read`]).
     pub fn note(&mut self, unique: &str, read: &Read, verdict: &Result<(), Refusal>, now: Instant) {
         match (read, verdict) {
-            (Read::Known(caller), Ok(())) => self.allowed.insert(unique, caller.cgroup.clone()),
+            (Read::Known(_) | Read::Copy, Ok(())) => self.allowed.insert(unique, read.group().to_string()),
             (read, Err(why)) if is_remembered(read) => self.refused.insert(unique, why.clone()),
             (_, Err(why)) => self.recent.insert(unique, (now, why.clone())),
             // Rules 1 to 3 never allow a caller that was not read.
@@ -1304,6 +1401,64 @@ mod tests {
     }
 
     #[test]
+    fn a_sandboxed_app_takes_its_copies_and_nobody_else() {
+        assert_eq!(check_read(&Read::Copy, 1000), Ok(()));
+        assert_eq!(check_read(&Read::NotListed, 1000), Err(Refusal::NotACopy));
+        assert_eq!(check_read(&Read::Unreadable, 1000), Err(Refusal::UnknownCaller));
+        assert_eq!(check_owner_read(&Read::Copy, 1000, None), Ok(()));
+        assert_eq!(check_owner_read(&Read::NotListed, 1000, None), Err(OwnerRefusal::NotACopy));
+        assert_eq!(check_owner_read(&Read::Unreadable, 1000, None), Err(OwnerRefusal::Unknown));
+        // Outside a sandbox the owner is judged as before.
+        assert_eq!(check_owner_read(&Read::Known(caller(1000, TERMINAL)), 1000, None), Ok(()));
+        assert!(matches!(check_owner_read(&Read::Known(caller(1000, FLATPAK)), 1000, None), Err(OwnerRefusal::Sandboxed(_))));
+    }
+
+    #[test]
+    fn a_copy_and_one_not_listed_are_remembered_and_a_failed_look_is_not() {
+        let (mut v, t) = (Verdicts::default(), Instant::now());
+        for (name, read) in [(":1.1", Read::Copy), (":1.2", Read::NotListed), (":1.3", Read::Unreadable)] {
+            v.note(name, &read, &check_read(&read, 1000), t);
+        }
+        let later = t + ASK_AGAIN_AFTER;
+        assert_eq!(v.known(":1.1", later), Known::Allowed(COPIES.into()));
+        assert_eq!(v.known(":1.2", later), Known::Refused(Refusal::NotACopy));
+        assert_eq!(v.known(":1.3", t), Known::Refused(Refusal::UnknownCaller));
+        assert_eq!(v.known(":1.3", later), Known::Ask);
+    }
+
+    #[test]
+    fn copies_are_counted_one_by_one_and_all_together() {
+        let (mut rate, t) = (Rate::default(), Instant::now());
+        let mut call = |n: usize| rate.allow(rate_key(COPIES, &format!(":1.{n}")), t);
+        for n in 0..MAX_PER_SECOND_ALL {
+            assert_eq!(call(n), Ok(()), "copy {n}");
+        }
+        assert_eq!(call(MAX_PER_SECOND_ALL), Err(Refusal::TooFast));
+        assert_eq!(rate_key(TERMINAL, ":1.7"), TERMINAL);
+    }
+
+    #[test]
+    fn a_sandbox_is_named_by_its_application_part() {
+        assert_eq!(flatpak_app_id("[Application]\nname=com.example.App\nruntime=x\n\n[Instance]\nname=no\n"), Some("com.example.App"));
+        for other in ["", "name=com.example.App\n", "[Instance]\nname=no\n", "[Application]\nname=\n", "[Runtime]\nname=no\n[Application]\nruntime=x\n"] {
+            assert_eq!(flatpak_app_id(other), None, "{other:?}");
+        }
+    }
+
+    #[test]
+    fn a_unique_name_and_a_bus_id_can_name_no_path() {
+        assert!(is_unique_name(":1.42") && is_unique_name(":12.0"));
+        for other in ["", ":", ":1", ":1.", ":.1", "1.42", ":1.4.2", ":1.4/2", ":1../x", "../:1.2", ":1.a", ":1.2\0", "com.example.App", ":1.2 "] {
+            assert!(!is_unique_name(other), "{other:?}");
+        }
+        assert!(!is_unique_name(&format!(":1.{}", "2".repeat(64))));
+        assert!(is_bus_id("a65526880f3f0dbf1982520b6b2b7ec4"));
+        for other in ["", "a65526880f3f0dbf1982520b6b2b7ec", "a65526880f3f0dbf1982520b6b2b7ec/", "../26880f3f0dbf1982520b6b2b7ec4aa"] {
+            assert!(!is_bus_id(other), "{other:?}");
+        }
+    }
+
+    #[test]
     fn a_bus_proxy_is_told_by_its_whole_name() {
         assert!(is_bus_proxy("xdg-dbus-proxy\n"));
         for other in ["xdg-dbus-prox\n", "xdg-dbus-proxy2\n", " xdg-dbus-proxy\n", "bash\n", ""] {
@@ -1344,6 +1499,20 @@ mod tests {
         for bad in ["", &"a".repeat(4097), "a b", "a\nb", "a\0b", "caf\u{e9}"] {
             assert_eq!(token(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_unit_whose_app_never_owns_its_name_is_asked_for_six_times_in_ten_seconds() {
+        assert_eq!(unit_again_after(1), Duration::from_millis(200));
+        assert_eq!(unit_again_after(2), Duration::from_millis(400));
+        let (mut at, mut asked) = (Duration::ZERO, 1);
+        while at + unit_again_after(asked) < Duration::from_secs(10) {
+            at += unit_again_after(asked);
+            asked += 1;
+        }
+        assert_eq!(asked, 6);
+        // However often: a wait, never an overflow.
+        assert!(unit_again_after(u32::MAX) >= Duration::from_secs(10) && unit_again_after(0) == unit_again_after(1));
     }
 
     #[test]

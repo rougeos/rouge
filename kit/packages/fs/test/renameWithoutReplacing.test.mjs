@@ -1,51 +1,20 @@
 // The rename that never replaces, through the package and the native module (the operation's own
-// checks are Rust's: crates/core/src/fs.rs). Everything happens in a fresh folder under the
-// system's temporary folder, removed at the end. Run with Node's type stripping.
-//
-// It needs the native module (KIT_ADDON, or the workspace's build). Without one, or with one built
-// before the operation existed, the checks are skipped with the reason; where CI is set, as in the
-// workflow, they fail instead, so that a green run there means they ran.
-import { after, test } from "node:test";
+// checks are Rust's: crates/core/src/fs.rs). Everything happens in fresh folders (folder.mjs),
+// removed at the end. Run with Node's type stripping.
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pbkdf2 } from "node:crypto";
-import { closeSync, constants, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { open, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { loadHost } from "@rouge-kit/react/platform";
 import { renameWithoutReplacing } from "../src/index.ts";
+import { folder, hex } from "./folder.mjs";
+import { needsNative } from "./native.mjs";
 
-function missingModule() {
-  try {
-    return loadHost().renameWithoutReplacing ? undefined : "the native module is older than the operation";
-  } catch (error) {
-    return `no native module: ${error.message}`;
-  }
-}
-
-const reason = missingModule();
-const skip = process.env.CI ? false : (reason ?? false);
-const root = mkdtempSync(join(tmpdir(), "kit-fs-test-"));
-after(() => rmSync(root, { recursive: true, force: true }));
+const { reason, skip } = needsNative("renameWithoutReplacing");
 
 test("the native module has the operation", { skip }, () => assert.equal(reason, undefined));
-
-/** A new folder, opened as the Files app opens one. */
-async function folder(t) {
-  const path = mkdtempSync(join(root, "d-"));
-  const handle = await open(path, constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY);
-  t.after(() => handle.close());
-  const bytes = (name) => Buffer.concat([Buffer.from(path + "/"), Buffer.from(name)]);
-  return {
-    path, handle,
-    write: (name, text) => writeFileSync(bytes(name), text, { flag: "wx" }),
-    read: (name) => readFileSync(bytes(name), "utf8"),
-    // Hexadecimal: a name need not be text.
-    names: () => readdirSync(path, { encoding: "buffer" }).map((n) => n.toString("hex")).sort(),
-  };
-}
-const hex = (...names) => names.map((n) => Buffer.from(n).toString("hex")).sort();
 
 test("a file and a folder, by a handle and by a descriptor", { skip }, async (t) => {
   const d = await folder(t);

@@ -628,7 +628,13 @@ r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesk
 r=${r//$'\n'/ }; echo "own_wild=${r:0:200}"
 r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.CeilTest 4 2>&1)
-r=${r//$'\n'/ }; echo "own_other_mpris=${r:0:200}"
+r=${r//$'\n'/ }; echo "own_declared_mpris=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.ceilmany.instance7 4 2>&1)
+r=${r//$'\n'/ }; echo "own_declared_many_mpris=${r:0:200}"
+r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.RequestName org.mpris.MediaPlayer2.CeilOther 4 2>&1)
+r=${r//$'\n'/ }; echo "own_undeclared_mpris=${r:0:200}"
 r=$(gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
   --method org.freedesktop.DBus.RequestName "org.mpris.MediaPlayer2.$FLATPAK_ID" 4 2>&1)
 r=${r//$'\n'/ }; echo "own_own_mpris=${r:0:200}"
@@ -676,10 +682,14 @@ def ceiling(user):
             "org.freedesktop.portal.CeilOwn org.rouge.Test.Platform2")
     res["install"] = as_user(user, f"flatpak install --user -y --noninteractive rouge-test {apps}", timeout=600)
     # Under the TEST image's own list: an app keeps its own MPRIS name and
-    # does not get another player's.
+    # gets the player names its package declares, no other (D408); asking
+    # for every player's name at once gives it none more.
     rc, out = as_user(user, f"flatpak run --command=bash org.rouge.Test.Ceil.Wild -c \"$(cat {WORK}/ceil.sh)\" ceil image 2>&1",
                       timeout=180)
     res["image_list"] = {"out": out[-2500:]}
+    rc, out = as_user(user, "flatpak run --own-name='org.mpris.MediaPlayer2.*' --command=bash org.rouge.Test.Ceil.None "
+                            f"-c \"$(cat {WORK}/ceil.sh)\" ceil every 2>&1", timeout=180)
+    res["image_every_player"] = {"out": out[-2500:]}
     with open(f"{share}/ceiling", "w") as f:
         f.write(CEIL_STRICT)
     os.chmod(f"{share}/ceiling", 0o644)

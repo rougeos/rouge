@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:21Z
+updated: 2026-12-23T11:46Z
 ---
 
 ## Goal
@@ -53,3 +53,21 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
   - The quad broken on purpose (each edge 1 pixel in instead of out) differs in 10,111 pixels, so the comparison sees that fault.
   - The new check, gradients on the GPU painter against the CPU painter, fails with the patch AND without it: 1.7 to 1.8% of the pixels differ, at most by 188 of 255. The two painters already draw something on that page differently today. A short run is sending both pictures back to find what.
   - The type check is clean.
+- 2026-12-23T10:17Z Why the new check failed: the page, not the patch and not a fault in a painter.
+  - All the differences were in the two boxes turned by 12 degrees. The CPU painter turns a layer by quarters only; with the GPU ruled out, it draws any other angle upright, as its own notes say.
+  - The page now turns them by half, which both painters draw, and hides the scroll bars, which fade between two pictures.
+  - The 12-degree boxes stay in the comparison of the old renderer with the new one; there they are the same on Linux, pixel for pixel.
+  - The same run (today's, broken on purpose, patched) is queued again. The compile on the Mac waits for it.
+- 2026-12-23T10:57Z Second Linux run: the check now tells right from wrong, but the patched renderer was not built in it.
+  - Today's renderer passes gpu-pictures.gradients (at most 2 of 255 off the CPU painter, no pixel over the limit); the one broken on purpose fails it (2.1% of the pixels, at most 191).
+  - The patched one stopped before its build: the patch now carries a changelog file, and my script did not remove it between two builds. Corrected, and tried here twice in a row on a copy.
+  - A third run, with today's and the patched renderer only, is queued. The compile on the Mac still waits for it.
+- 2026-12-23T11:17Z Linux is green, so the one compile on the development Mac starts now (nice 15, behind the build lock, against a local copy of the patched renderer).
+  - Third run: gpu-pictures passes on today's renderer and on the patched one, the gradients entry included (at most 2 of 255 off the CPU painter).
+  - Today's and the patched GPU painter: 0 pixels different on all four pages.
+  - The timing runs wait until nobody is at the machine: it is in use now, with a load of 45 to 64.
+- 2026-12-23T11:39Z The one compile on the development Mac ran from 11:17Z to 11:39Z, waiting for another build included; the build itself took 683 s at nice 15. The patched shader is in its module. The pictures are compared next, off-screen; the timing waits for an idle machine, and T766 comes before it.
+- 2026-12-23T11:46Z The pictures do not change: old and new renderer on the Mac, byte for byte, off-screen.
+  - 171 of 172 are the same: the eight measured cases, the gradients page (12 and 180 degrees, at scale 1 and 2), and 80 canvas entries in light and dark (every direction, materials, lock screen, launcher, notifications).
+  - The one that differs is explained: 216 pixels in the launcher's search field, the blinking cursor. It differs in the same strip between two runs of the old renderer, and drawn again with the new one it comes out as either of the old pictures.
+  - Left: the 75 timing runs, when nobody is at the machine (it is in use, load 57 to 63), and after T766. Then the build's outputs are removed.

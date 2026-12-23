@@ -3,6 +3,7 @@
 //! (`rouge-compositor.service`, spec 34 section 3). See README.md.
 
 mod backend;
+mod clients;
 mod control;
 mod corners;
 mod cursor;
@@ -10,6 +11,7 @@ mod decorations;
 mod display_props;
 mod feed;
 mod frames;
+mod globals;
 mod grips;
 mod grips_show;
 mod mode;
@@ -18,6 +20,7 @@ mod painter;
 mod pieces;
 mod recognize;
 mod render;
+mod sandbox;
 mod scale;
 mod schedule;
 mod scroll;
@@ -31,21 +34,20 @@ mod state;
 mod touchpad;
 mod udev;
 
-use std::{path::PathBuf, sync::Arc, time::Instant};
+use std::{path::PathBuf, time::Instant};
 
 use smithay::{
     output::{Mode, Output, PhysicalProperties, Scale, Subpixel},
     reexports::{
         calloop::{EventLoop, Interest, Mode as LoopMode, PostAction, generic::Generic},
-        wayland_server::Display,
+        wayland_server::{Display, ListeningSocket},
     },
     utils::Transform,
-    wayland::socket::ListeningSocketSource,
 };
 
 use crate::{
     backend::{Backend, Headless, RendererChoice},
-    state::{ClientState, Comp},
+    state::Comp,
 };
 
 struct Args {
@@ -234,6 +236,8 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     {
         control::inside_runtime(path, &runtime).map_err(|e| format!("control socket {}: {e}", path.display()))?;
     }
+    // Before anything opens a descriptor that stays.
+    let descriptors = clients::raise().map_err(|e| format!("the limit on open descriptors: {e}"))?;
     let mut event_loop: EventLoop<'static, Comp> = EventLoop::try_new().map_err(|e| e.to_string())?;
     let handle = event_loop.handle();
     session::quit_on_signals(&handle, |state: &mut Comp, sig| {
@@ -318,19 +322,13 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
             }
         }
     }
-    let source = match &args.socket {
-        Some(n) => ListeningSocketSource::with_name(n),
-        None => ListeningSocketSource::new_auto(),
+    let socket = match &args.socket {
+        Some(n) => ListeningSocket::bind(n),
+        None => ListeningSocket::bind_auto("wayland", 1..33),
     }
     .map_err(|e| format!("Wayland socket: {e}"))?;
-    let socket_name = source.socket_name().to_string_lossy().into_owned();
-    handle
-        .insert_source(source, |stream, _, state| {
-            if let Err(e) = state.dh.insert_client(stream, Arc::new(ClientState::default())) {
-                tracing::warn!("client: {e}");
-            }
-        })
-        .map_err(|e| e.to_string())?;
+    let socket_name = socket.socket_name().ok_or("Wayland socket: it has no name")?.to_string_lossy().into_owned();
+    clients::listen(&handle, socket, None).map_err(|e| format!("Wayland socket: {e}"))?;
     handle
         .insert_source(Generic::new(display, Interest::READ, LoopMode::Level), |_, display, state| {
             // SAFETY: the display is not dropped while the loop runs.
@@ -354,6 +352,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     };
 
     let mut state = Comp::new(dh, handle, event_loop.get_signal(), socket_name.clone(), output, backend, control_path.clone(), start)?;
+    state.peers = clients::Peers::new(descriptors);
     // The shrink way's bound: the renderer's own limit too. The way asked
     // goes through the same check as set_scale; what is kept is what is in
     // effect.

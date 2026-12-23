@@ -1,6 +1,7 @@
 """A GTK 3 window for the toolkit check (T479): a scrolled area 40,000 points
 tall, started at 10,000, that prints its scroll position at every change as
 `pos <monotonic seconds> <points>`. The GTK 4 window's twin (gtk_list.py)."""
+import os
 import sys
 import time
 
@@ -10,7 +11,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
 win = Gtk.Window(title="toolkit-gtk3")
-win.set_default_size(600, 500)
+win.set_default_size(600, int(os.environ.get("TOOLKIT_HEIGHT", "500")))
 scrolled = Gtk.ScrolledWindow()
 area = Gtk.DrawingArea()
 area.set_size_request(560, 40000)

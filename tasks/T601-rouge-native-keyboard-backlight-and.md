@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T06:52Z
+updated: 2026-12-23T12:12Z
 ---
 
 ## Goal
@@ -39,3 +39,19 @@ Drives keyboard backlight and optional display auto-brightness from the ambient 
   - Zero external crates, zero unsafe blocks, pure integer millilux/basis-point math, fail-closed bounded TOML parser, 13/13 tests pass with -D warnings.
   - Follows os-coordinator #3909 (zero system daemon, zero UID, zero /dev/input; session calls logind SetBrightness + iio-sensor-proxy + compositor idle) and apps-coordinator #3898 / t372-settings #3900 (separate keyboard/display availability, auto capability, effective level vs manual level/offset, both TemporaryOverride and LastingBias modes).
   - Remaining for T601: kit-coordinator session host placement, owner choice on manual override vs lasting bias, and os-coordinator ruling + outside readings for adding apple/aop-als-cal.bin to fwextract (after T600 speakers).
+- 2026-12-23T11:23Z The kit coordinator's answer on where it runs: inside the session's helper (kit-system), as a module that uses this crate, not a daemon of its own. The idle notice it needs from the compositor is T764.
+- 2026-12-23T11:24Z kit-coordinator (#5182) settled session placement for T601:
+  - Runs inside the existing session helper kit-system (no new daemon), using our state-machine crate.
+  - Relocate the hardware-agnostic state machine crate out of hardware/apple/ (to os/services/ or kit/system, aligned with os-coordinator), keeping only Apple hardware curves under hardware/apple/.
+  - Compositor idle notifications (ext-idle-notify-v1, session-only) are tracked in T764 (after T609).
+- 2026-12-23T11:38Z Answered T764 compositor idle requirements for t451-window-align and kit-coordinator (#5314): user-configurable keyboard backlight idle timeout (default 30 s, range 5..3600 s, 0=disabled), immediate resume on input activity, boolean idle-inhibit only (no program identity needed); dimming consumer runs in a compositor-started shell piece.
+- 2026-12-23T11:39Z t451-window-align (#5322) confirmed T764 ext-idle-notify-v1 fits T601 with zero protocol additions:
+  - get_input_idle_notification tracks input alone (dims keyboard backlight even during video playback); get_idle_notification respects wake-inhibitors (keeps display bright during video).
+  - Changing timeout destroys/recreates the request; setting 0 (off) makes no request.
+- 2026-12-23T11:45Z kit-coordinator (#5350) accepted T764 design and clarified T601 host placement:
+  - The dimming consumer runs as a compositor-started shell.d piece speaking Wayland (NOT inside kit-system, since apps can start kit-system and must not learn idle state).
+  - Protocol includes v2 get_input_idle_notification (input alone, ignoring wake inhibitors) for keyboard backlight dimming.
+- 2026-12-23T12:12Z Measured live bare-metal M1 (7.4.0-rouge-apple rev2) AOP ambient light sensor:
+  - /sys/bus/iio/devices/iio:device0 (aop-sensors-als, CT720) probes cleanly, but returns ENODATA on all channels without apple/aop-als-cal.bin.
+  - Confirmed HmCA-* in ISC Hardware FactoryData is a 5,156-byte IM4P container rejected by ALSCT720.cpp (Unexpected calibration data size 5156); upstream aurora-installer captures apple/aop-als-cal.bin from macOS IORegistry als CalibrationData at install time.
+  - Next: determine whether Rouge macOS install-time capture or direct calibration parsing provides apple/aop-als-cal.bin cleanly, and proceed with the hardware-agnostic dimming/backlight shell piece once T764 (ext-idle-notify-v1) lands.

@@ -2,11 +2,9 @@
 // operation is the framework's core's (crates/core/src/fs.rs), run by the native module on Node's
 // thread pool.
 import type { FileHandle } from "node:fs/promises";
-import { getSystemErrorName, types } from "node:util";
+import { getSystemErrorName } from "node:util";
 import { loadHost } from "@rouge-kit/react/platform";
-
-/** The name of one entry of a directory: text, or its exact bytes (a Linux name need not be text). */
-export type EntryName = string | Uint8Array;
+import { directoryDescriptor, nameBytes, type EntryName } from "./entry.ts";
 
 /** How a rename ended. Only `renamed` changed anything. */
 export type RenameResult =
@@ -34,16 +32,12 @@ export type RenameResult =
 export async function renameWithoutReplacing(directory: FileHandle | number, from: EntryName, to: EntryName): Promise<RenameResult> {
   // No `await` before the native call: it duplicates the descriptor, which the caller may close
   // as soon as it has the promise.
-  const fd = typeof directory === "number" ? directory : directory?.fd;
-  // The native module would read another number as some descriptor (NaN as 0).
-  if (!Number.isInteger(fd) || (fd | 0) !== fd) {
-    throw new TypeError("renameWithoutReplacing: expected an open directory (a FileHandle or its descriptor)");
-  }
-  const fromBytes = nameBytes(from);
+  const fd = directoryDescriptor(directory, "renameWithoutReplacing");
+  const fromBytes = nameBytes(from, "renameWithoutReplacing");
   if (!fromBytes) {
     return { kind: "invalidName", name: "from" };
   }
-  const toBytes = nameBytes(to);
+  const toBytes = nameBytes(to, "renameWithoutReplacing");
   if (!toBytes) {
     return { kind: "invalidName", name: "to" };
   }
@@ -60,17 +54,4 @@ export async function renameWithoutReplacing(directory: FileHandle | number, fro
     default:
       return { kind: answer.kind };
   }
-}
-
-/** A name's bytes; undefined for text that has none of its own (half of a surrogate pair, which
- *  the encoding would silently turn into another character). */
-function nameBytes(name: EntryName): Uint8Array | undefined {
-  if (typeof name === "string") {
-    const bytes = Buffer.from(name);
-    return bytes.toString() === name ? bytes : undefined;
-  }
-  if (!types.isUint8Array(name)) {
-    throw new TypeError("renameWithoutReplacing: expected a name as a string or a Uint8Array");
-  }
-  return name;
 }

@@ -5,7 +5,7 @@ status: queued
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T07:24Z
+updated: 2026-12-23T12:34Z
 ---
 
 ## Goal
@@ -30,3 +30,9 @@ Integrates cleanly with the built-in camera ISP driver, Rouge's camera portal pe
   - /dev/video0 (apple-isp, FaceTime HD Camera) captured 15x 1280x720 NV12 frames cleanly (rc=0, 20,736,000 bytes, 30 fps) and appears live in user-session PipeWire as 'FaceTime HD Camera (V4L2)'.
   - /dev/video13 (apple-scaler) exposes V4L2 M2M multiplanar scaling/CSC (NV12/NM12/P010/AR24/XR24, 16x16 to 16384x16384), and libspa-libcamera + libgstlibcamera + libgstv4l2codecs are already present in the image.
   - Observed gap in dmesg: apple-isp requests 'apple/isp_1820_01XX.dat' (falls back to untuned streaming when absent). Checking macOS APFS provenance to plan fwextract allowlist alongside apple/aop-als-cal.bin (T601).
+- 2026-12-23T12:12Z Measured live bare-metal M1 (7.4.0-rouge-apple rev2) webcam & scaler devices:
+  - apple-isp (/dev/video0, /dev/media0) and apple-scaler (/dev/video15) already probe cleanly; dmesg logs sensor 0x248 requesting apple/isp_1820_01XX.dat.
+  - Confirmed upstream isp.py extracts 4K-aligned tuning setfiles (0x18200103, 0x442c bytes for M1) directly from macOS System volume /usr/sbin/appleh13camerad or appleh16camerad; this fits cleanly into fwextract from the sealed System APFS volume with zero macOS runtime needed.
+- 2026-12-23T12:34Z Implemented read-only ISP camera sensor tuning setfile extraction in hardware/apple/fwextract on branch mac/t602-fwextract-isp (a209f50c40c830cb6ab1ec0e9c2e4d572c7ab092, SSH-signed):
+  - Strict allowlist ^apple/isp_[0-9]{4}_[0-9]{2}XX\.dat$, 11 M1-M5 setfiles matching pinned 7.4.0 isp-cam.c, SoC-scoped daemon selection (appleh13camerad on H13/H14, appleh16camerad on H15+), 4K-aligned header validation, fat Mach-O dedup, conflict & truncation refusal, 64-byte padding.
+  - Verified 61/61 fwextract unit tests PASS; live M1 dry-run extracted all 8 H13/H14 setfiles alongside Wi-Fi/BT/Touch ID in 630.75 ms within existing 32 MiB RunBudget; live M1 v4l2-ctl --stream-count=1 confirmed apple-isp loaded apple/isp_1820_01XX.dat cleanly (rc=0, zero warnings).

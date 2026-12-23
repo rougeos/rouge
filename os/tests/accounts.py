@@ -1878,8 +1878,13 @@ def part_fp():
                 and not any(x in wild.get("portal_listed", [""])[0] for x in refused)
                 and any(x in wild.get("portal_unlisted", [""])[0] for x in refused))
     image = kv_lines((ce.get("image_list") or {}).get("out", ""))
-    image_ok = (image.get("own_own_mpris", [""])[0].startswith("(uint32 1,)")
-                and not image.get("own_other_mpris", ["(uint32 1,)"])[0].startswith("(uint32 1,)"))
+    every = kv_lines((ce.get("image_every_player") or {}).get("out", ""))
+    owned = lambda said, key: said.get(key, [""])[0].startswith("(uint32 1,)")
+    denied = lambda said, key: any(x in said.get(key, [""])[0] for x in refused)
+    image_ok = (all(owned(image, k) for k in ("own_own_mpris", "own_declared_mpris", "own_declared_many_mpris"))
+                and denied(image, "own_undeclared_mpris")
+                and owned(every, "own_own_mpris")
+                and all(denied(every, k) for k in ("own_declared_mpris", "own_declared_many_mpris", "own_undeclared_mpris")))
     r1 = ce.get("review1") or {}
     want_r1 = ["own_portal_id", "portal_any_documents", "portal_service_any", "no_dri_kept", "dri_conditions", "user_dirs",
                "fifo", "portal_interface_name", "metadata_name", "portal_other_path",
@@ -1907,7 +1912,8 @@ def part_fp():
            "takes the id from the ref; Request.Close only on request objects. The folders other apps keep under "
            "xdg-run/app, and the paths that lead there, are refused in the ceiling and in a grant file, and a "
            "ceiling open for every folder does not give them. Under the TEST list itself an app keeps "
-           "its own MPRIS name and does not get another's. "
+           "its own MPRIS name and owns the player names its package declares, one by one or a family of them (name.*), "
+           "and no other; an app that asks for every player's name gets none by it (D408). "
            "A ceiling writable by its group grants nothing and says so; a grant file adds to the ceiling, and one "
            "not owned by root grants nothing and says so. Each of the nine was an escape on Flatpak without the patch",
            ceil_ok,

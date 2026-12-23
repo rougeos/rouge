@@ -78,6 +78,11 @@ pub fn apply(mut e: El, plan: &Plan, matched: bool) -> El {
             enter.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
             exit.map(|p| anim(p.curve)).unwrap_or(Anim::INSTANT),
         );
+        // Held on the renderer's clock, from the frame that adds the element: a timer of the
+        // app's would add its own commit, and would wait for whatever else the app is doing.
+        if plan.enter_delay > 0.0 {
+            e = e.enter_delay(plan.enter_delay);
+        }
     }
     // How the children this batch removes leave, whatever their own exit (a counter's digits),
     // on this element's curve: the renderer otherwise keeps a removed child's own exit curve,
