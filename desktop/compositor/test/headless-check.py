@@ -14612,7 +14612,7 @@ def dialogs(renderer, target, work):
                 f.write(f"command = {probe} --connect {sock}\norder = 10\n")
             self.comp, self.ctl, self.asked, self.log = start(
                 renderer, target, rt, self.name,
-                {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_LOG": "trace"},
+                {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PING_MS": "500", "ROUGE_COMPOSITOR_TEST_OPENING_MS": "1500", "ROUGE_COMPOSITOR_LOG": "trace"},
                 ("--shell-folders", folder) + (("--scale", str(scale)) if scale != 1 else ()))
             self.plain = {k: v for k, v in self.asked.items() if k != "PROBE_CONTROL"}
             self.probes = []
@@ -15626,12 +15626,17 @@ def dialogs(renderer, target, work):
         t, at = token(k.strip), k.keyboard()
         k.strip("layer-destroy launcher")
         comes("Return in a launcher", t, (at, k.keyboard()))
-        k.click((400, 10))
-        r = k.strip("popup-of strip 380 60 40 22aa22 grab last")
-        k.click((400, 48))
-        t = token(k.strip)
-        k.strip("popup-destroy")
-        comes("a press in a menu of the bar", t, (r, k.keyboard()))
+
+        def from_menu():
+            """An app is started in a menu of the bar: the token, and who has the keyboard after the menu."""
+            k.click((400, 10))
+            r = k.strip("popup-of strip 380 60 40 22aa22 grab last")
+            k.click((400, 48))
+            t = token(k.strip)
+            k.strip("popup-destroy")
+            return t, (r, k.keyboard())
+        # (Nobody, while the app opens: T455.)
+        comes("a press in a menu of the bar", *from_menu())
         from_bar(c, "splash")
         at = k.keyboard()
         c("d close splash")
@@ -15641,8 +15646,13 @@ def dialogs(renderer, target, work):
         t, at = token(a), k.keyboard()
         a("d close other")
         comes("a press in another window of the asking app", t, (at, k.keyboard()), a)
-        want = dict(zip(got, [((None, "ask"), "late", "late"), (("ok done 0", "ask"), "late", "late"), (("splash", "ask"), "late", "late"), (("other", "ask"), "late", "late")]))
-        expect(got == want and len(got) == 4, f"what the person pressed since the dialog came brings its window forward, although the dialog was given the keyboard back meanwhile: {got}")
+        want = dict(zip(got, [((None, "ask"), "late", "late"), (("ok done 0", None), "late", "late"), (("splash", "ask"), "late", "late"), (("other", "ask"), "late", "late")]))
+        expect(got == want and len(got) == 4, f"what the person pressed since the dialog came brings its window forward, also where the dialog was given the keyboard back meanwhile: {got}")
+        was = k.keyboard(), k.order()
+        at = from_menu()[1][1]
+        wait_for(lambda: k.keyboard() is not None, 4)
+        now = k.keyboard(), k.order()
+        expect(was[0] == "ask" and at is None and now == was, f"an app is started in a menu of the bar, and no window comes: the dialog has the keyboard back, and nothing is raised: {was}, {at}, {now}")
         k.gone(c)
         f("d close ask")
 
