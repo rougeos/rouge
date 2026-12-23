@@ -23,6 +23,8 @@ points of room (1456 by 836 less 8 at each end), at scale 1 and 2, on both paint
 - `content-size.again.*`: another size given to a window that is shown: nothing moves.
 - `content-size.one-after-another.*`: windows of one process, one after another: each at its own
   document's size, and one with none at the app's first size, not the window's before it.
+- `content-size.released.*`: in that case, what the app told our compositor for a window goes
+  before the window does (shape.py, `outlived`).
 - `content-size.windowless.*`: the same in an app that runs with no window and then opens one.
 - `content-size.flag.*`: `--size` wins.
 - `content-size.slow-compositor.*`: a compositor whose first answer to the window comes 2 s late,
@@ -51,7 +53,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, failures  # noqa: E402
 from kitapp import App  # noqa: E402
 from painter import COMPOSITOR, ask, wait_for  # noqa: E402
-from shape import Proxy  # noqa: E402
+from shape import OBJECT, REQUEST, Proxy, outlived  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "contentSize.mjs")
 FIRST, MIN = (920, 620), (500, 320)
@@ -90,10 +92,6 @@ SIZE_FLAG = {"flag": "1000x700"}
 # How long after the first frame the last thing the fixture does has happened.
 LASTS_S = {"late-long": 2.2, "again": 0.8, "one-after-another": 3 * 1.2 + 0.6}
 FEW = ("normal", "small", "big-camera", "late-short", "one-after-another")
-
-# A request as either of the libraries' own tracing writes it: `wl_surface#23.commit()`, `wl_surface@23.commit()`.
-REQUEST = re.compile(r"->\s+(\w+)[@#](\d+)\.(\w+)\s*\(([^\n]*)\)")
-OBJECT = re.compile(r"(\w+)[@#](\d+)")
 
 
 def windows(log):
@@ -292,7 +290,7 @@ def started(name, folder, painter, env, size=None, args=()):
     a = start(folder, painter, env, size, args)
     try:
         yield a
-    except OSError as e:
+    except (OSError, ValueError) as e:  # no answer, or half of one
         check(name, False, {"error": f"{type(e).__name__}: {e}", "ended": ended(a), "stderr": said(a),
                             "frames": [sorted(set(w), key=w.index) for w in windows(a.err_path)]})
     finally:
@@ -327,6 +325,9 @@ def run(folder, case, painter, where, env, session=None):
         check(f"content-size.{case}.{where}", ok, {
             "document": given["CONTENT_SIZES"], "frames": seen, "wanted": want, "content": drawn, "content_wanted": content, "placed": placed,
             **({} if ok else {"ended": ended(a, 0), "stderr": said(a)})})
+        if session and len(seen) > 1:
+            asked = outlived(a.err_path)
+            check(f"content-size.released.{where}", min(asked["made"].values()) >= len(seen) and not asked["kept"] and not asked["late"], {"windows": len(seen), **asked})
 
 
 def release_to_first_frame(folder, painter, env, sizes):
