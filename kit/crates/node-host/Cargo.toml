@@ -8,6 +8,9 @@ publish.workspace = true
 
 [lib]
 crate-type = ["cdylib"]
+# It holds no test, and in a test build Node-API's functions are registered nowhere, so that clippy
+# finds each of them unused.
+test = false
 
 [dependencies]
 kit-core.workspace = true

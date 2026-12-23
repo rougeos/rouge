@@ -108,6 +108,7 @@ const CORNER_CLEAR: f32 = 5.5;
 ///   so that at rest at that end the thumb's tip is level with the content's first or last row,
 ///   as an AppKit scroller follows its view's content insets (T128); and with none, 0: the thumb
 ///   reaches the end.
+///
 /// A vertical bar runs down the right side, a horizontal one along the bottom.
 pub fn insets(st: &kit_core::style::Style, horizontal: bool) -> ([f32; 2], f32) {
     let t = kit_core::theme::scroll_bar();

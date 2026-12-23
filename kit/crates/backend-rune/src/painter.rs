@@ -429,7 +429,7 @@ mod tests {
         assert_eq!(bound(Piece::Title), (2048, 128));
         // The spinner's sheet: 11 cells of 92 pixels, under 4 MiB.
         assert_eq!(bound(Piece::Spinner), (1012, 1012));
-        assert!(1012 * 1012 * 4 < 4 << 20);
+        const { assert!(1012 * 1012 * 4 < 4 << 20) };
         assert!(numbers_ok(Piece::Spinner, 352, 352, 0, 0) && !numbers_ok(Piece::Spinner, 352, 352, 1, 0));
     }
 }

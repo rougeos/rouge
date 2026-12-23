@@ -441,7 +441,7 @@ pub fn watch(h: &Host, seq: u64) {
     }
     let mut m = serde_json::Map::new();
     for n in h.tree().nodes.values() {
-        if WATCH.iter().any(|k| *k == n.key) {
+        if WATCH.contains(&n.key) {
             let mut raw = n.raw.clone();
             raw.remove("children");
             m.insert(n.key.clone(), Value::Object(raw));
