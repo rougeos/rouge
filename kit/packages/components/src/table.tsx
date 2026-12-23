@@ -433,6 +433,7 @@ const Picture = tiwi(Image)`
       outlined: `
         rounded-[3px]
         border-hairline
+        border-line-2
       `,
     },
   }}
