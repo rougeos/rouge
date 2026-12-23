@@ -10478,7 +10478,10 @@ def materials(renderer, target, work):
             ask(ctl, {"cmd": "test_drag", "x": front["x"] + 60, "y": front["y"] + 15, "to_x": back["x"], "to_y": back["y"] + 100})
             wait_for(lambda: byid(wf)["x"] == back["x"] - 60, 5)
             start = byid(wf)
-            # Pressed on its bar where it is now.
+            # Pressed on its bar where it is now, past the double press's time
+            # (decorations.rs, DOUBLE_PRESS, 500 ms) after the drag's own
+            # press, so that it is a move and not a zoom.
+            time.sleep(0.6)
             x, y = start["x"] + 60, start["y"] + 15
             ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
             s0, drawn_frames = None, 0
