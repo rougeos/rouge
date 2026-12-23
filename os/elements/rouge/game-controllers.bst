@@ -34,5 +34,5 @@ config:
     [ "$(echo 60-steam-*.rules)" = "60-steam-input.rules 60-steam-vr.rules" ]
     [ "$(cat 60-steam-*.rules | grep -c uinput)" = 1 ]
     install -Dm644 -t "%{install-root}%{rules}" 60-steam-input.rules 60-steam-vr.rules
-    sed -i '/^KERNEL=="uinput"/d' "%{install-root}%{rules}/60-steam-input.rules"
+    grep -v '^KERNEL=="uinput"' 60-steam-input.rules > "%{install-root}%{rules}/60-steam-input.rules"
     ! grep -r uinput "%{install-root}%{rules}"
