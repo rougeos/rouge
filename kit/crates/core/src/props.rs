@@ -492,7 +492,7 @@ pub struct Props {
     /// A shell surface's place on the display ([`crate::shell::ShellSurface`]).
     pub shell: Option<crate::shell::ShellSurface>,
     /// What a `window` node says of its window ([`WindowProps`]).
-    pub window: Option<WindowProps>,
+    pub window: Option<Box<WindowProps>>,
     /// An image element's picture: where from, how it fits, where it sits ([`crate::image`]).
     pub image: Option<crate::image::Image>,
     /// A run's name for its place in a message (a paragraph's arrangement names it;

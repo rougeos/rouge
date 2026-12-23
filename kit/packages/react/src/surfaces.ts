@@ -31,5 +31,11 @@ export function mountSurface(id: number, surface: Surface): () => void {
   };
 }
 
+/** The element of a mounted surface. */
+export const elementOf = (surface: Surface): number | undefined => {
+  for (const [id, mounted] of surfaces) if (mounted === surface) return id;
+  return undefined;
+};
+
 /** The surface whose element is `id`, while it is mounted. */
 export const surfaceOf = (id: number | undefined): Surface | undefined => (id === undefined ? undefined : surfaces.get(id));

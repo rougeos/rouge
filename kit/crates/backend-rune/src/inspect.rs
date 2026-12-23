@@ -10,6 +10,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+use kit_core::NodeId;
 use kit_core::inspect::{Action, Drawn, InspectNode, Inspector};
 use kit_core::review::{CoreEdit, CoreView, DrawnFont, EditFn, Layout, Placed, ReadFn};
 use kit_core::role::Role;
@@ -709,6 +710,14 @@ impl Inspector for RuneInspector {
             eprintln!("kit: the window was asked to be {width}x{height} points and was given {}x{}, its minimum size {}x{} (kit/docs/shell-surfaces.md, minSize)", given.0, given.1, min.0, min.1);
         }
         Ok(given)
+    }
+
+    fn root(&self, surface: Option<&str>) -> Result<NodeId, String> {
+        let slot = match target(surface)? {
+            Target::Window(slot) => slot,
+            Target::Surface(overlay) => crate::shell::slot_of(overlay).ok_or("no shell surface is shown")?,
+        };
+        in_window(slot, |h| h.root)
     }
 
     fn read_core(&self, f: ReadFn) -> Result<Value, String> {

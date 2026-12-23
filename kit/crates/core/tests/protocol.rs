@@ -59,7 +59,7 @@ fn round_trips_through_the_encoder() {
             Op::FocusFirst { id: 1, ask: 12 },
             Op::FocusPlace { id: 1, ask: 13 },
             Op::SetValue { name: "table-1:name".into(), value: -12.5 },
-            Op::Commands { doc: json!({"commands": [{"id": "file.newFolder", "isEnabled": true}]}) },
+            Op::Commands { root: 0, doc: json!({"commands": [{"id": "file.newFolder", "isEnabled": true}]}) },
             Op::Blur,
         ],
         ..Default::default()
@@ -130,18 +130,27 @@ fn a_shared_value_set_by_the_interface_reaches_the_backend() {
 }
 
 #[test]
-fn the_apps_commands_are_kept_whole_for_the_inspect_interface() {
+fn each_windows_commands_are_kept_whole_for_the_inspect_interface() {
     let mut t = kit_core::tree::Tree::default();
-    assert!(t.commands.is_null(), "nothing published yet");
-    let b = decode_batch(r#"{"seq": 1, "ops": [["cm", {"commands": [{"id": "go.back", "title": "Back"}]}]]}"#).unwrap();
-    for op in b.ops {
-        assert!(!t.apply(op).unwrap(), "a publication changes no node");
-    }
-    assert_eq!(t.commands, json!({"commands": [{"id": "go.back", "title": "Back"}]}));
+    assert!(t.commands_in(0).is_null(), "nothing published yet");
+    let apply = |t: &mut kit_core::tree::Tree, ops: &str| {
+        for op in decode_batch(&format!(r#"{{"seq": 1, "ops": {ops}}}"#)).unwrap().ops {
+            t.apply(op).unwrap();
+        }
+    };
+    let back = json!({"commands": [{"id": "go.back", "title": "Back"}]});
+    assert!(!t.apply(Op::Commands { root: 0, doc: back.clone() }).unwrap(), "a publication changes no node");
+    assert_eq!(t.commands_in(0), &back);
     // A later publication replaces it whole.
-    t.apply(Op::Commands { doc: json!({"commands": []}) }).unwrap();
-    assert_eq!(t.commands, json!({"commands": []}));
+    apply(&mut t, r#"[["cm", {"commands": []}]]"#);
+    assert_eq!(t.commands_in(0), &json!({"commands": []}));
     assert!(t.take_effects().is_empty());
+    // Two windows publish in one batch: each has its own, until it is gone.
+    apply(&mut t, r#"[["c",1,"window",{}],["a",0,1,0],["c",2,"window",{}],["a",0,2,0],["cm",{"menus":["one"]},1],["cm",{"menus":["two"]},2]]"#);
+    assert_eq!((t.commands_in(1), t.commands_in(2)), (&json!({"menus": ["one"]}), &json!({"menus": ["two"]})));
+    apply(&mut t, r#"[["d",0,1],["cm",{"menus":["late"]},1]]"#);
+    // What was published in no window is what the others answer with.
+    assert_eq!((t.commands_in(1), t.commands_in(2)), (&json!({"commands": []}), &json!({"menus": ["two"]})));
 }
 
 #[test]

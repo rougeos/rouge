@@ -115,13 +115,30 @@ impl Drop for Landing {
     }
 }
 
-/// A batch whose presentation the app waits for: dropped when every surface it changed has shown
-/// it, which is told then.
-pub(crate) struct Presenting(pub u64);
+/// A batch whose presentation the app waits for: told when every shell surface it changed has shown it,
+/// and in an app as the first of its windows does ([`Presenting::is_shown`]); told once.
+pub(crate) struct Presenting {
+    seq: u64,
+    is_told: Cell<bool>,
+}
+
+impl Presenting {
+    fn new(seq: u64) -> Self {
+        Presenting { seq, is_told: Cell::new(false) }
+    }
+
+    /// A window of an app shows it. The others are not waited for: one that is wholly covered is given
+    /// no frame until it is seen again.
+    fn is_shown(&self) {
+        if !self.is_told.replace(true) {
+            emit(Event::Presented { seq: self.seq, ms: now_ms() });
+        }
+    }
+}
 
 impl Drop for Presenting {
     fn drop(&mut self) {
-        emit(Event::Presented { seq: self.0, ms: now_ms() });
+        self.is_shown();
     }
 }
 
@@ -376,7 +393,11 @@ impl Host {
             tx.animated();
         }
         for presenting in share.presenting {
-            tx.after_presented(move |_h: &mut Host, _o, _tx: &mut Tx| drop(presenting));
+            tx.after_presented(move |_h: &mut Host, outcome, _tx: &mut Tx| {
+                if !crate::shell::active() && !matches!(outcome, rune::PresentedOutcome::Discarded) {
+                    presenting.is_shown();
+                }
+            });
         }
         let is_drawn_again = !crate::shell::active() && crate::windows::heed(self, tx);
         share.is_changed || is_drawn_again
@@ -479,7 +500,7 @@ impl Host {
         for (_, effect) in programs {
             self.effect(effect, tx);
         }
-        let left = Left { effects: left, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting(b.seq))) };
+        let left = Left { effects: left, touched, is_animated: b.animate, landing: landing.clone(), presenting: b.notify.then(|| Rc::new(Presenting::new(b.seq))) };
         let is_drawn_again = if crate::shell::active() {
             crate::shell::after_batch(&self.program, left);
             false

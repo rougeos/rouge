@@ -10,6 +10,8 @@ Two windows, `a` the app's first and `b` opened after it:
   it was. `.minimum`: each has its own smallest size.
 - `.keys`: a key goes to the window that has the keyboard, and no other hears it. `.field`: so does
   what is typed into a field. `.press`: a press is of the window under the pointer.
+- `.commands`: each has the commands it published, and a request that names none is answered with those of
+  the window used last.
 - `.menu`: a menu opens in its own window, is of that one to the display server and to the inspect
   interface, and Escape closes it alone.
 - `.frames`: what changes in `b` draws no frame in `a`, and the other way round. `.title`: a title is
@@ -26,7 +28,8 @@ The app's own window, the first, closed while `b` stays (nothing may lean on it)
   none. `.own-first.new-window`: another opens beside it. `.own-first.reader` (sway): assistive
   technology reads it, and presses its button. `.own-first.work`: with work under way its close is
   held, and answered. `.own-first.last`: the app goes on with none, and opens one again.
-- `.own-first.sign-out`: with only `b` open, SIGTERM ends the app, told `ended`, with 0.
+- `.own-first.sign-out`: with only `b` open, SIGTERM ends the app, told `ended`, with 0. It starts with
+  both, on sway `b` wholly over `a`: its first frame is told all the same.
 
 What a window tells of itself (`windowshown`, `windowfocus`):
 
@@ -82,11 +85,25 @@ QUIET_S = 0.4
 
 
 class Sway:
+    """Each window is put in a place of its own: sway opens all in the middle, and one that another covers
+    whole is given no frames, so it never comes to rest."""
     name = "sway"
     env = {}
+    PLACES = {"Window a": (20, 60), "Window b": (460, 60), "Window c": (1000, 60)}
+
+    def __init__(self):
+        self.placed = set()
 
     def windows(self, a):
         """The app's windows by title."""
+        found = self.found(a)
+        new = {title: w for title, w in found.items() if w["id"] not in self.placed and title in self.PLACES}
+        for title, w in new.items():
+            self.on(w, "move", "position", *map(str, self.PLACES[title]))
+            self.placed.add(w["id"])
+        return self.found(a) if new else found
+
+    def found(self, a):
         tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True, timeout=5).stdout)
         out, stack = {}, [tree]
         while stack:
@@ -294,6 +311,9 @@ def input_goes_to_its_window(s, at):
     wait_for(lambda: s.events("press"), 3, 0.02)
     s.rest("a", "b")
     labels = [s.said(i, f"press-{i}") for i in "ab"]
+    published = {i: s.a.inspect.call("commands", surface=i) for i in "ab"}
+    last = s.a.inspect.call("commands")
+    judge(f"{at}.commands", published == {i: {"menus": [f"Menus of {i}"]} for i in "ab"} and last == published["b"], {"published": published, "used_last": last}, s)
     judge(f"{at}.press", [e["id"] for e in s.events("press")] == ["b"] and labels == ["pressed 0", "pressed 1"], {"labels": labels}, s)
 
 
