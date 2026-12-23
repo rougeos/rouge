@@ -5,7 +5,9 @@
 //            four; eight, two of them at the same place. Each down, across, toward a corner and at
 //            160 degrees.
 //   Shapes   rounded; much larger than the element that clips it; in a scroller, which the check
-//            scrolls (gr-scroll); turned; shrunk; in a group at half opacity.
+//            scrolls (gr-scroll, with no scroll bar, which would fade between two pictures); turned
+//            by half (the CPU painter turns by quarters only, and draws any other angle upright);
+//            shrunk; in a group at half opacity.
 //   Thin     boxes thinner than the stretch between two stops, down to a pixel, along the gradient
 //            and across it.
 import type { FC } from "react";
@@ -103,7 +105,7 @@ const Tall = tiwi(Ramp)`
 `;
 
 const Turned = tiwi(Ramp)`
-  rotate-12
+  rotate-180
 `;
 
 const Shrunk = tiwi(Ramp)`
@@ -141,8 +143,8 @@ const App: FC = () => {
         </Line>
       ))}
       <Line>
-        <Scroller testID="gr-scroll"><Tall $ramp="eight down" /></Scroller>
-        <Scroller testID="gr-scroll-angle"><Tall $ramp="eight angle" /></Scroller>
+        <Scroller testID="gr-scroll" scrollBar={false}><Tall $ramp="eight down" /></Scroller>
+        <Scroller testID="gr-scroll-angle" scrollBar={false}><Tall $ramp="eight angle" /></Scroller>
         <Turned $ramp="four corner" />
         <Shrunk $ramp="four angle" />
         <Group><Ramp $ramp="four corner" /></Group>

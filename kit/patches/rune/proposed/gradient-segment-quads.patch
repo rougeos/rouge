@@ -1,3 +1,10 @@
+diff --git a/changelog/unreleased/2026-12-23-gradient-segment-quads.md b/changelog/unreleased/2026-12-23-gradient-segment-quads.md
+new file mode 100644
+index 000000000..c5bcf75fa
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-gradient-segment-quads.md
+@@ -0,0 +1 @@
++- **Linear gradients of several stops (`rune-render-core`, `rune-paint`).** Each stop segment of a linear gradient now rasterizes only its own stretch of the box (with a 1 px apron at each open stop) instead of the whole box, so a gradient of N stops no longer shades and blends every pixel N - 1 times. The fragment stage, which decides the segment a pixel belongs to, is unchanged, and so are the pixels.
 diff --git a/crates/rune-paint/shaders/shader.wgsl b/crates/rune-paint/shaders/shader.wgsl
 index 2d287e7f3..64489968b 100644
 --- a/crates/rune-paint/shaders/shader.wgsl
