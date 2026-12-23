@@ -2,7 +2,7 @@
 <protocol name="rouge_material_v1">
   <copyright>SPDX-License-Identifier: MIT</copyright>
 
-  <interface name="rouge_material_manager_v1" version="1">
+  <interface name="rouge_material_manager_v1" version="2">
     <description summary="the material: a blur of what is behind a surface">
       Offered to every client. A surface marks the parts of itself that are the
       material (D226): the compositor draws, behind those parts, a blur of
@@ -11,8 +11,12 @@
       over it as always. How much it blurs and how far it saturates are the
       compositor's, one material for every client: nothing here names them.
 
+      Since version 2 a client may also leave the tint to the compositor
+      (rouge_material_v1.set_fill), which draws it in the desktop's own tone.
+
       It describes only the client's own surfaces and grants nothing else.
-      Nothing of what is behind a surface is ever sent to any client.
+      Nothing of what is behind a surface is ever sent to any client, and
+      neither is the color a fill is tinted by.
 
       What a hostile client can do with it, and what it gets:
       - Ask for more than the bound: a protocol error (too_many, bad_radius).
@@ -57,7 +61,7 @@
     </request>
   </interface>
 
-  <interface name="rouge_material_v1" version="1">
+  <interface name="rouge_material_v1" version="2">
     <description summary="where a surface is the material; pending until the surface commits">
       The state is double-buffered: it applies with the surface's next commit
       (with its parent's, for a synchronized subsurface), so it never
@@ -71,7 +75,7 @@
       <entry name="gone" value="2" summary="a request after the surface was destroyed"/>
     </enum>
     <request name="destroy" type="destructor">
-      <description summary="no material at the surface's next commit"/>
+      <description summary="no material and no fill at the surface's next commit"/>
     </request>
     <request name="set_rects">
       <description summary="the parts of the surface that are the material">
@@ -85,6 +89,30 @@
         rounded outline.
       </description>
       <arg name="rects" type="array"/>
+    </request>
+    <request name="set_fill" since="2">
+      <description summary="the color the compositor fills the material with">
+        The color the client would have painted over its material's rectangles,
+        as 0xRRGGBBAA in sRGB, not premultiplied. The client leaves them
+        unpainted (transparent, and not in its opaque region), and the
+        compositor draws the color there: over the blur, under the surface's
+        own pixels, cut as the material is. An opacity of 0 is no fill, the
+        default: the client paints its own. Every value is a color.
+
+        The compositor may tint it, by the wallpaper's color for one, keeping
+        its lightness and its opacity. The client is not told whether it did,
+        nor by what: a picture the client makes of its own surface does not
+        have the fill in it.
+
+        The fill is drawn wherever this version draws the material (a
+        toplevel's own surface, a popup and a layer surface), and in every
+        frame, whether the blur is or not (state 0, or past the compositor's
+        bounds). A client changes the color when its own look changes, as from
+        the material's translucent form to its opaque one. Elsewhere (a
+        subsurface, a layer surface's popup) it is kept but not drawn: a client
+        paints its own there.
+      </description>
+      <arg name="rgba" type="uint"/>
     </request>
   </interface>
 </protocol>

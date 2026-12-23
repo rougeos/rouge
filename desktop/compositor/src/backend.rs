@@ -200,6 +200,15 @@ impl Backend {
         shrink.blur_gles.take_refresh() | shrink.blur_pixman.take_refresh()
     }
 
+    /// The materials' fills in the last frame (fill.rs).
+    pub fn material_fills(&self) -> usize {
+        let shrink = match self {
+            Backend::Headless(h) => &h.shrink,
+            Backend::Udev(u) => &u.shrink,
+        };
+        shrink.blur_gles.fills.count() + shrink.blur_pixman.fills.count()
+    }
+
     /// The materials' blurs (blur.rs): what the control socket reports.
     pub fn material_stats(&self) -> crate::blur::Stats {
         let shrink = match self {

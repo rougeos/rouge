@@ -147,6 +147,9 @@
 //!   has GLOBAL                                   "yes" or "no": whether the global is offered
 //!   material state                               rouge_material_v1's manager bound (once): "drawn D", the
 //!                                                last state told (or "drawn none")
+//!   material version N                           bind the manager up to version N from here on (1 if not said)
+//!   material win|popup|layer:NAME fill RRGGBBAA  set_fill (version 2; nothing committed)
+//!   material win|popup|layer:NAME fill-flood N   N set_fill of as many colors, no commit
 //!   material win|popup rects X Y W H R [...]     set_rects on the surface's material object (made on first
 //!                                                use; nothing committed): "ok" or "dead ..."
 //!   material win|popup ints N...                 set_rects with these int32 as they are (not whole rects)
@@ -403,12 +406,14 @@ struct State {
     /// the popup's (not the window's `told_fractional`).
     told_fractional_each: std::collections::HashMap<wayland_client::backend::ObjectId, u32>,
     popup_fractional: Option<wayland_client::backend::ObjectId>,
-    /// rouge_material_v1 (`material`): the manager, the last state it told,
-    /// and the window's and the popup's objects.
+    /// rouge_material_v1 (`material`): the version its manager is bound at (0: 1), the manager,
+    /// the last state it told, and the window's and the popup's objects.
+    material_version: u32,
     material_mgr: Option<RougeMaterialManagerV1>,
     material_drawn: Option<u32>,
     material_win: Option<RougeMaterialV1>,
     material_popup: Option<RougeMaterialV1>,
+    material_layers: std::collections::HashMap<String, RougeMaterialV1>,
     /// Scale events and toplevel configures, in order (`order`).
     events: Vec<&'static str>,
     /// The drag icon and what keeps its drag alive (`drag-icon`).
@@ -1083,9 +1088,14 @@ fn main() {
                 cx.map(wn, false);
                 "ok".into()
             }
+            ["material", "version", n] => {
+                cx.state.material_version = n.parse().unwrap();
+                cx.state.material_mgr = None;
+                "ok".into()
+            }
             ["material", "state"] => {
                 if cx.state.material_mgr.is_none() {
-                    cx.state.material_mgr = cx.globals.bind(&cx.qh, 1..=1, ()).ok();
+                    cx.state.material_mgr = cx.globals.bind(&cx.qh, 1..=cx.state.material_version.max(1), ()).ok();
                 }
                 match cx.queue.roundtrip(&mut cx.state) {
                     Ok(_) => match cx.state.material_drawn {
@@ -1145,13 +1155,23 @@ fn main() {
                     Err(e) => format!("dead {e}"),
                 }
             }
-            ["material", which @ ("win" | "popup"), rest @ ..] => {
+            ["material", which, rest @ ..] if matches!(*which, "win" | "popup") || which.starts_with("layer:") => {
                 if cx.state.material_mgr.is_none() {
-                    cx.state.material_mgr = Some(cx.globals.bind(&cx.qh, 1..=1, ()).expect("material manager"));
+                    cx.state.material_mgr = Some(cx.globals.bind(&cx.qh, 1..=cx.state.material_version.max(1), ()).expect("material manager"));
                 }
+                let layer = which.strip_prefix("layer:");
                 let mgr = cx.state.material_mgr.clone().unwrap();
-                let surface = if *which == "win" { win.as_ref().unwrap().surface.clone() } else { popup.as_ref().unwrap().surface.clone() };
-                let slot = if *which == "win" { &mut cx.state.material_win } else { &mut cx.state.material_popup };
+                let surface = match layer {
+                    Some(name) => layers[name].0.clone(),
+                    None if *which == "win" => win.as_ref().unwrap().surface.clone(),
+                    None => popup.as_ref().unwrap().surface.clone(),
+                };
+                let mut of_layer = layer.and_then(|name| cx.state.material_layers.remove(name));
+                let slot = match layer {
+                    Some(_) => &mut of_layer,
+                    None if *which == "win" => &mut cx.state.material_win,
+                    None => &mut cx.state.material_popup,
+                };
                 if slot.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["second"]) {
                     *slot = Some(mgr.get_material(&surface, &cx.qh, ()));
                 }
@@ -1171,6 +1191,13 @@ fn main() {
                         m.unwrap().set_rects(bytes(&n));
                     }
                     ["none"] => m.unwrap().set_rects(Vec::new()),
+                    ["fill", rgba] => m.unwrap().set_fill(u32::from_str_radix(rgba, 16).unwrap()),
+                    ["fill-flood", n] => {
+                        let o = m.unwrap();
+                        for i in 0..n.parse::<u32>().unwrap() {
+                            o.set_fill(i.wrapping_mul(0x9e37_79b9));
+                        }
+                    }
                     ["gone"] => m.unwrap().set_rects(bytes(&[0, 0, 10, 10, 0])),
                     ["commit"] => surface.commit(),
                     ["second"] => {
@@ -1188,6 +1215,9 @@ fn main() {
                         }
                     }
                     _ => panic!("bad material command"),
+                }
+                if let (Some(name), Some(o)) = (layer, of_layer) {
+                    cx.state.material_layers.insert(name.to_string(), o);
                 }
                 match cx.queue.roundtrip(&mut cx.state) {
                     Ok(_) => "ok".into(),
@@ -2216,6 +2246,8 @@ impl Ctx {
             let pm = |shift: u32| (((rgb >> shift) & 0xff) * a / 255) << shift;
             (a << 24) | pm(16) | pm(8) | pm(0)
         };
+        // 03RRGGBB: nothing painted at all (a material's fill left to the compositor).
+        let px = if a == 3 { 0 } else { px };
         let mut data = Vec::with_capacity(len);
         if a == 2 {
             for y in 0..h {

@@ -81,7 +81,7 @@ use smithay::{
             Bind, Frame, ImportMem, Offscreen, Renderer, Texture,
             damage::OutputDamageTracker,
             element::{Element, Id, Kind, RenderElement, UnderlyingStorage},
-            gles::{GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
+            gles::{GlesError, GlesFrame, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
             pixman::{PixmanRenderer, PixmanTexture},
             utils::{CommitCounter, DamageBag, DamageSet, DamageSnapshot, OpaqueRegions},
         },
@@ -186,7 +186,7 @@ impl PxPart {
     }
 
     /// Moved by `d`.
-    fn shifted(&self, d: Point<i32, Physical>) -> PxPart {
+    pub(crate) fn shifted(&self, d: Point<i32, Physical>) -> PxPart {
         PxPart { rect: shift(self.rect, d), radii: self.radii }
     }
 }
@@ -208,14 +208,14 @@ fn of_ends(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
 }
 
 /// `r` moved by `d`.
-fn shift(r: Rect, d: Point<i32, Physical>) -> Rect {
+pub(crate) fn shift(r: Rect, d: Point<i32, Physical>) -> Rect {
     let (x0, y0, x1, y1) = ends(r);
     let (dx, dy) = (i64::from(d.x), i64::from(d.y));
     of_ends(x0 + dx, y0 + dy, x1 + dx, y1 + dy)
 }
 
 /// `r` within `to`; None when they do not meet.
-fn clip(r: Rect, to: Rect) -> Option<Rect> {
+pub(crate) fn clip(r: Rect, to: Rect) -> Option<Rect> {
     let (ax0, ay0, ax1, ay1) = ends(r);
     let (bx0, by0, bx1, by1) = ends(to);
     let (x0, y0, x1, y1) = (ax0.max(bx0), ay0.max(by0), ax1.min(bx1), ay1.min(by1));
@@ -249,7 +249,7 @@ fn covers(a: Rect, b: Rect) -> bool {
 }
 
 /// Rectangles made disjoint, the earlier kept whole; None past `PIECES_MAX`.
-fn disjoint(rects: impl IntoIterator<Item = Rect>) -> Option<Vec<Rect>> {
+pub(crate) fn disjoint(rects: impl IntoIterator<Item = Rect>) -> Option<Vec<Rect>> {
     let mut out: Vec<Rect> = Vec::new();
     for r in rects {
         if r.is_empty() {
@@ -316,6 +316,23 @@ pub fn edges(parts: &[PxPart], outline: Option<&PxPart>, inside: Option<&[Rect]>
     }
     let Some(near) = disjoint(near) else { return whole() };
     subtract_capped(near, inside.iter().copied(), PIECES_MAX).unwrap_or_else(whole)
+}
+
+/// Parts and their outline cut to `guard` (`guard_of`), and the box of what is left, if any.
+pub(crate) fn cut_to(parts: &[PxPart], outline: Option<PxPart>, guard: Rect) -> (Vec<PxPart>, Option<PxPart>, Option<Rect>) {
+    let cut = |p: &PxPart| clip(p.rect, guard).map(|r| PxPart::new(r, p.radii));
+    let around = outline.as_ref().and_then(cut);
+    let parts: Vec<PxPart> = if outline.is_some() && around.is_none() { Vec::new() } else { parts.iter().filter_map(cut).collect() };
+    let geo = match (parts.iter().map(|p| p.rect).reduce(merge), around) {
+        (Some(b), Some(o)) => clip(b, o.rect),
+        (b, _) => b,
+    };
+    (parts, around, geo)
+}
+
+/// The output's pixels grown by more than a corner's curve and the blur's reach.
+pub(crate) fn guard_of(out: Size<i32, Physical>, scale: f64) -> Rect {
+    grow(Rectangle::from_size(out), out.w.max(out.h).max(margin(scale)))
 }
 
 /// Where a surface's material is, in the pass's pixels: its parts as the
@@ -406,18 +423,8 @@ impl<T> MaterialElement<T> {
     /// the blur's reach: a cut part's new corner is never seen), where they enter the prepass:
     /// every rectangle made from them after that lies within it. None left: no place.
     fn enter(&mut self, guard: Rect) {
-        let had = self.outline.is_some();
-        self.outline = self.outline.and_then(|o| clip(o.rect, guard).map(|r| PxPart::new(r, o.radii)));
-        self.parts = if had && self.outline.is_none() {
-            Vec::new()
-        } else {
-            self.parts.iter().filter_map(|p| clip(p.rect, guard).map(|r| PxPart::new(r, p.radii))).collect()
-        };
-        let bbox = self.parts.iter().map(|p| p.rect).reduce(merge);
-        let geo = match (bbox, self.outline) {
-            (Some(b), Some(o)) => clip(b, o.rect),
-            (b, _) => b,
-        };
+        let (parts, outline, geo) = cut_to(&self.parts, self.outline, guard);
+        (self.parts, self.outline) = (parts, outline);
         self.geo = geo.unwrap_or_else(|| Rectangle::new(clip(self.geo, guard).map_or(guard.loc, |g| g.loc), (0, 0).into()));
     }
 
@@ -519,6 +526,17 @@ pub trait MaterialDraw: Renderer + Sized {
         parts: &[PxPart],
         outline: Option<&PxPart>,
     ) -> Result<(), Self::Error>;
+
+    /// A fill's edges (fill.rs) from its `pics`, cut by the same rule: `at` is the fill's place,
+    /// `edges` where to draw (disjoint, from `at`'s top-left).
+    fn draw_fill_edges(
+        frame: &mut Self::Frame<'_, '_>,
+        pics: &[(Self::TextureId, Rect)],
+        at: Rect,
+        edges: &[Rect],
+        parts: &[PxPart],
+        outline: Option<&PxPart>,
+    ) -> Result<(), Self::Error>;
 }
 
 /// pixman: the picture holds the coverage already (`cpu`), drawn as it is.
@@ -536,6 +554,27 @@ impl MaterialDraw for PixmanRenderer {
         let rel: Vec<Rect> = damage.iter().map(|r| shift(*r, Point::from((at.loc.x.saturating_neg(), at.loc.y.saturating_neg())))).collect();
         let src = Rectangle::from_size((at.size.w as f64, at.size.h as f64).into());
         frame.render_texture_from_to(tex, src, at, &rel, &[], Transform::Normal, 1.0)
+    }
+
+    /// Each picture holds the coverage already (fill.rs, `corner`).
+    fn draw_fill_edges(
+        frame: &mut Self::Frame<'_, '_>,
+        pics: &[(PixmanTexture, Rect)],
+        at: Rect,
+        edges: &[Rect],
+        _parts: &[PxPart],
+        _outline: Option<&PxPart>,
+    ) -> Result<(), Self::Error> {
+        for (tex, place) in pics {
+            let back = Point::from((-place.loc.x, -place.loc.y));
+            let rel: Vec<Rect> = edges.iter().filter_map(|e| clip(*e, *place)).map(|r| shift(r, back)).collect();
+            if rel.is_empty() {
+                continue;
+            }
+            let src = Rectangle::from_size((place.size.w as f64, place.size.h as f64).into());
+            frame.render_texture_from_to(tex, src, shift(*place, at.loc), &rel, &[], Transform::Normal, 1.0)?;
+        }
+        Ok(())
     }
 }
 
@@ -571,34 +610,60 @@ impl MaterialDraw for GlesRenderer {
         if edges.is_empty() {
             return Ok(());
         }
-        let e = rel(edges);
-        let programs = frame.egl_context().user_data().get::<Programs>().cloned();
-        let to_px = crate::render::fragment_to_pixels(frame);
-        let (Some(pr), Some(to_px)) = (programs, to_px) else {
-            // No program: square corners rather than nothing.
-            return frame.render_texture_from_to(tex, src, at, &e, &[], Transform::Normal, 1.0, None, &[]);
-        };
-        let f = |r: Rect| [r.loc.x as f32, r.loc.y as f32, r.size.w as f32, r.size.h as f32];
-        // No outline: a zero width says so to the program.
-        let (orect, oradii) = outline.map_or(([0.0; 4], [0.0; 4]), |o| (f(o.rect), o.radii));
-        let n = parts.len().min(PARTS_MAX);
-        let mut uniforms = vec![
-            Uniform::new("to_px", smithay::backend::renderer::gles::UniformValue::Matrix3x3 { matrices: vec![to_px], transpose: false }),
-            Uniform::new("orect", orect),
-            Uniform::new("oradii", oradii),
-            Uniform::new("count", n as f32),
-        ];
-        let mut rads = [[0.0f32; 4]; PARTS_MAX / 4];
-        for (k, name) in RECT_NAMES.iter().enumerate() {
-            let p = parts.get(k).filter(|_| k < n);
-            uniforms.push(Uniform::new(*name, p.map_or([0.0; 4], |p| f(p.rect))));
-            rads[k / 4][k % 4] = p.map_or(0.0, |p| p.radii[0]);
-        }
-        for (k, name) in RAD_NAMES.iter().enumerate() {
-            uniforms.push(Uniform::new(*name, rads[k]));
-        }
-        frame.render_texture_from_to(tex, src, at, &e, &[], Transform::Normal, 1.0, Some(&pr.cut), &uniforms)
+        draw_cut(frame, tex, src, at, &rel(edges), parts, outline)
     }
+
+    /// The one pixel of the fill's color, stretched over it.
+    fn draw_fill_edges(
+        frame: &mut Self::Frame<'_, '_>,
+        pics: &[(GlesTexture, Rect)],
+        at: Rect,
+        edges: &[Rect],
+        parts: &[PxPart],
+        outline: Option<&PxPart>,
+    ) -> Result<(), Self::Error> {
+        let Some((px, _)) = pics.first() else { return Ok(()) };
+        draw_cut(frame, px, Rectangle::from_size((1.0, 1.0).into()), at, edges, parts, outline)
+    }
+}
+
+/// `src` of `tex` over `at`, drawn where `edges` are (from `at`'s top-left), cut by the coverage
+/// rule over `parts` and `outline` (the pass's pixels).
+fn draw_cut(
+    frame: &mut GlesFrame<'_, '_>,
+    tex: &GlesTexture,
+    src: Rectangle<f64, BufferCoords>,
+    at: Rect,
+    edges: &[Rect],
+    parts: &[PxPart],
+    outline: Option<&PxPart>,
+) -> Result<(), GlesError> {
+    let programs = frame.egl_context().user_data().get::<Programs>().cloned();
+    let to_px = crate::render::fragment_to_pixels(frame);
+    let (Some(pr), Some(to_px)) = (programs, to_px) else {
+        // No program: square corners rather than nothing.
+        return frame.render_texture_from_to(tex, src, at, edges, &[], Transform::Normal, 1.0, None, &[]);
+    };
+    let f = |r: Rect| [r.loc.x as f32, r.loc.y as f32, r.size.w as f32, r.size.h as f32];
+    // No outline: a zero width says so to the program.
+    let (orect, oradii) = outline.map_or(([0.0; 4], [0.0; 4]), |o| (f(o.rect), o.radii));
+    let n = parts.len().min(PARTS_MAX);
+    let mut uniforms = vec![
+        Uniform::new("to_px", smithay::backend::renderer::gles::UniformValue::Matrix3x3 { matrices: vec![to_px], transpose: false }),
+        Uniform::new("orect", orect),
+        Uniform::new("oradii", oradii),
+        Uniform::new("count", n as f32),
+    ];
+    let mut rads = [[0.0f32; 4]; PARTS_MAX / 4];
+    for (k, name) in RECT_NAMES.iter().enumerate() {
+        let p = parts.get(k).filter(|_| k < n);
+        uniforms.push(Uniform::new(*name, p.map_or([0.0; 4], |p| f(p.rect))));
+        rads[k / 4][k % 4] = p.map_or(0.0, |p| p.radii[0]);
+    }
+    for (k, name) in RAD_NAMES.iter().enumerate() {
+        uniforms.push(Uniform::new(*name, rads[k]));
+    }
+    frame.render_texture_from_to(tex, src, at, edges, &[], Transform::Normal, 1.0, Some(&pr.cut), &uniforms)
 }
 
 /// An element drawn moved by `-by`: the backdrop's elements, into a picture
@@ -839,6 +904,8 @@ pub struct Cache<T> {
     /// The log said a failure in this run of failing frames.
     fail_said: bool,
     pub stats: Stats,
+    /// The materials' fills (fill.rs), beside the blur and outside all its bounds.
+    pub fills: crate::fill::Cache<T>,
 }
 
 impl<T> Default for Cache<T> {
@@ -855,6 +922,7 @@ impl<T> Default for Cache<T> {
             fail: false,
             fail_said: false,
             stats: Stats::default(),
+            fills: Default::default(),
         }
     }
 }
@@ -895,7 +963,7 @@ impl<T> Cache<T> {
 
     /// Whether another frame is wanted since last asked: the caller draws again shortly.
     pub fn take_refresh(&mut self) -> bool {
-        std::mem::take(&mut self.refresh)
+        std::mem::take(&mut self.refresh) | self.fills.take_refresh()
     }
 
     /// Whether the compositor's grab moves or resizes a window. At a grab's end one frame is
@@ -1170,7 +1238,10 @@ fn drop_unfit<K: Hash + Eq, T>(entries: &mut HashMap<K, Entry<T>>, fits: &HashMa
 /// what changed. `out`: the pass's pixels.
 pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<GlesTexture>) {
     let any = elems.iter().any(|e| matches!(e, OutElems::Material(_)));
-    if any && !cache.no_programs && !programs(r) {
+    let fills = elems.iter().any(|e| matches!(e, OutElems::Fill(_)));
+    // (The fills are cut by the blur's program; with none, drawn square there.)
+    let made = (any || fills) && programs(r);
+    if any && !cache.no_programs && !made {
         // Drawn without, and the clients told (render.rs, after the frame).
         cache.no_programs = true;
     }
@@ -1179,11 +1250,14 @@ pub fn prepass_gles(r: &mut GlesRenderer, elems: &mut [OutElem<GlesRenderer>], s
         let _ = r.upscale_filter(smithay::backend::renderer::TextureFilter::Linear);
         let _ = r.downscale_filter(smithay::backend::renderer::TextureFilter::Linear);
     }
+    // First: a blur reads the fills of the windows behind it.
+    crate::fill::prepass_gles(r, elems, scale, out, &mut cache.fills);
     prepass(r, elems, scale, out, cache, false, |r, scratch, behind, job| blur_gles(r, behind, job, &mut scratch.gles_chain));
 }
 
 /// Gives every admitted material of `elems` its picture (pixman), as `prepass_gles`.
 pub fn prepass_pixman(r: &mut PixmanRenderer, elems: &mut [OutElem<PixmanRenderer>], scale: f64, out: Size<i32, Physical>, cache: &mut Cache<PixmanTexture>) {
+    crate::fill::prepass_pixman(r, elems, scale, out, &mut cache.fills);
     prepass(r, elems, scale, out, cache, true, |r, scratch, behind, job| blur_pixman(r, behind, job, &mut scratch.pixman))
 }
 
@@ -1238,7 +1312,7 @@ where
         cache.finish(t0, None);
         return;
     }
-    let guard = grow(out_rect, out.w.max(out.h).max(margin(scale)));
+    let guard = guard_of(out, scale);
     for &i in &idx {
         if let OutElems::Material(m) = &mut elems[i] {
             m.enter(guard);

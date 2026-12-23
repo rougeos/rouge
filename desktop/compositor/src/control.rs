@@ -37,6 +37,8 @@
 //!   {"cmd":"scrolling"} how a finger's travel becomes scroll distance
 //!                       (scroll.rs): `gain`, `v_half`, `top`, `v_grow`, the
 //!                       defaults
+//!   {"cmd":"set_tint","color":"#ba6047"}  the wallpaper's color, which the
+//!                       materials' fills are tinted by (fill.rs); null for none
 //!   {"cmd":"set_scrolling","gain":1,"v_half":130,"top":2.5,"v_grow":5000}
 //!                       any of them set now, the others kept;
 //!                       "gain":"default" alone for the defaults
@@ -141,6 +143,10 @@ enum Request {
     /// compositor started for the check); like every request here, on the control socket
     /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
     SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64> },
+    /// The wallpaper's color, which the materials' fills are tinted by (fill.rs): "#rrggbb", or
+    /// null for none. Until the wallpaper is a picture the compositor draws (T810), only this
+    /// gives one.
+    SetTint { color: Option<String> },
     Windows,
     /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
     /// of it, cut to the output (a check sampling frames quickly).
@@ -841,7 +847,26 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
-        Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
+        Request::Material => json!({
+            "ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats(),
+            "fills": state.backend.material_fills(), "tint": state.tint.map(|[r, g, b]| format!("#{r:02x}{g:02x}{b:02x}")),
+        }),
+        Request::SetTint { color } => {
+            let tint = match color.as_deref() {
+                None => Ok(None),
+                Some(c) => match c.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                    Some(v) => Ok(Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])),
+                    None => Err("color: #rrggbb, or null"),
+                },
+            };
+            match tint {
+                Err(e) => json!({"ok": false, "error": e}),
+                Ok(tint) => {
+                    state.set_tint(tint);
+                    json!({"ok": true})
+                }
+            }
+        }
         Request::SetMaterial { on, freeze, fail, retry_ms } => {
             let freeze = match freeze.as_deref() {
                 None => Ok(None),
