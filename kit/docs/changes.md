@@ -29,6 +29,11 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
+  capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
+  2px more."). The pair stays centered on the controls' line, and a title alone does not move.
+  **Note.**
+
 - **Note. An app with no window open ends when its JavaScript thread ends** (T809;
   [threads.md](threads.md), "When the app's worker ends"). An error that nothing catches, in a timer
   or a promise, ends that thread. A piece of the desktop then stayed on screen and answered nothing
