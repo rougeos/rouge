@@ -15,8 +15,8 @@
 //!
 //! When it is asked (kit/docs/proposals/now-playing-artwork.md, "When a picture is asked for"):
 //! at a new song or a new address for the same one, one run at a time, the latest wish waiting; for
-//! each player three starts at once and then one a second, ten for one song, and thirty in any
-//! minute for all players together. While the song is the same its picture stays until another has
+//! each player three starts at once and then one a second, ten for one song and twenty in any minute,
+//! and thirty in any minute for all players together. While the song is the same its picture stays until another has
 //! come. The last eight pictures are kept, in memory only.
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -48,8 +48,9 @@ const AT_ONCE: u32 = 3;
 const EACH: Duration = Duration::from_secs(1);
 /// The most starts for one song.
 const MAX_FOR_SONG: u32 = 10;
-/// The most starts in any WINDOW, all players together.
+/// The most starts in any WINDOW, all players together; and for one of them, so that it leaves some.
 const MAX_IN_WINDOW: usize = 30;
+const MAX_FOR_PLAYER: usize = 20;
 const WINDOW: Duration = Duration::from_secs(60);
 /// After an answer of none for a file, which its player may not have written yet: asked again a
 /// second after the first answer, and two after the second.
@@ -150,8 +151,8 @@ pub struct Asker {
     for_song: u32,
     /// Each player's allowance: the moment by which its starts so far are paid for at one a second.
     paid_by: HashMap<String, Instant>,
-    /// The starts within WINDOW, the oldest first.
-    starts: VecDeque<Instant>,
+    /// The starts within WINDOW, the oldest first, each with its player's unique name.
+    starts: VecDeque<(Instant, String)>,
 }
 
 impl Asker {
@@ -237,18 +238,19 @@ impl Asker {
             self.due = None;
             return Step::Wait(None);
         }
-        self.starts.retain(|at| *at + WINDOW > now);
+        self.starts.retain(|(at, _)| *at + WINDOW > now);
         self.paid_by.retain(|_, at| *at > now);
         let paid_by = self.paid_by.get(&key.owner).copied().unwrap_or(now);
         let mut from = due.max(paid_by.checked_sub(EACH * (AT_ONCE - 1)).unwrap_or(now));
-        if self.starts.len() >= MAX_IN_WINDOW {
-            from = from.max(self.starts[self.starts.len() - MAX_IN_WINDOW] + WINDOW);
+        let mine = self.starts.iter().filter(|(_, owner)| *owner == key.owner);
+        for full in [self.starts.iter().nth_back(MAX_IN_WINDOW - 1), mine.rev().nth(MAX_FOR_PLAYER - 1)].into_iter().flatten() {
+            from = from.max(full.0 + WINDOW);
         }
         if from > now {
             return Step::Wait(Some(from));
         }
         self.for_song += 1;
-        self.starts.push_back(now);
+        self.starts.push_back((now, key.owner.clone()));
         self.paid_by.insert(key.owner.clone(), paid_by + EACH);
         self.due = None;
         self.running = Some((key.clone(), asked, false));
@@ -261,6 +263,8 @@ impl Asker {
         if is_canceled || self.key().as_ref() != Some(&key) {
             return;
         }
+        // For the same song said once more meanwhile: this is its answer too.
+        self.due = None;
         match answer {
             Answer::Picture(pixels) => {
                 self.count += 1;
@@ -611,6 +615,40 @@ mod tests {
         assert_eq!(starts.len(), 90, "three minutes");
         assert!(starts.windows(31).all(|w| w[30] - w[0] >= WINDOW));
         assert!(a.paid_by.len() <= 30 && a.starts.len() <= 30);
+    }
+
+    #[test]
+    fn one_player_has_twenty_of_them_and_leaves_the_rest() {
+        let (mut a, t) = (Asker::default(), Instant::now());
+        // A song a second, of one player, for two minutes.
+        let mut starts = Vec::new();
+        for i in 0..120 {
+            let now = t + S * i as u32;
+            a.want(Some((song(1, i), inside(i))), now);
+            if let Step::Start(_) = a.next(now) {
+                starts.push(i);
+                a.ended(Answer::None, now);
+            }
+        }
+        assert_eq!(starts, (0..20).chain(60..80).collect::<Vec<_>>());
+        // Another's is asked for at once.
+        a.want(Some((song(2, 1), inside(1))), t + 100 * S);
+        assert_eq!(a.next(t + 100 * S), start(2, 1, 1));
+    }
+
+    #[test]
+    fn a_song_said_once_more_during_its_run_has_that_one() {
+        for answer in [picture("A"), Answer::None] {
+            let (mut a, t) = (Asker::default(), Instant::now());
+            a.want(Some((song(1, 1), inside(1))), t);
+            assert_eq!(a.next(t), start(1, 1, 1));
+            // Another number of song, the same identity.
+            a.want(Some((Song { track: 2, ..song(1, 1) }, inside(1))), t);
+            assert_eq!(a.next(t), IDLE);
+            let is_found = answer != Answer::None;
+            a.ended(answer, t);
+            assert_eq!((pixels(&a).is_some(), a.shown().1, a.next(t + 9 * S)), (is_found, Some(2), IDLE));
+        }
     }
 
     #[test]

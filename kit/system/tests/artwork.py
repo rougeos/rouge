@@ -114,10 +114,12 @@ def digest(kind, data, d=0x6c62272e07bb014262b821756295c58d):
 
 
 def wanted(track, title, address):
-    """What a request asks for: the song (its id, its title, no artist) and its picture's address."""
+    """What a request asks for: the song (its id, its title, no artist, album or address) and its picture's address."""
     song = digest(b"s", f"/org/mpris/MediaPlayer2/Track/{track}".encode())
     song = digest(b"-", b"", song) if title is None else digest(b"s", title.encode(), song)
-    return f"{digest(b'-', b'', song):032x}{digest(b's', address.encode()):032x}"
+    for _ in ("artist", "album", "url"):
+        song = digest(b"-", b"", song)
+    return f"{song:032x}{digest(b's', address.encode()):032x}"
 
 
 class Fake:
@@ -641,6 +643,14 @@ try:
     report(is_ == ("N", 1), "another-song.its-own", str(is_))
     is_ = ask(player, "")
     report(is_ == ("changed", 0), "another-song.no-address-now", str(is_))
+
+    # A player that says more than any does (9 MB of title): not opened, so not even another song.
+    player.tell({"title": "x" * 9_000_000})
+    run = Run(f"{player.unique} {wanted(player.track, 'Now', inside(b'ok N'))}\n".encode())
+    got, status = run.answer()
+    printed.append(run.printed)
+    report((got, status) == (b"none\n", 0), "says-too-much", f"{got[:40]}, status {status}")
+    player.names(inside(b"ok N"))
 
     # Requests that are not one.
     some = b"0" * 64
