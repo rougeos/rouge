@@ -75,7 +75,9 @@ What reads it: the session's background service (spec 32, section 3.1, and the c
 
   For the next app, add its id to the same checks, or a G-numbered record of its own in the same session if it needs more.
 
-Not checked yet (app-lifetime.md, section 8, "The base system", items 3 and 4): a Flatpak app's `Activate` the same way, and a sandboxed caller refused by one of ours, on each way Flatpak starts a process. They need a Flatpak test app that is D-Bus activatable and carries `gdbus` or `busctl`, and an override that lets it see the name.
+- **A sandboxed caller**, integrity G10 (task T591, kit T584; recorded by `t_play` in G8's second session): the tests' Flatpak app, given a talk to `com.rougeos.Files` for that run only (a grant file in the machine's `/var/lib/rouge/flatpak/grants/` and `flatpak run --talk-name`; the image's ceiling has no such line), calls `Activate` with `gdbus` from inside its sandbox. With Files running, the answer is the error `com.rougeos.Launch.Sandboxed`, no window opens and the process is the same. With Files stopped, the bus starts its unit for that call, the start refuses it the same way, and no window opens. The session's own `Activate` after them is taken, with one window. What the bus's start does after its refusal is recorded only.
+
+Not checked yet (app-lifetime.md, section 8, "The base system", items 3 and 4): a Flatpak app's own `Activate` the same way, and a sandboxed caller on each other way Flatpak starts a process (`flatpak-spawn`, the portal's sub-sandboxes). They need a Flatpak test app that is D-Bus activatable.
 
 ## The helper for system values
 
