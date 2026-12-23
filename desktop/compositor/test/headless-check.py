@@ -604,6 +604,19 @@ def popup_grabs(renderer, target, work):
         a("popup-destroy")
         r = a("popup 40 40 ff0000 grab last")
         check(r == "ok done 0", f"{renderer}: a menu opened with the serial of the click just made keeps its grab: {r} (security 1)")
+
+        # The keyboard held by something that is no menu, as an emoji picker
+        # will: A keeps its focus, and that opens no menu for it (T890).
+        a("popup-destroy")
+        held = ask(ctl, {"cmd": "test_keys_held", "on": True})
+        none, last = a("popup 40 40 ff0000 grab 0"), (a("popup-destroy"), a("popup 40 40 ff0000 grab last"))[1]
+        check(held["ok"] and (none, last) == ("ok done 1", "ok done 1") and focused() == [wa["id"]],
+              f"{renderer}: with the keyboard held by something else, the client that has its focus gets no menu: with no serial {none}, with its click's {last}, {held} (T890)")
+        a("popup-destroy")
+        ask(ctl, {"cmd": "test_keys_held", "on": False})
+        ask(ctl, {"cmd": "test_click", "x": pa[0], "y": pa[1]})
+        r = a("popup 40 40 ff0000 grab last")
+        check(r == "ok done 0", f"{renderer}: and once it is let go, it does: {r} (T890)")
     finally:
         for p in probes:
             p.close()
