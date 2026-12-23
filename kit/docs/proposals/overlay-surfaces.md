@@ -419,7 +419,7 @@ submenu, from one title to the next, and the bar hidden with its menu open.
 ## 18. Screen readers (T535, P2): the design
 
 Accepted by the coordinator on 2026-12-23. Steps 1 and 2 are built and checked on Linux (hosted job
-gh-51404826743); step 3, macOS, is not begun. What it says of the renderer was read in its code, at the version
+gh-51408385395); of step 3, macOS, the two trials are done and nothing is built. What it says of the renderer was read in its code, at the version
 that holds `popup-of-layer`. macOS is the part known least.
 
 **What is missing.** A popup has a runtime of its own, and with it a tree of its nodes. Nothing hands
@@ -459,12 +459,29 @@ the first menu's row. The submenu's rows can be found and pressed.
 
 **macOS.** The adapter there is made from a window of the windowing library, and a popup's panel is
 the renderer's own, with a view of its own. So the adapter needs a second way to be made, from a
-view. Two things must be tried on the macOS test VM before this is promised:
+view. (The renderer's lowest layer makes it from a view already; only the layer above asks for a
+window.)
 
-- whether the panel, which is never the key window, is read at all by VoiceOver;
-- whether the focus inside it is announced while the key window is another.
+Two things were tried on the macOS test VM (macOS 27.0.1, 2026-12-23), with a panel of the same
+settings as the renderer's and three rows that exist for accessibility only. What VoiceOver says was
+read from its caption:
 
-If either fails, the menu is announced from the window instead, as a child of its trigger.
+- **The panel is read, though it is never the key window.** Another process finds it among the app's
+  windows with the menu in it, and VoiceOver speaks as it opens.
+- **The focus inside it is announced only if the app itself answers with it.** VoiceOver asks the app
+  which element has the focus, and the app answers for its key window.
+
+| What the app does as the arrows move | What VoiceOver says |
+| --- | --- |
+| Tells that the focus moved to the row, as the adapter does now | "Trigger, button": the window's focus, never the row |
+| The same, and answers with the row when asked for the app's focus | "Alpha", "Bravo", "Charlie"; "Trigger, button" once closed |
+| Both, and tells that a menu opened and closed | "menu (3 items)", "Alpha", "Bravo", "Closing menu", "Trigger, button" |
+
+So the menu need not be announced from the window. Step 3 is the third row: the adapter made from the
+panel's view, the app's focus answered with the popup's while one is open, and the menu's two
+notifications. As the panel opens VoiceOver also says "system dialog", which is to be made quiet.
+
+Not known from this: the same with the renderer's own panel and rows, and with a submenu.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
 element they opened from, in the window's points: the popup's place against its root window, less the
@@ -474,7 +491,7 @@ shadow margin. The renderer knows both. For a shell surface it is the same again
 
 1. The renderer's patch for Linux, `popup-a11y`: the adapter, its focus and its wake.
 2. The inspect tree, with the acts (press, focus) on a popup's node.
-3. macOS, after the two trials.
+3. macOS, as the trials say.
 
 **Checks,** each to be seen to fail without the change:
 
