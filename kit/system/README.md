@@ -130,8 +130,8 @@ such a read leaves out is not there, a song included; what a change leaves out i
   A player does not signal its position as it moves, and the helper never asks on a timer: it
   reads `Position` with the player whole, again at a change of track (its id, title, artists or
   length), of state or of rate, and takes a `Seeked` signal's position with no read. One read at a
-  time a player, bounded at 2 seconds: a change during one has it read once more after; a seek
-  during one drops its answer, the seek being as new. A new track's line waits for its position
+  time a player, bounded at 2 seconds (below); a seek during one drops its answer, the seek being
+  as new. A new track's line waits for its position
   100 ms at most, so that it never shows the last track's; a player that is slower to say shows
   the new track with no position until it does. A storm of seeks costs a wakeup each and no read,
   and the app ten lines a second.
@@ -141,6 +141,13 @@ such a read leaves out is not there, a song included; what a change leaves out i
   outside 0.1 to 10 (0, backwards, absurd, not a number) is taken as 1. What the app's advancing
   cannot know: a player that plays but does not move (buffering) says nothing, and is ahead in
   the app until its next change or seek. Nothing guesses at that.
+- **The reads** (`helper/src/reads.rs`). A change during a read has the player read once more after
+  it. For one that says something during every read, that is four in a row and then one each half
+  second, until it lets one go by.
+  - The first line waits until each player there at the start has answered once, or its 2 seconds
+    have ended. A read that follows holds up nobody.
+  - A read is of a player by its number: one that leaves and comes back on its connection is another
+    player, read afresh, and the answer of a read begun before is not taken for it.
 - **Another app's text.** `name` is cut to 128 characters, `title` and `artist` to 256. Control
   characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
   controls go, the ends are trimmed, and nothing left is `null`.
@@ -161,8 +168,10 @@ such a read leaves out is not there, a song included; what a change leaves out i
   player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
   ("the player did not answer in 2 s"), and the next write goes on.
 - **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
-  `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus is `noService`, and each
-  write `unavailable`. The bus going ends the helper, and the package starts it again.
+  `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus, or one that takes the
+  connection and never answers (3 seconds), is `noService`; one that lets nobody follow it is
+  `unknown`. It is tried again as the power family does, and found by itself. Meanwhile each
+  write is `unavailable`. The bus going ends the helper, and the package starts it again.
 - **A sandboxed app.** The helper runs as the app, on the app's own connection, through its
   sandbox's filter: it shows what that bus shows the app, and calls only the four methods on the
   player shown. Under Flatpak an app owns its own player's name with no grant and sees no other
@@ -302,7 +311,9 @@ python3 tests/licences.py --metadata        # the crates against the list below
 - `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process
   a player, so that a check can stop one (SIGSTOP) to make a player that never answers, or hold
   its reads from its first moment (`--hold`). `tests/player.py` starts a private session bus and
-  checks: no bus, the bus found with no address given, no player, one, two (the last to start
+  checks: no bus, one that comes later, one that never answers and one that lets nobody follow it
+  (each said, then found by itself, and the helper ended during each); a player that says something
+  during every read, and one that comes back on its connection; the bus found with no address given, no player, one, two (the last to start
   playing shown), the shown one ending; the writes (done, pressed on another player, refused in
   the player's words, one the player cannot do, in order behind a slow call); a call and a read
   that are not answered (2 seconds each); text of 10,000 characters cut and control characters
