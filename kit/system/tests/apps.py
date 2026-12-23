@@ -486,10 +486,12 @@ def many():
     got, _, _ = h.names_once(lambda n: len(n) == 1000)
     took = time.monotonic() - h.started
     report(got and all(f"image-{i}" in got for i in range(300)), "more-apps-than-are-named", f"{took * 1000:.0f} ms, {h.status('VmHWM')} at most")
+    # Each time after a rest of 80 times what the last reading cost: 1.4 to 4.4 s on four kinds of
+    # processor, more than 5 on another (T937). Whether it is told is asked here, not how soon.
     read = 0
     for i in range(3):
         put(f"{persons}/a.desktop", entry(f"Read Again {i}"))
-        read += h.names_once(lambda n: n.get("a") == f"Read Again {i}")[0] is not None
+        read += h.names_once(lambda n: n.get("a") == f"Read Again {i}", 20)[0] is not None
     said = h.said()
     report(read == 3 and len(said) == 2 and "holds more than is read" in "".join(said) and "more than 1000 apps" in "".join(said),
            "says-what-it-passed-over-once", f"read again {read} times: {str(said).replace(root, '')[:300]}")
@@ -500,7 +502,7 @@ def many():
     os.close(closed)
     got, _, _ = h.names_once(lambda n: len(n) == 1000)
     put(f"{persons}/a.desktop", entry("Said To Nobody"))
-    after, _, _ = h.names_once(lambda n: n.get("a") == "Said To Nobody")
+    after, _, _ = h.names_once(lambda n: n.get("a") == "Said To Nobody", 20)
     report(got and after and h.proc.poll() is None, "its-error-output-gone")
     h.end()
 
@@ -552,10 +554,13 @@ def full():
     report(len(got) == 500 and got["org.example.App7"] == "App 7 Name in fr, some words of it" and max(times) < 1, "500-apps",
            f"from the start to the names {', '.join(f'{t * 1000:.0f}' for t in times)} ms, {cpu * 1000:.0f} ms of a core; files of {size} bytes; "
            f"resident {h.status('VmRSS')}, anonymous {h.status('RssAnon')}, {h.status('Threads')} threads")
+    # Within a second; on a slow processor within the rest that the first reading is worth, ten times
+    # its cost for each thread, as all of them keep to a tenth of a core (T937); never after 3 s.
+    most = min(3, max(1, 10 * int(h.status("Threads")) * cpu))
     put(f"{usr}/new.desktop", entry("New"))
     got, took, _ = h.names_once(lambda n: "new" in n)
     time.sleep(0.2)
-    report(got and took < 1, "500-apps-and-one-more", f"{took * 1000:.0f} ms, {(h.cpu() - cpu) * 1000:.0f} ms of a core")
+    report(got and took < most, "500-apps-and-one-more", f"{took * 1000:.0f} ms, of {most * 1000:.0f} at most; {(h.cpu() - cpu) * 1000:.0f} ms of a core")
     h.end()
     h = Helper(root, KIT_SYSTEM_AGAIN="1")
     h.names()
