@@ -502,6 +502,10 @@ four more starts by the bus, two of them waiting 1.5 s on such a path). It is in
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
+`launch-token` (T511: a press in a bar brings an open app's window forward, and the same start without
+the press's token does not) took 7 s on the remote machine (20261223-085312-84dc), its own build of
+the app included. It needs our compositor and is in shard 2; without the binary it is UNJUDGED.
+
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
 in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
 beside `shell` and `shell-feed`, for the same reason as `commands`. Since T555 it also checks the
