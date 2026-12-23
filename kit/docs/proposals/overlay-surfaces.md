@@ -523,20 +523,24 @@ without:
 With both, our own menus are heard right in panels: the menu's name and the number of its items, each
 row, the submenu with its own number, and the press chooses the row it is on.
 
-**A select's list keeps its group.** With its rows directly in a list, VoiceOver selects the row the
-arrows come to. The renderer answers that with a click, and the first arrow chose a value and closed
-the list.
+**A select's list is told as a menu on macOS** (T1058). Its rows are menu items there, and the chosen
+one has the check. The Mac's own pop-up button is told the same way. On Linux it stays a list box with
+its options.
 
-**A fault that stays, in a select's list drawn by us.** VoiceOver's press can choose the value that was
-chosen as the list opened, not the row it has just said:
+Told as a list, it goes wrong on a Mac either way:
 
-- In a panel, each of the 9 times it was tried.
-- In a window, 4 of 7 times. What tells the two apart is not known.
+- With a group between the list and its rows, VoiceOver presses the list's selected row. Its press
+  chose the value that was chosen as the list opened, not the row just said: 9 of 9 times in a panel,
+  4 of 7 inside a window. It was so before this work.
+- With the rows directly in the list, VoiceOver selects each row the arrows come to. The renderer
+  answers that with a click, and the first arrow chose a value and closed the list.
 
-Return chooses the right row. The cause, tried apart: with a group between, VoiceOver presses the
-list's selected row. It was the same before this work, and a list that is the Mac's own is not touched
-by it. A repair needs the renderer: the rows directly in the list, and no way to select a row where
-selecting it chooses it.
+As a menu, the press chose the row just said 10 of 10 times, seven in a panel and three inside a window.
+The arrows only moved, and each opening said the chosen row.
+
+The rule is `Tree::mac_role` in the core: a list box that is an overlay. A list box of the page's own
+stays a list. The inspect tree says what a reader is told, so on a Mac it has `menu` and `menuitem` for
+a select's list that we draw.
 
 **The inspect tree.** Tests and tools read one tree a window. A popup's nodes go in it once, under the
 element they opened from, in the window's points: the popup's place against its root window, less the
