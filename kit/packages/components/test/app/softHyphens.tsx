@@ -126,7 +126,11 @@ const Read = tiwi(Title)`
 // Component.
 //
 
-const Page: FC<PageProps> = ({ children }) => <Sheet>{children}</Sheet>;
+const Page: FC<PageProps> = props => {
+  const { children } = props;
+
+  return <Sheet>{children}</Sheet>;
+};
 
 const App: FC = () => {
   const [isWide, setIsWide] = useState(false);
