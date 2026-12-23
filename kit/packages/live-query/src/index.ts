@@ -8,8 +8,9 @@
 //   inside another is a savepoint: one that throws leaves nothing of its own (T435).
 // - Rows with an `id` keep their identity while unchanged, so `memo` rows skip re-rendering and
 //   only the changed row's component runs.
-// - Writes from other processes: a watch on the database's folder wakes a check of
-//   `PRAGMA data_version`; when it moved, every live query re-runs (identity still kept).
+// - Writes by another connection, of another process or of this one (`watchExternal`): while a
+//   query has a reader, a watch on the database's log wakes a few checks of
+//   `PRAGMA data_version`; when it moved, every live query re-runs, identity still kept (T806).
 // - A render makes an entry before it subscribes. An entry nobody subscribed to is dropped in a
 //   microtask; a subscription that comes after that takes the entry now under its key, or puts
 //   its own back, re-run if a write to its tables came after its run (T396).
@@ -20,8 +21,7 @@
 //   undone (the transaction, or the savepoint it was run in, fails), it is run again at once, so
 //   its next read is what SQLite holds, and its readers are told when the transaction ends (T509).
 import { useCallback, useSyncExternalStore } from "react";
-import { openSqlite, watchPath, type Param, type SyncDb } from "@rouge-kit/react/platform";
-import { dirname, basename } from "node:path";
+import { openSqlite, watchFile, type Param, type SyncDb } from "@rouge-kit/react/platform";
 
 interface Entry {
   readonly key: string;
@@ -68,6 +68,9 @@ export class LiveDb {
   private revision = 0;
   private written = new Map<string, number>();
   private everything = 0;
+  /** Starts following the commits of other connections (`watchExternal`), and what stops it. */
+  private follow: (() => () => void) | undefined;
+  private stopFollowing: (() => void) | undefined;
   stats = { publishes: 0, queryRuns: 0, rowsKept: 0, rowsReplaced: 0, external: 0 };
 
   constructor(readonly raw: SyncDb) {
@@ -163,6 +166,7 @@ export class LiveDb {
   }
 
   subscribe(e: Entry, cb: () => void) {
+    this.startFollowing();
     const live = this.attach(e);
     live.listeners.add(cb);
     return () => {
@@ -193,6 +197,10 @@ export class LiveDb {
       e.isDropScheduled = false;
       if (e.listeners.size === 0 && this.entries.get(e.key) === e) {
         this.entries.delete(e.key);
+      }
+      if (this.entries.size === 0) {
+        this.stopFollowing?.();
+        this.stopFollowing = undefined;
       }
     });
   }
@@ -404,37 +412,107 @@ export class LiveDb {
     this.tell(notify);
   }
 
-  /** Watches for writes by other processes. `path` is the database file. */
+  /** Follows the commits of other connections to the database file `path`, another process's or this
+   *  one's, while a query has a reader: every live query runs again after one. Returns the function
+   *  that stops it, to be called before the database is closed. */
   watchExternal(path: string) {
-    const name = basename(path);
-    let isScheduled = false;
-    const isDebug = !!process.env.KIT_DEBUG_DB;
-    const check = () => {
-      const v = this.version();
-      if (isDebug) {
-        console.error("[live-query] check", v, this.dataVersion);
-      }
-      if (v !== this.dataVersion) {
-        this.stats.external++;
-        this.publish(true);
+    this.stopFollowing?.();
+    this.stopFollowing = undefined;
+    const follow = () => followCommits(`${path}-wal`, () => this.checkExternal());
+    this.follow = follow;
+    if ([...this.entries.values()].some((e) => e.listeners.size > 0)) {
+      this.startFollowing();
+    }
+    return () => {
+      if (this.follow === follow) {
+        this.follow = undefined;
+        this.stopFollowing?.();
+        this.stopFollowing = undefined;
       }
     };
-    // A writer's first file event comes when it opens the database, before it commits, and the
-    // commit's own event can be coalesced with it; so check a few times after an event. Each
-    // check is one `PRAGMA data_version`, which moves only when another connection committed.
-    return watchPath(dirname(path), (f) => {
-      if (!f.startsWith(name) || isScheduled) {
-        return;
-      }
-      isScheduled = true;
-      setTimeout(check, 5);
-      setTimeout(check, 50);
-      setTimeout(() => {
-        isScheduled = false;
-        check();
-      }, 250);
-    });
   }
+
+  /** From the first reader on. What was committed while there was none is taken in at once, but
+   *  inside a write transaction, where the first of the checks after it does. */
+  private startFollowing() {
+    if (!this.follow || this.stopFollowing) {
+      return;
+    }
+    this.stopFollowing = this.follow();
+    if (this.depth === 0) {
+      this.checkExternal();
+    }
+  }
+
+  /** One `PRAGMA data_version`, which moves only when another connection has committed. */
+  private checkExternal() {
+    const v = this.version();
+    if (process.env.KIT_DEBUG_DB) {
+      console.error("[live-query] check", v, this.dataVersion);
+    }
+    if (v !== this.dataVersion) {
+      this.stats.external++;
+      this.publish(true);
+    }
+  }
+}
+
+/** When to check after a write to the log: 5, 50 and 250 ms, 1 and 4 s after it, each as the time from
+ *  the check before. A commit can be read only some time after its last write to the log: at once as a
+ *  rule, after the disk's sync for a writer that asks for one (`synchronous = FULL`). */
+const CHECKS_AFTER = [5, 45, 200, 750, 3000];
+/** The checks up to here are never put off, so that a writer that does not stop is still followed,
+ *  a few checks in each quarter of a second. */
+const LAST_SOON = 2;
+/** How often to check where the log cannot be watched (the system's limit of watches, say). */
+const CHECK_EVERY = 1000;
+
+/** Calls `check` after each write to the log of a database, the file `wal`: the commits of any
+ *  connection, seen while it stays open. Nothing runs while nothing is written. The log is there while
+ *  a connection to the database is open, ours: the last one to close deletes it. */
+function followCommits(wal: string, check: () => void): () => void {
+  let step = 0;
+  let hasNewWrite = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopWatch: (() => void) | undefined;
+  const checkAt = (next: number) => {
+    step = next;
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (step === LAST_SOON && hasNewWrite) {
+        checkAt(0);
+      } else if (step + 1 < CHECKS_AFTER.length) {
+        checkAt(step + 1);
+      }
+      hasNewWrite = false;
+      check();
+    }, CHECKS_AFTER[next]);
+  };
+  const onWrite = () => {
+    hasNewWrite = true;
+    if (timer === undefined || step > LAST_SOON) {
+      clearTimeout(timer);
+      checkAt(0);
+    }
+  };
+  const poll = (error: unknown) => {
+    console.error(`[live-query] ${wal} cannot be watched: checked every ${CHECK_EVERY / 1000} s instead:`, error);
+    clearTimeout(timer);
+    stopWatch?.();
+    const every = setInterval(check, CHECK_EVERY);
+    stopWatch = () => clearInterval(every);
+  };
+  try {
+    stopWatch = watchFile(wal, onWrite, poll);
+    // A write before the watch has begun.
+    onWrite();
+  } catch (error) {
+    poll(error);
+  }
+  return () => {
+    clearTimeout(timer);
+    stopWatch?.();
+  };
 }
 
 /** An exception that came after a rollback, where the transaction's own error is the one thrown. */
