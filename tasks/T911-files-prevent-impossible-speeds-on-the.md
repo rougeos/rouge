@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:14Z
+updated: 2026-12-23T18:20Z
 blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
 parent: T814
 ---
@@ -48,3 +48,4 @@ Use a measured interval. Keep unknown speed distinct from a real stall. Leave di
 - 2026-12-23T18:04Z blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
 - 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. The first poll delivered zero and the new count together without creating an impossible speed.
   - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
+- 2026-12-23T18:20Z Kit supplied six actual callback sequences in message 7684 from run 51399789469. T962 is checking the speed meter with the previous and proposed write sizes. The slow disks were rate-limited test devices.

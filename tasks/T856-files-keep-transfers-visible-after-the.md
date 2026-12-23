@@ -5,7 +5,8 @@ status: in-progress
 owner: Files transfer design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:13Z
+updated: 2026-12-23T18:20Z
+blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
 parent: T797
 ---
 
@@ -80,3 +81,12 @@ Use the existing queue. Keep the production lifecycle and the generated T797 des
 - 2026-12-23T18:11Z Check how the new session teardown and batch admission work together with the landed Kit API. Exercise the real Files entry point and a recording backend. Keep the window design and the eventual host connection separate.
 - 2026-12-23T18:12Z started
 - 2026-12-23T18:13Z Using d6579deaa in fresh scratch. The closing, launch and unfinished-work JavaScript sources match 171946f81. Files still creates a hostless queue and remembers a summary before sending it. Comparing the original, a connected host and the same connection with successful-send ordering.
+- 2026-12-23T18:14Z Reached the actual startup, SQLite window state, Kit launch and closing handlers, Files folder cache and batch queue on Linux arm64. The isolated Kit identity module checked generated files. The screen, native messages and producer outcome remain controlled.
+  - Three copies made one pair of identity calls with a peak of two producers. The current process sent no summary. The scratch connection sent 3, 2, 1 and clear. Closing the browser and refusing a later request both rendered null. Reactivation opened a new browser against the same queue with no extra start or announcement.
+- 2026-12-23T18:17Z All thirteen isolated startup scenarios gave identical traces in three Linux arm64 runs. Strict Files types passed. Reproduce with bash build/t856-session/prepare and bash build/t856-session/run. The method and limits are in build/t856-session/README.md.
+  - Three Quit events at a conflict produced one question. Finish waited for Keep Both and sent one clear then quit. Two real no-replace Linux renames through the test adapter both stayed confirmed after Stop, including the delayed raw-byte destination.
+  - Ending during copy or move admission returned staleListing after cache teardown or canceled with an aborted caller. No dispatch, duplicate close, retained subscriptions or open fixture descriptors. The Kit JS work record on termination lives until process exit.
+  - Record the summary only after a successful send. The next structural change recovered a forced failed first notification without a transfer replay. A synthetic failed clear can leave an idle Quit question. The real native service and sign-out were not tested.
+- 2026-12-23T18:17Z blocked: Waiting for the T797 design and native handoff review. Kit T820 is needed for independent windows and pop-outs. The existing close and refused launch paths still render null.
+- 2026-12-23T18:20Z Reviewed the session traces and the two real renames in a generated folder. Stop preserved both committed moves. Three Quit requests at a conflict produced one question. The display and native Quit callback were simulated.
+  - After the T797 review, replace the browser with a differently keyed progress window in both dismissal paths when work remains. That uses Kit T858. Only separate simultaneous windows need T820.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:04Z
+updated: 2026-12-23T18:20Z
 blocked: Waiting for feedback on the Attach and Save design. The real granting path depends on the portal.
 waiting: the owner
 parent: T651
@@ -157,3 +157,5 @@ A person should be able to attach a picture in another app, try several pictures
   - T948 and Kit T949 track the per-dialog first frame, input and handoff. Show the entire destination for a Save suggested by a caller. T929 remains open. No change to the current preview.
 - 2026-12-23T18:04Z T952 tried a Save with conflicting suggestions. When Work/Original.txt exists, begin with that file. When it is absent, try the explicit Draft.txt in the suggested Other folder. A non-text filename leaves an empty field in its own folder.
   - Show the complete destination as it changes. In the trial a late hint never replaced typing or navigation, and a filtered-out existing name still needed Replace. Check readability on deep paths and distinguish literal escape marks from byte names in the design round.
+- 2026-12-23T18:20Z T960 found that a new Save name has no selected row. Check its folder and its exact name together once the suggestion is resolved or typing pauses. If Save comes first, read it before asking about Replace. Reuse that observation until the draft changes.
+  - Compare with the full listing even when the file is hidden by a filter. Keep T929 open. The trial handed no access to another app.
