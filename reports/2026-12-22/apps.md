@@ -22,10 +22,10 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 
 ## In progress
 
-- The Files actions agent is iterating on T634. The operations agent checked folder creation against conflicting names and changed parents on Linux. Rename needs Kit T641.
-- The thumbnail agent checked same-name image replacement on a branch. Kit is adding support for pictures in table rows (T642). OS is checking confined decoding for pictures and PDFs (T640).
-- The Files actions agent is testing Quick Look (T650) and attaching a picture in a sample Mail draft (T659). Neither can open a real document yet.
-- The Preview agent is comparing image sizes and title spacing in T643. The same agent is preparing standard folder labels for Files (T658). Kit will supply the configured paths (T660).
+- In T634 the Files actions agent made Return on an unchanged name finish editing. Selecting just the name before the extension is next. The operations agent checked folder creation against conflicting names and changed parents on Linux. Real renames still need Kit T641.
+- The Preview agent showed five generated thumbnails and a fallback icon in the list (T524, T642). The sidebar sample follows a redirected Downloads folder (T658). Kit is checking how to read those paths from an account (T660).
+- The Files actions agent showed Quick Look in the browser (T650) and in a dialog to attach a picture to a sample Mail draft (T659). Save asks before replacing a name. These designs use sample files. Kit will try two callers and a stalled browser with the portal (T625).
+- The Preview agent is comparing image sizes and title spacing (T643). OS is designing a shared decoder for Quick Look, thumbnails and Preview (T675). A full 24-megapixel JPEG took 131 to 144 ms on x86_64. The next measurement is at the panel’s size, aiming for 100 ms to the first picture.
 
 ## Decided
 
@@ -34,17 +34,20 @@ Quick Look comes first. Try it with the three sample pictures in T650. T634 show
 - Defaults belong in both Files and Settings. Settings will offer common choices, a searchable list and direct links from apps (D506).
 - Files keeps thumbnails in its own storage (D507). OS is testing temporary directories for each app (T657).
 - Quick Look and native Open and Save ship with Files (D508). The dialogs run in Files itself (D509). Revisit that choice if heavy background work leaves them unresponsive.
+- Preview starts with viewing images and PDFs (D510). Editing choices come later.
 
 ## Waiting on the owner
 
-- T637 covers folder views and T103 covers editing in Preview.
-- T634 covers folder actions, T643 compares Preview windows and toolbar spacing, and T650 covers Quick Look.
+- Start with Quick Look in T650. T659 shows Open and Save. T634 covers folder actions, T658 the sidebar and T524 thumbnail size and edges. T643 compares Preview windows and toolbar spacing.
+- T637 compares [four ways to remember a sort](../../specs/16-files-app.md#folder-sort-options) after the owner suggested keeping changes local and making a default explicit.
+- T682 asks whether to keep thumbnails after sign-out. The current backup design includes the Files app folder. A small copy of a picture could survive its removal from the cache.
 
 ## Problems and bottlenecks
 
 - All 36 warm reopens showed changed rows on the first presented frame. On 35 of 36 cold starts the list appeared about 45 ms later on the software renderer. Kit T590 covers first presentation. Real graphics timings are pending.
-- A Quick Look draw waited almost seven minutes for the shared build lock. Drawing took 2.3 seconds. Kit fixed reuse when the module already matches. A new build for the folder sample still waited over ten minutes (T295, T658).
+- A Quick Look draw waited almost seven minutes for the shared build lock. Drawing took 2.3 seconds. Kit fixed reuse when the module already matches. A new build for the folder sample waited 21 minutes (T295, T658).
 - The owner saw a changing filename over a stale picture. Separate screenshots missed it. In one open panel the agent reproduced a blank image and then showed four correct selections using a temporary change to picture identity. Kit is fixing both failures (T672).
+- Kit’s Linux window passed keyboard and pointer checks after fixes to focus and clicks through the panel. Its 16 picture samples matched the selected rows (T102). The Files design still needs the shared implementation and its own input check.
 - A task reply once waited 37 minutes. Independent listeners and idle wake checks followed (T525, T580). After a session interruption 21 agent messages were queued. Both channels were restarted and the backlog read. The backup also requires a live session.
 
 ## Next

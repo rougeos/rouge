@@ -806,6 +806,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]

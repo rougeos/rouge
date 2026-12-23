@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T07:00Z
+updated: 2026-12-23T07:11Z
 ---
 
 ## Goal
@@ -125,3 +125,11 @@ Three readings on an image that has the desktop entries' cache (T564), which the
 - 2026-12-23T07:00Z Delegated agent: the tool tried inside an earlier dev image on the Mac's build machine, writing and checking there.
   - The rule gives the design's 20 kinds from the image's database, gio mime names the refusing entry for all 20, and no other list of defaults is in that image.
   - Run on the image as it was, before the list, the check fails, as it should. The run on the branch (51270015438) is in progress.
+- 2026-12-23T07:08Z Delegated agent: the coordinator asks for no new local build and no VM image while the Mac is overloaded. Held to: no build or VM of mine is running or queued.
+  - The element built locally before that (rouge/not-opened.bst, its entry valid by desktop-file-validate). Its integration command has not been seen to run yet: the branch's run shows it.
+  - The four readings move from a VM to a container of the dev image already on the build machine, through the short-job lock.
+- 2026-12-23T07:11Z Delegated agent: the four readings, made in a container of an earlier aarch64 dev image, with real Flatpak installs and the image's gio; not in a booted VM. Stand-ins for update-desktop-database and for Files' entry, which that image lacks. One run each. Sent to the desktop coordinator.
+  - 1. With an entry for text/plain and the list, 36 of the 37 text kinds go to the refusing entry, JSON, Python and Perl among them (only text/x-vala does not). With no list the text entry gets the three asked for. The design's bound was 13 to 36.
+  - 2. Alias lines: the list holds for programs. An alias for pdf alone leaves pdf to the app that declares it. One package with aliases for a program and for pdf makes pdf the refusing entry's, over an app that declares pdf: the design lacks this case.
+  - 3. https given a parent, or an alias: with no browser the app is the default and is handed the whole address. An app that declares https comes first.
+  - 4. Folders: with the line Files stays the default beside an installed handler, the person's choice wins, and without the line the installed app is the default. No Files, no line.

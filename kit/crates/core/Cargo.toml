@@ -19,3 +19,5 @@ serde.workspace = true
 serde_json.workspace = true
 # The rename that never replaces (src/fs.rs): renameat2 on Linux, renameatx_np on macOS.
 libc = "0.2"
+# A text input's initial selection snaps to whole graphemes (props.rs, T639).
+unicode-segmentation = "1.13"
