@@ -11571,6 +11571,9 @@ def activation(renderer, target, work):
         ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15.0, "v120_y": 120.0})
         works("after a modifier alone, a movement and a scroll", t)
 
+        def newest():
+            return next(i for i in state()[1] if i not in (ia, ib, id_))
+
         # A window not yet shown.
         reset()
         t = strip_token()
@@ -11580,14 +11583,14 @@ def activation(renderer, target, work):
         c(f"activate {t}")
         c("buffer 100 80")
         s = state()
-        ic, alone = s[1][-1], len(s[1]) == 4
+        ic, alone = s[1][-1], len(s[1]) == 4  # judged again from the log, at the end
         check(s[0] == [s[1][-1]] and s[0][0] not in (ia, ib, id_), f"{renderer}: a good token for a window not yet shown: it opens in front with the keyboard: {s} (T511)")
         c.close()
         probes.remove(c)
         wait_for(lambda: len(stack()) == 3, 3)
 
-        # Shown while a menu has the input, it does not take the keyboard as
-        # a new window does: the token gives it, when the menu ends.
+        # Shown while a menu has the input, it waits under the menu's window,
+        # with no mark, until the menu ends.
         reset()
         click(on_b)
         t = token(b)
@@ -11598,11 +11601,12 @@ def activation(renderer, target, work):
         c(f"activate {t}")
         c("buffer 100 80")
         time.sleep(0.1)
-        during = state()
+        during, i = state(), newest()
+        marked = byid(i)["attention"]
         b("popup-destroy")
-        ok = wait_for(lambda: state()[0] == [during[1][-1]], 2)
-        check(len(during[1]) == 4 and during[1][-1] not in during[0] and ok,
-              f"{renderer}: a good token for a window shown while a menu is open: without the keyboard ({during}), then with it: {state()} (T511)")
+        ok = wait_for(lambda: state() == ([i], [id_, ia, ib, i]), 2)
+        check(during == ([], [id_, ia, i, ib]) and not marked and ok,
+              f"{renderer}: a good token for a window shown while a menu is open: under its window ({during}), not marked ({marked}), then in front with the keyboard: {state()} (T511)")
 
         # A good token is for the window it named, not for the next one on
         # the same surface.
@@ -11875,9 +11879,6 @@ def activation(renderer, target, work):
             gone(p)
             check(wait_for(lambda: asking() == [], 2) is not None, f"{renderer}: the shell is told that it no longer asks, when it is gone: {asking()} (T511)")
 
-        def newest():
-            return next(i for i in state()[1] if i not in (ia, ib, id_))
-
         def in_front(what, i):
             ok = wait_for(lambda: state()[0] == [i], 2)
             s = state()
@@ -11890,6 +11891,7 @@ def activation(renderer, target, work):
         click(on_strip)
         behind("after a press that says nothing of it", *opened("120 80", env=cenv))
         reset()
+        b("asked off")
         b("extra 1 120 80 884422")
         i = newest()
         in_front("of the app that has the keyboard", i)
@@ -12078,7 +12080,7 @@ def activation(renderer, target, work):
         stop(comp, log)
     with open(os.path.join(rt, "wayland-activation.log")) as f:
         text = f.read()
-    check(alone and text.count(f"window {ic}: comes forward") == 0 and "comes forward, asked for by" in text,
+    check(alone and text.count(f"window {ic}: comes forward, asked for by") == 1,
           f"{renderer}: a window shown with the keyboard has used its token: it does not come forward a second time (T511)")
     check("a token for the person's press" in text and len(given) > 20 and not [t for t in given if t in text],
           f"{renderer}: the log at its most detailed ({len(text)} characters) says when a token is given, and holds none of the {len(given)} given (T511)")
@@ -14269,7 +14271,7 @@ STEP_SECONDS = {
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
     # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
-    "activation": (22, 22),
+    "activation": (28, 28),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),

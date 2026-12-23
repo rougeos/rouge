@@ -221,6 +221,7 @@
 //!                                                (With PROBE_CONTROL, a compositor's control socket, each
 //!                                                window opens as one the person asked for: with a token of
 //!                                                its `test_token`. What `start` starts does not have it.)
+//!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
@@ -232,6 +233,8 @@ use std::{
 
 use std::io::Write as _;
 
+/// `asked off`: windows open without the token of PROBE_CONTROL.
+static UNASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The last pool file `buffer` made, for `pool-cut`.
 static LAST_POOL: std::sync::Mutex<Option<std::fs::File>> = std::sync::Mutex::new(None);
 
@@ -1866,6 +1869,10 @@ fn main() {
                 let all = std::mem::take(&mut cx.state.tokens);
                 format!("tokens {} {}", all.first().unwrap(), all.last().unwrap())
             }
+            ["asked", how] => {
+                UNASKED.store(*how == "off", std::sync::atomic::Ordering::Relaxed);
+                "ok".into()
+            }
             ["activate", text] => {
                 let act: XdgActivationV1 = cx.globals.bind(&cx.qh, 1..=1, ()).expect("xdg_activation_v1");
                 act.activate(text.to_string(), &win.as_ref().unwrap().surface);
@@ -2472,12 +2479,10 @@ impl Ctx {
         pool.create_buffer(0, w, h, stride, wl_shm::Format::Xrgb8888, &self.qh, ())
     }
 
-    /// The initial commit, its configure, then a buffer of the configured
-    /// size (or the window's own).
     /// The window about to appear is one the person asked for, if the check
     /// says so (PROBE_CONTROL): it has the token of a press.
     fn asked_for(&mut self, surface: &WlSurface) {
-        let Ok(path) = std::env::var("PROBE_CONTROL") else { return };
+        let Some(path) = std::env::var_os("PROBE_CONTROL").filter(|_| !UNASKED.load(std::sync::atomic::Ordering::Relaxed)) else { return };
         let token = || {
             let mut s = std::os::unix::net::UnixStream::connect(path).ok()?;
             s.write_all(b"{\"cmd\":\"test_token\"}\n").ok()?;
@@ -2493,6 +2498,8 @@ impl Ctx {
         act.destroy();
     }
 
+    /// The initial commit, its configure, then a buffer of the configured
+    /// size (or the window's own).
     fn map(&mut self, wn: &mut Win, feedback: bool) {
         self.state.configured = false;
         wn.surface.commit();
