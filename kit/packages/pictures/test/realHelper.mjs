@@ -13,7 +13,7 @@ import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32, deflateSync } from "node:zlib";
-import { readPixels } from "../src/helper.ts";
+import { askHelper } from "../src/helper.ts";
 
 const [helper, work] = process.argv.slice(2);
 if (!helper || !work) {
@@ -120,7 +120,7 @@ for (const [name, bytes] of Object.entries(FILES)) {
 }
 
 const why = [];
-const read = (file, more = {}) => readPixels(helper, {
+const read = (file, more = {}) => askHelper(helper, {
   file, size: { width: 30, height: 30 }, fit: "contain", formats: ["jpeg", "png", "svg", "pdf"], isBackground: false, signal: new AbortController().signal, ...more,
 }, (reason) => why.push(reason));
 

@@ -4,12 +4,7 @@
 import type { DecodedPixels } from "@rouge-kit/react";
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
-import type { PictureFacts, PictureFormat, PictureRequest, PictureResult } from "./readPicture.ts";
-
-/** As `PictureResult`, with the checked pixels where that has a picture made of them. */
-export type PixelsResult =
-  | (PictureFacts & { readonly kind: "pixels"; readonly pixels: DecodedPixels })
-  | Exclude<PictureResult, { readonly kind: "picture" | "noRoom" }>;
+import type { PictureFacts, PictureFormat, PictureRequest, PixelsResult } from "./readPicture.ts";
 
 /** What was asked, as whole numbers the helper takes. */
 interface Asked {
@@ -40,7 +35,7 @@ const GIVEN_UP_MS = 15_000;
 
 /** Reads with the helper at `path`. `onFailed` is told why an answer is `failed`; the words never
  *  name the file, which nobody has told the helper or this. `givenUpMs` is for the tests. */
-export async function readPixels(
+export async function askHelper(
   path: string, request: PictureRequest, onFailed: (why: string) => void, givenUpMs = GIVEN_UP_MS,
 ): Promise<PixelsResult> {
   const asked = askedOf(request);
@@ -295,21 +290,21 @@ function resultOf(answer: Extract<Answer, { kind: "word" }>, onFailed: (why: str
 export function askedOf(request: PictureRequest): Asked {
   const { file, size, fit, page = 1, formats } = request;
   if (!Number.isInteger(file.fd) || file.fd < 0) {
-    throw new TypeError("readPicture: the file is closed");
+    throw new TypeError("pictures: the file is closed");
   }
   if (!isLength(size.width) || !isLength(size.height)) {
-    throw new RangeError("readPicture: a size is above 0, in display pixels");
+    throw new RangeError("pictures: a size is above 0, in display pixels");
   }
   if (!isCount(page)) {
-    throw new RangeError("readPicture: pages are counted from 1");
+    throw new RangeError("pictures: pages are counted from 1");
   }
   if (formats.length === 0) {
-    throw new TypeError("readPicture: name the formats taken; PICTURE_FORMATS is all of them");
+    throw new TypeError("pictures: name the formats taken; PICTURE_FORMATS is all of them");
   }
   const [width, height] = [wholePixels(size.width), wholePixels(size.height)];
   if (fit === "cover") {
     if (width > MAX_SIDE || height > MAX_SIDE || width * height * 4 > MAX_BYTES) {
-      throw new RangeError(`readPicture: a picture that covers its box has at most ${MAX_SIDE} pixels a side and 128 MiB`);
+      throw new RangeError(`pictures: a picture that covers its box has at most ${MAX_SIDE} pixels a side and 128 MiB`);
     }
     return { width, height, isExact: true, page, formats };
   }
