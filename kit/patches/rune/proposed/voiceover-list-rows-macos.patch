@@ -1,0 +1,448 @@
+Subject: [PATCH] a11y: VoiceOver says and presses the rows of lists, tables and outlines
+
+With the focus in a list, a table or an outline, VoiceOver said nothing as the arrow keys moved the
+selection, and a press on a table's cell did nothing. Four causes, each found by changing one thing at
+a time in a window of plain accessibility elements, with a system table view beside it.
+
+- What is told. VoiceOver follows a list by a change of its selected children, and a table or an
+  outline by a change of its selected rows. A list box told a change of rows. A grid told nothing: its
+  rows were not counted among the items that can be selected.
+- Columns. VoiceOver says the row of a table or an outline only when it answers `AXColumns`, and reads
+  as many cells as there are columns. A table names the cells of its first row, which is its header
+  when it has one. An outline has one column, itself.
+- What is between. A keyed box is a group, so a scroll area, its wrapper and each row's slot were read
+  as levels of their own: VoiceOver stopped at each on the way in. They are left out when they have no
+  name, description or press of their own. The tree keeps them, so what is clipped does not change.
+  An unnamed image in a row is left out too: VoiceOver reads a row by its first element, and said
+  "image" for the row's name.
+- The press. VoiceOver's cursor is on a table's cells and never on its rows. A cell that takes no press
+  hands it to its row.
+
+With the rows directly in their container, VoiceOver sets `AXSelected` on each row its cursor comes to,
+as it does in the system's own table, and the answer to that is a click. A row whose click does more
+than select would do it on arrival, so an option and an outline's row no longer offer it. They are
+pressed or picked. A grid's row never offered it.
+
+Only the macOS bridge changes.
+
+Not covered: a scroll area that is left out no longer offers its scroll-by-page actions there; its rows
+still scroll to visible. `Role::Table` is still no container of a selection.
+
+To check: with VoiceOver on, put the focus in a list, a table and an outline with icons, and move with
+the arrows. Each row is said by its name. Go inside with Control-Option-Shift-Down: the first stop is a
+row. Move to another with Control-Option-Down: nothing is selected. Control-Option-Space selects it.
+
+---
+ .../2026-12-23-macos-voiceover-list-rows.md        |  1 +
+ crates/rune-a11y/src/macos/adapter.rs              |  3 +-
+ crates/rune-a11y/src/macos/disclosure_tests.rs     |  3 +-
+ crates/rune-a11y/src/macos/event.rs                | 19 +++++++--
+ crates/rune-a11y/src/macos/filter.rs               | 45 ++++++++++++++++++++++
+ crates/rune-a11y/src/macos/mod.rs                  |  1 +
+ crates/rune-a11y/src/macos/node.rs                 | 28 ++++++++++----
+ crates/rune-a11y/src/macos/node/actions.rs         | 23 ++++++++---
+ crates/rune-a11y/src/macos/node/class.rs           |  1 +
+ crates/rune-a11y/src/macos/roles.rs                |  6 +--
+ crates/rune-a11y/src/macos/table.rs                | 37 +++++++++++++++++-
+ crates/rune-objc/src/app_kit/statics_a11y.rs       |  1 +
+ 12 files changed, 143 insertions(+), 25 deletions(-)
+
+diff --git a/changelog/unreleased/2026-12-23-macos-voiceover-list-rows.md b/changelog/unreleased/2026-12-23-macos-voiceover-list-rows.md
+new file mode 100644
+index 000000000..02894866e
+--- /dev/null
++++ b/changelog/unreleased/2026-12-23-macos-voiceover-list-rows.md
+@@ -0,0 +1 @@
++- **macOS: VoiceOver says the row that the arrow keys select in a list, a table or an outline, and presses it.** A list box now posts `AXSelectedChildrenChanged`, which is what VoiceOver follows in a list; a grid's rows post `AXSelectedRowsChanged` as an outline's do, and grids, tables and outlines answer `AXColumns`, without which VoiceOver ignores the change. A press on a cell that takes none goes to its row. Unnamed groups and scroll areas between such a container and its rows, and unnamed images in a row, are left out of the tree clients read. An option and an outline's row no longer accept `AXSelected` from a client: VoiceOver sets it on each row its cursor comes to, which pressed the row.
+diff --git a/crates/rune-a11y/src/macos/adapter.rs b/crates/rune-a11y/src/macos/adapter.rs
+index 5287dc1dc..05217dc39 100644
+--- a/crates/rune-a11y/src/macos/adapter.rs
++++ b/crates/rune-a11y/src/macos/adapter.rs
+@@ -22,10 +22,11 @@ use rune_objc::{Retained, Weak};
+ use crate::{
+     A11yTree, ActionHandler, ActionRequest, ActivationHandler, BridgeChangeHandler, FilterResult,
+     NoopChangeHandler, Node, NodeId, Role, SharedA11yTree, TreeId, TreeInfo, TreeUpdate,
+-    UpdateKind, common_filter as filter,
++    UpdateKind,
+ };
+ 
+ use super::context::{ActionHandlerNoMut, ActionHandlerWrapper, Context};
++use super::filter::mac_filter as filter;
+ use super::retained_array;
+ use super::event::{EventGenerator, MacEventSpec, QueuedEvents, focus_event};
+ use super::node::view_point_from_ns_point;
+diff --git a/crates/rune-a11y/src/macos/disclosure_tests.rs b/crates/rune-a11y/src/macos/disclosure_tests.rs
+index b5cd08693..8d24550e7 100644
+--- a/crates/rune-a11y/src/macos/disclosure_tests.rs
++++ b/crates/rune-a11y/src/macos/disclosure_tests.rs
+@@ -257,7 +257,8 @@ fn expandable_items_block_click_selection_while_plain_items_allow_it() {
+     // Plain selectable, clickable non-tab items still dispatch Click on selection and pick.
+     for id in [4u64, 11, 21] {
+         let node = platform_node(&ctx, NodeId(id));
+-        assert!(node.is_selector_allowed(sel!(setAccessibilitySelected:)));
++        // A list's and an outline's row does not offer it: VoiceOver would press each it comes to.
++        assert_eq!(node.is_selector_allowed(sel!(setAccessibilitySelected:)), id == 21);
+         assert!(node.is_selector_allowed(sel!(accessibilityPerformPick)));
+         node.set_selected(false);
+         node.set_selected(true);
+diff --git a/crates/rune-a11y/src/macos/event.rs b/crates/rune-a11y/src/macos/event.rs
+index 1c0f6dacd..3743fe023 100644
+--- a/crates/rune-a11y/src/macos/event.rs
++++ b/crates/rune-a11y/src/macos/event.rs
+@@ -12,7 +12,8 @@ use rune_objc::app_kit::{
+     NSAccessibilityFocusedUIElementChangedNotification, NSAccessibilityPostNotification,
+     NSAccessibilityPostNotificationWithUserInfo, NSAccessibilityPriorityKey,
+     NSAccessibilityPriorityLevel, NSAccessibilityRowCollapsedNotification,
+-    NSAccessibilityRowExpandedNotification, NSAccessibilitySelectedRowsChangedNotification,
++    NSAccessibilityRowExpandedNotification, NSAccessibilitySelectedChildrenChangedNotification,
++    NSAccessibilitySelectedRowsChangedNotification,
+     NSAccessibilitySelectedTextChangedNotification, NSAccessibilityTitleChangedNotification,
+     NSAccessibilityUIElementDestroyedNotification, NSAccessibilityValueChangedNotification,
+ };
+@@ -22,10 +23,10 @@ use rune_objc::{AnyObject, NSString};
+ use crate::long_text::long_text;
+ use crate::{
+     BridgeChangeHandler, ChangeFlags, FilterResult, Live, NodeId, NodeRef, Role,
+-    common_filter as filter,
+ };
+ 
+ use super::context::Context;
++use super::filter::mac_filter as filter;
+ use super::roles::{NodeWrapper, Value};
+ use super::text_change::{
+     TextSelectionChange, build_text_selection_user_info, derive_text_selection_change,
+@@ -41,6 +42,7 @@ pub enum MacNotificationKind {
+     SelectedRowsChanged = 3,
+     RowExpanded = 4,
+     RowCollapsed = 5,
++    SelectedChildrenChanged = 6,
+ }
+ 
+ impl MacNotificationKind {
+@@ -57,6 +59,9 @@ impl MacNotificationKind {
+                 Self::SelectedRowsChanged => NSAccessibilitySelectedRowsChangedNotification,
+                 Self::RowExpanded => NSAccessibilityRowExpandedNotification,
+                 Self::RowCollapsed => NSAccessibilityRowCollapsedNotification,
++                Self::SelectedChildrenChanged => {
++                    NSAccessibilitySelectedChildrenChangedNotification
++                }
+             }
+         }
+     }
+@@ -299,12 +304,18 @@ impl MacEventDiff {
+         }
+         self.events.push(QueuedEvent::Generic {
+             node_id: id,
+-            notification: MacNotificationKind::SelectedRowsChanged,
++            // VoiceOver says the row a list moved its selection to for a change of its children, and
++            // the row of a table or an outline for a change of its rows.
++            notification: if node.role() == Role::ListBox {
++                MacNotificationKind::SelectedChildrenChanged
++            } else {
++                MacNotificationKind::SelectedRowsChanged
++            },
+         });
+     }
+ 
+     fn enqueue_selected_rows_change_if_needed(&mut self, node: &NodeRef<'_>) {
+-        if !NodeWrapper(node).is_item_like() {
++        if !NodeWrapper(node).is_item_like() && node.role() != Role::Row {
+             return;
+         }
+         if let Some(container) = node.selection_container(&filter) {
+diff --git a/crates/rune-a11y/src/macos/filter.rs b/crates/rune-a11y/src/macos/filter.rs
+new file mode 100644
+index 000000000..a32fa0b1b
+--- /dev/null
++++ b/crates/rune-a11y/src/macos/filter.rs
+@@ -0,0 +1,45 @@
++//! Which nodes macOS assistive clients read: [`common_filter`]'s, without the layout inside a
++//! list, a table or an outline.
++
++#![forbid(unsafe_code)]
++
++use crate::{FilterResult, NodeRef, Role, common_filter};
++
++use super::table::{is_cell_role, is_row_role, is_visible_rows_container};
++
++/// [`common_filter`], leaving out what only lays out rows. A list's rows are read as the list's own
++/// children: with a scroll area or a group in between, VoiceOver stops at each on the way in and
++/// loses the row's place in the list ("2 of 4"). In a row, an image without a name is left out too:
++/// VoiceOver reads a row by its first element, and says "image".
++pub(crate) fn mac_filter(node: &NodeRef<'_>) -> FilterResult {
++    match common_filter(node) {
++        FilterResult::Include if is_layout_of_rows(node) => FilterResult::ExcludeNode,
++        result => result,
++    }
++}
++
++fn is_layout_of_rows(node: &NodeRef<'_>) -> bool {
++    let is_image = node.role() == Role::Image;
++    if !is_image && !matches!(node.role(), Role::Group | Role::ScrollView) {
++        return false;
++    }
++    if node.is_focused()
++        || node.is_clickable(&common_filter)
++        || node.role_description().is_some()
++        || node.label().is_some()
++        || node.description().is_some()
++    {
++        return false;
++    }
++    let mut cur = node.parent();
++    while let Some(parent) = cur {
++        match parent.role() {
++            Role::Group | Role::ScrollView | Role::GenericContainer => cur = parent.parent(),
++            role if is_image => {
++                return is_row_role(role) || is_cell_role(role) || role == Role::ListBoxOption;
++            }
++            _ => return is_visible_rows_container(&parent),
++        }
++    }
++    false
++}
+diff --git a/crates/rune-a11y/src/macos/mod.rs b/crates/rune-a11y/src/macos/mod.rs
+index 3c11a4c63..94747c09e 100644
+--- a/crates/rune-a11y/src/macos/mod.rs
++++ b/crates/rune-a11y/src/macos/mod.rs
+@@ -11,6 +11,7 @@ use rune_objc::{AnyObject, BOOL, Class, ObjcObject, class, from_objc_bool, msg_s
+ mod adapter;
+ mod context;
+ mod event;
++mod filter;
+ mod node;
+ mod roles;
+ mod table;
+diff --git a/crates/rune-a11y/src/macos/node.rs b/crates/rune-a11y/src/macos/node.rs
+index 59cb28cf7..91d030e02 100644
+--- a/crates/rune-a11y/src/macos/node.rs
++++ b/crates/rune-a11y/src/macos/node.rs
+@@ -19,10 +19,10 @@ use rune_objc::{
+ 
+ use crate::{
+     A11yTree, Action, ActionData, ActionRequest, FilterResult, NodeId, NodeRef, Orientation, Role,
+-    common_filter as filter,
+ };
+ 
+ use super::context::Context;
++use super::filter::mac_filter as filter;
+ use super::roles::{
+     AX_KEY_SHORTCUTS_VALUE, AX_MENU_ITEM_CMD_CHAR, AX_MENU_ITEM_CMD_GLYPH,
+     AX_MENU_ITEM_CMD_MODIFIERS, NodeWrapper, ShortcutAttr, Value, aria_current_str,
+@@ -30,9 +30,10 @@ use super::roles::{
+     shortcut_attr,
+ };
+ use super::table::{
+-    cell_range, container_rows, disclosed_by_row, disclosed_rows, disclosure_level,
++    cell_range, columns, container_rows, disclosed_by_row, disclosed_rows, disclosure_level,
+     effective_clip_rect, is_disclosing_row, is_expandable_control, is_row_visible,
+-    is_visible_rows_container, row_index, supports_rows, table_header, table_headers_for_node,
++    is_visible_rows_container, names_columns, press_target, row_index, supports_rows, table_header,
++    table_headers_for_node,
+ };
+ use super::{is_kind_of, ns_str_eq, ns_string, retained_array};
+ 
+@@ -404,10 +405,7 @@ impl PlatformNode {
+ 
+     pub(super) fn press(&self) -> bool {
+         self.resolve_action(|node, tree| {
+-            if !node.is_clickable(&filter) {
+-                return None;
+-            }
+-            let (target_node, target_tree) = tree.locate_node(node.id())?;
++            let (target_node, target_tree) = tree.locate_node(press_target(node)?.id())?;
+             Some(ActionRequest {
+                 action: Action::Click,
+                 target_tree,
+@@ -457,7 +455,7 @@ impl PlatformNode {
+ 
+     pub(super) fn is_selected(&self) -> bool {
+         self.resolve(|node| {
+-            NodeWrapper(node).is_item_like()
++            (NodeWrapper(node).is_item_like() || node.role() == Role::Row)
+                 && node.is_selectable()
+                 && node.is_selected().unwrap_or(false)
+         })
+@@ -640,6 +638,20 @@ impl PlatformNode {
+         .flatten()
+     }
+ 
++    pub(super) fn columns(&self) -> Option<Retained<NSArray>> {
++        self.resolve_with_context(|node, _, context| {
++            if !names_columns(node) {
++                return None;
++            }
++            let platform_nodes = columns(node)
++                .into_iter()
++                .map(|column| context.get_or_create_platform_node(column.id()))
++                .collect::<Vec<Retained<PlatformNode>>>();
++            Some(retained_array(&platform_nodes))
++        })
++        .flatten()
++    }
++
+     pub(super) fn visible_rows(&self) -> Option<Retained<NSArray>> {
+         self.resolve_with_context(|node, _, context| {
+             if !is_visible_rows_container(node) {
+diff --git a/crates/rune-a11y/src/macos/node/actions.rs b/crates/rune-a11y/src/macos/node/actions.rs
+index 58dccaba8..e93b1e6af 100644
+--- a/crates/rune-a11y/src/macos/node/actions.rs
++++ b/crates/rune-a11y/src/macos/node/actions.rs
+@@ -18,17 +18,18 @@ use rune_objc::{
+ };
+ 
+ use crate::long_text::long_text;
+-use crate::{Action, ActionData, ActionRequest, NodeId, NodeRef, Role, ScrollUnit, common_filter as filter};
++use crate::{Action, ActionData, ActionRequest, NodeId, NodeRef, Role, ScrollUnit};
+ 
+ use super::super::context::Context;
++use super::super::filter::mac_filter as filter;
+ use super::super::roles::{
+     NodeWrapper, SCROLL_TO_VISIBLE_ACTION, aria_current_str, can_be_selected_via_click,
+     custom_attribute_names, scroll_page_actions, supports_scroll_page_action,
+ };
+ use super::super::table::{
+     cell_range, disclosed_by_row, disclosure_level, is_disclosing_row, is_expandable_control,
+-    is_visible_rows_container, row_index, supports_disclosing_action, supports_rows,
+-    supports_table_headers, table_header,
++    is_visible_rows_container, names_columns, press_target, row_index, supports_disclosing_action,
++    supports_rows, supports_table_headers, table_header,
+ };
+ use super::super::{ns_str_eq, ns_string, retained_array};
+ use super::class::{BOOL_ENC_RET, drop_ivars_on_main};
+@@ -231,7 +232,7 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
+         return node.is_focusable(&filter);
+     }
+     if selector == sel!(accessibilityPerformPress) {
+-        return node.is_clickable(&filter);
++        return press_target(node).is_some();
+     }
+     if selector == sel!(accessibilityPerformIncrement) {
+         return node.supports_increment(&filter);
+@@ -260,7 +261,11 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
+             || node.supports_action(Action::SetValue, &filter);
+     }
+     if selector == sel!(isAccessibilitySelected) {
+-        return NodeWrapper(node).is_item_like();
++        return NodeWrapper(node).is_item_like()
++            || (node.role() == Role::Row && node.is_selected().is_some());
++    }
++    if selector == sel!(accessibilityColumns) {
++        return names_columns(node);
+     }
+     if selector == sel!(accessibilityRows) {
+         return supports_rows(node);
+@@ -292,7 +297,13 @@ pub(super) fn selector_allowed(node: &NodeRef<'_>, selector: Sel) -> bool {
+     if selector == sel!(isAccessibilityExpanded) {
+         return is_expandable_control(node);
+     }
+-    if selector == sel!(setAccessibilitySelected:) || selector == sel!(accessibilityPerformPick) {
++    // VoiceOver selects each row its cursor comes to, if the row takes it, and the answer is a click:
++    // a row whose press does more than select would do it on arrival. It is pressed or picked.
++    if selector == sel!(setAccessibilitySelected:) {
++        return can_be_selected_via_click(node)
++            && !matches!(node.role(), Role::ListBoxOption | Role::TreeItem);
++    }
++    if selector == sel!(accessibilityPerformPick) {
+         return can_be_selected_via_click(node);
+     }
+     if selector == sel!(accessibilityTabs) {
+diff --git a/crates/rune-a11y/src/macos/node/class.rs b/crates/rune-a11y/src/macos/node/class.rs
+index b1239be2c..17e94e9e9 100644
+--- a/crates/rune-a11y/src/macos/node/class.rs
++++ b/crates/rune-a11y/src/macos/node/class.rs
+@@ -639,6 +639,7 @@ pub(super) fn class_and_offset() -> (&'static Class, isize) {
+                 add_bool_ret!(b, sel!(isAccessibilityExpanded), is_expanded);
+                 add_opt_retained!(b, sel!(accessibilityRows), rows);
+                 add_opt_retained!(b, sel!(accessibilityVisibleRows), visible_rows);
++                add_opt_retained!(b, sel!(accessibilityColumns), columns);
+                 add_opt_retained!(b, sel!(accessibilitySelectedRows), selected_rows);
+                 add_bool_ret!(b, sel!(accessibilityPerformPick), pick);
+                 add_opt_retained!(b, sel!(accessibilityLinkedUIElements), linked_ui_elements);
+diff --git a/crates/rune-a11y/src/macos/roles.rs b/crates/rune-a11y/src/macos/roles.rs
+index 8e1b3e22d..497880fd7 100644
+--- a/crates/rune-a11y/src/macos/roles.rs
++++ b/crates/rune-a11y/src/macos/roles.rs
+@@ -5,12 +5,10 @@
+ use rune_objc::AnyObject;
+ use rune_objc::app_kit::*;
+ 
++use super::filter::mac_filter as filter;
+ use super::ns_string;
+ 
+-use crate::{
+-    Action, AriaCurrent, FilterResult, NodeRef, Role, TextSelection, Toggled,
+-    common_filter as filter,
+-};
++use crate::{Action, AriaCurrent, FilterResult, NodeRef, Role, TextSelection, Toggled};
+ 
+ pub(crate) const SCROLL_TO_VISIBLE_ACTION: &str = "AXScrollToVisible";
+ pub(crate) const SCROLL_UP_BY_PAGE_ACTION: &str = "AXScrollUpByPage";
+diff --git a/crates/rune-a11y/src/macos/table.rs b/crates/rune-a11y/src/macos/table.rs
+index ac4078d0e..7d7ef818c 100644
+--- a/crates/rune-a11y/src/macos/table.rs
++++ b/crates/rune-a11y/src/macos/table.rs
+@@ -6,8 +6,9 @@
+ 
+ use rune_objc::{NSInteger, NSRange};
+ 
+-use crate::{Action, NodeRef, Rect, Role, common_filter as filter};
++use crate::{Action, NodeRef, Rect, Role};
+ 
++use super::filter::mac_filter as filter;
+ use super::roles::NodeWrapper;
+ 
+ pub(crate) fn is_cell_role(role: Role) -> bool {
+@@ -266,6 +267,40 @@ fn collect_row_cells<'a>(node: &NodeRef<'a>, out: &mut Vec<NodeRef<'a>>) {
+     }
+ }
+ 
++/// Whether `node` answers `AXColumns`. VoiceOver says the row a table or an outline moved its
++/// selection to only when it does.
++pub(crate) fn names_columns(node: &NodeRef<'_>) -> bool {
++    is_table_role(node.role()) || node.role() == Role::Tree
++}
++
++/// The elements that stand for the columns of `node`: the cells of a table's first row, which is its
++/// header when it has one. An outline has one column, itself.
++pub(crate) fn columns<'a>(node: &NodeRef<'a>) -> Vec<NodeRef<'a>> {
++    let mut cells = Vec::new();
++    if is_table_role(node.role())
++        && let Some(row) = container_rows(node).first()
++    {
++        collect_row_cells(row, &mut cells);
++    }
++    if cells.is_empty() {
++        cells.push(*node);
++    }
++    cells
++}
++
++/// What a press on `node` presses: itself, or the row of a cell that takes no press. VoiceOver's
++/// cursor is on a table's cells and never on its rows.
++pub(crate) fn press_target<'a>(node: &NodeRef<'a>) -> Option<NodeRef<'a>> {
++    if node.is_clickable(&filter) {
++        return Some(*node);
++    }
++    if !is_cell_role(node.role()) {
++        return None;
++    }
++    node.filtered_parent(&filter)
++        .filter(|row| row.role() == Role::Row && row.is_clickable(&filter))
++}
++
+ pub(crate) struct ResolvedTableCell<'a> {
+     pub(crate) node: NodeRef<'a>,
+     pub(crate) row: (usize, usize),
+diff --git a/crates/rune-objc/src/app_kit/statics_a11y.rs b/crates/rune-objc/src/app_kit/statics_a11y.rs
+index 7b8ae6ae9..04b40ae60 100644
+--- a/crates/rune-objc/src/app_kit/statics_a11y.rs
++++ b/crates/rune-objc/src/app_kit/statics_a11y.rs
+@@ -13,6 +13,7 @@ unsafe extern "C" {
+     pub static NSAccessibilityFocusedUIElementChangedNotification: *const AnyObject;
+     pub static NSAccessibilityRowCollapsedNotification: *const AnyObject;
+     pub static NSAccessibilityRowExpandedNotification: *const AnyObject;
++    pub static NSAccessibilitySelectedChildrenChangedNotification: *const AnyObject;
+     pub static NSAccessibilitySelectedRowsChangedNotification: *const AnyObject;
+     pub static NSAccessibilitySelectedTextChangedNotification: *const AnyObject;
+     pub static NSAccessibilityTitleChangedNotification: *const AnyObject;
