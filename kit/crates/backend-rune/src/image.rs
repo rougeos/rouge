@@ -18,6 +18,10 @@
 //! still for [`ki::RESIZE_SETTLE_MS`]: one timer at most is pending for all pictures ([`arm`]).
 //!
 //! The pictures, their cache and the elements' entries live on the thread that builds the view.
+//!
+//! Pixels decoded elsewhere ([`Source::Pixels`]) take none of this: they are drawn by the frame
+//! that builds the element, from the core's one copy ([`pixels`]). An element's entry then only
+//! says its state and its event.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -29,7 +33,7 @@ use kit_core::NodeId;
 use kit_core::image::{self as ki, FailKind, Fit, Found, Place, Source, State};
 use kit_core::protocol::{Event, listen};
 use rune::image::{Image as Picture, ImageCache, ImageLimits};
-use rune::{Align, El, SurfaceFit, Tx, el};
+use rune::{Align, El, Pixels, SurfaceFit, Tx, el};
 
 use crate::HANDLE;
 use crate::view::Host;
@@ -150,11 +154,29 @@ fn wake() {
     }
 }
 
+/// The renderer's handle on pixels decoded elsewhere, made at their first draw and kept with them in
+/// the core, so that the renderer uploads them once. It shares their memory.
+fn pixels(p: &ki::Pixels) -> Pixels {
+    let made = p.drawn.get_or_init(|| Box::new(Pixels::from_shared(p.size[0], p.size[1], p.rgba.clone())));
+    made.downcast_ref::<Pixels>().cloned().unwrap_or_default()
+}
+
 /// The element of image node `id`. `radius`: its corner radius, which clips a picture drawn at
 /// its own size (a fitted picture is clipped by the renderer).
 pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, row: bool, radius: f32) -> El {
     let mut e = if row { rune::row() } else { rune::col() };
     let Some(spec) = spec else { return e };
+    let decoded = if let Source::Pixels(n) = &spec.source { Some(n.pixels.clone().or_else(|| ki::pixels(n.id))) } else { None };
+    // A template row's node has no state to tell and no event: the row's record says whether it has
+    // a picture.
+    if let Some(found) = &decoded
+        && crate::template::is_row(id)
+    {
+        let Some(p) = found else { return e };
+        let [h, v] = [renderer_align(spec.align.horizontal), renderer_align(spec.align.vertical)];
+        return e.pixels_fit(&pixels(p), renderer_fit(spec.fit)).surface_anchor(h, v);
+    }
+    let mut told = false;
     let drawn = ENTRIES.with(|m| {
         let mut m = m.borrow_mut();
         let entry = m.entry(id).or_insert_with(|| Entry {
@@ -178,15 +200,30 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
             entry.picture = None;
             entry.state = State::Loading;
             entry.reported = false;
-            if entry.laid.is_some() {
+            if entry.laid.is_some() && decoded.is_none() {
                 request(entry);
             }
         }
         entry.spec = spec.clone();
+        if let Some(found) = &decoded {
+            // Known at once; its event goes out after this build (`settle`).
+            if entry.state == State::Loading {
+                entry.state = match found {
+                    Some(p) => State::Shown { width: p.size[0], height: p.size[1] },
+                    None => State::Failed { kind: FailKind::NotFound, detail: "its pixels were released before it was given them".into() },
+                };
+                told = true;
+            }
+            publish(entry);
+            return found.as_ref().map(|p| (pixels(p), Some(p.size.map(|v| v as f32)), entry.laid));
+        }
         publish(entry);
         let pic = entry.picture.as_ref().filter(|p| p.is_ready() && p.error().is_none());
         pic.map(|p| (p.pixels().clone(), p.intrinsic_size(), entry.laid))
     });
+    if told {
+        wake();
+    }
     e = e.on_layout_any(move |r: [f32; 4], tx: &mut Tx| laid_out(id, [r[2], r[3]], tx.scale()));
     let Some((pixels, intrinsic, laid)) = drawn else { return e };
     let [h, v] = [renderer_align(spec.align.horizontal), renderer_align(spec.align.vertical)];
@@ -211,6 +248,14 @@ fn laid_out(id: NodeId, size: [f32; 2], scale: f32) {
             return;
         }
         entry.laid = Some((size, scale));
+        if matches!(entry.spec.source, Source::Pixels(_)) {
+            // At its own size it is placed from the box, which the next build knows.
+            if entry.spec.fit == Fit::None {
+                REVISION.fetch_add(1, Ordering::Relaxed);
+                wake();
+            }
+            return;
+        }
         if entry.held.is_none() && entry.picture.is_none() {
             request(entry);
         } else if entry.spec.fit != Fit::None && ki::target(size, scale, entry.held).is_some() {
@@ -233,6 +278,7 @@ fn request(entry: &mut Entry) {
         (Source::Path(p), _) => Some(c.file_resized_with_limits(p, size, scale, fit, limits)),
         (Source::Bytes(n), Fit::None) => ki::bytes(*n).map(|b| c.load_with_limits(b, limits)),
         (Source::Bytes(n), _) => ki::bytes(*n).map(|b| c.load_resized_with_limits(b, size, scale, fit, limits)),
+        (Source::Pixels(_), _) => None,
     });
     entry.held = Some(target);
     entry.moved = None;
@@ -340,7 +386,7 @@ pub fn settle(h: &Host) -> bool {
                 e.classifying = true;
                 let bytes = match &e.spec.source {
                     Source::Bytes(n) => ki::bytes(*n),
-                    Source::Path(_) => None,
+                    Source::Path(_) | Source::Pixels(_) => None,
                 };
                 let (source, missing, asked) = (e.spec.source.clone(), p.is_not_found(), e.asked);
                 std::thread::spawn(move || {
@@ -387,7 +433,7 @@ fn classify(source: &Source, missing: bool, bytes: Option<&[u8]>) -> FailKind {
             Ok(h) => h,
             Err(found) => return ki::fail_kind(found),
         },
-        (Source::Bytes(_), None) => Vec::new(),
+        (Source::Bytes(_) | Source::Pixels(_), None) => Vec::new(),
     };
     let unbounded = ImageLimits::new().with_max_source_side(u32::MAX).with_max_source_pixels(u64::MAX).with_max_source_alloc(u64::MAX);
     let format = probe_raster_with_format(&head, unbounded)

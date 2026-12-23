@@ -138,6 +138,8 @@ pub struct Batch {
     /// the delay from that input to the frame that shows it (the `drags` request). Not part of
     /// what is drawn; a backend may record it or ignore it.
     pub input: Option<InputAnswer>,
+    /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
+    pub pixels: Vec<std::sync::Arc<crate::image::Pixels>>,
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -284,7 +286,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             t => return Err(format!("unknown op {t}")),
         });
     }
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input })
+    let pixels = crate::image::named_in(&ops);
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust

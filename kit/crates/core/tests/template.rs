@@ -58,7 +58,52 @@ fn a_node_for_a_record() {
     assert_eq!(t.children[0].props_for(&read, 0.0).unwrap().text.as_deref(), Some("Hello"));
     assert!(t.children[1].props_for(&read, 0.0).is_none(), "the unread dot is hidden for a read message");
     assert!(t.children[1].props_for(&json!({"unread": true}), 0.0).is_some());
-    assert!(TNode::decode(&json!({"kind": "input"})).is_err(), "a template row holds views, texts and icons");
+    assert!(TNode::decode(&json!({"kind": "input"})).is_err(), "a template row holds views, texts, icons and images");
+}
+
+#[test]
+fn an_image_draws_the_pixels_a_field_names() {
+    let image = |fit: &str| {
+        TNode::decode(&json!({"kind": "image", "props": {"tw": {"w": 16, "h": 16, "radius": 3}, "image": {"source": {"pixels": 0}, "fit": fit}},
+            "bind": {"pixels": {"f": "picture"}}}))
+        .unwrap()
+    };
+    let picture = put_pixels(8.0, 4.0, &[9; 128]).unwrap();
+    let wide = picture.id;
+    let sides = |t: &TNode, rec: serde_json::Value| {
+        let p = t.props_for(&rec, 0.0).unwrap();
+        let tw = p.tw.unwrap();
+        (p.image.map(|i| if let Source::Pixels(n) = i.source { n.id } else { 0 }), tw.w, tw.h, tw.radius)
+    };
+    let points = |v: f32| Some(Length::Points(v));
+    assert_eq!(sides(&image("contain"), json!({"picture": {"pixels": wide}})), (Some(wide), points(16.0), points(8.0), Some(3.0)), "the picture's shape in the box");
+    assert_eq!(sides(&image("cover"), json!({"picture": {"pixels": wide}})), (Some(wide), points(16.0), points(16.0), Some(3.0)), "covering, the box");
+    assert_eq!(sides(&image("contain"), json!({"picture": null})), (None, points(16.0), points(16.0), Some(3.0)), "no picture");
+    drop(picture);
+    assert_eq!(sides(&image("contain"), json!({"picture": {"pixels": wide}})).1, points(16.0), "pixels no longer held");
+    let file = json!({"kind": "image", "props": {"image": {"source": {"path": "/a.png"}}}});
+    assert!(TNode::decode(&file).is_err(), "nothing is decoded in a row");
+}
+
+#[test]
+fn a_list_holds_the_pixels_its_records_name() {
+    let mut list = ListData::default();
+    let [a, b] = [1, 2].map(|n| put_pixels(1.0, 1.0, &[n; 4]).unwrap());
+    let [ia, ib] = [a.id, b.id];
+    let held = |id: u64| pixels(id).is_some();
+    let rec = |id: u64| json!({"k": 1, "picture": {"pixels": id}});
+    list.splice(0, 0, vec![rec(ia), rec(ia), json!({"k": 2, "picture": null})]);
+    drop(a);
+    assert!(held(ia), "two records name them");
+    list.splice(0, 1, vec![rec(ib)]);
+    drop(b);
+    assert!(held(ia) && held(ib), "one still does, and the new picture's record has its own");
+    list.splice(0, 2, vec![rec(ib), rec(ib)]);
+    assert!(!held(ia) && held(ib), "the replaced picture's pixels are gone");
+    list.splice(1, 2, vec![]);
+    assert!(held(ib));
+    drop(list);
+    assert!(!held(ib), "with the list");
 }
 
 #[test]

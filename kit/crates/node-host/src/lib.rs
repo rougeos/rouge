@@ -159,6 +159,49 @@ pub fn drop_bytes(id: f64) {
     kit_core::image::drop_bytes(id as u64);
 }
 
+/// JavaScript's hold on pixels decoded elsewhere (`kit_core::image::put_pixels`, docs/images.md),
+/// until it lets go of them or is collected; what draws them has its own.
+#[napi(custom_finalize)]
+pub struct HeldPixels(Option<std::sync::Arc<kit_core::image::Pixels>>);
+
+#[napi]
+impl HeldPixels {
+    /// Their number in an `image` prop or a record; 0 once released.
+    #[napi(getter)]
+    pub fn id(&self) -> f64 {
+        self.0.as_ref().map_or(0.0, |p| p.id as f64)
+    }
+
+    #[napi]
+    pub fn release(&mut self, env: &Env) -> Result<()> {
+        if let Some(p) = self.0.take() {
+            env.adjust_external_memory(-(p.rgba.len() as i64))?;
+        }
+        Ok(())
+    }
+}
+
+impl ObjectFinalize for HeldPixels {
+    fn finalize(mut self, env: Env) -> Result<()> {
+        self.release(&env)
+    }
+}
+
+/// JavaScript thread: a picture's pixels, checked and copied here once, so the interface may let its
+/// array go; or the kind of failure they are refused for. The engine is told of their size: it sees
+/// only a small object, and would collect a hundred large pictures no sooner than a hundred small
+/// ones.
+#[napi]
+pub fn put_pixels(env: &Env, width: f64, height: f64, rgba: napi::bindgen_prelude::Uint8Array) -> Result<Either<HeldPixels, String>> {
+    match kit_core::image::put_pixels(width, height, &rgba[..]) {
+        Ok(p) => {
+            env.adjust_external_memory(p.rgba.len() as i64)?;
+            Ok(Either::A(HeldPixels(Some(p))))
+        }
+        Err(kind) => Ok(Either::B(kind.name().to_string())),
+    }
+}
+
 /// Any thread, synchronous: values the drawing thread publishes (docs/protocol.md, requests).
 #[napi]
 pub fn request(json: String) -> Result<String> {
