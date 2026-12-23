@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T07:28Z
+updated: 2026-12-23T07:38Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t524-files-thumbnails: Image thumbnails
@@ -101,3 +101,14 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
   - Cleared the design for the first owner round. The actual Files app still reads no image content.
 - 2026-12-23T07:28Z unblocked: Apps reviewed the dark and light samples, including the five thumbnail shapes and the ordinary fallback icon.
 - 2026-12-23T07:28Z preview: canvas kit/t524-files-thumbnails: Image thumbnails
+- 2026-12-23T07:36Z Measured raw RGBA arrays for the five generated shapes fitted to a 16 pt slot. No user files, decoder or disk cache were involved.
+  - At 1×, 1.25×, 1.5×, 2× and 3×, five pictures use 3,520, 5,600, 8,064, 14,080 and 31,680 bytes. The current canvas always supplies the 2× samples.
+  - Repeating that mix for 10,000 pictures would take 6.7, 10.7, 15.4, 26.9 and 60.4 MiB before indexing or disk allocation. Square pictures would take 9.8, 15.3, 22.0, 39.1 and 87.9 MiB.
+  - Kit’s measured second copy while drawing and about 480 bytes per object put 60 square 2× pictures at about 508 KiB, excluding temporary arrays, decoder work and window overhead.
+- 2026-12-23T07:36Z Proposed limits for discussion. Keeping only visible pictures uses no disk. A 4 MiB allowance for recent pictures could hold about 916 square 2× pictures in memory before index overhead. A separate 32 MiB Files cache could hold at most 8,192 such raw pictures before metadata. Evict least recently used entries, counting bytes and entries, with a hard space limit including indexes and temporary writes.
+  - Recheck read access and the current file identity before reuse and after decoding. Compare device, inode, size and precise modification and change times. On replacement invalidate even a same-name result. On removal or access loss discard the old pixels and invalidate the saved entry. Any remaining row keeps its ordinary icon.
+  - D507 fixes the location only. The OS excludes config/cache and config/flatpak from history, with no such exclusion for Files under apps/ (specs/20-backup.md). Deleting a cached picture would not remove older snapshots. Sign-out retention, size, history and reuse remain open.
+- 2026-12-23T07:36Z Reviewed the proposed T675 helper at 78437a227. A fit request in physical pixels can return ready-to-display RGBA. The caller must validate the header, dimensions, exact byte count and child exit before showing a picture. Errors leave the ordinary icon. Sent interface notes to OS and Apps.
+- 2026-12-23T07:37Z The owner question on sign-out and backups is T682. Keep the first design in memory. Try a 32 MiB cap only as an estimate for persistent cache sizing. Reject stale results on replacement, deletion or access loss. Kit T681 covers the shared decoder call.
+- 2026-12-23T07:38Z Kit confirmed T681 keeps the caller’s file open and a canceled request settles only after its helper exits. Files can compare the open file with the current path before closing it and keep the queue slot occupied until the helper is gone.
+  - The current two slots are per window. A process-wide limit for multiple windows belongs in Files if needed. T682 holds the retention question. No real images or stored cache in this design round.
