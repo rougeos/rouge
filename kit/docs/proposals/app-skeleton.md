@@ -713,7 +713,8 @@ source's catalogue shows nothing for it. The step does not write it: it needs a 
 and PNG icons. The base system composes it when an app is published (T669), from this folder's
 metainfo file and SVG icon; so the step refuses an app without a name, a summary, a description
 or a square icon. `appstreamcli validate` (1.1.3) finds no error in the metainfo file and still
-ends with a failure, for one warning: it names no home page. The declaration has no word for one.
+ends with a failure, for one warning: it names no home page (`url-homepage-missing`). T669 allows that one
+warning, by name, until there is a public site.
 
 ### What is verified and what is assumed about Flatpak
 
