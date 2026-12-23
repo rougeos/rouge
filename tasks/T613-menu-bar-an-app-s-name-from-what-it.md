@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:34Z
+updated: 2026-12-23T13:47Z
 blocked: step 2 (names read from installed apps' own files) starts after T677's artwork has landed: the same agent does both
 ---
 
@@ -68,3 +68,6 @@ Two steps:
   - The helper has a new family, apps; the package a new source, apps.names; the bar's table is gone.
   - The bar shows what an app declares: the Messages prototype will read Messages (prototype) there, where the table said Messages.
   - Its checks wait for the build machine: one job of mine at a time, and T793's has been in the line since 12:22Z (place 5 of 9).
+- 2026-12-23T13:47Z Step 2 passed on the build machine (aarch64), first compile: 57 unit tests, apps.py twice with every check passed, 41 package tests, the bar's checks (names-installed-apps among them), licenses.
+  - Measured: 500 entries named 4 to 7 ms after the start; a new one 110 ms after it is installed; hostile files 2 ms and 0.6 MB; no wakeup at rest. The numbers are in the note's section 10 and in kit/system/README.md (5fcc43ca).
+  - Left: both outside readers, main merged in (two small conflicts: changes.md and the package's index), a hosted run.

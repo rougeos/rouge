@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:53Z
+updated: 2026-12-23T13:41Z
 ---
 
 ## Goal
@@ -49,3 +49,25 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
   - What T810 keeps for it: one number for each display, the mean of the whole picture, averaged in linear light and held as sRGB, the same for light and dark; the gradient's too. Drawing with it is T816's.
 - 2026-12-23T12:53Z started
 - 2026-12-23T12:53Z Started, brought forward for the tint, which the owner wants shipped (T612). In two parts, each landing by itself: first the gradient drawn by the compositor, with its mean color, and the background program gone; then a chosen picture through the painter and the picture helper.
+- 2026-12-23T13:01Z Part 1 is written, f0233ede9 on kit/t810-wallpaper, not built yet: src/wallpaper.rs (the gradient, its mean color, the renderer's one kept copy), the scene's lowest element in every pass, --wallpaper gradient|none, the control socket's wallpaper, a step of the check on both renderers at 1, 1.75 and the shrink way, the README.
+  - The check's other steps run with no wallpaper, so that one known color is behind their windows.
+  - The mean color worked out separately is #5f5064.
+- 2026-12-23T13:02Z What an older image shows: its background program over the new compositor. In a picture from an image test (run 51298245085, 1280x800), every pixel beside the windows is within half a level of the compositor's formula, so the two pictures are the same and nobody sees which one is there.
+- 2026-12-23T13:06Z First hosted desktop run of part 1 (51338803522, on f0233ede9), read so far: it builds, all 183 unit tests pass (the wallpaper's five among them), and the lint stops part 1 on three lines (two ways to split pixels, one loop). Fixed in the next commit; the other parts are still running.
+  - Written meanwhile, not run yet:
+  - a part `desktop-look` in kit's run: the wallpaper, the menu bar, the windows' painter and an app's window, light and dark, at scale 1 and 2, its four pictures kept with the job's logs;
+  - the image's part on a branch of its own, `kit/t810-image` (one commit, for the OS coordinator, taken with the pin and not before).
+- 2026-12-23T13:17Z Desktop run 51338803522 read whole. Everything that is not the new step passes in parts 2, 3 and 4 (part 1 stopped at the lint). The new step `wallpaper` ran on the GL renderer only, with 17 lines failed, all by the check's own fault:
+  - the pointer stood in the picture, in the middle of the display;
+  - its Ctrl+Logo drag takes a window out of what it may ask for, so the full screen it asked for next was refused, as it should be.
+  - The gradient itself is right where it was read: within 0.51 level of the formula on the exact way, 0.64 on the shrink way; its color #5f5064; 1.5 to 2.3 ms to make; nothing drawn at rest.
+  - Repaired in 45938647e, with one line more: a full-screen window that has not followed yet is on its black, not on the gradient. Started: desktop 51341671554 and kit 51341678403.
+- 2026-12-23T13:29Z Desktop run 51341671554 (45938647e) read whole: 183 unit tests and the lint pass; the new step passes on both renderers but for five lines of the check itself, and one line of another step failed. Repaired in f68c6a7d0:
+  - on the GL renderer the first picture was taken before the pointer's move was drawn (four lines); the step now waits for that frame;
+  - at 1.75 a background layer drawn at scale 1 is magnified, and pixman smooths its last row and column with what is past them; the step reads 2 pixels in, as it did for the shrink way;
+  - T683's line "nothing else is logged" met the event loop's warning about a source taken out in the same turn as its event came. The library's source says that event is dropped, which is what is wanted; the line is in green runs' logs too. The check names it now.
+  - The step takes 15.7 s and 17.9 s, in its table.
+  - Kit run 51341678403 stopped in the build job, on the runner's own fault: the module was built and uploaded, then `hashFiles` on one file did not finish in 120 s. No test ran. Started again on f68c6a7d0: desktop 51344104038, kit 51344109960.
+- 2026-12-23T13:41Z Desktop run 51344104038 on f68c6a7d0: green, 2,980 PASS, no FAIL, 183 unit tests, the lint. The step `wallpaper` passes on both renderers, 18.8 s and 19.1 s.
+  - In line on the build machine: the step seen to fail on six breaks made on purpose (across only, the color averaged on the curve, a picture every frame, one picture for every size, over everything, a wallpaper nobody asked for). One of them the step cannot see: the plain mean is within 1 level of the mean in light for this gradient, so that one is judged by the unit test.
+  - t061-frost told that the branch can be merged into T816's.

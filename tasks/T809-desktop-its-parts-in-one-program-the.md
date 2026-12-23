@@ -5,7 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:55Z
+updated: 2026-12-23T13:01Z
 ---
 
 ## Goal
@@ -46,3 +46,11 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - Its reserved space stays, empty, while it is away.
   - In a program with parts, an error in a timer or a promise is logged and everything goes on.
   - The compositor's change is in a workflow run (51336601307). The remote machine's queue is 13 jobs long, mine last.
+- 2026-12-23T12:58Z The program is written, on kit/t809-desktop-program (23e84c08f, with the exit merged in). Its types check. None of its checks has run yet.
+  - kit/apps/shell mounts the menu bar as its first part. The next part is one more line there.
+  - The bar's own check now starts the program. A new check makes parts fail on demand, and kills the program under our compositor with two windows open.
+  - The battery was measured on the laptop: 3.3 ms, 3.6 ms at worst, once a minute. Its reads stay as they are.
+  - One remote job for all of it is queued (20261223-125837-67df). I stopped my earlier one, which had not started.
+- 2026-12-23T13:01Z The compositor's half of the exit is checked: run 51336601307 on 92cca997e is green, both renderers.
+  - A piece killed five times in a row came back after 0.1, 0.2, 0.4, 0.8 and 1.6 s.
+  - The kit half has not run yet: a kit run is asked of the coordinator, and a remote job is queued.

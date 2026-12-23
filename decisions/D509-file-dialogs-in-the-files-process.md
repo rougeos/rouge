@@ -1,12 +1,12 @@
 ---
 id: D509
 title: The Files process hosts Open and Save
-status: decided
+status: refined
 date: 2026-12-23
 decided_by: owner
 supersedes: []
 superseded_by: []
-refined_by: []
+refined_by: [D521]
 refines: [D508]
 specs:
   - specs/16-files-app.md
@@ -35,5 +35,7 @@ The dialogs can use the running app and its folder cache. Each request has its o
 A crash or a hang can now affect several callers at once. T659 measures the time to a usable listing, memory and responsiveness under load. Test a stalled Files process, a caller closing, and a crash with two dialogs open. Both pending requests must end and a later request must be able to start Files again.
 
 ## Relationship to earlier decisions
+
+Later on 2026-12-23, [D521](D521-file-dialog-portal.md) assigned Open and Save requests to the shared desktop portal service. Files still draws the dialogs.
 
 This refines [D508](D508-files-quick-look-and-dialogs.md). It leaves the transport between the desktop portal and Files open. It does not choose where Quick Look runs when invoked from a different app. See [Files](../specs/16-files-app.md#quick-look-and-native-file-dialogs) and the [desktop session](../specs/34-session.md).

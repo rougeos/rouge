@@ -5,7 +5,7 @@ status: in-progress
 owner: OS agent
 area: os
 created: 2026-12-23
-updated: 2026-12-23T12:25Z
+updated: 2026-12-23T12:51Z
 parent: T682
 ---
 
@@ -63,3 +63,5 @@ Apply this to image apps and Flatpaks. Coordinate with T657 on private temporary
 - 2026-12-23T12:23Z Coordinator: rides with part 1, asked by Kit for T625: the limit on an app's number of programs (4096) covers apps started as services too, not only those in a scope. Apps of the image have run without it until now
 - 2026-12-23T12:25Z Services have the scope's tasks limit: app-.service.d with TasksMax=4096 (commit on base/app-folders, not pushed), one line in spec 32 (2.2.1, beside the scope's), and M1 reads it.
   - Tried on systemd 259 in a user's manager: plain, instance (app-ID@N) and @autostart names all have pids.max 4096. M1 itself has not run with it yet: the full run will show it.
+- 2026-12-23T12:51Z Part 1 pushed on base/app-folders, merged with main at 5f90945bc: full run 51336568710, no job named.
+  - Checked before the push: the five patches apply in order on the pinned Flatpak with main's newer 0003, and the test harness's own 40 tests pass. The app services' limit (TasksMax=4096) is in it.
