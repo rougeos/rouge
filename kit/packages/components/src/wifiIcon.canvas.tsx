@@ -1,36 +1,31 @@
-// The Wi-Fi icon (T676), for the owner to judge: our own drawing from the menu bar's round (T430),
-// its three weaker levels and its off form (kit/design/icons/solid/wifi.mjs), at 16, 20 and 32 pt,
-// in light and dark, on the menu bar's black, on a window's chrome and on a row selected in the
-// accent; and in a list of networks, at the 16 pt a row draws. The control sets how strong the bars
-// that are not lit are drawn.
+// The Wi-Fi icon (T676): our own drawing, from the menu bar's round with the owner (T430), its
+// three weaker levels and its off form (kit/design/icons/solid/wifi.mjs), at 16, 20 and 32 pt, in
+// light and dark, on the menu bar's black and on a window's chrome; then in a list, at rest and
+// selected in the accent. The owner, 2026-12-23, of the five with the bars that are not lit at 30%:
+// "Yes. Good. Ship it."
 //
-// While that strength is being chosen, the entry draws the faint layer itself, over the lit one, so
-// that the control moves it with no build. The rows are the entry's own too, in the list's
-// selected look: the list draws its icons from the renderer's side.
+// Nothing here asks for a filled icon: a drawing that is only filled is drawn so by itself, and its
+// faint parts with it. test/wifi-icon.mjs reads the tones from this entry's pictures.
 import type { FC } from "react";
-import { entry, knob, setKnobs, useKnobs } from "@rouge-kit/canvas";
-import { lock, wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type FilledIcon } from "@rouge-kit/icons";
+import { entry } from "@rouge-kit/canvas";
+import { wifi, wifiHigh, wifiLow, wifiOff, wifiZero, type Icon as IconData } from "@rouge-kit/icons";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
 import { Icon } from "./icon.tsx";
+import { List, type ListItem } from "./list.tsx";
+import { Preview } from "./preview.tsx";
 import { Row } from "./row.tsx";
-import { SegmentedControl } from "./segmentedControl.tsx";
 
 //
 // Types.
 //
 
-type Faint = "20" | "30" | "40";
+type Appearance = "light" | "dark";
+type GroundName = "bar" | "window";
 
 interface Level {
-  readonly icon: FilledIcon;
+  readonly icon: IconData;
   readonly caption: string;
-}
-
-interface Network {
-  readonly name: string;
-  readonly icon: FilledIcon;
-  readonly isLocked: boolean;
 }
 
 //
@@ -47,45 +42,26 @@ const LEVELS: readonly Level[] = [
 
 const SIZES: readonly number[] = [16, 20, 32];
 
-const FAINTS: readonly Faint[] = ["20", "30", "40"];
-
-/** Made up: no real network. */
-const NETWORKS: readonly Network[] = [
-  { name: "Home", icon: wifi, isLocked: true },
-  { name: "Studio 5G", icon: wifiHigh, isLocked: true },
-  { name: "Café on Main", icon: wifiLow, isLocked: false },
-  { name: "Neighbors", icon: wifiZero, isLocked: true },
-];
-const CHOSEN = "Studio 5G";
+const ROWS: readonly ListItem[] = LEVELS.map(level => ({ id: level.icon.name, title: level.caption, icon: level.icon }));
+const ALL: readonly string[] = ROWS.map(row => row.id);
 
 //
 // Props.
 //
 
-interface DrawingProps {
-  readonly icon: FilledIcon;
-  readonly size: number;
-  /** The strength of the bars that are not lit, from 0 to 1. */
-  readonly faint: number;
-}
-
-interface LevelsProps {
-  readonly size: number;
-  readonly faint: number;
+interface OnGroundProps {
+  readonly label: string;
+  readonly ground: GroundName;
+  readonly appearance: Appearance;
 }
 
 interface AppearanceColumnProps {
-  readonly appearance: "light" | "dark";
-  readonly faint: number;
+  readonly appearance: Appearance;
 }
 
 //
 // Style.
 //
-
-const Page = tiwi(Column)`
-  gap-4
-`;
 
 const Appearances = tiwi(Row)`
   items-start
@@ -100,14 +76,15 @@ const Sheet = tiwi(Column)`
   bg-surface-1
 `;
 
+// 344 less the ground's padding is 320: each of the five cells starts on a whole point.
 const Block = tiwi(Column)`
   gap-1.5
+  w-[344px]
 `;
 
 const Ground = tiwi(Column)`
   gap-2
   p-3
-  w-[340px]
   rounded-lg
   corner-continuous
 
@@ -121,10 +98,6 @@ const Ground = tiwi(Column)`
         bg-chrome
         text-primary
       `,
-      content: `
-        bg-window-content
-        text-primary
-      `,
     },
   }}
 `;
@@ -132,16 +105,6 @@ const Ground = tiwi(Column)`
 const Strip = tiwi(Row)`
   items-center
   h-10
-
-  ${{
-    isSelected: `
-      px-1.5
-      rounded-md
-      corner-continuous
-      bg-accent
-      text-accent-ink
-    `,
-  }}
 `;
 
 const Cell = tiwi(Row)`
@@ -149,39 +112,6 @@ const Cell = tiwi(Row)`
   justify-center
   w-0
   grow
-`;
-
-const Box = tiwi.view`
-  relative
-  shrink-0
-`;
-
-const FaintLayer = tiwi.icon`
-  absolute
-  left-0
-  top-0
-`;
-
-const NetworkRow = tiwi(Row)`
-  items-center
-  gap-2
-  h-7
-  px-1.5
-  rounded-md
-  corner-continuous
-
-  ${{
-    isSelected: `
-      bg-accent
-      text-accent-ink
-    `,
-  }}
-`;
-
-const NetworkName = tiwi.text`
-  w-0
-  grow
-  text-xs
 `;
 
 const Captions = tiwi(Row)`
@@ -201,94 +131,54 @@ const Label = tiwi.text`
   text-secondary
 `;
 
-const Control = tiwi(Row)`
-  items-center
-  gap-2
+const ListBox = tiwi(Column)`
+  h-[120px]
 `;
 
 //
 // Component.
 //
 
-const Drawing: FC<DrawingProps> = props => {
-  const { icon, size, faint } = props;
+const OnGround: FC<OnGroundProps> = props => {
+  const { label, ground, appearance } = props;
 
   return (
-    <Box style={{ w: size, h: size }}>
-      <Icon icon={icon} isFilled size={size} />
-      {icon.faint ? <FaintLayer glyph={{ o: "", f: icon.faint }} filled style={{ w: size, h: size, opacity: faint }} role="none" /> : undefined}
-    </Box>
+    <Block>
+      <Label>{label}</Label>
+      <Ground $ground={ground}>
+        {SIZES.map(size => (
+          <Strip key={size}>
+            {LEVELS.map(level => (
+              <Cell key={level.caption}>
+                <Icon icon={level.icon} size={size} label={level.caption} testID={`wi-${appearance}-${ground}-${size}-${level.icon.name}`} />
+              </Cell>
+            ))}
+          </Strip>
+        ))}
+      </Ground>
+      <Captions>{LEVELS.map(level => <Caption key={level.caption}>{level.caption}</Caption>)}</Captions>
+    </Block>
   );
-};
-
-const Levels: FC<LevelsProps> = props => {
-  const { size, faint } = props;
-
-  return LEVELS.map(level => <Cell key={level.caption}><Drawing icon={level.icon} size={size} faint={faint} /></Cell>);
 };
 
 const AppearanceColumn: FC<AppearanceColumnProps> = props => {
-  const { appearance, faint } = props;
+  const { appearance } = props;
 
   return (
     <Sheet appearance={appearance}>
+      <OnGround label="On the menu bar's black: 16, 20 and 32 pt" ground="bar" appearance={appearance} />
+      <OnGround label="On a window" ground="window" appearance={appearance} />
       <Block>
-        <Label>On the menu bar's black: 16, 20 and 32 pt</Label>
-        <Ground $ground="bar">
-          {SIZES.map(size => <Strip key={size}><Levels size={size} faint={faint} /></Strip>)}
-        </Ground>
-        <Captions>{LEVELS.map(level => <Caption key={level.caption}>{level.caption}</Caption>)}</Captions>
+        <Label>In a list</Label>
+        <ListBox><List label="Signals" items={ROWS} testID={`wi-${appearance}-rest`} /></ListBox>
       </Block>
       <Block>
-        <Label>On a window</Label>
-        <Ground $ground="window">
-          {SIZES.map(size => <Strip key={size}><Levels size={size} faint={faint} /></Strip>)}
-        </Ground>
-      </Block>
-      <Block>
-        <Label>On a selected row</Label>
-        <Ground $ground="content">
-          {SIZES.map(size => <Strip key={size} $isSelected><Levels size={size} faint={faint} /></Strip>)}
-        </Ground>
-      </Block>
-      <Block>
-        <Label>In a list of networks</Label>
-        <Ground $ground="content">
-          {NETWORKS.map(network => (
-            <NetworkRow key={network.name} $isSelected={network.name === CHOSEN}>
-              <Drawing icon={network.icon} size={16} faint={faint} />
-              <NetworkName>{network.name}</NetworkName>
-              {network.isLocked ? <Icon icon={lock} size={14} /> : undefined}
-            </NetworkRow>
-          ))}
-        </Ground>
+        <Label>In a list, selected</Label>
+        <ListBox>
+          <List label="Signals" items={ROWS} selectionMode="multiple" look="accent" forceState={["focus"]} defaultSelected={ALL} testID={`wi-${appearance}-selected`} />
+        </ListBox>
       </Block>
     </Sheet>
-  );
-};
-
-const WifiIconPage: FC = () => {
-  const k = useKnobs({ faint: knob<Faint>("30", FAINTS) });
-  const faint = Number(k.faint) / 100;
-
-  return (
-    <Page>
-      <Control>
-        <Label>Bars that are not lit</Label>
-        <SegmentedControl
-          label="Bars that are not lit"
-          options={FAINTS.map(value => ({ value, label: `${value}%` }))}
-          value={k.faint}
-          size="small"
-          testID="wifi-faint"
-          onChange={value => setKnobs({ faint: value })}
-        />
-      </Control>
-      <Appearances>
-        <AppearanceColumn appearance="light" faint={faint} />
-        <AppearanceColumn appearance="dark" faint={faint} />
-      </Appearances>
-    </Page>
   );
 };
 
@@ -296,4 +186,11 @@ const WifiIconPage: FC = () => {
 // Entries.
 //
 
-export const WifiIcon = entry("Wi-Fi icon", () => <WifiIconPage />, { group: "Foundations/Icons", size: "content" });
+export const WifiIcon = entry("Wi-Fi icon", () => (
+  <Preview>
+    <Appearances>
+      <AppearanceColumn appearance="light" />
+      <AppearanceColumn appearance="dark" />
+    </Appearances>
+  </Preview>
+), { group: "Foundations/Icons", size: "content" });

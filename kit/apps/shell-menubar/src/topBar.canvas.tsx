@@ -234,7 +234,7 @@ const Screen: FC<ScreenProps> = props => {
   const { state, wallpaper, height, hasExtras, center } = props;
   const extras = hasExtras ? (
     <>
-      <Icon icon={wifi} isFilled label="Wi-Fi" />
+      <Icon icon={wifi} label="Wi-Fi" />
       <Icon icon={volume2} isFilled label="Sound" />
     </>
   ) : undefined;

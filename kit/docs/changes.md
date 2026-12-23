@@ -29,6 +29,15 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. Wi-Fi has our own drawing everywhere** (T676; `packages/icons`). `wifi` is the menu bar's
+  fan of solid bars in place of Lucide's thin arcs. Nothing to change where an app draws it.
+  - **New: the signal's strength.** `wifi` is the full signal, `wifiHigh` has one bar unlit,
+    `wifiLow` two, and `wifiZero` has none lit. The unlit bars are drawn faint, in the icon's own
+    color. `wifiOff` is the same drawing with a slash.
+  - These icons are only filled. They need no `isFilled`, in an `Icon`, a list or a menu; giving it
+    changes nothing.
+  - An app that kept its own copy of the menu bar's Wi-Fi drawing should use `wifi` instead.
+
 - **Note. An app may be quit and opened again as often as a person likes** (T693;
   [proposals/app-lifetime.md](proposals/app-lifetime.md), section 4). An installed app's unit had a
   limit on its starts: three a minute with `kit.runsWithoutWindow`, five in 10 s for the others. The
