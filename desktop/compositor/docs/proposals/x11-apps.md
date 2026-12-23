@@ -61,9 +61,11 @@ does. An app that also speaks Wayland and only falls back to X11 gets no server 
 
 - **No abstract socket.** An app with network access shares the host's network namespace, where abstract sockets live, so
   it could reach another app's server (told, and read). In the trial there was none (run).
+- **No security context, no server.** The unit itself checks for it and does not start without it. Falling back to the
+  session's own Wayland socket would make an X11 app one of the person's own programs (the OS coordinator's point).
 - **No server, no X11.** If any step fails, the app starts without X11 and the log says why. It never gets a shared server.
 - **No `DISPLAY` in the session's environment.** [Spec 34](../../../../specs/34-session.md) section 4, point 5 expects one, for
-  a shared server. It has to be changed.
+  a shared server. The OS coordinator changes it when this design is accepted.
 - **No authority file.** Without one, Xwayland lets in any process of the same user that reaches the socket. With one, it
   refuses those without the cookie (both run). Other apps cannot reach the socket, as it is not in their sandbox. The
   person's own programs could read the cookie as easily as the socket, so it would protect nothing (D183).
@@ -173,8 +175,8 @@ apps speak Wayland by themselves.
 | **Xwayland** | Nothing new: 24.1.15 is on the image, unpatched, with `xkbcomp` and the keyboard data (told) |
 | Its options | `-rootless`, and the socket by `-listenfd`. **Never `-enable-ei-portal`:** it turns X11's fake input into the portal's, which reaches past the app's own server. The satellite does not pass it (run) |
 | **xwayland-satellite** | A new element: 0.8.3, MPL-2.0, Rust. It needs `libxcb`, `xcb-util-cursor`, and `clang` to build. Our drag work is carried as a patch file, and goes on the list of patches to report |
-| **The Flatpak patch** | Section 3, steps 1, 2 and 4. When it works, the ceiling is opened for X11, which the OS coordinator does with no new question (told) |
-| **The units** | A socket and a service for each start, in `app.slice`, bound to the app's scope. Not a child of the compositor, whose memory is protected |
+| **The Flatpak patch** | Section 3, steps 1, 2 and 4. The app's scope first, then the socket, since the unit is bound to the scope. It only starts the socket unit, so it stays small. When it works, the ceiling is opened for X11, which the OS coordinator does with no new question (told) |
+| **The units** | A socket and a service for each start, in `app.slice`, bound to the app's scope. Both are template files in the image (`rouge-x11@NAME`), so that their sandbox can be read and checked there. With the scope's name as NAME, the binding needs nothing more: to be tried. Not a child of the compositor, whose memory is protected |
 | **The service's sandbox** | No network, no home folder, a read-only system, a private `/tmp`, no new privileges, a filter on system calls. A list of allowed devices does not work in a person's service manager, so a private `/dev` with the graphics nodes only (told) |
 
 **Try first:** whether Xwayland draws with the graphics card inside that sandbox, with Mesa and with Nvidia.
@@ -208,7 +210,7 @@ X11 apps have. The connecting process's unit name says it, and an app cannot for
 ## 9. Order of work
 
 1. **One app on one server, on the image** (OS and Kit): the element, the Flatpak patch, the units with their sandbox. A check with
-   two apps: neither can list, read or send keys to the other; copy and paste works; no abstract socket; ends as in section 3.
+   two apps: neither can list, read or send keys to the other; copy and paste works; no abstract socket; no server without a security context; ends as in section 3.
 2. **Drags** (Kit), from Wayland into X11 first, then out of it.
 3. **The video editor on the lab PC** (Flatpak coordinator): its menus, its inner drags, its second screen, scale 1.5, memory and
    start time. Its menu and dragging faults with the satellite are closed upstream (issues 307 and 325, read), not tried by us.
@@ -224,7 +226,10 @@ X11 apps have. The connecting process's unit name says it, and an app cannot for
 2. **X11 programs with no sandbox** (started from a terminal, or in a dev container): in the first release, none. A server for each
    dev container would come next, the same way. Recommended: yes, as the image has no such program.
 
+3. **The license of our changes to the satellite.** It is MPL-2.0, and changes to its files stay under that license, in a repository
+   that is MIT (D122). The OS coordinator has asked the owner, together with the same question for our Flatpak patches. Until the
+   answer, the satellite is tried only as it is released, and no patch to it is pushed.
+
 **For the kit coordinator**
 
-3. The satellite is a new outside program (MPL-2.0). Its license asks that our changes to its files stay public under it. Our
-   patch file for it would be MPL-2.0 in a repository that is MIT (D122). Is a patch file enough, or a fork as for the kernel?
+4. The satellite, or Smithay's window manager in the compositor (section 2).
