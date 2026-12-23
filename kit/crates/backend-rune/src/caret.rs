@@ -19,8 +19,9 @@ pub(crate) fn tell(h: &Host) {
     {
         let mut seen = h.carets.borrow_mut();
         let mut sh = shared();
+        let tree = h.tree();
         for (&id, edit) in &h.editors {
-            let Some(p) = h.tree.nodes.get(&id).map(|n| &n.props) else { continue };
+            let Some(p) = tree.nodes.get(&id).map(|n| &n.props) else { continue };
             // A secure field says nothing about its text, where its caret is included.
             if p.secure {
                 seen.remove(&id);
@@ -29,7 +30,7 @@ pub(crate) fn tell(h: &Host) {
                 continue;
             }
             // The offsets are counted again only when the caret or the text changed.
-            let at = (edit.anchor, edit.focus, h.tree.inputs.get(&id).map_or(0, |i| i.seq));
+            let at = (edit.anchor, edit.focus, tree.inputs.get(&id).map_or(0, |i| i.seq));
             if seen.insert(id, at) == Some(at) {
                 continue;
             }
@@ -60,10 +61,11 @@ pub(crate) fn drawn(rt: &rune::Runtime<Host>) {
         let is_held = crate::busy::input_waiting();
         handle.update_if(move |h, _| is_held || h.insert_waiting());
     }
+    let tree = h.tree();
     let rects: Vec<_> = h
         .editors
         .keys()
-        .filter_map(|&id| Some((id, h.tree.nodes.get(&id).filter(|n| !n.props.secure)?)))
+        .filter_map(|&id| Some((id, tree.nodes.get(&id).filter(|n| !n.props.secure)?)))
         .map(|(id, n)| (id, rt.input_caret(&n.key)))
         .collect();
     let mut sh = shared();

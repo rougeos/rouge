@@ -102,6 +102,7 @@ reference; the parts dated in their text are records.
 | [proposals/window-content-size.md](proposals/window-content-size.md) | A window whose first size comes from its document: the prop an app writes (`initialContentSize`), what bounds it, a point against a screen pixel, a restored window, a second document, a slow one, and the checks; built, but for reading the display's scale (T668, 2026-12-23) |
 | [proposals/now-playing-artwork.md](proposals/now-playing-artwork.md) | The picture of what is playing: who finds, fetches and decodes what a player names, which addresses are followed, the bounds, and what is seen (T677, 2026-12-23) |
 | [proposals/pictures.md](proposals/pictures.md) | Pictures and PDF pages an app did not make: the one call to the base's confined helper, what is believed of its answer, the panel's and the Flatpak's steps after it (T681) | `packages/pictures` |
+| [proposals/several-surfaces.md](proposals/several-surfaces.md) | Several desktop surfaces, and later several windows, in one program (T808, T820): what it costs in memory, measured against one program each; one tree with several roots, the events that name their root, what the backend keeps for each, what a window needs besides, the checks and the order (a design, 2026-12-23) |
 
 ## The design language
 

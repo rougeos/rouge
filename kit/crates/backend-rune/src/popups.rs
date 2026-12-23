@@ -272,7 +272,7 @@ pub(crate) fn before_build() {
 
 /// Whether node `id` is still an overlay that goes to a popup, in the window's tree.
 fn still_wanted(h: &Host, id: NodeId) -> bool {
-    h.tree.nodes.get(&id).and_then(|n| n.props.overlay.as_ref()).is_some_and(|o| {
+    h.tree().nodes.get(&id).and_then(|n| n.props.overlay.as_ref()).is_some_and(|o| {
         enabled() && (o.anchor.is_some() || o.at.is_some()) && !o.passive
     }) && crate::overlay::attached(h, id)
 }
@@ -593,7 +593,7 @@ const ABOVE: OverlayTarget = OverlayTarget::new("kit-overlays-above");
 /// live areas over its titles (menuBar.tsx). In the popup they would have nothing to stand on: their
 /// watch there never finds its anchor, so `sync` opens no popup for them.
 fn anchored_in_window(h: &Host, s: &State, owners: &HashMap<NodeId, NodeId>) -> Vec<NodeId> {
-    let in_window = |w: &Wanted| w.parent.is_some() && h.tree.find_key(&w.anchor).is_some_and(|a| !owners.contains_key(&a));
+    let in_window = |w: &Wanted| w.parent.is_some() && h.tree().find_key(&w.anchor).is_some_and(|a| !owners.contains_key(&a));
     let mut ids: Vec<NodeId> = s.wanted.iter().filter(|(_, w)| in_window(w)).map(|(id, _)| *id).collect();
     ids.sort_unstable();
     ids
@@ -635,7 +635,7 @@ pub(crate) fn after_build(h: &Host, cx: &Cx<Host>, root_el: El) -> El {
         // Which popup each node of this view is drawn in, for its points (`point_in_window`).
         let owners = OWNERS_NEXT.with(|n| {
             let mut n = n.borrow_mut();
-            n.retain(|id, owner| h.tree.nodes.contains_key(id) && s.wanted.contains_key(owner));
+            n.retain(|id, owner| h.tree().nodes.contains_key(id) && s.wanted.contains_key(owner));
             n.clone()
         });
         let above = anchored_in_window(h, s, &owners);
