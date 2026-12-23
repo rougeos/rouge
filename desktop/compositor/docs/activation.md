@@ -150,6 +150,10 @@ text, a dialog that appears after a Return and before two more letters takes the
 Escape does the same, at the same cost (T1070): it asks for something to go away, and is no text. Otherwise a dialog
 closed with Escape and asked for again at once would open without the keyboard.
 
+The same count says whether a program was started for the last press. So one that a terminal starts by itself after
+letters and a quick Escape, in an editor there, opens in front for as long as that press counts, as it does after
+Return. The next key ends that.
+
 A Space right after a Tab does the same (T664): the person went to a control and pressed it. Otherwise "Open…" pressed
 quickly this way would open its dialog without the keyboard. The cost is as small: a Tab and then a Space in running
 text.
