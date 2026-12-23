@@ -15,7 +15,7 @@ use std::os::fd::AsRawFd;
 use std::sync::OnceLock;
 
 /// The scripts a file may be given for: the ISO 15924 tag, and the characters that ask for it.
-const SCRIPTS: [(&[u8; 4], &[RangeInclusive<char>]); 2] = [
+static SCRIPTS: [(&[u8; 4], &[RangeInclusive<char>]); 2] = [
     (b"Thai", &['\u{0E00}'..='\u{0E7F}']),
     // Jamo, compatibility jamo, the two extensions of jamo, and the syllables.
     (b"Hang", &['\u{1100}'..='\u{11FF}', '\u{3130}'..='\u{318F}', '\u{A960}'..='\u{A97F}', '\u{AC00}'..='\u{D7FB}']),
@@ -44,7 +44,7 @@ pub fn set(files: &[(String, String)]) {
         if known.is_none() {
             eprintln!("kit: script font {file}: no script {tag:?} here (Thai, Hang)");
         }
-        known.map(|(tag, letters)| ScriptFont { tag, letters, file: file.clone(), family: OnceLock::new() })
+        known.map(|&(tag, letters)| ScriptFont { tag, letters, file: file.clone(), family: OnceLock::new() })
     });
     let _ = FONTS.set(fonts.collect());
 }
@@ -100,6 +100,6 @@ fn map(path: &str) -> io::Result<&'static [u8]> {
         if at == libc::MAP_FAILED {
             return Err(io::Error::last_os_error());
         }
-        Ok(std::slice::from_raw_parts(at.cast(), len))
+        Ok(std::slice::from_raw_parts(at.cast::<u8>(), len))
     }
 }
