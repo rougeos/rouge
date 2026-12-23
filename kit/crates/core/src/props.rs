@@ -476,6 +476,13 @@ impl Props {
         self.ev & bit != 0
     }
 
+    /// Whether the element takes the keyboard's focus, where its props say so: what `focusable`
+    /// says, or yes for one that is pressed (the window controls and a field's clear button say
+    /// `focusable: false`). `None` leaves it to the element's kind ([`crate::tree::Node::takes_focus`]).
+    pub fn focusable(&self) -> Option<bool> {
+        self.focusable.or(self.listens(crate::protocol::listen::PRESS).then_some(true))
+    }
+
     /// What a text input does with spelling: what it asked for, and never anything in a secure
     /// input, so a password is never handed to a spell checker (T317, D216).
     pub fn effective_spelling(&self) -> Spelling {

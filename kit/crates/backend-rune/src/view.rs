@@ -526,7 +526,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         };
         e = if n.kind == Kind::Input { e.on_key_preview(handler) } else { e.on_key(handler) };
     }
-    if let Some(f) = p.focusable {
+    // Pressable things are Tab stops unless the app says otherwise (the core's rule, which
+    // `focusFirst` answers by).
+    if let Some(f) = p.focusable() {
         e = e.focusable(f)
     }
     // The pointer's shape over the element and while a press on it is held (the renderer keeps
@@ -540,12 +542,6 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // Return itself (a field with a submit handler and multi-line text decide in the field).
         if matches!(p.role, Some(Role::Link | Role::MenuItem | Role::Option)) {
             e = e.press_on_return()
-        }
-        // Pressable things are Tab stops unless the app says otherwise (`focusable: false`: the
-        // window controls, a field's clear button; still pressed by pointer and assistive
-        // technology).
-        if p.focusable != Some(false) {
-            e = e.focusable(true)
         }
         e = e.on_press(move |_h: &mut Host, tx: &mut Tx| {
             let m = tx.mods();

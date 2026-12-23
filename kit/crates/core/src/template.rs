@@ -278,6 +278,14 @@ pub struct TNode {
     pub children: Vec<TNode>,
 }
 
+impl TNode {
+    /// Whether a row holds something that takes the keyboard's focus, the row included.
+    pub fn takes_focus(&self) -> bool {
+        !self.props.disabled
+            && (self.props.focusable.unwrap_or(self.on_press.is_some() || self.kind == Kind::Input) || self.children.iter().any(TNode::takes_focus))
+    }
+}
+
 #[derive(Deserialize)]
 struct Wire {
     kind: String,

@@ -104,6 +104,14 @@ pub enum Op {
     /// Show a place in a list or scroll area (its start, its end, a template list's row), at
     /// once, in the frame that draws this batch.
     Show { id: NodeId, place: crate::props::ScrollPlace },
+    /// Bring a node into view by the smallest move, in the nearest scroll areas around it (one
+    /// up and down, one sideways), at once, in the frame that draws this batch.
+    Reveal { id: NodeId },
+    /// Give the keyboard's focus to a node, or to the first thing inside it that can take it, and
+    /// bring the node into view (as [`Op::Reveal`]). Judged on the tree as the whole batch leaves
+    /// it, and answered by [`Event::FocusedFirst`] with the same `ask`. When nothing can take the
+    /// focus, neither the focus nor any scroll moves.
+    FocusFirst { id: NodeId, ask: u64 },
     /// Replace `delete` records of a template list from `start` with `records` (a splice).
     Records { id: NodeId, start: usize, delete: usize, records: Vec<Value> },
     /// Set a named shared value (the source of `bind`s) from the interface: what is bound to it
@@ -277,6 +285,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
                 id: id_at(a, 1)?,
                 place: serde_json::from_value(a.get(2).cloned().unwrap_or(Value::Null)).map_err(|e| format!("show: {e}"))?,
             },
+            "rv" => Op::Reveal { id: id_at(a, 1)? },
+            "ff" => Op::FocusFirst { id: id_at(a, 1)?, ask: u64_at(a, 2) },
             "rd" => Op::Records {
                 id: id_at(a, 1)?,
                 start: u64_at(a, 2) as usize,
@@ -313,6 +323,8 @@ pub fn encode_batch(b: &Batch) -> String {
             Op::Blur => json!(["b"]),
             Op::ScrollTo { id, x, y } => json!(["s", id, x, y]),
             Op::Show { id, place } => json!(["sh", id, place]),
+            Op::Reveal { id } => json!(["rv", id]),
+            Op::FocusFirst { id, ask } => json!(["ff", id, ask]),
             Op::Records { id, start, delete, records } => json!(["rd", id, start, delete, records]),
             Op::SetValue { name, value } => json!(["sv", name, value]),
             Op::Commands { doc } => json!(["cm", doc]),
@@ -413,6 +425,10 @@ pub enum Event {
         #[serde(flatten)]
         mods: PressMods,
     },
+    /// The answer to [`Op::FocusFirst`] `ask`: whether something in the node can take the focus,
+    /// and so was given it.
+    #[serde(rename = "focusedfirst")]
+    FocusedFirst { ask: u64, found: bool },
     /// The frame containing batch `seq` is on screen; `ms` is wall-clock milliseconds.
     #[serde(rename = "presented")]
     Presented { seq: u64, ms: f64 },

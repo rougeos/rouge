@@ -214,7 +214,8 @@ workflow's own token, not the agents' shared budget). Its lists:
   `Cargo.toml` under `kit/`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo/`,
   `crates/node-host/build-addon.sh`, `tests/ci/renderer.sh`, `.github/workflows/kit.yml`;
   and the files of its menus check (T535): `packages/components/test/overlay_surfaces*.py`,
-  `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`.
+  `packages/components/test/app/overlaySurfaces.tsx`, `apps/tasks/test/macpointer.swift`; and of
+  its `scroll-into-view` (T779): `packages/components/test/scroll_into_view.py`, `app/scrollIntoView.tsx`.
 
 - **autocorrect** (T343; the job `autocorrect floors (arm64)`, which needs no other job: it starts
   the container, fetches LibreOffice's `en_US` and `de_DE_frami` at a pinned commit and hash, and
@@ -608,6 +609,10 @@ What it does not: no other window, no test but the one below, no snapshot; the c
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
+
+`scroll-into-view` (T779) runs there too, the same script and app as the Linux part of that name: it
+drives the app through the inspect interface and posts no input, so it is never UNJUDGED. Its one check
+that needs real keys, the focus ring's, is Linux's only.
 
 Its last check, `macos.fs` (T641, T690), runs the tests of `@rouge-kit/fs` with the module just
 built: the rename that never replaces another item and the open that takes only a regular file, on a
