@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T13:30Z
+updated: 2026-12-23T13:57Z
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
@@ -303,3 +303,7 @@ Lean: 1
 - 2026-12-23T13:30Z Run 51338919610, the one that had to fail (the number on Resize's spring, never to land): it fails on the two lines it had to, and on nothing else.
   - exit-visible.first-render: the leaving digit goes at 41.2% of the roll; made-by-a-change: 39.3%. The check asks for 45%.
   - With the number on its own spring the recorded runs give 46 to 51%. The hosted reading of that is run 51344031901, still going.
+- 2026-12-23T13:57Z The two check commits passed on main's head: run 51344031901 on fe9c84912 (kit/t291-checks), every arm64 job green; no x86_64 and no macOS, since nothing of theirs changed.
+  - exit-visible, the share of the roll in which the leaving digit is drawn: 48.5% and 48.9%, where 45% is asked. per-place passes.
+  - With the fault put in (run 51338919610) the same two checks failed, at 41.2% and 39.3%.
+  - Ready to land: kit/t291-checks, two commits. The branch kit/t291-exit-break never lands and can be deleted.

@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:48Z
+updated: 2026-12-23T14:01Z
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
 
@@ -220,3 +220,10 @@ A visual change: designed with the owner first.
 - 2026-12-23T13:48Z The coordinator looked at the pictures at 1, 1.75 and 2, light and dark, whole and zoomed: the edge is right, and the soft shadow's small change is fine.
   - Next: job 20261223-134407-fdda on the merge with main; if it is clean the coordinator starts both workflows.
   - It lands after the renderer pin that carries the rest of the closed-window fix (T766), which the coordinator makes next.
+- 2026-12-23T13:55Z Ready for the full runs: 0c2049d4f, the merge with main. Job 20261223-134407-fdda is clean.
+  - The compositor: lint clean; its four shadow tests; the shadow, corner, blur and alignment steps, 140 checks on the software renderer and 90 on OpenGL, 0 failed.
+  - The framework: the shape, painter and material parts, 148 passed, 0 failed.
+  - material.kept: 240 of 240 passed, with two processors; it was 15 failures in 120 before main's fix.
+  - The pictures at 1, 1.5, 1.75 and 2 read the same as those the coordinator looked at.
+  - Not verified: x86_64 with the two fixes, real hardware, live use.
+- 2026-12-23T14:01Z Both full runs are started by the coordinator on 0c2049d4f: the framework 51350372713 and the desktop 51350379182. I read them as they end.

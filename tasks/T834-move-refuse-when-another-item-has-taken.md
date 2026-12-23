@@ -5,7 +5,7 @@ status: in-progress
 owner: t641-rename
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:41Z
+updated: 2026-12-23T14:03Z
 ---
 
 ## Goal
@@ -29,3 +29,5 @@ The comparison is made just before the rename, in the same native call. The syst
   - { item } is optional and compared just before the rename, in the same native call; another item answers otherItem and nothing moves.
   - The Trash's two moves now go through the same comparison. moveToTrash compares once more right before its move, so the time its record takes to reach the disk is no longer a window.
   - The types pass, the package's tests are skipped here without the native module. It is compiled with T800's next remote job.
+- 2026-12-23T13:54Z The README says when the Trash compares the item: before the record is written and again right before the move, which the coordinator asked to keep. kit/t834-move-item is at 27f080f0c, not compiled yet.
+- 2026-12-23T14:03Z Job 20261223-140252-4022 is in the remote line at 557195988: the first compile of the move's item and of the copy's, all file checks, and nine deliberate faults.

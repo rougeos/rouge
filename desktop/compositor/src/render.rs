@@ -2098,6 +2098,10 @@ impl Comp {
     /// Wake at `at` (time since start) to send overdue callbacks, unless a
     /// wake-up is already set at or before it. A failed registration is
     /// logged; the next frame pass tries again.
+    ///
+    /// The loop warns of an event whose source is gone (T683). It has none in
+    /// hand of a wake-up removed here: that one is later than `at`, and `at`
+    /// is later than the beginning of the pass, or than now.
     fn arm_overdue(&mut self, at: Duration) {
         if let Some((token, when)) = self.overdue_timer {
             if when <= at {

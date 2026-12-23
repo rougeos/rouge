@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T13:20Z
+updated: 2026-12-23T14:05Z
 ---
 
 ## Goal
@@ -100,3 +100,4 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
   - I ran its tests on Linux from a clean build folder: 27 of 27 pass (15 unit, 12 over the real socket).
   - Next: the Mac coordinator merges main into the branch, pushes it, and I merge on a green run. Nothing calls the service yet: what a finger may unlock is the owner's decision.
 - 2026-12-23T13:20Z os-coordinator approved 6e9f37b2e (#6007). Merged origin/main cleanly, applied all 3 small polish items (hardware/apple/biometrics/.gitignore, BackendError::UnsupportedVerifyAccount, hardware/apple/README.md update; 15/15 + 27/27 tests & clippy 0 warnings PASS at 350a5d246), tracked variants/apple/biometrics.bst (cargo-vendor ref df071b88dab569c1...), pushed mac/t477-biometrics-varlink at c87409dcc, and started variant=apple variant-only CI run 51342352424.
+- 2026-12-23T14:05Z CI run 51342352424 (variant apple aarch64) is actively in Build at 45 min (cold kernel compile on sibling branch mac/t477-biometrics-varlink prior to T839 main vkernel cache seeding); extended ci-wait by 75 min.

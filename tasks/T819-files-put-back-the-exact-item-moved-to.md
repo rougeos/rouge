@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:24Z
+updated: 2026-12-23T14:07Z
 blocked: Waiting on the matching T784 module and the shared Linux checks on both architectures.
 parent: T721
 ---
@@ -50,3 +50,5 @@ Start with the published Kit types and controlled results in an isolated worktre
 - 2026-12-23T13:06Z Reviewed and pushed the Files-only branch at 38bf3cdf3 for inclusion with the matching Kit calls. It supplies the expected item in both directions. Controlled checks passed. Native checks must still run on both Linux architectures.
 - 2026-12-23T13:18Z The combined Files branch dc5e50477 includes the same changes as 38bf3cdf3. It merges cleanly with the expected-item interface in Kit 6105c48f8. Offered the combined branch to Kit.
 - 2026-12-23T13:24Z Kit is checking 6105c48f8 separately first. The planned joint check includes the sort fix at 6a20e117e with this Trash change.
+- 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
+- 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
