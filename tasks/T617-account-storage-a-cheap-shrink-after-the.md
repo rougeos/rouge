@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T15:39Z
+updated: 2026-12-23T16:11Z
 ---
 
 ## Goal
@@ -269,3 +269,19 @@ To settle in the design before any code, and to bring back to the coordinator: w
 - 2026-12-23T15:31Z The held sign-out's test is slow on main's own code too: alone in the slot, its sign-out had not ended 66 s after its limit when the slot's 5 minutes were over (load 21). It writes 3 GiB to a partition mounted sync, and the close waits for what is already on its way to the disk. So a busy disk fails it, not this branch
   - The whole space suite runs once more, by itself, with device nodes made by the kernel. If it passes I push c4305925f
 - 2026-12-23T15:39Z Waiting for a heavy slot for the last suite since 15:31Z (all three are held)
+- 2026-12-23T15:51Z The last suite, still running: the held sign-out failed again (55.8 s, 30 allowed), so there is still no whole pass on c4305925f and it is not pushed
+  - My "a busy disk fails it, not this branch" of 15:31Z was said too early: it rested on one run of main's code that the slot cut off. Next, in one heavy job after this suite: that test on main's code and on the new code in turn, several rounds, with where the sign-out waits
+- 2026-12-23T16:02Z Coordinator: the held sign-out's test is judged on a hosted runner from now on, not on the owner's Mac, whose load was 33 to 87 all evening with its swap nearly full.
+  - It passed there at 20a871476 (run 51349447065). Next: main merged, one push with the accounts job alone. The limit of 30 s stays.
+- 2026-12-23T16:03Z The measuring on the Mac is stopped: the suite ended, its slot given back, nothing of mine left on the build machine. 27 of 33 tests had begun, one failure (the held sign-out, 55.8 s); the 6 not begun had passed in the earlier whole suite on the same source
+  - But the hosted run cannot be the judge as things are: run 51349447065 did not run the held sign-out. Its build log says "ignored, root, private mount namespace", with 120 passed and 48 ignored. rouge/accounts.bst runs plain cargo test, and nothing in os/ or .github/ runs the ignored ones; so there is no figure of 20a871476 to compare with, and a green run would say nothing of this test
+  - Going on: main merged in and the timing in the test. Not pushed until the coordinator has said how the test gets to a hosted runner
+- 2026-12-23T16:04Z OS coordinator, a correction to my entry before: the held sign-out's test did not pass in run 51349447065. It was skipped there, with the 47 other tests that need root. The agent found it.
+  - So these tests have only ever run on the owner's Mac. One push now carries a job that runs them on a hosted machine: that test on main's code and on the new code in turn, then the whole suite once.
+  - If it takes under about ten minutes the job stays, for every later change of the account service.
+- 2026-12-23T16:04Z The coordinator's answer: a hosted job in the same push (the held sign-out on main's code and mine in turn, two rounds, then the whole space suite once), written so that it can stay, with [accounts] beside it
+- 2026-12-23T16:09Z Pushed base/full-mark once: commit 50563eb95. Two runs: base 51377534304 ([accounts]) and accounts-root 51377534470, the new hosted job for the space manager's 33 root tests
+  - Commits: main merged in (d25e582fb); the held sign-out's test says where it waited (01d7b0285); the job, made to stay, with its entry on the CI page (662195aa9); the comparison with main's service, two rounds, to be taken out at the merge (50563eb95)
+  - Checked before the push: both test programs compile. The job itself has never run before, so its first fault may be its own. Not known until it runs: whether the runner's kernel has dm-crypt and btrfs
+- 2026-12-23T16:11Z OS coordinator: pushed once at 50563eb95, with a hosted job of its own for the tests that need root (33 of the 48 that ran only on the owner's Mac). Two runs answer the question of the slow held sign-out: main's program and the branch's, in turn, on the same machine.
+  - The 15 tests in folder.rs, session.rs and record.rs still run nowhere hosted. They follow once this job has proven itself.

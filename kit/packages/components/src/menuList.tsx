@@ -54,9 +54,13 @@
 // as a check and a chevron do. A row that can be checked draws no shortcut (the owner: "the case
 // with checkmark + shorcuts doesn't look good. I don't think we should support both for now."):
 // its key still works, being its command's.
+//
+// Where the system shows the app's menus (macOS: docs/proposals/system-menus.md), the
+// list draws nothing: it asks for the system's menu once, as its entries are then, and that
+// menu's answer is its onPick or onClose. Not in a preview, nor for a menu bar's menus.
 import { formatShortcut } from "@rouge-kit/commands";
 import { check, chevronRight } from "@rouge-kit/icons";
-import { native, type KeyDownEvent, type OverlaySpec } from "@rouge-kit/react";
+import { native, type KeyDownEvent, type OverlaySpec, type SystemMenuEntry } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import { Icon, IconContext } from "./icon.tsx";
@@ -72,6 +76,11 @@ import type { Text } from "@rouge-kit/intl";
 
 const TYPEAHEAD_MS = 1000;
 
+/** The stroke of a menu's icons, in units of their 24 unit grid. */
+const ICON_STROKE = 1.75;
+/** The system's menu is no narrower than ours (Surface's min-w-40). */
+const MIN_WIDTH = 160;
+
 const far = (a: Pt, p: Pt) => Math.hypot(p[0] - a[0], p[1] - a[1]) >= APEX_STEP;
 
 /** Whether `p` is inside the triangle from `a` to the near edge of `r` ([x, y, w, h], window points). */
@@ -84,6 +93,16 @@ function towardRect(a: Pt, p: Pt, r: [number, number, number, number]) {
   return !(neg && pos);
 }
 
+/** The entries as the system's menu takes them. */
+function systemEntries(entries: MenuEntry[], isOn: (e: MenuItem) => boolean): SystemMenuEntry[] {
+  return entries.map((e) => {
+    if ("separator" in e) return { separator: true };
+    if ("group" in e) return { group: e.group };
+    if (e.submenu) return { label: String(e.label), icon: e.icon, isDisabled: e.isDisabled, entries: systemEntries(e.submenu, isOn) };
+    return { value: e.value, label: String(e.label), icon: e.icon, shortcut: e.shortcut, isDisabled: e.isDisabled, isChecked: isOn(e), isDestructive: e.isDestructive };
+  });
+}
+
 //
 // Props.
 //
@@ -94,6 +113,9 @@ export interface MenuListProps {
   readonly entries: MenuEntry[];
   readonly role: "menu" | "listbox";
   readonly overlay: OverlaySpec;
+  /** A select's: the key of its trigger, over which the system's menu opens (`overlay` is placed
+   *  against a point worked out from our own rows). */
+  readonly control?: string;
   /** The item highlighted when it opens. */
   readonly initial?: string;
   /** A list box's chosen value: its row shows the check. */
@@ -242,7 +264,7 @@ const SubAnchor = tiwi.view`
 /** The popup: a modal overlay with the rows, the highlight, the keys and any submenu. */
 export const MenuList: FC<MenuListProps> = props => {
   const {
-    label, entries, role, overlay, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, drive, testID,
+    label, entries, role, overlay, control, initial, selected, minWidth, size, openSubmenu, extra, surfaceRef, keysTo, drive, testID,
     onPick, onClose, onBack, onPointerInside, onSide,
   } = props;
   const m = useMetrics(size);
@@ -271,6 +293,18 @@ export const MenuList: FC<MenuListProps> = props => {
     pending: undefined as string | null | undefined, apex: null as Pt | null, back: null as Pt | null,
   });
   useEffect(() => () => { if (t.current.open) clearTimeout(t.current.open); if (t.current.grace) clearTimeout(t.current.grace); }, []);
+
+  // The system's menu, if it shows ours. What it answers goes to the handlers of the last render.
+  const isSystem = !isPreview && !openSubmenu && !keysTo && !onSide && native.hasSystemMenus();
+  const answer = useRef({ onPick, onClose });
+  answer.current = { onPick, onClose };
+  useEffect(() => {
+    if (!isSystem) return;
+    const place = overlay.at ? { at: overlay.at } : { anchor: control ?? overlay.anchor };
+    const isOn = (e: MenuItem) => (role === "listbox" ? e.value === selected : !!e.isChecked);
+    const look = { minWidth: role === "menu" ? MIN_WIDTH : undefined, gap: overlay.gap, iconSize: m.icon, iconStroke: ICON_STROKE };
+    return native.openSystemMenu({ ...place, ...look, entries: systemEntries(entries, isOn), selected }, (v) => (v === undefined ? answer.current.onClose() : answer.current.onPick(v)));
+  }, []);
 
   const itemOf = (v: string | null) => (v == null ? undefined : items.find((i) => i.value === v));
   const clearOpen = () => { if (t.current.open) clearTimeout(t.current.open); t.current.open = null; };
@@ -443,6 +477,7 @@ export const MenuList: FC<MenuListProps> = props => {
         childDrive.current?.move(p);
       },
       up: (p) => {
+        if (isSystem) return "inside";
         const r = childDrive.current?.up(p) ?? "none";
         if (r !== "none") return r;
         if (!isInside(own.current ? native.rect(own.current) : null, p)) return "none";
@@ -450,11 +485,13 @@ export const MenuList: FC<MenuListProps> = props => {
         if (e && !e.isDisabled && !e.submenu) { onPick(e.value); return "chose"; }
         return "inside";
       },
+      isSystem,
     };
   }
   // Cleared when this list goes, unless a list that replaced it has already put its own.
   useEffect(() => () => { if (drive && drive.current === mine.current) drive.current = null; }, []);
   const subItem = sub ? itemOf(sub.value) : undefined;
+  if (isSystem) return undefined;
   return (
     <Surface
       ref={(n: any) => { own.current = n; if (surfaceRef) surfaceRef.current = n; }}
@@ -472,7 +509,7 @@ export const MenuList: FC<MenuListProps> = props => {
         keys={keysTo ? undefined : ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "Home", "End", "Enter", " ", "Escape", "Tab", "*"]}
         onKeyDown={keysTo ? undefined : onKey}
       >
-        <IconContext.Provider value={{ size: m.icon, stroke: 1.75 }}>
+        <IconContext.Provider value={{ size: m.icon, stroke: ICON_STROKE }}>
           {entries.map((e, k) => {
             if ("separator" in e) return <Separator key={`s${k}`} role="separator" />;
             if ("group" in e) return <GroupLabel key={`g${k}`} role="none" style={{ ...text, pt: groupPad + 1, pb: groupPad - 1 }}>{e.group}</GroupLabel>;

@@ -135,8 +135,7 @@ jobs:
       run: node desktop/cursor-theme/theme.mjs --check
     - name: Install the development packages
       run: |
-        "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
-        sudo apt-get install -y -q --no-install-recommends \
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
           pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
           libxkbcommon-dev libpixman-1-dev libwayland-dev \
           libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
@@ -199,8 +198,7 @@ jobs:
     - name: Install the development packages
       # The compositor's (it is built here for the replay), which cover the recorder's libinput.
       run: |
-        "$GITHUB_WORKSPACE/os/tools/ci-apt-update"
-        sudo apt-get install -y -q --no-install-recommends \
+        "$GITHUB_WORKSPACE/os/tools/ci-apt-install" --no-install-recommends \
           pkg-config libseat-dev libinput-dev libudev-dev libdrm-dev libgbm-dev \
           libxkbcommon-dev libpixman-1-dev libwayland-dev \
           libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
