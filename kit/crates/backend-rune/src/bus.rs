@@ -1,8 +1,9 @@
 //! The app's name on the session bus, and the launches that reach it there (Linux;
 //! docs/proposals/app-lifetime.md, section 4; docs/app-structure.md, "Launches").
 //!
-//! Every use of the bus library is in this file. What is decided about a call (who may make it,
-//! what it may carry) is not: it is `kit_core::launch`, plain functions this file asks. Here:
+//! Every use of the bus library is in this file and its one part, the dialogs that Files shows for
+//! other apps ([`dialogs`]). What is decided about a call (who may make it, what it may carry) is not:
+//! it is `kit_core::launch`, plain functions this file asks. Here:
 //!
 //! - [`claim`]: before any of the app's code runs. On a system whose image ships the app's unit,
 //!   a start from outside that unit (a terminal) has the user manager start the unit and hands
@@ -72,12 +73,15 @@ use std::time::{Duration, Instant};
 use kit_core::apps::{Command, Deliver, Handing, Reply as Handed, is_settings_link};
 use kit_core::backend::Claim;
 use kit_core::copies::{self, Copies, Sandbox};
+use kit_core::file_requests;
 use kit_core::launch::{self, Action, AfterCall, Caller, Known, Launch, OwnerRefusal, Param, Questions, Rate, Read, Refusal, Route, Said, UnitRun, Verdicts};
 use kit_core::opens::{JUDGE_INLINE, Judge, Judging, Opens};
 use kit_core::stuck::Stuck;
-use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MatchRule, MethodError, ObjectPath, PollSource, Reply, Signature, Value, VarDict, Wakeup, fdo, poll_until};
+use rune_dbus::{CallContext, Connection, DbusDecode, Decoder, EncodedBody, Interface, MatchRule, MethodError, ObjectPath, PollSource, Reply, Signature, SubscriptionId, Value, VarDict, Wakeup, fdo, poll_until};
 
 use crate::start::{self, NotStarted, Program};
+
+mod dialogs;
 
 /// Where a launch carries the token of the person's press: a call's platform data, and a program's
 /// environment.
@@ -475,6 +479,8 @@ struct Shared {
     is_kept: bool,
     /// How many threads have replies in hand ([`InHand`]).
     in_hand: (Mutex<usize>, Condvar),
+    /// The service that asks this app for the dialogs of others, for the app that shows them.
+    dialogs: Option<Arc<dialogs::Service>>,
 }
 
 /// A thread takes replies out of the gate and has not sent them yet: the gate does not show them any
@@ -784,6 +790,17 @@ impl Shared {
         cv.notify_all();
     }
 
+    /// The start has something else to do than a launch (a dialog for another app): one of a kept app goes on
+    /// at once, without a window.
+    fn goes_on(&self) {
+        let (lock, cv) = &self.first;
+        let mut first = held(lock);
+        if self.is_kept && matches!(*first, First::Waiting | First::Refused(_)) {
+            *first = First::Over;
+            cv.notify_all();
+        }
+    }
+
     /// Wakes `first_call` when the serving thread ends.
     fn set_gone(&self) {
         self.gone.store(true, Ordering::Release);
@@ -920,6 +937,7 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
         released: (Mutex::new(false), Condvar::new()),
         first: (Mutex::new(first), Condvar::new()),
         in_hand: (Mutex::new(0), Condvar::new()),
+        dialogs: dialogs::Service::follow(&conn, id, &sandbox),
         gone: AtomicBool::new(false),
         refused: AtomicUsize::new(0),
         calls: AtomicUsize::new(0),
@@ -932,7 +950,12 @@ fn claim_name(id: &str, own: Option<&Launch>, actions: Vec<Action>, opens: Opens
     // One count of reads stuck in the kernel for the app, its judging of opens and its reads of
     // callers' roots together (kit_core::stuck).
     let stuck = Stuck::default();
-    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, Judge::new(opens, stuck.clone()), stuck, sandbox.clone(), bus, credentials));
+    let judge = Judge::new(opens, stuck.clone());
+    let callers = Arc::new(Callers::new(stuck, sandbox.clone(), bus, credentials));
+    if let Some(service) = &shared.dialogs {
+        conn.serve_at(&path, dialogs::Dialogs::new(Arc::clone(service), Arc::clone(&callers), Arc::clone(&shared)));
+    }
+    conn.serve_at(&path, Application::new(id, Arc::clone(&shared), actions, judge, callers));
 
     // The name asked for and not known to be had: it may be all the same, and a launch have come with
     // it. That one is told; and a start by the bus, which is for the launches that wait for the name,
@@ -1064,6 +1087,10 @@ impl Drop for Ended {
         connection_closes();
         InHand::wait_for_none(&self.shared);
         self.conn.close();
+        if self.shared.dialogs.is_some() {
+            // None can come or be answered any more.
+            file_requests::requests().service_gone();
+        }
         self.sandbox.unlist();
         set_released(&self.shared);
         self.shared.set_gone();
@@ -1096,6 +1123,9 @@ fn serve(conn: Connection, id: String, shared: Arc<Shared>, sandbox: Sandbox) ->
         // A call the bus held until the name was owned may have been read with its answer.
         let mut gone = conn.pump_incoming().is_err();
         while !gone {
+            if let Some(service) = &ours.dialogs {
+                service.read(&conn);
+            }
             if !is_released && is_shut(&ours) {
                 // The name first: from its release on, the bus holds launches for the app's next
                 // process (its unit, Type=dbus, is stopped and started again behind it). Calls it
@@ -1372,6 +1402,10 @@ pub(crate) fn app_loaded(is_loaded: bool) {
 /// they would open once more.
 pub(crate) fn release(is_stopped: bool) {
     let Some(shared) = held(&SERVING).clone() else { return };
+    if shared.dialogs.is_some() {
+        // Before the name goes: the service sends what is answered `Ending` to the next process.
+        file_requests::requests().quit();
+    }
     settle(&shared, if is_stopped { Moment::Stopped } else { Moment::Closed });
     let (done, cv) = &shared.released;
     let _ = cv.wait_timeout_while(held(done), RELEASE_WITHIN, |is_done| !*is_done);
@@ -2055,6 +2089,13 @@ struct Application {
     /// What the app declares it opens: an open of anything else is refused here (T558), judged
     /// within its bound.
     judge: Judge,
+    callers: Arc<Callers>,
+    rate: Mutex<Rate>,
+    said: Arc<Mutex<Said>>,
+}
+
+/// Who calls: read from the bus and the system, and remembered by the caller's unique name.
+struct Callers {
     /// The app's reads stuck in the kernel, the judge's included: a caller's root is read within
     /// a bound and counted here past it.
     stuck: Stuck,
@@ -2067,37 +2108,29 @@ struct Application {
     credentials: Mutex<(Option<Connection>, Instant)>,
     /// Where that connection is made again.
     bus: BusAt,
-    rate: Mutex<Rate>,
     questions: Mutex<Questions>,
     verdicts: Mutex<Verdicts>,
-    said: Arc<Mutex<Said>>,
 }
 
 /// Why a call is not taken: refused, with the caller's group when it was read.
 struct NotTaken(Refusal, String);
 
-impl Application {
-    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, judge: Judge, stuck: Stuck, sandbox: Sandbox, bus: BusAt, credentials: Option<Connection>) -> Self {
+impl Callers {
+    fn new(stuck: Stuck, sandbox: Sandbox, bus: BusAt, credentials: Option<Connection>) -> Self {
         Self {
-            id: id.to_string(),
-            shared,
-            actions,
-            judge,
             stuck,
             uid: own_uid(),
             sandbox,
             bus,
             credentials: Mutex::new((credentials, Instant::now())),
-            rate: Mutex::new(Rate::default()),
             questions: Mutex::new(Questions::default()),
             verdicts: Mutex::new(Verdicts::default()),
-            said: Arc::new(Mutex::new(Said::default())),
         }
     }
 
     /// The caller read through the second connection, or why it could not be. While that
     /// connection is down, every call is `Transport` (refused, never remembered) with no question
-    /// sent to the bus, though each still counts against the questions' rate ([`Self::caller`]),
+    /// sent to the bus, though each still counts against the questions' rate ([`Self::check`]),
     /// and the connection is made again at most once a second: a caller refused then costs one
     /// question on each later call, until it is read. The connection made again and the question
     /// asked are within CREDENTIALS_WITHIN together. With no time left once it is made, the call
@@ -2132,8 +2165,8 @@ impl Application {
 
     /// The caller checked by the rules, from what is known of its unique name when it is known
     /// (kit_core::launch::Verdicts: allowed or refused before, or refused less than a second ago
-    /// without being read), else read; its control group, for the rate.
-    fn caller(&self, unique: &str) -> Result<String, NotTaken> {
+    /// without being read), else read; its control group, and when that was known, for the rate.
+    fn check(&self, unique: &str) -> Result<(String, Instant), NotTaken> {
         let now = Instant::now();
         let known = self.verdicts.lock().unwrap().known(unique, now);
         let mut now = now;
@@ -2164,6 +2197,18 @@ impl Application {
                 cgroup
             }
         };
+        Ok((cgroup, now))
+    }
+}
+
+impl Application {
+    fn new(id: &str, shared: Arc<Shared>, actions: Vec<Action>, judge: Judge, callers: Arc<Callers>) -> Self {
+        Self { id: id.to_string(), shared, actions, judge, callers, rate: Mutex::new(Rate::default()), said: Arc::new(Mutex::new(Said::default())) }
+    }
+
+    /// The caller checked by the rules, its rate the last of them; its control group.
+    fn caller(&self, unique: &str) -> Result<String, NotTaken> {
+        let (cgroup, now) = self.callers.check(unique)?;
         self.rate.lock().unwrap().allow(launch::rate_key(&cgroup, unique), now).map_err(|why| NotTaken(why, cgroup.clone()))?;
         Ok(cgroup)
     }

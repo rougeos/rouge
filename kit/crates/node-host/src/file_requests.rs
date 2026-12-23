@@ -1,0 +1,159 @@
+//! Another app's Open and Save dialogs, for JavaScript (`@rouge-kit/apps`, packages/apps/README.md, "Dialogs for
+//! other apps") over `kit_core::file_requests`.
+
+use kit_core::file_requests::{Serves, Settled, requests};
+use napi::Env;
+use napi::bindgen_prelude::*;
+use napi::threadsafe_function::ThreadsafeFunctionCallMode;
+use napi_derive::napi;
+
+/// JavaScript thread: this app shows the dialogs that `serves` names from now on. `on_event` is given each event
+/// as JSON. The number is to stop with; null when the app does so already.
+#[napi]
+pub fn serve_file_requests(serves: Vec<String>, on_event: Function<String, ()>) -> Result<Option<u32>> {
+    let serves = Serves::from_words(&serves).map_err(|word| Error::from_reason(format!("no dialog is called {word}")))?;
+    let tell: super::EventFn = on_event.build_threadsafe_function().callee_handled::<false>().build()?;
+    Ok(requests().serve(serves, Box::new(move |event| _ = tell.call(event, ThreadsafeFunctionCallMode::NonBlocking))))
+}
+
+#[napi]
+pub fn stop_file_requests(number: u32) {
+    requests().stop(number);
+}
+
+/// Answers the event `alive`: the ids of the requests that the app has, and whether the person has the dialog of
+/// each.
+#[napi]
+pub fn list_file_requests(question: u32, ids: Vec<String>, are_waiting: Vec<bool>) {
+    requests().list(question, ids.into_iter().zip(are_waiting).collect());
+}
+
+/// The app is done with a request: `outcome` is `chosen` (with the choice's `attempt` and the filter in use),
+/// `canceled` or `failed`. A text says what was wrong with the answer.
+#[napi]
+pub fn settle_file_request(id: String, outcome: String, attempt: Option<u32>, filter: Option<u32>) -> Option<String> {
+    let settled = match (outcome.as_str(), attempt) {
+        ("chosen", Some(attempt)) => Settled::Chosen { attempt, filter },
+        ("canceled", _) => Settled::Canceled,
+        _ => Settled::Failed,
+    };
+    requests().settle(&id, settled).err().map(String::from)
+}
+
+/// Lets go of the choice that is held for a request.
+#[napi]
+pub fn release_choice(id: String) {
+    requests().attempt(&id);
+}
+
+/// What the person confirmed. An empty name is the folder itself.
+#[napi(object)]
+pub struct NativePicked {
+    pub folder: Uint8Array,
+    pub folder_shown: NativeShown,
+    pub names: Vec<Uint8Array>,
+    pub shown: Vec<NativeShown>,
+    pub are_folders: bool,
+    pub may_be_new: bool,
+}
+
+/// What the dialog knew of an item: its `identity`, or that nothing had its name (`is_missing`), or neither: it
+/// was there and nothing proves which one it is.
+#[napi(object)]
+pub struct NativeShown {
+    pub identity: Option<Uint8Array>,
+    pub is_missing: Option<bool>,
+}
+
+/// What became of it, by the package's names. `items` are places in what was picked, and `attempt` is the held
+/// choice's.
+#[napi(object)]
+pub struct PinAnswer {
+    pub kind: String,
+    pub items: Option<Vec<u32>>,
+    pub attempt: Option<u32>,
+}
+
+fn answer(kind: &str) -> PinAnswer {
+    PinAnswer { kind: kind.into(), items: None, attempt: None }
+}
+
+/// JavaScript thread: looks at `picked` again and holds it for the request `id`, off this thread. What the last
+/// call for the request held is let go at once.
+#[napi(ts_return_type = "Promise<PinAnswer>")]
+pub fn pin_choice<'a>(env: &'a Env, id: String, picked: NativePicked) -> Result<Object<'a>> {
+    let (deferred, promise) = env.create_deferred::<PinAnswer, _>()?;
+    let attempt = requests().attempt(&id);
+    std::thread::Builder::new().name("kit-pin-wait".into()).spawn({
+        let picked = Picked::from(picked);
+        move || {
+            let answer = attempt.map_or_else(|| answer("superseded"), |attempt| pin(&id, attempt, picked));
+            deferred.resolve(move |_env| Ok(answer));
+        }
+    })?;
+    Ok(promise)
+}
+
+#[cfg(target_os = "linux")]
+use kit_core::file_requests::choice::Picked;
+
+#[cfg(target_os = "linux")]
+impl From<NativePicked> for Picked {
+    fn from(picked: NativePicked) -> Picked {
+        use kit_core::file_requests::choice::Shown;
+        use std::os::unix::ffi::OsStringExt;
+        let shown = |shown: NativeShown| match shown {
+            NativeShown { identity: Some(identity), .. } => Shown::Identified(identity.to_vec()),
+            NativeShown { is_missing: Some(true), .. } => Shown::Missing,
+            _ => Shown::Unproven,
+        };
+        Picked {
+            folder: std::ffi::OsString::from_vec(picked.folder.to_vec()).into(),
+            folder_shown: shown(picked.folder_shown),
+            items: picked.names.iter().map(|name| name.to_vec()).zip(picked.shown.into_iter().map(shown)).collect(),
+            are_folders: picked.are_folders,
+            may_be_new: picked.may_be_new,
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn pin(id: &str, attempt: u32, picked: Picked) -> PinAnswer {
+    use kit_core::file_requests::choice::{Looked, Looks, WITHIN, look};
+    static LOOKS: std::sync::OnceLock<Looks> = std::sync::OnceLock::new();
+    let folder = picked.folder.clone();
+    let looked = LOOKS.get_or_init(Looks::default).run(&folder, WITHIN, move || look(&picked));
+    if !requests().is_wanted(id, attempt) {
+        return answer("superseded");
+    }
+    let of_items = |kind: &str, items: Vec<u32>| PinAnswer { items: Some(items), ..answer(kind) };
+    match looked {
+        Ok(Looked::Same(choice)) => {
+            if requests().hold(id, attempt, choice) {
+                PinAnswer { attempt: Some(attempt), ..answer("pinned") }
+            } else {
+                answer("superseded")
+            }
+        }
+        Ok(Looked::Changed(items)) => of_items("changed", items),
+        Ok(Looked::NotAllowed(items)) => of_items("notAllowed", items),
+        Ok(Looked::FolderUnavailable) => answer("folderUnavailable"),
+        Err(_) => answer("noAnswer"),
+    }
+}
+
+/// Nothing asks for these dialogs elsewhere.
+#[cfg(not(target_os = "linux"))]
+struct Picked;
+
+#[cfg(not(target_os = "linux"))]
+impl From<NativePicked> for Picked {
+    fn from(_: NativePicked) -> Picked {
+        Picked
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn pin(_id: &str, _attempt: u32, _picked: Picked) -> PinAnswer {
+    answer("folderUnavailable")
+}

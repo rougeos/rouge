@@ -1,0 +1,134 @@
+// What passes between the app that shows other apps' Open and Save dialogs and the framework
+// (serveFileRequests.ts; README.md, "Dialogs for other apps").
+import type { EntryIdentity, Identity } from "@rouge-kit/fs";
+import type { FilePath } from "./filePath.ts";
+import type { FileFilter } from "./matchFilters.ts";
+
+export interface FileRequestServer {
+  /** What the app can show. The rest is refused before `choose` hears of it. */
+  readonly serves: readonly Served[];
+  /** Called once for each request. It settles with what the person did. A rejection is a failure. */
+  readonly choose: (request: FileRequest, turn: RequestTurn) => Promise<FileAnswer>;
+  /** The requests that the app has: those it works on and those whose dialog the person has. One that is not in it
+   *  for 15 seconds is ended by the desktop. */
+  readonly active: () => readonly ActiveRequest[];
+}
+
+export interface ActiveRequest {
+  readonly id: string;
+  /** The dialog's first picture is on the screen, and the app waits for the person. Not while the app prepares the
+   *  dialog, nor while it hands over a choice: that work has a time limit, the person has none. True again when a
+   *  choice was not taken and the person goes on choosing. */
+  readonly isWaitingForPerson: boolean;
+}
+
+export type Served =
+  | "openFiles" | "openSeveralFiles" | "openFolders" | "openSeveralFolders" | "save" | "saveSeveral"
+  /** Requests that have filters, of whatever kind. */
+  | "filters";
+
+/** What belongs to one request, from the call of `choose` until it settles. */
+export interface RequestTurn {
+  /** Aborted when nobody waits for the answer any more: close the dialog. Nothing says why. */
+  readonly signal: AbortSignal;
+  /** What the person confirmed: opens the folder, looks at each item in it, and holds the choice if all are still
+   *  what the dialog showed. It sends nothing. A new call lets go of what the last one held, at once. */
+  readonly pinChoice: (picked: Picked) => Promise<PinResult>;
+  /** Lets go of what is held: the person went back to choosing. */
+  readonly releaseChoice: () => void;
+}
+
+export type FileRequest = OpenRequest | SaveRequest | SaveSeveralRequest;
+
+interface AnyRequest {
+  /** Never the same twice while the app runs. */
+  readonly id: string;
+  /** Who asks, by the portal's word. The name is that of the installed app: safe to show. None: the app gave no
+   *  id, or none is installed under it. */
+  readonly app: { readonly id: string | undefined; readonly name: string | undefined };
+  /** The asking window. None: the dialog is one of its own. */
+  readonly parent: WindowParent | undefined;
+  /** Whether the dialog holds the asking window. */
+  readonly isModal: boolean;
+  /** The app's own words, cleaned and cut. None: this app's own. */
+  readonly title: string | undefined;
+  readonly acceptLabel: string | undefined;
+  /** Where to begin. Not checked: it may be missing. */
+  readonly folder: FilePath | undefined;
+}
+
+export interface OpenRequest extends AnyRequest {
+  readonly kind: "open";
+  readonly picks: "files" | "folders";
+  readonly allowsSeveral: boolean;
+  readonly filters: readonly FileFilter[];
+  /** The filter to begin with: its index in `filters`. None: the app named none of them. */
+  readonly filter: number | undefined;
+}
+
+export interface SaveRequest extends AnyRequest {
+  readonly kind: "save";
+  /** One name, never a path. */
+  readonly name: string | undefined;
+  /** The file that is being saved again. */
+  readonly file: FilePath | undefined;
+  readonly filters: readonly FileFilter[];
+  readonly filter: number | undefined;
+}
+
+/** One folder for several files, whose names the app gives: each one name, and none twice. */
+export interface SaveSeveralRequest extends AnyRequest {
+  readonly kind: "saveSeveral";
+  readonly names: readonly FilePath[];
+}
+
+/** Another app's window, as the desktop names it. For the window of the dialog and nothing else: never shown, and
+ *  never logged. */
+export interface WindowParent {
+  readonly handle: string;
+}
+
+export type FileAnswer =
+  | {
+    readonly kind: "chosen";
+    readonly choice: PinnedChoice;
+    /** The filter in use: its index in the request's. */
+    readonly filter: number | undefined;
+  }
+  | { readonly kind: "canceled" };
+
+export interface Picked {
+  readonly folder: FilePath;
+  /** What `identifyEntries` said of the folder when it was shown. */
+  readonly folderIdentity: Identity;
+  /** One, unless the request allows several. For several names to save, one for each, in their order. */
+  readonly items: readonly PickedItem[];
+}
+
+export interface PickedItem {
+  /** Its name in the folder, or "" for the folder itself. */
+  readonly name: FilePath;
+  /** What `identifyEntries` said of it when the person selected it: `missing` for a new name. */
+  readonly identity: EntryIdentity;
+}
+
+export type PinResult =
+  | { readonly kind: "pinned"; readonly choice: PinnedChoice }
+  /** Items that are now another file, are gone, or are there where nothing was: their indexes. Nothing is held. To
+   *  go on with what is there now, ask `identifyEntries` again and call once more. */
+  | { readonly kind: "changed"; readonly items: readonly number[] }
+  /** The disk did not answer within 5 seconds, or an earlier look at it still waits. */
+  | { readonly kind: "noAnswer" }
+  /** The folder is gone, is another one, or could not be opened. */
+  | { readonly kind: "folderUnavailable" }
+  /** Items that no app can be given: a link, a pipe, a device. Their indexes. */
+  | { readonly kind: "notAllowed"; readonly items: readonly number[] }
+  /** Another `pinChoice` or `releaseChoice` came after this one, or the signal was aborted. Nothing is held. */
+  | { readonly kind: "superseded" };
+
+declare const pinned: unique symbol;
+
+/** The open folder and its items. The framework's: the app only passes it on, to the same request. */
+export interface PinnedChoice {
+  readonly [pinned]: true;
+}
