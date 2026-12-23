@@ -215,6 +215,13 @@ pub(crate) fn enter(id: NodeId, o: Option<&Overlay>) {
     });
 }
 
+/// Whether what is being built goes to a popup. A popup's surface has nothing under it, so a
+/// material's blur there blurs nothing, and what is behind the popup would show through sharp: it is
+/// painted opaque instead (paint.rs), until the compositor blurs behind popups (T530).
+pub(crate) fn is_building_in_one() -> bool {
+    BUILDING.with(|b| b.borrow().last().is_some_and(|(_, popup)| *popup))
+}
+
 /// The view has built the node `enter` was given.
 pub(crate) fn leave(o: Option<&Overlay>) {
     if o.is_some() {
