@@ -9,10 +9,9 @@
 //   row      a name and a size beside it, in a row as wide as its content, at most 150 pt.
 //   grid     a panel with a heading over a grid of names, as a folder's in the dock.
 //   list     the same panel over rows, several elements in one control.
-//   ct-popovers              pressed, it shows the panels in a Popover, which is laid out apart from
-//                            the page: ct-pop-grid-plain, ct-pop-grid, ct-pop-list-plain,
-//                            ct-pop-list, one at a time and in one place; a press outside shows the
-//                            next.
+//   ct-open   each press opens the next of the panels in a Popover, which is laid out apart from the
+//             page: ct-pop-grid-plain, ct-pop-grid, ct-pop-list-plain, ct-pop-list. They open from
+//             one place, over the same part of the page.
 import { useState, type FC, type ReactNode } from "react";
 import { Button, CutTextTooltip, Popover } from "@rouge-kit/components";
 import { render } from "@rouge-kit/react";
@@ -105,12 +104,6 @@ const Line = tiwi.view`
   bg-fill-2
 `;
 
-// What the popovers open from.
-const Anchor = tiwi.view`
-  w-2
-  h-2
-`;
-
 const Grid = tiwi.view`
   flex
   flex-row
@@ -178,7 +171,7 @@ const InPopover: FC<InPopoverProps> = props => {
   const testID = isAround ? `ct-pop-${layout}` : `ct-pop-${layout}-plain`;
 
   return (
-    <Popover label={t`Downloads`} anchor="ct-anchor" align="start" testID={testID} onClose={onClose}>
+    <Popover label={t`Downloads`} anchor="ct-open" align="start" testID={testID} onClose={onClose}>
       <Names layout={layout} isAround={isAround} testID={`${testID}-names`} />
     </Popover>
   );
@@ -201,22 +194,23 @@ const Case: FC<CaseProps> = props => {
 };
 
 const App: FC = () => {
-  // How many popovers were shown before this one.
-  const [shown, setShown] = useState<number | undefined>(undefined);
-  const popover = shown === undefined ? undefined : POPOVERS[shown];
+  const [opened, setOpened] = useState(0);
+  const [isOpen, setIsOpen] = useState(false);
+  const popover = isOpen ? POPOVERS[opened - 1] : undefined;
 
-  return shown === undefined ? (
+  const openNext = () => {
+    setOpened(opened + 1);
+    setIsOpen(true);
+  };
+
+  return (
     <Page>
       <Side>{CASES.map(name => <Case key={name} name={name} isAround />)}</Side>
       <Side>
+        <Button size="small" testID="ct-open" onPress={openNext}><Tr>Open the next popover</Tr></Button>
         {CASES.map(name => <Case key={name} name={name} isAround={false} />)}
-        <Button size="small" testID="ct-popovers" onPress={() => setShown(0)}><Tr>In popovers</Tr></Button>
       </Side>
-    </Page>
-  ) : (
-    <Page>
-      <Anchor testID="ct-anchor" />
-      {popover ? <InPopover key={shown} layout={popover.layout} isAround={popover.isAround} onClose={() => setShown(shown + 1)} /> : undefined}
+      {popover ? <InPopover layout={popover.layout} isAround={popover.isAround} onClose={() => setIsOpen(false)} /> : undefined}
     </Page>
   );
 };

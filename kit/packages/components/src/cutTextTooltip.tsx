@@ -37,8 +37,8 @@ export interface CutTextTooltipProps {
 //
 
 // Its content's size and no more, and it gives way as a cut text does: a text around which it goes
-// stays where it was. It takes no share of the room it stands in (`grow`): in a parent sized by its
-// content there is none, and it would have no height.
+// stays where it was. Not `grow`, whose own size counts as none: a popover sized by its content
+// would leave the names no height, and a row no width.
 const Layout = tiwi(Column)`
   shrink
 `;

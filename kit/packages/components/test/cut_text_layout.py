@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """CutTextTooltip changes nothing in the layout around it (T957). It is an element of its own around
-the names, and it used to take a share of its parent's room: in a parent that takes its size from its
-content there is none to share, and a panel of names was as high as its heading alone.
+the names, and it used to take a share of its parent's room (`grow`), its own size counting as none.
+A popover of names was then as high as its heading alone, and a name beside another text in a row had
+no width.
 
 test/app/cutTextLayout.tsx draws each case with the control and without it, in boxes sized by their
 content, in height and in width, then two of them in a Popover, which is laid out apart from the page.
@@ -61,21 +62,21 @@ def main():
         for case in CASES:
             compare(case, seen(a, f"ct-{case}"), seen(a, f"ct-{case}-plain"))
         rest(a, "ct.tip", "ct-height-names-tip", "ct-height-text")
-        # One popover at a time: a press on the button shows the first, one outside it the next.
-        where = centre(a, "ct-popovers")
+        # Of the page, and not under a popover: in the window, whose place on the screen is its own.
+        button, away = centre(a, "ct-open"), centre(a, "ct-fits")
         for case in ("pop-grid", "pop-list"):
-            boxes = []
+            boxes = {}
             for id in (f"ct-{case}-plain", f"ct-{case}"):
-                press(*where)
-                where = (5, 5)
+                press(*button)
                 time.sleep(0.6)
                 a.inspect.idle(5)
                 a.inspect.snapshot(os.path.join(T.SHOTS, f"{id}-page.png"))
-                boxes.append(seen(a, id))
-            compare(case, boxes[1], boxes[0])
-            if case == "pop-grid":
-                rest(a, "ct.pop-tip", "ct-pop-grid-names-tip", "ct-pop-grid-names-0")
-        pointer("move", 5, 5)
+                boxes[id] = seen(a, id)
+                if id == "ct-pop-grid":
+                    rest(a, "ct.pop-tip", "ct-pop-grid-names-tip", "ct-pop-grid-names-0")
+                press(*away)  # which closes it
+                time.sleep(0.4)
+            compare(case, boxes[f"ct-{case}"], boxes[f"ct-{case}-plain"])
     finally:
         a.stop()
     sys.exit(len(failures))
