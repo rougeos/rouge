@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:21Z
+updated: 2026-12-23T10:17Z
 ---
 
 ## Goal
@@ -53,3 +53,8 @@ Any app or wallpaper with a large gradient pays it, and an older laptop pays mor
   - The quad broken on purpose (each edge 1 pixel in instead of out) differs in 10,111 pixels, so the comparison sees that fault.
   - The new check, gradients on the GPU painter against the CPU painter, fails with the patch AND without it: 1.7 to 1.8% of the pixels differ, at most by 188 of 255. The two painters already draw something on that page differently today. A short run is sending both pictures back to find what.
   - The type check is clean.
+- 2026-12-23T10:17Z Why the new check failed: the page, not the patch and not a fault in a painter.
+  - All the differences were in the two boxes turned by 12 degrees. The CPU painter turns a layer by quarters only; with the GPU ruled out, it draws any other angle upright, as its own notes say.
+  - The page now turns them by half, which both painters draw, and hides the scroll bars, which fade between two pictures.
+  - The 12-degree boxes stay in the comparison of the old renderer with the new one; there they are the same on Linux, pixel for pixel.
+  - The same run (today's, broken on purpose, patched) is queued again. The compile on the Mac waits for it.

@@ -5,7 +5,7 @@ status: in-progress
 owner: t448-resize-corners
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T10:07Z
+updated: 2026-12-23T10:11Z
 blocked: waiting for the owner's answer
 waiting: the owner
 ---
@@ -91,3 +91,6 @@ Lean: 1
 - 2026-12-23T10:07Z Both outside readers have read landing 1. Nine points to fix and one sentence of the doc to correct; none changes the rule.
   - The ones that matter to a person: a launch that arrives while the app is still starting now brings its window forward, and one app cannot keep others from asking for attention.
   - The checks move from the build machine to the hosted runs. The landing still waits for the owner's answer.
+- 2026-12-23T10:11Z Both outside readers have answered on landing 1, and the coordinator checked each point and ruled on it: nine to fix in code, one in the note, three to check. The job on the old head is stopped.
+  - Main is merged again (T609's listener is in it; its one conflict in the check is joined).
+  - Next: the checks first, seen to fail, then the fixes; built on a Linux machine under the shared lock.
