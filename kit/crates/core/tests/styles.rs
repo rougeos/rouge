@@ -135,6 +135,8 @@ fn a_glyph_without_an_outline_is_drawn_filled_by_itself() {
     assert_eq!([false, true].map(|asked| glyph(3).is_drawn_filled(asked)), [false, false]);
     assert_eq!(glyph(1).faint, None);
     assert_eq!(glyph(2).faint.as_deref(), Some("M3 2h18v3H3z"));
+}
+
 /// The outline drawn by the icon of row `i` of list 5, whose rows draw the icon in field `icon`.
 fn row_icon(t: &Tree, i: usize) -> Option<String> {
     let list = &t.lists[&5];
