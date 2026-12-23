@@ -33,12 +33,22 @@ Each entry says what changed, and one of:
   [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
   within 20 ms is answered later, when they are (within 10 s as before), and the app takes other
   launches meanwhile. One such open at a time: another open that comes while it is read is
-  answered `com.rougeos.Launch.Busy`, and `kit-react start` sends it again every 250 ms, within its
-  12 s.
+  answered `com.rougeos.Launch.Busy`, before anything of it is read, and `kit-react start` sends it
+  again every 250 ms, within its 12 s.
   - An app's `onLaunch` may now see an activate or an action before an open that came earlier and
     is still being read.
   - An open being read when the app closes is answered `com.rougeos.Launch.Ending`, so the
     launcher sends it to the app's next process.
+  - An open of more than 64 URIs, or of one over the length bound, is refused before any path is
+    read; an open of no URI is an activate. An open whose reading fails inside the app (a fault
+    of ours, not a slow disk) is answered `org.freedesktop.DBus.Error.Failed`, not `Stalled`.
+  - At most four reads for launches are under way at once, those in flight counted with those
+    stuck: with four, an open and a caller that must be looked under are refused `Stalled` at
+    once, as before.
+  - A start by the bus (`--from-bus`): a launch taken while its first call, a slow open, is read
+    is its first launch, whatever the order. A start with no call opens nothing, even if it
+    loses its bus connection at once. A call that comes once its quiet time is over is answered
+    `com.rougeos.Launch.Ending`: our launcher sends it again, another caller must.
   - The renderer's pin moves to `c1ac1d45` (`pin-2026-12-23b`), for the bus library's deferred
     reply (kit/patches/rune/README.md); it also holds `b6b84cf9`, which changes nothing unless a
     host asks for it.
