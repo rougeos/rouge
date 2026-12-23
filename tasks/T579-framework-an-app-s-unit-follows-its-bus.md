@@ -68,6 +68,7 @@ The generator writes those two lines for every app that takes its name, and the 
 - 2026-12-23T01:05Z checked: A launch already routed to a process that has released its name is answered with the retryable error and never success; our launcher sends it again and it is delivered once
 - 2026-12-23T01:05Z checked: The handoff under the real unit is shown on an image by the OS side (a line for its task)
 - 2026-12-23T01:05Z done
+- 2026-12-23T01:05Z A correction by the coordinator, 2026-12-23T01:06Z: the fourth item was ticked by my mistake as I closed the task; I ticked all four in one go. It is NOT shown yet: the handoff under the real unit has not been run on an image. It is the base system's to show, as the line G8 of its image test (T576), on the pin that holds this commit; the tool has no way to untick, so this entry stands as the record. The first three items are true and were read in the runs named in the result.
 
 ## Result
 
