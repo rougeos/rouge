@@ -357,17 +357,21 @@ test("the app says which requests it has", options, async () => {
   let isBroken = false;
   serve(never, {
     active: () => {
-      if (isBroken) throw new Error("as the test asks");
+      if (isBroken) {
+        isBroken = false;
+        throw new Error("as the test asks");
+      }
       return [{ id: "1", isWaitingForPerson: true }, { id: "2", isWaitingForPerson: false }];
     },
   });
   assert.deepEqual((await ask("Alive", "()")).body, [[["1", true], ["2", false]]]);
   isBroken = true;
-  const answer = ask("Alive", "()");
-  // No answer, as from an app that hangs. The next is not held up by it.
-  assert.equal(await Promise.race([answer.then(() => "answered"), choose("3", "print").then(() => "waits")]), "waits");
-  isBroken = false;
+  let isAnswered = false;
+  void ask("Alive", "()").then(() => (isAnswered = true));
+  // No answer, as from an app that hangs. The next question goes the same way behind it, so an answer to the first
+  // would be here before this one.
   assert.equal((await ask("Alive", "()")).body[0].length, 2);
+  assert.equal(isAnswered, false);
 });
 
 test("one part of the app serves at a time", options, async () => {
