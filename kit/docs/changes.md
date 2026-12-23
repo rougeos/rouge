@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A window that opens at its document's size: `<Window initialContentSize>`** (T668;
+  [app-structure.md](app-structure.md#a-window-that-opens-at-its-documents-size)).
+  - `initialContentSize={{ width, height, isProportional }}` is the size of the content alone, in
+    points. The framework adds the title bar, the insets and a sidebar, keeps the window within the
+    screen and over `kit.minSize`, and shows no resize.
+  - The last size given before the window is first shown counts. Give it before the picture itself
+    where it can be read first: past 150 ms of `isLoading` the window opens at `kit.size`.
+  - An app that adds the height of our title bar to its `kit.size` by hand can stop doing it.
+  - Our compositor now tells every window a room 8 points smaller at each end of the screen, less
+    the bar and the dock: a window that keeps within it no longer touches them.
+
 - **New. The person's Projects folder: `projects` in `folders.standard`** (T689, D407), beside
   `documents` and `downloads` and under the same rules: a directory that is there now, strictly
   inside Home, links followed, never guessed by its name.

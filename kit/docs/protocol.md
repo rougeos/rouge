@@ -55,6 +55,14 @@ ops, so a frame waiting for rows learns that nothing more is coming), and `trace
 timings the interface measured for the commit, for diagnostics only; a backend may record or
 ignore it.
 
+Two serve the window's first showing, each sent when it changes: `loading` says whether the open
+window shows its loading state ([proposals/first-content.md](proposals/first-content.md)), and
+`content_size` is the size its content is to be first shown at, `{"width", "height",
+"is_proportional"?}` in points, or null when the app gives none
+([proposals/window-content-size.md](proposals/window-content-size.md)). The last one before the
+window is shown counts. With `tells_late_size: true` (development) one that comes later is said in
+the app's log.
+
 ## Motion
 
 What moves is decided per element, as CSS transitions do; whether anything moves at all is
@@ -260,6 +268,7 @@ Props are defined by what they mean, not by any renderer's types.
 | `window_controls` | `{"start", "center"}`: in a window opened without its title bar, the window's own controls go here, the first one's start edge at `start` and their vertical center at `center`, in window points from the window's top and start edge. The backend makes the node as wide as the controls, and takes it out of the layout when the window has none over its content ("The window's title bar", below). |
 | `window_radius` | In a window opened without its title bar: the window's corners are this round, in points, where the platform rounds and shades the window for the app (on Linux, our compositor). Elsewhere it does nothing ("The window's title bar", below). |
 | `is_window_material` | This element's background is the window's material: where the platform blurs what is behind a window (on Linux, our compositor), it is asked to, behind this element, and `translucent:` styles apply. Elsewhere it does nothing ("The window's material", below). |
+| `is_window_content` | This element is the window's content, inside its bar and insets: what a batch's `content_size` is the size of. The backend measures what the window draws around it. Of one inside another, the inner counts; with none, the content is the whole window. |
 | `src` | Development builds only: where the element was written, `{"at": [file, line, column] \| null, "use": [file, line, column, component] \| null}`. `at` is a host element's own JSX; `use` is the nearest component use (a Tiwi styled component, a function component). Positions are those the JSX compiler saw, after the style compiler; tools map them back to the file's lines ([canvas-control.md](canvas-control.md)). The core keeps it for the inspect interface and ignores it otherwise. |
 
 A style's text-field parts: `caret` (the caret's colour), `ph` (the placeholder's colour) and

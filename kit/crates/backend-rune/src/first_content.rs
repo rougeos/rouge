@@ -8,27 +8,59 @@
 //! released when a batch says it no longer is, or 150 ms after that first batch, counted once,
 //! by a timer of its own that a busy JavaScript thread cannot stretch.
 //!
+//! A window whose app gave the size of its content (`<Window initialContentSize>`, T668) takes it
+//! between its release and its first frame: the last size given before that frame counts, and a
+//! later one does nothing (content_size.rs works out the window's).
+//!
 //! A window with no content is never shown, however long (the owner's answer, 2026-12-23). After
 //! 1 s the app's log says that it is still held, naming the app.
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use kit_core::backend::ContentSize;
+
 /// How long a loading window waits for its content past its first commit.
 const LOADING_WAIT: Duration = Duration::from_millis(150);
 /// When a window with no first commit is said to be still held.
 const STILL_HELD_AFTER: Duration = Duration::from_secs(1);
 
-/// The window open now, by its number: whether it was released, whether it said it loads, and
-/// whether its loading wait was started.
+/// The window open now, by its number: whether it was released, whether it said it loads, whether
+/// its loading wait was started, and the size of its content.
 struct State {
     window: u64,
     released: bool,
     loading: bool,
     waiting: bool,
+    /// The size the open `<Window>` gives its content, as last told.
+    content_size: Option<ContentSize>,
+    /// The window's first size is settled: a content size given now does nothing.
+    sized: bool,
+    /// A content size that came too late was said in the app's log for this window.
+    said_late: bool,
+    /// A window of this process took its size from its content, and the renderer would give it to
+    /// the next one made: that one is given the size the app's windows open at.
+    left_size: bool,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { window: 0, released: true, loading: false, waiting: false });
+static STATE: Mutex<State> = Mutex::new(State {
+    window: 0,
+    released: true,
+    loading: false,
+    waiting: false,
+    content_size: None,
+    sized: true,
+    said_late: false,
+    left_size: false,
+});
+
+/// The size the app's windows open at when their content gives none (`kit.size`).
+static OPENING_SIZE: OnceLock<(f32, f32)> = OnceLock::new();
+
+/// At the app's start, before its window.
+pub(crate) fn set_opening_size(size: (f32, f32)) {
+    let _ = OPENING_SIZE.set(size);
+}
 
 fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -60,6 +92,8 @@ pub(crate) fn window_made() {
         s.window += 1;
         s.released = false;
         s.waiting = false;
+        s.sized = false;
+        s.said_late = false;
         s.window
     };
     let _ = std::thread::Builder::new().name("kit-first-content".into()).spawn(move || {
@@ -75,12 +109,26 @@ pub(crate) fn window_made() {
 }
 
 /// A batch was applied (or a window opened on what was applied before): `has_content` when the
-/// tree has something in it, `loading` when the batch says the window's loading state changed.
-pub(crate) fn applied(has_content: bool, loading: Option<bool>) {
+/// tree has something in it, `loading` when the batch says the window's loading state changed,
+/// `content_size` when it says the size of its content did (`tells_late`: one that comes too late
+/// is said in the log, for the app's developer).
+pub(crate) fn applied(has_content: bool, loading: Option<bool>, content_size: Option<Option<ContentSize>>, tells_late: bool) {
     let window = {
         let mut s = state();
         if let Some(l) = loading {
             s.loading = l;
+        }
+        if let Some(size) = content_size {
+            s.content_size = size;
+            if let Some(size) = size.filter(|_| s.sized && tells_late && !s.said_late)
+                && crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed)
+            {
+                s.said_late = true;
+                eprintln!(
+                    "kit: initialContentSize {}x{} came after the window was shown and was not used: a window keeps the size it was first shown at",
+                    size.width, size.height
+                );
+            }
         }
         if s.released || !has_content || !crate::closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed) {
             return;
@@ -116,15 +164,39 @@ pub(crate) fn hold() -> &'static str {
 
 /// The window numbered `window` shows: its next frame is drawn and presented.
 fn release(window: u64) {
-    {
+    let is_fitted = {
         let mut s = state();
         if s.window != window || s.released {
             return;
         }
         s.released = true;
-    }
+        let is_fitted = s.content_size.is_some() || s.left_size;
+        s.sized = !is_fitted;
+        is_fitted
+    };
     crate::launches::trace_first("release");
-    if let Some(h) = crate::HANDLE.get() {
+    let Some(h) = crate::HANDLE.get() else { return };
+    if is_fitted {
+        h.app.release_first_present_fitted(move |size, room| first_size(window, size, room));
+    } else {
         h.app.release_first_present();
+    }
+}
+
+/// The size the window numbered `window` is first shown at, laid out at `size` now and with
+/// `room` on its screen; None keeps the size it has. On the window's thread, nothing drawn yet.
+fn first_size(window: u64, size: (f32, f32), room: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    let content = {
+        let mut s = state();
+        if s.window != window {
+            return None;
+        }
+        s.sized = true;
+        s.left_size = s.content_size.is_some();
+        s.content_size
+    };
+    match content {
+        Some(content) => Some(crate::content_size::window_size(content, size, room)),
+        None => OPENING_SIZE.get().copied(),
     }
 }

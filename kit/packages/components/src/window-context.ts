@@ -1,7 +1,7 @@
 // What a window frame (windowFrame.tsx) tells what is inside it, and what a desktop that draws
 // its windows itself tells the frames inside it: the window's layout, whether a list is in the
-// unified layout's rounded card, the canvas's previews of the unified layout's tone, and the bar's
-// measures (the toolbar inset, barMetrics).
+// unified layout's rounded card, whether the window is the app's own, the canvas's previews of the
+// unified layout's tone, and the bar's measures (the toolbar inset, barMetrics).
 import type { TrackEvent } from "@rouge-kit/react";
 import { createContext, useContext } from "react";
 
@@ -44,6 +44,8 @@ export const WindowChromeContext = createContext<WindowChrome>({});
 export const WindowLayoutContext = createContext<WindowLayout>("divided");
 export const WindowChromePreviewContext = createContext<WindowChromePreview | undefined>(undefined);
 export const WindowCardContext = createContext(false);
+/** Whether the frame around is the app's own window (`isAppWindow`), not a drawn one. */
+export const AppWindowContext = createContext(false);
 
 /** The layout of the window this is in (`divided` outside any). An app's sidebar draws its own
  *  background and edge only when divided. */

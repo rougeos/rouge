@@ -213,6 +213,11 @@ export interface BaseProps {
    *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
    *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
   isWindowMaterial?: boolean;
+  /** This element is the window's content, inside its bar and insets: what a `<Window>`'s
+   *  `initialContentSize` is the size of. The components' `WindowFrame` and `WindowContent` say it
+   *  in an app's own window; of one inside another, the inner counts. With none, the content is
+   *  the whole window. */
+  isWindowContent?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */

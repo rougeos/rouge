@@ -1,11 +1,12 @@
 # A window whose first size comes from its document
 
 **Status: the design for T668, 2026-12-23.** The kit coordinator has ruled on it and the apps side
-agrees (section 9). Nothing of it is built: code waits until T590 (a window's first presentation
-waits for its first content) is on main.
+agrees (section 9). The prop is written, with the renderer's patch and the compositor's 8 points
+(section 8); `useDisplayScale` is not. What an app's author needs is in
+[app-structure.md](../app-structure.md#a-window-that-opens-at-its-documents-size).
 
 **How claims are marked.** **(R)** read in our code, on main or on T590's branch, and not run.
-**(P)** proposed here. **(C)** conjecture, to be tried when the code is written.
+**(P)** proposed here. **(C)** conjecture, as the design was written.
 
 The owner's words, on Preview (T643, 2026-12-23): "Also, I think the default should be that the
 window opens at the exact size of the image, except for content under the window min size (in which
@@ -58,9 +59,9 @@ interface ContentSize {
 
 - **The name (P).** `initial` is what the library already calls a value read once
   (`initialScroll`, `initialSelection`). `default` is its word for an uncontrolled value.
-- **What the content is (P).** The area of the window's `WindowContent`. In a window with no
-  `WindowContent`, the whole area the app draws in. A sidebar, a toolbar and the insets are outside
-  it, whatever their sizes are.
+- **What the content is (P).** The area of the window's `WindowContent`. In a `WindowFrame` with no
+  `WindowContent`, what is under its bar; in a window with neither, the whole area the app draws in.
+  A sidebar, a toolbar and the insets are outside it, whatever their sizes are.
 - **A value that is not a size** (zero, negative, not finite) counts as none given, and a line in
   the app's log says so.
 - **A later value.** In development, one line a window says that the size came after the window was
@@ -193,7 +194,8 @@ What T565 has to hold for this to work (P):
 | The app starts with a document | `initialContentSize` sizes its window |
 | The app runs with no window, and a document is opened from the dock or the launcher | the app renders a `<Window>`: the same |
 | The document in an open window is replaced | the window keeps its size |
-| The app closes its window and renders another (`<Window key={…}>`) | a new window, sized by its own prop |
+| The app removes its `<Window>`, and renders another later | a new window, sized by its own prop |
+| The app replaces its `<Window>` in one commit (another `key`) | the same window, which keeps its size: it is not closed and opened again (R) |
 | A window for each document, side by side | **not possible yet** |
 | macOS | the same prop and the same result; each start is its own process there today (R) |
 
@@ -204,8 +206,9 @@ built. If the owner chooses that, Preview waits for it; this prop does not chang
 Preview does not replace an open document without saying so, as a way around the missing windows
 (the apps side, 2026-12-23).
 
-A new window never takes the size of the one before it in the same process (C). The renderer may
-keep the last size when it makes a window again, so a check covers it.
+A new window never takes the size of the one before it in the same process. The renderer keeps the
+last size asked when it makes a window again (R), so the backend gives a window without the prop
+`kit.size` after one that had it, and a check covers it.
 
 ## 6. A slow document
 
@@ -259,7 +262,10 @@ launcher and Preview itself are looked at on the image before the task is done.
 
 ## 8. How it would be built
 
-For the kit coordinator; nothing here shows in what an app writes. All of it was read, none tried.
+For the kit coordinator; nothing here shows in what an app writes. This is what was read before the
+code; the code is in `crates/backend-rune/src/content_size.rs` and `first_content.rs`, and the
+renderer's patch in `patches/rune/README.md` ("a held window released at a size chosen from its
+content").
 
 - **The way in.** The size travels with the batch that carries the first content, beside T590's
   `loading`, and is applied before the hold is released. On macOS a release orders the window in
@@ -310,6 +316,6 @@ In order: the prop and the size on Linux with the fork's patch and the first che
 - With no size at 150 ms, the window opens at `kit.size` with its loading state, and the picture is
   then fitted with no visible resize.
 
-**Open.** The owner's, already asked by the apps side in T685: a point or a screen pixel, a window for each
-document or one that is reused, and a PDF's first size. For a PDF kept at 920 × 620, Preview leaves
-the prop out and `kit.size` applies.
+**Open.** The owner's, already asked by the apps side in T685: a point or a screen pixel, a window
+for each document or one that is reused, and a PDF's first size. For a PDF kept at 920 × 620,
+Preview leaves the prop out and `kit.size` applies.

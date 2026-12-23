@@ -142,6 +142,24 @@ pub struct Batch {
     /// changes: the window's first present waits a little more for its content while it does
     /// (docs/proposals/first-content.md).
     pub loading: Option<bool>,
+    /// The size the app's open window is to be first shown at (`<Window initialContentSize>`),
+    /// sent when it changes; `Some(None)`: it gives none. The last one before the window is shown
+    /// counts (docs/proposals/window-content-size.md).
+    pub content_size: Option<Option<crate::backend::ContentSize>>,
+    /// The interface runs in development: a `content_size` that comes too late to be used is said
+    /// in the app's log.
+    pub tells_late_size: bool,
+}
+
+/// `{"width": W, "height": H, "is_proportional": bool}`, the last left out when false; anything
+/// that is not a size counts as none (the interface has said so already).
+fn content_size(v: &Value) -> Option<crate::backend::ContentSize> {
+    let side = |k: &str| v.get(k).and_then(Value::as_f64).map(|s| s as f32).filter(|s| s.is_finite() && *s > 0.0);
+    Some(crate::backend::ContentSize {
+        width: side("width")?,
+        height: side("height")?,
+        is_proportional: v.get("is_proportional").and_then(Value::as_bool).unwrap_or(false),
+    })
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -232,6 +250,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
     let animate = v.get("animate").and_then(Value::as_bool).unwrap_or(false);
     let answers = v.get("answers").and_then(Value::as_u64);
     let loading = v.get("loading").and_then(Value::as_bool);
+    let content_size = v.get("content_size").map(content_size);
+    let tells_late_size = v.get("tells_late_size").and_then(Value::as_bool).unwrap_or(false);
     let trace = v.get("trace").filter(|t| !t.is_null()).cloned();
     let input = v.get("input").and_then(|i| {
         let f = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(0.0);
@@ -289,7 +309,7 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             t => return Err(format!("unknown op {t}")),
         });
     }
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading })
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, content_size, tells_late_size })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust
@@ -324,6 +344,16 @@ pub fn encode_batch(b: &Batch) -> String {
     }
     if let Some(l) = b.loading {
         v["loading"] = json!(l);
+    }
+    if let Some(size) = b.content_size {
+        v["content_size"] = match size {
+            Some(s) if s.is_proportional => json!({"width": s.width, "height": s.height, "is_proportional": true}),
+            Some(s) => json!({"width": s.width, "height": s.height}),
+            None => Value::Null,
+        };
+    }
+    if b.tells_late_size {
+        v["tells_late_size"] = json!(true);
     }
     if let Some(i) = &b.input {
         v["input"] = json!({"n": i.n, "received": i.received, "handled": i.handled, "committing": i.committing, "sent": i.sent});

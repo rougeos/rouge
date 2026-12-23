@@ -352,6 +352,7 @@ Patches added after this base, with the checks their authors named (not reverted
 | A popup opened at the size its content lays out to (`popup-fitted-open.patch`, `03710ffd`, tag `pin-2026-12-22m`): `PopupHost::open_fitted`, no measuring copy and no frame spent on it. If `open()` gives another id than the one it predicted, the popup opens without the laid-out runtime; the caller sets its content as after `open()`. | none on `main` yet: behaviour `overlay-surfaces` (`os.surface.steps`: opened within a few ms of the view) lands with the popup path | T535 |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`, tag `pin-2026-12-23b`): `CallContext::defer` and `Reply::send`, a reply dropped unsent answered `Failed` | behaviour `launches`, part `serving`: `launches.serving.slow-open-activate`, `.second-slow-open-busy`, `.busy-sent-again`, `.deferred-at-closing`, `.deferred-panic`, `.deferred-early`; `launches.from-bus.slow-first-open-then-activate`. Without the patch kit does not build (`bus.rs`) | T584 |
 | A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`, tag `pin-2026-12-23c`): `App::hold_first_present(bound)` and `AppHandle::release_first_present`, a held window's frames skipped and its motion run once released | behaviour `first-content` (`first-content.*`), macOS `os.mac.first-content.first-shown-holds-content`; its motion after the release: parts `main`, `fade`, `table-columns`, `lists`, `prototypes`. Without the patch kit does not build (`first_content.rs`) | T590 |
+| A held window released at a size chosen from its content (`proposed/first-present-fitted.patch`, not in the pin yet): `AppHandle::release_first_present_fitted(fit)`, the content laid out undrawn, `fit` given the window's size and its screen's room, the size applied before the first frame | behaviour `content-size` (`content-size.*`). Without the patch kit does not build (`first_content.rs`) | T668 |
 
 ## Worth offering upstream
 
@@ -399,6 +400,7 @@ This is the renderer's part of the running list of patches that their own projec
 | One corner radius for every selection highlight (`9944ebd3`) | yes | a small general setting, default unchanged; square highlights are a common look |
 | A method call on the bus answered later (`dbus-deferred-reply.patch`, `c1ac1d45`) | yes | any service whose answer waits on slow work needs it; opt-in, nothing changes for a handler that does not defer |
 | A window's first present held until the app releases it (`first-present-hold.patch`, `f5cda955`, `0a1cf38f`) | yes, once Windows has it | an option, off by default: any app that would rather open a moment later than open blank needs it |
+| A held window released at a size chosen from its content (`proposed/first-present-fitted.patch`) | yes, with the hold it follows | opt-in: any viewer that opens at its document's size needs the room of the screen and what surrounds the content before its first frame |
 
 ## The patches
 
@@ -1890,6 +1892,30 @@ window there is for the next one made.
   and `prototypes` and the conformance suite on the CPU painter. Run some of those too after any
   change here.
 - In the pin since 2026-12-23: `0a1cf38f` (tag `pin-2026-12-23c`), on `c1ac1d45` (b).
+
+### Window: a held window released at a size chosen from its content (T668)
+
+`proposed/first-present-fitted.patch`, written on `0a1cf38f` (`pin-2026-12-23c`) and needing the
+hold above. `AppHandle::release_first_present_fitted(fit)` releases a held window whose first size
+depends on what is in it. While nothing is drawn the host runs the view and the layout at the size
+the window has, then calls `fit` on the window's thread with that size and the room its screen gives
+it, and applies the size it returns before the first frame. After a change it lays out and asks
+once more, for content whose surroundings depend on the size.
+
+- Why: `<Window initialContentSize>` (docs/proposals/window-content-size.md). An app knows its
+  document's size, not what the frame draws around it, nor the room on the screen. Our backend
+  measures the first and is told the second (`crates/backend-rune/src/content_size.rs`). A size
+  asked after the first frame would be seen as a resize.
+- On Wayland the choice is made at the gate of the next frame, after the window's first configure,
+  which carries the room (`xdg_toplevel.configure_bounds`; `WindowExtWayland::
+  wayland_suggested_bounds`, new). A size asked by an app was never held to it before.
+- On macOS the room is the screen's visible area less the window's own frame, and the size is
+  applied and centred before the window is ordered front.
+- Limits: on X11 the window is on screen already, so the change is seen. On Windows, where nothing
+  is held, a release with a choice leaves the size alone. A maximized or tiled window keeps the size
+  for when it floats.
+- Its proof: the behaviour part `content-size`, whose `big-*` cases fail where the room is not
+  given. No unit case of the renderer's is written, as its suite is never run here.
 
 ## Open
 
