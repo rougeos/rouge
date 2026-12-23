@@ -1,7 +1,8 @@
 # Several surfaces, or windows, in one program (T808, T820)
 
-**Status: a design, 2026-12-23, approved by the kit coordinator. Step 1 (section 7) is being
-built.** The parts of the desktop run as one
+**Status: a design, 2026-12-23, approved by the kit coordinator. Steps 1 to 3 (section 7) are
+built; what a developer reads is in [shell-surfaces.md](../shell-surfaces.md), "Several surfaces".**
+Where it was built another way than proposed, "Built" says so. The parts of the desktop run as one
 program (D236), so one program must show several surfaces at once: the bar, the dock, the
 notifications, the overlays, the launcher. Files wants several windows in one program (T820). Both
 stand on the same ground, so the core and the protocol are designed once, here.
@@ -78,9 +79,9 @@ render(
   with a line.
 - **Order.** Surfaces of one level are stacked in the order they were first shown, as the display
   server does it. An app that needs one above another gives it a higher level.
-- **`display`** takes a display's name. Today any name gives the main display, with a line (R). (P)
-  A name that is there is used; one that is not gives the main display and one line; and a surface
-  whose display goes away is told `onClose`, as now.
+- **`display`** takes a display's name. A name that is there is used. One that is not gives the main
+  display and one line. A surface whose display goes away is told `onClose`, as before. Built: one
+  that waits on the main display for the one it names goes to it when that one comes.
 - **What goes away:** the line that only the first surface is shown, and two limits of today: a new
   `name`, and a `keyboard` changed to or from `onPress`, take effect at the next start (R). Ruled:
   each replaces the surface right away. It is closed and made again in one commit, and its content
@@ -140,10 +141,12 @@ The third. All roots are drawn on one thread, so sharing needs no lock.
 - the surface itself: the overlay, its name, what was last asked of it, whether it was ever shown,
   the batches that wait for its first frame, the line about content that is too thick (`shell.rs`)
 - the display's scale (`display_scale.rs`)
-- the material's parts, size and ground (`material.rs`)
 - a frame asked for by a check, and the wait for it (`present.rs`)
 - the numbering of the pointer's inputs, for the drags' delay (`drags.rs`)
 - which root an inspect request means (`inspect.rs`, which knows surfaces by name already)
+
+Built: the material's parts, size and ground (`material.rs`) are a window's only, as its shape is.
+They are for T820 (section 5).
 
 What is kept by node (rectangles, offsets, pictures, lists, templates, drags) stays as it is.
 
@@ -169,6 +172,7 @@ None of it is in T808. All of it hangs from the root, so T808 leaves the place f
   and their release before the window goes (T668, T766), all for one window today (R).
 - **Activation**: which window has the keyboard, the menu bar's commands for that one (D220), and a
   launch that brings a certain one forward.
+- **Its material**: the parts, the size and the ground, one set for the program today (R).
 - **Its overlays**: menus in surfaces of their own hang from one window today (`popups.rs`, R).
 - **Another way in the renderer**: `open_shared_window` gives a second window on the same state (R),
   where a surface is an overlay with its own. With the tree shared as above, both read one tree.

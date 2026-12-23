@@ -362,7 +362,7 @@ pub(crate) fn displays_changed(_e: &rune::DisplayEvent, _displays: &[rune::Displ
 fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host> {
     let keys = if takes_keys_on_press(s) { KeyPolicy::OnDemand } else { KeyPolicy::Exclusive };
     let options = OverlayOptions { placement: Some(placement(s)), display: display(s), keys, input: input(s.pointer), ..OverlayOptions::default() };
-    OverlaySpec::new(overlay, (0.0, 0.0), crate::view::view)
+    let mut spec = OverlaySpec::new(overlay, (0.0, 0.0), crate::view::view)
         .poll(crate::view::poll)
         .on_key(on_key)
         .compositor(rune::compose::StatelessCompositor::new(crate::scene::Scenes::default()))
@@ -392,7 +392,11 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
         .span_edge(is_across_edge(s))
         // The reserved space is known from the props, so it goes with the surface's first
         // commit, before anything is laid out or drawn (T390).
-        .exclusive_zone(zone(s))
+        .exclusive_zone(zone(s));
+    // As in a window (lib.rs): an element with no motion of its own appears and leaves at once. The
+    // renderer has no call for it on an overlay, whose elements would fade in and out.
+    spec.runtime.presence_opt_in = true;
+    spec
 }
 
 /// Whether it takes the keyboard when it is pressed, which its overlay is made with.

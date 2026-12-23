@@ -430,8 +430,8 @@ fn run_loop(w: WindowSpec) {
         .on_close_request(closing::close_requested)
         .on_quit_request(unfinished::quit_requested)
         .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
-    // An app of shell surfaces opens no window: its tree waits in the app's state until the
-    // first surface is mounted (shell.rs).
+    // An app of shell surfaces opens no window: its own state applies the batches and draws
+    // nothing, and each surface has a state of its own (shell.rs).
     // Any other's window presents nothing until it has content (first_content.rs, T590), but
     // under our checks' variable for a window shown before its content.
     first_content::set_holds(!w.shell && !w.test_shows_before_content);

@@ -35,7 +35,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, CLI, Inspect, NODE, centre, find, pointer, window_rect  # noqa: E402
-from behaviour import check, failures, not_judged, typed  # noqa: E402
+from behaviour import check, failures, key, not_judged, typed  # noqa: E402
 import painter  # noqa: E402
 from painter import COMPOSITOR, ask, pixel, png_rows, wait_for  # noqa: E402
 from shell import colour_at, log_tail, near, output_size, sway, window, window_y_once_moved  # noqa: E402
@@ -43,6 +43,8 @@ from shell import colour_at, log_tail, near, output_size, sway, window, window_y
 BUNDLE = os.path.join(HERE, "app", "dist", "severalSurfaces.mjs")
 GREEN, RED, OCHRE, GREY, BLUE = (0x20, 0xC0, 0x40), (0xC0, 0x20, 0x40), (0xC0, 0xA0, 0x20), (0xE0, 0xE0, 0xE0), (0x20, 0x40, 0xC0)
 FIVE = ["background", "bar", "dock", "panel", "overlay"]
+# The panel's top: 100 from the edge, under the space the bar reserves.
+PANEL_Y = 128
 
 
 class Told:
@@ -83,7 +85,7 @@ def said(a, *words):
 
 
 def keys_of(a, name):
-    return "".join(l.split(" key ")[1] for l in said(a, f"several: {name} key "))
+    return [l.split(" key ")[1] for l in said(a, f"several: {name} key ")]
 
 
 def pressed(app, id):
@@ -118,7 +120,7 @@ def five(a, w, told):
         "background": (colour_at(20, oh // 2), GREEN),
         "bar": (colour_at(ow - 20, 14), RED),
         "dock": (colour_at(ow // 2 - 146, oh - 12), OCHRE),
-        "panel": (colour_at(ow // 2 - 156, 104), GREY),
+        "panel": (colour_at(ow // 2 - 156, PANEL_Y + 4), GREY),
         "overlay": (colour_at(ow // 2, oh // 2), BLUE),
         "window": (colour_at(r["x"] + r["width"] - 20, r["y"] + r["height"] - 20), (255, 255, 255)),
     }
@@ -137,10 +139,13 @@ def five(a, w, told):
 
 
 def keys(a, told):
+    # The field takes the letters; a key it has no use for is told to the listeners.
     typed("abc")
     wait_for(lambda: value(a, "panel-field") == "abc", 5)
+    key("F5")
+    wait_for(lambda: keys_of(a, "panel"), 5)
     heard = {n: keys_of(a, n) for n in FIVE[:4]}
-    check("several.keys.to-the-one-that-has-the-keyboard", value(a, "panel-field") == "abc" and heard == {"background": "", "bar": "", "dock": "", "panel": "abc"},
+    check("several.keys.to-the-one-that-has-the-keyboard", value(a, "panel-field") == "abc" and heard == {"background": [], "bar": [], "dock": [], "panel": ["F5"]},
           {"field": value(a, "panel-field"), "heard": heard})
     told.say("background", "bar", "dock")
     ok, got = shown(a, "background", "bar", "dock")
@@ -148,8 +153,10 @@ def keys(a, told):
     press(ow // 2, oh - 8 - 30)
     typed("de")
     wait_for(lambda: value(a, "dock-field") == "de", 5)
+    key("F6")
+    wait_for(lambda: keys_of(a, "dock"), 5)
     heard = {n: keys_of(a, n) for n in FIVE[:4]}
-    check("several.keys.on-a-press", ok and value(a, "dock-field") == "de" and heard["dock"] == "de" and heard["bar"] == "" and heard["panel"] == "abc",
+    check("several.keys.on-a-press", ok and value(a, "dock-field") == "de" and heard == {"background": [], "bar": [], "dock": ["F6"], "panel": ["F5"]},
           {"surfaces": got, "field": value(a, "dock-field"), "heard": heard})
 
 
@@ -183,8 +190,8 @@ def others_draw_nothing(a, told):
           {"shown": went, "frames": drew})
     again = len(said(a, " dock: shown")) - first
     ow, oh = output_size()
-    check("several.comes-back", again == 1 and near(colour_at(ow // 2 - 146, oh - 12), OCHRE) and near(colour_at(ow // 2 - 156, 104), GREEN),
-          {"shown_again": again, "dock": colour_at(ow // 2 - 146, oh - 12), "where_the_panel_was": colour_at(ow // 2 - 156, 104)})
+    check("several.comes-back", again == 1 and near(colour_at(ow // 2 - 146, oh - 12), OCHRE) and near(colour_at(ow // 2 - 156, PANEL_Y + 4), GREEN),
+          {"shown_again": again, "dock": colour_at(ow // 2 - 146, oh - 12), "where_the_panel_was": colour_at(ow // 2 - 156, PANEL_Y + 4)})
 
 
 def same_name(a, w, told):
@@ -214,8 +221,9 @@ def two_of_one_name(a, told):
     line = wait_for(lambda: said(a, "another one has this name"), 10) or []
     time.sleep(0.3)
     ow, oh = output_size()
-    names = [s["label"] for s in a.tree().get("children") or []]
-    check("several.two-of-one-name", len(line) == 1 and "bar" in line[0] and names.count("bar") == 1 and near(colour_at(ow // 2 - 146, oh - 12), OCHRE) and near(colour_at(400, 14), RED),
+    # The tree has both, and says which is on the screen.
+    names = [[s["label"], "shown" in (s.get("states") or [])] for s in a.tree().get("children") or []]
+    check("several.two-of-one-name", len(line) == 1 and "bar" in line[0] and names == [["background", True], ["bar", True], ["dock", True], ["bar", False]] and near(colour_at(ow // 2 - 146, oh - 12), OCHRE) and near(colour_at(400, 14), RED),
           {"line": line, "surfaces": names})
     told.say("background", "bar", "dock", barKey=1)
     shown(a, "background", "bar", "dock")
@@ -224,6 +232,9 @@ def two_of_one_name(a, told):
 def replaced(a, told):
     ow, oh = output_size()
     middle = (ow // 2, oh - 8 - 30)
+    press(*middle)
+    typed("de")
+    wait_for(lambda: value(a, "dock-field") == "de", 5)
     text = value(a, "dock-field")
     told.say("background", "bar", "dock", barKey=1, dockName="dock-two")
     ok, got = shown(a, "background", "bar", "dock-two")
@@ -263,6 +274,8 @@ def display(a, told):
     ow, oh = output_size()
     on_main = near(colour_at(ow // 2 - 146, oh - 12), OCHRE)
     try:
+        # Where it is: with two and no place given, the compositor would move it.
+        sway("output", before[0], "position", "0", "0")
         sway("create_output")
         made = wait_for(lambda: name in outputs(), 5)
         sway("output", name, "resolution", "1600x1200", "position", str(ow), "0", "scale", "2")
@@ -320,7 +333,7 @@ def ours(work):
     a = type("Started", (), {"tree": lambda self: Inspect(insp).tree()})()
     (wide, high), rows = painter.SIZE, lambda: png_rows(ask(ctl, {"cmd": "picture"})["png"])
     places = {"background": ((20, high // 3), GREEN), "bar": ((wide - 20, 14), RED), "dock": ((wide // 2 - 146, high - 12), OCHRE),
-              "panel": ((wide // 2 - 156, 104), GREY), "overlay": ((wide // 2, high // 2 + 90), BLUE)}
+              "panel": ((wide // 2 - 156, PANEL_Y + 4), GREY), "overlay": ((wide // 2, high // 2 + 90), BLUE)}
     try:
         for step, names in (("two", ["background", "bar"]), ("five", FIVE), ("two-again", ["background", "bar"])):
             told.say(*names)

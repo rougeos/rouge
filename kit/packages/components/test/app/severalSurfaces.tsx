@@ -5,9 +5,9 @@
 //               (bar-press, "pressed N"), and with `isSpinning` a mark that turns without end
 //   dock        300 by 60 at the bottom's middle, 8 from it (#c0a020), with a field (dock-field);
 //               its `name`, `keyboard` and `display` are the state's
-//   panel       320 wide, 100 under the top's middle, over everything, with the keyboard while it is
-//               shown: a field that takes it (panel-field), and `boxes` boxes that change color with
-//               each `round`
+//   panel       320 wide, 100 under the bar's space in the middle, over everything, with the
+//               keyboard while it is shown: a field that takes it (panel-field), and `boxes` boxes
+//               that change color with each `round`
 //   overlay     the display's size, over everything, that no press stops at: a 200 by 200 square
 //               at its center (#2040c0)
 //   second      another surface named as the bar is

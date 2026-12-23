@@ -52,7 +52,7 @@ export const Launcher: FC<LauncherProps> = props => {
 
 | Prop | Values | What it does |
 |---|---|---|
-| `name` | a string, unique in the app | What the surface is (`background`, `menu-bar`): for the compositor's rules, the inspect interface and the tests. The display server knows it as the app's id and this name (`com.rougeos.Dock.dock`). |
+| `name` | a string, unique in the app | What the surface is (`background`, `menu-bar`), and what it is known by (below, "Several surfaces"): for the compositor's rules, the inspect interface and the tests. The display server knows it as the app's id and this name (`com.rougeos.Dock.dock`). |
 | `level` | `background`, `belowWindows`, `aboveWindows`, `aboveAll` | What it sits between: under everything; above the background and under the windows; above the windows and under a full-screen window; above everything. |
 | `edge` | `top`, `bottom`, `left`, `right`; none | The edge it is attached to. None: it fills the display. |
 | `align` | `stretch` (default), `start`, `center`, `end` | Along its edge: the edge's whole length, or its content's length at the start, center or end. |
@@ -62,7 +62,7 @@ export const Launcher: FC<LauncherProps> = props => {
 | `reservedThickness` | points; none | With `isSpaceReserved`: the part of the thickness, from the edge, windows are kept out of, when less than the whole (a bar 28 points tall in a surface taller than it, for what grows out of it; T555). More than the thickness, or not more than 0: the surface is not shown, with a line. None: the whole thickness. |
 | `keyboard` | `never` (default), `onPress`, `whileShown` | When it has the keyboard: never (presses on it leave the keyboard where it was); when pressed, as a window; or the whole time it is shown, no other app getting keys meanwhile. |
 | `pointer` | `all` (default), `none`, `regions` | Whether presses stop at it, go through to what is under it, or stop only at the elements inside it marked `takesPointer` (each its box) and go through elsewhere (T555). |
-| `display` | a display's name; none | The display it is on; none: the main display. |
+| `display` | a display's name (its connector's, `HDMI-A-1`); none | The display it is on; none: the main display. One that is not there gives the main display too, with a line, until it is. |
 | `onClose` | a function | The display server closed a surface that was shown (its display went away). |
 
 A `ShellSurface` takes `className`, `style` and `testID` too, and lays its children out as a view.
@@ -85,7 +85,7 @@ with the same fields.
   display's axes, and at least its thickness across its edge, so `w-full` and percentages inside
   it work as in a window.
 - **Content thicker than declared** is clipped at the thickness, and one line on standard error
-  says so, once per process: `kit: shell surface menu-bar: its content is 30 points across its
+  says so, once a surface: `kit: shell surface menu-bar: its content is 30 points across its
   edge, more than its thickness of 24; it is clipped`.
 - **Reserved space** is the declared thickness (or the `reservedThickness`, when less) plus the
   offset, in whole points rounded up. It is
@@ -104,6 +104,24 @@ with the same fields.
   session's first windows were placed on the whole screen and moved when the space came.
 - **Mounted means shown.** Unmounting hides the surface (and gives back the keyboard and the
   reserved space); mounting it again shows it.
+- **Several surfaces** (T808; [proposals/several-surfaces.md](proposals/several-surfaces.md)). An app
+  mounts as many as it wants, each with its own level, size, pointer, keyboard and display. A change
+  in one draws nothing in the others.
+  - **A surface is known by its `name`.** One removed and mounted again in the same update, by
+    another component too, never leaves the screen. Of two with one name, the second is not shown,
+    and one line says so. Do not make names up as the app runs: a surface that is gone is kept,
+    hidden, for its name.
+  - **A new `name`, or a `keyboard` changed to or from `onPress`, replaces the surface at once**: it
+    is closed and another made, in one update. What is in it stays as it is: its components' state,
+    and what was typed.
+  - **Those of one level** are stacked in the order they were first shown. One that must be above
+    another has a higher level.
+  - **`useDisplayScale`** gives a component the scale of the display its own surface is on. A
+    listener for keys that nothing else used (`addKeyListener`) hears those of every surface; given
+    the surface (`useContext(SurfaceContext)`), only those typed while that one has the keyboard.
+  - One update that changes two surfaces may reach the screen a frame apart. Two things that must
+    move together belong in one surface.
+  - They are all drawn on one thread: one that takes long to draw holds up the others.
 - **The desktop's parts share one program** (D236, T809;
   [proposals/desktop-program.md](proposals/desktop-program.md)): `apps/shell`, whose `src/main.tsx`
   has one line a part, the menu bar first. A part is a component of a package of its own that
@@ -335,13 +353,6 @@ Each is a present limit of what is built, not a principle:
 
 - **An app with a window cannot open shell surfaces.** On our desktop such an app would not be
   offered them anyway (only the shell's processes are), and no piece of the desktop needs both yet.
-- **One surface per process.** A second `ShellSurface` at the top of the tree is warned of on
-  standard error and not shown. Several would need either one renderer overlay per surface sharing
-  the tree (a renderer change) or one tree per surface.
-- **Fixed at the first mount**: the surface's `name`, and whether its `keyboard` is `onPress` (a
-  change to or from `onPress` takes effect when the process starts again; one between `never` and
-  `whileShown` takes effect at once). A warning says so.
-- **`display`** names no display yet: the main display is used, with a warning.
 - **The surface is drawn on the GPU** on Linux, as the renderer draws its surfaces; where the GPU
   is a software one it is Vulkan on llvmpipe, not the renderer's CPU painter. Measured with the
   desktop's background (`apps/shell-background`) on our image in a virtual machine (aarch64,
@@ -366,6 +377,15 @@ Each is a present limit of what is built, not a principle:
 - `packages/components/test/session_start.py`, the behaviour part `session-start` (second shard,
   against our compositor): the development strip's first commit, with no buffer, holds its zone,
   and the usable area shrank before its first frame was presented.
+- `packages/components/test/several_surfaces.py`, the behaviour part `several-surfaces` (second
+  shard), under headless sway: a background, a bar, a dock, a panel and an overlay of one program,
+  each at its place with its own pointer and keyboard; one that goes and another that comes while
+  the rest draw no frame; a bar replaced by one of its name that never leaves the screen; two of one
+  name; a new name and a changed keyboard; a second display, named before it is there, with a scale
+  of its own; and the longest wait between two frames of one surface while another is updated. Two
+  and five of them under our compositor too, by its own picture.
+- `packages/react/test/surfaces.test.mjs`: the scale and the keys of one surface reach the components
+  in it only.
 - `packages/cli/test/declaration.test.mjs`: the id's rules, the namespace, what the launcher sets.
 - `packages/components/test/shell_feed.py`, the behaviour part `shell-feed`, under headless sway:
   a piece started as the compositor starts it, with an inheritable display connection and feed,

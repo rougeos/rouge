@@ -34,12 +34,12 @@ fn align(a: Align) -> rune::Align {
     }
 }
 
-/// The window, or the surface, stopped being the focused one, having been it (T560): every open overlay in it that a
-/// press outside closes (a menu, a popover, a select, a context menu) is asked to close, as on
-/// the Mac, whatever took the focus: a press on the desktop, another window, a shell piece, a
-/// key. A dialog (Escape only), a tooltip (passive) and an overlay without a dismissal (a held
-/// menu, a submenu: its menu's own goes) are left. A window that never had the focus (the
-/// pictures, an off-screen snapshot) never gets here.
+/// The window, or the surface, stopped being the focused one, having been it (T560): every open
+/// overlay in it that a press outside closes (a menu, a popover, a select, a context menu) is asked
+/// to close, as on the Mac, whatever took the focus: a press on the desktop, another window, a
+/// shell piece, a key. A dialog (Escape only), a tooltip (passive) and an overlay without a
+/// dismissal (a held menu, a submenu: its menu's own goes) are left. A window that never had the
+/// focus (the pictures, an off-screen snapshot) never gets here.
 pub(crate) fn window_left(h: &crate::Host) {
     let mut ids: Vec<NodeId> = h
         .tree()
