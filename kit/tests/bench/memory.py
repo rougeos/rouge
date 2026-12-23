@@ -2,7 +2,7 @@
 """Where the memory of a program of ours goes (T421): a real app, the smallest one, and the desktop's
 own program, started in the headless session and read once at rest.
 
-    python3 tests/bench/memory.py [--apps demo,tasks,shell] [--painter shipped,cpu] [--rounds 3] [--heap] [--stacks N]
+    python3 tests/bench/memory.py [--apps demo,tasks,files,shell] [--painter shipped,cpu] [--rounds 3] [--heap] [--stacks N]
                                   [--node PROGRAM --cli FILE --installed FOLDER] [--out FOLDER]
 
 Two readings, each its own start:
@@ -36,6 +36,7 @@ SETTLE_S = 6
 APPS = {
     "demo": (f"{KIT}/apps/demo", "src/main.tsx", "src/app.css", True),
     "tasks": (f"{KIT}/apps/tasks", "src/main.tsx", "src/app.css", True),
+    "files": (f"{REPO}/apps/files", "src/main.tsx", "src/app.css", True),
     "shell": (f"{KIT}/apps/shell", "src/main.tsx", "src/app.css", False),
 }
 DRIVER = r"^lib(GL|EGL|GLX|GLES|OpenGL|gbm|drm|glapi|LLVM|vulkan|VkLayer|nvidia|cuda|gallium|spirv|SPIRV|sensors|elf)|vulkan|nvidia|gallium|mesa|_dri\.so"

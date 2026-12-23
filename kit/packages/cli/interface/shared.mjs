@@ -32,6 +32,7 @@ export const REPLACED = {};
 export const NOT_THE_INTERFACE = {
   KIT_DEBUG: "a trace",
   KIT_DEBUG_DB: "a trace",
+  KIT_REST_MS: "a check's and a measurement's setting",
   KIT_SYSTEM_HELPER: "a checkout's own helper; the start scripts clear it",
   KIT_TRACE: "a trace",
   KIT_TRACE_NATIVE: "a trace",

@@ -636,6 +636,14 @@ pub enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         rect: Option<[f32; 4]>,
     },
+    /// The answer to [`Request::Rest`], once for each: for how long, in milliseconds, nothing has
+    /// moved in the app's windows and the person has done nothing there. None when neither has yet.
+    #[serde(rename = "rest")]
+    Rest {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        quiet: Option<f64>,
+    },
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -777,6 +785,10 @@ pub enum Request {
     /// from the last frame, so it is for a pointer at rest, not for every move. Answered by one
     /// [`Event::CutText`] with the same number.
     CutText { req: u64, id: NodeId, at: [f32; 2] },
+    /// For how long the app's windows have been still, asked once when the app itself has had
+    /// nothing to do for a while (T1086): `{"op":"rest","req":1}`. Answered by one [`Event::Rest`]
+    /// with the same number, after every event that was before it. Draws no frame.
+    Rest { req: u64 },
     /// What the app is doing that a quit would cut short, in one line, or nothing any more
     /// (`setUnfinishedWork`): `{"op":"unfinished","summary":"Copying 214 photos"}`. Answers whether
     /// it may start: false once the app is quitting, and then nothing is kept.
@@ -824,6 +836,9 @@ impl Request {
             },
             "activationToken" => Request::ActivationToken {
                 req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
+            },
+            "rest" => Request::Rest {
+                req: v.get("req").and_then(Value::as_u64).ok_or("rest: `req` must be a number")?,
             },
             "unfinished" => Request::Unfinished { summary: v.get("summary").and_then(Value::as_str).map(str::to_string) },
             "quit" => Request::Quit { asks: v.get("asks").and_then(Value::as_bool).unwrap_or(false) },

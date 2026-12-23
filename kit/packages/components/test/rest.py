@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""An app at rest gives its empty JavaScript memory back (T1086; docs/app-structure.md, "Its memory
+at rest"), in test/app/rest.tsx with the session's own keyboard and pointer. The rest is REST_MS here
+(`KIT_REST_MS`), and the app says each time it judges one (`KIT_TRACE`, `trace-rest`).
+
+- **still**: an app nobody touches is collected once, with the keyboard in a field whose caret
+  blinks, and not again: not while it stays still, nor after work that leaves almost nothing.
+- **typing**, **moving**, **scrolling**, **dragging**: never while the person types, moves the pointer,
+  scrolls or holds and drags, one after another in one run; once after it. The pointer over the page
+  and the scroll do not reach the app's thread: there the backend's answer holds it.
+- **motion**: never while a ring turns that the renderer draws alone; once after it.
+- **commits**: never while the app draws a new number several times a second; once after it.
+- **computes**: never while a timer computes without drawing; once after it.
+
+A collection in the middle of something is a FAIL whenever it comes. Input that this machine sent
+with a gap as long as the rest proves nothing: UNJUDGED.
+
+Linux, in the shard's session:
+
+    python3 packages/components/test/rest.py
+
+Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
+import json, os, re, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
+from checks import check, failures, not_judged  # noqa: E402
+from driving import click  # noqa: E402
+from kitapp import App, centre, pointer  # noqa: E402
+
+BUNDLE = os.path.join(HERE, "app", "dist", "rest.mjs")
+REST_MS = 1000
+# How long each thing is done, and how long after it the collection may take to come: a limit for
+# giving up, not a measure.
+DOING_S = 3 * REST_MS / 1000
+GIVE_UP_S = 20
+K = 37  # the letter's key
+
+
+class Rests:
+    """The app, and what it said of its rests."""
+
+    def __init__(self, n, does=""):
+        self.app = App(bundle=BUNDLE, size="640x480", n=n, cwd=KIT, env={"KIT_REST_MS": str(REST_MS), "KIT_TRACE": "1", "REST_DOES": does})
+        self.app.wait_first_frame()
+        self.app.wait_sockets()
+
+    def said(self, since=0.0, why=None):
+        lines = []
+        for line in open(self.app.err_path, errors="replace"):
+            m = re.search(r'\{"event":"trace-rest"[^{}]*\}', line)
+            if m:
+                lines.append(json.loads(m.group(0)))
+        return [x for x in lines if x["at"] >= since and why in (None, x["why"])]
+
+    def collected(self, since=0.0):
+        """The collection that comes from `since` on, waited for."""
+        end = time.time() + GIVE_UP_S
+        while time.time() < end:
+            got = self.said(since, "collected")
+            if got:
+                return got
+            time.sleep(0.05)
+        return []
+
+    def once(self, name, since):
+        """One comes now that nothing goes on, and no second in three rests more."""
+        first = self.collected(since)
+        time.sleep(3 * REST_MS / 1000)
+        got = self.said(since, "collected")
+        check(name, len(first) == 1 and len(got) == 1, {"collected": got, "said": self.said(since)[-6:]})
+
+
+def now():
+    return time.time() * 1000
+
+
+def do(steps):
+    """Does `steps` in turn for DOING_S. The longest time from one to the next, in ms."""
+    longest, last, end = 0.0, now(), time.time() + DOING_S
+    i = 0
+    while time.time() < end:
+        steps[i % len(steps)]()
+        i += 1
+        time.sleep(0.05)
+        longest, last = max(longest, now() - last), now()
+    return longest
+
+
+def still():
+    r = Rests(0)
+    try:
+        click(r.app, "field")
+        r.once("rest.still", now())
+        # The button's press changes nothing here but the app's own state.
+        since = now()
+        r.app.inspect.act("stop")
+        time.sleep(3 * REST_MS / 1000)
+        said = r.said(since)
+        check("rest.still.little-work", bool(said) and all(x["why"] == "small" for x in said), said)
+    finally:
+        r.app.stop()
+
+
+def person():
+    r = Rests(0)
+    try:
+        click(r.app, "field")
+        x, y = centre(r.app, "scrolled")
+        cx, cy = centre(r.app, "card")
+        since = now()
+        gaps, starts = {}, {}
+
+        def phase(name, steps):
+            starts[name] = now()
+            gaps[name] = round(do(steps))
+
+        phase("typing", [lambda: pointer("key", K, "down"), lambda: pointer("key", K, "up")])
+        phase("moving", [lambda: pointer("move", 600, 20), lambda: pointer("move", 610, 24)])
+        pointer("move", int(x), int(y))
+        phase("scrolling", [lambda: pointer("scroll", 40), lambda: pointer("scroll", -40)])
+        pointer("move", int(cx), int(cy))
+        pointer("down")
+        phase("dragging", [lambda: pointer("move", int(cx) + 30, int(cy)), lambda: pointer("move", int(cx) + 34, int(cy) + 4)])
+        pointer("up")
+        ended = now()
+        during = [c for c in r.said(since, "collected") if c["at"] < ended]
+        names = list(starts)
+        for i, name in enumerate(names):
+            until = starts[names[i + 1]] if i + 1 < len(names) else ended
+            got = [c for c in during if starts[name] <= c["at"] < until]
+            held = [c for c in r.said(starts[name], "windows") if c["at"] < until]
+            seen = {"collected": got, "longest_gap_ms": gaps[name], "held_by_the_windows": len(held)}
+            if gaps[name] >= REST_MS:
+                not_judged(f"rest.{name}", "the input came too slowly", seen)
+                continue
+            # The app's thread hears nothing of these two: without the backend's answer it would rest.
+            needs_answer = name in ("moving", "scrolling")
+            check(f"rest.{name}", not got and (bool(held) or not needs_answer), seen)
+        r.once("rest.person.after", ended)
+    finally:
+        r.app.stop()
+
+
+def goes_on(does, why):
+    """While `does` goes on: judged, held for `why` (nothing to judge while the app draws), never
+    collected. Once it stops: one collection."""
+    r = Rests(0, does)
+    try:
+        time.sleep(4 * REST_MS / 1000)
+        said = r.said()
+        ok = not [x for x in said if x["why"] == "collected"] and (all(x["why"] == why for x in said) and bool(said) if why else not said)
+        check(f"rest.{does}", ok, said)
+        since = now()
+        r.app.inspect.act("stop")
+        r.once(f"rest.{does}.after", since)
+    finally:
+        r.app.stop()
+
+
+def main():
+    still()
+    person()
+    goes_on("moves", "windows")
+    goes_on("commits", None)
+    goes_on("computes", "busy")
+    sys.exit(len(failures))
+
+
+if __name__ == "__main__":
+    main()

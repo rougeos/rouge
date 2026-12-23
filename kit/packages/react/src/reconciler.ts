@@ -11,10 +11,10 @@ import { answerCutText, askCutText } from "./cutText.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, readLaunch, releaseLaunches, runLaunch, waitingShows, type SentLaunch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { goesOnAfterErrors } from "./errors.ts";
-import { runQuitRequest } from "./unfinishedWork.ts";
+import { isWorkUnderWay, runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setDisplayScale } from "./displayScale.ts";
 import { surfaceOf, type Surface } from "./surfaces.ts";
-import { cancelRelease, releaseSoon } from "./release.ts";
+import { cancelRelease, collectAtRest, noteWork, releaseSoon, stopRest, windowsQuiet } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
 import { uncaughtView } from "./uncaught.ts";
 import type { ContentSize, WindowSize } from "./window.tsx";
@@ -115,7 +115,7 @@ interface ThreadWindow {
   systemMenus: Map<number, (value: string | undefined) => void>;
   nextSystemMenu: number;
 }
-const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0 };
+const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0, rests: 0, lastRestMs: 0 };
 /** What the person may do with the window, in bits. */
 const CLOSABLE = 1;
 const MINIMIZABLE = 2;
@@ -284,6 +284,7 @@ function flush(force = false) {
     armRelease();
     return;
   }
+  noteWork();
   const seq = ++thread.seq;
   const t0 = performance.now();
   const animate = pendingAnimate ?? (committed && instantDepth === 0);
@@ -670,6 +671,19 @@ function armRelease() {
   });
 }
 
+/** An app at rest gives its empty JavaScript memory back (release.ts, T1086). */
+function startRest() {
+  collectAtRest({
+    isUnderWay: isWorkUnderWay,
+    ask: (req) => host.request(JSON.stringify({ op: "rest", req })),
+    done: (ms) => {
+      stats.rests++;
+      stats.lastRestMs = ms;
+    },
+    say: tracing ? (line) => log(JSON.stringify({ event: "trace-rest", at: wall(), ...line })) : undefined,
+  });
+}
+
 /** A launch, a window or the process's end comes first: no collection at rest until the next
  *  close. Says whether one was due. */
 function holdRelease(): boolean {
@@ -964,6 +978,7 @@ function deliverHeld() {
 
 function dispatch(json: string) {
   const m = JSON.parse(json);
+  if (m.t !== "ping" && m.t !== "presented" && m.t !== "error" && m.t !== "rest") noteWork();
   // When a drag's input reached this thread, for the drags' delay (docs/protocol.md, "Drag
   // delay").
   if (m.t === "track" || m.t === "drag") m.received = clock();
@@ -1012,6 +1027,7 @@ function handle(m: any, traced = false) {
     focusPlaceAnswers.delete(m.ask);
     return;
   }
+  if (m.t === "rest") return windowsQuiet(m.req, m.quiet);
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
@@ -1043,6 +1059,7 @@ function handle(m: any, traced = false) {
   // The process is about to end (closing.ts): the app's handlers, then the answer that ends it.
   if (m.t === "closing") {
     holdRelease();
+    stopRest();
     thread.windowClosed = true;
     traceWindow("closing", { reason: m.reason });
     return runClosing(m.reason, () => host.closingDone?.());
@@ -1631,6 +1648,7 @@ export function render(element: ReactNode) {
   }
   if (!thread.mounted) {
     thread.dispatch = dispatch;
+    startRest();
     reconciler.injectIntoDevTools();
     const root = reconciler.createContainer({ id: 0 }, ConcurrentRoot, null, false, null, "",
       onUncaught, (e: unknown) => log("caught", e), (e: unknown) => log("recoverable", e), null);

@@ -413,6 +413,7 @@ fn spec(overlay: &'static str, slot: Slot, s: &ShellSurface) -> OverlaySpec<Host
         })
         .on_frame_drawn(|rt: &rune::Runtime<Host>| {
             crate::caret::drawn(rt);
+            crate::rest::frame_drawn(rt);
             crate::rows::frame_drawn(rt);
         })
         .on_window_pointer(move |e: &rune::WindowPointerEvent| {

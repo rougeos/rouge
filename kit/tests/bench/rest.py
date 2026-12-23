@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""What the first change of the screen costs after an app has rested (T1086), and what the rest gives
+back. The rest's length is chosen by it (packages/react/src/release.ts; docs/records/app-memory.md).
+
+    python3 tests/bench/rest.py [--rests 15,30,60] [--minutes 35] [--pairs 1] [--out FOLDER]
+
+For each length, --pairs times two copies of Tasks: one collects its JavaScript memory once it has
+rested that long, one never does (KIT_REST_MS). All are open at once, side by side, and nearly always
+at rest: one of them at a time is woken, a little after its rest, by a press that shows another list,
+then changes the screen five times more and is left alone again. Each change is timed by the app
+itself (KIT_TRACE), from the press's arrival to its frame's confirmation. A wake for which the
+collecting copy had not collected is told apart: its rest was held, or its heap had not grown.
+
+A bench, not a check: it fails only when it cannot measure. Linux, in tests/lib/session.sh's session
+at one pixel a point (SESS_RES=3000x1500 has room for six windows)."""
+import argparse, collections, json, os, statistics, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "lib")]
+import kitapp  # noqa: E402
+from kitapp import App, RESULTS  # noqa: E402
+from memory import APPS, REPO, smaps  # noqa: E402
+
+FOLDER = APPS["tasks"][0]
+VIEWS = ["area:kit", "all", "area:os", "reports", "area:apps", "all"]  # pressed in turn; the first is after the rest
+SIZE = (980, 720)
+PAST_S = 2.0  # from the rest's end to the press: the collection has come by then
+BETWEEN_S = 0.4
+
+
+class Copy:
+    """One Tasks window: what it is for, and what its log has said since it was last read."""
+
+    def __init__(self, n, rest_s, collects):
+        self.rest_s, self.collects, self.read = rest_s, collects, 0
+        self.wakes = []
+        self.said = collections.deque()
+        env = {"KIT_TRACE": "1", "KIT_REST_MS": str(rest_s * 1000 if collects else 0),
+               "TASKS_DIR": os.path.join(REPO, "tasks"), "TASK_TOOL": os.path.join(REPO, "tools", "task")}
+        self.app = App(bundle=f"{FOLDER}/dist/app.mjs", cwd=FOLDER, size=f"{SIZE[0]}x{SIZE[1]}", n=n, painter="shipped", env=env)
+        self.app.wait_first_frame(60)
+        self.app.wait_sockets(30)
+        columns = 3
+        at = (n % columns * (SIZE[0] + 10), n // columns * (SIZE[1] + 10))
+        subprocess.run(["swaymsg", f"[pid={self.app.p.pid}]", "move", "absolute", "position", str(at[0]), str(at[1])], check=True, capture_output=True, timeout=10)
+        time.sleep(2)
+        for view in VIEWS:
+            self.press(view)
+        self.left = time.time()
+
+    def lines(self):
+        """The log's whole lines since the last read, those that are JSON."""
+        with open(self.app.err_path, errors="replace") as f:
+            f.seek(self.read)
+            text = f.read()
+        whole = text[:text.rfind("\n") + 1]
+        self.read += len(whole.encode())
+        for line in whole.splitlines():
+            try:
+                yield json.loads(line[line.index("{"):])
+            except ValueError:
+                pass
+
+    def press(self, view):
+        """One change of the screen: its line, once its frame is confirmed."""
+        self.said.extend(self.lines())
+        self.app.inspect.act(f"tasks-sidebar-{view}")
+        end = time.time() + 10
+        while time.time() < end:
+            for line in self.lines():
+                if line.get("event") == "trace":
+                    time.sleep(BETWEEN_S)
+                    return line
+                self.said.append(line)
+            time.sleep(0.002)
+        raise SystemExit(f"no frame for {view}: {self.app.p.poll()}")
+
+    def due(self):
+        return self.left + self.rest_s + PAST_S
+
+    def own_mb(self):
+        return sum(m["Private_Dirty"] for m in smaps(self.app.p.pid)) / 1024
+
+    def wake(self):
+        self.said.extend(self.lines())
+        judged = [x for x in self.said if x.get("event") == "trace-rest"]
+        self.said.clear()
+        own = self.own_mb()
+        rested = time.time() - self.left
+        changes = [self.press(v) for v in VIEWS]
+        self.left = time.time()
+        self.wakes.append({
+            "rested_s": round(rested, 1), "own_mb": round(own, 1), "judged": judged,
+            "collected": any(x["why"] == "collected" for x in judged),
+            "changes": [{k: round(c[k], 2) for k in ("totalMs", "handlerMs", "renderMs", "commitMs", "encodeMs")} for c in changes],
+        })
+
+
+def spread(xs):
+    xs = sorted(xs)
+    return f"{statistics.median(xs):6.1f} ({xs[int(len(xs) * .1)]:.1f} to {xs[int(len(xs) * .9)]:.1f})" if xs else "      -"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--rests", default="15,30,60", help="the lengths to try, in seconds")
+    ap.add_argument("--minutes", type=float, default=35)
+    ap.add_argument("--pairs", type=int, default=1)
+    ap.add_argument("--out", default=os.environ.get("KIT_JOB_FILES") or RESULTS)
+    args = ap.parse_args()
+    _, entry, css, _ = APPS["tasks"]
+    subprocess.run([kitapp.NODE, kitapp.CLI, "build", "--entry", entry, "--css", css, "--out", "dist/app.mjs"], cwd=FOLDER, check=True, stdout=subprocess.DEVNULL, timeout=120)
+    os.sync()
+    arms = [(float(s), collects) for _ in range(args.pairs) for s in args.rests.split(",") for collects in (True, False)]
+    copies = []
+    try:
+        for n, (rest_s, collects) in enumerate(arms):
+            copies.append(Copy(n, rest_s, collects))
+        end = time.time() + args.minutes * 60
+        while (soonest := min(copies, key=Copy.due)).due() < end:
+            time.sleep(max(0, soonest.due() - time.time()))
+            soonest.wake()
+    finally:
+        for c in copies:
+            c.app.stop()
+    with open(os.path.join(args.out, "rest.json"), "w") as f:
+        json.dump([{"rest_s": c.rest_s, "collects": c.collects, "wakes": c.wakes} for c in copies], f)
+
+    print(f"{os.uname().machine}, {os.cpu_count()} processors; ms from the press to its frame: median (tenth to ninetieth)")
+    for rest_s in sorted({c.rest_s for c in copies}):
+        groups = {
+            "collected": [w for c in copies if c.rest_s == rest_s and c.collects for w in c.wakes if w["collected"]],
+            "not collected, though it would": [w for c in copies if c.rest_s == rest_s and c.collects for w in c.wakes if not w["collected"]],
+            "never": [w for c in copies if c.rest_s == rest_s and not c.collects for w in c.wakes],
+        }
+        print(f"\nafter {rest_s:g} s of rest")
+        for name, wakes in groups.items():
+            if not wakes:
+                continue
+            total = lambda i: [w["changes"][i]["totalMs"] for w in wakes]
+            js = [sum(w["changes"][0][k] for k in ("handlerMs", "renderMs", "commitMs", "encodeMs")) for w in wakes]
+            print(f"  {name:32} {len(wakes):3} wakes | first change {spread(total(0))}, its JavaScript {spread(js)}"
+                  f" | second {spread(total(1))} | the four after {spread([x for i in range(2, len(VIEWS)) for x in total(i)])} | own MB {spread([w['own_mb'] for w in wakes])}")
+        judged = [j for w in groups["collected"] + groups["not collected, though it would"] for j in w["judged"]]
+        print("  judged:", dict(collections.Counter(j["why"] for j in judged)))
+        ran = [1000 * j["ranMs"] / j["ofMs"] for j in judged if j.get("ofMs")]
+        if ran:
+            print(f"  the app's thread ran, in ms a second of rest: {spread(ran)}, most {max(ran):.2f}")
+        took = [j["from"] - j["left"] for j in judged if j["why"] == "collected"]
+        if took:
+            print(f"  given back at a collection, MB of heap pages: {spread([t / 1048576 for t in took])}")
+
+
+if __name__ == "__main__":
+    main()
