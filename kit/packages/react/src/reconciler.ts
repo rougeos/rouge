@@ -10,6 +10,7 @@ import type { ScrollPlace } from "./elements.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
+import type { TNodeWire } from "./template.ts";
 
 type Props = Record<string, any>;
 type Op = unknown[];
@@ -602,7 +603,8 @@ export function toWire(type: string, p: Props, share = false): Props {
 // `tws: id`. An id names one content for the life of this thread: a style whose content changes
 // (a theme saved, a hot update) is new content and gets a new id. Templates keep their styles
 // inline (they are sent once per list anyway).
-// Icon glyphs (path data) are shared the same way: ["gl", id, glyph], and `gls: id` on the icon.
+// Icon glyphs (path data) are shared the same way: ["gl", id, glyph], and `gls: id` on the icon, or
+// in the field of a template list's record that its rows draw as an icon (withSharedIcons).
 // The ids are the thread's (above): a load of this module after another sends its styles again,
 // under new ids, rather than give an id the host holds a second content.
 function sharer(op: string): (value: object) => number {
@@ -973,6 +975,28 @@ function create(type: string, props: Props): HostNode {
   return node;
 }
 
+/** The fields of a row's record that its template draws as icons. */
+function iconFields(row: TNodeWire, found = new Set<string>()): Set<string> {
+  const glyph = row.bind?.glyph as { readonly f?: string } | undefined;
+  if (glyph?.f) found.add(glyph.f);
+  for (const child of row.children ?? []) iconFields(child, found);
+  return found;
+}
+
+/** Records as they are sent: the drawing in each of `fields` as the shared id of an icon's glyph
+ *  (above), so that a folder of thousands of files sends its few drawings once each. */
+function withSharedIcons(records: readonly unknown[], fields: ReadonlySet<string>): readonly unknown[] {
+  if (!isSharing || !fields.size) return records;
+  return records.map((record) => {
+    const sent = { ...(record as Record<string, unknown>) };
+    for (const f of fields) {
+      const drawing = sent[f];
+      if (typeof drawing === "object" && drawing) sent[f] = { gls: glyphId(drawing) };
+    }
+    return sent;
+  });
+}
+
 /** A template list's records go as a splice of what changed, compared by identity (rows of a
  *  live query keep theirs while unchanged), never as a prop. */
 function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly unknown[]) {
@@ -983,7 +1007,9 @@ function syncRecords(node: HostNode, prev: readonly unknown[], next: readonly un
   let b = 0;
   while (b < n - a && prev[prev.length - 1 - b] === next[next.length - 1 - b]) b++;
   if (a === prev.length && a === next.length) return;
-  ops.push(["rd", node.id, a, prev.length - a - b, next.slice(a, next.length - b)]);
+  const changed = next.slice(a, next.length - b);
+  const template: TNodeWire | undefined = node.props.template;
+  ops.push(["rd", node.id, a, prev.length - a - b, template ? withSharedIcons(changed, iconFields(template)) : changed]);
 }
 
 // ------------------------------------------------------------------ what drags an element

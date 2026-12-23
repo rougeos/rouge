@@ -192,11 +192,20 @@ an id, so nothing already drawn depends on the table. An id names one content fo
 that defined it: a style whose content changes (a theme saved, a hot update) gets a new id, and a
 definition always replaces what its id held. The table lives as long as the interface (for
 React, its JavaScript thread); a `tws` that names no defined style refuses the batch. Templates
-(`tlist`) keep their styles inline.
+(`tlist`) keep their styles and the glyphs they choose among (a `case`) inline: they are sent once
+a list.
 
 An icon's glyph is shared the same way, with its own ids: `["gl", id, glyph]` defines it, and
 the icon carries `"gls": id` instead of `"glyph": glyph` (the same path data is otherwise sent
 once for every icon that shows it).
+
+A record of a `tlist` names the drawing of its row's icon the same way: `{"gls": id}` in the field
+that the template binds to an icon's glyph, where the glyph itself may also stand. A folder of
+12,000 files then sends its few drawings once each. The core does not put the drawing back in each
+record: the rows share one, held by the list while a record names it, so that nothing already
+drawn depends on the table here either. A record that names no defined glyph does not refuse the
+batch: its row draws no icon, everything else of the batch applies, and the native side prints a
+warning, once for each such id.
 
 A batch that does not decode (bad JSON, an unknown op, a bad kind) is refused whole: `apply`
 throws. An op that names an unknown node is skipped when the batch is applied, the others
