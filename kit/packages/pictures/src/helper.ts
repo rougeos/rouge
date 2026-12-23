@@ -15,13 +15,23 @@ interface Asked {
   readonly formats: readonly PictureFormat[];
 }
 
+/** How the helper is started on this system. */
+export interface Helper {
+  /** The program, and the arguments that come before those of the request. */
+  readonly command: readonly [string, ...string[]];
+  /** Flatpak's portal starts it, through a program that ends with status 1 and no answer when the
+   *  portal does not. The helper itself never ends so: it says why. */
+  readonly isInFlatpak: boolean;
+}
+
 /** What the helper sent: pixels, the facts alone if only they were asked for, one of its error
- *  words, or something that is not an answer. */
+ *  words, or something that is not an answer. `notStarted`: it never ran. */
 type Answer =
   | { readonly kind: "facts"; readonly facts: PictureFacts }
   | { readonly kind: "pixels"; readonly facts: PictureFacts; readonly pixels: DecodedPixels }
   | { readonly kind: "word"; readonly word: unknown; readonly pages: unknown; readonly detail: unknown }
-  | { readonly kind: "broken"; readonly why: string };
+  | { readonly kind: "broken"; readonly why: string }
+  | { readonly kind: "notStarted"; readonly why: string };
 
 const PROTOCOL = 1;
 const MAX_LINE = 1024;
@@ -33,10 +43,24 @@ const MAX_BYTES = 128 * 1024 * 1024;
  *  Only a fault of the helper's own comes this far. */
 const GIVEN_UP_MS = 15_000;
 
-/** Reads with the helper at `path`. `onFailed` is told why an answer is `failed`; the words never
- *  name the file, which nobody has told the helper or this. `givenUpMs` is for the tests. */
+/**
+ * The helper at `path` in our framework's Flatpak extension (os/docs/picture-helper.md, "Our own apps
+ * in a Flatpak"). Flatpak's portal starts it, for this one file, in a sandbox inside the app's: with
+ * nothing of the app's files and no network, which must be asked for. The helper refuses to decode in
+ * any other. `flatpak-spawn` is the platform's own caller of that portal: it hands on the open file
+ * and the output, ends with the helper's status, and as it is killed the portal ends the helper.
+ */
+export function helperInFlatpak(path: string): Helper {
+  // From the root: the app's own folder may not be there in the new sandbox, and the start then fails.
+  const spawn = ["--sandbox", "--no-network", "--watch-bus", "--directory=/"];
+  return { command: ["/usr/bin/flatpak-spawn", ...spawn, path, "--in-flatpak"], isInFlatpak: true };
+}
+
+/** Reads with `helper`. `onFailed` is told why an answer is `failed`, or `unsupported` because the
+ *  helper could not be started in a Flatpak; the words never name the file, which nobody has told
+ *  the helper or this. `givenUpMs` is for the tests. */
 export async function askHelper(
-  path: string, request: PictureRequest, onFailed: (why: string) => void, givenUpMs = GIVEN_UP_MS,
+  helper: Helper, request: PictureRequest, onFailed: (why: string) => void, givenUpMs = GIVEN_UP_MS,
 ): Promise<PixelsResult> {
   const asked = askedOf(request);
   const { signal, onFacts } = request;
@@ -44,8 +68,8 @@ export async function askHelper(
     return { kind: "canceled" };
   }
   const answer = onFacts
-    ? await runWithFacts(path, request, asked, onFacts, givenUpMs)
-    : await run(path, request, asked, "picture", signal, givenUpMs);
+    ? await runWithFacts(helper, request, asked, onFacts, givenUpMs)
+    : await run(helper, request, asked, "picture", signal, givenUpMs);
   if (signal.aborted) {
     return { kind: "canceled" };
   }
@@ -56,6 +80,9 @@ export async function askHelper(
     case "broken":
       onFailed(answer.why);
       return { kind: "failed" };
+    case "notStarted":
+      onFailed(answer.why);
+      return { kind: "unsupported" };
     case "word":
       return resultOf(answer, onFailed);
     case "pixels":
@@ -70,7 +97,7 @@ export async function askHelper(
  * picture's answer tells why.
  */
 async function runWithFacts(
-  path: string, request: PictureRequest, asked: Asked, onFacts: (facts: PictureFacts) => void, givenUpMs: number,
+  helper: Helper, request: PictureRequest, asked: Asked, onFacts: (facts: PictureFacts) => void, givenUpMs: number,
 ): Promise<Answer> {
   const { signal } = request;
   // Once the picture has answered, or `onFacts` has thrown, nothing more is wanted of either.
@@ -79,7 +106,7 @@ async function runWithFacts(
   const mistakes: unknown[] = [];
   let isTold = false;
   const read = async (wanted: "picture" | "facts") => {
-    const answer = await run(path, request, asked, wanted, ends, givenUpMs);
+    const answer = await run(helper, request, asked, wanted, ends, givenUpMs);
     if ((answer.kind === "facts" || answer.kind === "pixels") && !isTold && !signal.aborted) {
       isTold = true;
       try {
@@ -105,22 +132,25 @@ async function runWithFacts(
 /** Starts the helper and reads its answer. Settles once it has gone, and its output with it; or when
  *  it is given up, so that no fault of the helper's leaves a caller waiting for good. */
 function run(
-  path: string, request: PictureRequest, asked: Asked, wanted: "picture" | "facts", signal: AbortSignal, givenUpMs: number,
+  helper: Helper, request: PictureRequest, asked: Asked, wanted: "picture" | "facts", signal: AbortSignal, givenUpMs: number,
 ): Promise<Answer> {
   const { file, isBackground } = request;
   const size = [asked.isExact ? "--fill" : "--fit", `${asked.width}x${asked.height}`];
+  const [program, ...before] = helper.command;
   const args = [
+    ...before,
     ...(wanted === "facts" ? ["--facts"] : size),
     "--page", String(asked.page),
     "--kinds", asked.formats.join(","),
     ...(isBackground ? ["--background"] : []),
   ];
   return new Promise(resolve => {
-    let child: ChildProcessByStdio<null, Readable, null>;
+    const failed = (error: unknown): Answer => ({ kind: helper.isInFlatpak ? "notStarted" : "broken", why: `it could not be started (${codeOf(error)})` });
+    let child: ChildProcessByStdio<null, Readable, Readable | null>;
     try {
-      child = spawn(path, args, { stdio: [file.fd, "pipe", "inherit"] }) as ChildProcessByStdio<null, Readable, null>;
+      child = spawn(program, args, { stdio: [file.fd, "pipe", helper.isInFlatpak ? "pipe" : "inherit"] }) as typeof child;
     } catch (error) {
-      resolve({ kind: "broken", why: `it could not be started (${codeOf(error)})` });
+      resolve(failed(error));
       return;
     }
     const end = () => {
@@ -135,6 +165,7 @@ function run(
       // Not waiting for its end, which may be what does not come.
       end();
       child.stdout.destroy();
+      child.stderr?.destroy();
       settle({ kind: "broken", why: `it had not ended after ${givenUpMs / 1000} s` });
     }, givenUpMs);
     const reader = answerReader(asked);
@@ -142,7 +173,7 @@ function run(
     child.on("error", error => {
       // Only a start that failed has no `close` to wait for.
       if (child.pid === undefined) {
-        settle({ kind: "broken", why: `it could not be started (${codeOf(error)})` });
+        settle(failed(error));
       }
     });
     child.stdout.on("error", () => {});
@@ -151,7 +182,16 @@ function run(
         end();
       }
     });
-    child.on("close", status => settle(reader.finish(status)));
+    // Why the portal did not start it. Each start would say so again: the log has it once.
+    let portalWords = "";
+    child.stderr?.on("error", () => {});
+    child.stderr?.on("data", (piece: Buffer) => {
+      portalWords = (portalWords + piece.toString()).slice(0, MAX_LINE);
+    });
+    child.on("close", status => {
+      const isRefused = helper.isInFlatpak && status === 1 && reader.isEmpty();
+      settle(isRefused ? { kind: "notStarted", why: `Flatpak's portal did not start it: ${JSON.stringify(portalWords.trim())}` } : reader.finish(status));
+    });
   });
 }
 
@@ -210,7 +250,9 @@ function answerReader(asked: Asked) {
     return head;
   };
 
-  return { take, finish };
+  const isEmpty = () => !head && lineLength === 0;
+
+  return { take, finish, isEmpty };
 }
 
 /** The answer's first line. A picture's buffer is made here, once its size is believed. */

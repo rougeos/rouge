@@ -5,7 +5,7 @@ import type { OpenFile } from "@rouge-kit/fs";
 import { decodedImage, type DecodedImage, type DecodedPixels } from "@rouge-kit/react";
 import { log } from "@rouge-kit/react/platform";
 import { existsSync } from "node:fs";
-import { askedOf, askHelper } from "./helper.ts";
+import { askedOf, askHelper, helperInFlatpak, type Helper } from "./helper.ts";
 
 /** What a file can be, told by its bytes and not by its name. */
 export type PictureFormat = "jpeg" | "png" | "webp" | "avif" | "gif" | "jxl" | "tiff" | "bmp" | "svg" | "pdf";
@@ -71,7 +71,10 @@ export type PixelsResult =
     })
   | Exclude<PictureResult, { readonly kind: "picture" | "noRoom" }>;
 
+/** Where the base's image has the helper, and where our framework's extension has the same program
+ *  for an app in a Flatpak, as the app sees it. */
 const HELPER = "/usr/libexec/rouge/picture-helper";
+const HELPER_IN_FLATPAK = "/app/lib/kit/libexec/rouge/picture-helper";
 
 /**
  * Reads one picture. It answers for any fault of the file or of the helper, and rejects only for a
@@ -80,7 +83,7 @@ const HELPER = "/usr/libexec/rouge/picture-helper";
  * caller's: look at the signal before showing it, and release what is not shown.
  */
 export async function readPicture(request: PictureRequest): Promise<PictureResult> {
-  return readWith(helperPath(), request);
+  return readWith(systemHelper(), request);
 }
 
 /**
@@ -90,30 +93,40 @@ export async function readPicture(request: PictureRequest): Promise<PictureResul
  * the signal before storing them. Each answer is width × height × 4 bytes until it is let go of.
  */
 export async function readPixels(request: PictureRequest): Promise<PixelsResult> {
-  return readPixelsWith(helperPath(), request);
+  return readPixelsWith(systemHelper(), request);
 }
 
-function helperPath(): string | undefined {
-  // There is no helper outside Linux, and in a Flatpak it is reached another way, which is not
-  // written yet (docs/proposals/pictures.md, section 5).
-  return process.platform === "linux" && !existsSync("/.flatpak-info") ? HELPER : undefined;
+/** How this system starts the helper. There is none outside Linux, and one in a Flatpak only where
+ *  the app's framework extension carries it: a decoder without its sandbox is no substitute. */
+function systemHelper(): Helper | undefined {
+  if (process.platform !== "linux") {
+    return undefined;
+  }
+  if (!existsSync("/.flatpak-info")) {
+    return { command: [HELPER], isInFlatpak: false };
+  }
+  if (!existsSync(HELPER_IN_FLATPAK)) {
+    sayWhyOnce("the framework's extension does not have it");
+    return undefined;
+  }
+  return helperInFlatpak(HELPER_IN_FLATPAK);
 }
 
-/** Reads with the helper at `path`; with none, there is no decoder on this system. The path is a
- *  parameter for the tests alone, which put a program of theirs there: nothing outside this package
- *  chooses which program decodes. So is `givenUpMs`, after which a helper that hangs is given up. */
-export async function readPixelsWith(path: string | undefined, request: PictureRequest, givenUpMs?: number): Promise<PixelsResult> {
-  if (path === undefined) {
+/** Reads with `helper`; with none, there is no decoder on this system. It is a parameter for the
+ *  tests alone, which put a program of theirs there: nothing outside this package chooses which
+ *  program decodes. So is `givenUpMs`, after which a helper that hangs is given up. */
+export async function readPixelsWith(helper: Helper | undefined, request: PictureRequest, givenUpMs?: number): Promise<PixelsResult> {
+  if (!helper) {
     // A mistake in the request is told on every system.
     askedOf(request);
     return { kind: request.signal.aborted ? "canceled" : "unsupported" };
   }
-  return askHelper(path, request, sayWhy, givenUpMs);
+  return askHelper(helper, request, helper.isInFlatpak ? sayWhyOnce : sayWhy, givenUpMs);
 }
 
-/** `readPicture` with the helper at `path`, for the tests alone too. */
-export async function readWith(path: string | undefined, request: PictureRequest, givenUpMs?: number): Promise<PictureResult> {
-  const result = await readPixelsWith(path, request, givenUpMs);
+/** `readPicture` with `helper`, for the tests alone too. */
+export async function readWith(helper: Helper | undefined, request: PictureRequest, givenUpMs?: number): Promise<PictureResult> {
+  const result = await readPixelsWith(helper, request, givenUpMs);
   if (result.kind !== "pixels") {
     return result;
   }
@@ -132,4 +145,15 @@ export async function readWith(path: string | undefined, request: PictureRequest
 
 function sayWhy(why: string) {
   log(`[pictures] no picture from the picture helper: ${why}`);
+}
+
+const said = new Set<string>();
+
+/** For a reason that belongs to where the app runs, and not to one file: a page of thumbnails would
+ *  repeat it. */
+function sayWhyOnce(why: string) {
+  if (!said.has(why)) {
+    said.add(why);
+    sayWhy(why);
+  }
 }
