@@ -43,8 +43,9 @@ Each entry says what changed, and one of:
   - Nothing has the name until the copy is whole and on the disk. A cancel or a refusal leaves
     nothing.
   - `isShared` says that the volume made the copy at once, without writing: show no speed then.
-  - The count is of what was written, not of what is on the disk. The phase `finalizing` is the wait
-    for the disk, which can be long on a slow stick: show it as a wait.
+  - The count is of what reached the disk (T847), so on a slow stick it grows at the stick's speed. On
+    macOS and in a container's own layers it is of what was written. The phase `finalizing` is the
+    rest of the wait for the disk, and can be long there: show it as a wait.
   - Given `item`, only that file is copied, not another that has come under its name.
   - A folder, extended attributes and sparse files are not covered yet.
 
