@@ -73,7 +73,7 @@ interface Quit {
   readonly phase: "question" | "finish" | "stop" | "ended";
 }
 
-interface QueueSnapshot extends TransferSnapshot {
+export interface QueueSnapshot extends TransferSnapshot {
   readonly quit: Quit | undefined;
   readonly transfers: readonly QueuedTransfer[];
 }
