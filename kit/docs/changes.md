@@ -61,6 +61,11 @@ Each entry says what changed, and one of:
     changes nothing.
   - An app that kept its own copy of the menu bar's Wi-Fi drawing should use `wifi` instead.
 
+- **Note. An app that closes a window and opens another no longer ends by itself, on our
+  compositor** (T668, T766). An app that runs without a window could end as its window closed, or
+  as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of
+  the framework. Nothing to change in an app.
+
 - **New. Pictures and PDF pages an app did not make: `readPicture` in `@rouge-kit/pictures`** (T681;
   [packages/pictures/README.md](../packages/pictures/README.md)). For Files' thumbnails, Quick Look and
   Preview.
