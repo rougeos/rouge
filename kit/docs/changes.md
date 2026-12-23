@@ -159,6 +159,13 @@ Each entry says what changed, and one of:
   from the image (T527), so a package that you install in an account to try it needs an id outside that
   namespace. The app's bus name, entry, icon and folders follow the id, and its
   name reads "Notes (Trial)". Without `--id` nothing changes.
+- **New. The names of the apps installed: `apps.names` in `@rouge-kit/system`** (T613). A map from an
+  app's id to its name, from our apps' declarations and other apps' desktop entries, in the session's
+  language ([packages/system/README.md](../packages/system/README.md), "`apps.names`").
+  - The menu bar takes its names from it, and its own table is gone. Your app shows its `kit.name`
+    there once it is installed, with nothing to add anywhere.
+  - An app run from a checkout is not installed: the bar shows its id.
+  - Show a name, never decide by it: an app names itself.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
