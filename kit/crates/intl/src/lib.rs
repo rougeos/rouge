@@ -29,6 +29,8 @@ mod format;
 mod language;
 mod message;
 mod msg;
+#[cfg(test)]
+mod tests;
 mod texts;
 
 pub use format::Part;

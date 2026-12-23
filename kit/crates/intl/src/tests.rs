@@ -160,3 +160,74 @@ fn the_direction_of_a_language() {
         assert!(!is_right_to_left(no), "{no}");
     }
 }
+
+// ------------------------------------------------------------------ Unicode's own cases
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Suite {
+    #[serde(default)]
+    default_test_properties: serde_json::Map<String, serde_json::Value>,
+    tests: Vec<serde_json::Map<String, serde_json::Value>>,
+}
+
+/// MF2's conformance files. They are Unicode's and not in this repository, and no run fetches
+/// them: `tests/conformance.sh` does, by hand, and prints what this finds. It says how each case
+/// went, and fails on none: what we refuse is by choice.
+#[test]
+#[ignore = "needs Unicode's files: run tests/conformance.sh"]
+fn unicode_s_own_cases() {
+    let folder = std::path::PathBuf::from(std::env::var_os("KIT_MF2_TESTS").expect("KIT_MF2_TESTS names the folder of Unicode's files"));
+    let mut files: Vec<_> = [folder.clone(), folder.join("functions")].iter().flat_map(|f| std::fs::read_dir(f).unwrap()).map(|f| f.unwrap().path()).collect();
+    files.sort();
+    let mut refused = BTreeMap::<String, usize>::new();
+    for file in files.iter().filter(|f| f.extension().is_some_and(|e| e == "json")) {
+        let suite: Suite = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let (mut same, mut not_read) = (0, 0);
+        let mut other = Vec::new();
+        for test in &suite.tests {
+            let property = |name: &str| test.get(name).or_else(|| suite.default_test_properties.get(name));
+            let text = |name: &str| property(name).and_then(|v| v.as_str());
+            let source = text("src").unwrap();
+            let errors = property("expErrors").map(|e| e.to_string()).unwrap_or_default();
+            let is_refused_by_all = ["syntax-error", "duplicate-", "missing-", "variant-key-mismatch", "true"].iter().any(|e| errors.contains(e));
+            let message = match Message::parse(source) {
+                Err(_) if is_refused_by_all => {
+                    same += 1;
+                    continue;
+                }
+                Err(e) => {
+                    not_read += 1;
+                    *refused.entry(e.what).or_default() += 1;
+                    continue;
+                }
+                Ok(_) if is_refused_by_all => {
+                    other.push(format!("{source:?}: read, though it is an error: {errors}"));
+                    continue;
+                }
+                Ok(message) => message,
+            };
+            let mut values = BTreeMap::new();
+            for param in property("params").and_then(|p| p.as_array()).into_iter().flatten() {
+                if let Ok(value) = serde_json::from_value::<Value>(param["value"].clone()) {
+                    values.insert(param["name"].as_str().unwrap().to_owned(), value);
+                }
+            }
+            let language = text("locale").unwrap_or("en-US");
+            let parts = format(&message, &values, &Rules::new(language, language));
+            let ours: String = parts.iter().filter_map(|p| if let Part::Text(t) = p { Some(t.as_str()) } else { None }).collect();
+            match text("exp") {
+                Some(expected) if expected != ours => other.push(format!("{source:?} {values:?}: {ours:?}, not {expected:?}")),
+                _ => same += 1,
+            }
+        }
+        println!("{}: {} cases, {same} the same, {not_read} we do not read, {} other", file.file_name().unwrap().display(), suite.tests.len(), other.len());
+        for case in other {
+            println!("  {case}");
+        }
+    }
+    println!("what we do not read:");
+    for (what, count) in refused {
+        println!("  {count} {what}");
+    }
+}
