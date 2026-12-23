@@ -209,7 +209,7 @@ def built_checks():
         check("gone.drawn-busy", bool(b.get("gone") and b.get("shown")), b)
         # The picture, for a person to look at: the window dimmed, with the loader.
         shot = os.path.join(RESULTS, "worker-gone.png")
-        at_rest("worker.gone-idle", lambda: ins.idle(3))
+        time.sleep(0.5)  # the loader turns for as long as the window is open: it is never at rest
         ins.call("snapshot", path=shot)
         print("picture: " + shot, flush=True)
         check("gone.window-open", a.p.poll() is None and find(a.tree(), "count") is not None, {"exit": a.p.poll()})

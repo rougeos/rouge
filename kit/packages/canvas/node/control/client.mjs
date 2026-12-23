@@ -82,7 +82,8 @@ export class Canvas {
   open(entry, stage) { return this.request("open", { entry, stage }); }
   /** `{ appearance: "light"|"dark", size: "800x600"|"entry"|…, background, zoom, scale: 1|2|3 }` */
   stage(opts) { return this.request("stage", opts); }
-  knobs(set) { return this.request("knobs", { set }); }
+  /** `rest`: seconds the entry's own motion may take, when a knob starts one of more than 3. */
+  knobs(set, { rest } = {}) { return this.request("knobs", { set, rest }); }
   /** `states`: `["press", "focus"]` or `{ press: true, hover: false }`. */
   state(target, states) { return this.request("state", { target, states }); }
   /** Tries classes (or `{ style }`) on an element, without touching files. */
@@ -97,7 +98,7 @@ export class Canvas {
   measure(target, opts = {}) { return this.request("measure", { target, ...opts }); }
   relate(a, b, opts = {}) { return this.request("relate", { a, b, ...opts }); }
   sample(at, against) { return this.request("sample", typeof at === "string" && !/^[\d.]+,[\d.]+$/.test(at) ? { target: at, against } : { at, against }); }
-  /** What is drawn now; with `{ for: ms, during: {op, …} }` a series of samples (motion). */
+  /** What is drawn now; with `{ for: ms, during: {op, …}, rest }` a series of samples (motion). */
   drawn(target, opts = {}) { return this.request("drawn", { target, ...opts }); }
   contrast(target) { return this.request("contrast", { target }); }
   diff(a, b, opts = {}) { return this.request("diff", { a: a && resolve(a), b: b && resolve(b), ...opts }); }

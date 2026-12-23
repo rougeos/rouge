@@ -71,7 +71,7 @@ function updatesOver(t) {
   t.after(() => { globalThis.__kitCanvasApp = old; delete globalThis.__scheduleRefresh; rmSync(dir, { recursive: true, force: true }); });
   const u = updates({
     vite: { watcher }, env: { moduleGraph: graph, transformRequest: async () => {} }, folders: [dir],
-    ins: { call: async () => ({}) }, app: () => globalThis.__kitCanvasApp, ...w,
+    ins: { call: async () => ({}) }, app: () => globalThis.__kitCanvasApp, rest: 3, ...w,
   });
   watcher.on("change", () => globalThis.__scheduleRefresh());
   return { ...u, ...w, file, watcher };

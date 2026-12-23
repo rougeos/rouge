@@ -79,8 +79,9 @@ export function updates(cx) {
   }
 
   /** Waits until React has committed everything and the frame is idle. One that does not come is
-   *  no error, since an entry may move for ever; it is said (waits.mjs). */
-  async function settle(timeoutS = 3) {
+   *  no error, since an entry may move for ever; it is said (waits.mjs). A request that starts a
+   *  longer motion says how long it may take (`rest`, server.mjs). */
+  async function settle() {
     const a = app();
     let c = a.commits(), stable = 0;
     await sleep(8);
@@ -90,7 +91,7 @@ export function updates(cx) {
       c = n;
       return stable >= 2;
     }, { ms: 800, every: 8, why: () => "React did not stop committing" });
-    await atRest("canvas.idle", ins, timeoutS);
+    await atRest("canvas.idle", ins, cx.rest);
   }
 
   /** Whether the watcher dropped the last save of `f` (above), so that waiting for it is no use. */

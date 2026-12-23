@@ -37,7 +37,8 @@ Either answer also has `"waits": [{"name", "ms", "why"}]` when a wait on the way
 server went on: the watcher that did not report a save, an update that did not reach the app,
 commits that did not stop, a window that was not at rest. What the answer says may then be of a
 stage still moving. The client prints each as `WAIT <name> <ms> ms: <why>` on stderr
-([ci.md](ci.md), "A wait that runs out says so").
+([ci.md](ci.md), "A wait that runs out says so"). A request that starts a motion of more than 3 s
+says how long it may take, in seconds, with `"rest"`: any request takes it.
 
 Before answering, every request **syncs**: it finds the files saved since the last request
 (the watcher's events and, for saves it missed, the modification times of every module in the
