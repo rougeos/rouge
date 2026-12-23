@@ -59,9 +59,9 @@ There are two values, written `1.4`: the **number**, which names the extension's
 
 A framework `N.s` serves a bundle `N.b` when `s` is at least `b`.
 
-The step is needed because a newer bundle on an older framework does not only miss the new thing.
-One prop value the module cannot decode makes it drop **all** the props of that element
-(`Tree::decode`), and an unknown operation makes it refuse the whole batch.
+The step is needed because a newer bundle on an older framework does not only miss the new thing. A
+prop's value the module cannot read costs only itself (T975), but an unknown operation or kind of
+element makes it refuse the whole batch.
 
 ## How it fails by itself
 

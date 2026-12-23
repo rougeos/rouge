@@ -9,13 +9,14 @@
 //! queued as an [`Effect`] and taken with [`Tree::take_effects`] after a batch.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
 use crate::props::Props;
 use crate::protocol::{Kind, Op};
 use crate::template::{ListData, TNode};
+use crate::unread::{Unread, without_unread};
 use crate::{NodeId, ROOT};
 
 pub struct Node {
@@ -108,6 +109,8 @@ pub struct Tree {
     rows: RefCell<HashMap<NodeId, (u64, HashMap<usize, NodeId>)>>,
     /// Problems found while applying ops (bad props), for the backend to report.
     warnings: Vec<String>,
+    /// What the log has named already ([`Tree::name_unread`]).
+    unread: HashSet<String>,
     /// Set once any node has had a style with window-relative lengths: from then on, what a
     /// backend built depends on the window's exact size, not only on its breakpoint.
     pub window_relative: bool,
@@ -125,15 +128,26 @@ fn key_for(id: NodeId, p: &Props) -> String {
 }
 
 impl Tree {
-    fn decode(&mut self, raw: &Map<String, Value>) -> Props {
-        match Props::decode(raw) {
-            Ok(p) => {
-                self.window_relative |= p.uses_window();
-                p
-            }
-            Err(e) => {
-                self.warnings.push(e);
-                Props::default()
+    /// The props of an element of `kind`. What cannot be read is taken out of `raw`, so that the
+    /// element's next patch finds it readable.
+    fn decode(&mut self, kind: Kind, raw: &mut Map<String, Value>) -> Props {
+        let props = Props::decode(raw).unwrap_or_else(|_| {
+            let (props, unread) = without_unread(raw);
+            self.name_unread(kind, unread);
+            props
+        });
+        self.window_relative |= props.uses_window();
+        props
+    }
+
+    /// Names in the log what was left out of an element of `kind`: once for each prop of a kind,
+    /// however many elements have it.
+    fn name_unread(&mut self, kind: Kind, unread: Vec<Unread>) {
+        for Unread { at, why } in unread {
+            let what = format!("{}: the prop {at} cannot be read and is left out", kind.name());
+            if self.unread.insert(what.clone()) {
+                // The decoder's words may quote the value, which may be a person's text.
+                self.warnings.push(format!("{what}: {}", why.chars().take(160).collect::<String>()));
             }
         }
     }
@@ -211,8 +225,8 @@ impl Tree {
     /// run again).
     pub fn apply(&mut self, op: Op) -> Result<bool, String> {
         match op {
-            Op::Create { id, kind, props: raw } => {
-                let props = self.decode(&raw);
+            Op::Create { id, kind, props: mut raw } => {
+                let props = self.decode(kind, &mut raw);
                 let key = key_for(id, &props);
                 if kind == Kind::Input {
                     let state = InputState { value: String::new(), seq: 0, secure: props.secure, multiline: props.multiline };
@@ -249,7 +263,8 @@ impl Tree {
                 Ok(false)
             }
             Op::Patch { id, changes } => {
-                let mut raw = std::mem::take(&mut self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?.raw);
+                let n = self.nodes.get_mut(&id).ok_or_else(|| format!("patch: unknown node {id}"))?;
+                let (kind, mut raw) = (n.kind, std::mem::take(&mut n.raw));
                 let template_changed = changes.contains_key("template") || changes.contains_key("key");
                 for (k, v) in changes {
                     if v.is_null() {
@@ -258,7 +273,7 @@ impl Tree {
                         raw.insert(k, v);
                     }
                 }
-                let props = self.decode(&raw);
+                let props = self.decode(kind, &mut raw);
                 let n = self.nodes.get_mut(&id).expect("checked above");
                 if n.kind == Kind::ShellSurface
                     && let Some(p) = props.shell.as_ref().and_then(crate::shell::ShellSurface::problem)
@@ -414,15 +429,14 @@ impl Tree {
     }
 
     fn set_template(&mut self, id: NodeId, raw: &Map<String, Value>) {
+        let mut unread = Vec::new();
+        let template = raw.get("template").map(|t| TNode::read(t, &mut unread)).transpose().unwrap_or_else(|e| {
+            self.warnings.push(format!("template list {id}: {e}"));
+            None
+        });
+        self.name_unread(Kind::TList, unread);
         let l = self.lists.entry(id).or_default();
-        l.template = match raw.get("template").map(TNode::decode) {
-            Some(Ok(t)) => Some(t),
-            Some(Err(e)) => {
-                self.warnings.push(format!("template list {id}: {e}"));
-                None
-            }
-            None => None,
-        };
+        l.template = template;
         l.key_field = raw.get("key").and_then(Value::as_str).map(str::to_string);
         l.version += 1;
         let v = l.version;

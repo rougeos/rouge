@@ -60,12 +60,64 @@ fn patches_merge_and_remove_props() {
     assert!(t.apply(Op::Patch { id: 99, changes: Map::new() }).is_err());
 }
 
+/// The props the log names as left out of elements of `kind`, sorted.
+fn named(t: &mut Tree, kind: &str) -> Vec<String> {
+    let start = format!("{kind}: the prop ");
+    let mut at: Vec<String> = t
+        .take_warnings()
+        .iter()
+        .map(|w| w.strip_prefix(&start).and_then(|w| w.split_once(" cannot be read and is left out: ")).unwrap_or_else(|| panic!("{w}")).0.to_string())
+        .collect();
+    at.sort();
+    at
+}
+
 #[test]
-fn bad_props_become_defaults_with_a_warning() {
+fn a_prop_that_cannot_be_read_costs_only_itself() {
     let mut t = Tree::default();
-    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(json!({"disabled": "yes"})) }).unwrap();
-    assert!(!t.nodes[&1].props.disabled);
-    assert_eq!(t.take_warnings().len(), 1);
+    // A wrong type; in the style, a word of a later framework, and under it a value that lacks what it
+    // needs.
+    let some = json!({"id": "a", "label": "Save", "role": "button", "disabled": "yes",
+        "tw": {"w": 40, "items": "last", "hover": {"opacity": 0.5, "presence": {}}}});
+    t.apply(Op::Create { id: 1, kind: Kind::View, props: props(some.clone()) }).unwrap();
+    let p = &t.nodes[&1].props;
+    assert_eq!((p.id.as_deref(), p.label.as_deref(), p.disabled), (Some("a"), Some("Save"), false));
+    assert!(p.role.is_some());
+    let kept = kit_core::props::Props::decode(&props(json!({"tw": {"w": 40, "hover": {"opacity": 0.5}}}))).unwrap();
+    assert_eq!(format!("{:?}", p.tw), format!("{:?}", kept.tw));
+    assert_eq!(named(&mut t, "view"), ["disabled", "tw.hover.presence", "tw.items"]);
+    // Named once for each kind, whatever is created or patched after.
+    t.apply(Op::Create { id: 2, kind: Kind::View, props: props(some.clone()) }).unwrap();
+    t.apply(Op::Patch { id: 1, changes: props(json!({"label": "Open", "disabled": 3})) }).unwrap();
+    assert_eq!(t.nodes[&1].props.label.as_deref(), Some("Open"));
+    assert!(t.take_warnings().is_empty());
+    t.apply(Op::Create { id: 3, kind: Kind::Text, props: props(some) }).unwrap();
+    assert_eq!(t.take_warnings().len(), 3);
+    // One that can be read again is read.
+    t.apply(Op::Patch { id: 1, changes: props(json!({"disabled": true})) }).unwrap();
+    assert!(t.nodes[&1].props.disabled);
+}
+
+#[test]
+fn an_unreadable_value_in_a_template_costs_only_itself() {
+    let mut t = Tree::default();
+    let template = json!({"kind": "view", "props": {"role": "option", "tw": {"h": 24, "items": "last"}},
+        "bind": {"label": {"f": "name"}},
+        "styles": [{"by": {"f": "on"}, "cases": {"true": {"opacity": 0.5, "items": "last"}}}, {"by": {"shout": 1}, "cases": {}}],
+        "children": [
+            {"kind": "text", "bind": {"text": {"f": "name"}, "label": {"shout": {"f": "name"}}}},
+            {"kind": "text", "props": {"text": "new"}, "bind": {"shown": {"shout": {"f": "name"}}}}]});
+    t.apply(Op::Create { id: 1, kind: Kind::TList, props: props(json!({"template": template, "key": "name"})) }).unwrap();
+    let row = t.lists[&1].template.clone().expect("the template is kept");
+    let rec = json!({"name": "Bread", "on": "true"});
+    let p = row.props_for(&rec, 0.0).unwrap();
+    assert_eq!(p.label.as_deref(), Some("Bread"));
+    let kept = kit_core::props::Props::decode(&props(json!({"tw": {"h": 24, "opacity": 0.5}}))).unwrap();
+    assert_eq!(format!("{:?}", p.tw), format!("{:?}", kept.tw));
+    assert_eq!(row.children[0].props_for(&rec, 0.0).unwrap().text.as_deref(), Some("Bread"));
+    assert!(row.children[1].props_for(&rec, 0.0).is_none(), "shown in no row, where it cannot be told which");
+    let at = ["text.bind.label", "text.bind.shown", "view.styles.by", "view.styles.items", "view.tw.items"];
+    assert_eq!(named(&mut t, "tlist"), at.map(|a| format!("template.{a}")));
 }
 
 #[test]
