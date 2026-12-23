@@ -16,7 +16,9 @@ The fault: the Actions cache fell back to 10 GB, every x86_64 entry was evicted,
 
 In the evening (to 21:15): `main` is warm and published a versioned image for the first time, `1.20261223.3262`; the lab PC runs it, and the desktop with Files was looked at there. The sound service's code is on `main`, enabled nowhere. Two faults of the publishing end were found and fixed, both in our own tests and tools and neither in the image. The next desktop pin and going back's second stage are read and wait on one combined run.
 
-What most needs the owner: five questions in the inbox, oldest first below. One new finding to know of: the speaker protection service must not be switched on for a machine before a boundary of its own exists (T595).
+Late in the evening (to 22:10): the next desktop pin, going back's second stage and the Mac VM tool landed on `main`, each as its own merge, after the combined run was green on every job. `main` published `1.20261223.3346`, the first build whose Release carries the version and fresh installer files, with the aarch64 start fixed. The owner settled account storage (D404): the resizing stays and is made cheap, and giving space back must not hold up the sign-out. The Mac's disk went from 69 to about 385 GiB free.
+
+What most needs the owner: four questions in the inbox, oldest first below. One new finding to know of: the speaker protection service must not be switched on for a machine before a boundary of its own exists (T595).
 
 ## Landed on main
 
@@ -38,10 +40,11 @@ What most needs the owner: five questions in the inbox, oldest first below. One 
 
 ## In progress
 
-- **The next desktop pin (T591)** and **going back's second stage (T265)** are each read and green on their own runs, and are together on one combined full run with a tool change for the Mac's VM. Each lands as its own merge when that run is green.
-  - The pin adds an image test: a sandboxed app that calls Files' launch directly is refused, with Files running and not running.
-  - The second stage puts versions in order by number: no update moves a machine to an older version under the name it follows. A ruling of mine, not the owner's: a person who names another line of images by hand is not refused by number, and is told when it is older (D185).
-- **`main`'s run on the start test's fix** is in progress; it publishes the build with the sound service's code and the installer file of the Release.
+- **`main`'s run on the three merges** (51262368424) is building; it publishes the dev image with the pin and going back's second stage. Then the lab's update script and the new status wording are tried on the lab PC.
+- **The next pin, 96c35739 (T633),** is with an agent on its own branch: Files named in the bar, and the two launch trace lines printed by the image test, for the desktop's measure of a cold first frame.
+- **The sign-out's design (T617, from D404):** a design is written, and its experiments are running. Its main finding so far: cutting a folder's empty end needs no move and stays inside the sign-out; with the key gone nothing more can be given back safely. Two choices will come to the owner with the measured numbers.
+- **Default apps (T576):** three readings are done. An installed Flatpak can make itself the default for programs and scripts through its own MIME package; a system-wide list of defaults closes that for the kinds it names, without a patch to Flatpak. The desktop's design brings the entry and the kinds; the base ships the list.
+- **The Mac's disk (T626):** each area has cleaned its own. A command that lists the build folder by owner, and a rule for what a finished task may leave, remain.
 - **Names (T534):** the base's own placeholder names (the account service's database name, the Flatpak tests' ids) remain.
 
 ## Decided
@@ -56,10 +59,10 @@ What most needs the owner: five questions in the inbox, oldest first below. One 
 
 ## Waiting on the owner
 
-- **T050:** account storage, with the research back (T452): keep the resizing or move to a limit by number.
-- **T493:** which standard folders a person gets.
+- **T493:** which standard folders a person gets; asked again with capitalized names recommended, after the owner's question on my lowercase proposal.
 - **T245:** app delivery, point B, and where the second key lives.
-- **T475:** containers for a sandboxed app: an engine of its own for each app worked in the trial; whether to build it.
+- **T475:** containers for apps and dev environments: asked again after the owner's question on how an editor meets an environment, with a trial of Docker inside a container.
+- **Disk:** Docker's unused cache and images on the Mac (up to 118 GB) and three old comparison machines (66 GB) are the owner's to prune or keep.
 - **T595:** the speaker unlock: a check in our kernel fork so that only the service's user can take it (recommended), or the driver as it is with the service holding the broad privilege.
 
 ## Problems and bottlenecks
@@ -73,15 +76,20 @@ What most needs the owner: five questions in the inbox, oldest first below. One 
 - **The aarch64 disk did not start under emulation (`main`'s run on the sound merge).** The kernel died twice on one disk in its memory-set instructions, which the emulator's widest processor model offers; the same kernel had started on the runs before, and the same image started and passed its graphics tests under the Mac's hypervisor. The start now runs on a fixed processor model, and its failure line names a dead kernel. `latest` did not move for that commit.
 - **I overstepped on T595.** I told the Mac coordinator that the kernel-fork check was my ruling; the task's own text makes it the owner's choice. Corrected within the hour: the question is in the inbox and the commit stays unpushed.
 - **A memory figure of mine was misleading.** I first gave 2.1 GB for the session on the lab PC, counting shared pages once per process. Measured properly: 1,090 MB for the whole account, about 110 MB private for each further app.
+- **The Mac's disk was 97% full (T626).** An agent's checkout failed twice for lack of room. Free space went from 69 to about 385 GiB once each area removed its own leftovers.
+- **My first disk figures were wrong.** I gave 480 GB for the desktop's Mac build outputs and 846 GB for the build folder; those folders are copy-on-write copies that `du` counts in full. Removing ten of them freed 22 GB, not 225. The measure is free space before and after.
+- **Two statements of mine on app delivery were wrong, and corrected to the owner.** That an OCI source downloads a whole app at each update (Flatpak can apply deltas there), and that key rotation is a cost of the native format only (it is the same or worse for OCI). A trial on the lab PC then showed the key can live in the image alone in the native format.
 
 ## Next
 
-- Read the combined run and land the pin, going back's second stage and the Mac VM tool; try the lab's update script and the new status wording on the lab PC.
-- Read `main`'s run on the start test's fix: the Release's installer file and its title with the version (T325).
-- When the owner answers T595: record it, and read the kernel commit before its push.
-- Then, in the plan's order: the lint and portal parts of default apps (T576), the base's own names (T534), the start-time half of reserved app ids (T527) when the desktop's design for telling a sandboxed client apart is read.
+- Read `main`'s run on the three merges; try the lab's update script and the new status wording on the lab PC (T265, T325).
+- Read the next pin's run (T633) and land it; read Files' cold first frame on the lab PC for the desktop coordinator.
+- Read the sign-out experiments (T617), run the decisive ones on the lab PC, and put the two choices to the owner with numbers.
+- When the owner answers T595, T493, T245 or T475: record it and build.
+- Then, in the plan's order: the system list of defaults and the portal part of default apps (T576), the base's own names (T534), the start-time half of reserved app ids (T527).
 
 ## Corrections
 
 - 18:30: written first at 17:40, when the combined run was in progress. Its result, the five landings, the sound service's fix and the loss of `main`'s last job were added.
 - 21:15: the evening added (the warm run, the first versioned image, the lab PC, the sound service's merge, two faults of the publishing end, T595's question, the combined run).
+- 22:10: the late evening added (the three landings, the published build with its Release, D404 and the sign-out's design, default apps' readings, the disk and my wrong figures for it, two corrections on app delivery).
