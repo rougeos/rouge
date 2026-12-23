@@ -5,7 +5,7 @@ status: in-progress
 owner: t369-scroll
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:56Z
+updated: 2026-12-23T06:01Z
 ---
 
 ## Goal
@@ -92,3 +92,6 @@ Lean: 1
 - 2026-12-23T05:55Z answered: 1. I don't understand the problem: can't we send a different kind of event, like a scroll with no momentum or something? Or maybe a scroll immediately followed by a stop, so that the app doesn't add momentum? 2. I'm not sure how the linux community has accepted to end up in this mess... but I guess that's also our opportunity to do the work and fix it. So yes, let's have presets by framework. Are there frameworks that we can give a variable too that set the multiplier rather than us having to do it on our end? You said Chromium has a setting, can it be set through env variable?
 - 2026-12-23T05:56Z The owner, 2026-12-23, answering the question, in their words: "1. I don't understand the problem: can't we send a different kind of event, like a scroll with no momentum or something? Or maybe a scroll immediately followed by a stop, so that the app doesn't add momentum? 2. I'm not sure how the linux community has accepted to end up in this mess... but I guess that's also our opportunity to do the work and fix it. So yes, let's have presets by framework. Are there frameworks that we can give a variable too that set the multiplier rather than us having to do it on our end? You said Chromium has a setting, can it be set through env variable?"
   - Settled by this: presets by framework for the distance (point 2). Open: point 1's two ideas and the question on a variable per framework; the agent answers each with what was tried and tries what was not.
+- 2026-12-23T06:01Z Second round started for the owner's two questions of 2026-12-23. Main is merged into kit/t479-toolkits (56994060, [skip ci]).
+  - The check gains GTK 3, holds and time-stamped events at a catch, other sources, and a look at the scroll bar and the edge effect.
+  - One batched remote job is queued (20261223-060131-6a6f).

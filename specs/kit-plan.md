@@ -215,6 +215,8 @@ Placed by the owner after window frames and the desktop's first pieces are on th
 
 Owed to the base system when its scheduler tuning starts (D182, the base system's T274; later work): figures from the real compositor and launcher under load (missed frames, input to picture, the launcher's opening time), and what a game mode is on the compositor's side (a game's picture straight to the screen, what is paused, how it is entered and left).
 
+Later, not placed (owner, 2026-12-22: "To support at some point in the compositor: virtual desktops + trackpad gestures."): several desktops in the compositor, and gestures of three and four fingers that it answers itself (T629). It builds on the touchpad library's gestures stage (D222, stage 6) and on the motion standard (D229); the layout of the desktops and what each gesture does are the owner's to choose when it starts.
+
 Later, not placed (owner, 2026-12-22): features that carry work between a person's devices, as Continuity does between Apple's (T628). The owner named a public project as a possible reference "for when we'll implement continuity like features outside of the Apple ecosystem"; it states no license, so it is read for ideas only. Nothing starts before the session, the accounts and the first apps exist.
 
 Later, not placed (D203, 2026-12-21): the Rust interface, and moving the image's pieces (the desktop's, Settings, Files) and the core components to it; until then they are written in TSX with Node in the image. The owner: "let's keep things TSX for now, with Node in the image. We'll move things to Rust later when we've built confidence."
