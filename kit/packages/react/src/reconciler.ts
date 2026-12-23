@@ -1555,9 +1555,10 @@ export const native = {
   setValue: (name: string, value: number) => { ops.push(["sv", name, value]); scheduleFlush(); },
   focus: (n: HostNode) => { ops.push(["f", n.id]); scheduleFlush(); },
   scrollTo: (n: HostNode, x: number, y: number) => { ops.push(["s", n.id, x, y]); scheduleFlush(); },
-  /** Shows a place in a list or scroll area at once, in the frame that draws this update: its
-   *  start, its end, or a template list's row by key (centred unless already in view). Called
-   *  from a layout effect, it travels with the commit that changed the rows. */
+  /** Shows a place in a list, a scroll area or a multi-line input at once, in the frame that draws
+   *  this update: its start, its end, so many points from its start, or a template list's row by
+   *  key (centred unless already in view). Called from a layout effect, it travels with the commit
+   *  that changed the rows. */
   show: (n: HostNode, place: ScrollPlace) => { ops.push(["sh", n.id, place]); scheduleFlush(); },
   /** Brings an element into view by the smallest move, both ways: in the nearest area around it
    *  that scrolls up and down and the nearest that scrolls sideways. No move if it is already
