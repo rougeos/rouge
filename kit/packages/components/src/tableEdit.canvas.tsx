@@ -194,7 +194,7 @@ const Still: FC<StillProps> = props => {
       <Caption>{caption}</Caption>
       <StillBox>
         <Table label="Files" rows={rows} rowKey={rowKey} columns={COLUMNS} rowHeight={26} isFramed selected={[row]} edit={edit}
-          forceState={["focus"]} testID={`ten-${isInvalid ? "refused" : row}`} />
+          forceState={["focus"]} testID={`ten-still-${isInvalid ? "refused" : row}`} />
       </StillBox>
     </Column>
   );

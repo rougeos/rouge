@@ -55,7 +55,6 @@ export interface CellFieldProps {
 const Field = tiwi.input`
   shrink
   min-w-12
-  max-w-full
   -mx-[5px]
   corner-continuous
   border

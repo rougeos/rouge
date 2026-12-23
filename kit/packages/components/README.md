@@ -26,7 +26,7 @@ variant, size and state, in light and dark. Everything is exported from `src/ind
 | Toolbar, ToolbarTitle, ToolbarSpace | `toolbar.tsx` | Controls inside a toolbar are one size up and dim in an inactive window (`toolbar-context.ts`) |
 | (no export) | `material-context.ts` | Set by the window frame on its unified chrome: buttons, icon buttons, joined buttons and the segmented control there take the material look (T185); the content card, popovers and dialogs set it back |
 | Sidebar | `sidebar.tsx` | A source list on the template list: sections, disclosure, the keyboard of an outline view |
-| Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, on the template list |
+| Table | `table.tsx` | Columns, sortable headers, selection as AppKit's table view keeps it, a cell edited in its row (`edit`), on the template list |
 | List | `list.tsx` | The table's single-column sibling: icon, title, subtitle, accessory; a person's row with initials and a count |
 | WindowFrame, WindowContent | `windowFrame.tsx`, `windowContent.tsx` | Our window frame and the unified layout (window management is previewed in the canvas) |
 | Shortcut | `shortcut.tsx` | Key caps or text, in the platform's notation (the one notation, `@rouge-kit/commands`) |

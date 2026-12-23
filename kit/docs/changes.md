@@ -29,6 +29,31 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. A cell of a Table edited in its row: `edit`** (T754; `packages/components/src/table.tsx`,
+  `TableEdit`). For a name changed where it stands, as Files' Rename:
+
+  ```tsx
+  <Table … edit={editing && {
+    row: editing.id, column: "name", label: t`Name`, text: editing.name,
+    initialSelection: { start: 0, end: stemEnd }, isInvalid, onChange, onCommit, onCancel,
+  }} />
+  ```
+
+  - It lasts as long as you give it. `onCommit(text)` comes at Return and when the focus leaves the
+    field (a press elsewhere, Tab); `onCancel` at Escape. To accept, give no `edit` any more: the
+    table has the focus again. To refuse, keep giving it: the field keeps its draft, its caret and
+    the focus, and `isInvalid` marks it. The words that say why are yours.
+  - End it in `onCommit` itself when the write takes time, and open it again if the write is refused.
+    An edit still given after a press on another row reads as refused, and that press selects nothing.
+  - `onCommit` comes for an unchanged text too. A row that leaves `rows` takes its field with it, with
+    neither call.
+  - What starts it is yours: a command on Return (`file.rename`), enabled with one row selected.
+    While it lasts, Return and Escape are the field's, and your commands of those keys do not run.
+  - The canvas has it to try: "Table: a name edited in its row".
+
+- **New. One row of a `TemplateList` drawn by React: `reactRow`** (T754;
+  [lists.md](lists.md)). For a row that needs what a template cannot express, such as a text field.
+
 - **Note. Starting an installed app again reaches the one that is open** (T661;
   [proposals/second-start.md](proposals/second-start.md)). A click on its icon arrives as an activate, a
   file opened with it as an open, as for an app of the image. Before, the second start found the name

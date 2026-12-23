@@ -83,6 +83,14 @@
 // no frame with neither. Both are parts of the row's template, one shown by the record's `p0`, so a
 // picture that arrives sends its own row's record and no other. A corner or a hairline is the
 // owner's to choose (`pictureLook`, for the compare entry); the default has neither.
+//
+// Editing (T754; owner, 2026-12-23, on renaming in Files: "Could we do inline rename rather than a
+// dialog?"): a column's cell becomes a text field while the app gives `edit`, one at a time
+// (cellField.tsx). A template row cannot hold a field, so React draws that one row
+// (`TemplateList`'s `reactRow`) with the function the template is made from, so the two cannot
+// drift apart. The edit is a row's key and a column's id, never an index: a sort or a new row
+// moves the field, and no other row takes it. The app has the last word on when it ends, so a
+// refused name costs nothing: the field keeps its draft, its caret and the focus.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
 import {
@@ -1000,6 +1008,8 @@ export function Table<T>(props: TableProps<T>) {
               role="row"
               testID={`${testID}-${r.key}`}
               aria-selected={r.isSelected}
+              // A row is named by the texts in it; the one with a field keeps the name it had.
+              aria-label={field ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
               focusable={false}
               style={text}
               onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {

@@ -150,10 +150,21 @@ record key while the record is unchanged, so a commit or a scroll back does not 
 reason: a component that uses hooks, a field inside a computed style object, an event other than
 press, a component whose structure (not only its style) depends on a field, more than one field
 driving one component's variants. Such rows are written differently: as a `<VirtualList>`, or,
-for a few rows of an otherwise plain list, through the **escape hatch**: the core already gives
-a slot to a React child with `index` over the template (as in a `vlist`), so a list can render
-its special rows in React at the old cost, for those rows only. The component prop for it
-(`escape={(item) => …}`) is designed, not built.
+for one row of an otherwise plain list, with `reactRow` (T754):
+
+```tsx
+<TemplateList items={files} keyField="id" rowHeight={28} row={(f) => <FileRow … />}
+  reactRow={editing && { key: editing.id, content: <FileRowWithField file={editing} … /> }} />
+```
+
+- React draws that record's row in the place of the template's, at the old cost for that row only;
+  every other row stays the template's. It can hold what a template cannot: a text field, hooks.
+- It is named by the record's key. When the records are sorted or changed, it moves with its record
+  and keeps its state and the focus; no other record ever takes it. Scrolled out of view it stays
+  as it is. A record that leaves the list takes it with it.
+- There is one. The core gives a slot to every React child with `index` over the template (as in a
+  `vlist`), so several are possible; the prop takes more when a list needs more.
+- `Table` draws the row of the cell being edited with it (`edit`).
 
 Files: `packages/react/src/template.ts` (the walk), `packages/react/src/templateList.tsx`,
 `crates/core/src/template.rs` (expressions and formats), `crates/backend-rune/src/template.rs`
