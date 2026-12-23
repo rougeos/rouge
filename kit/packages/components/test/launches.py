@@ -1427,28 +1427,44 @@ def from_bus(work):
         kept.stop()
 
         # A refused open, the app not running. The bus starts it for the call, which is answered;
-        # the start stays, with none of the app's code run, QUIET_MS after the call, not less, and
-        # then ends, status 0, having evaluated nothing. Not less is counted from the call's send:
-        # the quiet time begins as the refusal is noted, before its answer has come back, so from
-        # the answer's return it may be a few milliseconds less (1999 ms in run 51248683862).
+        # the start stays, with none of the app's code run, QUIET_MS from the refusal, not less, and
+        # then ends, status 0, having evaluated nothing.
         called_at = time.monotonic()
         code, said = quiet.call("Open", f"['file://{note}']", "{}")
-        refused_at = time.monotonic()
+        answered_at = time.monotonic()
         quiet_pid = quiet.owner()
         check("launches.from-bus.refused", code != 0 and "KindNotOpened" in said and quiet_pid is not None and quiet.events() == [] and quiet.lines(quiet.status) == [],
               {"call": [code, said[-200:]], "owner": quiet_pid, "app": quiet.events(), "status": quiet.lines(quiet.status)})
         time.sleep(QUIET_MS / 2000)
         alive_before = quiet.owner() == quiet_pid
         wait_for(lambda: quiet.owner() is None, QUIET_MS / 1000 + 35, 0.01)
-        gone_after = round((time.monotonic() - refused_at) * 1000)
-        since_call = round((time.monotonic() - called_at) * 1000)
+        gone_at = time.monotonic()
         wait_for(lambda: quiet.lines(quiet.status), 5, 0.05)
         fc = quiet.first_calls()[-1:]
         hooked = bool(fc) and fc[0].get("quiet_ms") == QUIET_MS
-        check("launches.from-bus.quiet-end", hooked and alive_before and QUIET_MS <= since_call and gone_after <= QUIET_MS + 1500 and quiet.lines(quiet.status) == ["0"]
-              and quiet.lines(quiet.starts) == ["start"] and quiet.events() == [] and fc[0].get("outcome") == "Refused" and fc[0].get("refused") == 1,
-              {"alive_before": alive_before, "gone_after_ms": gone_after, "gone_since_call_ms": since_call, "status": quiet.lines(quiet.status), "starts": quiet.lines(quiet.starts),
+        # The quiet time on the app's own clock, which is exact: its trace's `quiet_from_ms` is when
+        # the quiet time began (the refusal noted) and `decided_ms` when the end was decided, both
+        # from the same instant (the name owned); the end is decided once the quiet time has passed
+        # from its beginning, so the difference is never less than it. Not more than
+        # QUIET_END_ROOM_MS over: the start's waking from its timed wait, on a loaded runner.
+        # (Until 2026-12-23 this line compared the check's clock from the answer's return with the
+        # app's from the refusal: 2001 to 2012 ms in the branch's green runs, 1999 in run
+        # 51248683862, always within the answer's way back of the edge.)
+        quiet_ms = fc[0]["decided_ms"] - fc[0]["quiet_from_ms"] if hooked and fc[0].get("quiet_from_ms") is not None else None
+        check("launches.from-bus.quiet-end", hooked and alive_before and quiet_ms is not None and QUIET_MS <= quiet_ms <= QUIET_MS + QUIET_END_ROOM_MS
+              and quiet.lines(quiet.status) == ["0"] and quiet.lines(quiet.starts) == ["start"] and quiet.events() == []
+              and fc[0].get("outcome") == "Refused" and fc[0].get("refused") == 1,
+              {"alive_before": alive_before, "quiet_from_to_decided_ms": quiet_ms, "status": quiet.lines(quiet.status), "starts": quiet.lines(quiet.starts),
                "app": quiet.events(), "first_call": fc, "hooks": None if hooked else NO_HOOKS})
+        # What a person waits, on the check's clock: from the call sent to the name let go. Not
+        # less than QUIET_MS, exactly (the refusal is noted after the call is sent, and the name
+        # goes after the quiet time from it). Not more than QUIET_WAIT_ROOM_MS over, from the
+        # answer's return: the release asked of the bus as the end is decided (RELEASE_WITHIN, 50
+        # ms, on a runner that may be loaded), this check's polling (10 ms), and room for a
+        # loaded runner, as before.
+        since_call, after_answer = round((gone_at - called_at) * 1000), round((gone_at - answered_at) * 1000)
+        check("launches.from-bus.quiet-end-waited", hooked and QUIET_MS <= since_call and after_answer <= QUIET_MS + QUIET_WAIT_ROOM_MS,
+              {"call_to_gone_ms": since_call, "answer_to_gone_ms": after_answer, "hooks": None if hooked else NO_HOOKS})
 
         # Valid opens sent across the end, each to a folder of its own, 3 ms apart from an offset
         # around the end: no call hangs; one answered 0 is delivered exactly once, to the start
@@ -1925,6 +1941,11 @@ def gdbus_later(member, *args):
 
 # How long the checks' hook makes reading an open's path named kit-slow* (KIT_TEST_SLOW_STAT_MS).
 SLOW_STAT_MS = 1500
+# launches.from-bus.quiet-end: how far past the quiet time, on the app's clock, the end may be
+# decided (the start's waking from its timed wait); and how far past it, from the
+# refusal's answer back, a person may wait for the name to go (quiet-end-waited).
+QUIET_END_ROOM_MS = 500
+QUIET_WAIT_ROOM_MS = 1500
 # The same for the open pending while the serving thread unwinds: long enough that a name held
 # until its reply is sent is told from one let go at once.
 PANIC_SLOW_MS = 5000

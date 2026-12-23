@@ -691,12 +691,18 @@ fn first_call(shared: &Shared, owned_at: Instant) -> Claim {
     let first = held(lock);
     let (mut first, _) = cv.wait_timeout_while(first, FIRST_CALL_WITHIN, |f| *f == First::Waiting && !shared.gone.load(Ordering::Acquire)).unwrap_or_else(PoisonError::into_inner);
     let came_ms = (*first != First::Waiting).then(|| owned_at.elapsed().as_secs_f64() * 1000.0);
+    // When the quiet time began (the first refusal, or the end of the first wait) and when the end
+    // was decided, on the same clock as `came_ms`: the line written once the start has ended says
+    // when it was decided, not when it was written.
+    let (quiet_from, decided_at) = (std::cell::Cell::new(None::<Instant>), std::cell::Cell::new(None::<Instant>));
+    let ms = |at: Option<Instant>| at.map(|a| format!("{:.2}", a.saturating_duration_since(owned_at).as_secs_f64() * 1000.0)).unwrap_or_else(|| "null".into());
     let trace = |outcome: &str| {
         if std::env::var_os("KIT_TRACE_LAUNCH").is_some() {
             let came = came_ms.map(|m| format!("{m:.2}")).unwrap_or_else(|| "null".into());
             eprintln!(
-                r#"{{"event":"trace-launch","what":"first-call","came_ms":{came},"decided_ms":{:.2},"outcome":"{outcome}","refused":{},"quiet_ms":{}}}"#,
-                owned_at.elapsed().as_secs_f64() * 1000.0,
+                r#"{{"event":"trace-launch","what":"first-call","came_ms":{came},"quiet_from_ms":{},"decided_ms":{},"outcome":"{outcome}","refused":{},"quiet_ms":{}}}"#,
+                ms(quiet_from.get()),
+                ms(Some(decided_at.get().unwrap_or_else(Instant::now))),
                 shared.refused.load(Ordering::Acquire),
                 quiet_for.as_millis()
             );
@@ -740,6 +746,10 @@ fn first_call(shared: &Shared, owned_at: Instant) -> Claim {
             _ => break,
         }
     }
+    if let First::Refused(at) = *first {
+        quiet_from.set(Some(at));
+    }
+    decided_at.set(Some(Instant::now()));
     let outcome = if shared.refused.load(Ordering::Acquire) == 0 { "NoCall" } else { "Refused" };
     // The end is decided under `first`, then the gate (Shared: the one place both are held). A
     // call that has given its launch under the gate and not yet noted it (its `taken()` comes once
