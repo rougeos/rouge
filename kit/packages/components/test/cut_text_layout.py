@@ -23,18 +23,21 @@ T.SHOTS = os.path.join(T.KIT, "tests", "results", "cut-text-layout")
 CASES = ("height", "lines", "width", "fits", "row", "grid", "list")
 
 
-def compare(a, cases):
-    """The two pictures of each case, and the sizes of its boxes."""
-    tree = a.tree()
-    for case in cases:
-        nodes = [find(tree, id) for id in (f"ct-{case}", f"ct-{case}-plain")]
-        size, plain = (n and n["bounds"][2:] for n in nodes)
-        if not size or not plain:
-            check(f"ct.{case}", False, {"size": size, "without": plain})
-            continue
-        one, other = (T.picture(a, id, "light") for id in (f"ct-{case}", f"ct-{case}-plain"))
-        off = T.differing(one, other)
-        check(f"ct.{case}", size == plain and off == 0 and T.is_inked(other), {"size": size, "without": plain, "pixels_differing": off})
+def seen(a, id):
+    """The size of the box `id`, and its picture; None and None when it is not there."""
+    n = find(a.tree(), id)
+    return (n["bounds"][2:], T.picture(a, id, "light")) if n else (None, None)
+
+
+def compare(case, box, plain):
+    """`box` with the control and `plain` without it, each as `seen` gives it."""
+    off = T.differing(box[1], plain[1]) if box[1] and plain[1] else None
+    check(f"ct.{case}", off == 0 and box[0] == plain[0] and T.is_inked(plain[1]), {"size": box[0], "without": plain[0], "pixels_differing": off})
+
+
+def press(x, y):
+    pointer("move", int(x), int(y))
+    pointer("click")
 
 
 def rest(a, name, tip, id):
@@ -55,16 +58,23 @@ def main():
         a.inspect.idle(5)
         time.sleep(0.3)
         a.inspect.snapshot(os.path.join(T.SHOTS, "page.png"))
-        compare(a, CASES)
+        for case in CASES:
+            compare(case, seen(a, f"ct-{case}"), seen(a, f"ct-{case}-plain"))
         rest(a, "ct.tip", "ct-height-names-tip", "ct-height-text")
-        x, y = centre(a, "ct-popovers")
-        pointer("move", int(x), int(y))
-        pointer("click")
-        time.sleep(0.8)
-        a.inspect.idle(5)
-        a.inspect.snapshot(os.path.join(T.SHOTS, "popovers.png"))
-        compare(a, ("pop-grid", "pop-list"))
-        rest(a, "ct.pop-tip", "ct-pop-grid-names-tip", "ct-pop-grid-names-0")
+        # One popover at a time: a press on the button shows the first, one outside it the next.
+        where = centre(a, "ct-popovers")
+        for case in ("pop-grid", "pop-list"):
+            boxes = []
+            for id in (f"ct-{case}-plain", f"ct-{case}"):
+                press(*where)
+                where = (5, 5)
+                time.sleep(0.6)
+                a.inspect.idle(5)
+                a.inspect.snapshot(os.path.join(T.SHOTS, f"{id}-page.png"))
+                boxes.append(seen(a, id))
+            compare(case, boxes[1], boxes[0])
+            if case == "pop-grid":
+                rest(a, "ct.pop-tip", "ct-pop-grid-names-tip", "ct-pop-grid-names-0")
         pointer("move", 5, 5)
     finally:
         a.stop()
