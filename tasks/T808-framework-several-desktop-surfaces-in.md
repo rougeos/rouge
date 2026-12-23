@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:49Z
+updated: 2026-12-23T21:07Z
 ---
 
 ## Goal
@@ -149,3 +149,7 @@ What must hold: a script error in one surface leaves the others standing, a surf
 - 2026-12-23T20:49Z The key in the stand-in launcher, read again (gh-51433678435, arm64, one machine, three readings in a row, at bd55fcd4f): the bar held once 442.4 ms, then 49.8, then 49.1. Of the 442.4 ms, 431.5 are the launcher's own encoding of a frame.
   - As it opens: 669.0 ms, then 100.4 and 101.0. The lock screen: 225.5, then 91.8 and 86.8. In programs of their own the bar's longest was 20.3, 25.0 and 28.3 ms in the first reading.
   - So the long time is the first reading's on a machine, and the code did not make it slower. What I take to be the cause, not proven yet: the drawing programs are compiled the first time and kept on the disk after that. A job that reads it with that folder empty and then kept is under way.
+- 2026-12-23T21:06Z The slow first opening is proven to be the drawing programs, compiled once and then kept on the disk (gh-51434920010, arm64, software drawing; the cache folder emptied and kept, twice each).
+  - Launcher's first frame: 674 and 674 ms to draw with it empty, 99 and 100 kept. The bar's longest wait at the first key: 438 and 425 ms, against 57 and 51. As the lock screen comes up: 227 and 170 ms, against 90 and 92.
+  - From the code, not seen on the image: they are under XDG_CACHE_HOME, so a person meets it in a new account's first session and after an update that brings another driver or renderer, not after every update. Not read on a graphics card.
+- 2026-12-23T21:07Z The slow first opening is a task of its own, T1046, after step 5 here. The two folders' places are in the page's section 6, the renderer's marked as read in the code only.

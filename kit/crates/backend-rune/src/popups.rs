@@ -373,7 +373,9 @@ pub(crate) fn before_build(h: &Host) {
     // A window's are kept from its first view on, with a host or none: an overlay drawn in the window is
     // traced from the view to the frame that shows it (`note_in_window`, `frame_drawn`).
     if !crate::shell::active() {
-        ALL.with(|all| all.borrow_mut().entry(h.slot).or_insert_with(|| Popups::new(h.slot)));
+        ALL.with(|all| {
+            all.borrow_mut().entry(h.slot).or_insert_with(|| Popups::new(h.slot));
+        });
     }
     let popups = now();
     let s = &mut *popups.state.borrow_mut();

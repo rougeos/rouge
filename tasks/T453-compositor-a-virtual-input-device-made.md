@@ -5,7 +5,7 @@ status: queued
 owner: unassigned
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T08:10Z
+updated: 2026-12-23T23:01Z
 ---
 
 ## Goal
@@ -23,3 +23,7 @@ Not urgent: no brick waits on it, and nothing can create such a device in a sand
 - [ ] A written rule for which devices the compositor accepts as a keyboard or pointer, and how it knows who made a virtual one; agreed with the OS coordinator.
 - [ ] The open point answered or put to the owner: an app's virtual keyboard and pointer delivered to that app's own windows only, or not at all.
 - [ ] Built with a check (a virtual device made by another process is not taken as a keyboard); read by both outside readers before it merges. Checked by the coordinator and on main.
+
+## Log
+
+- 2026-12-23T23:01Z Looked at for tonight, left for later: nothing waits on it until an app can be approved for input devices (Q175). Since T838 no program of the signed-in person can make a virtual keyboard or mouse on the image, so today there is none to take.

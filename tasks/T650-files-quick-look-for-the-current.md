@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:47Z
+updated: 2026-12-23T22:30Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -69,6 +69,7 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - For a slow load, I’m trying a small, cancellable Loading… message after 200 ms. The picture still gets its own entrance once it’s ready.
   - I saw the picture during both motions in the offscreen canvas. The actual window overlay still needs verification. Try Space to open and close, or Escape to dismiss. How does the timing feel now?
 - 2026-12-23T15:18Z agent: Known issue in this preview. If you press Space again while Quick Look is closing, two pictures can briefly overlap. Kit is tracking the fix in T102. The opening and closing motion is unchanged in this iteration.
+- 2026-12-23T22:30Z agent: Quick Look gets its shadow back with a repair to the framework, so the panel will stand out more from the window under it. This preview does not show it yet.
 
 ## Done when
 
@@ -242,3 +243,4 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
   - A separate check passed the selected item to the Preview reader. All 128 first pages arrived. All 96 interruptions stopped without showing an old page. The heavy photo page took over 100 ms before drawing on every read. Median time to the first byte alone was 113 ms. Told Kit for T102.
 - 2026-12-23T20:47Z T1030 kept the selected picture through 1,800 offscreen checks. Scrolling a row away or switching between 32 and 192 pixel thumbnails must leave the current Quick Look picture valid.
   - No old image reached another selection in the headless trial. The running renderer, display latency and visible design still need separate review.
+- 2026-12-23T21:34Z T1057 returned all 128 first pages in an isolated Quick Look trial. The existing reader suffices. In the 64 photo-heavy reads, the controller received the page after 115 to 196 ms, before drawing. The release scope is in T1062. The image motion round is unchanged.

@@ -64,7 +64,9 @@ T989 measured the first 24 results after parsing and matching each of two public
 
 T989 let an obsolete read finish. In the follow-up trial (T993), replacing an active source while two readers ran and two more waited could cancel the old read and lose its replacement. Reserving one pending request per admitted source kept the latest version of all four catalogs through six changes each. Both shutdown and normal completion released every reader and catalog file. The limits in that trial are experimental. Packaging (Kit T992), read access in the signed Store (OS T516) and an installed test remain open.
 
-**Open in Q527 (T1003).** The Store could run the reader in a WebAssembly worker or ship a native helper for each architecture. The worker ends with the Store. The helper needs its own shutdown and memory limits. Both still need a packaging test with licenses, catalog access and measurements on the installed Linux app. Q522 covers keeping an index between launches separately.
+**Open in Q527 (T1003).** Apps recommends a native catalog reader for each architecture. OS checked the base toolchain on 2026-12-23. It can build the native reader offline. It lacks the Rust target and LLVM backend for WebAssembly, so shipping the worker trial would require maintaining another compiler build.
+
+The worker ends with the Store. A native helper needs packaging support in Kit (T992), a memory limit and explicit shutdown handling. Test delivery with the signed Store on both Linux architectures, including licenses, access through an open catalog file and what happens when the app exits. Q522 covers keeping an index between launches separately.
 
 T1000 compared the same reader over three rounds per catalog on one arm64 Mac. Linux built the WebAssembly module. The labels below identify the catalogs. The times are medians from worker creation through receiving the first 24 matches, excluding the Store window.
 

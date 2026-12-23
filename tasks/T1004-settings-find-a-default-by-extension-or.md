@@ -1,12 +1,11 @@
 ---
 id: T1004
 title: Settings — Find a default by extension or local file type name
-status: in-progress
+status: done
 owner: Settings defaults agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T20:22Z
-blocked: Remaining real integration awaits the public T999 reader.
+updated: 2026-12-23T23:18Z
 parent: T645
 ---
 
@@ -20,7 +19,7 @@ Use one read for the list. Match a localized type name, its extensions and the f
 
 - [x] Show that a search filters the supplied list with no extra lookups or writes. Keep local names and distinguish missing saved apps, unreadable choices, explicit choices and no default.
 - [x] Check extension and localized-name searches, including a leading dot, case and equivalent Unicode spelling. Preserve canonical identities and the selected type on refresh when still present.
-- [ ] Review against T999 and connect to the real reader after it lands. Keep all Settings design work with T372 and T645.
+- [x] Review against T999 and connect to the real reader after it lands. Keep all Settings design work with T372 and T645.
 
 ## Log
 
@@ -39,3 +38,11 @@ Use one read for the list. Match a localized type name, its extensions and the f
 - 2026-12-23T19:57Z Verified the signature and diff of 24038c2bc. Asked Kit to include it after T998. T1006 handles a known type missing from the list after an invitation.
 - 2026-12-23T20:02Z Kit confirmed 24038c2bc after b5791ba6a in the fifth batch. Waiting for T999 to connect the installed reader.
 - 2026-12-23T20:22Z Reviewed Kit’s joint branch at c2c449a1d. The patch in 1b13fc810 matches the signed Apps change byte for byte. The combined Linux checks and landing are still ahead.
+- 2026-12-23T21:33Z blocked: The T999 reader and T1012 connection are together on the combined branch. Waiting for Linux arm64 and x86_64 checks and landing on main.
+- 2026-12-23T23:18Z On main in 3137c1af3. The Apps tree at b93445ce6 matches d04917fda from Kit run 51450202634. Verified 35 Settings tests passed on each Linux target in jobs 158994356154 and 159013598321.
+- 2026-12-23T23:18Z checked: Review against T999 and connect to the real reader after it lands. Keep all Settings design work with T372 and T645.
+- 2026-12-23T23:18Z done
+
+## Result
+
+Settings filters the list from Kit by extension, type or localized name without more reads. T1012 connects the T999 reader. Page review stays in T645.

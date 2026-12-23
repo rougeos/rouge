@@ -1,11 +1,11 @@
 ---
 id: T655
 title: Checks: the container's sudoers file is writable by anyone, so sudo refuses it
-status: in-progress
+status: done
 owner: ci-hosted-jobs
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T21:05Z
+updated: 2026-12-23T22:44Z
 ---
 
 ## Goal
@@ -35,3 +35,8 @@ No check depends on it today: the ones that wanted root were written around it.
   - Not run: a full kit run on it.
 - 2026-12-23T21:02Z checked: The setup script sets the file's mode, or the line is removed because nothing needs it; which of the two is argued from what the jobs use
 - 2026-12-23T21:05Z Merged into the fifth tree (kit/joint-e0 at 2307dd7cf). The first full run after it makes a new prepared image.
+- 2026-12-23T22:44Z done
+
+## Result
+
+On main in 901acc9f9; kit run 51450202634 and desktop run 51450207748, read job by job (Linux arm64 and macOS).
