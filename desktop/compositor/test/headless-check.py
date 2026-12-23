@@ -2921,6 +2921,8 @@ def painter(renderer, target, work):
                 cs = colours(ctl)
                 check(switched and close(cs[0], FALLBACK[0]) and all(close(c, RED) for c in cs[1:]),
                       f"{renderer}: {what}: the set comes in, the one picture its fallback: {switched and switched[0][-60:]} {cs} (T867)")
+                ended = lines(name, "test-painter: disconnected")
+                check(not ended, f"{renderer}: {what}: no painter lost its connection: {ended[-1:]} (T867)")
                 if how == "late":
                     done = wait_for(lambda: all_of(ctl, RED), 4)
                     check(done and not lines(name, "protocol error"), f"{renderer}: {what}: it is used when it comes: {colours(ctl)} (T867)")

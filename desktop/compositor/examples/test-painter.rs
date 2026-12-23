@@ -55,6 +55,7 @@ use std::{
 
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle, delegate_noop,
+    backend::WaylandError,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{wl_buffer::WlBuffer, wl_registry::WlRegistry, wl_shm::{self, WlShm}, wl_shm_pool::WlShmPool},
 };
@@ -250,8 +251,13 @@ fn dispatch_until(queue: &mut EventQueue<State>, st: &mut State, until: Instant)
     if unsafe { libc::poll(&mut fd, 1, left) } <= 0 {
         return;
     }
-    if let Err(e) = guard.read() {
-        disconnected(e);
+    match guard.read() {
+        Ok(_) => {}
+        // Nothing for us in what came: the library keeps a buffer's deletion
+        // notice to itself and says this (its own blocking read passes over
+        // it too).
+        Err(WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+        Err(e) => disconnected(e),
     }
     if let Err(e) = queue.dispatch_pending(st) {
         disconnected(e);
