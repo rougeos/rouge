@@ -103,6 +103,10 @@ It is not put on top without the keyboard, for two reasons:
 
 An open window that asks to come forward without a good token stays where it is and is marked.
 
+**A window is marked only when nothing is left that could still say the person asked for it.** Several things may:
+its own program started for the press, and each token used for it, whose maker may not be judged yet. Any one that
+says yes brings it forward, and the mark waits for the last to say no.
+
 ### Asking for attention, with no dock yet
 
 - The compositor keeps one mark for each window. It ends when the window gets the keyboard or closes.
@@ -124,8 +128,8 @@ owner's design round, with the dock (T780).
 | Any, when nothing has the keyboard (the first window, after a press on the desktop) | yes |
 | A new window or dialog of the client that has the keyboard | yes, as before |
 | The first window of a program that the person's last press started, with no token | yes |
-| A new window of the app that press went to, the press still good (a control in a window behind, or in the bar) | yes, and it uses the press |
-| A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s (a splash screen, then the app's window) | yes: one, however many went |
+| A new window of the app that press went to, the press still good and not typing (a control in a window behind, or in the bar) | yes, and it uses the press |
+| A new window of a client whose window went with the keyboard, nothing pressed since, within 10 s of the last that went (a splash screen, then the app's window) | yes: one, however many went. One that opens while a menu or a held button has the input opens as any does then, on top without the keyboard, and another may still follow |
 | A dialog of a client that does not have the keyboard | no. It opens above its parent, with the mark |
 | A dialog whose parent is another app's window, and the parent has the keyboard (the file dialog, T625): **not built** | yes, unless the person is typing there. Then it opens above its parent, with the mark |
 | The same, and the parent does not have the keyboard: **not built** | no. It opens above its parent, with the mark |
@@ -141,8 +145,9 @@ Return sets the count to zero too, because it asks for something, as a shortcut 
 in a palette and sent with Return would open its dialog without the keyboard. The cost, accepted: in running
 text, a dialog that appears after a Return and before two more letters takes the keyboard.
 
-The client's own windows do not get the typing test. Someone who presses Ctrl+N and types on at once would
-end up in the old window.
+The client's own windows do not get the typing test while it has the keyboard. Someone who presses Ctrl+N and
+types on at once would end up in the old window. Once the client has lost the keyboard, a press that was typing
+counts for nothing: the person's own click has brought another window forward, and theirs must not take it back.
 
 ## The values
 
@@ -412,10 +417,13 @@ socket (`test_token`, headless only) and uses it. The cases below open theirs wi
     the press; followed by another key; and before it is known who started it, both ways. An app pressed in a window
     behind that opens two: the first in front, after the button's release, and the second marked; both marked after a
     key. Under a dialog's window, not only under the dialog; and no keyboard for it as the dialog goes, nor that window,
-    until no other is left. A window that follows one that went with the keyboard, and not after a key, nor when it went without the
-    keyboard, nor another app's, nor one more after it.
-23. Typing: one key, two keys, a shortcut, Return, Return and then one letter, a modifier, and the second gone by.
-24. The mark ends with the keyboard, and with the window. The feed says both.
+    until no other is left. A window that follows one that went with the keyboard, and not after a key, nor when it
+    went without the keyboard, nor another app's, nor one more after it; one that opens while a button is held does
+    not use that up.
+23. Typing: one key, two keys, a shortcut, Return, Return and then one letter, a modifier, and the second gone by. A
+    window of the app that was typed in, once a click has brought another forward: behind, with the mark.
+24. The mark ends with the keyboard, and with the window. The feed says both. There is none while an answer is still to
+    come, whatever else was refused for the window, and one good reason is enough beside one not known yet.
 
 **Limits and secrecy**
 

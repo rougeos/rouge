@@ -2093,10 +2093,15 @@ impl Comp {
         // Not while a grab (a menu, a move) holds the input.
         let grabbed = self.seat.get_keyboard().is_some_and(|k| k.is_grabbed())
             || self.seat.get_pointer().is_some_and(|p| p.is_grabbed());
-        if !in_front {
-            self.open_unasked(window);
-        } else if !grabbed {
-            self.focus_window(window);
+        match in_front {
+            None => self.open_unasked(window),
+            Some(_) if grabbed => {}
+            Some(how) => {
+                if how == crate::activation::InFront::Follows {
+                    self.activation.presses.followed_by_one();
+                }
+                self.focus_window(window);
+            }
         }
         // It may have kept the keyboard while unmapped: no focus_changed.
         self.feed_sync();

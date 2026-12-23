@@ -1207,10 +1207,10 @@ What a client can and cannot do today:
   (`src/activation.rs`; `docs/activation.md`). Six new windows still get it:
   1. one with a good token (below);
   2. the first of a program that the person's last press started;
-  3. one of the app that press went to, once;
+  3. one of the app that press went to, once; not for a press that was typing;
   4. one of the app that has the keyboard;
-  5. one of an app whose window went with the keyboard, once, within 10 s and with nothing pressed
-     since (a splash screen, then the app's window);
+  5. one of an app whose window went with the keyboard, once, within 10 s of the last that went and
+     with nothing pressed since (a splash screen, then the app's window);
   6. any, when nothing has the keyboard.
 
   Any other opens directly under the window that has the keyboard, or a dialog directly over its
@@ -1225,18 +1225,16 @@ What a client can and cannot do today:
   same and opens nothing; a window that uses one keeps its place and is marked as asking for
   attention (`attention` in the control socket's `windows`) until it has the keyboard. At most 16
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
-  processes, and 1,024 in all, a minute at most;
-  one that was made for no press goes with its client. No line of the log holds a token.
-- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
-  `surface_parents`).
-- A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
-  (`popup_refused`, state.rs; `popup_parents`).
   processes, and never more than 1,024 in all (a good one then takes the place of one that opens
   nothing), a minute at most; one that was made for no press goes with its client. No line of the
   log holds a token.
   - A program that the app with the last press started after that press asks as that app would: a
     command typed in a terminal (`src/launched.rs`; "Started by another app" in the same note). Who
     started whom is read from `/proc` by a thread of its own, once, when the program connects.
+- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
+  `surface_parents`).
+- A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
+  (`popup_refused`, state.rs; `popup_parents`).
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
   button event that this client was sent, among the last 16 and since the keyboard last came to
   it (a client's serials are forgotten when the keyboard focus moves to another client), and the

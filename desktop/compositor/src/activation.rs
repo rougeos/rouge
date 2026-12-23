@@ -17,6 +17,7 @@
 //!   it with `{:?}`: neither it nor its data is ever formatted here.
 
 use std::{
+    collections::HashMap,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -173,22 +174,28 @@ impl<C: PartialEq> Presses<C> {
     }
 
     /// A window of `client`'s goes that had the keyboard. However many go
-    /// with nothing pressed in between, one window follows them.
+    /// with nothing pressed in between, one window follows them, and its time
+    /// starts with the last.
     pub fn closes(&mut self, client: C, now: Instant) {
         let press = self.last.as_ref().map(|p| p.number);
-        let is_known = self.closed.as_ref().is_some_and(|c| c.press == press && (c.used || c.client == client));
-        if !is_known {
+        if self.closed.as_ref().is_none_or(|c| c.press != press || !c.used) {
             self.closed = Some(Closed { client, at: now, press, used: false });
         }
     }
 
-    /// Whether a new window of `client`'s is that one: nothing was pressed
-    /// since, and it comes soon enough.
-    pub fn follows(&mut self, client: &C, now: Instant, life: Duration) -> bool {
+    /// Whether a new window of `client`'s may be that one: nothing was
+    /// pressed since, and it comes soon enough. It is once it has the
+    /// keyboard (`followed_by_one`).
+    pub fn follows(&self, client: &C, now: Instant, life: Duration) -> bool {
         let press = self.last.as_ref().map(|p| p.number);
-        let Some(c) = self.closed.as_mut().filter(|c| !c.used && c.client == *client && c.press == press) else { return false };
-        c.used = now.saturating_duration_since(c.at) <= life;
-        c.used
+        self.closed.as_ref().is_some_and(|c| !c.used && c.client == *client && c.press == press && now.saturating_duration_since(c.at) <= life)
+    }
+
+    /// The window that follows has the keyboard: there is no second one.
+    pub fn followed_by_one(&mut self) {
+        if let Some(c) = &mut self.closed {
+            c.used = true;
+        }
     }
 
     /// The press a program that connects now may have been started for: its
@@ -329,6 +336,15 @@ struct Unanswered {
     answer: Arc<Answer>,
 }
 
+/// How a new window takes the keyboard whether or not a press asked for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InFront {
+    /// Nothing has the keyboard, or a window of the same client.
+    Free,
+    /// One of its client's had it until it went: once (`Presses::follows`).
+    Follows,
+}
+
 /// A judge whose answers wake this loop. They have nothing else to do there:
 /// each turn of ours ends with `activation_follow`.
 fn judge_for<D>(handle: &LoopHandle<'static, D>) -> Result<Judge, String> {
@@ -415,6 +431,13 @@ impl Activation {
         is_there
     }
 
+    /// Whether something may yet say that the person asked for the window of
+    /// `surface`: a good token that waits for the input, or an answer that is
+    /// not there, on a token's maker or on its own program.
+    fn is_open(&self, surface: &WlSurface) -> bool {
+        self.consent.as_ref().is_some_and(|c| c.surface == *surface) || self.unanswered.iter().any(|u| u.surface == *surface)
+    }
+
     /// The window of `surface` has come forward, or is gone: nothing of a
     /// token waits for it any more.
     pub fn settled(&mut self, surface: &WlSurface) {
@@ -464,12 +487,14 @@ impl Comp {
         self.pointer_recheck = true;
     }
 
-    /// The tokens that were used too early to judge, and can be by now.
+    /// The tokens that were used too early to judge, and can be by now: one
+    /// at a time, as the others still count for the same window (`is_open`).
     fn activation_answered(&mut self) {
-        let Activation { unanswered, presses, life, .. } = &mut self.activation;
         let now = Instant::now();
-        let ready: Vec<_> = unanswered.extract_if(.., |u| u.answer.get().is_some() || presses.stands(u.press, now, *life).is_err()).collect();
-        for u in ready {
+        loop {
+            let Activation { unanswered, presses, life, .. } = &mut self.activation;
+            let Some(i) = unanswered.iter().position(|u| u.answer.get().is_some() || presses.stands(u.press, now, *life).is_err()) else { return };
+            let u = unanswered.remove(i);
             // No answer: the press no longer stands, and that is the reason.
             self.activation_use((u.answer.get() != Some(false)).then_some(u.press), u.surface);
         }
@@ -507,16 +532,17 @@ impl Comp {
     }
 
     /// Whether a new window takes the keyboard whether or not a press asked
-    /// for it: nothing has it, or a window of the same client, or one had it
-    /// until it went (`Presses::closes`). One that waits for a layer surface
-    /// to let it go counts as having it, and the new one waits in its place
+    /// for it. A window that waits for a layer surface to let the keyboard go
+    /// counts as having it, and the new one waits in its place
     /// (`focus_window`).
-    pub fn opens_in_front(&mut self, window: &Window) -> bool {
+    pub fn opens_in_front(&self, window: &Window) -> Option<InFront> {
         let client = client_id(window);
+        let Activation { presses, life, .. } = &self.activation;
         match self.keyboard_window() {
-            Ok(None) => true,
-            Ok(Some(w)) => client_id(&w) == client || client.is_some_and(|c| self.activation.presses.follows(&c, Instant::now(), self.activation.life)),
-            Err(()) => false,
+            Ok(None) => Some(InFront::Free),
+            Ok(Some(w)) if client_id(&w) == client => Some(InFront::Free),
+            Ok(Some(_)) => client.filter(|c| presses.follows(c, Instant::now(), *life)).map(|_| InFront::Follows),
+            Err(()) => None,
         }
     }
 
@@ -529,10 +555,8 @@ impl Comp {
     /// attention.
     pub fn open_unasked(&mut self, window: &Window) {
         let others: Vec<Window> = self.space.elements().filter(|w| *w != window).cloned().collect();
-        let parent = |w: &Window| {
-            let p = w.toplevel()?.parent()?;
-            others.iter().position(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == p))
-        };
+        let places: HashMap<_, _> = others.iter().enumerate().filter_map(|(i, w)| Some((w.toplevel()?.wl_surface().id(), i))).collect();
+        let parent = |w: &Window| places.get(&w.toplevel()?.parent()?.id()).copied();
         let above = parent(window).map(|p| p + 1).unwrap_or_else(|| {
             let has_it = self.keyboard_window().ok().flatten();
             let mut at = others.iter().rposition(|w| has_it.as_ref().is_none_or(|h| h == w)).unwrap_or(0);
@@ -553,11 +577,11 @@ impl Comp {
             self.activation_follow();
             return;
         }
-        if a.unanswered.iter().any(|u| u.surface == surface) {
-            return;
-        }
-        // With no token: the press may have been in its app, or its program
-        // started for it.
+        // With no good token: the press may have been in its app, or its
+        // program started for it. A press that was typing is neither
+        // (`launching`): its app opens windows in front while it has the
+        // keyboard, and not once the person's own click has brought another
+        // window forward.
         let client = surface.client();
         let its = a.presses.launching(Instant::now(), a.life).filter(|(_, to, _)| client.as_ref().is_some_and(|c| c.id() == **to)).map(|(n, ..)| n);
         if its.is_some() {
@@ -574,8 +598,12 @@ impl Comp {
 
     /// The window asks for attention: its app wanted it forward and the
     /// person did not ask for it. Nothing moves. Until it has the keyboard,
-    /// or is no longer shown.
+    /// or is no longer shown. Every refusal ends here, and it is one only when
+    /// nothing is left that could still say that the person did ask.
     fn ask_attention(&mut self, w: &Window, why: Refusal) {
+        if w.toplevel().is_some_and(|t| self.activation.is_open(t.wl_surface())) {
+            return;
+        }
         let focused = self.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|f| self.window_of(&f));
         if focused.as_ref() == Some(w) || self.space.element_location(w).is_none() {
             return;
@@ -672,7 +700,10 @@ mod tests {
         };
         goes(&mut p, 1);
         assert!(!p.follows(&STRIP, t, LIFE), "another app's");
-        assert!(p.follows(&MAIL, later(10), LIFE));
+        for _ in 0..2 {
+            assert!(p.follows(&MAIL, later(10), LIFE), "looked at, it is not used");
+        }
+        p.followed_by_one();
         assert!(!p.follows(&MAIL, later(10), LIFE), "a second one");
         p.closes(MAIL, t);
         assert!(!p.follows(&MAIL, t, LIFE), "the one that followed went too");
@@ -680,7 +711,8 @@ mod tests {
         assert!(!p.follows(&STRIP, t, LIFE), "another's went after it");
         goes(&mut p, 2);
         p.closes(MAIL, later(9));
-        assert!(!p.follows(&MAIL, later(11), LIFE), "10 s from the first that went");
+        assert!(p.follows(&MAIL, later(19), LIFE), "10 s from the last that went");
+        assert!(!p.follows(&MAIL, later(20), LIFE), "and no more");
         goes(&mut p, 3);
         p.pressed(t, STEP, true);
         assert!(!p.follows(&MAIL, t, LIFE), "after a key");
@@ -690,6 +722,8 @@ mod tests {
         // With no press at all: the session's first apps.
         p.closes(MAIL, t);
         assert!(p.follows(&MAIL, t, LIFE));
+        p.forget();
+        assert!(!p.follows(&MAIL, t, LIFE), "after the way out, with no press before it either");
     }
 
     #[test]

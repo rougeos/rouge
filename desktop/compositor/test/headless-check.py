@@ -12187,13 +12187,14 @@ def activation(renderer, target, work):
         c("toplevel 100 80 888888 nobuffer")
         c(f"activate {t}")
         c("buffer 100 80")
+        c(f"activate {token(strip, 'none')}")
         time.sleep(0.1)
         during, i = state(), newest()
         m = byid(i)["attention"]
         b("popup-destroy")
         ok = wait_for(lambda: state() == ([i], [id_, ia, ib, i]), 2)
         check(during == ([], [id_, ia, i, ib]) and not m and ok,
-              f"{renderer}: a good token for a window shown while a menu is open: under its window ({during}), not marked ({m}), then in front with the keyboard: {state()} (T511)")
+              f"{renderer}: a good token for a window shown while a menu is open: under its window ({during}), not marked ({m}), nor by one that opens nothing used after it, then in front with the keyboard: {state()} (T511)")
 
         # A good token is for the window it named, not for the next one on
         # the same surface.
@@ -12443,9 +12444,9 @@ def activation(renderer, target, work):
 
         # A new window that came with no token (T511's second part).
         def asking():
-            """The apps the feed's last line says ask for attention."""
-            lines = json.loads(strip("feed")).get("lines") or ["{}"]
-            return [x["app_id"] for x in json.loads(lines[-1]).get("attention", [])]
+            """The apps the feed's last state line says ask for attention; None: no such line yet."""
+            said = [x for x in map(json.loads, json.loads(strip("feed")).get("lines") or []) if "focus" in x]
+            return [x["app_id"] for x in said[-1].get("attention", [])] if said else None
 
         def gone(p):
             p.close()
@@ -12479,9 +12480,10 @@ def activation(renderer, target, work):
         behind("after a press that says nothing of it", *opened("120 80", env=cenv))
         reset()
         b("asked off")
+        click(on_strip)
         b("extra 1 120 80 884422")
         i = newest()
-        in_front("of the app that has the keyboard", i)
+        in_front("of the app that has the keyboard, the last press elsewhere", i)
         # That app's other window has the keyboard: B's own is behind now.
         click(on_a)
         b("extra 1 100 60 448822 child")
@@ -12523,15 +12525,45 @@ def activation(renderer, target, work):
             key(RETURN)
             p = program(b if comes else d)
             p("toplevel 120 80 226688")
-            before, i = state(), newest()
-            m = byid(i)["attention"]
+            i = newest()
+            m = [byid(i)["attention"]]
+            p(f"activate {token(strip, 'none')}")
+            before = state()
+            m.append(byid(i)["attention"])
             held(False)
             wait_for(lambda: state()[0] == [i] or byid(i)["attention"], 5)
             s = state()
-            check(before == ([ib], [id_, ia, i, ib]) and not m and (s[0] == [i]) == comes and byid(i)["attention"] != comes,
-                  f"{renderer}: a new window before it is known who started its program: under the other, not marked ({before}, {m}), "
+            check(before == ([ib], [id_, ia, i, ib]) and not any(m) and (s[0] == [i]) == comes and byid(i)["attention"] != comes,
+                  f"{renderer}: a new window before it is known who started its program: under the other, not marked, nor after a token that opens nothing ({before}, {m}), "
                   f"and then {'in front' if comes else 'marked'}: {s} (T511)")
             gone(p)
+
+        # Its own program was started for the press; the token it was handed
+        # is of one not judged yet, which was not: one good reason is enough.
+        reset()
+        key(RETURN)
+        p, r = program(b), program(d)
+        p("toplevel 120 80 226688 nobuffer")
+        # They are judged in turn: once the second is known, by A's mark, so
+        # is the first.
+        a(f"activate {token(r, 'none')}")
+        known = wait_for(lambda: marked(ia), 5)
+        held(True)
+        q = program(d)
+        p(f"activate {token(q, 'none')}")
+        p("buffer 120 80")
+        s = state()
+        i = s[1][-1]
+        held(False)
+        time.sleep(0.2)
+        after = state()
+        check(known and s == ([i], [id_, ia, ib, i]) and i not in (ia, ib, id_) and after == s and not byid(i)["attention"],
+              f"{renderer}: a new window of a program started since Return, with a token of one that is not known yet: in front, with the keyboard: {s}, "
+              f"and still when that one is known not to be: {after}, marked: {byid(i)['attention']} (T511)")
+        for x in (q, r):
+            x.close()
+            probes.remove(x)
+        gone(p)
 
         # The person is in a dialog: the new window goes under the dialog's
         # own window too, and does not get the keyboard when the dialog goes,
@@ -12581,6 +12613,27 @@ def activation(renderer, target, work):
                   f"then {'both still behind' if since else 'the first in front'}: {s} (T511)")
         gone(c)
 
+        # A press that was typing counts only while its app has the keyboard.
+        reset()
+        b("asked off")
+        c, ic = opened(rgb="8855aa")
+        wc = byid(ic)
+        on_c = (wc["x"] + wc["width"] - 8, wc["y"] + wc["height"] - 8)
+        click(b_corner)
+        button(on_c, "press")
+        for _ in range(2):
+            key(KEY_A)
+        button(on_c, "release")
+        wait_for(lambda: state()[0] == [ic], 2)
+        before = state()
+        b("extra 1 120 80 448822")
+        s = state()
+        i = next(i for i in s[1] if i not in before[1])
+        check(before == ([ic], [id_, ia, ib, ic]) and s == ([ic], [id_, ia, ib, i, ic]) and byid(i)["attention"],
+              f"{renderer}: a new window of the app that was typed in, once a click has brought another forward: behind that one: {before}, then {s}, marked: {byid(i)['attention']} (T511)")
+        b("extra-gone")
+        gone(c)
+
         # One window closes, the app's next one opens (a splash screen).
         for what, how in (("whose window with the keyboard has just closed", ""), ("the same, a key pressed since", "key"),
                           ("whose window closed without the keyboard", "behind"), ("that is not the one whose window has just closed", "other")):
@@ -12611,6 +12664,24 @@ def activation(renderer, target, work):
                 check(s == ([ib], [id_, ia, i, ib]) and m, f"{renderer}: that one closed too, with nothing pressed: the next opens behind: {s}, marked: {m} (T511)")
             gone(c)
 
+        # One that opens while a button is held (on the strip, so that the
+        # press is no reason of its own) is shown on top as before, with no
+        # keyboard and no mark, and another may still follow.
+        reset()
+        c, ic = opened(rgb="8855aa")
+        c("asked off")
+        button(on_strip, "press")
+        c("unmap")
+        c("remap")
+        during, m = state(), byid(ic)["attention"]
+        button(on_strip, "release")
+        c("unmap")
+        c("remap")
+        s = state()
+        check(during == ([ib], [id_, ia, ib, ic]) and not m and s == ([ic], [id_, ia, ib, ic]) and not byid(ic)["attention"],
+              f"{renderer}: a new window of an app whose window has just closed, while a button is held: {during}, marked: {m}; and its next, after the release: {s} (T511)")
+        gone(c)
+
         # A menu, a launcher, and nothing at all have the keyboard.
         reset()
         click(on_b)
@@ -12629,6 +12700,16 @@ def activation(renderer, target, work):
         ok = wait_for(lambda: state()[0] == [ib], 2)
         check(during[1] == [id_, ia, i, ib] and m and ok, f"{renderer}: the same while a layer surface has the keyboard: {during}, marked ({m}), and the keyboard goes back: {state()} (T511)")
         gone(p)
+        reset()
+        b("asked off")
+        click(on_strip)
+        strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        b("extra 1 120 80 448822")
+        i = newest()
+        m = byid(i)["attention"]
+        strip("layer-destroy launcher")
+        in_front(f"of the app that gets the keyboard back from a layer surface (marked meanwhile: {m})", i)
+        b("extra-gone")
         for what, layer in (("a layer surface that no window waits for", "exclusive"), ("a panel that was pressed", "ondemand")):
             reset()
             if layer == "exclusive":
