@@ -1,11 +1,13 @@
 ---
 id: T103
 title: Preview: a built-in viewer for images and PDFs (D168)
-status: queued
+status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-22T03:16Z
+updated: 2026-12-23T06:32Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -22,9 +24,24 @@ It shares its rendering of each kind of file with Quick Look.
 
 Created by the OS coordinator from the owner's message; the apps coordinator owns it.
 
+## Choice
+
+How far should the first release of Preview go?
+
+I recommend opening images and PDFs with zoom, fit and page navigation first. This gets a viewer working in Files and gives Quick Look a shared rendering path.
+
+Editing adds decisions about undo, saving and preserving the original. We can design the viewer while you choose.
+
+1. Viewing first, choose editing features later
+2. Include basic image editing, such as crop and rotate
+3. Include PDF markup and forms
+4. Include both image editing and PDF markup
+
+Lean: 1
+
 ## Done when
 
-- [ ] The app's scope put to the owner: viewing only, or which editing
+- [x] The app's scope put to the owner: viewing only, or which editing
 - [ ] Images and PDFs open in it by default, on both architectures
 
 ## Log
@@ -34,3 +51,8 @@ Created by the OS coordinator from the owner's message; the apps coordinator own
 - 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
   - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
 - 2026-12-22T03:16Z assigned: apps coordinator
+- 2026-12-23T06:16Z started
+- 2026-12-23T06:16Z The owner picked Preview after Files in T118. The first common work is displaying local images and PDFs. OS T640 is checking image decoding for Files, Quick Look and Preview.
+- 2026-12-23T06:16Z asked: How far should the first release of Preview go? I recommend opening images and PDFs with zoom, fit and page navigation first. This gets a viewer working in Files and gives Quick Look a shared rendering path. Editing adds decisions about undo, saving and preserving the original. We can design the viewer while you choose. (1: Viewing first, choose editing features later; 2: Include basic image editing, such as crop and rotate; 3: Include PDF markup and forms; 4: Include both image editing and PDF markup)
+- 2026-12-23T06:16Z checked: The app's scope put to the owner: viewing only, or which editing
+- 2026-12-23T06:32Z The owner put Quick Look ahead of the standalone viewer in T118. Keep the design available and give T650 and Kit T102 priority for shared image and PDF work. This leaves the editing choice open.

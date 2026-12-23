@@ -29,6 +29,7 @@ mod inspect;
 mod keys;
 mod launches;
 mod live;
+mod material;
 mod motion;
 mod multiline;
 mod overlay;
@@ -518,6 +519,10 @@ impl Backend for RuneBackend {
             rows::applying(seq);
             let batch = Arc::try_unwrap(b).unwrap_or_else(|b| (*b).clone());
             let changed = host.apply_batch(batch, tx);
+            if changed {
+                // Before the frame that draws it: the material may move (material.rs).
+                material::layout_may_change();
+            }
             busy::batch_applied();
             shell::after_batch(host);
             rows::applied(seq);
@@ -587,11 +592,14 @@ impl Backend for RuneBackend {
                 // frame draws them. The renderer applies the request after this handler.
                 let app = h.app.clone();
                 closing::WINDOW_OPEN.store(open, std::sync::atomic::Ordering::Relaxed);
-                h.app.update_if(move |_, _| {
+                h.app.update_if(move |host, tx| {
                     if open {
                         // A launch's activation token is for this window; dropped until the
                         // compositor can be handed it (launches.rs, T511).
                         let _ = launches::take_token();
+                        // Its first content: what is applied already, else the next batch's.
+                        launches::window_opened();
+                        launches::first_content(tx, !host.tree.nodes.is_empty());
                         app.open()
                     } else {
                         app.close()

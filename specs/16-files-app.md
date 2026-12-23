@@ -7,18 +7,53 @@ The owner chose Files as the first app in T118 on 2026-12-22. The first read-onl
 - **Nothing is hidden (D90, owner, 2026-12-17).** "No concept of hidden files. The user should feel in control and always see what's there." No dot-file rule, no setting, no key. Record: [D90](../decisions/D090-the-files-app-has-no-hidden-files.md).
 - **Opening a folder is instant (D91, owner, 2026-12-17).** "As much as possible we should aim for instant load time when opening a folder. That will be done through heuristics to preload the content of folders, and register file watchers to update that cache while we maintain it. This should also be the case when no Files window are visible, so that opening a window is always INSTANT." Record: [D91](../decisions/D091-opening-a-folder-is-instant.md).
 - **Its keyboard shortcuts follow Finder's** (D63; compared on the macOS test VM in task T081).
+- **Requests from other apps ([D504](../decisions/D504-files-refused-folder-requests.md), T594).** When another app asks Files to show a folder outside Home, return an error so the requesting app can explain the refusal. Leave the Files view unchanged and open no new window. The current image still reports success for this request. T630, T632 and T631 track the change.
 - **It may run with no window open, unseen (owner, 2026-12-17).** "The "nothing runs unseen" rule doesn't apply to our own system apps, especially the Files app, as its such a core part of the DE." So the folder cache of D91 can be kept by the Files app itself or by a service of the desktop, with no indicator (D85's refinement).
 
 Decided elsewhere and binding here: the file manager shows a user's `user` folder as Home (`04-state-model.md`); a selected file can be seen at once without opening an app (Quick Look, D168, task T102); earlier versions of a file or folder are shown from snapshots and backups (`09-agent-safety-snapshots.md`, `20-backup.md`).
+
+## Standard folders
+
+[D407](../decisions/D407-the-standard-folders-of-a-person.md) specifies Documents, Downloads and Projects for new accounts. Display translated labels and keep the exact on-disk names for navigation and file operations. Read the configured Documents and Downloads locations from the account’s user directories. Ignore locations outside Home, avoid duplicate Home shortcuts and recognize Projects in Home as an ordinary folder. Files never creates these on behalf of an existing account. T658 covers the sidebar design and translation. A person’s own Desktop folder remains visible in the list like any other folder.
+
+## Quick Look and native file dialogs
+
+[Files ships Quick Look and the Open and Save dialogs](../decisions/D508-files-quick-look-and-dialogs.md) (T651). The standalone Preview app is separate. Share navigation and rendering where useful. Give each dialog its own selection and history. Preserve any ordinary Files window.
+
+Kit supplies the caller interface (T102). Sandboxed apps use the [FileChooser portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html). The [backend](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.impl.portal.FileChooser.html) presents the chooser. The portal handles access to a confirmed selection. Browsing, using Quick Look or cancelling must grant no new access.
+
+T659 starts with attaching a picture. Check the dialog above the caller with Files running and after it has stopped. Try two callers, a closed caller and a preview that fails. Verify that cancelling leaves the selection private. With an app that starts without broad file access, confirm one picture and check that a sibling is still inaccessible.
+
+## Opening documents
+
+[Files can change a default](../decisions/D506-choosing-default-apps.md) for a file type. Opening a document once with another app leaves the saved choice alone. Make changing the default a separate, explicit action. Files and Settings must agree on the current choice.
+
+T644 covers the Files interaction using Kit T625. The first read-only window opens folders only.
+
+For T576 the Apps coordinator requested `com.rougeos.Files.desktop` as the image default for `inode/directory` wherever the image ships that entry with folder support. Installing a second app that accepts folders should leave Files as the default. A person’s explicit choice takes precedence. The default does not extend Files’ access beyond Home. OS will check the behavior on the image.
 
 ## First read-only window
 
 The owner approved **Browse Home**, iteration 4 of T484, for the first version on 2026-12-22. The canvas uses a sample directory. The app reads the actual Home folder and follows its changes.
 
-- The 980 × 600 pt window opens with a 200 pt sidebar. Favorites starts with Home, Desktop, Documents and Downloads. The contents of Home still include every entry, including Pictures and Music when present.
+- The 980 × 600 pt window opens with a 200 pt sidebar. The first sample showed Home, Desktop, Documents and Downloads in Favorites. T658 updates the sample for D407. The contents of Home still include every entry, including Pictures and Music when present.
 - Back, Forward and search accompany the folder name and item count. The table shows Name and Kind. Sorting by Name keeps folders before files in both directions.
 - Both columns use the primary text color. Folders use filled accent icons and files use neutral icons. Sidebar icons keep their outlines.
 - Files uses 26 pt rows. The table has 8 pt of padding above and below the rows inside the scrolling area. In Files, even a short list bounces at the edges.
+
+## Renaming without overwriting
+
+[Kit will provide the operation](../decisions/D505-rename-without-overwriting.md) for renaming a single entry without replacing an existing one (T638, T641). Files will report any conflict and keep the other item intact. A filesystem that cannot make that guarantee must refuse the rename.
+
+## Next interactions under review
+
+The owner put Quick Look ahead of the Preview app on 2026-12-23 (T118). Files is the first place to try the shared Quick Look panel (Apps T650, Kit T102, [D168](../decisions/D168-quick-look-and-preview.md)).
+
+Try Space with an image selected, arrow keys to see the next selection and Space or Escape to dismiss. Keep typing in a text field independent. Dismissal should leave the current item selected in Files. A late image must never replace a newer selection or bring back a closed panel.
+
+Measure the time to show the first image and to switch images. A request from the person should not wait behind background thumbnails. The first design uses sample images. The key, panel controls, supported types and how to confine previewers are under review (Q163).
+
+T634 tries New Folder and Rename with sample items in a design preview. T635 covers creating one folder and renaming one item in the current folder. A conflict must leave the existing entry untouched. T081 records the keyboard shortcuts. The interaction and implementation are still under review.
 
 ## Cache trial
 
@@ -33,7 +68,7 @@ Measure from activation or the open action to presentation of the first frame co
 
 ### Image thumbnails on the roadmap
 
-The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. The decoder, cache budget and sharing with Quick Look are open.
+The owner requested image thumbnails in the Files list on 2026-12-22 (T484, T524). Start with an ordinary file icon so the directory can open immediately. Prioritize visible images. Replacing a file or navigating to another folder must prevent an older result from appearing on the wrong row. [D507](../decisions/D507-files-thumbnail-storage.md) places the thumbnail cache in Files’ own storage under `~/apps/com.rougeos.Files/`. Keep these rebuildable images separate from the window database. The decoder, cache budget and reuse by Quick Look remain open.
 
 ### Window state
 
@@ -49,7 +84,11 @@ The app can take a specific key to restore a window. The current launcher suppli
 
 ## Open
 
-- **Requests from other apps (Q505, T594).** When another app asks Files to show a folder outside Home, the current launch can report success even though Files leaves the view unchanged. Should the requesting app explain the refusal, should Files give a notice, or should the request stay silent?
+- **Dialog processes (T659).** How should the desktop start and parent the chooser, handle a caller closing and isolate the dialog from a hung browser? OS recommends a separate process. T340 and T341 cover the desktop portal service.
+
+- **Thumbnail lifetime (T524, D507).** How long should Files retain thumbnails, and can Quick Look reuse them without exposing the cache directory? Check how to exclude a rebuildable cache inside app storage from history and backups.
+- **Folder views (T637, Q507).** A saved window can restore its sort direction. Should visiting the same folder in a different window use a preference saved in Files, metadata on the folder or the window's own setting?
+
 - **Cloud storage (Q209).** The owner included Files in the [adapter discussion](19-adapters.md) on 2026-12-21. How other apps open a cloud item, offline access and the scope of backups remain open.
 - **Q205:** what "nothing hidden" means for programs that write dot-files to a home, in and out of containers, and whether it covers the other places files are shown.
 - **Q206:** the folder cache: heuristics, budget, what is cached, where it lives and what keeps it with no window open (within D86; D85 does not apply to our own system apps), and how "instant" is measured.

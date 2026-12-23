@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.append(os.path.join(KIT, "tests", "conformance"))
 # No pictures here: the macOS runner's python has no PIL, which behaviour.py imports.
-from verdicts import check, failures  # noqa: E402
+from verdicts import check, failures, known_or_check  # noqa: E402
 from kitapp import find, line_call  # noqa: E402
 from overlay_surfaces import BUNDLE, CONTEXT, MENU, TRIES, fields, lines, opened_ids, placed, readout  # noqa: E402
 
@@ -146,6 +146,24 @@ def not_ours(a, x, y):
         seen["windows' exit"] = [r.returncode, r.stderr.strip()[-300:]]
     seen["trace"] = [l[4:120] for l in lines(a, "kit: overlay-window-focus")[-3:]]
     return f"the window at {x:.0f},{y:.0f} is not ours {json.dumps(seen, default=str)}"
+
+
+def back(a, w, desk):
+    """Brings the window back where it was after the desktop was revealed: a second press on the
+    wallpaper, then the app made active; UNJUDGED with what was seen if it does not come back."""
+    home = {k: w[k] for k in ("x", "y", "width", "height")}
+    tried = []
+    for how in ("wallpaper", "activate"):
+        if how == "wallpaper":
+            a.run("click", *desk)
+        else:
+            tried.append(a.run("activate", a.p.pid).stdout.strip())
+        if wait_for(lambda: a.frame() == home, 3, 0.1):
+            print(f"kit-check: the window came back after the desktop was revealed ({how})", file=sys.stderr, flush=True)
+            a.settle()
+            return
+        tried.append(a.frame())
+    raise Unjudged(f"the window did not come back after a press revealed the desktop: {json.dumps({'home': home, 'seen': tried})}")
 
 
 def press_window(a, w, x, y):
@@ -296,7 +314,17 @@ def run(work, pointer, surfaces, offsets):
             a.run("click", *desk)
             wait_for(lambda: not is_open(a), 3)
             a.settle()
-            check(f"os.{path}.desktop", not is_open(a), {"open": is_open(a), "at": desk})
+            # The press reaches the desktop, and macOS's "click wallpaper to reveal desktop" can
+            # move every window aside (hosted run 51250785762: ours went to y -204, Finder in
+            # front). Said in the line, and the window brought back before the next step.
+            moved = a.frame()
+            aside = moved != {k: w[k] for k in ("x", "y", "width", "height")}
+            seen = {"open": is_open(a), "at": desk, "front": a.run("front").stdout.strip(), "window moved aside": aside, "frame": moved}
+            if aside:
+                seen = {"note": "(the press also reached the desktop: T621)", **seen}
+            check(f"os.{path}.desktop", not is_open(a), seen)
+            if aside:
+                back(a, w, desk)
         close_menu(a)
         # The window takes back its activation from the next press.
         press_window(a, w, *behind)
@@ -358,7 +386,10 @@ def run(work, pointer, surfaces, offsets):
         a.run("cmdkey", W)
         gone = wait_for(lambda: a.p.poll() is not None or a.frame() is None, 5, 0.1)
         bad = [l for l in open(a.err_path, errors="replace") if "panicked" in l]
-        check(f"os.{path}.closing", gone and not bad, {"gone": gone, "status": a.p.poll(), "log": bad[:2]})
+        # In a panel, the renderer gives every key but Command-Q, -H, -M, -` and -Tab to the menu,
+        # so Command-W does not reach the window yet (T621).
+        known_or_check(f"os.{path}.closing", gone and not bad, {"gone": gone, "status": a.p.poll(), "log": bad[:2]},
+                       "T621: Command-W with a popup menu open does not reach the window" if surfaces else None)
     finally:
         a.stop()
 

@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:30Z
+updated: 2026-12-23T06:22Z
 waiting: the owner
 preview: canvas kit/t448-preview: Window resize areas: try and tune
 ---
@@ -188,3 +188,8 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
 - 2026-12-23T05:29Z The preview entry is built on kit/t448-preview (0621a516): 'Window resize areas: try and tune', the compositor's rule ported and replayed against every one of its unit cases, with the areas tinted and the five values on sliders. The coordinator looked at its pictures (the areas follow the curve) and set the preview; the iteration goes to the owner's thread.
   - Not verified: the cursor following the hover live, and a drag at the canvas's zoom (no input on the Mac).
 - 2026-12-23T05:30Z Preview iteration 1 posted in the thread (branch head 2b326ca7); waiting on the owner.
+- 2026-12-23T05:47Z Preview entry: the remote run passed (20261223-052750-2f9b, at 0621a516; the later commit changes two labels only).
+  - The port against the compositor's own grip, compiled as it is: 1,668,792 points, none answered otherwise.
+  - A real pointer drag in the headless session from each of the eight areas moved exactly the edges the area names, by the pointer's travel.
+  - A press 5 pt outside the top, bottom and right edges moved nothing; a drag of the bar moved the window and resized nothing.
+- 2026-12-23T06:22Z Preview round: back after a pause; the owner has not yet answered iteration 1 (posted 05:30Z). Waiting on the thread again.

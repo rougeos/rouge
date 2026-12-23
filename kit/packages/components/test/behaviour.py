@@ -12,7 +12,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
-from kitapp import App, find, centre, pointer, window_rect  # noqa: E402
+from kitapp import App, find, centre, pointer, window_rect, send_input  # noqa: E402
 import interrupted  # noqa: E402
 import rings  # noqa: E402
 import focusring  # noqa: E402
@@ -404,11 +404,9 @@ def follow_slider_checks(a):
     root, kb = bounds(a, "fs"), bounds(a, "fs-knob")
     # 0 to 100, 218 pt wide, an 18 pt knob: 200 pt of travel, 2 pt a unit; it starts at 50.
     x0, y0 = int(o["x"] + kb[0] + kb[2] / 2), int(o["y"] + kb[1] + kb[3] / 2)
-    from kitapp import SESSION
 
     def raw(*c):
-        with open(os.path.join(SESSION, "vinput"), "w") as f:
-            f.write(" ".join(str(x) for x in c) + "\n")
+        send_input(" ".join(str(x) for x in c) + "\n")
 
     def frames():
         return [(f["at"], f["nodes"]["fs-knob"]["rect"], (f["nodes"].get("fs-fill") or {}).get("rect"))

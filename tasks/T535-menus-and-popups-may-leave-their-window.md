@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T05:33Z
+updated: 2026-12-23T06:29Z
 ---
 
 ## Goal
@@ -470,3 +470,21 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Command-W with a popup open will reach the window, and the dismissing press will be consumed. Both are T621, with renderer patches; I take it after this.
   - On this branch os.surface.closing prints KNOWN naming T621, and the desktop lines note the gap.
   - Pushed e95c9296f with [skip ci] (also a merge of main); the coordinator starts ci all on it.
+- 2026-12-23T05:45Z Remote run 20261223-051006-82d3 on e95c9296f passed:
+  - packages/cli 41 of 41;
+  - the default module (test-hooks only) holds the popup path, 38,996,352 bytes;
+  - mac_flick type-checks;
+  - the part 44 PASS at 2 and 4 CPUs.
+- 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:12Z Hosted run 51257459806 on e95c9296f: the macOS job passed.
+  - 24 PASS, 0 FAIL, 0 UNJUDGED; the only KNOWN is os.surface.closing (T621).
+  - View to first frame, medians of 20: window 0.9 ms, surface 10.0 ms.
+  - The arm64 jobs and the first x86_64 jobs are green so far; the coordinator reads the whole run.
+- 2026-12-23T06:22Z Answered the coordinator about main's UNJUDGED os.mac.window line ('no point of behind clear of the window's buttons').
+  - It is the check's fault: on main the test app's Behind button still lies under the window's own buttons, and the landed guard refuses that press.
+  - The fix is 8de40def6 on kit/t535-built-in; hosted run 51257459806 on that branch judged both macOS paths whole.
+  - The section 16 doc commit is 946232ebc on kit/t535-built-in, not on a branch of its own, because its first sentence needs the built-in commit.
+- 2026-12-23T06:29Z The session restarted. Both listeners are running again (agentcom, and the board for T535 and T624).
+  - The coordinator took the answer on main's UNJUDGED os.mac.window line: the check's fault, gone when kit/t535-built-in lands with 8de40def6.
+  - The section 16 docs commit (946232ebc) stays on that branch.
+  - Waiting on the coordinator's word that the train has landed.

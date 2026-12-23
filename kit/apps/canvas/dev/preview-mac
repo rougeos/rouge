@@ -131,5 +131,11 @@ for e in "${entries[@]}"; do args+=(--entry "$e"); done
 # its own: its native module replaced the main checkout's, and a build would have gone into the
 # main checkout's target folder. Without them the branch's scripts work out their own.
 unset KIT_MAC_BUILD MAC_KEY MAC_TARGET CARGO_TARGET_DIR KIT_ADDON XDG_STATE_HOME KIT_CANVAS_RUN
+# A branch whose own module is current does not wait for another worktree's compile. Its build-mac
+# sees to that itself once it has main's; this is for a branch from before (2026-12-23, T295).
+module=$main/build/kit-mac/target/addon-$(basename "$wt")/kit_node_host.node
+if [[ $wt != "$main" && -f $module && -f $module.inputs ]] && "$here/addon-inputs" match "$wt" "$module.inputs" 2>/dev/null; then
+  export KIT_ADDON_LOCKED=1
+fi
 exec "$wt/kit/apps/canvas/dev/focus-mac" --task "$tid" --title "$title" --branch "$branch" --folder "$main/tasks" --tool "$tool" \
   --status "$status" "${args[@]}" "${background[@]+"${background[@]}"}"

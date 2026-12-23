@@ -1,11 +1,12 @@
 ---
 id: T524
 title: Files image thumbnails in directory listings
-status: queued
-owner: apps coordinator
+status: in-progress
+owner: Preview window agent
 area: apps
 created: 2026-12-22
-updated: 2026-12-22T14:53Z
+updated: 2026-12-23T06:43Z
+blocked: Waiting for Kit T642 to show pictures in rows and OS T640 to decode real images. T636 settled storage.
 parent: T117
 ---
 
@@ -21,3 +22,55 @@ Coordinate shared image decoding with Preview and Quick Look. Keep folder openin
 
 - [ ] A visible image gets a thumbnail without delaying the first listing. An unavailable preview keeps the ordinary file icon.
 - [ ] Refresh replaced files, discard results from the previous location and bound background work and cache size.
+
+## Log
+
+- 2026-12-23T06:09Z started
+- 2026-12-23T06:09Z Starting with the image display and decoding support shared by Files, Quick Look and Preview. Keep the initial directory render independent of image reads.
+  - Use the ordinary file icon until a thumbnail is ready. Measure what the framework already offers before adding work to the image.
+- 2026-12-23T06:10Z assigned: apps coordinator
+- 2026-12-23T06:10Z Checking the table and shared decoder requirements with Kit and OS. D168 calls for the same rendering as Preview and Quick Look. Persistent storage needs a separate owner choice.
+- 2026-12-23T06:11Z T636 asks the owner about shared, private or memory-only caching. Work on the first listing and the preview can proceed without writing thumbnails to disk.
+- 2026-12-23T06:13Z The image ships image loaders. OS T640 checks whether they run in confinement inside an app. Its standalone thumbnail command expects the caller to confine it.
+  - Use sample data for the design until the decoder path is verified. No thumbnails are being written to disk.
+- 2026-12-23T06:14Z assigned: t524-files-thumbnails
+- 2026-12-23T06:14Z Inspecting the Table name cell, how it reports rows on screen and what it can draw from sample data.
+- 2026-12-23T06:15Z Kit Table only accepts glyphs and does not tell Files which rows are in view. Sent the two missing capabilities to the Apps coordinator.
+  - A sample preview needs a decorative image in the existing first-column icon slot, with the ordinary icon while loading and on error.
+- 2026-12-23T06:15Z A replacement with the same name and kind reuses both the old entry and snapshot. No listener hears about the replacement.
+  - Testing whether the existing watch event can invalidate that row without reading file metadata or changing the first listing. Kit T642 covers the table.
+- 2026-12-23T06:15Z Kit T642 requests a thumbnail in the existing icon slot and a way to limit work to visible rows. The OS decoder check is separate in T640.
+- 2026-12-23T06:17Z Both new regression checks failed on the original code. Replacement left the reader waiting, and an unnamed event kept the old image entry.
+  - Testing a bounded set of names that survives an interrupted refresh. No extra metadata calls.
+- 2026-12-23T06:18Z On macOS a native watcher reported earlier fixture creation events for both images. The Linux watcher reported just the replaced image.
+  - Split the live same-name replacement check from the controlled watch-event check. Both platforms can now verify that unrelated image rows keep their identity on a named change.
+- 2026-12-23T06:19Z The 19 folder-cache tests passed on macOS and Linux arm64, including replacement before a watch event is delivered, unnamed changes and interrupted refreshes. Files type checking and git diff --check passed.
+  - The shared name check lives in a pure module. No new file reads or metadata requests occur during listing.
+  - An in-place write that generates no delivered watch event can leave directory timestamps unchanged. The future decoder must revalidate the source before using its result.
+- 2026-12-23T06:19Z Signed local commit fa4264471 on kit/t524-files-thumbnails. No push or visual changes.
+  - Compared cache listings on Linux arm64 in memory, half image names. At 1,000 entries 240 paired runs took 0.387/0.667 ms before and 0.382/0.649 ms after at median/p95.
+  - At 20,000 entries medians stayed within 0.07 ms. Three 100-pair runs showed p95 up 1.0–1.6 ms. Reversing starting order for 300 pairs showed p95 down 0.43 ms. These are cache timings only.
+  - A thumbnail request must still check the active folder, current entry and source when it completes. No decoder or storage was added.
+- 2026-12-23T06:19Z blocked: Waiting on Kit T642 for a sample preview. T640 covers confined decoding and T636 covers storage.
+- 2026-12-23T06:26Z Reviewed fa4264471 and Kit’s first design. A callback with visible keys and a replaceable picture fit the case. Asked Kit to cover unchanged indices after a folder change and a new image at the same key.
+- 2026-12-23T06:26Z Kit confirmed a visible row callback first, followed by a picture in the existing icon slot. Each picture is a stable object with width, height and RGBA pixels. Preview will use the same decoded image shape.
+  - The callback can skip repeats for identical keys. Files must reconcile the current folder and entry identities even if the row names stay the same.
+- 2026-12-23T06:29Z assigned: Preview window agent
+- 2026-12-23T06:29Z Limit pending work to the latest visible rows. Discard old results when an entry changes, even if the name and row stay the same.
+  - T636 remains open. The queue can be checked with samples without choosing where to store thumbnails.
+- 2026-12-23T06:29Z unblocked: Kit confirmed how the table reports visible keys and replaces an image on the same row. Prepare the request queue against a sample decoder while the controls are built.
+- 2026-12-23T06:30Z started: Building a request queue with a sample decoder for the latest visible rows and cancellation on close.
+- 2026-12-23T06:31Z The cache changes an image row’s object when a watch reports a replacement. The queue can reuse work across sorts by matching that object and the current folder.
+  - A cancelled decode still occupies a slot until it settles, even if it ignores the request to stop.
+- 2026-12-23T06:32Z Four targeted queue checks passed on macOS, with a sample decoder that ignores cancellation. A 95-step scroll kept two calls in flight and skipped all superseded pending rows.
+  - The Files type check passed. The only retained results belong to current visible entries. No decoder, disk reads or persistent store were added.
+- 2026-12-23T06:32Z The independent queue is on the local branch at b9ab95040. All five queue tests passed, along with the Files type check and staged whitespace check.
+  - The fifth test revisits the same folder and row after removal and closes before a request starts. Neither the old result nor queued work survives.
+  - Reconcile visible keys with the current entry map after a listing change too, even when Kit reports no new keys. T642 still needs to supply the controls for the sample design.
+- 2026-12-23T06:32Z blocked: Waiting for review and Kit T642 to connect sample pictures to the Files table.
+- 2026-12-23T06:37Z Reviewed b9ab95040 and its five sample decoder checks. The queue retains only currently visible entries, discards results after cancellation and counts old work toward the two active calls until it finishes.
+  - Keep the person’s immediate Quick Look request independent of this background queue. OS T640 is checking decoding times.
+- 2026-12-23T06:37Z blocked: Kit T642 is needed to show a sample image in a row. Real thumbnails still depend on T640 and the owner’s storage choice in T636.
+- 2026-12-23T06:39Z T636 settled thumbnail storage inside Files’ own app directory. Use the app’s cache area for rebuildable results. The OS question about temporary directories is separate in T657.
+- 2026-12-23T06:39Z blocked: Waiting for Kit T642 to show pictures in rows and OS T640 to decode real images. T636 settled storage.
+- 2026-12-23T06:43Z OS agrees the cache belongs in Files’ private cache folder, separate from saved data. Use the runtime’s temporary directory for scratch work. OS has taken T657 to check the per-app behavior.
