@@ -5,7 +5,7 @@ status: in-progress
 owner: motion agent
 area: kit
 created: 2026-12-21
-updated: 2026-12-23T11:23Z
+updated: 2026-12-23T11:37Z
 preview: canvas kit/t291-round: Desktop: notifications and controls on black (compare); Motion: appearing and leaving, today and the standard (compare); Motion: a drag's return, today and the standard (compare); Motion: changes of size, today and the standard (compare)
 ---
 
@@ -257,3 +257,9 @@ Lean: 1
 - 2026-12-23T11:22Z The notification column (the owner's point 1), from T203's agent: it is on the standard as listed (0.4 s in, 0.3 s back; the content 0.25 s and 0.2 s), with a 40 ms delay before its content, which the owner set at 04:47Z. No other value was settled lower.
   - Its agent has asked the owner in T203's thread whether to keep these values or make the column faster than the standard.
 - 2026-12-23T11:23Z started
+- 2026-12-23T11:23Z The coordinator said yes (#5177): the changes of numbers start now on `kit/t291-adopt`, from main, judged by the hosted run with no second Mac compile. Popovers are included in the owner's answer. Menus and popovers are T760, after this and T744.
+- 2026-12-23T11:37Z The adoption is pushed: branch kit/t291-adopt, head a9aaf8ecf. It waits for its hosted run, after T744's.
+  - What appears and leaves, a drag's return and changes of size are on the standard motion, as the owner said on 2026-12-23. What the owner had settled before is unchanged.
+  - A fault found on the way is fixed in it: a scroll area appeared and left in 0.3 s whatever its class said. The new check line fails without the fix.
+  - Checked: types, 95 JavaScript tests, pictures at rest. Its Rust has not been compiled yet; the hosted run is the first.
+  - The three entries that compared today's motion with the standard are removed, as today's is now the standard.

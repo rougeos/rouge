@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:15Z
+updated: 2026-12-23T11:31Z
 blocked: the renderer's patch for icons, red, width and gap in the Mac's own menus, then new pictures; after that the question goes back to the owner
 preview: page Mac menus: three ways
 ---
@@ -161,3 +161,14 @@ Lean: 1
   - A disabled item with a red title turns pale red, not gray. So a disabled destructive item stays plain.
   - A colored title loses the menu's font unless the font is given with it.
   - An empty menu is 10 points tall, twice the 5 points that covered the button in the hosted run. So the gap can be worked out from the system's own number.
+- 2026-12-23T11:23Z The patch and our side of it are written and pushed on kit/t624-system-menus (12c4b05cd, [skip ci]); nothing is compiled yet.
+  - The patch, kit/patches/rune/proposed/popup-menu-items.patch, on the pin 0a1cf38f6: icons as template images, red that turns white on the highlighted row, a least width, a gap. It applies before and after T593's, checked both ways.
+  - The protocol says what an item is (its drawing, that it is destructive) and the menu's width, gap and icon size. No name of the system's is in it.
+  - The macOS check has a new line, os.system.place (the gap and the width), and pictures of the destructive row highlighted.
+  - The branch needs the patch: it does not compile against main's pin.
+  - Remote job 20261223-112344-7330 queued: the tests, a Linux build with the patch, and the parts beside it.
+- 2026-12-23T11:31Z Remote job 20261223-112344-7330 on 12c4b05cd, built with the patch.
+  - PASS: the packages' tests, the core's, the backend's of the menu's build, 91 check lines of the parts.
+  - The patch's macOS code type checks, from the Linux machine: cargo check of the renderer's shell crate for the Mac. So the one compile on the Mac should not be spent on errors of spelling.
+  - FAIL os.window.wider, my test app's fault: the icons made the context menu wider, so our in-window submenu had no room beside it to grow. The icons and the destructive items are now behind a button that only the macOS pictures press. To be run again.
+  - The type check failed on the build machine only: it sees one file of main's under two paths. It passes in the worktree.

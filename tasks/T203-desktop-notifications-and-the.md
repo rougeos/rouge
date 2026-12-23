@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T11:22Z
+updated: 2026-12-23T11:37Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -387,3 +387,7 @@ Lean: 1
   - Settled with the owner in this thread so far: the delay at 40 ms (04:47Z, it was 60) and the standard motion (11:00Z). No other value was settled lower.
   - The delay is still drawn at 91 to 115 ms, not 40, until T744 lands.
   - No value is changed on this remark: it can mean "lower than T291's list" or "lower than now", so the owner is asked in this thread.
+- 2026-12-23T11:37Z T744, the delay of an entrance, is pushed as kit/t744-entrance-delay (02a02aa6d); its run is under way and it is not on main yet.
+  - For the column: enter-delay-40 beside the content's motion and enter classes, and the timer goes.
+  - Its author measured the fade 39 to 40 ms after the edge with the app's thread busy for 120 ms, against 114 to 115 ms by a timer. To be measured again on the column itself.
+  - The branch waits for it on main; nothing changed here.

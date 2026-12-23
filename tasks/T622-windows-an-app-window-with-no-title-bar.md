@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:20Z
+updated: 2026-12-23T11:31Z
 waiting: the owner
 preview: canvas kit/t622-window-edge: Window edge: an app window over another (compare)
 ---
@@ -140,3 +140,4 @@ A visual change: designed with the owner first.
   - The macOS answer given in the thread is from the measurements in kit/design/tokens.md (T142): below a window's bottom edge only; the top edge was not measured.
   - Agreed with the window tint agent (T612): this task changes the real edge (shadow tokens, the frame's ring, the bar and shadow pieces, the compositor's shadow), theirs the fill and tint. This one lands first; they then remove their prototype's own edge.
   - Checks: types clean, the structure, style and spelling tests pass (13).
+- 2026-12-23T11:31Z The canvas fix for panning when zoomed (T674) is on this branch, at fe0325b75, for the owner's reviews. The preview was closed, so it shows at the next Open Preview.

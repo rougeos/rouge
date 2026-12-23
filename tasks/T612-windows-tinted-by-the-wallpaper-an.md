@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:18Z
+updated: 2026-12-23T11:31Z
 waiting: the owner
 preview: canvas kit/t612-wallpaper-tint: Window edge: light, today and the double line; Wallpaper tint: choose; Wallpaper tint: the tones
 ---
@@ -111,3 +111,5 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - T622 owns the edge on the real windows: the window shadows' outer line, the frame's inside ring, the compositor's shadow.
   - T612 owns the window's fill and tint only. This branch changes only the prototype's files and its note.
   - T622 lands first. Then I merge main and take my own drawing of the edge out of the prototype, or the outside line would be drawn twice.
+- 2026-12-23T11:31Z The canvas's panning fix from main (T674) is on the branch, at 2e26e5a05. The type check is clean.
+  - The preview was not running, so the next Open Preview starts with it.

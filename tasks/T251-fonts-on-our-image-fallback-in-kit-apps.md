@@ -5,7 +5,7 @@ status: in-progress
 owner: framework agent
 area: kit
 created: 2026-12-19
-updated: 2026-12-23T11:05Z
+updated: 2026-12-23T11:38Z
 preview: canvas kit/t251-font-compare: Interface font: Inter and Noto Sans (compare)
 ---
 
@@ -138,6 +138,21 @@ Lean: 1
   - How does the choice by language works? How do we know if the text is one or the other? We might need to cut the japanese variant if this results in weird behavior.
 - 2026-12-23T11:04Z agent, state: seen
 - 2026-12-23T11:05Z agent, state: reading how our renderer and the image pick a font by language, then I answer
+- 2026-12-23T11:27Z agent: Noted: all the files are cut and renamed. On the language: it can't be known for sure, so our renderer reads it from the text, one paragraph at a time.
+  - Thai letters and Korean Hangul each belong to one language. Inter Thai and Pretendard are always picked correctly.
+  - Chinese characters are shared by Chinese and Japanese, which draw some of them differently. If the paragraph has any kana (を, す), it is taken as Japanese.
+  - If it has only Chinese characters, the app's language decides when it is Chinese, Japanese or Korean. Otherwise it is taken as Simplified Chinese.
+  - So yes, Pretendard JP would give weird results:
+  - In an English app, 設定を開く is taken as Japanese and 設定 alone as Chinese. Names, places and file names are often like the second.
+  - With Noto for both, some characters change shape between two such rows, but the size and style stay the same. With Pretendard JP, the two rows would be in different fonts, and its characters are 6% narrower.
+  - If it were simply in the one order, Chinese would break too: in my picture of 请直接输入骨角海的设置, 请, 输 and 设 come from another font than the rest, because Pretendard JP lacks them.
+  - My lean: leave Pretendard JP out, and keep Japanese on Noto. In my picture its Chinese characters look like Noto's drawn slightly smaller, so little is lost, and it is 13 MB.
+  - The Korean Pretendard also contains kana. I would cut those as well, so that a Japanese sentence stays in one font.
+  - Not checked: how other toolkits' apps guess the language. The image's font settings follow the language an app declares, and pick the matching Noto.
+  - Your call: leave Pretendard JP out (my lean), or keep it for paragraphs with kana and for apps in Japanese?
+- 2026-12-23T11:37Z owner: Ok. No Pretendard JP then. Go for Noto. Ship it.
+- 2026-12-23T11:37Z agent, state: seen
+- 2026-12-23T11:37Z agent: Recorded: no Pretendard JP, Japanese on Noto. Rouge System is Inter, Inter Thai, Pretendard for Korean, then Noto, with the Thai and Korean files cut and renamed. The kit coordinator takes it from here: the decision's record, the font files and the image.
 
 ## Done when
 
@@ -252,3 +267,18 @@ Lean: 1
 - 2026-12-23T11:05Z The owner, 2026-12-23T11:04Z, in the thread: "No, cut the files and rename them all. How does the choice by language works? How do we know if the text is one or the other? We might need to cut the japanese variant if this results in weird behavior."
   - Settled: the Thai, Korean and Japanese files are cut to the characters Inter lacks, and every cut file takes a name of ours.
   - Open: Pretendard JP. The owner may drop it, depending on how the language of a text is known. Reading how our renderer and the image choose, before answering.
+- 2026-12-23T11:27Z How the language of a text is known, read in the renderer's source at the branch's pin (cb0f6aa; main's newer pin not read), and posted to the owner.
+  - By paragraph: kana means Japanese, Hangul Korean, Bopomofo Traditional Chinese. Han alone takes the app's language if it is Chinese, Japanese or Korean, else Simplified Chinese.
+  - A font the app registers itself joins the Han fallback whatever the language: with Pretendard JP registered, a line of only kanji was drawn in it in an English app (picture). So a Japanese file could not simply be registered beside Inter.
+  - Pretendard JP's kanji and kana are 0.938 em wide, Noto Sans JP's 1 em. It lacks 请, 输 and 设, so a Chinese sentence mixes two fonts when it comes first (picture).
+  - The Korean Pretendard has 184 kana: characters Inter lacks, so the cut must name Hangul and not only "what Inter lacks".
+  - Asked the owner: leave Pretendard JP out (my lean) or keep it for Japanese only.
+  - Pending: the same lines drawn with only Inter registered, queued behind other builds on the Mac's shared lock.
+- 2026-12-23T11:31Z The canvas fix for panning when zoomed (T674, from main) is on kit/t251-font-compare: 3a35ec7cd [skip ci]. Type check passes. No preview window was open; the next Open Preview has it.
+- 2026-12-23T11:37Z The owner, 2026-12-23T11:37Z, in the thread: "Ok. No Pretendard JP then. Go for Noto. Ship it."
+  - Settled: no Pretendard JP; Japanese is drawn in Noto.
+  - The whole choice, with the owner's words of 06:07Z, 06:11Z and 11:04Z: one name, Rouge System, meaning Inter, then Inter Thai for Thai, then Pretendard for Korean, then Noto for everything else. The Thai and Korean files are cut to what Inter lacks and take names of ours.
+  - It follows that the Korean file keeps no kana, so that a Japanese sentence stays in one font (said to the owner before this answer).
+  - Not chosen yet: the names of the two cut files, and Inter Thai's looped or loopless letters (my pictures drew the looped file).
+  - The design round is over. The decision's record, the font files and the image's elements are the coordinator's; nothing on this branch lands as it is.
+- 2026-12-23T11:38Z Commit fd5c2a0c0 on kit/t251-font-compare [skip ci]: a hidden entry with the characters Chinese and Japanese share. The clean picture with only Inter registered was not drawn: it waited on the Mac's build lock, and the owner decided first.
