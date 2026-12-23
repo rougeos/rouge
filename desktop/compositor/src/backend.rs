@@ -213,6 +213,15 @@ impl Backend {
         }
     }
 
+    /// The wallpaper's kept picture (wallpaper.rs): what the control socket reports.
+    pub fn wallpaper_stats(&self) -> crate::wallpaper::Stats {
+        let (shrink, pixman) = match self {
+            Backend::Headless(h) => (&h.shrink, matches!(h.gfx, HeadlessGfx::Pixman { .. })),
+            Backend::Udev(u) => (&u.shrink, matches!(u.renderer, ScreenRenderer::Pixman(_))),
+        };
+        if pixman { shrink.wall_pixman.stats } else { shrink.wall_gles.stats }
+    }
+
     /// The display properties of the screen's device (display_props.rs;
     /// T537): none headless, and why.
     pub fn display_properties(&self) -> serde_json::Value {

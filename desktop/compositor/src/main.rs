@@ -33,6 +33,7 @@ mod shell;
 mod state;
 mod touchpad;
 mod udev;
+mod wallpaper;
 
 use std::{path::PathBuf, time::Instant};
 
@@ -75,6 +76,7 @@ struct Args {
     /// Whether surfaces' materials are blurred (blur.rs); off, clients are
     /// told so and draw their opaque form.
     material: bool,
+    wallpaper: wallpaper::Source,
 }
 
 fn usage() -> ! {
@@ -85,6 +87,7 @@ fn usage() -> ! {
          \x20                       [--shell CMD]... [--shell-reserving CMD]...\n\
          \x20                       [--no-shell-folders | --shell-folders DIR[:DIR...]]\n\
          \x20                       [--drm-device /dev/dri/cardN] [--cursor-theme DIR] [--material on|off]\n\
+         \x20                       [--wallpaper gradient|none]\n\
          Without --headless: the screen, through the seat logind gives the session\n\
          (XDG_SESSION_ID). Under systemd (NOTIFY_SOCKET), WAYLAND_DISPLAY is put in the\n\
          user manager's environment and READY=1 is sent once each shell process is in\n\
@@ -122,6 +125,7 @@ fn parse_args() -> Args {
         device: None,
         cursor_theme: None,
         material: true,
+        wallpaper: wallpaper::Source::Gradient,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -178,6 +182,7 @@ fn parse_args() -> Args {
                     _ => usage(),
                 }
             }
+            "--wallpaper" => a.wallpaper = wallpaper::Source::parse(&val()).unwrap_or_else(|| usage()),
             _ => usage(),
         }
     }
@@ -359,6 +364,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
     state.max_texture = state.backend.max_texture();
     state.shader_corners = state.backend.round_program();
     state.material_global.set_drawn(args.material);
+    state.wallpaper = wallpaper::Wallpaper::new(args.wallpaper);
     if let Some(why) = state.logical_refusal(state.scale()) {
         tracing::warn!("{why}: 1 instead");
         let _ = state.set_scale(1.0, None);
