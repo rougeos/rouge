@@ -7,7 +7,7 @@
 //
 // What is fake: every value is a made-up starting value; nothing reads or writes the system.
 import type { Icon } from "@rouge-kit/icons";
-import { bell, bot, globe, image, info, layoutGrid, network, panelBottom, user, users, volume2, wifi } from "@rouge-kit/icons";
+import { bell, bot, globe, image, info, layoutGrid, moon, network, panelBottom, rotateCcw, user, users, volume2, wifi } from "@rouge-kit/icons";
 import {
   accessibilityGlyph, accountsGlyph, appearanceGlyph, backupGlyph, bluetoothGlyph, displayGlyph, driveGlyph, handGlyph, keyboardGlyph,
   powerGlyph, printerGlyph, trackpadGlyph, updateGlyph,
@@ -20,7 +20,7 @@ import {
 export type ThingId =
   | "wifi" | "bluetooth" | "network" | "printers" | "display" | "appearance" | "wallpaper" | "desktop" | "sound" | "notifications"
   | "keyboard" | "trackpad" | "language" | "you" | "people" | "accounts" | "backup" | "updates" | "apps" | "privacy" | "agents"
-  | "battery" | "storage" | "accessibility" | "about";
+  | "battery" | "sleep" | "storage" | "reset" | "accessibility" | "about";
 
 /** A tile's color, after the app icons' palette (kit/design/app-icons.md on T224's branch). */
 export type Hue = "red" | "orange" | "amber" | "green" | "sea" | "cyan" | "sky" | "blue" | "indigo" | "violet" | "pink" | "silver" | "graphite";
@@ -91,7 +91,7 @@ export const THINGS: readonly Thing[] = [
         { id: "wifi.on", title: "Wi-Fi", control: on(), also: ["turn off wifi", "airplane"] },
         { id: "wifi.networks", title: "Networks", control: custom, also: ["connect to wifi", "join network", "hotspot", "no internet"] },
       ] },
-      { title: "Known Networks", items: [
+      { items: [
         { id: "wifi.known", title: "Known Networks", control: link("6"), also: ["forget network", "saved networks", "wifi password", "show password"] },
         { id: "wifi.ask", title: "Ask to Join New Networks", control: off() },
       ] },
@@ -108,8 +108,12 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "network", title: "VPN & Shared Folders", icon: network, hue: "sky", summary: "VPN off · 2 folders", essentials: 1, also: ["network", "ethernet"],
+    id: "network", title: "Network", icon: network, hue: "sky", summary: "VPN off · 2 folders", essentials: 2, also: ["network", "ethernet"],
     groups: [
+      { title: "Wired", items: [
+        { id: "net.ethernet", title: "Ethernet", control: infoValue("Not Connected"), also: ["cable", "lan"] },
+        { id: "net.proxy", title: "Proxy", control: link("None") },
+      ] },
       { title: "VPN and Private Networks", items: [
         { id: "net.vpn", title: "VPN", control: link("Off"), also: ["vpn", "work network", "tunnel"] },
         { id: "net.private", title: "Private Networks", description: "Networks of your own devices, wherever they are.", control: link("None"), also: ["tailscale", "mesh", "zerotier", "wireguard"] },
@@ -117,10 +121,6 @@ export const THINGS: readonly Thing[] = [
       { title: "Shared Folders", footnote: "Folders on other computers and network drives, as places in Files.", items: [
         { id: "net.shares", title: "Shared Folders", control: link("2"), also: ["nas", "smb", "server", "network drive", "windows share"] },
         { id: "net.connectShare", title: "Connect to a Shared Folder", control: button("Connect…"), also: ["connect to server", "map network drive"] },
-      ] },
-      { title: "Wired", items: [
-        { id: "net.ethernet", title: "Ethernet", control: infoValue("Not Connected"), also: ["cable", "lan"] },
-        { id: "net.proxy", title: "Proxy", control: link("None") },
       ] },
     ],
   },
@@ -139,6 +139,7 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "display.arrangement", title: "Arrangement", control: custom, also: ["two monitors", "second screen", "external display", "arrange displays", "mirror"] },
         { id: "display.scale", title: "Size", control: custom, also: ["scale", "scaling", "resolution", "everything bigger", "more space", "zoom", "hidpi", "retina"] },
+        { id: "appearance.textSize", title: "Text Size", control: slider(0.5, ["Smaller", "Larger"]), also: ["bigger text", "font size", "larger letters", "small text", "readable"] },
         { id: "display.brightness", title: "Brightness", control: slider(0.7, ["Dimmer", "Brighter"]), also: ["dim", "brighter screen"] },
         { id: "display.autoBrightness", title: "Adjust Brightness Automatically", control: on() },
       ] },
@@ -146,12 +147,9 @@ export const THINGS: readonly Thing[] = [
         { id: "display.night", title: "Warmer Colors at Night", control: off(), also: ["night light", "night shift", "blue light", "eye strain"] },
         { id: "display.nightSchedule", title: "From", control: select("Sunset to Sunrise", ["Sunset to Sunrise", "Custom Hours"]) },
       ] },
-      { title: "Turning Off", items: [
-        { id: "display.off", title: "Turn the Screen Off After", control: select("5 Minutes", ["2 Minutes", "5 Minutes", "10 Minutes", "Never"]), also: ["screen timeout", "display sleep", "screen saver", "screen turns off"] },
-      ] },
       { title: "This Display", items: [
         { id: "display.refresh", title: "Refresh Rate", control: select("Adaptive", ["Adaptive", "60 Hz", "120 Hz"]), also: ["hz", "smooth"] },
-        { id: "display.use", title: "Use As", control: select("Main Display", ["Main Display", "Extended Display", "Mirror"]) },
+        { id: "display.use", title: "Use This Display As", control: select("Main Display", ["Main Display", "Extended Display", "Mirror"]) },
       ] },
     ],
   },
@@ -161,9 +159,8 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "appearance.mode", title: "Light or Dark", control: custom, also: ["dark mode", "night mode", "theme", "black background", "light mode"] },
         { id: "appearance.accent", title: "Accent Color", control: custom, also: ["color", "highlight color", "yellow"] },
-        { id: "appearance.textSize", title: "Text Size", control: slider(0.5, ["Smaller", "Larger"]), also: ["bigger text", "font size", "larger letters", "small text", "readable"] },
       ] },
-      { title: "Details", items: [
+      { title: "Scroll Bars and Sidebars", items: [
         { id: "appearance.scrollBars", title: "Show Scroll Bars", control: select("When Scrolling", ["When Scrolling", "Always"]) },
         { id: "appearance.translucent", title: "Translucent Sidebars and Bars", control: on(), also: ["transparency", "blur"] },
       ] },
@@ -252,23 +249,23 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "trackpad", title: "Trackpad & Mouse", icon: trackpadGlyph, hue: "silver", summary: "Tap to click on", essentials: 1, also: ["touchpad", "mouse", "pointer"],
+    id: "trackpad", title: "Trackpad & Mouse", icon: trackpadGlyph, hue: "silver", summary: "Tap to click on", essentials: 2, also: ["touchpad", "mouse", "pointer"],
     groups: [
-      { items: [
+      { title: "Trackpad", items: [
         { id: "tp.tap", title: "Tap to Click", control: on(), also: ["tap", "click without pressing"] },
         { id: "tp.scroll", title: "Scroll Direction", control: segments("Natural", ["Natural", "Reversed"]), also: ["invert scroll", "reverse scrolling", "natural scrolling", "scroll wrong way"] },
         { id: "tp.speed", title: "Pointer Speed", control: slider(0.5, ["Slower", "Faster"]), also: ["mouse speed", "cursor speed", "tracking speed", "sensitivity"] },
       ] },
-      { title: "Trackpad", items: [
+      { title: "Mouse", items: [
+        { id: "mouse.speed", title: "Mouse Speed", control: slider(0.5, ["Slower", "Faster"]) },
+        { id: "mouse.scroll", title: "Mouse Scroll Direction", control: segments("Reversed", ["Natural", "Reversed"]) },
+      ] },
+      { title: "Trackpad Clicks and Gestures", items: [
         { id: "tp.secondary", title: "Right Click", control: select("Two-Finger Click", ["Two-Finger Click", "Bottom Right Corner"]), also: ["secondary click", "context menu"] },
         { id: "tp.drag", title: "Tap and Drag", control: off() },
         { id: "tp.typing", title: "Ignore While Typing", control: on(), also: ["palm rejection"] },
         { id: "tp.scrollSpeed", title: "Scroll Speed", control: slider(0.5, ["Slower", "Faster"]) },
         { id: "tp.gestures", title: "Gestures", control: link("4 on"), also: ["swipe", "pinch", "three fingers"] },
-      ] },
-      { title: "Mouse", items: [
-        { id: "mouse.speed", title: "Mouse Speed", control: slider(0.5, ["Slower", "Faster"]) },
-        { id: "mouse.scroll", title: "Mouse Scroll Direction", control: segments("Reversed", ["Natural", "Reversed"]) },
       ] },
     ],
   },
@@ -304,10 +301,6 @@ export const THINGS: readonly Thing[] = [
         { id: "you.fingerprint", title: "Fingerprint", description: "Unlocks the lock screen. Signing in always takes your password.", control: link("1 finger"), also: ["touch id", "biometric"] },
         { id: "you.automatic", title: "Sign In Automatically", description: "Not offered: your folder is locked by your password, so it is asked for at every start.", control: infoValue("Not Available"), also: ["auto login", "skip password"] },
       ] },
-      { title: "Your Folder", items: [
-        { id: "you.encryption", title: "Encryption", control: infoValue("On, with your password"), also: ["filevault", "bitlocker", "encrypt"] },
-        { id: "you.recovery", title: "Recovery Key", control: button("Show…"), also: ["forgot password"] },
-      ] },
     ],
   },
   {
@@ -328,7 +321,6 @@ export const THINGS: readonly Thing[] = [
       ] },
       { title: "Sync", footnote: "Your passwords, notes and settings on all your computers, encrypted so that only they can read them.", items: [
         { id: "sync.on", title: "Sync Across Your Computers", control: on(), also: ["cloud", "sync"] },
-        { id: "sync.keychain", title: "Passwords and Keys", control: link("214"), also: ["keychain", "saved passwords"] },
       ] },
     ],
   },
@@ -397,6 +389,11 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "privacy.indicators", title: "Camera and Microphone Light", description: "When an app uses the camera, the microphone or records the screen, a light shows in the menu bar. It is always on.", control: infoValue("Always Shown"), also: ["green dot", "orange dot", "is my camera on", "recording indicator"] },
       ] },
+      { title: "Your Files and Passwords", items: [
+        { id: "you.encryption", title: "Encryption", control: infoValue("On, with your password"), also: ["filevault", "bitlocker", "encrypt"] },
+        { id: "you.recovery", title: "Recovery Key", control: button("Show…"), also: ["forgot password"] },
+        { id: "sync.keychain", title: "Saved Passwords", control: link("214"), also: ["keychain", "passwords and keys", "password manager"] },
+      ] },
       { title: "This Computer", items: [
         { id: "privacy.integrity", title: "System", control: infoValue("Verified"), also: ["secure boot", "tpm", "tampering", "integrity", "virus"] },
         { id: "privacy.reports", title: "Send Error Reports", control: off(), also: ["telemetry", "crash reports", "diagnostics"] },
@@ -418,7 +415,7 @@ export const THINGS: readonly Thing[] = [
     ],
   },
   {
-    id: "battery", title: "Battery & Power", icon: powerGlyph, hue: "green", summary: "46%, about 4 hours", essentials: 3, also: ["power", "energy", "sleep"],
+    id: "battery", title: "Battery", icon: powerGlyph, hue: "green", summary: "46%, about 4 hours", essentials: 3, also: ["power", "energy"],
     groups: [
       { items: [
         { id: "battery.status", title: "Battery", control: custom, needsBattery: true, also: ["battery life", "battery level", "fan", "hot", "cpu", "slow"] },
@@ -434,7 +431,13 @@ export const THINGS: readonly Thing[] = [
         { id: "battery.health", title: "Battery Health", control: custom, needsBattery: true, also: ["battery health", "cycle count", "cycles", "worn out", "capacity", "maximum capacity", "condition", "replace battery", "service battery"] },
         { id: "battery.limit", title: "Limit Charging to 80%", description: "The battery lasts more years when it is not kept full. Where the hardware supports it.", control: off(), needsBattery: true, also: ["charge limit", "charging threshold", "optimized charging", "preserve battery", "80 percent"] },
       ] },
-      { title: "Sleep", items: [
+    ],
+  },
+  {
+    id: "sleep", title: "Sleep", icon: moon, hue: "indigo", summary: "Screen off after 5 minutes", essentials: 1, also: ["standby", "suspend"],
+    groups: [
+      { items: [
+        { id: "display.off", title: "Turn the Screen Off After", control: select("5 Minutes", ["2 Minutes", "5 Minutes", "10 Minutes", "Never"]), also: ["screen timeout", "display sleep", "screen saver", "screen turns off"] },
         { id: "battery.sleep", title: "Sleep After", control: select("15 Minutes", ["5 Minutes", "15 Minutes", "1 Hour", "Never"]), also: ["sleep", "standby", "suspend"] },
         { id: "battery.lid", title: "Closing the Lid", description: "A closed laptop always sleeps, so that its battery lasts.", control: infoValue("Sleeps"), needsBattery: true, also: ["lid", "clamshell", "sleep"] },
       ] },
@@ -446,7 +449,12 @@ export const THINGS: readonly Thing[] = [
       { items: [
         { id: "storage.bar", title: "Disk", control: custom, also: ["disk space", "free space", "full disk", "hard drive", "free up space"] },
       ] },
-      { title: "Start Over", items: [
+    ],
+  },
+  {
+    id: "reset", title: "Start Over", icon: rotateCcw, hue: "red", summary: "Reset your settings, or erase this computer", essentials: 1, also: ["reset", "erase"],
+    groups: [
+      { items: [
         { id: "storage.resetMe", title: "Reset Your Apps and Settings", description: "Your files stay. Your apps' data and your settings go back to new.", control: button("Reset…", true), also: ["reset settings", "clean state"] },
         { id: "storage.erase", title: "Erase This Computer", description: "Everyone's files, apps and settings are removed. Only an administrator can do this.", control: button("Erase…", true), also: ["factory reset", "reset", "wipe", "start fresh", "as new", "sell computer"] },
       ] },
@@ -460,12 +468,12 @@ export const THINGS: readonly Thing[] = [
         { id: "a11y.zoom", title: "Zoom", control: off(), also: ["magnifier", "magnify"] },
         { id: "a11y.contrast", title: "Increase Contrast", control: off(), also: ["high contrast"] },
         { id: "a11y.pointer", title: "Pointer Size", control: slider(0.2, ["Smaller", "Larger"]), also: ["cursor size", "bigger cursor", "bigger mouse"] },
-      ] },
-      { title: "Moving", items: [
         { id: "a11y.motion", title: "Reduce Motion", control: off(), also: ["animations", "motion sickness"] },
       ] },
-      { title: "Hearing and Keys", items: [
+      { title: "Hearing", items: [
         { id: "a11y.captions", title: "Captions", control: off(), also: ["subtitles"] },
+      ] },
+      { title: "Moving", items: [
         { id: "a11y.sticky", title: "Sticky Keys", control: off() },
       ] },
     ],

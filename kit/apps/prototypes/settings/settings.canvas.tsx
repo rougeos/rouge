@@ -27,7 +27,7 @@ const GROUP = "Prototypes/Settings";
 
 const FAKE = "What is fake: every value starts from a made-up laptop and lives in memory; rows that go to a page not drawn yet (a network's details, keyboard shortcuts, learned words) do nothing; nothing is applied to the system.";
 
-const CAVEAT = "The look-words and the rooms were written by the same agent, so a zero here is partly by construction: it needs a hallway test with people. The reference's steps are understated (our panes are flatter than its tabs and sheets).";
+const CAVEAT = "The look-words and the areas were written by the same agent, so a low count here is partly by construction: it needs a hallway test with people. The reference's steps are understated (our panes are flatter than its tabs and sheets).";
 
 const verdictText = (id: StructureId) => {
   const v = verdictOf(STRUCTURES[id]);
@@ -162,12 +162,12 @@ const Candidate: FC<{ readonly id: StructureId; readonly note: string }> = props
 const SIZE: [number, number] = [1028, 840];
 const OPTIONS = { group: GROUP, size: SIZE, padding: 24, background: "sunken" } as const;
 
-export const Rooms = entry("Settings: ten rooms", () => (
-  <Candidate id="rooms" note="Leading candidate. Ten areas named in plain words, each row saying what is inside it. A room opens on its most used controls; the rest is one step in. Search first: type anywhere, with nothing clicked (try “dark”, “bigger text”, “mouse speed”, “rollback”), Return opens the first result with the setting marked." />
+export const Rooms = entry("Settings: one subject an area", () => (
+  <Candidate id="rooms" note="Leading candidate. Fourteen areas, one subject each, in five short groups; what shares an area follows three reviewers who sorted the settings without having seen ours. An area shows its settings on one page wherever they fit. Search first: type anywhere, with nothing clicked (try “dark”, “bigger text”, “mouse speed”, “rollback”), Return opens the first result with the setting marked." />
 ), OPTIONS);
 
 export const Home = entry("Settings: home first", () => (
-  <Candidate id="home" note="Home and search are one surface: the page opens on what is used every day, live, and what needs a look; typing anywhere turns it into results. The same ten rooms below, as tiles to go into, with Back." />
+  <Candidate id="home" note="Home and search are one surface: the page opens on what is used every day, live, and what needs a look; typing anywhere turns it into results. The same areas below, as tiles to go into, with Back." />
 ), OPTIONS);
 
 export const Intents = entry("Settings: by what you want to do", () => (
@@ -177,6 +177,16 @@ export const Intents = entry("Settings: by what you want to do", () => (
 export const Reference = entry("Settings: as macOS does it (reference)", () => (
   <Candidate id="reference" note="The reference to beat, not a candidate: macOS's own organization (its pane names, General's sub-pages) filled with our settings, so the test compares organizations, not contents." />
 ), OPTIONS);
+
+export const AreaLines = entry("Settings: the sidebar's second line (compare)", () => (
+  <Page>
+    <Apart>
+      <Labelled><Caption>Names only (the lead)</Caption><Settings structure="rooms" initialPlace={{ area: "storage" }} width={880} height={780} testID="settings-names" /></Labelled>
+      <Labelled><Caption>With a second line</Caption><Settings structure="rooms" initialPlace={{ area: "storage" }} hasAreaLines width={880} height={780} testID="settings-lines" /></Labelled>
+    </Apart>
+    <Note $width="apart">Three reviewers who had not seen the design said where they would look for 66 things, from the sidebar alone. The first look was right for 64, 64 and 65 of them with names only, and for 64, 64 and 64 with the second line; with names only they were less often sure (24, 21 and 20 times leaning or guessing, against 14, 15 and 13). With the line, the sidebar needs a window about 740 points tall; with names only, about 540.</Note>
+  </Page>
+), { group: GROUP, size: [1904, 920], padding: 24, background: "sunken" });
 
 export const Search = entry("Settings: search", () => (
   <Page>
@@ -225,21 +235,25 @@ const screen = (title: string, area: string, note: string, fakes?: readonly Fake
   </Page>
 ), OPTIONS);
 
-export const ScreenLook = screen("Screen & Look", "screen", "The display's size in five steps from larger text to more space, no number to type (D208), and never the way it is drawn (the owner on T292: apps draw at the exact scale); then light or dark, the accent, text size, the wallpaper.");
-export const WifiBluetooth = screen("Wi-Fi & Bluetooth", "wifi-bluetooth", "Networks in range and paired devices on the room's first screen; VPN, private networks, shared folders and printers one row away.");
+export const WifiNetwork = screen("Wi-Fi & Network", "network", "Every way onto a network on one page: Wi-Fi and the networks in range, the known ones, VPN and private networks, shared folders, the cable and the proxy.");
+export const BluetoothPrinters = screen("Bluetooth & Printers", "devices", "What is paired with or plugged into this computer, each with its one way to add another.");
+export const Screen = screen("Screen", "screen", "The display itself: its size in five steps from larger text to more space, no number to type (D208), and never the way it is drawn (the owner on T292: apps draw at the exact scale); the text's size beside it, brightness, warmer colors at night. Turning off is one row away, with sleep.");
+export const DesktopAppearance = screen("Desktop & Appearance", "look", "How it looks: light or dark, the accent, the wallpaper, then the Dock, windows and screen corners.");
 export const SoundNotifications = screen("Sound & Notifications", "sound", "The volume and where sound goes first; the microphone; Do Not Disturb and each app's notifications.");
-export const KeyboardMouse = screen("Keyboard & Mouse", "input", "Tap to click, scroll direction and pointer speed first; the shortcut key (Command, Control, or by keyboard: T094) at the top of the keyboard's settings.");
+export const KeyboardMouse = screen("Keyboard & Mouse", "input", "The keyboard first, with the shortcut key (Command, Control, or by keyboard: T094) at its top; then the trackpad and the mouse, each with its own speed and scroll direction.");
 export const LanguageTime = screen("Language & Time", "language", "Language, region and time zone first; formats and the clock under them.");
-export const AppsPrivacy = screen("Apps, Agents & Privacy", "apps", "Each app, then what apps can use by kind (the same switches as an app's page: one truth, two ways in), the camera and microphone light that cannot be turned off, and what agents can reach.");
+export const AppsAgents = screen("Apps & Agents", "apps", "Each app, what opens at sign-in or runs in the background, the default apps; then what agents can reach and their tools.");
+export const PrivacySecurity = screen("Privacy & Security", "privacy", "What apps can use by kind (the same switches as an app's page: one truth, two ways in), the camera and microphone light that cannot be turned off, the encryption of your files, saved passwords, and whether the system is as it was made. The password and the screen lock live in You & Accounts, one row away.");
 export const AppDetail = entry("Settings: an app's page", () => (
   <Page>
     <Settings structure="rooms" initialPlace={{ area: "apps", app: "calls" }} testID="settings-app" />
     <Note $width="window">{`Everything about one app in one place: what it can use, whether it opens at sign-in or keeps running (never unseen), its size, and the actions that remove something, apart at the end. ${FAKE}`}</Note>
   </Page>
 ), OPTIONS);
-export const YouAccounts = screen("You & Accounts", "you", "You (name, picture, password, signing in, your folder's encryption), the online accounts that fill Mail, Calendar and Contacts, sync, and the other people on this computer.");
-export const UpdatesBackup = screen("Updates & Backup", "updates", "The system's update and going back to the previous version (D185), the channel, apps' updates; the backup as simple as Time Machine, file history on this disk said plainly not to be a backup. Here with an update ready and a backup that did not finish.", NEEDS_A_LOOK);
-export const BatteryStorage = screen("Battery & Storage", "battery", "The battery: its level over the last 24 hours or 10 days (press an hour or a day), the screen-on time, what the last sleep used, what used it, its health where the battery reports it, a charge limit where the hardware supports it; then the power mode, sleep; the disk at a glance; starting over, apart at the end.");
+export const YouAccounts = screen("You & Accounts", "you", "You (name, picture, password, signing in), the online accounts that fill Mail, Calendar and Contacts, sync, and the other people on this computer.");
+export const UpdatesAbout = screen("Updates & About", "updates", "The system: its update, going back to the previous version (D185), the channel, apps' updates; then this computer's version and name, and starting over, one row away. Here with an update ready.", NEEDS_A_LOOK);
+export const StorageBackup = screen("Storage & Backup", "storage", "Your files and where they are kept: the space left, then the backup, as simple as Time Machine, with file history on this disk said plainly not to be a backup. Here with a backup that did not finish.", NEEDS_A_LOOK);
+export const BatteryPower = screen("Battery & Power", "battery", "The battery: its level over the last 24 hours or 10 days (press an hour or a day), the screen-on time, what the last sleep used, what used it, its health where the battery reports it, a charge limit where the hardware supports it; then turning the screen off and sleep, together.");
 
 // The battery's room in every organization, and its states.
 const NOTHING_RECORDED = fake(useSystem, () => ({ ...COMPUTER, batteryRecord: undefined, batteryLastFull: undefined, batteryLastSleep: undefined, batteryWattHours: undefined }));
@@ -251,8 +265,8 @@ const TALL = 1320;
 export const BatteryEverywhere = entry("Settings: battery in each organization", () => (
   <Page>
     <Apart>
-      <Labelled><Caption>Ten rooms: Battery & Storage</Caption><Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-rooms" /></Labelled>
-      <Labelled><Caption>Home first: Battery & Storage, one step in</Caption><Settings structure="home" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-home" /></Labelled>
+      <Labelled><Caption>One subject an area: Battery & Power</Caption><Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-rooms" /></Labelled>
+      <Labelled><Caption>Home first: Battery & Power, one step in</Caption><Settings structure="home" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-home" /></Labelled>
     </Apart>
     <Apart>
       <Labelled><Caption>By what you want to do: Battery & Storage</Caption><Settings structure="intents" initialPlace={{ area: "power" }} width={W} height={H} testID="settings-battery-intents" /></Labelled>
@@ -272,10 +286,10 @@ export const BatteryStates = entry("Settings: battery: an afternoon, ten days, a
         <Settings structure="rooms" initialPlace={{ area: "battery" }} initialValues={{ "battery.range": "days" }} width={W} height={TALL} testID="settings-battery-days" />
       </Labelled>
     </Apart>
-    <Labelled><Caption>A desktop, with no battery: the room is Power & Storage</Caption>
+    <Labelled><Caption>A desktop, with no battery: the area is Power & Sleep</Caption>
       <Fakes fakes={DESKTOP}><Settings structure="rooms" initialPlace={{ area: "battery" }} width={W} height={H} testID="settings-battery-desktop" /></Fakes>
     </Labelled>
-    <Note $width="apart">{`On a computer with no battery, what is about the battery is not shown, the room is named for what is left (Power & Storage), and the power mode and sleep stay. ${FAKE}`}</Note>
+    <Note $width="apart">{`On a computer with no battery, what is about the battery is not shown, the area is named for what is left (Power & Sleep), and the power mode and sleep stay. ${FAKE}`}</Note>
   </Page>
 ), { group: GROUP, size: [1904, 2180], padding: 24, background: "sunken" });
 
@@ -290,7 +304,7 @@ const missing = (title: string, height: number, fakes: readonly Fake[], note: st
 ), { group: GROUP, size: [1028, height + 160], padding: 24, background: "sunken" });
 
 export const BatteryNone = missing("battery missing: no battery", 680, DESKTOP,
-  "A computer with no battery: nothing about the battery is there, not even an empty graph. The room is Power & Storage, with the power mode and sleep.");
+  "A computer with no battery: nothing about the battery is there, not even an empty graph. The area is Power & Sleep, with the power mode and sleep.");
 export const BatteryNoHistory = missing("battery missing: no history yet", 760, [NOTHING_RECORDED],
   "The first day: the live level is shown, and one line in the graph's place says it fills as the computer is used. The list of what used the battery comes with the record, and the last full charge once there has been one.");
 export const BatteryNoHealth = missing("battery missing: no health figure", 1340, [fake(useBatteryStatus, () => ({ ...LAPTOP_BATTERY, health: undefined, chargeCycles: undefined }))],
@@ -328,10 +342,10 @@ export const StorageMissing = entry("Settings: storage missing: no figure", () =
   <Page>
     <Apart>
       <Labelled><Caption>Apps' data has not been measured, nor how much the account can grow</Caption>
-        <Fakes fakes={NOT_MEASURED}><Settings structure="rooms" initialPlace={{ area: "battery", thing: "storage" }} width={W} height={480} testID="settings-storage-part" /></Fakes>
+        <Fakes fakes={NOT_MEASURED}><Settings structure="rooms" initialPlace={{ area: "storage", thing: "storage" }} width={W} height={480} testID="settings-storage-part" /></Fakes>
       </Labelled>
       <Labelled><Caption>The storage cannot be read</Caption>
-        <Fakes fakes={NO_STORAGE}><Settings structure="rooms" initialPlace={{ area: "battery", thing: "storage" }} width={W} height={480} testID="settings-storage-none" /></Fakes>
+        <Fakes fakes={NO_STORAGE}><Settings structure="rooms" initialPlace={{ area: "storage", thing: "storage" }} width={W} height={480} testID="settings-storage-none" /></Fakes>
       </Labelled>
     </Apart>
     <Note $width="apart">{`A part with no figure is in Everything Else, so the bar still adds up to the account's size. With the growth not known, the headline says only what is free now. With no answer at all, the row is not there. ${FAKE}`}</Note>

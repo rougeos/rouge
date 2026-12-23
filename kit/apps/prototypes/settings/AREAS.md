@@ -10,30 +10,39 @@ So other systems are a reference here, not a model. The organization is chosen b
 
 The data behind every table is code, so the map, the canvas notes and the prototype cannot drift apart:
 
-- `catalog.ts`: every setting (about 150), grouped into 25 things (Wi-Fi, Display, Backup...).
+- `catalog.ts`: every setting (about 150), grouped into 27 things (Wi-Fi, Display, Backup...).
 - `structures.ts`: the candidate organizations, as lists of areas holding things.
 - `test-list.ts`: the 58 things people open Settings for, and the scoring.
 - `search.ts`: the index and the search.
 
 ## 1. The areas
 
-The leading candidate, "Ten rooms": ten areas in plain words, each holding a few things. A room opens on each thing's most used groups; the rest of a thing is one row further in ("All Wi-Fi Settings"). Every setting has one home; other places link to it.
+The leading candidate, "One subject an area": fourteen areas in plain words, each about one subject, in five groups with no title. An area shows its things whole where they are short; a long one opens on its most used groups, and the rest is one row further in ("All Keyboard Settings"). Every setting has one home; other places link to it.
+
+It replaces the "Ten rooms" of the first five iterations, after the owner's answer (2026-12-23): "I'm not sure that all these groupings fully make sense. Get some review from other agents to tighten it up a little bit." What the reviewers did, and what moved, is in §3, "The groupings, reviewed".
 
 "Where it lives today" names the decision, spec or task that owns the setting in our system. "Not yet" means nothing exists to set.
 
-### Wi-Fi & Bluetooth
+### Wi-Fi & Network
 
 - **Wi-Fi**: on or off, networks in range, known networks, asking to join. Today: system-wide network settings (D35, secrets hidden from users); the network stack is still to be settled (T197: systemd-networkd and NetworkManager disagree). Not yet settable.
+- **Network**: the wired connection, VPN (per user, D35), private networks, shared folders on the network (D169, Q164), proxy. Not yet.
+
+### Bluetooth & Printers
+
 - **Bluetooth**: on or off, devices, pairing. Not yet.
-- **VPN & Shared Folders** (linked): VPN (per user, D35), private networks, shared folders on the network (D169, Q164), Ethernet, proxy. Not yet.
-- **Printers** (linked): printers and scanners. CUPS, `~/config/printers`, Q157. Not yet.
+- **Printers**: printers and scanners. CUPS, `~/config/printers`, Q157. Not yet.
 
-### Screen & Look
+### Screen
 
-- **Display**: size in five steps from larger text to more space, with no number to type (D208). How it is drawn is not a setting: apps draw at the exact scale, and drawing larger then shrinking stays behind the compositor's switch for comparisons (the owner on T292, 2026-12-22: "Let's do exact for now" and "No need to expose in settings though."; D208's refinement). Brightness, and adjusting it automatically where there is a light sensor (T601), warmer colors at night (D210), arrangement of several displays, turning the screen off. The X11 per-app 2x switch (D208) is one step in.
-- **Appearance**: light, dark or automatic; the accent (D62: configurable); text size; scroll bars; translucency. Apps read these through the settings portal (T340).
+- **Display**: size in five steps from larger text to more space, with no number to type (D208). How it is drawn is not a setting: apps draw at the exact scale, and drawing larger then shrinking stays behind the compositor's switch for comparisons (the owner on T292, 2026-12-22: "Let's do exact for now" and "No need to expose in settings though."; D208's refinement). Brightness, and adjusting it automatically where there is a light sensor (T601), warmer colors at night (D210), arrangement of several displays, and the text's size beside the display's (two of three reviewers sorted it there). Turning the screen off is with sleep, one row away. The X11 per-app 2x switch (D208) is one step in.
+- **Turning Off and Sleep** (linked): with Battery & Power.
+
+### Desktop & Appearance
+
+- **Appearance**: light, dark or automatic; the accent (D62: configurable); scroll bars; translucency. Apps read these through the settings portal (T340).
 - **Wallpaper**: the picture, the lock screen's. D80.
-- **Dock & Windows** (linked): the dock's size and place (D151, Q149), window snapping and tiling (D172, Q167), the menus (D202), hot corners. Not yet settable.
+- **Dock & Windows**: the dock's size and place (D151, Q149), window snapping and tiling (D172, Q167), the menus (D202), hot corners. Not yet settable.
 
 ### Sound & Notifications
 
@@ -48,43 +57,32 @@ The leading candidate, "Ten rooms": ten areas in plain words, each holding a few
 
 The touchpad pipeline's draft list (T271, not yet seen by the owner), all applied live by the compositor: natural scrolling (on by default, owner, 2026-12-15); tap to click; tap and drag; drag lock; secondary click by two fingers or a corner; three-finger drag; tracking speed; scroll speed; glide after lifting (on); disable while typing (on); ignore the touchpad when a mouse is connected (off); gestures each on or off (pinch, rotate, smart zoom, swipe between pages, swipe between desktops and show all windows); force-sensing touchpads only: click strength, force click, silent clicking. One set for all touchpads of a user, the mouse its own. The prototype shows the first of these; the rest go into "All Trackpad & Mouse Settings".
 
-### Language & Time
-
-- Language, region, time zone, formats, 24-hour clock, first day of the week, units, setting the time. D154, Q153, D95, D217, spec 04 §5. Not yet.
-
-### Apps, Agents & Privacy
+### Apps & Agents
 
 - **Apps**: each installed app (Flatpaks, D21, D24, D26) with its own page: what it can use (camera, microphone, files, notifications), opening at sign-in, running in the background, its size, reset, uninstall. One place to change your mind (D143). Defaults one step in: the common choices (browser, mail, PDF) and a searchable list of every file type, so a default is changed without finding a file first; Files can change a default too (owner, 2026-12-23, answering T572: option 1). Apps must be able to open Settings at a default's own row to invite the person to change it (the owner, the same answer: "We will need to make sure that settings can be deeplinked by apps that want to invite the user to change a default app."): the invitation's contract is T646 (kit), the Settings side T645 (apps). Not drawn in this round: the list is a row that leads in. D184, D190, D196, D204; the Flatpak permission ceiling is built (T255, T256).
-- **Privacy & Security**: the same permissions by kind (camera, microphone, screen recording, location, files, background): one truth, two ways in. The camera and microphone light, which cannot be turned off (D85, D173). Signing in with apps (D173: off by default). The system's integrity (D102, D103, spec 21 §6.9: four states). Reports (D138, Q129).
 - **Agents**: what agents can reach (your files, the network, tools), what they ask before doing, and a way into the agent manager. No spec yet: D6, D23, `policy.toml` (spec 05 §2), Q20 to Q22, Q29, Q64.
+
+### Privacy & Security
+
+- What apps can use, by kind: the same permissions as on each app's page (camera, microphone, screen recording, location, files, background): one truth, two ways in. The camera and microphone light, which cannot be turned off (D85, D173). Signing in with apps (D173: off by default). The system's integrity (D102, D103, spec 21 §6.9: four states). Reports (D138, Q129).
+- **Your files and passwords**: your folder's encryption and recovery key (D22, D28, D120), saved passwords (Q180, D196). They were under You; all three reviewers put them here.
+- **Password & Screen Lock** (linked): with You & Accounts.
 
 ### You & Accounts
 
-- **You**: name, picture, password, how you sign in (password, fingerprint), asking for the password after sleep (Q65, spec 34 §6), your folder's encryption and recovery key (D22, D28, D120). The accounts service exists (os/accounts, spec 26). Automatic sign-in has no product spec; shown "Not Available".
-- **Online Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. D92, spec 17, D149, D150, Q148, Q208, Q209. Passwords and keys (Q180, D196).
+- **You**: name, picture, password, how you sign in (password, fingerprint), asking for the password after sleep (Q65, spec 34 §6). The accounts service exists (os/accounts, spec 26). Automatic sign-in has no product spec; shown "Not Available".
+- **Online Accounts**: accounts that fill Mail, Calendar and Contacts (an Apple, Google or work account), and which of those each fills. D92, spec 17, D149, D150, Q148, Q208, Q209.
 - **Other People**: the other accounts on this computer and their kind (administrator, standard, with limits). D111, D112, D128, D131, D158.
 
-### Updates & Backup
+### Battery & Power
 
-- **Updates**: the system's update (an image, applied at the next restart), installing automatically, going back to the previous version (D185: Settings offers it), the channel (Q36; D112: administrators change it), apps' updates (spec 03 §7, D170, Q165, T112, D143). `rouge-update` is built; its timer is not enabled.
-  - **Update Apps Automatically** (T852; on by default, D410) is the apps' switch, the App Store included, and separate from the system's own updates. The update service keeps its value, so a press is not yet the answer. Drawn in the entry "Settings: updating apps automatically":
-    - The line under the title says the state in the description's place, so the row keeps its height: saving, not saved (the switch goes back), checking what was saved after a lost reply. While it is saved or checked the switch takes no press.
-    - A setting that cannot be read is not Off: there is no switch, the line says that automatic updates are paused, and Turn Off and Turn On are offered with neither chosen. With no service there is no switch either, and one button, Check Again.
-    - **Update Apps While You’re Away** under it is part of it: off, unreadable or not settled pauses every automatic app update (the apps coordinator, 2026-12-23). Its switch then takes no press and keeps showing its own choice; changing the first never writes the second. The update service has only the first switch so far, so this second one is a proposal. Updating an app by hand is separate from both.
-    - A search result turns the switch itself only when its value is known and it can be changed; otherwise it leads to the row.
-    - "Saving…" should appear only when a save takes long enough to be noticed: for the real one to settle.
-- **Backup**: as simple as Time Machine: one switch and a drive or an online store, the last backup, restore. D100, D116 (restic, to a drive or S3), D126; file history on this disk is not a backup and is said so (D115: a snapshot every 15 minutes, kept 14 days). Spec 20 proposes this page.
-- **About This Computer** (linked): name, model, version, serial number, and **Notices**: the licenses and attributions of the software and data the system ships (owner, answering T343, 2026-12-22: "We'll have a page in the settings, or about or something with all the notices."; D221). Where it sits is an open choice (§6); the prototype places it as a row of About This Computer, and search finds it from "licenses", "open source", "legal", "credits", "attribution".
-
-### Battery & Storage
-
-- **Battery & Power**: level and time left; the battery over time; what used it; its health; a charge limit; the power mode, sleep, the lid. D119, D135, D165, D166, spec 22. The owner asked for the history and the health (2026-12-22: "on laptops, it would be cool to have a battery graph with usage over time, and maybe battery health for supported hardware").
+- **Battery**: level and time left; the battery over time; what used it; its health; a charge limit; the power mode. D119, D135, D165, D166, spec 22. The owner asked for the history and the health (2026-12-22: "on laptops, it would be cool to have a battery graph with usage over time, and maybe battery health for supported hardware").
   - **Over time**, two ranges. The last 24 hours: the level every half hour, charging periods in a lighter green, low in amber, and the minutes the screen was on each hour under it. The last 10 days: the battery used each day (100% is one full charge) and the hours the screen was on. Pressing an hour or a day selects it in both charts.
   - **What used it**, for the range or the hour chosen: each app with its share and what it did (on screen, in the background, with the camera), then the share no app can be given, said plainly as "The Screen and the System". A footnote says these are estimates.
   - **Health**, where the hardware reports it: a plain condition first ("Normal", or "Service Recommended" below 80%), then the capacity now against when new, as a bar and in watt-hours, and the charge cycles.
   - **Limit charging to 80%**, where the hardware supports it (the standard interface's charge thresholds).
   - **What the last sleep used** (from the owner's answer of 2026-12-23 on a comprehensive battery panel, T607): one row under the history, with how long it slept and the share it used. No row after a sleep on the charger, or before the first one. It needs the level read before and after each sleep, which nothing records yet (T379).
-  - **On a desktop with no battery** (lean): the room is named "Power & Storage" and shows the power mode and sleep only; the battery's level, history, usage, health and limit are not there. The other way, an empty battery section saying there is none, adds a row that answers no question.
+  - **On a desktop with no battery** (lean): the area is named "Power & Sleep" and shows the power mode and sleep only; the battery's level, history, usage, health and limit are not there. The other way, an empty battery section saying there is none, adds a row that answers no question.
   - **What the computer cannot say** (the desktop coordinator, 2026-12-23; drawn in the entries "Settings: battery missing: …"). A missing figure is a missing row, never a zero and never an older value, and search does not offer the row either.
     - No battery: nothing about a battery on the page. Only this answer makes it the desktop's page.
     - No history yet: the live level, and one line in the graph's place that says it fills as the computer is used.
@@ -97,50 +95,73 @@ The touchpad pipeline's draft list (T271, not yet seen by the owner), all applie
     - Per-app energy, as an estimate: each app's processor time from its own control group (each Flatpak app runs in its own scope), its time on screen from the compositor, its background time; the rest counted as the system's. Kept per hour for 24 hours and per day for 10 days.
     - Health: capacity now against design capacity, and the cycle count, from the same interface, where the hardware reports them. Nothing shown where it does not.
     - Charge limit: the start and end thresholds, where supported, set by the battery service on Settings' behalf.
-- **Storage**: the disk at a glance; erasing the computer; resetting your account. D25, spec 04 §10, D155, Q31.
+- **Sleep**: when the screen turns off, when the computer sleeps, the lid. One place for the three, on a laptop and on a desktop.
+
+### Storage & Backup
+
+- **Storage**: the disk at a glance. D25, spec 04 §10.
   - **Where the space goes** (asked for by the owner, 2026-12-23: "good storage management (to understand what takes space, what apps, what files, what users, and so on)"). Not drawn in this round; its own task draws it (T802, with the figures from T803). It belongs to Storage's own page, one step in from the bar: apps, files, people.
   - **What the card says** (T802's design, from what T803 measured on 2026-12-23): what this person can still use, "212 GB available to you", and the disk's size apart from it. Never "free of 512 GB": the disk's own free space is handed to a signed-in person in advance, so a nearly empty disk reads as full.
     - The bar is this person's account and nothing else: Your Files, App Data, Free. File history is not in it, since nothing measures it yet.
     - A part that has not been measured is in "Everything Else", so the bar still adds up. With the growth not known, the headline says what is free now. When nothing can be read, the row is not there.
+- **Backup**: as simple as Time Machine: one switch and a drive or an online store, the last backup, restore. D100, D116 (restic, to a drive or S3), D126; file history on this disk is not a backup and is said so (D115: a snapshot every 15 minutes, kept 14 days). Spec 20 proposes this page.
+- **Start Over** (linked): with Updates & About.
+
+### Updates & About
+
+- **Updates**: the system's update (an image, applied at the next restart), installing automatically, going back to the previous version (D185: Settings offers it), the channel (Q36; D112: administrators change it), apps' updates (spec 03 §7, D170, Q165, T112, D143). `rouge-update` is built; its timer is not enabled.
+  - **Update Apps Automatically** (T852; on by default, D410) is the apps' switch, the App Store included, and separate from the system's own updates. The update service keeps its value, so a press is not yet the answer. Drawn in the entry "Settings: updating apps automatically":
+    - The line under the title says the state in the description's place, so the row keeps its height: saving, not saved (the switch goes back), checking what was saved after a lost reply. While it is saved or checked the switch takes no press.
+    - A setting that cannot be read is not Off: there is no switch, the line says that automatic updates are paused, and Turn Off and Turn On are offered with neither chosen. With no service there is no switch either, and one button, Check Again.
+    - **Update Apps While You’re Away** under it is part of it: off, unreadable or not settled pauses every automatic app update (the apps coordinator, 2026-12-23). Its switch then takes no press and keeps showing its own choice; changing the first never writes the second. The update service has only the first switch so far, so this second one is a proposal. Updating an app by hand is separate from both.
+    - A search result turns the switch itself only when its value is known and it can be changed; otherwise it leads to the row.
+    - "Saving…" should appear only when a save takes long enough to be noticed: for the real one to settle.
+- **About This Computer** (linked): name, model, version, serial number, and **Notices**: the licenses and attributions of the software and data the system ships (owner, answering T343, 2026-12-22: "We'll have a page in the settings, or about or something with all the notices."; D221). Where it sits is an open choice (§6); the prototype places it as a row of About This Computer, and search finds it from "licenses", "open source", "legal", "credits", "attribution".
+- **Start Over** (linked, from here and from Storage & Backup): resetting your settings, erasing the computer. D155, Q31. A page of its own: it was at the end of Storage, where a dangerous button sat under a bar about free space.
+
+### Language & Time
+
+- Language, region, time zone, formats, 24-hour clock, first day of the week, units, setting the time. D154, Q153, D95, D217, spec 04 §5. Not yet.
 
 ### Accessibility
 
 - Screen reader, zoom, contrast, pointer size, reduce motion, captions, sticky keys. D42, Q27, spec 02 §12.
+- **Size and Text Size** (linked): with Screen.
 
 ### Left out on purpose
 
-- **No "General".** It is the catch-all every system grows (macOS's General has 15 pages). What was in it has a room by what it is: updates and About with backup, storage with battery, language with time, sharing with the network.
-- **No "Ours" or "Connections" group labels** in the product: a label over a group of rooms is one more word to read and decides nothing.
+- **No "General".** It is the catch-all every system grows (macOS's General has 15 pages). What was in it has an area by what it is: About and starting over with updates, storage with backup, language with time, sharing with the network.
+- **No "Ours" or "Connections" group labels** in the product: a label over a group of areas is one more word to read and decides nothing. A gap between the groups is enough.
 - **No developer settings.** The dev environments (D152, Q150) have their own app.
-- **No Control Center, Lock Screen, Desktop & Dock, Game Center or Siri-like panes** of their own: what they hold is in a room above, or does not exist here.
+- **No Control Center, Lock Screen, Desktop & Dock, Game Center or Siri-like panes** of their own: what they hold is in an area above, or does not exist here.
 - **No per-device trackpad sets** in the first version (T271's lean).
 - **No settings for the agent manager's own work** (models, projects): those live in the agent manager; Settings holds only what agents may reach.
 
 ## 2. How other systems group the same things
 
-| What | macOS (System Settings) | GNOME (Settings) | Windows 11 (Settings) | iPadOS (Settings) | Ten rooms |
+| What | macOS (System Settings) | GNOME (Settings) | Windows 11 (Settings) | iPadOS (Settings) | One subject an area |
 | --- | --- | --- | --- | --- | --- |
-| Wi-Fi, Bluetooth | Two panes | Two panes | Network & internet; Bluetooth & devices | Two panes | Wi-Fi & Bluetooth |
-| VPN, shares, Ethernet | Network; General ▸ Sharing | Network; Sharing | Network & internet | VPN under General | Wi-Fi & Bluetooth, one step in |
-| Printers | Printers & Scanners | Printers | Bluetooth & devices | none | Wi-Fi & Bluetooth, one step in |
-| Display size | Displays | Displays | System ▸ Display | Display & Brightness | Screen & Look |
-| Light or dark, accent | Appearance | Appearance | Personalization ▸ Colors | Display & Brightness | Screen & Look |
-| Wallpaper | Wallpaper | Appearance | Personalization ▸ Background | Wallpaper | Screen & Look |
-| Dock, windows | Desktop & Dock; Control Center | Multitasking; Ubuntu Desktop | Personalization ▸ Taskbar; System ▸ Multitasking | Home Screen & Multitasking | Screen & Look, one step in |
+| Wi-Fi, Bluetooth | Two panes | Two panes | Network & internet; Bluetooth & devices | Two panes | Wi-Fi & Network; Bluetooth & Printers |
+| VPN, shares, Ethernet | Network; General ▸ Sharing | Network; Sharing | Network & internet | VPN under General | Wi-Fi & Network |
+| Printers | Printers & Scanners | Printers | Bluetooth & devices | none | Bluetooth & Printers |
+| Display size | Displays | Displays | System ▸ Display | Display & Brightness | Screen |
+| Light or dark, accent | Appearance | Appearance | Personalization ▸ Colors | Display & Brightness | Desktop & Appearance |
+| Wallpaper | Wallpaper | Appearance | Personalization ▸ Background | Wallpaper | Desktop & Appearance |
+| Dock, windows | Desktop & Dock; Control Center | Multitasking; Ubuntu Desktop | Personalization ▸ Taskbar; System ▸ Multitasking | Home Screen & Multitasking | Desktop & Appearance |
 | Sound | Sound | Sound | System ▸ Sound | Sounds | Sound & Notifications |
 | Notifications, focus | Notifications; Focus | Notifications | System ▸ Notifications | Notifications; Focus | Sound & Notifications |
 | Trackpad, mouse | Two panes | Mouse & Touchpad | Bluetooth & devices ▸ Touchpad, Mouse | General ▸ Trackpad & Mouse | Keyboard & Mouse |
 | Keyboard | Keyboard | Keyboard | Time & language ▸ Typing; Bluetooth & devices | General ▸ Keyboard | Keyboard & Mouse |
 | Language, region, time | General ▸ Language & Region; Date & Time | System ▸ Region & Language; Date & Time | Time & language | General ▸ Language & Region; Date & Time | Language & Time |
-| Apps and their access | Privacy & Security; General ▸ Login Items; Storage | Apps | Apps; Privacy & security | Each app's own pane | Apps, Agents & Privacy |
+| Apps and their access | Privacy & Security; General ▸ Login Items; Storage | Apps | Apps; Privacy & security | Each app's own pane | Apps & Agents; by kind in Privacy & Security |
 | Online accounts | Internet Accounts | Online Accounts | Accounts ▸ Email & accounts | Mail ▸ Accounts | You & Accounts |
 | You, other people | Your name; Users & Groups; Touch ID & Password; Lock Screen | System ▸ Users | Accounts | Your name; Face ID & Passcode | You & Accounts |
-| Updates | General ▸ Software Update | System ▸ Software Updates (in GNOME Software) | Windows Update | General ▸ Software Update | Updates & Backup |
-| Backup | General ▸ Time Machine | none (a separate app) | Accounts ▸ Windows Backup | Your name ▸ iCloud Backup | Updates & Backup |
-| Battery, storage | Battery; General ▸ Storage | Power; System ▸ Storage | System ▸ Power & battery; System ▸ Storage | Battery; General ▸ Storage | Battery & Storage |
+| Updates | General ▸ Software Update | System ▸ Software Updates (in GNOME Software) | Windows Update | General ▸ Software Update | Updates & About |
+| Backup | General ▸ Time Machine | none (a separate app) | Accounts ▸ Windows Backup | Your name ▸ iCloud Backup | Storage & Backup |
+| Battery, storage | Battery; General ▸ Storage | Power; System ▸ Storage | System ▸ Power & battery; System ▸ Storage | Battery; General ▸ Storage | Battery & Power; Storage & Backup |
 | Accessibility | Accessibility | Accessibility | Accessibility | Accessibility | Accessibility |
-| About | General ▸ About | System ▸ About | System ▸ About | General ▸ About | Updates & Backup, linked |
-| Top-level rows | about 33 | about 15 | 11 | about 30 before the apps | 10 |
+| About | General ▸ About | System ▸ About | System ▸ About | General ▸ About | Updates & About, one step in |
+| Top-level rows | about 33 | about 15 | 11 | about 30 before the apps | 14 |
 
 ### The faults of each, named
 
@@ -167,20 +188,20 @@ From public descriptions of current releases, not re-checked on each system:
 - **Wrong first look**: the first area whose name holds one of the person's words is not the one with the setting.
 - **No obvious place**: no area's name holds any of the words.
 
-| What a person wants | Ten rooms | Home first | By what you want to do | As macOS does it (reference) |
+| What a person wants | One subject an area | Home first | By what you want to do | As macOS does it (reference) |
 | --- | --- | --- | --- | --- |
 | Connect to Wi-Fi | 1 | 1 | 1 | 1 |
-| Forget a network, or see its password | 3 | 3 | 3 | 2 |
+| Forget a network, or see its password | 2 | 2 | 3 | 2 |
 | Pair headphones | 1 | 1 | 1 | 1 |
 | Play sound through the headphones | 1 | 0 | 1 | 1 |
 | Turn the alert sound down | 2 | 2 | 2, wrong first (Notifications) | 1 |
 | Make the microphone louder | 2 | 2 | 2 | 1 |
 | Change the wallpaper | 1 | 1 | 2 | 1 |
 | Turn on dark mode | 1 | 1 | 1 | 1 |
-| Make text bigger | 1 | 1 | 1, wrong first (Accessibility) | 1, wrong first (Displays) |
+| Make text bigger | 1 | 1 | 1, wrong first (Accessibility) | 1 |
 | Make everything bigger | 1 | 1 | 1, wrong first (Accessibility) | 1 |
 | Arrange two monitors | 1 | 1 | 1 | 1 |
-| Warmer colors at night | 2 | 2 | 2 | 1 |
+| Warmer colors at night | 1 | 1 | 2 | 1 |
 | Change the screen's brightness | 1 | 0 | 1 | 1 |
 | Change the accent color | 1 | 1 | 1, no obvious place | 1 |
 | Tap to click | 1 | 1 | 1 | 1 |
@@ -203,47 +224,95 @@ From public descriptions of current releases, not re-checked on each system:
 | Ask for the password after sleep | 1 | 1 | 1 | 1 |
 | Check for an update | 1 | 0 | 1 | 2, no obvious place |
 | Go back after a bad update | 1 | 1 | 1 | 2, no obvious place |
-| Join the beta | 2 | 2 | 2 | 2, no obvious place |
+| Join the beta | 1 | 1 | 2 | 2, no obvious place |
 | Set up a backup to a drive | 1 | 0 | 1, wrong first (Battery & Storage) | 2, no obvious place |
 | Get back a deleted file | 1 | 1 | 1 | 2, no obvious place |
 | See which apps can use the camera | 1 | 1 | 1, wrong first (Apps & Agents) | 1 |
 | Stop an app from starting at sign-in | 2 | 2 | 2 | 3, wrong first (Users & Groups) |
 | Uninstall an app | 2 | 2 | 2 | 3, no obvious place |
-| Let an app reach a folder | 2 | 2 | 2 | 3, wrong first (Privacy & Security) |
-| Change the default browser | 2 | 2 | 2 | 2, no obvious place |
+| Let an app reach a folder | 2, wrong first (Privacy & Security) | 2, wrong first (Privacy & Security) | 2 | 3, wrong first (Privacy & Security) |
+| Change the default browser | 1 | 1 | 2 | 2, no obvious place |
 | Limit what agents can reach | 1 | 1 | 1 | 2 |
 | See how much disk is left | 1 | 1 | 1 | 2, no obvious place |
 | Find what drains the battery | 1 | 1 | 1 | 1 |
 | See what drained my battery this afternoon | 1 | 1 | 1 | 1 |
 | Is my battery worn out? | 1 | 1 | 1 | 1 |
-| Turn the screen off sooner | 2 | 2 | 2, wrong first (Battery & Storage) | 1 |
+| Turn the screen off sooner | 1 | 1 | 1 | 1, wrong first (Displays) |
 | Why is the fan on? | 1 | 1 | 1 | 1 |
 | Which version is this? | 2 | 2 | 2 | 2, no obvious place |
 | Turn on the screen reader | 1 | 1 | 1 | 1 |
 | Reduce motion | 1 | 1 | 1 | 1 |
-| Connect to a shared folder on a NAS | 2 | 2 | 2, no obvious place | 1 |
-| Add a printer | 2 | 2 | 1 | 1 |
-| Make the dock smaller | 2 | 2 | 2, no obvious place | 1 |
-| Connect to a VPN | 3 | 3 | 2, no obvious place | 2 |
-| Erase the computer to sell it | 2 | 2 | 2 | 2, wrong first (Privacy & Security) |
+| Connect to a shared folder on a NAS | 1 | 1 | 2, no obvious place | 1 |
+| Add a printer | 1 | 1 | 1 | 1 |
+| Make the dock smaller | 1 | 1 | 2, no obvious place | 1 |
+| Connect to a VPN | 2 | 2 | 2, no obvious place | 2 |
+| Erase the computer to sell it | 2 | 2 | 2, wrong first (Battery & Storage) | 2, wrong first (Privacy & Security) |
 | Save battery | 1 | 0 | 1 | 1 |
-| **Steps in all (mean)** | **79 (1.36)** | **73 (1.26)** | **81 (1.40)** | **81 (1.40)** |
-| **Within one step** | **39 of 58** | **39 of 58** | **36 of 58** | **38 of 58** |
-| **Wrong first look** | **0** | **0** | **6** | **6** |
+| **Steps in all (mean)** | **70 (1.21)** | **64 (1.10)** | **80 (1.38)** | **81 (1.40)** |
+| **Within one step** | **46 of 58** | **46 of 58** | **37 of 58** | **38 of 58** |
+| **Wrong first look** | **1** | **1** | **6** | **6** |
 | **No obvious place** | **0** | **0** | **5** | **14** |
 
-**The caveat.** The look-words and the rooms were written by the same agent, so the zeros are partly by construction. The test needs a hallway test with people who have not seen it: give them the 58 sentences and watch where they click first. The reference's steps are understated: our panes are flatter than macOS's, which put many of these behind tabs, sheets and "Options…" buttons.
+The Ten rooms of the earlier iterations took 79 steps, with 39 of 58 within one.
 
-What the test changed on the way: "Ask for the password after sleep" first went to Apps & Privacy, so You's password row is linked there; "Which version is this?" moved About into Updates & Backup; "Turn the screen off sooner" moved that setting from Battery to Display; dock, printer, VPN and shared folders had no obvious place until each room's row said what is inside it (the second line in the sidebar). That line is now written by hand to fit one line, naming what the room's title does not already say (owner, 2026-12-22: "Sidebar is too messy. No item should have a subtitle that takes two lines."): the ten rooms' count did not move; By what you want to do lost five of its places, its shorter lines naming less.
+The one wrong first look, "Let an app reach a folder", goes to Privacy & Security, which does have it by kind ("Files Outside Your Folder"). The count only accepts the app's own page.
+
+**The caveat.** The look-words and the areas were written by the same agent, so the low counts are partly by construction. The review below is a second reading by others, but they are agents too: a hallway test with people who have not seen it is still wanted. Give them the 58 sentences and watch where they click first. The reference's steps are understated: our panes are flatter than macOS's, which put many of these behind tabs, sheets and "Options…" buttons.
+
+### The groupings, reviewed
+
+Three reviewers from three different makers of models, each in a fresh session and with none seeing another's answers (2026-12-23). None was told whose design it was.
+
+**1. A blind sort.** Each was given the settings as 75 cards, with nothing of our areas, and asked to group and name them. Each made 16 groups. What they did with the pairs we had put together:
+
+| Pair, in Ten rooms | Put together by |
+| --- | --- |
+| Wi-Fi with Bluetooth | none of three |
+| Battery with storage | none |
+| Updates with backup | none |
+| Apps with privacy | none |
+| Display with wallpaper | none |
+| Keyboard with mouse | one |
+| Sound with notifications | two |
+| Apps with agents | two |
+
+And what all three did that we had not: Wi-Fi with the rest of the network, Bluetooth with printers, storage with backup, erasing the computer with updates, encryption and saved passwords with privacy, and battery and power alone.
+
+**2. A search for things.** Each was given only the sidebar and 66 things to find, and said where it would look first and how sure it was.
+
+| Sidebar | First look right, of 66 | Not sure |
+| --- | --- | --- |
+| Fourteen areas, names only | 64, 64, 65 | 24, 21, 20 |
+| Fourteen areas, with the second line | 64, 64, 64 | 14, 15, 13 |
+
+The first or the second look was right for all 66. On the Ten rooms, with 58 things, the first look was right for 56, 56 and 57. So the old sidebar could be learned by its words; what was wrong was that its pairs did not belong together, which is what the owner saw.
+
+**3. A critique** of the Ten rooms, by reviewers told that the groupings were in doubt. All three named the same four faults: Battery & Storage and Updates & Backup pair unlike things; starting over is buried in storage; Apps, Agents & Privacy holds too much; and inside Accessibility, Reduce Motion is under Moving when it is about seeing.
+
+**What moved:**
+
+- Five rooms became nine areas: Wi-Fi & Network, Bluetooth & Printers, Screen, Desktop & Appearance, Apps & Agents, Privacy & Security, Battery & Power, Storage & Backup, Updates & About. The other five kept their names.
+- Text Size went beside the display's size; turning the screen off went with sleep; encryption, the recovery key and saved passwords went to Privacy & Security; Reduce Motion went from Moving to Seeing, inside Accessibility; Start Over became a page of its own.
+- Where two places are likely, the second has a row that leads to the first: Screen to sleep, Privacy & Security to the password, Accessibility to the text size, Storage & Backup to Start Over.
+
+**What was not followed:**
+
+- Two of three sorted the keyboard and the mouse apart. They stay together: no critique asked for the split, and one name covers both.
+- Two of three gave About This Computer an area alone. It is one short page, and all three critiques would keep it beside Updates.
+- Two of three sorted app updates with the apps. They stay with Updates, where two of three looked for them first.
+- One sort made Sound and Notifications two areas, and Apps and Agents two. Both pairs stay.
+- Two critiques would keep Screen & Look as one area, and two would keep Bluetooth beside Wi-Fi. All three blind sorts had put them apart.
+
+**The second line.** Fourteen rows with a second line need a window about 740 points tall, and names only about 540. The names alone are found as often, with less certainty. Lean: names only. The canvas entry "Settings: the sidebar's second line (compare)" shows both.
 
 ### The candidates
 
-- **A. Ten rooms** (the lead): a sidebar of ten areas, each row with one line under its name saying what else is inside; search at the sidebar's top; the page beside it runs the window's full height, as in Messages, with Back and the page's name on the line of the window's lights.
-- **B. Home first**: the same ten rooms, but the window opens on a home page that is also the search page: what is used every day, live (Wi-Fi, Bluetooth, volume, where sound goes, brightness, Do Not Disturb, power mode), then what needs a look (the update, the last backup), then the ten rooms to go into, with Back. Fewest steps; one more step to move between rooms.
+- **A. One subject an area** (the lead): a sidebar of fourteen areas by name, in five groups; search at the sidebar's top; the page beside it runs the window's full height, as in Messages, with Back and the page's name on the line of the window's lights.
+- **B. Home first**: the same areas, but the window opens on a home page that is also the search page: what is used every day, live (Wi-Fi, Bluetooth, volume, where sound goes, brightness, Do Not Disturb, power mode), then what needs a look (the update, the last backup), then the areas to go into, with Back. Fewest steps; one more step to move between areas.
 - **C. By what you want to do**: areas named by the goal (Connect, See & Hear, Type & Point, Keep Safe, Apps & Agents...). Six wrong first looks: goals overlap (is the alert sound "See & Hear" or "Notifications"?).
 - **Reference: as macOS does it**: macOS's organization filled with our settings, so the comparison is of organizations, not contents.
 
-Where agents sit: A and B, in "Apps, Agents & Privacy" (their name in the room's name); C, in "Apps & Agents"; the reference, linked from Privacy & Security. In every one, typing "agents" finds them first.
+Where agents sit: A, B and C, in "Apps & Agents" (their name in the area's name); the reference, linked from Privacy & Security. In every one, typing "agents" finds them first.
 
 ## 4. Search
 
@@ -253,7 +322,7 @@ Search is the first way in, not a last resort.
 - **Instant**: every key filters. A scan of the whole index (about 150 settings) takes 0.1 to 0.6 ms on the development machine; no index structure is needed at this size.
 - **What is matched**: every word typed must begin a word of the setting's title, its other words, or its thing's name. Title words weigh most, then other words, then the thing; a phrase that matches from the start weighs more.
 - **Other words**: synonyms ("dark" finds Light or Dark), other systems' names ("rollback", "time machine", "taskbar", "startup"), and the task in a person's words ("bigger text" finds Text Size; "ctrl" finds Shortcut Key).
-- **A result** says where the setting lives in this organization (Screen & Look › Appearance). A switch turns in the result itself. Anything else opens its pane, scrolled to the setting and marked with a tint until the next press.
+- **A result** says where the setting lives in this organization (Desktop & Appearance › Appearance). A switch turns in the result itself. Anything else opens its pane, scrolled to the setting and marked with a tint until the next press.
 - **Places** (things whose own name answers) come first, as rows to go to.
 
 What the real app's index needs from each pane: for every setting, a stable id, its title, its description, its other words (synonyms, other systems' names, task phrases, all translated with the rest of the strings), the thing and group it belongs to, its control's kind (so a result can be live), and how deep it is (so Return can open the right page). Panes register these at build time; nothing is scraped from the screen. Searching in a language other than English matches that language's words and also the English ones (a person reading an English guide).
@@ -272,8 +341,8 @@ The icon set (Lucide outlines, 93 with filled twins) lacked solid forms for 16 a
 
 For the owner, with the lean:
 
-1. **The organization**: Ten rooms (lean), Home first, or By what you want to do. Lean: Ten rooms, with B's "every day" group considered as the first screen when no room is chosen.
-2. **The rooms' names**: "Apps, Agents & Privacy" and "You & Accounts" are the longest; "Screen & Look" is the least usual. Lean: keep, pending the hallway test.
+1. **The organization**: One subject an area (lean), Home first, or By what you want to do. Lean: One subject an area, with B's "every day" group considered as the first screen when no area is chosen.
+2. **The sidebar's second line**: names only (lean), or with a line under each name.
 3. **The pane's layout**: panels (lean) or the classic form.
 4. **The area icons**: A (lean), B or C.
 5. **Where the notices go**: (a) a row of About This Computer inside Settings, reached from the system's About window too (lean: one page, two ways in, and search finds it); or (b) only in the system's About window, outside Settings. Placed, not designed, until the owner picks.

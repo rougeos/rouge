@@ -6,7 +6,7 @@
 // into the rest (`essentials`), or a row into it (`link`).
 import type { Icon } from "@rouge-kit/icons";
 import { bell, globe, layoutGrid, plug, settings, user, volume2, wifi } from "@rouge-kit/icons";
-import { accessibilityGlyph, appearanceGlyph, displayGlyph, handGlyph, keyboardGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
+import { accessibilityGlyph, appearanceGlyph, bluetoothGlyph, displayGlyph, driveGlyph, handGlyph, keyboardGlyph, powerGlyph, updateGlyph } from "./glyphs.ts";
 import { thingOf, type Hue, type ThingId } from "./catalog.ts";
 
 //
@@ -33,6 +33,8 @@ export interface Area {
   /** The row's second line, written by hand to fit one line: what is inside that the title does
    *  not already say (owner, T372: "No item should have a subtitle that takes two lines."). */
   readonly line?: string;
+  /** On a computer with no battery: what is left in the area names it. */
+  readonly withoutBattery?: { readonly title: string; readonly line?: string };
 }
 
 export interface AreaGroup {
@@ -66,28 +68,44 @@ const single = (thing: ThingId, title?: string): Area => {
   return { id: thing, title: title ?? t.title, icon: t.icon, hue: t.hue, blocks: [full(thing)] };
 };
 
-// A: ten rooms, named in plain words, each opening on its most used controls.
-const ROOMS: readonly Area[] = [
-  { id: "wifi-bluetooth", title: "Wi-Fi & Bluetooth", icon: wifi, hue: "blue", blocks: [most("wifi"), full("bluetooth"), link("network"), link("printers")], line: "VPN, Sharing, Printers" },
-  { id: "screen", title: "Screen & Look", icon: displayGlyph, hue: "blue", blocks: [most("display"), most("appearance"), most("wallpaper"), link("desktop")], line: "Display, Wallpaper, Dock" },
-  { id: "sound", title: "Sound & Notifications", icon: volume2, hue: "pink", blocks: [most("sound"), most("notifications")], line: "Volume, Do Not Disturb" },
-  { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [most("trackpad"), most("keyboard")], line: "Trackpad, Shortcut Key" },
-  { id: "language", title: "Language & Time", icon: globe, hue: "sea", blocks: [full("language")], line: "Region, Formats, Clock" },
-  { id: "apps", title: "Apps, Agents & Privacy", icon: layoutGrid, hue: "indigo", blocks: [most("apps"), most("privacy"), most("agents"), link("you", "Password & Screen Lock")], line: "Permissions, Screen Lock" },
-  { id: "you", title: "You & Accounts", icon: user, hue: "silver", blocks: [most("you"), most("accounts"), most("people")], line: "Password, Other People" },
-  { id: "updates", title: "Updates & Backup", icon: updateGlyph, hue: "cyan", blocks: [most("updates"), most("backup"), link("about")], line: "About This Computer" },
-  { id: "battery", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), most("storage")], line: "Power, Sleep, Disk Space" },
-  { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility")], line: "Seeing, Hearing, Moving" },
+// A: the areas, one subject each, in the order a person meets them. What shares an area, and what
+// was moved between the things, follows three reviewers who sorted the settings without having
+// seen ours (AREAS.md, "The groupings, reviewed").
+const ROOMS: readonly AreaGroup[] = [
+  { areas: [
+    { id: "network", title: "Wi-Fi & Network", icon: wifi, hue: "blue", blocks: [full("wifi"), full("network")], line: "VPN, Shared Folders" },
+    { id: "devices", title: "Bluetooth & Printers", icon: bluetoothGlyph, hue: "blue", blocks: [full("bluetooth"), full("printers")], line: "Pair or Add a Device" },
+  ] },
+  { areas: [
+    { id: "screen", title: "Screen", icon: displayGlyph, hue: "blue", blocks: [full("display"), link("sleep", "Turning Off and Sleep")], line: "Size, Brightness" },
+    { id: "look", title: "Desktop & Appearance", icon: appearanceGlyph, hue: "graphite", blocks: [full("appearance"), full("wallpaper"), full("desktop")], line: "Dark, Wallpaper, Dock" },
+    { id: "sound", title: "Sound & Notifications", icon: volume2, hue: "pink", blocks: [most("sound"), most("notifications")], line: "Volume, Do Not Disturb" },
+    { id: "input", title: "Keyboard & Mouse", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad")], line: "Trackpad, Shortcuts" },
+  ] },
+  { areas: [
+    { id: "apps", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [full("apps"), full("agents")], line: "Default Apps, Uninstall" },
+    { id: "privacy", title: "Privacy & Security", icon: handGlyph, hue: "blue", blocks: [full("privacy"), link("you", "Password & Screen Lock")], line: "Permissions, Encryption" },
+    { id: "you", title: "You & Accounts", icon: user, hue: "silver", blocks: [full("you"), full("accounts"), full("people")], line: "Password, Other People" },
+  ] },
+  { areas: [
+    { id: "battery", title: "Battery & Power", icon: powerGlyph, hue: "green", blocks: [full("battery"), full("sleep")], line: "Sleep, Screen Off", withoutBattery: { title: "Power & Sleep", line: "Power Mode, Screen Off" } },
+    { id: "storage", title: "Storage & Backup", icon: driveGlyph, hue: "graphite", blocks: [full("storage"), full("backup"), link("reset")], line: "Disk Space, Restore" },
+    { id: "updates", title: "Updates & About", icon: updateGlyph, hue: "cyan", blocks: [full("updates"), link("about"), link("reset")], line: "Version, Go Back, Erase" },
+  ] },
+  { areas: [
+    { id: "language", title: "Language & Time", icon: globe, hue: "sea", blocks: [full("language")], line: "Region, Formats, Clock" },
+    { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility"), link("display", "Size and Text Size")], line: "Seeing, Hearing, Moving" },
+  ] },
 ];
 
 export const STRUCTURES: Record<StructureId, Structure> = {
   rooms: {
-    id: "rooms", name: "Ten rooms", nav: "sidebar", showsContents: true,
-    groups: [{ areas: ROOMS }],
+    id: "rooms", name: "One subject an area", nav: "sidebar", showsContents: false,
+    groups: ROOMS,
   },
   home: {
     id: "home", name: "Home first", nav: "home", showsContents: true,
-    groups: [{ areas: ROOMS }],
+    groups: ROOMS,
     home: {
       daily: ["wifi.on", "bt.on", "sound.volume", "sound.output", "display.brightness", "notif.dnd", "battery.mode"],
       attention: ["updates.status", "backup.status"],
@@ -100,10 +118,10 @@ export const STRUCTURES: Record<StructureId, Structure> = {
       { id: "see-hear", title: "See & Hear", icon: appearanceGlyph, hue: "indigo", blocks: [most("display"), most("appearance"), most("sound"), link("wallpaper"), link("desktop")], line: "Display, Sound, Wallpaper" },
       { id: "type-point", title: "Type & Point", icon: keyboardGlyph, hue: "graphite", blocks: [most("keyboard"), most("trackpad"), link("language")], line: "Keyboard, Trackpad, Language" },
       { id: "notifications", title: "Notifications", icon: bell, hue: "red", blocks: [full("notifications")], line: "Do Not Disturb, Each App" },
-      { id: "safe", title: "Keep Safe", icon: handGlyph, hue: "green", blocks: [most("backup"), most("updates"), most("privacy"), link("you", "Password & Screen Lock"), link("about")], line: "Backup, Updates, Privacy" },
+      { id: "safe", title: "Keep Safe", icon: handGlyph, hue: "green", blocks: [most("backup"), most("updates"), most("privacy"), link("you", "Password & Screen Lock"), link("about"), link("reset")], line: "Backup, Updates, Privacy" },
       { id: "apps-agents", title: "Apps & Agents", icon: layoutGrid, hue: "indigo", blocks: [most("apps"), most("agents")], line: "Permissions, Each App" },
       { id: "people", title: "Accounts & People", icon: user, hue: "silver", blocks: [most("you"), most("accounts"), most("people")], line: "You, Online Accounts" },
-      { id: "power", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), most("storage")], line: "Power, Sleep, Disk Space" },
+      { id: "power", title: "Battery & Storage", icon: powerGlyph, hue: "green", blocks: [most("battery"), full("sleep"), most("storage")], line: "Power, Sleep, Disk Space", withoutBattery: { title: "Power & Storage" } },
       { id: "accessibility", title: "Accessibility", icon: accessibilityGlyph, hue: "blue", blocks: [full("accessibility")], line: "Seeing, Hearing, Moving" },
     ] }],
   },
@@ -113,9 +131,9 @@ export const STRUCTURES: Record<StructureId, Structure> = {
     id: "reference", name: "As macOS does it (reference)", nav: "sidebar", showsContents: false,
     groups: [
       { areas: [{ id: "account", title: "Your Account", icon: user, hue: "silver", blocks: [full("accounts")] }] },
-      { areas: [single("wifi"), single("bluetooth"), single("network", "Network"), single("battery", "Battery")] },
+      { areas: [single("wifi"), single("bluetooth"), single("network", "Network"), { ...single("battery", "Battery"), blocks: [full("battery"), full("sleep")], withoutBattery: { title: "Power" } }] },
       { areas: [
-        { id: "general", title: "General", icon: settings, hue: "silver", blocks: [link("about"), link("updates"), link("storage"), link("apps"), link("language"), link("backup")] },
+        { id: "general", title: "General", icon: settings, hue: "silver", blocks: [link("about"), link("updates"), link("storage"), link("apps"), link("language"), link("backup"), link("reset")] },
         single("accessibility"), single("appearance"), single("desktop", "Desktop & Dock"), single("display", "Displays"), single("wallpaper"),
       ] },
       { areas: [single("notifications"), single("sound")] },

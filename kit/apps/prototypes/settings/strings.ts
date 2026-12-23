@@ -145,7 +145,6 @@ export const strings = {
   capacity: "Capacity",
   cycles: "Charge Cycles",
   noBattery: "Power",
-  noBatteryRoom: "Power & Storage",
   signal: (name: string, bars: 0 | 1 | 2 | 3) => `${name}, ${["no signal", "weak signal", "good signal", "full signal"][bars]}`,
   size: (gigabytes: number) => `${gigabytes} GB`,
   spaceAvailable: (size: string) => `${size} available to you`,

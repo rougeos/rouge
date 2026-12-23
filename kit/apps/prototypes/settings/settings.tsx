@@ -53,6 +53,8 @@ export interface SettingsProps {
   readonly structure: StructureId;
   readonly initialPlace?: Place;
   readonly initialQuery?: string;
+  /** Each area's second line, whatever the structure says (the compare entry). */
+  readonly hasAreaLines?: boolean;
   readonly initialMark?: string;
   /** Values that differ from the catalog's at the start (the chart's range, a chosen hour). */
   readonly initialValues?: Readonly<Record<string, SettingValue>>;
@@ -172,15 +174,14 @@ const HomeSearch = tiwi.view`
 const KEYS = ["*", "Backspace", "Escape", "Enter"];
 
 export const Settings: FC<SettingsProps> = props => {
-  const { structure: structureId, initialPlace, initialQuery = "", initialMark, initialValues, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
+  const { structure: structureId, initialPlace, initialQuery = "", initialMark, initialValues, hasAreaLines, width = 980, height = 680, isAppWindow, testID = "settings" } = props;
   const structure = STRUCTURES[structureId];
   // Without a battery (a desktop), the battery's room is named for what is left in it: power. Only
   // "no battery" does this: a battery that cannot be read just now keeps its room and its name.
   const system = useSystem();
   const battery = useBatteryStatus();
   const hasBattery = battery.status !== "noBattery";
-  const named = (a: Area): Area => hasBattery ? a : { ...a, title: a.title === "Battery" ? strings.noBattery : a.title.replace("Battery & Storage", strings.noBatteryRoom) };
-  const contentsLine = (a: Area) => hasBattery ? contentsOf(a) : contentsOf(a).replace("Battery & Power", strings.noBattery);
+  const named = (a: Area): Area => hasBattery || a.withoutBattery == null ? a : { ...a, ...a.withoutBattery };
   const areas = areasOf(structure).map(named);
   const isHome = structure.nav === "home";
   const { values, setValue } = useSettingValues(initialValues);
@@ -316,7 +317,7 @@ export const Settings: FC<SettingsProps> = props => {
                 {structure.groups.map((group, gi) => (
                   <Group key={gi} role="none" $spaced={gi > 0}>
                     {group.areas.map((a) => (
-                      <AreaRow key={a.id} area={named(a)} contents={structure.showsContents ? contentsLine(a) : undefined} isSelected={!isSearching && a.id === place.area}
+                      <AreaRow key={a.id} area={named(a)} contents={hasAreaLines ?? structure.showsContents ? contentsOf(named(a)) : undefined} isSelected={!isSearching && a.id === place.area}
                         testID={`${testID}-area-${a.id}`} onPress={() => { setQuery(""); setMark(undefined); setHistory([]); setPlace({ area: a.id }); }} />
                     ))}
                   </Group>
