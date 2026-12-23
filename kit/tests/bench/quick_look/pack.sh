@@ -19,8 +19,7 @@ cd "$kit/packages/components/test/perf"
 node "$kit/packages/cli/node/cli.mjs" build --entry quickLookTimes.tsx --css ../app/app.css --out "$to/app.mjs"
 cd "$kit"
 # As os/elements/kit/launcher.bst makes the image's.
-esbuild=$(node -p 'require.resolve("esbuild/bin/esbuild")')
-node "$esbuild" packages/cli/node/cli.mjs --bundle --platform=node --format=esm --target=es2023 \
+"$kit/../node_modules/.bin/esbuild" packages/cli/node/cli.mjs --bundle --platform=node --format=esm --target=es2023 \
   --external:./build.mjs --log-level=warning --outfile="$to/kit-react.mjs"
 cp "$module" "$to/kit_node_host.node"
 cp "$here/keys.py" "$here/table.py" "$here/run.sh" "$to/"
