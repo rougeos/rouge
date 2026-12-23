@@ -240,6 +240,13 @@ Placed on 2026-12-21, in this order after what is already in work:
 - The first arrow key in a list whose selection the app has set (T763): a fault of the product, small.
 - GTK apps at three quarters of their size (T761; D235): the trial in the compositor first; then knowing which apps are GTK, with T755; then the raised font (T482).
 - Small faults found on the way: a reading of the system's values cleared by an older helper (T793), the steps in a window's shadow at fractional scales (T795), a window that turns see-through and stays opaque in the compositor (T796).
+- One refused picture stops the painted frames of every window (T867): a fault on `main`, most likely at a slow first sign-in, so it goes before the dark windows (T812).
+- A dialog whose buttons leave a low window (T860), and names of files cut in the middle so that their end stays (T861): faults the apps side met in Files. Then faint text measured, with a before and after for the owner (T862).
+- A window that stays while work is under way, and a question before the app quits (T858, on the owner's answer to T799): Files' transfers need it. The question before signing out is shared with the base system (T859).
+- An app keeps the screen on while its window is seen, and the menu bar says which (T868; D241): the compositor's half after T810, the sign after T809, as a design round.
+- A view's size as a value an app can follow (T865), for Preview. After T779, by the same agent.
+- Several files opened in one call (T850), after the first step of T625 lands.
+- Found by measuring, each to an idle agent: a font of 38 MB read for the first Korean line and not drawn (T857), a frame that macOS sometimes does not give (T843), and the parts of a window that did not change but are drawn again in every frame (half the processor's time in the lock screen's move, T310), which is a change in the renderer.
 - The session is told when nobody uses the machine (T764): the automatic brightness (T601) waits for it, and the automatic lock and sleep will. After the sandbox work (T609), whose table says who is offered what.
 - The test input tool drops a press now and then (T596): small, to an idle agent, reproduction first; it is what made one hosted check flaky on 2026-12-22, and a flaky check costs every landing a second run.
 - A panel's camera housing and the kernel's own capture indicator (T606): after the menu bar's first version runs on the laptop; the compositor reads the standard properties and a machine without them is unchanged; how the bar sits with the housing is a design round with the owner.

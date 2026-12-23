@@ -45,6 +45,11 @@ Each entry says what changed, and one of:
 - **New. A `CrossFade` can take 600 ms: `duration={600}`** (T310), beside 200, 250 and 300. It is for
   a whole screen's background going into another. The default is still 250.
 
+- **Note. The compositor draws the wallpaper itself, a gradient** (T810;
+  [desktop/compositor/README.md](../../desktop/compositor/README.md)). A check that starts our compositor
+  and reads one plain color beside or behind its windows gives it `--wallpaper none`; every check in
+  `kit/` that does so has it. Behind see-through material the gradient shows, as on the desktop.
+
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
   as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of

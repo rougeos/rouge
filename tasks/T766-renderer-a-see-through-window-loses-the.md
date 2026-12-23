@@ -5,7 +5,7 @@ status: in-progress
 owner: t389-perf
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:49Z
+updated: 2026-12-23T14:25Z
 ---
 
 ## Goal
@@ -82,3 +82,9 @@ It holds up the desktop's pin in the image (T704): the bar there is a first fram
   - To be measured on the build machine: what decides which, over many turns, and with the allocator's own threshold set low and high.
   - A first form of the rule reads the bytes in use by the allocator's own count, which free room does not change. It is to be shown failing with a picture kept each turn, and with 4 MiB kept each turn that our own count does not see.
   - Tests only, on its own branch from main, kit/decoded-pixels-growth. The run is 20261223-134946-5d34, in the line.
+- 2026-12-23T14:25Z Ready for the joint pin: kit/t766-see-through-first-frame at 55b443e6c. The run of the patch with the fix as it is on main (20261223-133144-2ff0):
+  - one close per process, on the CPU painter: 0 of 72 processes died;
+  - eighteen parts under our compositor: 372 checks pass, none fails and none is unjudged;
+  - first frame of a small see-through app 40 ms, an opaque one 33 (medians of 7).
+  - Not covered: x86_64, a real graphics card, Files in the image. The two Done when items are read with the pin.
+  - The part see-through-start fails without the patch, so the branch lands with the pin and not before.

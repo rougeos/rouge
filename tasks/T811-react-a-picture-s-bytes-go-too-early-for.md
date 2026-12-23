@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:05Z
+updated: 2026-12-23T14:29Z
 ---
 
 ## Goal
@@ -39,3 +39,5 @@ The kit coordinator's order (#5690): the first, then T806, then the second.
   - Type check, and the package's suite, 90 of 90. Under load on Linux, image-bytes and release passed 100 of 100 each.
   - Not checked: an app with a window.
 - 2026-12-23T13:05Z checked: An app without a window holds no picture's bytes once its last window has closed, with no timer; a test fails without the repair
+- 2026-12-23T14:29Z In the joint runs since 1223t, together with T736 and T806. Not on main yet.
+  - In run 1223y (51351437019), so far, the macOS job and arm64's unit tests pass; the rest is still running.

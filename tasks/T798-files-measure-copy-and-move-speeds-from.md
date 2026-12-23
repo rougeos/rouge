@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:56Z
-blocked: Verified the new run 51347768497 on 496e61942 includes the meter unchanged from 869ea83a5. Check both architectures, including the failed picture case from the earlier run, by 14:48 UTC.
+updated: 2026-12-23T14:49Z
+blocked: Shared run 51351437019 at 7660310d6 supersedes the earlier runs. arm64 passed. The x86_64 build has passed and its six test jobs are running. Check the results by 15:16 UTC.
 parent: T797
 ---
 
@@ -56,3 +56,6 @@ Use one transfer ID across all presentations. Measure completed bytes over monot
 - 2026-12-23T13:45Z The two Linux Files logs from 51336207434 each show 131 passes and one configuration skip. Both recorded progress for 524,325 bytes before finalizing. Renaming the file had no byte rate. The x86_64 picture failure still holds the joint run.
 - 2026-12-23T13:51Z blocked: Verified the new run 51347768497 on 496e61942 includes the meter unchanged from 869ea83a5. Check both architectures, including the failed picture case from the earlier run, by 14:48 UTC.
 - 2026-12-23T13:56Z Kit combined the matching revisions in run 51348775704 at 5f027db1a. Verified the commits in that run. Check the two Linux results by 15:03 UTC. This replaces the separate deadlines.
+- 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
+- 2026-12-23T14:33Z Read the arm64 Files unit log at 7660310d6. There were 229 passes, one skip and no failures. The x86_64 build follows the arm64 phase and is queued. Keep the original deadline.
+- 2026-12-23T14:49Z blocked: Shared run 51351437019 at 7660310d6 supersedes the earlier runs. arm64 passed. The x86_64 build has passed and its six test jobs are running. Check the results by 15:16 UTC.

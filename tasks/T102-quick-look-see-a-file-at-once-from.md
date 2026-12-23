@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T13:50Z
+updated: 2026-12-23T14:16Z
 ---
 
 ## Goal
@@ -229,3 +229,19 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
 - 2026-12-23T13:50Z The OS coordinator answered (13:49Z): one folder in a tar with a run.sh, run in the machine's own session as the development account, on the real screen.
   - They have the two 24-megapixel photos behind the 91 ms, and copy them in. The bundle brings its own x86_64 build of the framework's module.
   - The measuring app is written and type checks; it has not run. The script waits for how the keys may be pressed: the compositor takes keys only from the kernel on a real screen.
+- 2026-12-23T13:53Z The measure of the time from key press to picture is written, not run yet (f590111f1)
+  - Two scripts: one, as root, makes a keyboard and presses the keys; the other, as the person of the session, runs the app and prints the table
+  - It ends by itself: 74 s of keys for two photos, 115 s at most
+  - A trial with no screen is queued on the build machine, with a slower decoder in the helper's place: it proves the scripts and gives no figure
+  - The run of the panel's window checks waits since 13:19Z, 7th in the line
+- 2026-12-23T13:53Z The panel's starting and leaving sizes need no work of their own in the framework
+  - T310 has classes for any size from 50 to 110 percent, on its branch (17994a2a5), not on main yet
+  - They cover 75 and 85 percent, the sizes in the owner's round; used here once the owner says the motion is right
+- 2026-12-23T13:54Z The measure's script for root is read whole and approved by the OS side at f590111f1; it is unchanged since
+  - The table now leaves out every press after the app's window has lost the keyboard, and fails (3c0b397bf)
+  - Checked with made-up times only: a whole run, a lost keyboard, a key astray, a missing picture. Its look at the compositor's windows has not run
+  - The coordinator's plan: the panel joins the next joint run once 1223w is on main; main is merged here first
+- 2026-12-23T14:16Z The panel on the picture helper passes on Linux arm64 (ef6775d8d, run 20261223-131904-f9bb)
+  - Node tests of the panel and the helper's call: 62 of 62, three times; types clean; all window checks of Quick Look pass; every canvas snapshot was drawn with no failure
+  - The seven pictures of the panel were looked at in light and dark, at scale 1: right
+  - In these checks a stand-in gives the pictures; the real helper in a running app comes with the measure

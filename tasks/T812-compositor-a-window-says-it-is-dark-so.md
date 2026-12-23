@@ -5,7 +5,7 @@ status: in-progress
 owner: window edge agent
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:19Z
+updated: 2026-12-23T14:26Z
 ---
 
 ## Goal
@@ -47,3 +47,22 @@ It comes after T622's first part, which puts the light line on the real windows.
   - The prompt for the two outside readers is written (171 KB). It is sent only once the code has compiled and its checks pass.
 - 2026-12-23T13:19Z T622's corner fix is merged into kit/t812-dark-windows (signed, pushed, [skip ci]): the dark shadow the compositor makes itself has the same room for the corner.
   - The job in line on the build machine checks the commit before this merge; it says whether the Rust compiles.
+- 2026-12-23T13:56Z T622's checked head and main are merged into kit/t812-dark-windows (signed, pushed, [skip ci]); one conflict, an import. Types and the components' 100 Node tests pass.
+  - The Rust of this branch is still not compiled: its first job is in line on the build machine.
+- 2026-12-23T14:03Z First check on the build machine (job 20261223-130250-e08f, 4b75c3e4e): it compiles, and a dark window has dark's outside line on our compositor.
+  - Our app's window at scale 1 and 2: the line reads 2 where the shadow beside it reads 24; back in light it is light's again. The shape part: 53 passed, 0 failed.
+  - The shadow the compositor makes itself follows too.
+  - Not run: the protocol's refusals and the bar of a server-framed window (I named a step wrongly).
+  - A fuller job is in line on the merged head, 7dd902857: those, both renderers, and pictures of a dark window over a dark and a light one.
+- 2026-12-23T14:03Z Correction to the last entry: the shape part passed 57 checks, not 53; 0 failed.
+- 2026-12-23T14:07Z The coordinator started the desktop workflow on 7dd902857 (run 51351679783): it compiles the compositor and runs all its checks, the refusals and the server-framed bar with them.
+  - My job on the build machine is replaced by a smaller one for what that run cannot give (20261223-140714-f2e0): pictures of a dark window over a dark and a light one, and the shape part.
+- 2026-12-23T14:17Z The desktop run on 7dd902857 is green: 51351679783, all four parts, 194 unit tests, lint with the test code.
+  - Its own checks passed on both renderers:
+  - a window that says it is dark has dark's shadow and buttons from its commit, and light's again when it says so;
+  - the bar of a server-framed window follows what the window says;
+  - any other value ends that client only (bad_appearance);
+  - with no painter, the line outside a dark window reads 2, where a light one's reads 23.
+  - The outside readers' prompt is made from this same commit and can be sent.
+  - Left: pictures of a dark window over a dark and a light one (job 20261223-140714-f2e0, in line), the two readings, the framework's full run.
+- 2026-12-23T14:26Z Both outside readings are in. One certain fault of this change: the bar the compositor draws without a painter stays light on a dark window. It is being repaired, with four smaller points and three older faults they named. Desktop run 51351679783 was green on both painters.
