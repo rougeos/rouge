@@ -172,6 +172,8 @@ def measure(n, env, is_typed):
         time.sleep(0.5)
         # vinput reads whole numbers only.
         (fx, fy), (tx, ty), long = ([int(v) for v in centre(a, id)] for id in ("once-field", "once-tap", "once-long"))
+        # A long area's bounds are its whole text's, taller than the window: its first line instead.
+        long[1] -= int(find(a.tree(), "once-long")["bounds"][3] / 2) - 14
         send_input(f"move {fx} {fy}\nclick\n")
         time.sleep(0.5)
         f0, t0 = a.frame(), time.time()
