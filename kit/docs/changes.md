@@ -166,6 +166,12 @@ Each entry says what changed, and one of:
     there once it is installed, with nothing to add anywhere.
   - An app run from a checkout is not installed: the bar shows its id.
   - Show a name, never decide by it: an app names itself.
+- **Note. The menu bar runs in the desktop's one program, `apps/shell`** (T809, D236;
+  [shell-surfaces.md](shell-surfaces.md), "How it behaves"). Nothing changes for an app with a window.
+  - A part of the desktop is one line there, `<Part name="menu-bar"><MenuBar /></Part>`, with `Part`
+    from `@rouge-kit/react`. An error in a part stops at it: the part is mounted again, its space
+    kept, and the other parts go on.
+  - In a program that uses `Part`, an error in a timer or a promise is logged and the program goes on.
 
 - **`ToolbarTitle` leaves 2 pt more between the title and the subtitle** (T667). The subtitle's
   capitals now start 6 pt under the title's baseline, 4 before (owner, 2026-12-23: "Title: let's do
