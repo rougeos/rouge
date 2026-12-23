@@ -417,12 +417,15 @@ def run_app(scale, work, tag, extra_env=None, judge=True):
         # tells a missing one only. And where the picture ends, below the window, what is left of
         # the shadow is under 2 levels of 255 over white: cut sooner, it ends in a faint line.
         phi = lambda v: 0.5 * (1 + math.erf(v / math.sqrt(2)))
-        ox, oy, out = 240 * scale, -30 * scale, 2 * scale
+        ox, out = 240 * scale, 2 * scale
         d = (out + 0.5) / scale
         for active, dark, black, down, sigma in ((True, False, 0.42, 18, 20.5), (True, True, 0.73, 18, 20.5),
                                                  (False, False, 0.24, 7, 8.5), (False, True, 0.49, 7, 8.5)):
             ask(ctl, {"cmd": "test_piece_clear"})
-            req = {"cmd": "test_shadow", "radius": 18, "active": active, "dark": dark, "x": 240, "y": -30}
+            # All three points on the screen: the active one's picture is taller than it, by its reach.
+            y = -30 if active else 10
+            oy = y * scale
+            req = {"cmd": "test_shadow", "radius": 18, "active": active, "dark": dark, "x": 240, "y": y}
             answer = wait_for(lambda: (lambda a: a if a.get("painted") else None)(ask(ctl, req)), 10) or ask(ctl, req)
             side, reach = answer.get("side", 0), answer.get("reach") or 0
             mid = side // 2
