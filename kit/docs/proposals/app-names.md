@@ -1,0 +1,241 @@
+# An app's name in the menu bar, from what it installed (T613, step 2)
+
+**Status: a design note for the kit coordinator, 2026-12-23. Nothing of it is built, and it
+decides nothing.** Step 1 of T613 named every app the image ships in the bar's own table
+(`apps/shell-menubar/src/focusedAppName.tsx`). This note is how the table goes.
+
+**How claims are marked.**
+- **(R)** read in our files at the commit this was written on.
+- **(D)** another project's public documentation or behaviour, as I know it; not re-read for this.
+- **(C)** conjecture: a design not tried, or an estimate.
+
+## 1. In short
+
+- **What is read:** for an app of ours, its installed declaration (`kit.name`); for any other
+  app, its desktop entry's `Name`, in the session's language. An app is found by its id: the
+  entry named `<id>.desktop`, then an entry whose `StartupWMClass` is the id.
+- **Who reads it:** the system helper, in a new family, `apps`. Its one value is the map of every
+  installed app's id to its name. The bar looks the focused window's id up in it, with no round
+  trip at a focus change.
+- **When:** once when the family starts, then again for each file that changes in the folders it
+  watches. An app installed or removed while the session runs shows its name, or stops showing it,
+  within the helper's bound (100 ms).
+- **While it is not known:** no name for the first second at most, then the id as the window gave
+  it, as today. An id with no entry also shows that id.
+- **A client that lies about its id** can borrow the name of any installed app, as it can today
+  with the table. It can make the bar show any text through an id with no entry, as it can today.
+  What is new is who may write a name. An id that the image names takes the image's name, so
+  nothing written in the person's folders can rename one of ours.
+- **How long:** the helper cleans a name as the compositor cleans an id (feed.rs) and cuts it at
+  64 characters. The bar truncates it in its place, which gives way first when room is short.
+
+## 2. What is read
+
+### 2.1 Our apps: the installed declaration
+
+Each app of ours is a folder directly under `/usr/lib/rouge/apps`, holding its `package.json`
+**(R)** (`os/docs/apps.md`, "The element"). Its `kit` section has the `id` and the `name`
+(`"Files"`). The helper reads every `/usr/lib/rouge/apps/*/package.json` and takes `kit.id` to
+`kit.name`. A declaration without a `kit.name` is skipped: its entry, if any, is read instead.
+
+Why the declaration as well as desktop entries:
+- Only Files installs a desktop entry today (`/usr/share/applications/com.rougeos.Files.desktop`,
+  written from the same declaration, `Name=` its `kit.name` **(R)**, `service-files.mjs`).
+- Tasks, the demo, the Messages prototype and the development strip are installed by
+  `os/elements/kit/play.bst` as their declaration and bundle only, with no entry **(R)**.
+- For Files, the two say the same thing.
+
+Our names are one string today. A declaration has no localized name, and `service-files` writes
+no `Name[ll]=`. Localized names for our apps belong to the declaration (section 8, first
+question). Until they exist, the bar shows `kit.name` in every language.
+
+### 2.2 Any other app: its desktop entry
+
+These rules follow the Desktop Entry Specification and the XDG Base Directory Specification
+**(D)**:
+
+- **The folders,** in the specification's order: `$XDG_DATA_HOME/applications`
+  (`~/.local/share/applications`), then `applications` under each folder of `$XDG_DATA_DIRS`.
+  Flatpak puts its two export folders in `XDG_DATA_DIRS`, the system's
+  (`/var/lib/flatpak/exports/share`) and the person's
+  (`~/.local/share/flatpak/exports/share`) **(D)**. Section 5.2 changes this order for the ids
+  that the image names.
+- **The match:** a window's app id is meant to be its desktop file id, the file's name without
+  `.desktop`, with `/` turned to `-` for an entry in a subfolder **(D)**. The helper therefore
+  looks for `<id>.desktop` first. Many apps from before Wayland set an id that is not their
+  file's name, Electron apps among them. For those, the second match is an entry whose
+  `StartupWMClass` equals the id. If several entries match that way, the first in folder order
+  wins.
+- **The entries:**
+  - only `Type=Application`;
+  - `Hidden=true` means removed, so the entry is skipped and a later folder's entry for the same
+    id counts;
+  - `NoDisplay=true` still names its app, because the window is there.
+- **The key:** `Name`, in the session's language, matched as the specification says from
+  `LC_MESSAGES`, then `LANG`: `Name[ll_CC@mod]`, `Name[ll_CC]`, `Name[ll@mod]`, `Name[ll]`, then
+  `Name`. The escapes (`\s`, `\n`, `\t`, `\r`, `\\`) are read. `GenericName` and other keys are
+  never shown.
+
+## 3. Who reads it, and when
+
+**The reader is the system helper,** `kit/system/helper`, with a family `apps` beside `power`,
+`sound` and `player` **(R)**. The bar reads its value as `useSystemValue(apps.names)` in a
+controller of its own.
+
+Why the helper and not the bar's own TypeScript, which already reads the battery's files:
+- parsing files that any installer or any process of the person may write stays out of the
+  bar's process, so a fault there cannot take the bar down;
+- Settings, the strip's opener and Files' "open with" will want the same names, and icons after
+  them, from one reader;
+- the helper already waits on its sources with no wakeup at rest **(R)**; a watch of the folders
+  with inotify keeps that **(C)**. The helper has no inotify today, so this is a new dependency
+  or a small binding of its own.
+
+**The value** is `{ names: Record<id, name> }` for every installed app, plus the state every
+family has (unknown, unavailable, present).
+
+Why a map and not a source per id:
+- a source per id would be a new shape in `@rouge-kit/system`, which today has sources with no
+  argument **(R)**;
+- it would also cost a round trip at each focus change, so the name would arrive a moment after
+  the window took the focus.
+
+Size of the map:
+- a desktop with a few hundred apps gives a map of about 20 KB **(C)**;
+- the helper caps it at 1,000 apps, ids of at most 255 characters (the feed's cut is 512
+  **(R)**, but a desktop file id longer than 255 bytes cannot be a file's name), and names of 64
+  characters;
+- so the largest line is under 400 KB, and it is sent only when something changes.
+
+**When it is read:**
+- the first subscriber starts the family, which scans every folder;
+- then inotify watches each folder for files created, written, moved or deleted, and re-reads
+  only those files;
+- changes in one bound (100 ms) are coalesced into one new map;
+- a folder that does not exist yet (the person's before their first install) is watched from its
+  nearest parent, and scanned once it appears;
+- a change to the session's language restarts the family **(C)**.
+
+Cost: a first scan of a few hundred small files takes a few milliseconds **(C, to measure)**,
+and at rest nothing runs.
+
+## 4. What is shown while it is not known
+
+| Case | The bar shows |
+| --- | --- |
+| The helper has not answered yet (the bar's first moments) | no name, for 1 s at most |
+| That second has passed, or the helper is absent or failed | the id, as the window gave it (today's form) |
+| The map has no entry for the id | the id, as the window gave it |
+| The map has a name for the id | the name |
+| An app installed while its window is in front | the id, then the name when the map changes, in place with no animation |
+
+Recommended: **the id when there is no name.** The alternative is to show its last part
+(`Files` for `org.example.Files`). It is prettier, but it would make any client's
+`com.anything.Files` read exactly like ours, and an id is at least true. This is the coordinator's
+call (section 8).
+
+## 5. What a client that lies about its app id can make the bar show
+
+### 5.1 What does not change
+
+- **The id is the window's claim** **(R)** (feed.rs): any client may set any app id, and the
+  compositor sends it cleaned and cut.
+- **A client may borrow a name.** A window that claims `com.rougeos.Files` reads "Files" in the
+  bar, as it does today with the table. It can borrow the name of any installed app the same way.
+- **A client may show any text.** An id with no entry is shown as given, which is any text of up
+  to 512 characters with the controls taken out **(R)**.
+- **So the name is a hint and never an identity,** as today. Nothing is decided from it: no
+  permission, no action, no trust, nothing remembered under it. A prompt that has to say who is
+  asking takes the name from what the system knows of the caller (spec 32's caller check), never
+  from the window's id.
+
+### 5.2 What is new: who may write a name
+
+- **The risk.** Any process that runs as the person can write a desktop entry in
+  `~/.local/share/applications`. By the specification's order that folder comes first, so such a
+  process could rename one of ours, for example making a window of Files read "Bank".
+- **The rule proposed.** An id that the image names takes the image's name, and nothing else's.
+  The image's names are those in our declarations under `/usr/lib/rouge/apps` and the entries in
+  `/usr/share/applications`. The person's folder and Flatpak's two export folders may name only
+  ids that the image does not.
+- **What a process of the person can still do** is name an id of its own, for example
+  `org.example.Bank`, and set that id on its window. That is no more than the id itself already
+  allows today, so it is no new power.
+- **Flatpak.** It exports only files named after the app's own id **(D)**, so an app from the
+  store can name only its own id.
+
+### 5.3 What would make it stronger (not in this step)
+
+The compositor could know which Flatpak app a connection belongs to through
+`wp_security_context_v1`, set by Flatpak for every sandboxed app **(D)**. Our compositor does not
+offer it today **(R)** (`desktop/docs/proposals/other-toolkits-size.md`).
+
+With it, the feed could carry the sandbox's own id beside the window's claim. The bar would then
+show the name of the app the window really belongs to, and a sandboxed window could no longer
+borrow another app's name. A process outside a sandbox runs as the person and could do anything
+the person can, so for those the name stays a hint.
+
+### 5.4 The text itself
+
+- The helper cleans every name as the compositor cleans an id: control characters, the line and
+  paragraph separators and the explicit bidirectional controls are taken out **(R)** (feed.rs,
+  `clean`). Then the name is cut.
+- The bar draws the name as it draws the id today: in a text element of its own, laid out alone,
+  so it cannot reorder its neighbours, and clipped, so a pile of combining marks stays inside its
+  box **(R)**.
+- An empty name, or one that is empty once cleaned, counts as no name.
+
+## 6. How long a name may be
+
+- **The helper's cut** is 64 characters, by character as the feed cuts, so it can end inside a
+  cluster as the feed's can. It is a bound on what is sent, not a look. The longest names in
+  common entries are around 40 characters **(C)**, so 64 leaves room.
+- **The bar** truncates the name in its place, as it does the id today (`truncate`). That place,
+  the bar's start, gives way first when the bar is short of room: the name is cut and the status
+  is not **(R)** (`topBar.tsx`).
+- At the bar's 12 pt semibold, 64 characters are about 450 pt **(C)**, so a long name can take a
+  third of a laptop's bar until the app menus come. When they do, the name may want a width of
+  its own. That is a question for the menus' design, not this step.
+
+## 7. The bar's side, and the checks
+
+- **The bar.** `focusedAppName.tsx` loses its table. A controller, `useAppName(appId)` over
+  `apps.names`, gives:
+  - the name;
+  - or the id, once the map is known or the second has passed;
+  - or nothing before that.
+  
+  The canvas fakes the controller, and the bar's check drives it as today through the feed's
+  focus.
+- **The helper's own checks** run in `kit/system/tests`, over a folder made for the check and set
+  as `XDG_DATA_HOME` and `XDG_DATA_DIRS`, with a stand-in for `/usr/lib/rouge/apps` (an
+  environment variable the helper reads only in its tests). They cover:
+  - finding an entry by its file's name;
+  - finding one by `StartupWMClass`;
+  - a subfolder's id;
+  - `Name[fr]` chosen under `LANG=fr_FR.UTF-8`;
+  - `Hidden=true` skipped;
+  - a person's entry unable to rename an id of the image;
+  - an entry added, changed and removed while the helper runs;
+  - the cleaning, the cut and the map's cap;
+  - no wakeup at rest.
+- **The bar's check** gains a line: Files' name read from its installed declaration in the
+  headless session, through the same stand-in folder.
+
+Cost:
+- a desktop entry reader of about 200 lines **(C)**, with the format's keys, locales and escapes;
+- watches on about six folders;
+- one more family in the helper and in `@rouge-kit/system`, with its type and its README section;
+- the bar's table goes.
+
+## 8. Open, for the coordinator
+
+1. **Localized names for our apps.** The declaration has one `name`. Should it gain names by
+   language, from the app's own catalog (D95, D217), written into the entry as `Name[ll]=` by
+   `service-files`? That is the apps' coordinator's area as much as ours.
+2. **No entry:** the id as given (recommended), or its last part.
+3. **The sandbox's own id** through `wp_security_context_v1` (section 5.3): a compositor task, to
+   place in the plan when Flatpak apps reach the desktop.
+4. **One family for names and icons.** Settings, the opener and Files will want icons after
+   names. This design leaves room for `apps.names` to become `apps.installed`, with more per app
+   later.
