@@ -140,6 +140,7 @@ jobs:
         name: kit-bin-${{ runner.arch }}
         path: |
           kit/target/addon/kit_node_host.node
+          kit/target/addon/kit-system
           kit/target/release/vinput
           kit/target/release/examples/scroll_trace
         retention-days: 7
@@ -528,7 +529,7 @@ jobs:
     - name: Start the Fedora 44 container
       timeout-minutes: 25
       run: |
-        chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace
+        chmod +x kit/target/release/vinput kit/target/release/examples/scroll_trace kit/target/addon/kit-system
         if [ -f kit/target/compositor/rouge-compositor ]; then chmod +x kit/target/compositor/rouge-compositor; fi
         # The compositor job (arm64 only) runs with every arm64 test job: on arm64 a part that
         # needs it fails without it, never UNJUDGED (T437).

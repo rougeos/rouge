@@ -162,6 +162,10 @@ pub struct Frame {
     pub dim: Vec<(Rectangle<i32, Logical>, SolidColorBuffer)>,
     /// Its spinner, in front of the dark layer.
     pub spinner: Option<Slice>,
+    /// Its rounded outline, on either renderer (logical, absolute; the
+    /// radius in points; only the bottom corners round): what its material
+    /// is cut by (blur.rs).
+    pub outline: Option<(Rectangle<i32, Logical>, u32, bool)>,
 }
 
 /// How dark the layer over a window that is not answering is.
@@ -501,6 +505,7 @@ impl Comp {
             return;
         }
         let px = |v: u32| (v as f64 * scale).round() as u32;
+        frame.outline = Some((g, r, bottom_only));
 
         // The shadow: state is the radius, doubled, plus one when inactive.
         let key = shadow_key(r, active, scale, Appearance::Light);

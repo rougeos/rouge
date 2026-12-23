@@ -7514,8 +7514,9 @@ def cursor_pictures(renderer, target, work):
             time.sleep(0.5)
             info = ask(ctl, {"cmd": "info"})
             faulted = lines("DEBUG", "a cursor picture not read")
-            check(comp.poll() is None and info.get("ok") is True and faulted >= 1,
-                  f"{at}: a cursor whose pool is cut before it is read: the read faulted ({faulted} line(s)) and the compositor lives on (alive {comp.poll() is None})")
+            check(comp.poll() is None and info.get("ok") is True and faulted >= 1 and not r.startswith("dead"),
+                  f"{at}: a cursor whose pool is cut before it is read: the read faulted ({faulted} line(s)) and the compositor lives on "
+                  f"(alive {comp.poll() is None}); the probe said {r[:80]!r}")
 
         try:
             run_in(ctl, cenv, scale, body)
@@ -9726,6 +9727,300 @@ def focus_after_menu(renderer, target, work):
         listener.close()
 
 
+def popup_keyboard(renderer, target, work):
+    """T583: when a popup that holds the keyboard (a menu's grab) goes, the
+    keyboard goes in the same turn to what is under it, the menu below it or
+    its window, with no input needed, and the pointer's grab ends with it:
+    a key and a click right after a menu closes reach the window. Smithay's
+    grabs look only at their next event, so the window stayed without the
+    keyboard until then (an app showed itself inactive), and a pointer that
+    had been over the menu lost its next click. Then the app gone with its
+    menu open: the keyboard is on no dead surface."""
+    rt = os.path.join(work, renderer + "-popup-keyboard")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "shell.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    shell = os.path.join(target, "examples", "probe-client")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-popup-keyboard",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_LOG": "warn,rouge_compositor=info,rouge_compositor::popup_grab=debug"},
+                                 ("--shell", f"{shell} --connect {sock}"))
+    probes, sh = [], None
+    grabs = lambda: ask(ctl, {"cmd": "info"}).get("grabs")  # noqa: E731
+    mapped = lambda: [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]  # noqa: E731
+    focused = lambda: [w["id"] for w in mapped() if w["focused"]]  # noqa: E731
+    free = {"pointer": False, "keyboard": False}
+    try:
+        # A bar, a shell piece that never takes the keyboard: another
+        # client's surface for a press outside a menu.
+        sh = ShellProbe(listener)
+        sh("layer bar top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        inside = lambda w, x, y, m=0: w["x"] - m <= x < w["x"] + w["width"] + m and w["y"] - m <= y < w["y"] + w["height"] + m  # noqa: E731
+        by_id = lambda i: next((w for w in mapped() if w["id"] == i), {})  # noqa: E731
+        top = lambda: mapped()[-1]["id"]  # noqa: E731
+
+        def place(i, x, y):
+            """Window `i` moved to (x, y) by the compositor's own drag (the
+            Control and Command keys held), wherever it was placed."""
+            w = by_id(i)
+            for code in (29, 125):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "press"})
+            ask(ctl, {"cmd": "test_drag", "x": w["x"] + 20, "y": w["y"] + 20, "to_x": x + 20, "to_y": y + 20})
+            for code in (125, 29):
+                ask(ctl, {"cmd": "test_key", "code": code, "state": "release"})
+            return by_id(i)
+
+        def clear_at(at_, owner, what):
+            """`at_` on `owner`'s window (None: on no window), 24 points
+            clear of every other: else a FAIL line with the windows'
+            rectangles, and the step goes no further."""
+            others = [w for w in mapped() if not owner or w["id"] != owner["id"]]
+            ok = (not owner or inside(owner, *at_)) and not any(inside(w, *at_, 24) for w in others)
+            if not ok:
+                rects = [(w["id"], w["x"], w["y"], w["width"], w["height"]) for w in mapped()]
+                check(False, f"{renderer}: {what} at {at_} is clear of the other windows: windows (id, x, y, w, h) {rects} (T583)")
+            return ok
+
+        # Two apps placed by the check, apart: B (500x300) at the bottom
+        # right, A (300x200) at the top left, under a bar 28 points tall.
+        b = Probe(target, cenv)
+        probes.append(b)
+        b("toplevel 500 300 aa5533")
+        wb = place(mapped()[-1]["id"], 280, 280)
+        a = Probe(target, cenv)
+        probes.append(a)
+        a("toplevel 300 200 3355aa")
+        wa = place(mapped()[-1]["id"], 40, 60)
+        # A point of A's away from its menu (100x60, centred on the window's
+        # point 10, 10, as the probe's positioner asks; or slid inside it)
+        # and the submenu; one on the menu wherever it is slid.
+        pt = (wa["x"] + 250, wa["y"] + 150)
+        on_menu = (wa["x"] + 5, wa["y"] + 5)
+        on_b = (wb["x"] + 250, wb["y"] + 150)
+        on_nothing = (600, 100)
+        if not (clear_at(pt, wa, "A's point") and clear_at(on_b, wb, "B's point") and clear_at(on_nothing, None, "a point on nothing")):
+            return
+        for p_ in (a, b):  # the keys of the drags read and dropped
+            p_("keys-on")
+            p_("kevents")
+
+        def opened(sub=None):
+            """A focused by a click, its menu open with a grab, and with
+            `sub` its submenu grabbing with the click's serial ("hover", as a
+            submenu opened by hovering has) or a key's ("key"); what A was
+            told so far read and dropped. With a submenu: the answers and the
+            keyboard's enters and leaves as the submenu opened."""
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            r = a("popup 100 60 22aa22 grab last")
+            ev = None
+            if sub:
+                if sub == "key":
+                    ask(ctl, {"cmd": "test_key", "code": 30})
+                a("kevents")
+                r = (r, a("submenu 30 30 00ff00 grab last"))
+                ev = a("kevents")
+            a("order")
+            a("keys-on")
+            a("kevents")
+            return (r, ev) if sub else r
+
+        # 1. The menu destroyed by its app, no input after it.
+        r = opened()
+        g0, kf0 = grabs(), a("kfocus")
+        a("popup-destroy")
+        kf1, g1, o = a("kfocus"), grabs(), a("order")
+        check(r == "ok done 0" and kf0 == "kfocus popup" and g0 == {"pointer": True, "keyboard": True}
+              and kf1 == "kfocus main" and "kenter" in o.split() and g1 == free,
+              f"{renderer}: a menu destroyed by its app, no input after it: the keyboard back on the window at once "
+              f"({r}; {kf0}, grabs {g0}; then {kf1}, {o}, grabs {g1}) (T583)")
+
+        # 2. Escape to the menu, the app closes it, then a letter: no pointer
+        # event between.
+        r = opened()
+        ask(ctl, {"cmd": "test_key", "code": 1})
+        a("popup-destroy")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = a("keys-on")
+        check(r == "ok done 0" and k == "keys-on other,main",
+              f"{renderer}: Escape closes a menu, then a letter with no pointer event between: Escape on the menu (gone since), "
+              f"the letter on the window: {k} (T583)")
+
+        # 3. The pointer over the menu, Escape, then one right click where
+        # the pointer stands, nothing between (no motion): the window gets
+        # the press and the release once, and its keyboard enter came before
+        # them, with no leave after it (an app's focus true, then no false).
+        r = opened()
+        ask(ctl, {"cmd": "test_motion", "x": on_menu[0], "y": on_menu[1]})
+        ask(ctl, {"cmd": "test_key", "code": 1})
+        a("popup-destroy")
+        n0 = a("pointer").split()
+        a("order")
+        for st in ("press", "release"):
+            ask(ctl, {"cmd": "test_button", "x": 0, "y": 0, "state": st, "button": 0x111, "still": True})
+        n1, o = a("pointer").split(), a("order")
+        got = int(n1[3]) - int(n0[3]) if len(n0) > 3 and len(n1) > 3 else None
+        check(r == "ok done 0" and got == 2 and o == "order press release" and grabs() == free,
+              f"{renderer}: the pointer over a menu closed with Escape, then one right click where it stands: the window gets "
+              f"{got} button events of 2 ({' '.join(n0)} -> {' '.join(n1)}), and after the menu went: {o} (T583)")
+
+        # 4. Nested, the submenu grabbing with its menu's serial (hover) and
+        # with a key's: the keyboard goes from the menu to the submenu with
+        # no leave or enter of the window, and the grab holds (a key reaches
+        # the submenu); Escape in the submenu, the keyboard on the menu at
+        # once; Escape in the menu, the window.
+        for sub in ("hover", "key"):
+            log_at = os.path.getsize(log.name)
+            r, ev = opened(sub)
+            kf0, g0 = a("kfocus"), grabs()
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k0 = a("keys-on")
+            check(r == ("ok done 0", "ok done 0") and ev == "kevents leave:popup,enter:submenu" and kf0 == "kfocus submenu"
+                  and g0 == {"pointer": True, "keyboard": True} and k0 == "keys-on submenu",
+                  f"{renderer}: a submenu grabbing with {'its menu' if sub == 'hover' else 'a key'}'s serial: the keyboard from the menu to it "
+                  f"with nothing told to the window ({r}; {ev}), {kf0}, grabs {g0}, a key on it: {k0} (T583)")
+            if kf0 != "kfocus submenu":
+                log.flush()
+                with open(log.name, errors="replace") as f:
+                    f.seek(log_at)
+                    print("    the compositor's log as the menu and its submenu opened:\n      " + "\n      ".join(f.read().splitlines()[-30:]), flush=True)
+            ask(ctl, {"cmd": "test_key", "code": 1})
+            a("submenu-destroy")
+            kf1, g1 = a("kfocus"), grabs()
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k1 = a("keys-on")
+            check(kf1 == "kfocus popup" and g1 == {"pointer": True, "keyboard": True} and k1 == "keys-on other,popup",
+                  f"{renderer}: ({sub}) Escape in the submenu, which its app closes: the keyboard on the menu at once ({kf1}), "
+                  f"the grab held ({g1}), the next letter on the menu: {k1} (T583)")
+            ask(ctl, {"cmd": "test_key", "code": 1})
+            a("popup-destroy")
+            kf2, g2 = a("kfocus"), grabs()
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k2 = a("keys-on")
+            check(kf2 == "kfocus main" and g2 == free and k2 == "keys-on other,main",
+                  f"{renderer}: ({sub}) then Escape in the menu: the keyboard on the window at once ({kf2}, grabs {g2}), "
+                  f"the next letter there: {k2} (T583)")
+
+        # 5. A press outside the menus while the submenu is open (D63, the
+        # classic rule), on another app's window, on the bar (a shell piece:
+        # another client) or on nothing: it dismisses the whole chain and is
+        # consumed. No client gets it or its release; it activates and
+        # raises nothing; the keyboard is on the menus' window at the press,
+        # which stays the active one and on top. The app then destroys its
+        # menus, as on popup_done; the first click on its window after that
+        # is its window's, and the window keeps the keyboard.
+        on_bar = (SIZE[0] - 20, 10)
+        for where, at_, other in (("another app's window", on_b, b), ("the bar", on_bar, sh), ("nothing", on_nothing, None)):
+            r, ev = opened("hover")
+            o0 = other("pointer").split() if other else []
+            if other:
+                other("kevents")
+            d0 = int(a("popup-done").split()[1])
+            ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": "press"})
+            g, kf, d1 = grabs(), a("kfocus"), int(a("popup-done").split()[1])
+            ask(ctl, {"cmd": "test_button", "x": at_[0], "y": at_[1], "state": "release"})
+            o1, kb = (other("pointer").split(), other("kevents")) if other else ([], "kevents -")
+            f, t = focused(), top()
+            a("popup-destroy")
+            got = int(o1[3]) - int(o0[3]) if len(o0) > 3 and len(o1) > 3 else (0 if not other else None)
+            check(at_ is not None and r == ("ok done 0", "ok done 0") and g == free and kf == "kfocus main" and d1 - d0 == 2,
+                  f"{renderer}: a press on {where} {at_} with a submenu open: at the press, the whole chain dismissed ({d1 - d0} of 2), "
+                  f"the grabs {g}, A's keyboard {kf} (T583)")
+            check(got == 0 and kb == "kevents -",
+                  f"{renderer}: ({where}) the press and its release consumed: {where}'s client got {got} button events and no keyboard ({kb}) (T583)")
+            check(f == [wa["id"]] and t == wa["id"],
+                  f"{renderer}: ({where}) nothing activated or raised: focused {f}, on top {t} (A is {wa['id']}) (T583)")
+            o0 = a("order")
+            ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+            kfa, f2, o = a("kfocus"), focused(), a("order")
+            check(kfa == "kfocus main" and f2 == [wa["id"]] and "kleave" not in o.split(),
+                  f"{renderer}: ({where}) then the first click on A's window: A's keyboard {kfa}, focused {f2}, A told since the menus went "
+                  f"{o0}, at the click {o} (T583)")
+
+        # A press on the menus' own app, on its window outside the menus,
+        # goes through the grab as before: to the window, and the menus stay
+        # (the app decides).
+        r, ev = opened("hover")
+        p0, d0 = a("pointer").split(), int(a("popup-done").split()[1])
+        ask(ctl, {"cmd": "test_button", "x": pt[0], "y": pt[1], "state": "press"})
+        ask(ctl, {"cmd": "test_button", "x": pt[0], "y": pt[1], "state": "release"})
+        p1, d1, g = a("pointer").split(), int(a("popup-done").split()[1]), grabs()
+        a("popup-destroy")
+        n = int(p1[3]) - int(p0[3]) if len(p0) > 3 and len(p1) > 3 else None
+        check(n == 2 and d1 == d0 and g == {"pointer": True, "keyboard": True},
+              f"{renderer}: a press on the menus' own window outside them goes to it through the grab ({n} of 2 button events), "
+              f"the menus stay ({d1 - d0} dismissed, grabs {g}) (T583)")
+
+        # A wheel turn over another app's window with a menu open (as it is,
+        # README): the grab gives it to no client there, and the menus stay.
+        r, ev = opened("hover")
+        s0 = b("scrolled")
+        ask(ctl, {"cmd": "test_motion", "x": on_b[0], "y": on_b[1]})
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15, "v120_y": 120})
+        s1, g = b("scrolled"), grabs()
+        a("popup-destroy")
+        check(s1 == s0 and g == {"pointer": True, "keyboard": True},
+              f"{renderer}: a wheel turn over another app's window with a menu open reaches no client ({s0} -> {s1}) and the menus stay "
+              f"(grabs {g}) (T583)")
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+
+        # 6. The app gone with its menu open (no destroy request: the
+        # connection closed): no input needed for the keyboard to leave its
+        # dead surfaces for the window left on top.
+        r = opened()
+        a.p.kill()
+        a.p.wait()
+        probes.remove(a)
+        for f in (a.p.stdin, a.p.stdout):
+            try:
+                f.close()
+            except OSError:
+                pass
+        gone = wait_for(lambda: len(mapped()) == 1, 3)
+        kf, g, f = b("kfocus"), grabs(), focused()
+        check(r == "ok done 0" and gone and kf == "kfocus main" and g == free and f == [wb["id"]],
+              f"{renderer}: the app gone with its menu open: the keyboard on the window left ({kf}, focused {f}), "
+              f"the grabs {g}, no input needed (T583)")
+        ask(ctl, {"cmd": "test_key", "code": 30})
+        k = b("keys-on")
+        check(k == "keys-on main", f"{renderer}: then a letter reaches that window: {k} (T583)")
+
+        # 7. After a consumed press the pointer is simply over the other
+        # app's window; the next press there is any first press on it: the
+        # press goes to it, and its window comes forward at the release
+        # (D213). A new app on top, with a menu open; B under it.
+        a2 = Probe(target, cenv)
+        probes.append(a2)
+        a2("toplevel 300 200 3355aa")
+        w2 = place(mapped()[-1]["id"], 40, 60)
+        if not (clear_at(pt, w2, "the new app's point") and clear_at(on_b, by_id(wb["id"]), "B's point")):
+            return
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+        r = a2("popup 100 60 22aa22 grab last")
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press"})
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release"})
+        a2("popup-destroy")
+        f0, p0 = focused(), b("pointer").split()
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press", "still": True})
+        p1, f1 = b("pointer").split(), focused()
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release", "still": True})
+        p2, f2, t2, kb = b("pointer").split(), focused(), top(), b("kfocus")
+        n1 = int(p1[3]) - int(p0[3]) if len(p0) > 3 and len(p1) > 3 else None
+        n2 = int(p2[3]) - int(p0[3]) if len(p0) > 3 and len(p2) > 3 else None
+        check(r == "ok done 0" and f0 == [w2["id"]] and n1 == 1 and f1 == [w2["id"]] and n2 == 2 and f2 == [wb["id"]] and t2 == wb["id"]
+              and kb == "kfocus main",
+              f"{renderer}: the next press on the other app's window, after the consumed one ({r}; focused {f0}), is a first press: the press "
+              f"to it ({n1} of 1) with the menu's app still focused ({f1}), then at the release {n2} of 2, focused {f2}, on top {t2}, "
+              f"its keyboard {kb} (B is {wb['id']}) (T583)")
+    finally:
+        for pr in probes:
+            pr.close()
+        if sh:
+            sh.close()
+        stop(comp, log)
+        listener.close()
+
+
 def desktop_press(renderer, target, work):
     """T560: a press on the desktop, where no window, frame or shell piece
     is, or on the background piece, takes the keyboard from the windows and
@@ -10488,6 +10783,622 @@ def touchpad_replay(renderer, target, work):
         stop(comp, log)
 
 
+def materials(renderer, target, work):
+    """T530: rouge_material_v1 and the blur behind a surface (material.rs,
+    blur.rs). Over a background of one colour, the blur of what is behind
+    is that colour, so each picture is known in advance: the client's tint
+    over the colour with its saturation raised (blur.rs, SATURATION), where
+    the blur is drawn; the tint over the colour itself where it is not.
+    Light, dark and off at scale 1, 2 and 1.5, with the window's corner band
+    (the test painter's corners, as the product's); the set pending until a commit;
+    a rectangle's own corners; a popup; the bounds as protocol errors; a
+    client gone; the idle line; the bound on a client with many materials;
+    and (pixman) one blur's time at scale 2, recorded and not judged. Each
+    check names its point."""
+    BG = (0x40, 0x70, 0xa0)
+    LIGHT, DARK = "ccffffff", "c21e1e1e"
+    probe_bin = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    tp = os.path.abspath(os.path.join(target, "examples", "test-painter"))
+    size0 = SIZE
+
+    def saturate(c):
+        l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        return tuple(min(255.0, max(0.0, l + (v - l) * 2.4)) for v in c)
+
+    def over(tint, c):
+        # The probe's pixels: premultiplied, as it fills them (probe-client.rs).
+        a = int(tint[:2], 16)
+        t = [int(tint[k:k + 2], 16) * a // 255 for k in (2, 4, 6)]
+        return tuple(round(t[k] + c[k] * (255 - a) / 255) for k in range(3))
+
+    def at_scale(scale):
+        global SIZE
+        rt = os.path.join(work, f"{renderer}-material-s{scale}")
+        os.mkdir(rt, 0o700)
+        sock = os.path.join(rt, "probe.sock")
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listener.bind(sock)
+        listener.listen(2)
+        SIZE = (round(size0[0] * scale), round(size0[1] * scale))
+        try:
+            comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-material-s{scale}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"},
+                                         ("--no-shell-folders", "--scale", str(scale), "--shell", f"{probe_bin} --connect {sock}",
+                                          "--shell", f"{tp} --set s --design-shadow"))
+        finally:
+            SIZE = size0
+        return rt, listener, comp, ctl, cenv, log
+
+    def run_at(scale):
+        name = f"{renderer} s{scale}"
+        rt, listener, comp, ctl, cenv, log = at_scale(scale)
+        logname = os.path.join(rt, f"{renderer}-material-s{scale}.log")
+        probes = []
+
+        def new(cmd):
+            pr = Probe(target, cenv)
+            probes.append(pr)
+            before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+            pr(cmd)
+            wid = wait_for(lambda: next((w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before and w["mapped"]), None), 5)
+            return pr, wid
+
+        def byid(i):
+            return next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i), None)
+
+        def px(x, y):
+            """The output's pixel at (x, y) in points."""
+            rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            return pixel(rows, round(x * scale), round(y * scale))
+
+        def becomes(x, y, want, timeout=3):
+            got = [None]
+
+            def ok():
+                got[0] = px(x, y)
+                return close(got[0], want, 4)
+            wait_for(ok, timeout, 0.1)
+            return close(got[0], want, 4), got[0]
+
+        def stats():
+            return ask(ctl, {"cmd": "material"})["stats"]
+
+        def logged(word):
+            return any(f"protocol error {word}" in l for l in open(logname, errors="replace"))
+
+        try:
+            bg = ShellProbe(listener)
+            bg("layer wall background 0 0 %02x%02x%02x anchor=tblr" % BG)
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            for look, tint in (("light", LIGHT), ("dark", DARK)):
+                on, off = over(tint, saturate(BG)), over(tint, BG)
+                p, wid = new(f"toplevel 240 160 {tint}")
+                for c in ("shape radius 18", "shape commit"):
+                    p(c)
+                w = byid(wid)
+                cx, cy = w["x"] + 120, w["y"] + 80
+                st = p("material state")
+                check(st == "drawn 1", f"{name}: the manager tells the blur is drawn: {st} (state)")
+                p("material win rects 0 0 240 160 0")
+                time.sleep(0.3)
+                got = px(cx, cy)
+                check(close(got, off, 4), f"{name}: {look}: set and not committed, nothing yet: {got}, the bare tint {off} (pending)")
+                p("material win commit")
+                ok, got = becomes(cx, cy, on)
+                check(ok, f"{name}: {look}: committed, the tint over the saturated blur: {got}, want {on} (picture)")
+                if look == "dark":
+                    # The window's corner band: where the window's own edge
+                    # and the material's cut are both anti-aliased, the
+                    # saturated blur (bluer than the background here) must
+                    # not show past the tint. A rim of it is a cut that is
+                    # not where the window's corner is drawn.
+                    rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                    x0, y0, n = round(w["x"] * scale), round(w["y"] * scale), round(12 * scale)
+                    blue = max(rows[y][x * 4 + 2] for y in range(y0, y0 + n) for x in range(x0, x0 + n))
+                    seen = f"{name}: dark: the corner band's bluest pixel {blue}, the background's {BG[2]} (corners)"
+                    if renderer == "pixman" and scale != 1:
+                        # Recorded, not judged: on the cpu painter at any
+                        # scale but 1 the window's corners come from the
+                        # painter's pieces resampled (blocks of 2 pixels at
+                        # 2, soft at 1.5), already so without the material
+                        # (T563).
+                        print(f"    NOTE {seen}, recorded", flush=True)
+                    else:
+                        check(blue <= BG[2] + 6, seen)
+                if look == "light" and scale != 1.5:
+                    # The idle line: at rest, no frame and no blur.
+                    time.sleep(0.3)
+                    f0, b0 = frames(ctl), stats()["blurs"]
+                    time.sleep(1.0)
+                    f1, b1 = frames(ctl), stats()["blurs"]
+                    check((f1 - f0, b1 - b0) == (0, 0), f"{name}: one second at rest: {f1 - f0} frames, {b1 - b0} blurs (idle)")
+                    if scale == 1:
+                        # Pending in the other direction: none until the commit.
+                        p("material win none")
+                        time.sleep(0.3)
+                        got = px(cx, cy)
+                        ok = close(got, on, 4)
+                        p("material win commit")
+                        ok2, got2 = becomes(cx, cy, off)
+                        check(ok and ok2, f"{name}: an empty set holds until its commit: {got}, then {got2} (pending)")
+                        # A rectangle's own corners, and outside it.
+                        p("material win rects 30 30 180 100 24")
+                        p("material win commit")
+                        ok, got = becomes(cx, cy, on)
+                        corner = px(w["x"] + 32, w["y"] + 32)
+                        outside = px(w["x"] + 12, w["y"] + 80)
+                        check(ok and close(corner, off, 4) and close(outside, off, 4),
+                              f"{name}: a rectangle with its radius: inside {got}, in its corner {corner}, outside it {outside} (corners)")
+                    # Off: the clients told, the bare tint; on again.
+                    ask(ctl, {"cmd": "set_material", "on": False})
+                    st = p("material state")
+                    ok, got = becomes(cx, cy, off)
+                    check(st == "drawn 0" and ok, f"{name}: off: the client told {st}, the bare tint {got} (off)")
+                    ask(ctl, {"cmd": "set_material", "on": True})
+                    st = p("material state")
+                    ok, got = becomes(cx, cy, on)
+                    check(st == "drawn 1" and ok, f"{name}: on again: {st}, {got} (off)")
+                    if renderer == "pixman" and scale == 2:
+                        ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=120)
+                        s = stats()
+                        print(f"    NOTE {name}: one blur of a 240x160 pt material: {s['last_blur_ms']:.1f} ms (recorded, not judged)", flush=True)
+                # The client gone: its picture goes with it.
+                p.close()
+                probes.remove(p)
+                kept = wait_for(lambda: stats()["kept"] == 0, 3)
+                check(kept, f"{name}: {look}: the client gone, no picture kept: {stats()['kept']} (gone)")
+            # Two parts side by side meet with no seam (the coverage rule:
+            # straight edges on whole pixels), at 1 and 1.5.
+            on = over(LIGHT, saturate(BG))
+            if scale in (1, 1.5):
+                p, wid = new(f"toplevel 240 160 {LIGHT}")
+                for c in ("shape radius 18", "shape commit", "material win rects 0 0 121 160 0 121 0 119 160 0", "material win commit"):
+                    p(c)
+                w = byid(wid)
+                becomes(w["x"] + 60, w["y"] + 80, on)
+                rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                y = round((w["y"] + 80) * scale)
+                row = [pixel(rows, X, y) for X in range(round((w["x"] + 117) * scale), round((w["x"] + 125) * scale))]
+                check(all(close(c, on, 4) for c in row), f"{name}: two parts side by side, no seam: {row} (seam)")
+                p.close()
+                probes.remove(p)
+            if scale != 1:
+                return
+            # One material over another, settled: the front one blurs the
+            # back one's tint over its blur (a frame after the back one's
+            # picture changes, README).
+            pb, wb = new(f"toplevel 360 260 {LIGHT}")
+            pb("material win rects 0 0 360 260 0")
+            pb("material win commit")
+            back = byid(wb)
+            becomes(back["x"] + 180, back["y"] + 130, over(LIGHT, saturate(BG)))
+            pf, wf = new(f"toplevel 120 80 {DARK}")
+            for c in ("shape drag 0 0 120 40", "shape commit"):
+                pf(c)
+            front = byid(wf)
+            ask(ctl, {"cmd": "test_drag", "x": front["x"] + 60, "y": front["y"] + 15, "to_x": back["x"] + 180, "to_y": back["y"] + 115})
+            wait_for(lambda: byid(wf)["x"] == back["x"] + 120, 5)
+            pf("material win rects 0 0 120 80 0")
+            pf("material win commit")
+            front = byid(wf)
+            want = over(DARK, saturate(over(LIGHT, saturate(BG))))
+            ok, got = becomes(front["x"] + 60, front["y"] + 40, want)
+            check(ok, f"{name}: a material over another, settled: {got}, want {want} (stacked)")
+            for pr in (pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # A window dragged in front of a material, across its edge and
+            # inside it, changes nothing behind the material, whose place has
+            # nothing in front taken away: a hundred frames of the drag, no
+            # blur after the first.
+            pb, wb = new(f"toplevel 360 260 {LIGHT}")
+            pb("material win rects 0 0 360 260 0")
+            pb("material win commit")
+            back = byid(wb)
+            becomes(back["x"] + 180, back["y"] + 130, over(LIGHT, saturate(BG)))
+            pf, wf = new("toplevel 120 80 777777")
+            for c in ("shape drag 0 0 120 40", "shape commit", "opaque"):
+                pf(c)
+            front = byid(wf)
+            # Its middle on the material's left edge, then dragged right into it.
+            ask(ctl, {"cmd": "test_drag", "x": front["x"] + 60, "y": front["y"] + 15, "to_x": back["x"], "to_y": back["y"] + 100})
+            wait_for(lambda: byid(wf)["x"] == back["x"] - 60, 5)
+            start = byid(wf)
+            # Pressed on its bar where it is now, past the double press's time
+            # (decorations.rs, DOUBLE_PRESS, 500 ms) after the drag's own
+            # press, so that it is a move and not a zoom.
+            time.sleep(0.6)
+            x, y = start["x"] + 60, start["y"] + 15
+            ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+            s0, drawn_frames = None, 0
+            for k in range(100):
+                f = frames(ctl)
+                x += 2
+                ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+                if wait_for(lambda: frames(ctl) > f, 2):
+                    drawn_frames += 1
+                if k == 0:
+                    s0 = stats()
+            s1 = stats()
+            ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
+            end = byid(wf)
+            moved = end["x"] - start["x"]
+            check(s1["blurs"] - s0["blurs"] == 0 and drawn_frames >= 95 and moved >= 190,
+                  f"{name}: a window dragged in front of a material, across its edge and inside it: {s1['blurs'] - s0['blurs']} blurs "
+                  f"in {drawn_frames} frames after the first, moved {moved} (from x {start['x']} to {end['x']}, the material's "
+                  f"window at x {back['x']} wide 360) (in front)")
+            for pr in (pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # Geometry at i32's ends, under the checked profile: an opaque region
+            # of i32::MAX on a window at a positive place in front of a material,
+            # a material part of that size, a window geometry near i32::MAX
+            # with a material. The compositor lives on and still blurs.
+            pb, wb = new(f"toplevel 360 260 {LIGHT}")
+            pb("material win rects 0 0 360 260 0")
+            pb("material win commit")
+            pf, wf = new("toplevel 120 80 777777")
+            said = [pf("opaque-max"), pf("material win rects 0 0 2147483647 2147483647 0"), pf("material win commit")]
+            pg, wg = new(f"toplevel 100 80 {LIGHT}")
+            said += [pg("geometry 0 0 100 2147483647"), pg("material win rects 0 0 2147483647 2147483647 0"), pg("material win commit")]
+            s0 = stats()
+            bench = ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=60)
+            s1 = stats()
+            alive = comp.poll() is None and ask(ctl, {"cmd": "windows"}).get("ok")
+            check(alive and bench.get("ok") and s1["blurs"] > s0["blurs"] and s1["failed"] == s0["failed"],
+                  f"{name}: geometry at i32's ends: {said}; bench {'ok' if bench.get('ok') else bench.get('error')}, "
+                  f"{s1['blurs'] - s0['blurs']} blurs, {s1['failed'] - s0['failed']} failed, alive {alive} (ends)")
+            for pr in (pg, pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # A material wholly covered by an opaque window in front takes no
+            # part and is not counted as turned away by a cap.
+            pb, wb = new(f"toplevel 200 150 {LIGHT}")
+            pb("material win rects 0 0 200 150 0")
+            pb("material win commit")
+            back = byid(wb)
+            pf, wf = new("toplevel 400 300 777777")
+            for c in ("shape drag 0 0 400 40", "shape commit", "opaque"):
+                pf(c)
+            front = byid(wf)
+            ask(ctl, {"cmd": "test_drag", "x": front["x"] + 200, "y": front["y"] + 20, "to_x": back["x"] + 150, "to_y": back["y"] - 30})
+            wait_for(lambda: byid(wf)["x"] == back["x"] - 50, 5)
+            s0 = stats()
+            ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=60)
+            s1 = stats()
+            at = byid(wf)
+            check(s1["materials"] == 1 and s1["admitted"] == 0 and s1["without"] == s0["without"],
+                  f"{name}: a material wholly covered: {s1['materials']} in the scene, {s1['admitted']} admitted, "
+                  f"{s1['without'] - s0['without']} counted drawn without (the front at {at['x']},{at['y']}, the material's window at "
+                  f"{back['x']},{back['y']}) (covered)")
+            for pr in (pf, pb):
+                pr.close()
+                probes.remove(pr)
+            # What the caps do not bound, measured once (an accepted limit):
+            # the pixels read. 32 thin full-width materials, every one blurred
+            # in each frame as if what is behind changed (the bench's reblur):
+            # each job reads its box grown by the blur's reach.
+            thin = []
+            for k in range(32):
+                pr, _ = new(f"toplevel {SIZE[0] - 40} 8 {LIGHT}")
+                pr(f"material win rects 0 0 {SIZE[0] - 40} 8 0")
+                pr("material win commit")
+                thin.append(pr)
+            wait_for(lambda: stats()["materials"] == 32, 10)
+            s0 = stats()
+            bench = ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=300)
+            s1 = stats()
+            ms = sorted(bench.get("ms", [])) if bench.get("ok") else []
+            print(f"    NOTE {name}: 32 thin full-width materials ({SIZE[0] - 40}x8 pt), each blurred every frame: "
+                  f"{s1['admitted']} admitted, {(s1['blurs'] - s0['blurs']) / 6:.1f} blurs a frame, the prepass {s1['last_prepass_ms']:.1f} ms, "
+                  f"a whole frame {ms[len(ms) // 2] if ms else 0:.1f} ms (median of 6); each job reads its box and "
+                  f"{round(30 * 3)} pt around it, cut to the output (reads), recorded", flush=True)
+            for pr in thin:
+                pr.close()
+                probes.remove(pr)
+            # A part near the window's corner, not on it, is
+            # cut by the window's outline; none of the blur past the corner.
+            p, wid = new(f"toplevel 240 160 {DARK}")
+            for c in ("shape radius 18", "shape commit", "material win rects 1 0 120 120 0", "material win commit"):
+                p(c)
+            w = byid(wid)
+            becomes(w["x"] + 60, w["y"] + 60, over(DARK, saturate(BG)))
+            rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+            blue = max(rows[y][x * 4 + 2] for y in range(w["y"], w["y"] + 4) for x in range(w["x"], w["x"] + 4))
+            check(blue <= BG[2] + 6, f"{name}: a part one point from the window's corner is cut by its outline: the corner's bluest {blue}, the background's {BG[2]} (outline)")
+            p.close()
+            probes.remove(p)
+            # Sixteen copies of one rectangle cost about one.
+            # Like with like (one of radius 32 against sixteen copies of it),
+            # each the least blur of the bench's frames: load only adds.
+            p, wid = new(f"toplevel 240 160 {LIGHT}")
+            times = []
+            # The first, of radius 0, is printed only (what the check once compared).
+            for rects in ("0 0 240 160 0", "0 0 240 160 32", " ".join(["0 0 240 160 32"] * 16)):
+                p(f"material win rects {rects}")
+                p("material win commit")
+                wait_for(lambda: stats()["kept"] >= 1, 3)
+                ask(ctl, {"cmd": "bench", "frames": 6, "reblur": True}, timeout=120)
+                times.append(stats()["least_blur_ms"])
+            seen = (f"{name}: one rectangle's blur (radius 32) {times[1]:.2f} ms, sixteen copies of it {times[2]:.2f} ms, "
+                    f"the least of six frames; one of radius 0 {times[0]:.2f} ms (overlap)")
+            times = times[1:]
+            if renderer == "pixman":
+                check(times[1] <= 2.5 * times[0] + 1.0, seen)
+            else:
+                print(f"    NOTE {seen}, recorded", flush=True)
+            p.close()
+            probes.remove(p)
+            # Many managers bound by one client cost each the
+            # same. Binding any global many times grows faster than its count
+            # (T582, the whole compositor's), so what is judged is what this
+            # global adds over binding wl_compositor as many times in the same
+            # round: four times as many, at most about four times as much
+            # more. Each the least of three rounds, a client each: load on the
+            # machine only ever adds time.
+            ms = lambda a: float(a.split()[1]) if a.startswith("ok") else None
+            figs = {}
+            for what in ("material", "compositor"):
+                for n in (5000, 20000):
+                    t = []
+                    for _ in range(3):
+                        pm, _ = new("toplevel 100 80 777777")
+                        t.append(ms(pm(f"binds {what} {n} every", timeout=60)))
+                        pm.close()
+                        probes.remove(pm)
+                    figs[what, n] = t
+            ok = all(None not in t for t in figs.values())
+            least = {k: min(t) for k, t in figs.items()} if ok else {}
+            add_few = max(0.0, least[("material", 5000)] - least[("compositor", 5000)]) if ok else None
+            add_many = least[("material", 20000)] - least[("compositor", 20000)] if ok else None
+            t0 = time.monotonic()
+            ask(ctl, {"cmd": "windows"})
+            gone = time.monotonic() - t0
+            check(ok and add_many <= 8 * add_few + 50 and gone < 1.0,
+                  f"{name}: binds, least of three (ms): material 5000 {figs[('material', 5000)]}, 20000 {figs[('material', 20000)]}; "
+                  f"wl_compositor 5000 {figs[('compositor', 5000)]}, 20000 {figs[('compositor', 20000)]}; what the material adds: "
+                  f"{add_few} at 5000, {add_many} at 20000 (at most 8 x + 50); the client gone, the compositor answered in {gone:.2f} s (managers)")
+            if renderer == "pixman":
+                # A client moving its own rectangle by a
+                # point a frame is not a move: never frozen, blurred live.
+                p, wid = new(f"toplevel 240 160 {LIGHT}")
+                p("material win rects 0 0 200 160 0")
+                p("material win commit")
+                wait_for(lambda: stats()["kept"] >= 1, 3)
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "on"})
+                s0 = stats()
+                for k in range(1, 6):
+                    f = frames(ctl)
+                    p(f"material win rects {k} 0 200 160 0")
+                    p("material win commit")
+                    wait_for(lambda: frames(ctl) > f, 2)
+                time.sleep(0.2)
+                s1 = stats()
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "auto"})
+                check(s1["frozen"] == s0["frozen"] and s1["blurs"] > s0["blurs"],
+                      f"{name}: a client moving its own rectangle: {s1['frozen'] - s0['frozen']} frozen pictures drawn, {s1['blurs'] - s0['blurs']} blurs (client move)")
+                p.close()
+                probes.remove(p)
+            if renderer == "pixman":
+                # Two moves back to back within one frame (a grab let go
+                # and taken again): the second is judged by its own choice,
+                # not the first's. The first is made live, then the rule set
+                # to freeze; the second must freeze, blurring nothing.
+                p, wid = new(f"toplevel 240 160 {LIGHT}")
+                for c in ("shape radius 18", "shape drag 0 0 240 40", "shape commit", "material win rects 0 0 240 160 0", "material win commit"):
+                    p(c)
+                w = byid(wid)
+                x, y = w["x"] + 120, w["y"] + 20
+                wait_for(lambda: stats()["kept"] >= 1, 3)
+
+                def moves(n, dx):
+                    nonlocal x
+                    for _ in range(n):
+                        f = frames(ctl)
+                        x += dx
+                        ask(ctl, {"cmd": "test_motion", "x": x, "y": y})
+                        wait_for(lambda: frames(ctl) > f, 2)
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "off"})
+                ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "press"})
+                moves(3, -10)
+                # Held past the double press's time (decorations.rs,
+                # DOUBLE_PRESS, 500 ms), so that the second press is a move
+                # and not a zoom.
+                time.sleep(0.6)
+                f = frames(ctl)
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "on"})
+                wait_for(lambda: frames(ctl) > f, 1)
+                s0 = stats()
+                ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release-press"})
+                moves(4, 10)
+                s1 = stats()
+                moved = byid(wid)["x"] - w["x"]
+                # The client changes its
+                # parts, its box the same size, while frozen: the old picture's
+                # mask is not the new one, so it is blurred again, not reused.
+                s2 = stats()
+                f = frames(ctl)
+                p("material win rects 0 0 120 160 0 120 0 120 160 32")
+                p("material win commit")
+                wait_for(lambda: frames(ctl) > f, 2)
+                reshaped = wait_for(lambda: stats()["blurs"] > s2["blurs"], 2)
+                # Frozen again by the next moves; then held
+                # still, the frozen drag asks for no frame.
+                moves(2, 10)
+                time.sleep(0.2)
+                fa = frames(ctl)
+                time.sleep(1.0)
+                still = frames(ctl) - fa
+                s3 = stats()
+                ask(ctl, {"cmd": "test_button", "x": x, "y": y, "state": "release"})
+                # Let go: the picture made again in the frame the release asks for.
+                remade = wait_for(lambda: stats()["blurs"] > s3["blurs"], 2)
+                ask(ctl, {"cmd": "set_material", "on": True, "freeze": "auto"})
+                check(s1["frozen"] - s0["frozen"] >= 1 and s1["blurs"] - s0["blurs"] == 0 and moved == 10,
+                      f"{name}: a move let go and taken again within a frame, the rule now freezing: frozen from its first frame "
+                      f"({s1['frozen'] - s0['frozen']} frozen pictures drawn, {s1['blurs'] - s0['blurs']} blurs, moved {moved}) (move)")
+                check(bool(reshaped), f"{name}: frozen, the parts changed within the same box: blurred again: {bool(reshaped)} (mask)")
+                check(still == 0 and remade,
+                      f"{name}: a frozen drag held still: {still} frames in a second; let go, made again: {bool(remade)} (held)")
+                p.close()
+                probes.remove(p)
+            # A popup's material, over an opaque window of the background's colour.
+            p, wid = new("toplevel 360 260 %02x%02x%02x" % BG)
+            for c in ("shape radius 18", "shape commit"):
+                p(c)
+            w = byid(wid)
+            # Centred on (10, 10) of the window, moved by (170, 120): its
+            # centre 130 points or more from the window's edges.
+            r = p(f"popup-at 170 120 120 80 {LIGHT}")
+            p("material popup rects 0 0 120 80 0")
+            p("material popup commit")
+            # The pointer's picture is drawn over everything: an earlier case's
+            # drag (stacked) left it at this very point on OpenGL ES (the move
+            # cases, pixman only, take it elsewhere). Shown here on both
+            # painters, then taken away before the popup is judged.
+            want = over(LIGHT, saturate(BG))
+            becomes(w["x"] + 150, w["y"] + 100, want)
+            ask(ctl, {"cmd": "test_motion", "x": w["x"] + 178, "y": w["y"] + 125})
+            time.sleep(0.2)
+            under = px(w["x"] + 180, w["y"] + 130)
+            print(f"    NOTE {name}: popup: with the pointer at +178,+125 the point +180,+130 is {under}, want {want} away from it", flush=True)
+            ask(ctl, {"cmd": "test_motion", "x": 1, "y": 1})
+            ok, got = becomes(w["x"] + 180, w["y"] + 130, want)
+            if not ok:
+                rows = png_rgba(ask(ctl, {"cmd": "picture"}, timeout=30)["png"])[2]
+                grid = [[pixel(rows, round((w["x"] + gx) * scale), round((w["y"] + gy) * scale)) for gx in range(140, 330, 20)]
+                        for gy in range(90, 230, 15)]
+                print(f"    NOTE {name}: popup: window at {w['x']},{w['y']}, the popup at +170,+120 120x80; "
+                      f"pixels from +140,+90 every 20 across, 15 down: {grid}; stats {stats()}", flush=True)
+            check(ok, f"{name}: a popup's material: {got} ({r}) (popup)")
+            p.close()
+            probes.remove(p)
+            # One window alone whose blur fails every frame: three failing
+            # frames in a row turn the blur off, the clients told (state 0)
+            # and the log saying it once. It comes back by itself: one
+            # blur tried again after a wait (10 s, shortened here to 0.3 s by
+            # the check's `retry_ms`), doubling at each failure; the check's
+            # switch is turned off, the try is drawn, and the clients are told
+            # after a whole frame with none failing, once.
+            p, wid = new(f"toplevel 240 160 {LIGHT}")
+            p("material win rects 0 0 240 160 0")
+            p("material win commit")
+            wait_for(lambda: stats()["kept"] >= 1, 3)
+            in_log = lambda what: sum(what in l for l in open(logname, errors="replace"))
+            told, tried, again, told_on = (lambda: in_log("frames in a row had a blur failing"),
+                                           lambda: in_log("a blur tried again failed"), lambda: in_log("a blur tried again was drawn"),
+                                           lambda: in_log("the clients are told the blur is drawn again"))
+            s0, t0, r0, a0, o0 = stats(), told(), tried(), again(), told_on()
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
+            ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
+            off = wait_for(lambda: not ask(ctl, {"cmd": "material"})["drawn"], 3)
+            # The frame the turning off asks for: nothing admitted in it.
+            wait_for(lambda: stats()["admitted"] == 0, 2)
+            s1, t1 = stats(), told()
+            # Still failing at the first try (0.3 s).
+            failed_try = wait_for(lambda: tried() > r0, 3)
+            # Blurs made to fail no more: that alone does not end it; the next try does.
+            ask(ctl, {"cmd": "set_material", "on": True, "fail": False})
+            back = wait_for(lambda: ask(ctl, {"cmd": "material"})["drawn"] and stats()["kept"] >= 1, 5)
+            check(bool(off) and t1 - t0 == 1 and s1["failed"] - s0["failed"] == 3 and s1["admitted"] == 0
+                  and bool(failed_try) and bool(back) and again() - a0 == 1 and told_on() - o0 == 1,
+                  f"{name}: one window whose blur fails every frame: off {bool(off)} after {s1['failed'] - s0['failed']} failures, "
+                  f"said {t1 - t0} times, {s1['admitted']} admitted while off; a try that failed {bool(failed_try)}; "
+                  f"back by itself {bool(back)}, the try said {again() - a0} times, the clients told {told_on() - o0} times (failing)")
+            p.close()
+            probes.remove(p)
+            # A client's buffer that imported cleanly is made unreadable (its
+            # pool's file cut under it) while a material sits over it. What
+            # happens to the main frame, to that client and to the blur is
+            # printed; judged: the compositor lives on, and the blur is still
+            # drawn (a failing frame counts once toward its health, and three
+            # in a row would be needed to turn it off).
+            pa, wa = new("toplevel 360 260 01336699")
+            pf, wf = new(f"toplevel 120 80 {LIGHT}")
+            for c in ("shape drag 0 0 120 40", "shape commit"):
+                pf(c)
+            back, front = byid(wa), byid(wf)
+            ask(ctl, {"cmd": "test_drag", "x": front["x"] + 60, "y": front["y"] + 15, "to_x": back["x"] + 180, "to_y": back["y"] + 115})
+            wait_for(lambda: byid(wf)["x"] == back["x"] + 120, 5)
+            pf("material win rects 0 0 120 80 0")
+            pf("material win commit")
+            wait_for(lambda: stats()["kept"] >= 1, 3)
+            count = lambda what: sum(what in l for l in open(logname, errors="replace"))
+            s0, nd0 = stats(), count("frame not drawn")
+            cut = pa("pool-cut")
+            # A frame of the output (the pointer moved over the back window),
+            # then frames where the material is blurred again.
+            ask(ctl, {"cmd": "test_motion", "x": back["x"] + 20, "y": back["y"] + 200})
+            time.sleep(0.3)
+            bench = ask(ctl, {"cmd": "bench", "frames": 5, "reblur": True}, timeout=60)
+            time.sleep(0.5)
+            pic = ask(ctl, {"cmd": "picture"}, timeout=30)
+            s1, drawn = stats(), ask(ctl, {"cmd": "material"})["drawn"]
+            try:
+                a_said = pa("binds compositor 1 end", timeout=10)
+            except Exception as e:  # the probe itself gone
+                a_said = f"no answer ({type(e).__name__})"
+            print(f"    NOTE {name}: a buffer made unreadable under a material: pool-cut {cut!r}; frames not drawn "
+                  f"{count('frame not drawn') - nd0}; bench {'ok' if bench.get('ok') else bench.get('error')}; a picture "
+                  f"{'ok' if pic.get('ok') else pic.get('error')}; its client then answers {a_said!r}; the blur: "
+                  f"{s1['blurs'] - s0['blurs']} made, {s1['failed'] - s0['failed']} failed, drawn {drawn} (unreadable)", flush=True)
+            check(comp.poll() is None and drawn and s1["failed"] - s0["failed"] <= 2,
+                  f"{name}: a buffer made unreadable under a material: the compositor lives on {comp.poll() is None}, the blur "
+                  f"drawn {drawn}, {s1['failed'] - s0['failed']} blurs failed (at most 2) (unreadable)")
+            for pr in (pf, pa):
+                try:
+                    pr.close()
+                except Exception:
+                    pass
+                probes.remove(pr)
+            # The bounds where they enter, as protocol errors.
+            for cmds, word in ((["material win ints 1 2 3"], "too_many"),
+                               (["material win rects " + " ".join(["0 0 10 10 0"] * 17)], "too_many"),
+                               (["material win rects 0 0 10 10 33"], "bad_radius"),
+                               (["material win rects 0 0 10 10 -1"], "bad_radius"),
+                               (["material win rects 0 0 10 10 0", "material win second"], "already_has"),
+                               (["material win gone"], "gone")):
+                pe, _ = new("toplevel 100 80 777777")
+                answers = [pe(c) for c in cmds]
+                check(answers[-1].startswith("dead") and wait_for(lambda: logged(word), 2),
+                      f"{name}: {' then '.join(c[:40] for c in cmds)}: a protocol error `{word}`: {answers[-1][:60]} (bounds)")
+            pe, _ = new("toplevel 100 80 777777")
+            a = [pe(c) for c in ("material win rects 0 0 10 10 0", "material win destroy", "material win rects 0 0 20 20 0", "material win commit")]
+            check(a == ["ok"] * 4, f"{name}: destroyed, then a new object for the same surface: {a} (bounds)")
+            for pr in probes:
+                pr.close()
+            probes.clear()
+            # Many materials, each about the output's size: admitted while
+            # their pictures hold at most PICTURES_OUTPUTS (2) outputs' worth,
+            # so at most 2 blurs a frame; held with the passes' own at most 4;
+            # the others drawn without; at rest they ask for no frame.
+            n = 8
+            for k in range(n):
+                pr, _ = new(f"toplevel {SIZE[0] - 40} {SIZE[1] - 40} {LIGHT}")
+                pr(f"material win rects 0 0 {SIZE[0] - 40} {SIZE[1] - 40} 0")
+                pr("material win commit")
+            wait_for(lambda: stats()["materials"] == n, 5)
+            s0, f0 = stats(), frames(ctl)
+            ask(ctl, {"cmd": "bench", "frames": 10, "reblur": True}, timeout=300)
+            s1, f1 = stats(), frames(ctl)
+            out_bytes = SIZE[0] * SIZE[1] * 4
+            blurs, drawn = s1["blurs"] - s0["blurs"], 10 + (f1 - f0)
+            check(s1["materials"] == n and blurs <= 2 * drawn and s1["admitted"] == 2 and s1["without"] > s0["without"]
+                  and s1["bytes"] <= 4 * out_bytes,
+                  f"{name}: {n} materials of about an output each: {blurs} blurs in {drawn} frames (at most 2 a frame), "
+                  f"{s1['admitted']} admitted (2), {s1['without'] - s0['without']} drawn without, "
+                  f"{s1['bytes'] / out_bytes:.2f} outputs held, pictures and the passes' together (at most 4) (bound)")
+            quiet = wait_for(lambda: (lambda a: (time.sleep(1.0), frames(ctl) == a)[1])(frames(ctl)), 6, 0)
+            check(quiet, f"{name}: those {n} materials at rest: a second with no frame (bound)")
+        finally:
+            for pr in probes:
+                pr.close()
+            stop(comp, log)
+            listener.close()
+
+    for scale in (1, 2, 1.5):
+        run_at(scale)
+
+
 # Steps run only when named with --only: their tools are built by a job of
 # their own (the workflow's touchpad job builds desktop/touchpad and runs
 # touchpad_replay), so the four parts do not count or run them.
@@ -10515,6 +11426,9 @@ STEP_SECONDS = {
     # T377, the readings' checks: pixman 1.2 s, gles 10.2 s on the remote
     # build machine (with the 6,000 subsurfaces of the overlap bound).
     "corners_review": (2, 15),
+    # T530: 14.3 s pixman, 14.8 s gles on the remote build machine (three
+    # compositors, 20 pictures), one and a half times that for a runner.
+    "materials": (25, 23),
     # T369, T449: not yet measured on a runner; 2.4 s on an arm64 build machine, both renderers.
     "scrolling": (3, 3),
     # T370: not yet measured on a runner; 0.1 s on an arm64 build machine.
@@ -10532,6 +11446,9 @@ STEP_SECONDS = {
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
     "focus_after_menu": (8, 8),
+    # T583: 17.7 s pixman, 17.8 s gles on the remote build machine, the
+    # same at 2 and at 4 CPUs; not yet measured on a runner.
+    "popup_keyboard": (19, 19),
     # T448: measured on run 51007547152 (16.5 s pixman, 16.7 s gles).
     "corner_grips": (17, 17),
     # T448, second round: 47.9 s pixman, 48.6 s gles on run 51032730457; the
@@ -10631,7 +11548,7 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, pieces, pieces_review, faults, unreadable, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:

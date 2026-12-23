@@ -121,6 +121,22 @@ try:
     answer, line = out.both(lambda l: "write" in l, is_value(lambda v: v["isMuted"] is True))
     report(answer and answer["result"] == "done" and line is not None, "set-mute", json.dumps(line))
 
+    # How long the session manager's tool takes to set a value, run as the helper runs it: what
+    # the helper's bound on it (2 s) is measured against.
+    times = []
+    for i in range(20):
+        t = time.monotonic()
+        wpctl("set-volume", "@DEFAULT_AUDIO_SINK@", "0.55" if i % 2 else "0.5")
+        times.append((time.monotonic() - t) * 1000)
+    times.sort()
+    print(f"INFO sound-real.tool-time: wpctl set-volume, 20 runs: {times[0]:.0f} ms at least, {times[10]:.0f} ms the median, "
+          f"{times[-1]:.0f} ms at most", flush=True)
+    wpctl("set-volume", "@DEFAULT_AUDIO_SINK@", "0.55")
+    while out.next(0.5) is not None:
+        pass
+    objects = sum(1 for o in json.loads(subprocess.run(["pw-dump", "--no-colors"], capture_output=True, text=True).stdout or "[]"))
+    print(f"INFO sound-real.server-size: {objects} objects", flush=True)
+
     # At rest: the helper and its monitor, 10 s.
     time.sleep(1.0)
     monitor = children(helper.pid)

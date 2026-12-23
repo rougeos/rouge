@@ -79,8 +79,15 @@ pub const MAX_BODY_BYTES: usize = MAX_URIS * (MAX_URI_BYTES + 8) + MAX_PLATFORM_
 pub const MAX_PER_SECOND: usize = 10;
 /// The most calls of all callers together in any second.
 pub const MAX_PER_SECOND_ALL: usize = 50;
-/// The most refused callers remembered.
+/// The most callers remembered, of each of the three kinds [`Verdicts`] keeps.
 pub const MAX_VERDICTS: usize = 256;
+/// How long the look under a caller's own root may take (`/.flatpak-info`), for a caller whose
+/// root is not the app's (T584): on our image a look takes microseconds; past this the caller is
+/// refused (`CallerStalled`) and the read is left to the kernel, counted (crate::stuck).
+pub const ROOT_READ_WITHIN: Duration = Duration::from_millis(200);
+/// How long a caller that was refused without being remembered (its process could not be read,
+/// our question failed) is refused again without a question being asked about it.
+pub const ASK_AGAIN_AFTER: Duration = Duration::from_secs(1);
 /// The longest a unit's name may be (systemd's own bound).
 pub const MAX_UNIT_NAME_BYTES: usize = 255;
 /// How much of a text from outside a log line holds.
@@ -145,6 +152,10 @@ pub enum Refusal {
     /// then (a mount that does not answer), or None when earlier opens still wait on such paths
     /// (crate::opens::MAX_STUCK) and this one was not begun.
     Stalled { path: Option<String> },
+    /// The caller's process, read for whether it is a sandbox's, did not answer within
+    /// [`ROOT_READ_WITHIN`] (a root of its own on a file system that does not answer), or earlier
+    /// reads still wait (crate::stuck::MAX_STUCK) and this one was not begun. Never remembered.
+    CallerStalled,
 }
 
 impl Refusal {
@@ -165,7 +176,7 @@ impl Refusal {
             Refusal::OpensNothing => "com.rougeos.Launch.OpensNothing",
             Refusal::KindNotOpened { .. } => "com.rougeos.Launch.KindNotOpened",
             Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
-            Refusal::Stalled { .. } => "com.rougeos.Launch.Stalled",
+            Refusal::Stalled { .. } | Refusal::CallerStalled => "com.rougeos.Launch.Stalled",
         }
     }
 
@@ -212,8 +223,13 @@ impl Refusal {
                 crate::opens::JUDGE_WITHIN.as_secs()
             ),
             Refusal::Stalled { path: None } => format!(
-                "earlier opens still wait on paths that do not answer ({} of them): nothing was opened; try again once they do",
-                crate::opens::MAX_STUCK
+                "earlier reads for launches still wait on a disk, a network folder or a caller's file system that do not answer ({} of them): nothing was opened; try again once they do",
+                crate::stuck::MAX_STUCK
+            ),
+            Refusal::CallerStalled => format!(
+                "the caller's process could not be read in time: its own root did not answer within {} ms, or earlier reads still wait on ones that do not ({} of them)",
+                ROOT_READ_WITHIN.as_millis(),
+                crate::stuck::MAX_STUCK
             ),
         }
     }
@@ -250,9 +266,23 @@ pub enum Read {
     Gone,
     /// Our own question failed: the connection it went on, or its answer in time.
     Transport,
+    /// The look under the caller's own root did not answer within [`ROOT_READ_WITHIN`], or was
+    /// not begun for earlier ones still stuck (crate::stuck).
+    Stalled,
 }
 
 impl Read {
+    /// Its kind, for a trace line.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Read::Known(_) => "Known",
+            Read::Unreadable => "Unreadable",
+            Read::Gone => "Gone",
+            Read::Transport => "Transport",
+            Read::Stalled => "Stalled",
+        }
+    }
+
     pub fn caller(&self) -> Option<&Caller> {
         match self {
             Read::Known(c) => Some(c),
@@ -268,6 +298,23 @@ impl Read {
 /// again on its next call. What those cost is bounded by [`Questions`].
 pub fn is_remembered(read: &Read) -> bool {
     matches!(read, Read::Known(_))
+}
+
+/// Whether a caller sees our root, from two links under `/proc` (T584): its mount namespace
+/// (`/proc/PID/ns/mnt`) is ours (`ours`, None when ours could not be read), and its root
+/// (`/proc/PID/root`) is `/`. A caller in a chroot, or in a mount namespace of its own (whose root
+/// may also read as `/`), does not: its root is looked under.
+pub fn is_our_root(ns: &std::path::Path, root: &std::path::Path, ours: Option<&std::path::Path>) -> bool {
+    ours == Some(ns) && root == std::path::Path::new("/")
+}
+
+/// Rules 1 to 3 for what reading a caller came to: [`check_caller`], and a read whose look under
+/// the caller's root did not answer in time refused as that (`CallerStalled`).
+pub fn check_read(read: &Read, own_uid: u32) -> Result<(), Refusal> {
+    if *read == Read::Stalled {
+        return Err(Refusal::CallerStalled);
+    }
+    check_caller(read.caller(), own_uid)
 }
 
 /// Rules 1 to 3: whether calls from this caller may be acted on. `caller` is None when its
@@ -744,29 +791,93 @@ impl Said {
     }
 }
 
-/// The refusals given to callers by their unique name on the bus, which the bus never gives to
-/// another connection: a refused caller is refused again without its process being read or the
-/// bus asked. At most [`MAX_VERDICTS`], the oldest forgotten first.
+/// What is known of a caller by its unique name on the bus, which the bus never gives to another
+/// connection (T584): a caller allowed before is allowed again, and one refused before refused
+/// again, without its process being read or the bus asked. A caller refused without being
+/// remembered (its process could not be read, our question failed) is refused again, with the
+/// same refusal, for [`ASK_AGAIN_AFTER`]: so one connection costs at most one question a second,
+/// whatever it sends.
+///
+/// Each of the three is at most [`MAX_VERDICTS`] names, the oldest forgotten first, with no watch
+/// on the bus for names that leave: a name is never given again, so what is kept of it stays true
+/// while it lives, and costs only its place once it has gone. A name forgotten, from any of the
+/// three, is asked about again on its next call: being full never turns a refusal into an
+/// allowance, nor an allowance into a refusal.
+///
+/// What an allowance trusts: that the connection's process stays the one that was read. A process
+/// that hands its open connection to another could as well pass that one's calls on itself. Its
+/// control group, the key of the rate, is the one read at its first call: a process that moves
+/// itself to another group keeps its first key, and can't get past the rate by connecting again.
 #[derive(Default)]
 pub struct Verdicts {
-    refused: HashMap<String, Refusal>,
-    order: VecDeque<String>,
+    allowed: Kept<String>,
+    refused: Kept<Refusal>,
+    recent: Kept<(Instant, Refusal)>,
+}
+
+/// What [`Verdicts`] knows of a caller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Known {
+    /// Allowed by rules 1 to 3 before: its control group, for the rate.
+    Allowed(String),
+    /// Refused before: remembered, or refused less than [`ASK_AGAIN_AFTER`] ago.
+    Refused(Refusal),
+    /// Not known: its process is to be read.
+    Ask,
 }
 
 impl Verdicts {
-    /// The refusal this unique name was given, if any.
-    pub fn refused(&self, unique: &str) -> Option<Refusal> {
-        self.refused.get(unique).cloned()
+    /// What is known of `unique` at `now`.
+    pub fn known(&self, unique: &str, now: Instant) -> Known {
+        if let Some(cgroup) = self.allowed.get(unique) {
+            return Known::Allowed(cgroup.clone());
+        }
+        if let Some(why) = self.refused.get(unique) {
+            return Known::Refused(why.clone());
+        }
+        match self.recent.get(unique) {
+            Some((at, why)) if now.saturating_duration_since(*at) < ASK_AGAIN_AFTER => Known::Refused(why.clone()),
+            _ => Known::Ask,
+        }
     }
 
-    /// Remembers a refusal of the caller itself (rules 1 to 3; not one of its calls).
-    pub fn remember(&mut self, unique: &str, why: Refusal) {
-        if self.refused.insert(unique.to_string(), why).is_none() {
+    /// Keeps what a question about `unique` came to: `read`, and `verdict`, rules 1 to 3 applied
+    /// to it ([`check_read`]).
+    pub fn note(&mut self, unique: &str, read: &Read, verdict: &Result<(), Refusal>, now: Instant) {
+        match (read, verdict) {
+            (Read::Known(caller), Ok(())) => self.allowed.insert(unique, caller.cgroup.clone()),
+            (read, Err(why)) if is_remembered(read) => self.refused.insert(unique, why.clone()),
+            (_, Err(why)) => self.recent.insert(unique, (now, why.clone())),
+            // Rules 1 to 3 never allow a caller that was not read.
+            (_, Ok(())) => {}
+        }
+    }
+}
+
+/// At most [`MAX_VERDICTS`] values by unique name, the oldest put in forgotten first.
+struct Kept<V> {
+    values: HashMap<String, V>,
+    order: VecDeque<String>,
+}
+
+impl<V> Default for Kept<V> {
+    fn default() -> Self {
+        Kept { values: HashMap::new(), order: VecDeque::new() }
+    }
+}
+
+impl<V> Kept<V> {
+    fn get(&self, unique: &str) -> Option<&V> {
+        self.values.get(unique)
+    }
+
+    fn insert(&mut self, unique: &str, value: V) {
+        if self.values.insert(unique.to_string(), value).is_none() {
             self.order.push_back(unique.to_string());
         }
         while self.order.len() > MAX_VERDICTS {
             if let Some(old) = self.order.pop_front() {
-                self.refused.remove(&old);
+                self.values.remove(&old);
             }
         }
     }
@@ -1077,18 +1188,68 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_caller_is_remembered_by_its_unique_name() {
+    fn a_caller_is_known_by_its_unique_name_allowed_refused_or_refused_a_while() {
+        let t = Instant::now();
         let mut v = Verdicts::default();
-        v.remember(":1.5", Refusal::Sandboxed);
-        assert_eq!(v.refused(":1.5"), Some(Refusal::Sandboxed));
-        assert_eq!(v.refused(":1.6"), None);
+        let ok = Read::Known(caller(1000, TERMINAL));
+        let sandboxed = Read::Known(caller(1000, FLATPAK));
+        v.note(":1.4", &ok, &check_read(&ok, 1000), t);
+        v.note(":1.5", &sandboxed, &check_read(&sandboxed, 1000), t);
+        v.note(":1.6", &Read::Unreadable, &check_read(&Read::Unreadable, 1000), t);
+        v.note(":1.7", &Read::Stalled, &check_read(&Read::Stalled, 1000), t);
+        assert_eq!(v.known(":1.4", t), Known::Allowed(TERMINAL.into()));
+        assert_eq!(v.known(":1.5", t), Known::Refused(Refusal::Sandboxed));
+        assert_eq!(v.known(":1.6", t), Known::Refused(Refusal::UnknownCaller));
+        assert_eq!(v.known(":1.7", t), Known::Refused(Refusal::CallerStalled));
+        assert_eq!(v.known(":1.8", t), Known::Ask);
+        // A second on, the two that were not read are asked about again; the others never are.
+        let later = t + ASK_AGAIN_AFTER;
+        assert_eq!(v.known(":1.6", later), Known::Ask);
+        assert_eq!(v.known(":1.7", later), Known::Ask);
+        assert_eq!(v.known(":1.4", later + Duration::from_secs(3600)), Known::Allowed(TERMINAL.into()));
+        assert_eq!(v.known(":1.5", later + Duration::from_secs(3600)), Known::Refused(Refusal::Sandboxed));
+        // Read at last, the caller is known by that read from then on.
+        v.note(":1.6", &ok, &check_read(&ok, 1000), later);
+        assert_eq!(v.known(":1.6", later), Known::Allowed(TERMINAL.into()));
+    }
+
+    #[test]
+    fn a_caller_sees_our_root_only_in_our_mount_namespace_at_its_root() {
+        use std::path::Path;
+        let ours = Path::new("mnt:[4026531841]");
+        assert!(is_our_root(ours, Path::new("/"), Some(ours)));
+        // A chroot in our namespace.
+        assert!(!is_our_root(ours, Path::new("/home/u/jail"), Some(ours)));
+        // A namespace of its own, whose root reads as `/` from ours.
+        assert!(!is_our_root(Path::new("mnt:[4026532999]"), Path::new("/"), Some(ours)));
+        // Ours not read: every caller's root is looked under.
+        assert!(!is_our_root(ours, Path::new("/"), None));
+    }
+
+    #[test]
+    fn being_full_forgets_the_oldest_and_never_turns_a_refusal_into_an_allowance() {
+        let t = Instant::now();
+        let mut v = Verdicts::default();
+        let ok = Read::Known(caller(1000, TERMINAL));
+        let other = Read::Known(caller(1001, TERMINAL));
+        v.note(":1.1", &other, &check_read(&other, 1000), t);
+        v.note(":1.2", &Read::Unreadable, &check_read(&Read::Unreadable, 1000), t);
+        v.note(":1.3", &ok, &check_read(&ok, 1000), t);
         for i in 0..(MAX_VERDICTS + 10) {
-            v.remember(&format!(":2.{i}"), Refusal::OtherUser);
+            let name = format!(":2.{i}");
+            v.note(&name, &other, &check_read(&other, 1000), t);
+            v.note(&name, &Read::Gone, &check_read(&Read::Gone, 1000), t);
+            v.note(&format!(":3.{i}"), &ok, &check_read(&ok, 1000), t);
         }
-        assert!(v.refused.len() <= MAX_VERDICTS);
-        // The oldest go first.
-        assert_eq!(v.refused(":1.5"), None);
-        assert_eq!(v.refused(&format!(":2.{}", MAX_VERDICTS + 9)), Some(Refusal::OtherUser));
+        for kept in [&v.allowed.values.len(), &v.refused.values.len(), &v.recent.values.len()] {
+            assert!(*kept <= MAX_VERDICTS);
+        }
+        // Forgotten, each is asked about again: none is allowed without a read.
+        for name in [":1.1", ":1.2", ":1.3"] {
+            assert_eq!(v.known(name, t), Known::Ask, "{name}");
+        }
+        assert_eq!(v.known(&format!(":2.{}", MAX_VERDICTS + 9), t), Known::Refused(Refusal::OtherUser));
+        assert_eq!(v.known(&format!(":3.{}", MAX_VERDICTS + 9), t), Known::Allowed(TERMINAL.into()));
     }
 
     #[test]

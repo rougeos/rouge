@@ -1,9 +1,10 @@
 # The play set of the dev/TEST image (T299), one app a line: its name (an app of ours is
 # /usr/lib/rouge/apps/NAME), a tab, its label on the development strip, then, tab separated,
 # any KEY=VALUE settings for its environment ($XDG_RUNTIME_DIR in a value is expanded) and any
-# options for kit-react start (a field that begins with --).
-tasks	Tasks	TASKS_DIR=/usr/share/rouge/dev/tasks-sample	--size 1100x720 --title-bar hidden
+# options for kit-react start (a field that begins with --). An app's window size and title bar
+# are its package.json's (kit.size, kit.titleBar; kit T561): a flag here would override them.
+tasks	Tasks	TASKS_DIR=/usr/share/rouge/dev/tasks-sample
 demo	Demo	DEMO_DB=$XDG_RUNTIME_DIR/rouge-dev-demo.db
-files	Files	--size 980x600 --title-bar hidden
-messages	Messages	--size 980x640 --title-bar hidden
+files	Files
+messages	Messages
 gtk	GTK dialog	GTK_CSD=0

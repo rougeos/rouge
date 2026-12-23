@@ -27,6 +27,50 @@ Each entry says what changed, and one of:
 - **New**: something an app can start using.
 - **Note**: nothing to change; worth knowing.
 
+## 2026-12-23
+
+- **New. A launch whose caller cannot be read in time is refused `com.rougeos.Launch.Stalled`**
+  (T584, step 1; [proposals/opens.md](proposals/opens.md), the limits). An app's launches are
+  bounded against one local client:
+  - A caller whose own root is not the app's (a chroot, a mount namespace of its own) has its root
+    looked under for a sandbox's mark. A look that does not answer within 200 ms is refused, and
+    so is any such caller while four looks are stuck. An open while they are stuck is refused too,
+    with the same error, saying that earlier reads still wait.
+  - A caller that gets `Stalled` asks again later: nothing reached the app. Our launcher says so
+    and ends, status 1. The launcher, a terminal and the shell share the app's root and are never
+    looked under.
+  - A caller is remembered by its name on the bus, allowed or refused. One that could not be read
+    is refused again for a second without a question.
+  - Nothing in an app changes.
+
+- **Note. A start of an app's unit with no launch opens nothing now** (T584;
+  [proposals/opens.md](proposals/opens.md), "An app the bus starts"). For an app without
+  `kit.runsWithoutWindow`, its unit started by hand (`systemctl --user start app-<id>.service`),
+  or by the bus for a message that is no launch (a ping, an introspection), shows no window and
+  runs none of the app's code. It serves its name for 60 s, so a launch that comes meanwhile is
+  still its first, and then ends.
+  - To open an app from a terminal, run its launcher, as its desktop entry does (`kit-react start`
+    in the app's folder, or the entry's `Exec`). It starts the unit and hands it an `activate`.
+  - A kept app (`kit.runsWithoutWindow`) whose start was made for a refused call no longer ends
+    after its 60 s. It goes on windowless, as at sign-in, so a start of it with no window that met
+    that start in the meantime holds.
+  - The 60 s are counted from the first refused call; later refused calls no longer move the end.
+  - Nothing in an app changes.
+
+- **New. System values: the media player shown, and pressing it** (T587, D228).
+  `useSystemValue(player.current)` gives the player the bar shows, among those on the session bus
+  (MPRIS): `player` (a number), `name`, `title`, `artist`, `state` (`playing`, `paused`,
+  `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious`. `isPresent: false` with no
+  player; `noService` with no session bus.
+  - The player shown is the last to start playing, and the one before it when it goes.
+  - `useSystemWrite(player.current)` gives `set({ action, player })`, the action `play`, `pause`,
+    `next` or `previous`, and `player` the number of the player it was pressed on: a press that
+    lands after another player is shown is `superseded` and touches nobody.
+  - The text is another app's: bounded, with control characters made spaces and the bidirectional
+    controls dropped. The value changes at most ten times a second.
+  - The package's README has an example controller, `useNowPlaying`: `kit/packages/system/README.md`.
+  - Not on the image yet, as for the battery and the sound.
+
 ## 2026-12-22
 
 - **New. System values: the sound output, and setting it with `useSystemWrite`** (T570, D228).
@@ -63,8 +107,8 @@ Each entry says what changed, and one of:
 - **Act. An app that opens files or folders declares what it opens** (`kit.opens`, T558;
   [app-structure.md](app-structure.md), "Launches"). An open launch of a kind the app does not
   declare is refused before any of its code runs, by the bus and by `kit-react start --open`; an
-  app without `kit.opens` is given no `open` at all. Files will declare `["inode/directory"]` when its
-  handler lands (T557); until then it declares nothing. Also:
+  app without `kit.opens` is given no `open` at all. Files declares `["inode/directory"]`, with its
+  handler (T557). Also:
   - its desktop entry's Exec ends with `--files %F` (new: `kit-react start --files PATH...`, every
     argument after it a path, none included), and its unit starts with `--from-bus`: an app the
     bus starts for a refused call shows nothing and runs none of its code, stays 60 s for a call it

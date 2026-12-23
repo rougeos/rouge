@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-22T23:58Z
+updated: 2026-12-23T03:32Z
 ---
 
 ## Goal
@@ -185,3 +185,38 @@ What is not known yet and comes first, as a short written design: where each val
   - One correction to that commit's message, which cannot be rewritten: its last clause is wrong. What landed is a piece's takesSystemKeys declaration, not anything about app ids; changes.md has it right.
   - The merge with main's reconciler was clean but no run had seen it: a kit run and a desktop run on main are started for the day's landings.
 - 2026-12-22T23:58Z The coordinator, 2026-12-22T23:58Z: nobody is at work on this task now, by the coordinator's word. Its bar half is on main. Step 2, the bar's volume, waits for three follow-ups to the sound family that the system-values agent lands first (T570: a bound on the volume tool's run, a smaller model, a comment), since the bar would be its first user. Its agent spent the evening on T573, closed with a measurement, and holds nothing until the brief for step 2.
+- 2026-12-23T01:38Z The coordinator, 2026-12-23T01:38Z: quiet by design, not stuck. Step 2 (the bar's volume overlay) is briefed and its agent waits for the sound source's follow-up to be on main, since it starts from main. That follow-up's first hosted run failed on two things outside the sound code (a check that misread a new table, and the engine's own threads counted as wakeups); both are fixed and its second run is green on arm64 and on its x86_64 half now. The agent starts when I say it has landed.
+- 2026-12-23T01:55Z Step 2 started (the bar's volume overlay), as the coordinator briefed: branch kit/t555-bar-volume from main at ed7230fc.
+- 2026-12-23T02:05Z Step 2, first build pushed: kit/t555-bar-volume at 8f093f82 (1bb97343 and a merge of main).
+  - The volume keys on the feed set the output through useSystemWrite(sound.output); the pill shows what is read back.
+  - The look is the prototype's (icon by step, the faint level when muted, the 16 steps, 1.5 s stay).
+  - The stand-in sound server follows every write; the menubar part builds the helper and checks keys, mute, a held key, a change from elsewhere and no service.
+  - A remote run of the menubar part is under way.
+- 2026-12-23T02:17Z Step 2 checked on the remote machine (run 20261223-021540-2749, branch head 09cae7f7): the menubar part passed, every line.
+  - Volume keys, mute, a held key with quick writes (every step written, 94% to 50% in 0.27 s) and with half-second writes (only the first and last written, the words 50%, 44%, 6%), a change from elsewhere (gone 1.6 s after), no service (nothing shown or written).
+  - The part now builds the system helper: 10 to 11 s on the remote machine with its crates already fetched, 217 MB of build.
+  - No hosted run: that is the coordinator's word.
+- 2026-12-23T02:18Z The coordinator, 2026-12-23: step 2 (the bar's volume) is written on kit/t555-bar-volume (09cae7f7): the three volume keys set the default output through the system value's write, and the pill shows the level read back, whoever changed it, with the prototype's look. The coordinator looked at the canvas entry's picture (56%, muted, full, silent) and read the controller; the menubar part passes on the build machine by its agent; a hosted run on both architectures is started.
+  - The agent's choices where the prototype says nothing, by the classic behaviour (D63): steps of a sixteenth from the nearest step, the keys never amplify, up or down while muted unmutes, a key at the limit still shows the pill; no service or no output: nothing shows.
+  - Not yet seen on real hardware: a held key at the real tool's speed.
+- 2026-12-23T02:39Z The coordinator, 2026-12-23: hosted run 51226706214 on 09cae7f7 failed in the first behaviour shard, and not on the overlay: the menu bar's part now builds the sound helper, and the shards' container has no Rust (cargo not found, exit 127, after 22 s). Every other job of the run is green, 0 FAIL.
+  - The fix, with the agent: the build job, which has Rust, builds the helper and hands it to the shards with the other built files; the part only looks for it. One path added to the workflow; the OS coordinator is told.
+- 2026-12-23T02:44Z Hosted run 51226706214 failed in the menubar part's own build: the behaviour shards' box has no cargo. Fixed at 54915db5, as the coordinator set it:
+  - the build job builds the helper (stage system-helper) and puts it beside the native module, kit/target/addon/kit-system; the hand-over step carries it, and the shards set its execute bit with vinput's;
+  - the part takes the helper from there or a checkout's build, builds it only where cargo is, and otherwise menubar.py says so in one FAIL line.
+  - Remote run 20261223-024103-06a2, cargo off the PATH: with the helper beside the addon every line passed; with neither, only FAIL menubar.system-helper, the other lines passing. The helper's stage took 11 s there.
+- 2026-12-23T03:28Z Docs follow-up pushed: kit/t555-docs at f2b28538, Markdown only.
+  - kit/docs/ci.md: the system-helper stage in the build job's row, 32 s arm64 and 29 s x86_64 (hosted run 51231011661), and the menubar part's helper in the shards' notes.
+  - The bar's README: where the checks' helper comes from; reduced motion has no source in the system's values or the framework yet.
+  - Scratch removed in my worktree and on remote slot 2.
+- 2026-12-23T03:29Z The coordinator, 2026-12-23: step 2, the volume, landed on main as c42f49d1 (one signed commit, 14 files), on hosted run 51231011661 read by the coordinator: both architectures green, 0 FAIL, no failed stage, the 12 volume lines passing on each.
+  - The keys: one sixteenth from the nearest step, never past full; mute keeps the level; up or down while muted unmutes; a change made elsewhere shows the same pill; no sound service, nothing shown.
+  - The first hosted run had failed: the bar's checks built the helper in a test box with no Rust. The build job now builds it (32 s arm64, 29 s x86_64) and hands it over; the OS coordinator was told the figures before the workflow change landed and saw no reason to hold it.
+  - Docs follow-up landed as f5e8a415.
+  - Left of this task: the brightness (waits for the base's value), now playing from the player value (on main since 61507078), and the held key at the real tool's write speed, for the laptop's trial. The coordinator's own look at the pill is in progress.
+- 2026-12-23T03:30Z Step 3 started (now playing in the running bar, from player.current): branch kit/t555-now-playing from main at a8d638da. A design note goes to the coordinator before any build.
+- 2026-12-23T03:32Z Step 3 design note sent to the coordinator, before any build.
+  - Four places where the real data forces a difference: no artwork, no position, no spectrum, and buttons the player cannot use.
+  - Proposed for each: the placeholder square, the player's name in the panel's lower row, the level left out until step 4, and quieter unpressable buttons. All go behind a compare entry.
+  - Also proposed: the media keys act on the shown player.
+  - Waiting for the coordinator's rulings.

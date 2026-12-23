@@ -6,15 +6,15 @@ hand: the package [`@rouge-kit/system`](../packages/system) starts one per famil
 watch of one of its values, and ends it after the last, by closing its input.
 
 It is a child of the app, on a pipe. It listens on no socket and takes no name on a bus, and
-holds no privilege of its own: it reads the system bus, and starts the sound server's tools, as
-the app's user. (So it is not a service for the outside-review rule of
+holds no privilege of its own: it reads the system bus and the session bus, and starts the sound
+server's tools, as the app's user. (So it is not a service for the outside-review rule of
 `agents/outside-reviews.md`; that changes if it ever gains a socket or a bus name.)
 
 ## The protocol
 
 Lines of JSON on its standard output, one a message.
 
-- The first line is `{"protocol":1,"family":"power"}`. The package refuses a helper of another
+- The first line is `{"family":"power","protocol":1}`. The package refuses a helper of another
   number, and does not start it again: its values stay unknown, and the reason is on the app's
   standard error.
 - Then a line for a source each time what it holds changes:
@@ -25,16 +25,18 @@ Lines of JSON on its standard output, one a message.
   `{"write":"sound.output","id":7,"value":{"volume":0.4}}`, and its answer as a line out:
   `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
   `detail`, the service's own words), `unavailable` (nothing to write to: no service, no output,
-  no tool), `invalid` (not a value the source takes; no tool is run) or `superseded` (a later
-  write of the same kind replaced it before it ran). A write is a request: the value the app
-  shows afterwards is the one read back.
+  no tool, or one that did not answer), `invalid` (not a value the source takes; no tool is run)
+  or `superseded` (a later write of the same kind replaced it before it ran, or, for the player,
+  another player is shown). A write is a request: the value the app shows afterwards is the one
+  read back.
 - When it ends for any other reason (the bus went, it failed), every value of its family is
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
   end to 30, and 1 again once one has run a minute.
 
 Nothing in the helper polls. Between two changes its threads sleep in a read: for power the
 runtime's on the bus and the input's; for sound the monitor's reader, the input's and the main
-loop's on its channel. The checks below count their wakeups.
+loop's on its channel; for the player the runtime's (which holds its loop) and the input's. The
+checks below count their wakeups.
 
 ## The families
 
@@ -63,20 +65,94 @@ vector and never through a shell, and links no library of theirs:
 
 - `pw-dump --monitor --no-colors` to follow it. Its output is another program's, read as
   untrusted text (`helper/src/dump.rs`): an object over 1 MB is skipped whole, one that does not
-  parse is skipped, both are counted on standard error, nothing panics. What it says of an object
-  is merged by id (its info's props and params, the default metadata by key), so a change that
-  names only what changed is read right; the default output is the one the session manager's
-  `default` metadata names. When it ends (the server went away), the value is `noService` and it
-  is started again after a pause, 1 second doubled to 60. Not installed, the value is
-  `noService` and nothing is started again.
+  parse is skipped, both are counted on standard error, nothing panics. Only what the source
+  reads is kept: the `default` metadata's one entry for the default output, and of each node its
+  names, its loudest channel's gain and its mute; every other object (clients, ports, links,
+  devices) is dropped as it is read. What it says of a node or that metadata is merged by id, so
+  a change that names only what changed is read right; the default output is the one the
+  session manager's `default` metadata names. At most 256 nodes are kept (a desktop's server has
+  some tens, but any local program can make it hold more): past that a new node is not kept,
+  and a default output that is not among those kept is `unknown`, not absent, until the monitor
+  starts again. When it ends (the server went away), the value is `noService` and it is started
+  again after a pause, 1 second doubled to 60. Not installed, the value is `noService` and
+  nothing is started again.
 - `wpctl set-volume ID VOL` and `wpctl set-mute ID 0|1` to set it, the id being the default
   output's integer id and the volume a number from 0 to 1 written with three decimals, both
   checked before the tool is run. One write runs at a time; those that wait run in the order they
   came, and one is replaced by a later write of its own kind (volume, mute) only. A refusal is
-  the tool's first line that is not the server's own log line.
+  the tool's first line that is not the server's own log line. A tool that has not ended after
+  2 seconds is ended and reaped, whether or not it has closed its output, its write answered
+  `unavailable` ("the session manager's tool did not answer in 2 s"), and the next write goes on;
+  against a server that answers it takes 4 to 6 ms (20 runs, PipeWire 1.6.12 on aarch64).
 
 With no session manager (no `default` metadata) the value is `noService`: the server answers, but
 nothing says which output is the default.
+
+### `player`
+
+One source, `player.current`: the media player shown, among the players that announce themselves
+on the session bus by the media player interface (MPRIS, names under `org.mpris.MediaPlayer2.`).
+The helper subscribes to two things the bus filters for it, the namespace's names changing owner
+and the players' `PropertiesChanged`, so that the bus's other traffic never wakes it; it lists the
+players once at the start and reads each whole (`GetAll` of the root and the player interfaces), in
+a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody.
+
+- **Which player.** The last to start playing; when it goes, the one that started before it. With
+  none seen to start since the helper started, the first playing one, then the first paused one,
+  then the first, in the order of their names. So two apps' helpers can show different players
+  until one starts playing; the bar's is the one that matters.
+- **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
+  player, never a bus name), `name` (its `Identity`), `title` and `artist` (`xesam:title`, and
+  `xesam:artist` joined with ", "), `state` (`playing`, `paused`, `stopped`), and `canPlay`,
+  `canPause`, `canGoNext`, `canGoPrevious` (all false when its `CanControl` is). No position and
+  no artwork.
+- **Another app's text.** `name` is cut to 128 characters, `title` and `artist` to 256. Control
+  characters (C0, C1, the line and paragraph separators) become a space, the bidirectional
+  controls go, the ends are trimmed, and nothing left is `null`.
+- **Ten lines a second at most.** A player can change its title as often as it likes; the helper
+  wakes for each, the app does not. A change that comes 100 ms or more after the last line goes
+  at once; one that comes sooner waits for the 100 ms to end, a later one replacing it. So a press
+  of play after a quiet moment shows with no delay, and no change waits longer than 100 ms.
+- **The cap.** At most 32 players are kept; past that a newcomer is not read (said once on
+  standard error). While a player is there that the helper has not read (past the cap, or one
+  that did not answer, read again at its next change) and none of those read is playing, the
+  value is `unknown`.
+- **The writes.** `{"action":"play"|"pause"|"next"|"previous","player":N}`, a call of the player
+  interface's method, to the player shown and only if `N` is still its number: a write pressed on
+  another player is `superseded` and calls nobody, and so are the waiting ones when the player
+  shown changes. One call at a time; a waiting play or pause is replaced by a later one, skips
+  count, up to eight waiting. A press the player says it cannot do (its `Can` property) is refused
+  at once in the helper's words, as the interface says such a call does nothing; an error of the
+  player's is refused in its words; a player that has not answered in 2 seconds is `unavailable`
+  ("the player did not answer in 2 s"), and the next write goes on.
+- **The bus.** Where `DBUS_SESSION_BUS_ADDRESS` says; without it, zbus takes
+  `$XDG_RUNTIME_DIR/bus`, else `/run/user/<uid>/bus`. No session bus is `noService`, and each
+  write `unavailable`. The bus going ends the helper, and the package starts it again.
+- **A sandboxed app.** The helper runs as the app, on the app's own connection, through its
+  sandbox's filter: it shows what that bus shows the app, and calls only the four methods on the
+  player shown. Under Flatpak an app owns its own player's name with no grant and sees no other
+  (os/docs/flatpak-ceiling.md), so the value is its own player or none; with a `talk` grant on the
+  namespace it sees them all, as it would on the bus by itself.
+
+### What a family costs at rest
+
+Measured on the remote build machine (aarch64), the helper alone, after 10 seconds with no
+wakeup:
+
+| Family | Threads | Resident | Anonymous | Beside it |
+| --- | --- | --- | --- | --- |
+| `power` | 2 | 5.4 MB | 2.4 MB | nothing |
+| `sound`, a server of 122 objects (17 outputs and inputs) | 3 | 9.1 MB | 6.4 MB | its monitor, `pw-dump`: 6.9 MB, 2.6 MB anonymous |
+| `player`, two players on the bus (stand-ins) | 2 | 4.5 to 7.6 MB | 0.3 to 4.4 MB | nothing |
+
+The player's figures are a helper started with two players there, one second after its first
+line: 5.6 MB and 2.4 MB on the remote build machine (aarch64), 7.6 MB and 4.4 MB in the workflow's
+arm64 unit job, and 4.5 MB and 0.3 MB in its x86_64 one (run 51225879831). The helper that ran all
+of `tests/player.py`'s cases, with more than thirty players come and gone, measured 5.6 MB and
+2.5 MB on the arm64 runner and 4.6 MB and 0.4 MB on the x86_64 one.
+
+The sound helper's memory does not grow with the server: with the stand-ins, 400 clients of
+100 KB and 300 more nodes (40 MB of objects) left its anonymous memory at 3.5 MB, as before them.
 
 ## How it is built and checked
 
@@ -103,7 +179,19 @@ python3 tests/licences.py --metadata        # the crates against the list below
   starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
   its helper; and an app that imports the package and watches nothing starts no process and does
   not wake. The 10 seconds begin once every process has been still for 3 seconds: Node's runtime
-  posts one worker job about 2 seconds after an app starts, and is still after it.
+  posts one worker job about 2 seconds after an app starts, and is still after it. An app's
+  wakeups are counted on its own threads; the JavaScript engine's (its scheduler of delayed tasks
+  and its workers, which run the engine's own housekeeping at times of its choosing, seen once
+  more after 5 seconds on a hosted runner) are told beside them and held to at most 4.
+- `fake-player/` is a stand-in media player, for the checks only; it is never shipped: one process
+  a player, so that a check can stop one (SIGSTOP) to make a player that never answers, or hold
+  its reads from its first moment (`--hold`). `tests/player.py` starts a private session bus and
+  checks: no bus, the bus found with no address given, no player, one, two (the last to start
+  playing shown), the shown one ending; the writes (done, pressed on another player, refused in
+  the player's words, one the player cannot do, in order behind a slow call); a call and a read
+  that are not answered (2 seconds each); text of 10,000 characters cut and control characters
+  cleaned; 1000 changes held to ten lines a second and a held change shown within the gap; the
+  cap; and at rest no line and not one wakeup in 10 seconds.
 - `tests/sound.py` runs the helper's sound family with stand-ins for `pw-dump` and `wpctl`
   (`tests/standin/`), which replay the real tools' output recorded under PipeWire 1.6.12 and
   WirePlumber with two null outputs (`tests/sound-recording.json`: the outputs and the default
@@ -142,7 +230,8 @@ Unix socket of `net` and a runtime of one thread; the multi-threaded runtime, th
 processes and the rest are compiled in and never started. Measured: 2 threads at rest, the
 runtime's and the input's.
 
-The list of record. `tests/licences.py` fails when a crate of `Cargo.lock` is not here at its
+The list of record: the two tables headed `| Crate | Version | Licence |` below, and no other table
+of this file. `tests/licences.py` fails when a crate of `Cargo.lock` is not here at its
 version, when one here is not in the lock, or when a licence offers no MIT, Apache-2.0, ISC, BSD
 or Unicode choice. An update of the lock changes this list in the same commit, after the
 framework's coordinator has seen the new crates and their licences.

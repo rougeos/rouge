@@ -8,6 +8,8 @@ bring in a crate, or a licence, that nobody looked at.
 Fails when a crate of Cargo.lock (but the workspace's own) is not in the list at its version, when
 the list names a crate the lock does not hold, when a licence of the list has no MIT, Apache-2.0,
 ISC, BSD or Unicode choice, or (with --metadata) when cargo reads another licence than the list's.
+The list is the tables headed `| Crate | Version | Licence |`, and nothing else of the file: another
+table of the same shape (the families' costs) is not a crate.
 """
 import json, os, re, subprocess, sys, tomllib
 
@@ -57,15 +59,45 @@ def has_allowed_choice(expr):
 
 with open(os.path.join(root, "Cargo.lock"), "rb") as f:
     lock = tomllib.load(f)
-own = {"kit-system", "kit-system-fake-power"}
+own = {"kit-system", "kit-system-fake-power", "kit-system-fake-player"}
 locked = {(p["name"], p["version"]) for p in lock["package"] if p["name"] not in own}
 
-listed = {}
+HEADER = "| Crate | Version | Licence |"
+
+
+def crates_table(text):
+    """The rows of the tables whose header is HEADER (the crates built, and those only in the lock):
+    {(crate, version): licence}, or an error. Other tables of the file, of any shape, are not read."""
+    lines = text.splitlines()
+    starts = [i for i, l in enumerate(lines) if l.strip() == HEADER]
+    if not starts:
+        return None, f"README.md has no table headed {HEADER!r}"
+    rows, bad = {}, []
+    for start in starts:
+        for line in lines[start + 2:]:
+            if not line.startswith("|"):
+                break
+            m = re.match(r"^\| `([^`]+)` \| ([^ |]+) \| ([^|]+?) \|$", line.strip())
+            if m:
+                rows[(m.group(1), m.group(2))] = m.group(3).strip()
+            else:
+                bad.append(line)
+    return rows, (f"rows of a crates' table not read as a crate: {bad}" if bad else None)
+
+
+# The reading itself, on a file with tables of the same shape before and after the crates' ones.
+sample = ("| Family | Threads | Resident |\n| --- | --- | --- |\n| `power` | 2 | 5.4 MB |\n\n"
+          f"{HEADER}\n| --- | --- | --- |\n| `a` | 1.0.0 | MIT |\n\nText.\n\n"
+          f"{HEADER}\n| --- | --- | --- |\n| `b` | 2.0.0 | Apache-2.0 |\n\n"
+          "| Other | Version | Licence |\n| --- | --- | --- |\n| `c` | 3.0.0 | GPL-3.0 |\n")
+if crates_table(sample) != ({("a", "1.0.0"): "MIT", ("b", "2.0.0"): "Apache-2.0"}, None):
+    failed.append(f"the crates' table is not read alone from a file with other tables: {crates_table(sample)}")
+
 with open(os.path.join(root, "README.md")) as f:
-    for line in f:
-        m = re.match(r"^\| `([^`]+)` \| ([^ |]+) \| ([^|]+?) \|", line)
-        if m:
-            listed[(m.group(1), m.group(2))] = m.group(3).strip()
+    listed, error = crates_table(f.read())
+if error:
+    failed.append(error)
+listed = listed or {}
 
 for crate in sorted(locked - set(listed)):
     failed.append(f"{crate[0]} {crate[1]} is in Cargo.lock but not in README.md's list of crates")

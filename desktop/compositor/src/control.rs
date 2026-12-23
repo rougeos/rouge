@@ -123,8 +123,21 @@ const DEADLINE: Duration = Duration::from_secs(5);
 #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
 enum Request {
     Info,
+    /// The materials' blurs (blur.rs): whether drawn, and their work.
+    Material,
+    /// Materials drawn or not; clients are told (material.rs).
+    /// `freeze`: pixman's materials while they move, "auto" (the rule),
+    /// "on" or "off" (blur.rs, `Cache::freeze`).
+    /// `fail` (the check's): every blur fails, to show what a failing blur costs.
+    /// `retry_ms` (the check's): the first wait before a blur failing everywhere is tried
+    /// again (schedule.rs, `Health`; 10 s otherwise). Both only with test input on (a headless
+    /// compositor started for the check); like every request here, on the control socket
+    /// (mode 0600, off unless asked), never on the Wayland socket: no client reaches them.
+    SetMaterial { on: bool, freeze: Option<String>, fail: Option<bool>, retry_ms: Option<u64> },
     Windows,
-    Picture,
+    /// The output's last frame as a PNG; `rect` (x, y, width, height in pixels): only that part
+    /// of it, cut to the output (a check sampling frames quickly).
+    Picture { rect: Option<[i32; 4]> },
     Frames,
     /// Each output's scale, its default and why.
     Scale,
@@ -191,7 +204,9 @@ enum Request {
     /// A button (default the left, 0x110) pressed or released at (x, y);
     /// `still`: where the pointer stands, with no motion first (x and y
     /// unused), so that a focus the scene left stale is what a press meets.
-    /// `time_us` as for `test_scroll`.
+    /// `state` "release-press": released and pressed again in this one
+    /// request, with no frame between (a grab let go and taken again within
+    /// a frame). `time_us` as for `test_scroll`.
     TestButton { x: f64, y: f64, state: String, button: Option<u32>, still: Option<bool>, time_us: Option<u64> },
     /// The quiet time after a take-out ended now (mode.rs), so that a
     /// check need not wait ten seconds before each part.
@@ -221,8 +236,9 @@ enum Request {
     TestHold { phase: String, fingers: Option<u32>, cancelled: Option<bool>, time_us: Option<u64>, device: Option<u32> },
     Close { id: u64 },
     /// `frames` frames of the whole scene drawn in full, each waited for:
-    /// their times (headless only).
-    Bench { frames: usize },
+    /// their times (headless only); `reblur`: every material blurred again
+    /// each frame (blur.rs), as when all behind them moves.
+    Bench { frames: usize, reblur: Option<bool> },
     /// A window's corner radius in points, declared for it (until the shape
     /// protocol, stage 4); 0 takes it away.
     TestRadius { id: u64, radius: u32 },
@@ -548,7 +564,7 @@ fn pump(conn: &Shared, state: &mut Comp) {
     };
     let line = String::from_utf8_lossy(&line);
     let (answer, payload) = match serde_json::from_str::<Request>(line.trim()) {
-        Ok(Request::Picture) if state.control_picture_busy => {
+        Ok(Request::Picture { .. }) if state.control_picture_busy => {
             (json!({"ok": false, "error": "busy: another picture is being sent"}), None)
         }
         Ok(req) => handle_request(state, req),
@@ -787,6 +803,42 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
         }
         Request::DesktopCorners => json!({"ok": true, "desktop_corners": state.corners_report()}),
         Request::Feed => json!({"ok": true, "feed": state.feed_report()}),
+        Request::Material => json!({"ok": true, "drawn": state.material_global.drawn, "stats": state.backend.material_stats()}),
+        Request::SetMaterial { on, freeze, fail, retry_ms } => {
+            let freeze = match freeze.as_deref() {
+                None => Ok(None),
+                Some("auto") => Ok(Some(None)),
+                Some("on") => Ok(Some(Some(true))),
+                Some("off") => Ok(Some(Some(false))),
+                Some(_) => Err("freeze: auto, on or off"),
+            };
+            // Failing every blur is the check's alone.
+            let freeze = if (fail.is_some() || retry_ms.is_some()) && !state.test_input { Err("fail, retry_ms: test input is off") } else { freeze };
+            match freeze {
+                Err(e) => json!({"ok": false, "error": e}),
+                Ok(f) => {
+                    // The desktop's choice: not one the blur's return would undo. On, while
+                    // the blur is off for a failure, is left to its return (render.rs): the
+                    // clients are not told on and then off again.
+                    if !(on && state.material_global.off_for_failure) {
+                        state.material_global.off_for_failure = false;
+                        state.material_global.set_drawn(on);
+                    }
+                    if let Some(f) = f {
+                        state.backend.set_material_freeze(f);
+                    }
+                    if let Some(fail) = fail {
+                        state.backend.set_material_fail(fail);
+                    }
+                    if let Some(ms) = retry_ms {
+                        state.backend.set_material_retry(std::time::Duration::from_millis(ms.clamp(1, 600_000)));
+                    }
+                    state.backend.redraw_all();
+                    state.schedule_redraw();
+                    json!({"ok": true, "drawn": on})
+                }
+            }
+        }
         Request::SetDesktopCorners { radius, corners } => {
             let max = crate::corners::RADIUS_MAX;
             let radius = match radius {
@@ -856,15 +908,18 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             let time = time_us.map_or_else(InputTime::now, InputTime::from_micros);
             let out = state.output_rect();
             let pos = (x.clamp(0.0, out.size.w as f64 - 1.0), y.clamp(0.0, out.size.h as f64 - 1.0)).into();
-            let st = match which.as_str() {
-                "press" => ButtonState::Pressed,
-                "release" => ButtonState::Released,
-                _ => return (json!({"ok": false, "error": "state is press or release"}), None),
+            let states: &[ButtonState] = match which.as_str() {
+                "press" => &[ButtonState::Pressed],
+                "release" => &[ButtonState::Released],
+                "release-press" => &[ButtonState::Released, ButtonState::Pressed],
+                _ => return (json!({"ok": false, "error": "state is press, release or release-press"}), None),
             };
             if still != Some(true) {
                 state.pointer_to(pos, time);
             }
-            state.button_input(button.unwrap_or(BTN_LEFT), st, time);
+            for st in states {
+                state.button_input(button.unwrap_or(BTN_LEFT), *st, time);
+            }
             json!({"ok": true})
         }
         Request::TestQuietOver => {
@@ -1036,7 +1091,7 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
             state.schedule_redraw();
             json!({"ok": true})
         }
-        Request::Bench { frames } => match state.bench_frames(frames.min(500)) {
+        Request::Bench { frames, reblur } => match state.bench_frames(frames.min(500), reblur.unwrap_or(false)) {
             Ok(ms) => json!({"ok": true, "ms": ms}),
             Err(e) => json!({"ok": false, "error": e}),
         },
@@ -1074,9 +1129,21 @@ fn handle_request(state: &mut Comp, req: Request) -> (Value, Option<Vec<u8>>) {
                 None => json!({"ok": false, "error": "no such window"}),
             }
         }
-        Request::Picture if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
-        Request::Picture => {
-            match state.picture().and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
+        Request::Picture { .. } if !state.backend.is_active() => json!({"ok": false, "error": "the session is paused"}),
+        Request::Picture { rect } => {
+            let cut = |(w, h, data): (u32, u32, Vec<u8>)| -> (u32, u32, Vec<u8>) {
+                let Some([x, y, cw, ch]) = rect else { return (w, h, data) };
+                let (x0, y0) = (x.clamp(0, w as i32) as usize, y.clamp(0, h as i32) as usize);
+                let (x1, y1) = (x.saturating_add(cw).clamp(0, w as i32) as usize, y.saturating_add(ch).clamp(0, h as i32) as usize);
+                let (cw, ch) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
+                let mut out = Vec::with_capacity(cw * ch * 4);
+                for row in y0..y0 + ch {
+                    let at = (row * w as usize + x0) * 4;
+                    out.extend_from_slice(&data[at..at + cw * 4]);
+                }
+                (cw as u32, ch as u32, out)
+            };
+            match state.picture().map(cut).and_then(|(w, h, data)| Ok((w, h, crate::render::encode_png(w, h, &data)?))) {
                 Err(e) => json!({"ok": false, "error": e}),
                 Ok((w, h, png)) => {
                     return (json!({"ok": true, "width": w, "height": h, "bytes": png.len()}), Some(png));
@@ -1171,6 +1238,17 @@ fn windows(state: &Comp) -> Vec<Value> {
             });
             let loc = state.space.element_location(w);
             let size = w.geometry().size;
+            // The opaque region its surface committed (what the scene takes as hiding what is
+            // behind it): ["add" or "sub", x, y, width, height] in surface points; null: none.
+            let opaque = with_states(tl.wl_surface(), |s| {
+                s.cached_state.get::<smithay::wayland::compositor::SurfaceAttributes>().current().opaque_region.clone()
+            })
+            .map(|r| {
+                r.rects
+                    .iter()
+                    .map(|(k, r)| json!([if matches!(k, smithay::wayland::compositor::RectangleKind::Add) { "add" } else { "sub" }, r.loc.x, r.loc.y, r.size.w, r.size.h]))
+                    .collect::<Vec<_>>()
+            });
             let mapped = w.user_data().get::<RefCell<WinData>>().is_some_and(|d| d.borrow().mapped);
             json!({
                 "id": win_id(w),
@@ -1188,6 +1266,7 @@ fn windows(state: &Comp) -> Vec<Value> {
                 "maximized": crate::mode::mode_of(w) == crate::mode::Mode::Maximized,
                 "mode": crate::mode::report(w),
                 "untouched": crate::state::untouched_now(w),
+                "opaque": opaque,
             })
         })
         .collect()

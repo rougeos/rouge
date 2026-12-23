@@ -27,6 +27,10 @@ function validName(value: unknown): value is string {
     && !value.includes("/") && !value.includes("\0");
 }
 
+function storedPath(path: string) {
+  return path.includes("\0") ? "/" + JSON.stringify(path) : path;
+}
+
 function validate(path: string, selected: unknown, direction: string): WindowState {
   if ((path !== "" && !path.split("/").every(validName)) ||
       !Array.isArray(selected) || !selected.every(validName) ||
@@ -116,9 +120,10 @@ export class FilesWindows {
       .map(row => row.window_key);
   }
 
-  create(): string {
+  create(path = ""): string {
+    validate(path, [], "ascending");
     const key = randomUUID();
-    this.db.run("INSERT INTO open_windows VALUES (?, '', '[]', 'ascending')", [key], TABLES);
+    this.db.run("INSERT INTO open_windows VALUES (?, ?, '[]', 'ascending')", [key, storedPath(path)], TABLES);
     return key;
   }
 
@@ -158,7 +163,7 @@ export class FilesWindows {
     const { path, selected, direction } = validate(state.path, state.selected, state.direction);
     const result = this.db.run(
       "UPDATE open_windows SET path = ?, selected = ?, direction = ? WHERE window_key = ?",
-      [path.includes("\0") ? "/" + JSON.stringify(path) : path, JSON.stringify(selected), direction, key], TABLES,
+      [storedPath(path), JSON.stringify(selected), direction, key], TABLES,
     );
     if (!result.changes) {
       throw new Error("Files window no longer open");
