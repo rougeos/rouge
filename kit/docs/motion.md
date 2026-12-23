@@ -87,6 +87,10 @@ These limit how fully a purpose can be written today; none changes the values.
 - **A gesture's speed** cannot be handed to a spring from app code; the `drag` prop's release keeps
   it inside the renderer.
 - **No delay or stagger** (`delay-*` is an error).
+- **`transition` beside a spring class wins over it**, in both resolvers and whatever the order:
+  `transition motion-move` moves on `transition`'s own 0.15 s, not on Move (found 2026-12-23; the
+  same for `transition spring-smooth`, which the notch's title pill writes). Write a purpose's
+  class alone.
 - **The core's own defaults are not the set yet**: the `layout` prop's spring (0.45 s, bounce 0.2),
   a drag's return (0.5 s, bounce 0.35), the entrance and exit curves above. Moving them is the next
   stage, place by place, with the owner.
@@ -101,3 +105,83 @@ These limit how fully a purpose can be written today; none changes the values.
 - The canvas, Foundations / Motion: "Motion: the standard set (compare)" plays each purpose on a
   real motion beside the other sets and the references; "Motion: the curves, plotted (compare)"
   draws them.
+
+## Appendix: where motion is today
+
+Every motion of the library, the shell and the prototypes the owner has seen, read on 2026-12-23
+(after `main` at dc9c90e9), with the purpose of the set it would take. Nothing here has moved onto
+the set yet: which places do is the owner's to say, place by place. Canvas pages and the demo apps
+are left out; loops (spinner, shimmer, dots, `loop-*`, the caret's blink) are outside the set.
+
+**Settled by the owner, left as they are** (not reopened): the switch (T147; D229); the now-playing
+panel and the shell bar's overlay pill, on their "Current" motion (T313, T344: "0.3s is the right
+duration, with bounce 0.15 and 50% overlap"); the animated number's queue and blur trail, and
+CrossFade's queue (T283, T342); and, as the coordinator lists them, the lock screen's timings and
+the window animation the owner tuned. (The code reads the last two as not tuned: the lock screen's
+0.7 s is a knob's default of three, and the window page's values are its defaults, the owner
+having said "There are some configurations that I like" without sending them.)
+
+### The framework's defaults and tokens
+
+| Place | Where | Today | Would take |
+| --- | --- | --- | --- |
+| An entrance or exit with no spring of its own | `crates/core/src/theme.rs` (`ENTER_CURVE`, `EXIT_CURVE`), `design/theme.css` | 150 ms ease-out (0, 0, 0.2, 1) in, 120 ms ease-in (0.4, 0, 1, 1) out; scrim 140 ms | Appear |
+| The `layout` prop's default | `theme.rs` (`LAYOUT_SPRING`) | 0.45 s, bounce 0.2 (used by no product code) | Resize |
+| A drag's return when it names none | `theme.rs` (`DRAG_RETURN_SPRING`) | 0.5 s, bounce 0.35, about 7% past | Follow |
+| A bound value's smoothing; a shared-element morph | `theme.rs` (`BIND_SMOOTHING`, `MATCHED_SPRING`) | 0.35 s; 0.4 s; no bounce | Follow; Move |
+| A bare `transition` | both resolvers | a spring of 0.15 s, no bounce | State |
+| The named springs | `theme.css`, `utilities.css` | `spring-expand` 0.35 s / 0.25; `spring-settle` 0.35 s / 0.15 | Resize |
+| The spring classes | `utilities.css` | `spring` 0.5 / 0.25, `-smooth` 0.5 / 0, `-snappy` 0.3 / 0.1, `-bouncy` 0.55 / 0.45, `-slow` 0.9 / 0.2 | Resize or Move |
+| The toggle and morph tokens | `theme.css` | 250 ms; 300 ms ease-morph | State; Resize |
+| The scroll bar: fade out, widen, a page's glide | `theme.css`, the backend's `scroll_bar.rs` | 240 ms ease-in-out; 85 ms; 0.24 s spring (fitted to AppKit) | left: fitted to the platform |
+| Reduced motion's fade | the renderer | at most 180 ms ease-in-out | the rule above |
+
+### The components
+
+| Place | Where | Today | Would take |
+| --- | --- | --- | --- |
+| The switch's thumb and track | `switch.tsx` | 250 ms overshoot, played exactly; track 250 ms | settled: left |
+| The animated number's roll and places | `animatedNumber.tsx` | `spring-settle`; the queue 120 ms into a roll | State and Resize (the spring was "a proposal"; the queue is settled) |
+| CrossFade's fade and box | `crossFade.tsx` | 250 ms ease-out, run as a 0.25 s spring; the box on `spring-settle` | Appear; Resize |
+| Dialog, popover, tooltip, menu, select, the launcher's panel | `dialog.tsx`, `popover.tsx`, `tooltip.tsx`, `menuList.tsx` | no motion (D70) | Appear, if ever given one |
+| Sidebar disclosure, segmented control, checkbox, radio, slider, buttons | the components | no motion (D62) | State or Resize, if ever |
+
+### The shell and the prototypes
+
+| Place | Where | Today | Would take |
+| --- | --- | --- | --- |
+| The notification column's edge | `apps/prototypes/desktop/desktop.tsx` (`CROP_MOTION`) | spring 0.45 s, no bounce, both ways; provisional "until the system's standard curves are set (T291)" | Move: 0.4 s in, 0.3 s back |
+| The notification column's content | the same | zoom from 96% and fade, 60 ms behind the edge, on the edge's spring | Appear: 0.25 s in, 0.2 s out |
+| Banners, the side panel's center, quick tiles | `notificationCenter.tsx`, `quickTile.tsx` | no motion | Appear, Dismiss, State |
+| The overlay pill in the shell's bar; its content | `apps/shell-menubar` (`overlay.ts`, `barCenter.tsx`) | spring 0.3 s / 0.15 both ways; content 0.2 s with blur, 50% overlap | settled: left |
+| The now-playing panel ("Current") | `apps/prototypes/desktop/nowPlaying.ts` | spring 0.3 s / 0.15; fades 200 ms | settled: left |
+| Now playing in the notch | `nowPlaying.ts`, `nowPlayingMover.tsx` | 0.3 s ease-in-out (0.8, −0.001, 0.2, 1), played exactly | Move (the owner: "pretty good for now") |
+| The notch's title pill | `nowPlayingNotch.tsx`, `barFillet.tsx` | `transition spring-smooth`, so 0.15 s (see "`transition` beside a spring class") | Resize, Appear |
+| The bar item's title width; the item appearing and leaving | `nowPlayingIndicator.tsx`, `nowPlayingTitle.tsx` | `spring-settle`; the core's default entrance and exit, with blur | Resize; Appear |
+| The album art's flip | `nowPlayingArtwork.tsx` | 2 × 160 ms, each a 0.15 s ease-in-out run as a spring | State |
+| The level bars | `nowPlayingLevel.tsx` | a spring of one sample's time, following data | none: driven by data |
+| The lock screen leaving at sign-in; the desktop behind it | `lockScreen.tsx`, `lockScreen.canvas.tsx` | spring 0.7 s (a knob: 0.5, 0.7, 1); the desktop from 94% on it | left (see above) |
+| Window open and close, five kinds | `apps/prototypes/windows/motion.ts` | open 0.3 s / 0.1, close 0.24 s / 0; fades 90 to 216 ms; other kinds 0.16 to 0.32 s | left (see above) |
+| The launcher, the app grid | `launcherPanel.tsx`, `combinedLauncher.tsx` | no motion | Appear, if ever |
+| Our compositor's windows | `desktop/compositor` | no animation | the window animation, when it is built |
+
+### Where the difference is largest
+
+Among the places not settled, today against the set, by how much it would change what is seen:
+
+1. **A drag's return** (0.5 s, bounce 0.35, about 7% past; Follow is 0.3 s with none): the most
+   bounce in the framework, and two thirds longer.
+2. **An entrance or exit with no spring of its own** (150 ms ease-out, 120 ms ease-in; Appear is a
+   spring of 0.25 s and 0.2 s): every element that fades in or out without a spring, the bar's
+   now-playing item among them; the exit accelerates away today and arrives softly on the set.
+3. **`spring-settle`** (0.35 s, bounce 0.15; Resize is 0.3 s with none): CrossFade's box, the
+   animated number's places and the bar item's title.
+4. **The `layout` prop's default** (0.45 s, bounce 0.2): as large a change, but no product code
+   uses it.
+5. **The notification column** is among the closest already (0.45 s against Move's 0.4 s); it
+   would close faster (0.3 s) and reveal its content on Appear's shorter spring.
+
+Compare entries: the notification column in "Desktop: notifications and controls on black
+(compare)", Motion: "The standard motion"; the next three in Foundations / Motion, "Motion:
+appearing and leaving, today and the standard (compare)", "Motion: a drag's return, today and the
+standard (compare)" and "Motion: changes of size, today and the standard (compare)".
