@@ -292,7 +292,9 @@ values as unknown, and is started again after a pause.
 `folders.standard` starts no process: it is files alone, read in the app's own, one operation at
 a time, with watches on the directories on the way and nothing running between changes. Measured on
 the build machine (2026-12-23, x86_64): the first value 0.6 to 2.8 ms after the watch, which itself
-returns at once, and one wakeup in 2 seconds at rest.
+returns at once, and one wakeup in 2 seconds at rest. A change by any program directly inside a
+folder on the way (Home itself, the settings folder) wakes the app; one that is not of a name it
+follows is passed over with nothing read.
 
 The helper is found through `KIT_SYSTEM_HELPER`, else beside the framework's native module
 (`KIT_ADDON`), else, in a checkout, in `kit/system/target/release`. Not found, the values stay unknown, and the app's
