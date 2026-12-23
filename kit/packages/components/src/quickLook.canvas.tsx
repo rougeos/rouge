@@ -91,7 +91,7 @@ const samples = () => made ??= [
   pictured("Lake at dusk.jpg", "image/jpeg", 1600, 1000, 210),
   pictured("Coastal trail.jpg", "image/jpeg", 1500, 1000, 20),
   pictured("Bell tower.png", "image/png", 400, 3200, 260),
-  pictured("Highland panorama.png", "image/png", 6400, 400, 190),
+  pictured("Desert hills.png", "image/png", 6400, 400, 190),
   pictured("No thumbnail yet.png", "image/png", 1200, 1200, 330, false),
   sample("Damaged.jpg", "image/jpeg", undefined, { failure: "corrupt" }),
   sample("Garden plan.pdf", "application/pdf", undefined, { failure: "unsupported" }),
@@ -238,6 +238,6 @@ export const Browse = entry("Over a List of Files", () => <Preview><Stepping /><
 export const Waiting = entry("Waiting for the Picture", () => <Preview><Still name="Lake at dusk.jpg" isWaiting /></Preview>, { ...settings, moving: ["ql-loading"] });
 export const Shown = entry("Picture", () => <Preview><Still name="Lake at dusk.jpg" /></Preview>, settings);
 export const Tall = entry("Very Tall", () => <Preview><Still name="Bell tower.png" /></Preview>, settings);
-export const Wide = entry("Very Wide", () => <Preview><Still name="Highland panorama.png" /></Preview>, settings);
+export const Wide = entry("Very Wide", () => <Preview><Still name="Desert hills.png" /></Preview>, settings);
 export const Damaged = entry("Damaged", () => <Preview><Still name="Damaged.jpg" /></Preview>, settings);
 export const NoPreview = entry("No Preview", () => <Preview><Still name="Garden plan.pdf" /></Preview>, settings);
