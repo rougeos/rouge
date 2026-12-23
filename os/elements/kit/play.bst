@@ -3,7 +3,7 @@
 # os/files/product-absent names this element.
 #
 #   /usr/lib/rouge/apps/<name>/              each app: package.json (its declaration) and dist/app.mjs
-#                                            (tasks, demo, files, messages, dev-strip)
+#                                            (tasks, demo, messages, dev-strip)
 #   /usr/lib/rouge/dev/apps.list             the set, one app a line (os/files/kit-play/apps.list)
 #   /usr/libexec/rouge-dev/rouge-dev-app     opens one window of an app of the set, as
 #                                            app-<id>@<random>.service in app.slice
@@ -12,6 +12,11 @@
 #                                            reserves space (reserves = yes; T351)
 #   /usr/lib/systemd/user/rouge-dev-apps.service
 #                                            Tasks and the demo at the start of a graphical session
+#
+# The set's Files is the real one (com.rougeos.Files), apps/files.bst's, which
+# the image starts at sign-in with no window: the opener's start hands it
+# its launch, and its window opens in that process (T519). The Files
+# prototype is no longer built.
 #
 # Built from our repository at a pinned commit of main with no network, the
 # same way and from the same commit as kit/launcher.bst (and so the module):
@@ -24,7 +29,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 3f948386f2240bcd6e57000c3a12329ce43f9485
+  ref: dda277c7f645d9cbc897d323f1ec4e6af154ba87
 - kind: local
   path: files/kit-play
   directory: os-play
@@ -43,6 +48,8 @@ build-depends:
 
 depends:
 - kit/launcher.bst
+# The set's Files.
+- apps/files.bst
 
 variables:
   kitdir: '%{prefix}/lib/rouge/kit'
@@ -78,13 +85,12 @@ config:
     build tasks src/main.tsx src/app.css
     build demo src/main.tsx src/app.css
     build dev-strip src/main.tsx src/app.css
-    build prototypes/files main.tsx ../app.css
     build prototypes/messages main.tsx ../app.css
-  # Every app of the list is installed, and every installed app is in the
-  # list; each declares the id the opener reads.
+  # Every app of the list is installed (Files by apps/files.bst), and every
+  # app installed here is in the list; each declares the id the opener reads.
   - |
     set -eu
-    for d in tasks demo dev-strip prototypes/files prototypes/messages; do
+    for d in tasks demo dev-strip prototypes/messages; do
       node -e '
         const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).kit || {};
         if (!/^io\.rouge\./.test(d.id || "")) { console.error(process.argv[1] + ": no kit.id io.rouge.*"); process.exit(1); }
@@ -92,6 +98,8 @@ config:
     done
     names=$(grep -v '^#' os-play/apps.list | grep -v '^$' | cut -f1 | grep -vx gtk | sort | tr '\n' ' ')
     [ "$names" = "demo files messages tasks " ] || { echo "apps.list names '$names'"; exit 1; }
+    grep -q '"id": "com.rougeos.Files"' "%{appsdir}/files/package.json" \
+      || { echo "%{appsdir}/files is not Files (apps/files.bst)"; exit 1; }
   - |
     set -eu
     cd kit/apps/dev-strip
@@ -111,7 +119,6 @@ config:
     inst tasks tasks
     inst demo demo
     inst dev-strip dev-strip
-    inst prototypes/files files
     inst prototypes/messages messages
   - install -Dm644 os-play/apps.list "%{install-root}%{devdir}/apps.list"
   - install -Dm755 os-play/rouge-dev-app "%{install-root}%{prefix}/libexec/rouge-dev/rouge-dev-app"

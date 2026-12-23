@@ -32,7 +32,7 @@ sources:
 - kind: git_repo
   url: github:rougeos/rouge.git
   track: main
-  ref: 3f948386f2240bcd6e57000c3a12329ce43f9485
+  ref: dda277c7f645d9cbc897d323f1ec4e6af154ba87
 - kind: local
   path: files/kit-launcher
   directory: os-launcher
@@ -113,9 +113,11 @@ config:
     while IFS= read -r line; do [ "$line" = "$want" ] && exit 0; done < ../../../background.shell
     echo "background.shell: no line '$want'"; exit 1
   # The menu bar (T430), after the background (order 20). Its declaration
-  # (package.json: kit.hasWindow false, kit.readsShellFeed true) gives the
-  # piece its `feed = yes`; `--reserves` its `reserves = yes`, the bar keeping
-  # its band from windows. The three lines are checked.
+  # (package.json: kit.hasWindow false, kit.readsShellFeed true,
+  # kit.takesSystemKeys true) gives the piece its `feed = yes` and its
+  # `keys = system` (T555: the compositor tells it of the system keys and Caps
+  # Lock, which no app then gets); `--reserves` its `reserves = yes`, the bar
+  # keeping its band from windows. The four lines are checked.
   - |
     cd kit/apps/shell-menubar
     node ../../packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
@@ -126,7 +128,7 @@ config:
       --order 20 --reserves --out ../../../menu-bar.shell
     cat ../../../menu-bar.shell
     for want in "command = %{bindir}/kit-react start --app %{appsdir}/menu-bar --bundle %{appsdir}/menu-bar/dist/app.mjs" \
-                "reserves = yes" "feed = yes"; do
+                "reserves = yes" "feed = yes" "keys = system"; do
       found=no
       while IFS= read -r line; do [ "$line" = "$want" ] && found=yes; done < ../../../menu-bar.shell
       [ "$found" = yes ] || { echo "menu-bar.shell: no line '$want'"; exit 1; }

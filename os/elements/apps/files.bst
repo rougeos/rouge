@@ -1,0 +1,165 @@
+# Files (com.rougeos.Files, apps/files), the first app of ours in the image
+# (D203: a plain program of the image, not a Flatpak; T519): the app, the
+# three files the session starts it through, and its start at sign-in with
+# no window (D225, points 1 and 2; T518). TEST and dev images only for now,
+# as the framework it runs on: os/files/product-absent names this element.
+# How an app of ours gets into the image, for the next one: os/docs/apps.md.
+#
+#   /usr/lib/rouge/apps/files/             package.json (its declaration) and dist/app.mjs
+#   /usr/share/applications/com.rougeos.Files.desktop
+#                                          its desktop entry, DBusActivatable=true
+#   /usr/share/dbus-1/services/com.rougeos.Files.service
+#                                          the session bus starts it through the user manager
+#   /usr/lib/systemd/user/app-com.rougeos.Files.service
+#                                          its unit, in app.slice, started with --windowless
+#   /usr/lib/systemd/user/app-com.rougeos.Files.service.d/50-at-sign-in.conf
+#                                          ordered after graphical-session.target, stopped with it
+#                                          (os/files/apps/at-sign-in.conf)
+#   /usr/lib/systemd/user/graphical-session.target.wants/app-com.rougeos.Files.service
+#                                          started by the session's target, with no window
+#
+# Built offline as apps/files/README.md ("Offline build") says, from our
+# repository at the commit kit/node-host.bst is pinned to (the bundle talks
+# to the native module through its protocol): the workspace prepared with
+# the image's resolver and the framework's build tools, then the app's own
+# build command. The three session files are written by the framework's
+# command (`kit-react service-files`, kit/packages/cli/node/service-files.mjs)
+# from the app's declaration and installed unchanged; a fault in what it
+# writes is the framework's to fix, not this element's. Files adds no
+# outside package: its bundle holds React, the reconciler and the scheduler,
+# and kit's icons, whose licences kit/launcher.bst installs.
+kind: manual
+
+sources:
+- kind: git_repo
+  url: github:rougeos/rouge.git
+  track: main
+  ref: dda277c7f645d9cbc897d323f1ec4e6af154ba87
+- kind: local
+  path: files/kit-launcher
+  directory: os-launcher
+- kind: local
+  path: files/apps/at-sign-in.conf
+  directory: os-apps
+
+build-depends:
+- freedesktop-sdk.bst:public-stacks/buildsystem-make.bst
+- rouge/nodejs.bst
+# For its source-commit: the bundle and the module must come from one commit.
+- kit/node-host.bst
+- kit/tools/esbuild.bst
+- kit/tools/oxc-parser.bst
+- kit/tools/npm-packages.bst
+
+# The launcher (/usr/bin/kit-react), Node and the native module it runs on.
+depends:
+- kit/launcher.bst
+
+variables:
+  kitdir: '%{prefix}/lib/rouge/kit'
+  appsdir: '%{prefix}/lib/rouge/apps'
+  kitbuild: '%{libdir}/rouge-kit-build'
+  userunits: '%{prefix}/lib/systemd/user'
+  appid: com.rougeos.Files
+  unit: app-com.rougeos.Files.service
+
+environment:
+  ESBUILD_BINARY_PATH: '%{kitbuild}/bin/esbuild'
+
+config:
+  build-commands:
+  - |
+    h=$(cat .git/HEAD)
+    case "$h" in "ref: "*) h=$(cat ".git/${h#ref: }") ;; esac
+    m=$(cat "%{kitdir}/source-commit")
+    if [ "$h" != "$m" ]; then
+      echo "apps/files.bst is at commit $h, kit/node-host.bst at $m: move the refs to the same commit"
+      exit 1
+    fi
+    echo "Files and module both at commit $h"
+  # The npm workspace is the repository's root (T244): its package.json
+  # lists the framework's packages and apps, and apps/* (Files, and the
+  # Settings fixture, which needs only its package.json: apps T559).
+  - node os-launcher/node-modules.mjs . "%{kitbuild}/node_modules"
+  # What this element is for, read from the declaration: the id, and that
+  # the app runs without a window (kit.runsWithoutWindow), which gives its
+  # unit --windowless and lets it stay after its last window.
+  - |
+    node -e '
+      const d = JSON.parse(require("fs").readFileSync("apps/files/package.json", "utf8")).kit || {};
+      if (d.id !== "%{appid}" || d.hasWindow !== true || d.runsWithoutWindow !== true) {
+        console.error("apps/files declares", d); process.exit(1); }
+      console.log("apps/files declares", JSON.stringify(d));'
+  # The build, as the README says it.
+  - |
+    set -eu
+    cd apps/files
+    node ../../kit/packages/cli/node/cli.mjs build --entry src/main.tsx --out dist/app.mjs --css src/app.css
+  # The three session files, by the framework's command, for where the app
+  # is installed, into an empty folder. Only what they must say for the
+  # session to start the app as spec 32 and spec 34 ask is checked here
+  # (the names, the bus's unit, app.slice, the start with --windowless); the
+  # files go in as written.
+  - |
+    set -eu
+    out=$PWD/session-files
+    rm -rf "$out"; mkdir "$out"
+    cd apps/files
+    node ../../kit/packages/cli/node/cli.mjs service-files --installed "%{appsdir}/files" --out "$out"
+    cd "$out"
+    got=$(find . -type f | sort | tr '\n' ' ')
+    want="./applications/%{appid}.desktop ./dbus-1/services/%{appid}.service ./systemd/user/%{unit} "
+    [ "$got" = "$want" ] || { echo "service-files wrote '$got', not '$want'"; exit 1; }
+    for f in applications/%{appid}.desktop dbus-1/services/%{appid}.service systemd/user/%{unit}; do
+      echo "--- $f"; cat "$f"
+    done
+    has() { while IFS= read -r line; do [ "$line" = "$2" ] && return 0; done < "$1"; echo "$1: no line '$2'"; exit 1; }
+    has applications/%{appid}.desktop "DBusActivatable=true"
+    has dbus-1/services/%{appid}.service "Name=%{appid}"
+    has dbus-1/services/%{appid}.service "SystemdService=%{unit}"
+    has systemd/user/%{unit} "Slice=app.slice"
+    # The unit's start: one ExecStart, the launcher's start of the installed
+    # app and its bundle, with --windowless as a whole argument. Other
+    # arguments, and their order after `start`, are the generator's (kit T558
+    # adds --from-bus).
+    n=0 line=""
+    while IFS= read -r l; do case "$l" in ExecStart=*) n=$((n + 1)); line=${l#ExecStart=} ;; esac; done < systemd/user/%{unit}
+    [ "$n" = 1 ] || { echo "systemd/user/%{unit}: $n ExecStart lines, 1 expected"; exit 1; }
+    set -- $line
+    [ "${1-} ${2-}" = "%{bindir}/kit-react start" ] || { echo "ExecStart is not '%{bindir}/kit-react start ...': $line"; exit 1; }
+    app=no bundle=no windowless=no prev=""
+    for w in "$@"; do
+      [ "$prev $w" = "--app %{appsdir}/files" ] && app=yes
+      [ "$prev $w" = "--bundle %{appsdir}/files/dist/app.mjs" ] && bundle=yes
+      [ "$w" = --windowless ] && windowless=yes
+      prev=$w
+    done
+    [ "$app $bundle $windowless" = "yes yes yes" ] \
+      || { echo "ExecStart lacks --app %{appsdir}/files, --bundle %{appsdir}/files/dist/app.mjs or --windowless: $line"; exit 1; }
+    # The unit's type is the generator's (exec before kit T579, dbus with
+    # BusName= since): nothing here asks for one. A BusName= line, when there is
+    # one, is the app's id: under Type=dbus a wrong name fails every start.
+    n=0
+    while IFS= read -r l; do
+      case "$l" in BusName=*)
+        n=$((n + 1))
+        [ "${l#BusName=}" = "%{appid}" ] || { echo "systemd/user/%{unit}: $l, BusName=%{appid} expected"; exit 1; } ;;
+      esac
+    done < systemd/user/%{unit}
+    [ "$n" -le 1 ] || { echo "systemd/user/%{unit}: $n BusName lines, at most 1 expected"; exit 1; }
+
+  install-commands:
+  - install -Dm644 apps/files/package.json "%{install-root}%{appsdir}/files/package.json"
+  - install -Dm644 apps/files/dist/app.mjs "%{install-root}%{appsdir}/files/dist/app.mjs"
+  # Root's and 0644, unchanged from what the command wrote.
+  - install -Dm644 session-files/applications/%{appid}.desktop "%{install-root}%{datadir}/applications/%{appid}.desktop"
+  - install -Dm644 session-files/dbus-1/services/%{appid}.service "%{install-root}%{datadir}/dbus-1/services/%{appid}.service"
+  - install -Dm644 session-files/systemd/user/%{unit} "%{install-root}%{userunits}/%{unit}"
+  # At sign-in, with no window (D225, point 1): the session's target wants
+  # the unit, and the drop-in orders it after the target and stops it with
+  # the target, as the desktop's own units are (spec 34, section 3).
+  - install -Dm644 os-apps/at-sign-in.conf "%{install-root}%{userunits}/%{unit}.d/50-at-sign-in.conf"
+  - |
+    set -eu
+    install -d "%{install-root}%{userunits}/graphical-session.target.wants"
+    ln -s "../%{unit}" "%{install-root}%{userunits}/graphical-session.target.wants/%{unit}"
