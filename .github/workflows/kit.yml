@@ -101,15 +101,15 @@ jobs:
         echo "$line"
         { echo "### macos (arm64)"; echo; echo "$line"; } >> "$GITHUB_STEP_SUMMARY"
         exit "$code"
-    - name: Build the window of the flick's check (scroll.mac-flick, T457)
-      # With the module's default features (above): the backend compiled once. The check itself says
-      # when it does not build, so that the other checks run all the same.
+    - name: The same with each of the two faults
       run: |
-        t=$(date +%s); code=0
-        (cd kit && CARGO_BUILD_JOBS=3 cargo build --release -p kit-backend-rune --example mac_flick) >"$KIT_CI_LOGS/mac-flick-build.log" 2>&1 || code=$?
-        mkdir -p kit/target/mac-checks; cp kit/target/addon/kit_node_host.node kit/target/mac-checks/
-        if [ "$code" = 0 ]; then cp kit/target/release/examples/mac_flick kit/target/mac-checks/; else tail -30 "$KIT_CI_LOGS/mac-flick-build.log"; fi
-        echo "the flick's window: exit $code, $(( $(date +%s) - t )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+        cd kit; mkdir -p target/mac-checks; cp target/addon/kit_node_host.node target/mac-checks/
+        for f in told-late shown-early; do
+          git checkout -q -- crates; python3 tests/ci/trial/fault.py $f
+          CARGO_BUILD_JOBS=3 crates/node-host/build-addon.sh >f.log 2>&1 || { tail -20 f.log; exit 1; }
+          cp target/addon/kit_node_host.node target/mac-checks/$f.node
+        done
+        shasum target/mac-checks/*
     - name: Hand the module and that window to the checks on macOS 27 (T1034)
       if: ${{ github.ref == 'refs/heads/main' || inputs.macos }}
       continue-on-error: true  # this job decides a landing; without them only the job macos-27 is red
@@ -120,17 +120,17 @@ jobs:
         if-no-files-found: error
         retention-days: 3
   first-size:
-    name: first-size (indexing ${{ matrix.indexing }})
+    name: first-size (Dock ${{ matrix.dock }})
     needs: macos
-    strategy: { fail-fast: false, matrix: { indexing: ['on', 'off'] } }
+    strategy: { fail-fast: false, matrix: { dock: [shown, hidden] } }
     runs-on: xcode-27
     timeout-minutes: 25
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
-    - if: matrix.indexing == 'off'
-      run: sudo mdutil -a -i off
+    - if: matrix.dock == 'hidden'
+      run: defaults write com.apple.dock autohide -bool true; killall Dock; sleep 3
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: kit-mac-checks
