@@ -9,7 +9,10 @@ pointer in test/app/tableEdit.tsx, read from the accessibility tree and the app'
     the press selects nothing; an accepted press commits once and selects the row pressed;
   - the rows sorted, a row added, the row scrolled out of view, the window made inactive: the field
     stays with its row, its draft and the focus, and nothing is committed;
-  - the row removed: the field goes, nothing is committed, and the table has the focus.
+  - the row removed: the field goes, nothing is committed, and the table has the focus;
+  - rows named by their names and sorted by them, as files are: after a name that moves the row, the
+    row is selected in its new place, and the first Down or Up goes to its neighbor there (the
+    list's cursor stayed on the old name, and the arrow went to the first or the last row).
 
 Linux, in the headless session (tests/lib/session.sh). Not run on macOS.
   python3 table_edit.py"""
@@ -21,7 +24,7 @@ sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, HERE)
 from kitapp import App, find, pointer, window_rect  # noqa: E402
 from focus_at_start import Sway  # noqa: E402
-from behaviour import bounds, check, click, failures, focused, key, out, typed, wait_for, walk  # noqa: E402
+from behaviour import bounds, check, click, failures, focused, key, node, out, typed, wait_for, walk  # noqa: E402
 
 FIELD = "t-edit"
 
@@ -146,6 +149,19 @@ def main():
         check("table-edit.row-removed.commits-nothing", value(a) is None and s["commits"] == before["commits"] and s["cancels"] == before["cancels"], s)
         check("table-edit.row-removed.focus-is-the-tables", focused(a) == ["t"], focused(a))
         check("table-edit.windows-keys-ran-only-to-start", state(a)["renames"] == "4" and state(a)["closes"] == "0", state(a))
+
+        # The new names are neither first nor last, and neither are the rows the arrows must reach.
+        a.inspect.act("do-names")
+        wait_for(lambda: node(a, "t-Apple.txt"))
+        for old, new, arrow, neighbor in (("Apple.txt", "Kiwi", "Down", "Lemon.txt"), ("Peach.txt", "Lime", "Up", "Lemon.txt")):
+            start(a, old)
+            typed(new)
+            key("Return")
+            wait_for(lambda: out(a, "selected") == f"{new}.txt")
+            s = {"focused": focused(a), "selected": out(a, "selected"), "value": value(a)}
+            check(f"table-edit.renamed-elsewhere.stays-selected.{arrow.lower()}", s == {"focused": ["t"], "selected": f"{new}.txt", "value": None}, s)
+            key(arrow)
+            check(f"table-edit.renamed-elsewhere.{arrow.lower()}-goes-to-its-neighbor", bool(wait_for(lambda: out(a, "selected") == neighbor)), out(a, "selected"))
     finally:
         a.stop()
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
