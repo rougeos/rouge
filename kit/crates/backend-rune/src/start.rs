@@ -1,12 +1,12 @@
-//! Starting an app that is not reached on the bus: its entry's `Exec` line, already made into
-//! arguments (docs/proposals/open-file.md, "How an app is started"). Linux.
+//! Starting an app that is not reached on the bus, in a session that has no user manager to start
+//! it: its entry's `Exec` line, already made into arguments (docs/proposals/open-file.md, "How an app
+//! is started"). Linux. It stays in this process's namespaces, which is why the manager's way is
+//! used wherever there is one (crate::bus).
 //!
 //! The program is started as nobody's part: not this process's child for longer than its start,
 //! in a session of its own, with none of this process's open files but its two outputs, and none
 //! of its signal handlers or ignored signals. It is held before it runs, and let go only once the
-//! caller's `adopt` has put it where it belongs (a scope of its own, crate::bus): an app started
-//! from Files would otherwise sit in Files' unit, and end when Files does. Whatever it starts, it
-//! starts from there.
+//! caller's `adopt` has agreed: the last moment at which its request can be given up.
 //!
 //! Its arguments are bytes, passed as they are: a file's name need not be text.
 
@@ -242,8 +242,13 @@ fn pair() -> io::Result<(OwnedFd, OwnedFd)> {
     }
     // SAFETY: both were just made, and nothing else holds them.
     let (ours, theirs) = unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
-    // A copy made this way has a number from 3 on, and closes as a program begins.
-    Ok((ours.try_clone()?, theirs.try_clone()?))
+    let above = |end: &OwnedFd| {
+        // SAFETY: `end` is open; the copy is owned just below.
+        let copy = unsafe { libc::fcntl(end.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 3) };
+        // SAFETY: just made, and nothing else holds it.
+        if copy < 0 { Err(io::Error::last_os_error()) } else { Ok(unsafe { OwnedFd::from_raw_fd(copy) }) }
+    };
+    Ok((above(&ours)?, above(&theirs)?))
 }
 
 /// Waits for the first process, which ends as soon as it has made the second.

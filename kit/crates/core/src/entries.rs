@@ -373,9 +373,9 @@ impl Entry {
     }
 
     /// Whether the entry can be handed a file at all: on the bus, or by a command line with a place
-    /// for one. An app that needs a terminal cannot, until there is one to start it in.
+    /// for one. An app that needs a terminal cannot in either way, until there is one to start it in.
     pub fn takes_files(&self) -> bool {
-        self.is_reached_on_bus() || (!self.needs_terminal && self.command(b"/").is_ok())
+        !self.needs_terminal && (self.is_reached_on_bus() || self.command(b"/").is_ok())
     }
 
     /// Whether files go to it on the session bus. A Flatpak's never do: it would be given a path

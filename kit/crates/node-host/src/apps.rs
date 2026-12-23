@@ -170,8 +170,8 @@ fn on_a_thread<'a>(env: &'a Env, path: Uint8Array, ask: impl FnOnce(&Path, &Plac
 /// its kind.
 #[napi(ts_return_type = "Promise<AppsAnswer>")]
 pub fn open_file<'a>(env: &'a Env, path: Uint8Array, with: Option<String>, request: &OpenRequest) -> Result<Object<'a>> {
-    let request = request.0.clone();
-    on_a_thread(env, path, move |path, places| apps::open(path, with.as_deref(), places, stuck(), crate::backend().apps(), &request).into())
+    let (request, deliver) = (request.0.clone(), crate::backend().apps());
+    on_a_thread(env, path, move |path, places| apps::open(path, with.as_deref(), places, stuck(), deliver, &request).into())
 }
 
 /// JavaScript thread: the apps for the file at `path` (absolute), and the default among them.

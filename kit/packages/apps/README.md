@@ -37,8 +37,9 @@ export const useOpenItem = controller(function useOpenItem(): OpenItemController
 | `openFileWith(path, appId, options?)` | Opens it in this app, once: a line of the Open With menu. It changes no default. |
 | `appsForFile(path)` | The apps that declare the file's kind, by name. The default's id and whose choice it is (`defaultFrom`: `person`, `system`, or `onlyApp`), or the `reason` there is none. It starts nothing. |
 
-- **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is passed byte for byte, for a
-  Linux name that is not text. No result repeats it.
+- **`path`** is absolute. A string is passed as UTF-8. A `Uint8Array` is read byte for byte, for a Linux
+  name that is not text: its kind and its apps are found, and most apps answer `nameNotCarried`. No
+  result repeats it.
 - **No call shows a window.** With no default, `openFile` answers `needsChoice` with the apps, and
   opened nothing: show them, and call `openFileWith`.
 - **Show that it waits.** The answer comes when the app has taken the file, usually well within a
@@ -63,7 +64,7 @@ Only `delivered` handed the file over, and `noAnswer` may have. No second app is
 | `fileUnreadable` | `code` | The person may not read it (`EACCES`), or its disk or network folder failed (`ETIMEDOUT` when it did not answer). No `code`: the app could not read it. |
 | `appMissing` | | `openFileWith`: that app is not installed any more, or is disabled. |
 | `kindNotOpened` | `app`, `fileKind` | The app does not open this kind. |
-| `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which our own apps cannot take yet, or it is too long. |
+| `nameNotCarried` | `app` | The app cannot be given this name: it is not text, which few apps can be given yet, or it is too long. |
 | `refused` | `reason`, `app` | `notInHome`: the app opens only what is in Home, and the file is not. `byApp`: the app refused for another reason of its own. `sandboxed` (no `app`): this app runs in a sandbox, where files are not opened this way yet. |
 | `noAnswer` | `app` | The app was asked and gave no answer in time. It may have the file: do not send it again. |
 | `startFailed` | `app` | The app could not be started, or needs a terminal. |

@@ -324,8 +324,8 @@ pub trait Backend: Sync {
     fn closing_done(&self) {}
 
     /// How another app is given a file ([`crate::apps::open`]). Without a way of the backend's
-    /// own, none can be.
-    fn apps(&self) -> &dyn crate::apps::Deliver {
+    /// own, none can be. Asked for on the JavaScript thread, and used on others.
+    fn apps(&self) -> &(dyn crate::apps::Deliver + Sync) {
         &crate::apps::Nowhere
     }
 

@@ -16,7 +16,7 @@
 //! - **What can wait for ever is bounded:** the file, the folders and the apps' programs are looked
 //!   at on a thread of their own, left behind past [`LOOK_WITHIN`].
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -220,6 +220,8 @@ pub enum Reply {
     NotHanded,
     /// The app refused: the error's name on the bus.
     Refused(String),
+    /// The way to the app carries only text, and the file's name is not: nothing was sent.
+    NotText,
     /// Asked, and no answer in time, or its connection ended before one.
     NoAnswer,
     /// It could not be started or reached. Nothing was sent.
@@ -269,7 +271,10 @@ pub fn session_env(ours: impl Iterator<Item = (OsString, OsString)>) -> Vec<(OsS
         if let Some(at) = env.iter().position(|(k, _)| k == sessions) {
             let (_, value) = env.remove(at);
             env.retain(|(k, _)| k != plain);
-            env.push((plain.into(), value));
+            // Said empty, it is not set: an app that only asks whether it is there would use it.
+            if !value.is_empty() {
+                env.push((plain.into(), value));
+            }
         }
     }
     env
@@ -325,7 +330,8 @@ pub struct Request(Arc<Mutex<State>>);
 enum State {
     #[default]
     Looking,
-    Handed(App),
+    /// On its way to this app. `is_given_up`: the caller gave it up since, too late.
+    Handed { app: App, is_given_up: bool },
     GivenUp,
 }
 
@@ -346,7 +352,8 @@ impl Request {
     /// Gives the request up, unless its file is already on its way.
     pub fn give_up(&self) -> GivenUp {
         let mut state = self.state();
-        if let State::Handed(app) = &*state {
+        if let State::Handed { app, is_given_up } = &mut *state {
+            *is_given_up = true;
             return GivenUp::TooLate(app.clone());
         }
         *state = State::GivenUp;
@@ -358,6 +365,7 @@ impl Request {
 pub struct Handing<'a> {
     request: &'a Request,
     app: App,
+    env: &'a [(OsString, OsString)],
 }
 
 impl Handing<'_> {
@@ -373,15 +381,30 @@ impl Handing<'_> {
         if matches!(*state, State::GivenUp) {
             return false;
         }
-        *state = State::Handed(self.app.clone());
+        *state = State::Handed { app: self.app.clone(), is_given_up: false };
         true
+    }
+
+    /// The file is known not to have reached the app after all. The request can be given up in time
+    /// again; one that was given up meanwhile is, and nothing more is started or sent for it.
+    pub fn did_not_arrive(&self) {
+        let mut state = self.request.state();
+        if let State::Handed { is_given_up, .. } = *state {
+            *state = if is_given_up { State::GivenUp } else { State::Looking };
+        }
+    }
+
+    /// A variable of the session's, as [`Places`] read it: a delivery is on a thread that may not
+    /// read this process's own.
+    pub fn variable(&self, name: &str) -> Option<&OsStr> {
+        self.env.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_os_str())
     }
 }
 
 /// An app that is there: its entry, and the program its command line runs, found with it.
 struct Installed {
     entry: Entry,
-    /// None for an app reached on the bus.
+    /// None for an app reached on the bus, and for one whose line takes no file.
     program: Option<PathBuf>,
 }
 
@@ -392,7 +415,11 @@ impl Installed {
         if let Some(needed) = &entry.try_exec {
             find(needed)?;
         }
-        let program = if entry.is_reached_on_bus() { None } else { Some(find(std::str::from_utf8(entry.command(b"/").ok()?.first()?).ok()?)?) };
+        let program = match entry.command(b"/") {
+            Ok(args) if !entry.is_reached_on_bus() => Some(find(std::str::from_utf8(args.first()?).ok()?)?),
+            // Installed all the same: asked for by its id, it is said not to take the file.
+            _ => None,
+        };
         Some(Installed { entry, program })
     }
 
@@ -412,8 +439,11 @@ struct Kind {
 }
 
 impl Kind {
+    /// A pipe, a socket or a device is no app's, whatever an entry declares: it was not looked at,
+    /// and opening one can do something.
     fn is_declared_by(&self, entry: &Entry) -> bool {
-        entry.kinds.iter().any(|k| *k == self.name || (self.is_text && k == TEXT))
+        let is_file = !self.name.starts_with("inode/") || self.name == opens::FOLDER;
+        is_file && entry.kinds.iter().any(|k| *k == self.name || (self.is_text && k == TEXT))
     }
 }
 
@@ -441,7 +471,7 @@ impl Look {
             }
         };
         // Whether the person may read it, found out by opening it: before any app starts. A pipe
-        // or a device is not opened, which could do something; no app declares one.
+        // or a device is not opened, which could do something, and no app is used for one.
         if !kinds[0].starts_with("inode/") || kinds[0] == opens::FOLDER {
             entries::open_now(path)?;
         }
@@ -467,30 +497,25 @@ impl Look {
             return Err(Reason::ChoicesUnreadable);
         }
         let chosen: Vec<(&Kind, &String)> = self.kinds.iter().filter_map(|k| Some((k, self.saved.for_kind(&k.name).first()?))).collect();
+        // What the image has for the kinds the person chose nothing for: the file may be of any of
+        // them, so one that is refused asks, whatever was chosen for another.
+        let mut found: Vec<&'a Installed> = Vec::new();
+        for kind in self.kinds.iter().filter(|k| self.saved.for_kind(&k.name).is_empty()) {
+            let files = self.image.for_kind(&kind.name);
+            // A list of the image's that cannot be read may refuse the kind.
+            if self.image.is_unread || files.iter().any(|f| f.strip_suffix(".desktop") == Some(REFUSING)) {
+                return Err(Reason::NoDefault);
+            }
+            found.extend(files.iter().find_map(|f| find(kind, f)));
+        }
         if let Some((_, first)) = chosen.first() {
             if chosen.iter().any(|(_, file)| file != first) {
                 return Err(Reason::NoDefault);
             }
             return chosen.iter().find_map(|(kind, file)| find(kind, file)).map(|a| (a, DefaultFrom::Person)).ok_or(Reason::SavedAppUnavailable);
         }
-        // A list of the image's that cannot be read may refuse the kind.
-        if self.image.is_unread {
-            return Err(Reason::NoDefault);
-        }
-        let mut found = None;
-        for kind in &self.kinds {
-            for file in self.image.for_kind(&kind.name) {
-                if file.strip_suffix(".desktop") == Some(REFUSING) {
-                    return Err(Reason::NoDefault);
-                }
-                if let Some(app) = find(kind, file) {
-                    found = found.or(Some(app));
-                    break;
-                }
-            }
-        }
-        match (found, candidates) {
-            (Some(app), _) => Ok((app, DefaultFrom::System)),
+        match (found.first().copied(), candidates) {
+            (Some(app), _) if found.iter().all(|a| a.entry.id == app.entry.id) => Ok((app, DefaultFrom::System)),
             (None, [only]) => Ok((only, DefaultFrom::OnlyApp)),
             _ => Err(Reason::NoDefault),
         }
@@ -572,7 +597,7 @@ pub fn open(path: &Path, with: Option<&str>, places: &Places, stuck: &Stuck, del
     };
     let entry = &installed.entry;
     let app = App::from(entry);
-    let handing = Handing { request, app: app.clone() };
+    let handing = Handing { request, app: app.clone(), env: &places.env };
     let reply = if entry.is_reached_on_bus() {
         deliver.on_bus(&entry.id, entry.is_image, &entries::file_uri(path.as_os_str().as_encoded_bytes()), &handing)
     } else {
@@ -587,6 +612,7 @@ pub fn open(path: &Path, with: Option<&str>, places: &Places, stuck: &Stuck, del
         Reply::NoAnswer => Outcome::NoAnswer(app),
         Reply::NotStarted => Outcome::StartFailed(app),
         Reply::Refused(name) => refused(&name, app, kind),
+        Reply::NotText => Outcome::NameNotCarried(app),
     }
 }
 
@@ -900,10 +926,26 @@ mod tests {
                 Err(reason) => assert_eq!(got, asked(reason), "{one} {two}"),
             }
         }
-        // The image refuses one of the two: neither has a default.
+        // The image refuses one of the two: neither has a default, also when the person chose an app
+        // for the other. Their choice for the refused one itself is theirs to make.
+        let refusing = format!("{REFUSING}.desktop");
         w.remove("config/mimeapps.list");
-        list("image/applications/mimeapps.list", "org.a.desktop", &format!("{REFUSING}.desktop"));
+        list("image/applications/mimeapps.list", "org.a.desktop", &refusing);
         assert_eq!(w.open("files/a.two", None), asked(Reason::NoDefault));
+        list("config/mimeapps.list", "org.a.desktop", "");
+        assert_eq!(w.open("files/a.two", None), asked(Reason::NoDefault));
+        list("config/mimeapps.list", "org.a.desktop", "org.a.desktop");
+        assert_eq!(w.open("files/a.two", None).0, Outcome::Delivered(app("org.a")));
+        // Two defaults of the image's that differ ask, in either order, and one said twice does not.
+        w.remove("config/mimeapps.list");
+        for (one, two, outcome) in [("org.a", "org.b", None), ("org.b", "org.a", None), ("org.b", "org.b", Some("org.b")), ("org.gone", "org.b", Some("org.b"))] {
+            list("image/applications/mimeapps.list", &format!("{one}.desktop"), &format!("{two}.desktop"));
+            let expected = outcome.map_or_else(|| asked(Reason::NoDefault).0, |id| Outcome::Delivered(app(id)));
+            assert_eq!(w.open("files/a.two", None).0, expected, "{one} {two}");
+        }
+        // The person's choice comes before the image's for the other kind.
+        list("config/mimeapps.list", "org.a.desktop", "");
+        assert_eq!(w.open("files/a.two", None).0, Outcome::Delivered(app("org.a")));
     }
 
     #[test]
@@ -922,6 +964,32 @@ mod tests {
         w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nExec=view %f\nTerminal=true\nMimeType=image/png;\n");
         assert_eq!(w.candidates("files/a.png"), (vec![], None));
         assert_eq!(w.open("files/a.png", Some("org.a")), (Outcome::StartFailed(app("org.a")), vec![]));
+        w.entry("flatpak", "org.a", "Type=Application\nName=org.a\nDBusActivatable=true\nTerminal=true\nMimeType=image/png;\n");
+        assert_eq!(w.candidates("files/a.png"), (vec![], None));
+        assert_eq!(w.open("files/a.png", Some("org.a")), (Outcome::StartFailed(app("org.a")), vec![]), "nor on the bus");
+    }
+
+    #[test]
+    fn an_installed_app_that_takes_no_file_is_not_said_to_be_gone() {
+        let w = World::new("no-place");
+        for exec in ["view", "view \"%f\""] {
+            w.entry("flatpak", "org.a", &format!("Type=Application\nName=org.a\nExec={exec}\nMimeType=image/png;\n"));
+            assert_eq!(w.candidates("files/a.png"), (vec![], None));
+            assert_eq!(w.open("files/a.png", Some("org.a")), (Outcome::StartFailed(app("org.a")), vec![]), "{exec}");
+            w.entry("flatpak", "org.a", &format!("Type=Application\nName=org.a\nExec={exec}\nMimeType=a/one;\n"));
+            assert_eq!(w.open("files/a.png", Some("org.a")).0, Outcome::KindNotOpened { app: app("org.a"), kind: "image/png".into() }, "{exec}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_socket_or_a_device_is_no_apps_whatever_it_declares() {
+        let w = World::new("sockets");
+        w.app("flatpak", "org.a", "inode/socket;inode/directory;");
+        let _socket = std::os::unix::net::UnixListener::bind(w.0.join("files/s")).unwrap();
+        assert_eq!(w.open("files/s", None), (Outcome::NoApp { kind: "inode/socket".into(), reason: Reason::NoDefault }, vec![]));
+        assert_eq!(w.open("files/s", Some("org.a")), (Outcome::KindNotOpened { app: app("org.a"), kind: "inode/socket".into() }, vec![]));
+        assert_eq!(w.open("files", None).0, Outcome::Delivered(app("org.a")));
     }
 
     #[test]
@@ -1046,6 +1114,8 @@ mod tests {
             env(&[("XDG_DATA_HOME", "/ours"), ("HOST_XDG_DATA_HOME", "/person"), ("HOST_XDG_CACHE_HOME", "/cache"), ("XDG_CACHE_HOME", "/ours"), ("HOST_XDG_CONFIG_HOME", "/config"), ("TMPDIR", "/ours")]),
             ["XDG_CACHE_HOME=/cache", "XDG_CONFIG_HOME=/config", "XDG_DATA_HOME=/person"]
         );
+        // Said empty: the session has none, and ours is not it.
+        assert_eq!(env(&[("XDG_DATA_HOME", "/ours"), ("HOST_XDG_DATA_HOME", "")]), Vec::<String>::new());
         // None said: the session's are the ones we have.
         assert_eq!(env(&[("XDG_DATA_HOME", "/person"), ("XDG_STATE_HOME", "/state"), ("LANG", "C")]), ["LANG=C", "XDG_DATA_HOME=/person", "XDG_STATE_HOME=/state"]);
     }
@@ -1120,6 +1190,7 @@ mod tests {
         for (reply, outcome) in [
             (Reply::NoAnswer, Outcome::NoAnswer(a())),
             (Reply::NotStarted, Outcome::StartFailed(a())),
+            (Reply::NotText, Outcome::NameNotCarried(a())),
             (refusal(Refusal::OpensNothing), Outcome::KindNotOpened { app: a(), kind: kind() }),
             (refusal(Refusal::KindNotOpened { path: "/x".into(), kind: None, opens: vec![] }), Outcome::KindNotOpened { app: a(), kind: kind() }),
             (refusal(Refusal::NotText), Outcome::NameNotCarried(a())),
@@ -1141,7 +1212,7 @@ mod tests {
         w.app("flatpak", "org.a", "image/png;");
         let sent = Sent { reply: Reply::Taken, sent: RefCell::default() };
         let request = Request::default();
-        let handing = Handing { request: &request, app: app("org.a") };
+        let handing = Handing { request: &request, app: app("org.a"), env: &[] };
         assert!(!handing.is_given_up());
         assert_eq!(request.give_up(), GivenUp::InTime);
         assert!(handing.is_given_up());
@@ -1151,5 +1222,21 @@ mod tests {
         let request = Request::default();
         assert_eq!(open(&png, None, &w.places(), &Stuck::default(), &sent, &request), Outcome::Delivered(app("org.a")));
         assert_eq!(request.give_up(), GivenUp::TooLate(app("org.a")));
+    }
+
+    #[test]
+    fn a_file_that_did_not_arrive_can_be_given_up_again() {
+        let (request, env) = (Request::default(), [("LANG".into(), "C".into())]);
+        let handing = Handing { request: &request, app: app("org.a"), env: &env };
+        assert!(handing.may_go());
+        handing.did_not_arrive();
+        assert!(!handing.is_given_up() && handing.may_go(), "it goes to the app's next process");
+        // Given up while it was on its way: too late then, and nothing more is sent once it is known
+        // not to have arrived.
+        assert_eq!(request.give_up(), GivenUp::TooLate(app("org.a")));
+        assert!(!handing.is_given_up());
+        handing.did_not_arrive();
+        assert!(handing.is_given_up() && !handing.may_go());
+        assert_eq!((handing.variable("LANG"), handing.variable("HOME")), (Some("C".as_ref()), None));
     }
 }

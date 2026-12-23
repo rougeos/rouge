@@ -41,7 +41,10 @@ Each entry says what changed, and one of:
     waits. A `signal` gives the request up.
   - An app is offered only for the kinds its entry declares by name: `image/*` counts for none. An
     editor that declares `text/plain` is offered for scripts and JSON too, by the system's own list.
-  - Our own apps cannot be given a name that is not text yet (T663): the answer is `nameNotCarried`.
+  - Most apps cannot be given a name that is not text, ours included (T663): the answer is
+    `nameNotCarried`.
+  - An app opened this way is a service of its own: it goes on when yours ends, and has none of your
+    app's folders or variables.
   - An app that opens only what is in Home says so: `refused`, with the reason `notInHome`.
   - To use it: add `"@rouge-kit/apps": "*"` to the app's dependencies, run `npm install` at the
     root, and build the native module again.

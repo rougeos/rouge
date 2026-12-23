@@ -160,17 +160,18 @@ impl MimeDb {
 
     /// The kinds a file of this name may be, as the shared MIME-info specification ranks globs:
     /// every glob competes, one that keeps case against the name as it is and the others against
-    /// it lowercased; the weightiest win, then the longest pattern among them, then, at the same
-    /// weight and length, one that keeps case (`main.C` is C++, not C). None when no glob matches.
+    /// it lowercased; the weightiest win, then a whole name (`Makefile`) before a pattern, then the
+    /// longest pattern, then, at the same weight and length, one that keeps case (`main.C` is C++,
+    /// not C). None when no glob matches.
     pub fn kinds_of_name(&self, name: &str) -> Vec<String> {
         let lower = name.to_lowercase();
-        let mut best: Option<(u32, usize, bool)> = None;
+        let mut best: Option<(u32, bool, usize, bool)> = None;
         let mut found: Vec<u32> = Vec::new();
         for g in &self.globs {
             if !glob_matches(&g.pattern, if g.is_case_sensitive { name } else { &lower }) {
                 continue;
             }
-            let rank = (g.weight, g.pattern.chars().count(), g.is_case_sensitive);
+            let rank = (g.weight, !g.pattern.contains(['*', '?', '[']), g.pattern.chars().count(), g.is_case_sensitive);
             match best {
                 Some(b) if rank < b => {}
                 Some(b) if rank == b => {
@@ -831,6 +832,9 @@ mod tests {
         assert_eq!(db.kinds_of_name("Makefile"), ["text/x-makefile"]);
         assert_eq!(db.kinds_of_name("readme.txt"), ["text/plain"]);
         assert_eq!(db.kinds_of_name("readme"), ["text/x-readme"]);
+        // A whole name comes before a longer pattern of its weight.
+        let whole = MimeDb::parse(b"50:a/whole:build\n50:a/pattern:build*\n60:a/heavy:heavy*\n50:a/light:heavy\n", b"", b"");
+        assert_eq!((whole.kinds_of_name("build"), whole.kinds_of_name("heavy")), (vec!["a/whole".to_string()], vec!["a/heavy".to_string()]));
         // Two kinds for one name: both are kept.
         assert_eq!(db.kinds_of_name("x.amb"), ["video/x-a", "video/x-b"]);
         // Nothing matches; bad lines and __NOGLOBS__ are left out.

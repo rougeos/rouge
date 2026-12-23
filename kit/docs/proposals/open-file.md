@@ -122,7 +122,7 @@ It runs in the calling app, with that app's permissions. No service, bus name or
 | The effective default, the apps for a file, the results | `kit_core::apps`, new |
 | The file's kind | `kit_core::opens`, as today, taking a path's bytes too. Only the matching of a name to a kind reads it as text; the file is handed by its bytes |
 | `Open` on the bus, the check of who holds the app's name, starting its unit | `backend-rune/src/bus.rs`, where every use of the bus is, beside the forwarding of a second start, whose checks it shares |
-| Starting a program held until it has its scope | `backend-rune/src/start.rs`, new |
+| Starting a program: asking the user manager; without one, from this process | `backend-rune/src/bus.rs`; `backend-rune/src/start.rs`, new |
 | The calls for JavaScript | `node-host`, on threads of their own: never the interface thread or Node's pool. Reads stuck on a dead disk are counted and capped (`kit_core::stuck`) |
 | The package | `kit/packages/apps` |
 
@@ -134,16 +134,22 @@ one we have, and GIO is not linked or run: this step writes no default.
   the image's with no unit of the image's is not used: nothing would tell who holds its name.
 - **By its `Exec` line** otherwise. A Flatpak always goes this way, with its file forwarding: on the
   bus it would get a path that its sandbox cannot see.
-- **Never as part of the caller.** An app started from Files would sit in Files' own unit, and end
-  when Files does. So it gets a scope of its own in `app.slice` (spec 32), asked of the user manager
-  before it runs. It keeps none of the caller's open files, of the framework's variables or of what
-  the caller's unit gave it alone, its temporary folder (`TMPDIR`) among them. An app with a data and a
-  cache folder of its own (T756) has the session's beside them, as `HOST_XDG_DATA_HOME` and the like:
-  the started app gets those as its `XDG_DATA_HOME` and so on, and the person's entries and choices are
-  read there. With the caller's own, the app would keep its files in the caller's folder, and Flatpak
-  would grant it that folder where its permission means the person's. A session
-  that has no user manager has no scopes, and the app starts without one; a bus that is there and does
-  not answer is a failure, and nothing starts.
+- **Never as part of the caller.** An app started from Files would sit in Files' own unit, end when Files
+  does, and have what is Files' alone: its folders, its private `/tmp` if it has one, its open files. So the
+  person's service manager starts it, as a service of its own in `app.slice` named
+  `app-<id>@<number>.service` (spec 32):
+  - It begins with the session's variables, as an app that the launcher starts, and with none of the
+    caller's. What it prints goes to the journal under its own unit.
+  - The manager says when the program has begun, or that it could not. The unit stays until its last
+    process ends, so a program that hands over to another of its own is not cut short.
+  - Its arguments go as they are: the manager is told not to put variables in them.
+- **In a session with no user manager** (a test's, a system of another kind) the caller starts the program
+  itself, out of its own session and with none of its open files, of the framework's variables or of what
+  the caller's unit gave it alone (`TMPDIR` among them). A bus that is there and does not answer is a
+  failure, and nothing starts.
+- **The person's folders, when the caller has its own.** An app with a data and a cache folder of its own
+  (T756) has the session's beside them, as `HOST_XDG_DATA_HOME` and the like. The person's entries and
+  choices are read there, and a program that the caller starts itself gets those.
 - **An id that the image names is the image's entry**, as for names in the menu bar
   ([app-names.md](app-names.md), 5.2): no file in the person's folder can stand in for our Files.
 
@@ -166,7 +172,8 @@ portal. `appsForFile` cannot: the portal does not list apps. That is open.
   opened, and the refusing entry is never offered or started. An editor of plain text is offered for the
   kinds of the image's list, and for no other.
 - Whose choice the default is, and an open once in a chosen app while the choices cannot be read.
-- A name that is not text reaches an `Exec` app byte for byte, and gives `nameNotCarried` for ours.
+- A name that is not text gives `nameNotCarried`; without a user manager it reaches an `Exec` app byte
+  for byte.
 - Every result in the table but `cancelled`, each by a case that causes it.
 - An app started by its `Exec` line goes on after the caller ends.
 - Hostile entries and lists, with app-names.md's cases and bounds (section 9).
@@ -234,17 +241,11 @@ unit as the caller.
   coordinator, T701). Reading alone is possible: this code would give the document itself, with that right
   only, and start the app with the path it got. Which apps get which right is the owner's question on T625,
   the same as for an Open dialog. Until it is answered, no app may say that it cannot change the file.
-- **A program started by an app with a private `/tmp` stays in that app's namespaces.** An `Exec` line is
-  run by a process forked from the caller. An app of the image whose unit says `PrivateTmp=yes` is in a
-  user namespace of its own (T657), and what it starts would be too: it would see the caller's `/tmp`, and
-  `sudo` fails there. A sandboxed app would start with no permission at all: root's files look like
-  nobody's from there, and our Flatpak then grants nothing (read on the image by the OS coordinator,
-  2026-12-23, T704). So no app of the image has a private `/tmp` until such programs are started another
-  way (next). An app reached on the bus is not concerned.
-- **The next step is to start such programs through the user manager,** as units of their own (the kit
-  coordinator, 2026-12-23). They would begin with the session's own variables, with no list to keep here,
-  and in none of the caller's namespaces. It is not in this step: a sandboxed app cannot ask for it, the
-  bus carries only names that are text, and it needs a review of its own.
+- **An app started by its `Exec` line cannot get a name that is not text** in `%f`: the bus to the service
+  manager carries only text. The answer is `nameNotCarried`, and nothing starts. A line with `%u` is not
+  concerned, since a link is always plain letters.
+- **A display that the service manager does not know** is not passed on: in a session run inside another
+  one, in development, an app started by its `Exec` line shows in the outer one.
 - **An app that answers with the bus's own errors** is asked again until the 10 seconds end. The errors
   "nobody has this name" and "disconnected" mean that the app was ending, and they do not say who sent
   them. An app outside a sandbox can send them itself; it only delays its own opening.

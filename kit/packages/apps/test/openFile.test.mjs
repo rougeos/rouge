@@ -3,13 +3,14 @@
 // (KIT_ADDON, or the workspace's build). Without one the checks are skipped with the reason; where
 // CI is set they fail instead, so that a green run there means they ran.
 //
-// Not reached here: the scope a started app gets of the user manager, which no container has, and
-// a process in a sandbox (crates/core/src/apps.rs has that answer).
+// The user manager is a stand-in (standIn.py), for no container has a real one: what is asked of it
+// is checked here, and what the real one makes of it on the image. Not reached here: a process in a
+// sandbox (crates/core/src/apps.rs has that answer).
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -91,6 +92,16 @@ const entry = (id, lines, kinds = KIND) => put(at("installed/applications", `${i
 const service = (id, command) => {
   put(at("data/dbus-1/services", `${id}.service`), `[D-BUS Service]\nName=${id}\nExec=/bin/sh -c "${command}"\n`);
   execFileSync("dbus-send", ["--session", "--print-reply", "--dest=org.freedesktop.DBus", "/", "org.freedesktop.DBus.ReloadConfig"]);
+};
+/** A stand-in on the bus (standIn.py). A program that the user manager's starts has its variables. */
+const standIn = async (...args) => {
+  const child = spawn("python3", [fileURLToPath(new URL("standIn.py", import.meta.url)), ...args], {
+    env: { ...process.env, KIT_PROBE: "the manager's", SESSION_PROBE: "the manager's" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  children.push(child.pid);
+  assert.equal(String((await once(child.stdout, "data"))[0]).trim(), "ready");
+  return child;
 };
 const forget = (...ids) => ids.forEach((id) => rmSync(at("installed/applications", `${id}.desktop`)));
 /** A program that writes its report beside itself, then `more`. */
@@ -210,7 +221,7 @@ test("a bus that does not answer keeps a program from starting, and no bus at al
   const silent = createServer(() => {}).listen(at("silent"));
   await once(silent, "listening");
   try {
-    // Started without a scope of its own, it would end with this process on the image.
+    // Started by this process, it would end with it on the image.
     for (const socket of ["nobody", "silent"]) {
       process.env.DBUS_SESSION_BUS_ADDRESS = `unix:path=${at(socket)}`;
       assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } }, socket);
@@ -225,6 +236,85 @@ test("a bus that does not answer keeps a program from starting, and no bus at al
     delete process.env.XDG_RUNTIME_DIR;
     if (XDG_RUNTIME_DIR !== undefined) process.env.XDG_RUNTIME_DIR = XDG_RUNTIME_DIR;
     silent.close();
+  }
+});
+
+test("with a user manager, a program is a service of the manager's and has nothing of this app", { skip }, async () => {
+  const id = "org.example.my-app";
+  entry(id, `Path=${at("bin")}\nExec=${program("service", 'echo $PPID >"$0.part"; mv "$0.part" "$0.parent"')} --one "two words" %f`);
+  const manager = await standIn("manager", at("asked.json"));
+  try {
+    const path = file("$HOME ${HOME} %h \\x20'.kit").toString();
+    assert.deepEqual(await openFile(path), { kind: "delivered", app: { id, name: id } });
+    const { unit, mode, properties } = JSON.parse(readFileSync(at("asked.json"), "utf8"));
+    assert.match(unit, /^app-org\.example\.my\\x2dapp@\d+\.service$/);
+    assert.equal(mode, "fail");
+    assert.deepEqual(properties, {
+      Type: "exec",
+      ExitType: "cgroup",
+      ExecStartEx: [[at("bin/service"), [at("bin/service"), "--one", "two words", path], ["no-env-expand"]]],
+      WorkingDirectory: at("bin"),
+      Slice: "app.slice",
+      CollectMode: "inactive-or-failed",
+    });
+    const [, , , surroundings] = await report("service");
+    assert.equal(surroundings, `kit=the manager's session=the manager's in=${at("bin")}`);
+    await until(() => existsSync(at("bin/service.parent")), "report of its parent");
+    assert.equal(Number(readFileSync(at("bin/service.parent"), "utf8")), manager.pid);
+    // The bus carries text alone: nothing is asked of the manager.
+    rmSync(at("asked.json"));
+    assert.deepEqual(await openFile(file(Buffer.from([0xff, ...Buffer.from(".kit")]))), { kind: "nameNotCarried", app: { id, name: id } });
+    assert.ok(!existsSync(at("asked.json")));
+    entry(id, `Exec=${put(at("bin/bad"), "no program", 0o755)} %f`);
+    assert.deepEqual(await openFile(path), { kind: "startFailed", app: { id, name: id } });
+  } finally {
+    manager.kill("SIGKILL");
+  }
+});
+
+test("a program opened by an app with a private /tmp is in none of that app's namespaces", { skip }, async (t) => {
+  const own = ["--user", "--map-current-user", "--mount"];
+  if (spawnSync("unshare", [...own, "true"]).status !== 0) return t.skip("this machine lets no process make a namespace");
+  const id = "org.example.Exec";
+  const spaces = `{ readlink /proc/self/ns/mnt /proc/self/ns/user; ls /tmp/the-callers || echo none; } >"$0.part" 2>/dev/null; mv "$0.part" "$0.spaces"`;
+  entry(id, `Exec=${program("apart", spaces)} %f`);
+  const code = `import { readlinkSync } from "node:fs";
+    import { openFile } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
+    const { kind } = await openFile(${JSON.stringify(file("apart.kit").toString())});
+    console.log([kind, readlinkSync("/proc/self/ns/mnt"), readlinkSync("/proc/self/ns/user")].join());
+    process.exit(0);`;
+  // As the user manager makes one: a user namespace with this user alone, and an empty /tmp, here
+  // with the test's own folder put back in it.
+  const inside = `exec 3<"$1"; mount -t tmpfs none /tmp && mkdir -p "$1" && mount --bind /proc/self/fd/3 "$1" && touch /tmp/the-callers && shift && exec "$@"`;
+  const manager = await standIn("manager", at("asked.json"));
+  try {
+    const said = execFileSync("unshare", [...own, "sh", "-c", inside, "sh", root, process.execPath, "--input-type=module", "-e", code], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+    const [kind, mnt, user] = said.trim().split(",");
+    assert.equal(kind, "delivered");
+    await until(() => existsSync(at("bin/apart.spaces")), "report of its namespaces");
+    const started = readFileSync(at("bin/apart.spaces"), "utf8").trim().split("\n");
+    const managers = ["mnt", "user"].map((name) => readlinkSync(`/proc/${manager.pid}/ns/${name}`));
+    assert.deepEqual(started, [...managers, "none"]);
+    assert.ok(mnt !== managers[0] && user !== managers[1], "the caller has its own");
+  } finally {
+    manager.kill("SIGKILL");
+  }
+});
+
+test("a user manager that does not answer may have started the program: it is not started again", { skip }, async () => {
+  const id = "org.example.Exec";
+  entry(id, `Exec=${program("silent")} %f`);
+  const manager = await standIn("manager", at("asked.json"), "silent");
+  try {
+    const stop = new AbortController();
+    const asked = openFile(file("silent.kit"), { signal: stop.signal });
+    await until(() => existsSync(at("asked.json")), "request to the manager");
+    stop.abort();
+    assert.deepEqual(await asked, { kind: "noAnswer", app: { id, name: id } });
+    assert.deepEqual(await openFile(file("silent.kit")), { kind: "noAnswer", app: { id, name: id } });
+    assert.ok(!existsSync(at("bin/silent.report")));
+  } finally {
+    manager.kill("SIGKILL");
   }
 });
 
@@ -304,6 +394,25 @@ test("an app is not started for a request that was given up", { skip }, async ()
   // The same app, asked for and not given up, is.
   assert.equal((await openFile(path)).kind, "startFailed");
   assert.ok(existsSync(at("given-up.started")));
+});
+
+test("an app that was ending is not started again for a request given up meanwhile", { skip }, async () => {
+  const id = "org.example.Ending";
+  entry(id, "DBusActivatable=true");
+  service(id, `echo >${at("ending.started")}; exit 1`);
+  const path = file("ending.kit");
+  await standIn("ending", id, "600");
+  const stop = new AbortController();
+  const asked = openFile(path, { signal: stop.signal });
+  await sleep(300);
+  stop.abort();
+  assert.deepEqual(await asked, { kind: "noAnswer", app: { id, name: id } });
+  await sleep(1500);
+  assert.ok(!existsSync(at("ending.started")));
+  // Not given up, the file goes to the app's next process: here one that cannot start.
+  await standIn("ending", id, "0");
+  assert.equal((await openFile(path)).kind, "startFailed");
+  assert.ok(existsSync(at("ending.started")));
 });
 
 test("an app of the system's with no unit of the system's is not used, running or not", { skip }, async () => {

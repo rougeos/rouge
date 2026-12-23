@@ -500,7 +500,8 @@ impl Backend for RuneBackend {
     }
 
     #[cfg(target_os = "linux")]
-    fn apps(&self) -> &dyn kit_core::apps::Deliver {
+    fn apps(&self) -> &(dyn kit_core::apps::Deliver + Sync) {
+        bus::is_traced();
         &bus::Apps
     }
 
