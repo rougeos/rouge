@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T19:34Z
+updated: 2026-12-23T20:09Z
 ---
 
 ## Goal
@@ -585,3 +585,17 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - The adapter can be made for a popup's view; the window the popup opened from answers with its focus; a menu tells that it opened and closed; the panel says nothing of itself.
   - Not compiled yet. A hosted Linux job (gh-51420236071) type-checks it for macOS first, then runs the Linux checks with it.
   - To hear it with VoiceOver it needs a build of the module for macOS; which run makes that is asked of the coordinator.
+- 2026-12-23T19:49Z A macOS run with the patch has started, one job on the trial branch kit/t535-mac-trial (d39e74880, never to be merged): it builds the module with both patches, runs the check of menus in panels of their own, and keeps the module for the test VM. The trial job itself is the one made for T991.
+- 2026-12-23T20:03Z VoiceOver reads our own menus in panels of their own, heard on the macOS test VM with the module of run 51423158872 (both proposed renderer patches).
+  - The arrows are followed row by row, into the submenu, back out of it with Left, and through the select's list. Closing names the button once.
+  - Not right yet: a menu is told as "menu (1 item)", and its opening reads a group with all the rows' names. The rows seem to sit in a group inside the menu.
+  - Not known: VoiceOver's own press (Control-Option-Space) did nothing, on a row nor on a plain button of the window. The made-up key may not reach VoiceOver at all.
+  - The same run's check of the panels on macOS (os.mac): no FAIL and no UNJUDGED; one KNOWN, Command-W with a menu open (T621).
+  - On Linux nothing changed with the macOS patch in: hosted job gh-51420848846, 23 and 59 PASS, and the type check for macOS is clean.
+  - Next: the same steps with the menu inside the window and with the system's own menu, to compare.
+- 2026-12-23T20:08Z The same steps heard three ways on the macOS test VM: menus in panels, menus inside the window, and the system's own menu. The earlier doubt about VoiceOver's press is gone: with Control and Option pressed as keys of their own it reaches VoiceOver, and opens the menu from its button all three ways.
+  - A fault that is not the panel's: on a row of OUR menus that press does nothing, in a panel and inside the window alike. On the system's menu it chooses the row. Return chooses it everywhere.
+  - Also not the panel's: the opening reads a group with all the rows' names, inside the window too.
+  - The panel's own: "menu (1 item)", "kit, window" added after the button at closing, and in the select's list the hint calls a row a text element where the window's says list.
+  - Next: which action VoiceOver sends to a menu's row, tried with a small panel of my own on the VM, with no renderer build.
+- 2026-12-23T20:09Z What a screen reader hears of a menu in a surface of its own is on main in c57e6e201, on Linux. Next: a submenu's focus with the next tree, and macOS.

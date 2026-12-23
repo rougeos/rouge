@@ -1,12 +1,11 @@
 ---
 id: T967
 title: Files — Use Kit’s Back and Forward commands
-status: in-progress
+status: done
 owner: Files commands agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:53Z
-blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
+updated: 2026-12-23T20:40Z
 parent: T117
 ---
 
@@ -16,8 +15,8 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 
 ## Done when
 
-- [ ] Keep one definition of each command and no duplicate bindings. Check previous and next locations, unavailable history and native command dispatch with the existing Files tests. Leave swipe behavior in Kit.
-- [ ] Review the patch against Kit’s change notes. Verify both targets and the landing on main. Document any limitations on mouse tests.
+- [x] Keep one definition of each command and no duplicate bindings. Check previous and next locations, unavailable history and native command dispatch with the existing Files tests. Leave swipe behavior in Kit.
+- [x] Review the patch against Kit’s change notes. Verify both targets and the landing on main. Document any limitations on mouse tests.
 
 ## Log
 
@@ -45,3 +44,17 @@ Adopt the shared commands from T548 in the existing Files browser. Keep the same
 - 2026-12-23T19:37Z Verified the Files and Store sources in Kit 87ea5bb0b. The Files tree matches 3818613bc and the Store matches 756657790. Kit run 51420238207 is in progress. Check arm64 by 20:12 UTC and both targets by 20:44 UTC.
 - 2026-12-23T19:37Z blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
 - 2026-12-23T19:53Z Kit run 51420238207 failed the macOS window size check. Importing PIL in the test failed before any window measurement. Sent the job log to Kit. Linux checks and integration remain open.
+- 2026-12-23T20:00Z Kit isolated the macOS failure to an import in the test. Reviewed the correction in 6bb7cd744. Kit is running that check separately while the Linux jobs continue.
+- 2026-12-23T20:07Z Read arm64 job 158892355876 at 87ea5bb0b. All 435 executed Apps tests passed. One missing-helper case each in Files and Preview was skipped because the helper was present. Files passed 373 including navigation. This job does not verify a physical mouse.
+- 2026-12-23T20:07Z Correction to my total above. Including the Task Manager check, 436 Apps tests passed of 438 listed. The breakdown is Store 22, Files 373, Preview 26, Settings 14 and Task Manager 1. The two skips are unchanged.
+- 2026-12-23T20:09Z Verified that the Files and Store sources on main at 8297f3d5e match 87ea5bb0b in run 51420238207. The arm64 unit log is checked. Waiting for the x86_64 log before closing.
+- 2026-12-23T20:40Z unblocked: Rechecked the Apps trees on main at 8297f3d5e against 87ea5bb0b and both Linux unit logs. The affected app checks passed on both targets.
+- 2026-12-23T20:40Z On 51420238207 the x86_64 unit job 158915020437 matched arm64 job 158892355876. All 13 navigation, five installed-app controller and 22 Store checks passed on each target. Each ran 436 Apps tests with two additional missing-helper cases skipped because a helper was present.
+  - The full workflow failed. Kit owns the macOS PIL import and a separate x86_64 test of starting a second copy of a packaged app. Sent the JSON read error from job 158915020575 to Kit. This is not an installed-app result.
+- 2026-12-23T20:40Z checked: Keep one definition of each command and no duplicate bindings. Check previous and next locations, unavailable history and native command dispatch with the existing Files tests. Leave swipe behavior in Kit.
+- 2026-12-23T20:40Z checked: Review the patch against Kit’s change notes. Verify both targets and the landing on main. Document any limitations on mouse tests.
+- 2026-12-23T20:40Z done
+
+## Result
+
+The Files toolbar and shortcuts now share Kit’s Back and Forward commands on main. Headless checks covered menu dispatch, both keymaps and history limits. The installed mouse check remains open.

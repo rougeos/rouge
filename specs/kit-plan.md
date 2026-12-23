@@ -349,3 +349,16 @@ Not started on purpose, because nothing builds on them yet: scrolling refinement
 ## Standing
 
 The weekly reviews of performance and of the repository's organization (T123 is the first; its remaining stages are small), the move of the renderer's fork to a newer upstream every two to four weeks, behind a gate (D215; T042 was the first, on main since 2026-12-22; T385 is the next), the board watch, answers to the base system's coordinator, and the two-way work with the apps' coordinator (since 2026-12-22): what an app needs of a control comes as a task of area `kit` and goes ahead of work that only makes a brick better, and each change an app's author must know is written in `kit/docs/changes.md` when it lands. The weekly performance review of 2026-12-22 is T389.
+
+**Placed on the evening of 2026-12-23, in order.** The fourth build of the day is on `main` (`8297f3d5e`). The fifth takes what is ready, with the next pin of the renderer.
+
+1. wl-copy and wl-paste work again (T1007 and T1008, landing together): a fault on `main` since that morning. T1007 is a wait for the first size that must not be there; T1008 is the way to the clipboard for tools with no window, and waits for the owner's word. Together, because the first alone turns a failed paste in an editor into a hang.
+2. The launcher's half in the compositor (T972), then typing begun before a window is up (T455), which stands on it.
+3. The file dialogs' service and the framework's half (T935). No app is sent to it before Files shows the dialogs.
+4. An installed app reads pictures (T1016, with the base's T1017): asked by the apps side, whose first separately delivered app, Preview, shows nothing without it. Size and pixels first, PDF later.
+5. The kinds of file and link with their apps, for Settings' Default Apps page (T999): the page is written against it and waits.
+6. A table offers Open only on rows that can be opened (T1001): asked by the apps side for Files.
+7. A dialog of another program over an app's window (T664, the compositor's part): needed by the file dialogs before they are used by any app.
+8. A second screen (T985), right after the fifth build has landed and alone, since it touches every file of the compositor.
+
+Small, beside the rest: a shipped font is held in memory once on macOS 27 (T653); the memory check reads a new native module only once it is on the disk (T1011); a file whose name is not text can be opened (T663); the framework's two memory pools (T522), decided when its full figures are read.

@@ -27,10 +27,12 @@
 //!
 //! What is counted has reached the disk: the system is told to write each step out, and the step before
 //! it is waited for (`sync_file_range`). Else a stick would have a whole film counted in seconds and
-//! then be waited for, for minutes. It costs nothing on a slow disk, and from 15% less time to 3% more
-//! on a fast one (T847). Where there is no such call (macOS)
-//! the count is of what was written; so it is, a step behind, on a container's layered file system,
-//! which takes the call and does nothing.
+//! then be waited for, for minutes. It costs nothing on a slow disk, and from 16% less time to 5% more
+//! on a fast one (T847). Where there is no such call (macOS) the count is of what was written; so it
+//! is, a step behind, on a container's layered file system, which takes the call and does nothing.
+//!
+//! The count stands still while a step is on its way, so a step is what the disk writes in a moment
+//! (T914): small on a stick, large on a fast disk, where small ones cost time.
 //!
 //! It blocks until the end, which can be hours: it runs on a thread of its own.
 
@@ -42,6 +44,7 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use super::{OpenError, RenameError, Which, entry_name, identify_open, open_regular_file, rename_without_replacing, stat_at};
 
@@ -49,9 +52,22 @@ use super::{OpenError, RenameError, Which, entry_name, identify_open, open_regul
 /// where the disk is slow to take a step does a cancel wait longer, for that step.
 const CHUNK: usize = 1 << 20;
 
-/// What the system is told to write out at a time. Less makes the count smoother on a slow disk, and
-/// costs more where btrfs compresses: 6% with half of it, 10% with a quarter (T847).
-const STEP: u64 = 16 * CHUNK as u64;
+/// The most that the system is told to write out at a time. Half of it costs 6% more time where btrfs
+/// compresses, a quarter 10% (T847).
+const LARGEST_STEP: u64 = 16 * CHUNK as u64;
+
+/// How long the disk should have to write for one step. Two are on their way at a time: on disks of 5 and
+/// 20 MB a second the count stood still for 0.4 s at most, and with the largest step for up to 5 (T914).
+const STEP_TIME: Duration = Duration::from_millis(200);
+
+/// The size of the next step, from what the disk wrote, and how long it took: in the last step, and in
+/// the whole copy until now. The slower of the two speeds counts. The last step's alone can be far too
+/// high: some disks end newer writes before older ones, and the count then catches up in one go.
+fn next_step(last: (u64, Duration), whole: (u64, Duration)) -> u64 {
+    let speed = |(bytes, took): (u64, Duration)| bytes as f64 / took.as_secs_f64();
+    let step = speed(last).min(speed(whole)) * STEP_TIME.as_secs_f64();
+    (step as u64).clamp(CHUNK as u64, LARGEST_STEP)
+}
 
 /// Which of the two files a system error is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,6 +287,9 @@ fn copy(
             }
             Ok::<(), CopyError>(())
         };
+        // The last step that was counted ended here, and then.
+        let start = Instant::now();
+        let (mut counted, mut since, mut step) = (0, start, CHUNK as u64);
         loop {
             control.go_on()?;
             let n = match source.read(&mut chunk) {
@@ -287,9 +306,14 @@ fn copy(
             bytes += n as u64;
             if !can_wait {
                 count(bytes)?;
-            } else if bytes - begun >= STEP {
+            } else if bytes - begun >= step {
                 sys::write_out(file, begun, bytes - begun).map_err(refused)?;
-                count(begun)?;
+                if begun > 0 {
+                    count(begun)?;
+                    let now = Instant::now();
+                    step = next_step((begun - counted, now - since), (begun, now - start));
+                    (counted, since) = (begun, now);
+                }
                 begun = bytes;
             }
             at(CopyPhase::Copying);
@@ -662,8 +686,8 @@ mod tests {
     fn nothing_has_the_name_and_the_count_grows_until_the_end() {
         for way in WRITING {
             let (work, archive) = folders("count");
-            // Two steps and a half, in chunks that differ.
-            let content = content().repeat(STEP as usize / CHUNK);
+            // Forty chunks that differ: some steps, whatever their size.
+            let content = content().repeat(16);
             fs::write(work.path(b"a"), &content).unwrap();
             let control = CopyControl::new();
             assert_eq!(control.progress(), (CopyPhase::Preparing, 0, 0));
@@ -679,13 +703,38 @@ mod tests {
             assert_eq!(seen[seen.len() - 1], (CopyPhase::Finalizing, all, all));
             // Each look but the first and the last comes after one more chunk was written.
             assert_eq!(seen.len(), 2 + all.div_ceil(CHUNK as u64) as usize);
+            let mut before = 0;
             for (i, (phase, count, total)) in seen[1..seen.len() - 1].iter().enumerate() {
                 let written = ((i as u64 + 1) * CHUNK as u64).min(all);
-                // On Linux the step that is being written out, and the one that is not begun, are not in it.
-                let on_disk = if cfg!(target_os = "linux") { (written / STEP).saturating_sub(1) * STEP } else { written };
-                assert_eq!((*phase, *count, *total), (CopyPhase::Copying, on_disk, all), "{written} bytes written");
+                assert_eq!((*phase, *total), (CopyPhase::Copying, all));
+                if cfg!(target_os = "linux") {
+                    // The step that is being written out is not in it, nor what is not yet a step.
+                    let behind = written.checked_sub(*count).expect("no more than was written");
+                    assert!((1..=2 * LARGEST_STEP).contains(&behind), "{count} counted of {written}");
+                } else {
+                    assert_eq!(*count, written);
+                }
+                assert!(*count >= before && *count % CHUNK as u64 == 0, "{count} after {before}");
+                before = *count;
             }
+            assert!(before > 0, "it grew before the end");
         }
+    }
+
+    #[test]
+    fn a_step_is_what_the_disk_writes_in_a_moment() {
+        const MIB: u64 = CHUNK as u64;
+        let at = |mib_a_second: u64, bytes: u64| (bytes, Duration::from_secs_f64(bytes as f64 / (mib_a_second * MIB) as f64));
+        // A stick, a slow disk, one as fast as the largest step needs, and a fast one.
+        for (speed, step) in [(1, MIB), (5, MIB), (20, 4 * MIB), (80, LARGEST_STEP), (2000, LARGEST_STEP)] {
+            let is = next_step(at(speed, 4 * MIB), at(speed, 64 * MIB));
+            assert!(is.abs_diff(step) <= 1, "{speed} MiB a second: {is}");
+        }
+        // The slower of the two: a count that caught up in one go, and a stick whose fast part is full.
+        assert!(next_step(at(400, 8 * MIB), at(20, 64 * MIB)).abs_diff(4 * MIB) <= 1);
+        assert!(next_step(at(5, 8 * MIB), at(200, 64 * MIB)).abs_diff(MIB) <= 1);
+        // A clock that did not move.
+        assert_eq!(next_step((MIB, Duration::ZERO), (MIB, Duration::ZERO)), LARGEST_STEP);
     }
 
     #[test]
@@ -1024,7 +1073,7 @@ mod tests {
         // The seventh number: sectors of 512 bytes whose writing has ended.
         let written = || fs::read_to_string(&statistics).unwrap().split_whitespace().nth(6).unwrap().parse::<u64>().unwrap() * 512;
         let work = Scratch::new("disk-work");
-        let content = content().repeat(STEP as usize / CHUNK);
+        let content = content().repeat(16);
         fs::write(work.path(b"a"), &content).unwrap();
         for way in WRITING {
             let archive = Scratch::within(Path::new(&disk), "disk");
@@ -1042,7 +1091,7 @@ mod tests {
             .unwrap();
             counts.dedup();
             println!("on a disk of its own, {way:?}: counted {counts:?}");
-            assert_eq!(counts, [0, STEP, content.len() as u64]);
+            assert!(counts.len() > 2 && counts[0] == 0 && counts.is_sorted() && counts[counts.len() - 1] == content.len() as u64);
         }
     }
 

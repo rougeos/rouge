@@ -5,7 +5,7 @@ status: in-progress
 owner: t194-overlays
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T19:27Z
+updated: 2026-12-23T20:15Z
 parent: T165
 ---
 
@@ -13,7 +13,9 @@ parent: T165
 
 Stage 3 of the localization build plan (kit/docs/proposals/localization.md, section 9.2; D95): the crate that parses and formats messages, with no dependency on the renderer, so that the base system's services can use it too.
 
-It can be built beside stage 1. Waits on the owner's choice of the message syntax (T165).
+Nothing blocks it: the owner chose the message syntax on 2026-12-21, MessageFormat 2 (D217).
+
+Three later stages of the plan (4, 5 and 7) and the base system's part (T172) build on it, and localization is wanted in the first release (D95).
 
 ## Done when
 
@@ -39,3 +41,22 @@ It can be built beside stage 1. Waits on the owner's choice of the message synta
   - Measured on arm64 over an empty program: messages, plurals and numbers for every language 131 KB; every format compiled in 2.03 MB; every format read from one shared file 262 KB a program and a file of 1.01 MB (201 KB for sixteen languages). x86_64 is not measured.
   - Step 1 is messages, plurals, numbers, catalogs and the serialized message: what T172 can use.
   - Waiting for the coordinator on four questions: one way for the formats' data, when a value is isolated, MF2's conformance files, one crate that is Apache-2.0 only.
+- 2026-12-23T19:35Z reworded the goal; it was:
+  - Stage 3 of the localization build plan (kit/docs/proposals/localization.md, section 9.2; D95): the crate that parses and formats messages, with no dependency on the renderer, so that the base system's services can use it too.
+  - It can be built beside stage 1. Waits on the owner's choice of the message syntax (T165).
+- 2026-12-23T19:36Z The coordinator approved the plan and step 1 is started, on the branch kit/t171-messages from main.
+  - Settled: the formats' data has one form, the file; values are isolated only where right-to-left text is involved, and direction overrides are always taken out; our own cases run everywhere, Unicode's conformance files only by a command run by hand; the crate's page names the functions that rest on icu_experimental.
+  - Asked: whether the plural rules and the number symbols, which step 1 needs, are compiled in or in the file too. The parser, ids, the serialized message and the catalogs come first and do not depend on it.
+- 2026-12-23T19:53Z Step 1 is written and pushed on kit/t171-messages: the crate kit/crates/intl.
+  - On a hosted arm64 runner: its 19 tests pass, and thirteen faults put in on purpose are each seen by one.
+  - One file of cases (messages, ids, errors, texts in nine languages) is run by the Rust and by the TypeScript, and both give the same. The TypeScript side takes the same rule for values: direction controls out, isolates only where right-to-left text is involved.
+  - Unicode's own cases, run by hand at the release LDML48.2: all 133 messages that are not MF2 are refused; of those we read, 18 differ, in three kinds that the crate's page names.
+  - A program that sends messages is 197 KB larger with it, one that shows them 262 KB.
+  - Left before it can land: a picture of right-to-left names with the isolates, and a whole kit run with macOS and x86_64.
+- 2026-12-23T20:02Z The full run 51425098509 of step 1 is going, and the coordinator reads the code meanwhile.
+  - On their word a function's option that nothing follows (minimumFractionDigits) is now an error that names it, on both sides; it was read and ignored. It waits here for the run's end before it is pushed and checked.
+- 2026-12-23T20:15Z Step 1's run is still going; two small changes wait for its end: an option nothing follows is refused, and a message that cannot be shown is told once, a hundred at most.
+  - Step 2 (dates, times, relative times, lists, durations, percents, currencies, sizes of files) is written on its own branch on top, kit/t171-formats, and is at its first compile on a hosted runner.
+  - The formats' data is one file, made by a small program (kit/crates/intl/data) from ICU4X's published crates; it is mapped, or carried by a program.
+  - With no file every format has a plain form (2026-12-18 14:05), for a journal.
+  - Unicode's texts for fourteen languages are not put in the repository: a command run by hand compares against the platform's Intl, and the checks hold a short list.

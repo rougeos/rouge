@@ -5,7 +5,7 @@ status: queued
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:26Z
+updated: 2026-12-23T20:14Z
 ---
 
 ## Goal
@@ -130,3 +130,7 @@ What must hold: a script error in one surface leaves the others standing, a surf
   - The commit after it changes one sentence of the design and was not run.
   - Memory of 80 surfaces that came and went: 248.3 MB before, 250.6 after 40, 249.4 after 80, so a cost paid once and not a leak.
   - Not run: x86_64 and macOS (the joint tree's full run). Still open: step 5, the memory and the bar's waits on a graphics card.
+- 2026-12-23T20:09Z The second step is on main in f788a470b: several surfaces in one program, each with its own layer, size, keyboard and menus. Left: the bar and the launcher in one program only after a measure on the test PC's card.
+- 2026-12-23T20:14Z The launcher's own check (T972, gh-51424549417, one run, arm64, drawn by the processor) answers when its first drawing falls: at the start of the session, no more than 5 ms from the bar's own first appearance.
+  - So the 661 ms the bar waited as the launcher first opened is no longer met at a key press in that design: from the key to the screen is 26 ms at the median, 31 at the most, of 20.
+  - Still to be read in one program, on the test PC's card (step 5): the launcher's first drawing now falls where the bar appears.

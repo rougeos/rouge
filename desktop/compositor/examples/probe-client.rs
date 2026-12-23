@@ -16,7 +16,8 @@
 //!   maximize                                     set_maximized; answers "configures N"
 //!   decoration                                   set_mode(client_side); answers "configures N decorations M"
 //!   decoration server                            the same, set_mode(server_side)
-//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N
+//!   shape radius R | drag X Y W H [X Y W H ...] | drag-many N | drag-none | controls X Y | appearance N |
+//!     disable N                                  (its raw bits: 1 close, 2 minimize)
 //!                                                rouge_window_shape_v1 (the object made on first use;
 //!                                                nothing is committed); answers "ok", or "dead ..." when
 //!                                                the compositor closed the connection
@@ -34,6 +35,9 @@
 //!   toplevel ... bounds                          its first size within the configure's bounds, if no size
 //!   toplevel ... within                          at each `frame` with no size configured, shrunk into the
 //!                                                last bounds (as a toolkit that keeps within them)
+//!   toplevel ... min=WxH                         set_min_size before the first commit; a size of its own
+//!                                                choice (`bounds`, `within`) is never below it, one it is
+//!                                                asked for is taken as it is (as our apps do)
 //!   popup-at X Y W H RRGGBB [grab SERIAL]        `popup` moved by (X, Y) (xdg_positioner.set_offset)
 //!   popup-up W H RRGGBB                          a popup above the window's point (10, 0), growing up,
 //!                                                that may only slide to stay in view (a menu over a
@@ -244,6 +248,10 @@
 //!   clipboard                                    the seat's data device, as a toolkit makes at its start
 //!   copy TEXT                                    wl_data_device.set_selection with it (text/plain)
 //!   copy-named TEXT / uncopy                     the same with a type more, x/TEXT; the last copy's source destroyed
+//!   types N LEN                                  the next copy or drag announces N types of LEN letters more, after
+//!                                                text/plain
+//!   told-types                                   the types of the last copy or drag it was told of: "N types B bytes
+//!                                                first F", and "last L" when more than one
 //!   paste / pasted                               asks for what is copied: "asked", or "nothing" (none offered);
 //!                                                then what came: "text TEXT". The client that copied has to
 //!                                                read its events in between (any command with a wait)
@@ -513,6 +521,9 @@ struct State {
     clipboard: Option<(WlDataDeviceManager, WlDataDevice)>,
     copied: String,
     copied_source: Option<WlDataSource>,
+    /// More types for the next copy or drag (`types`), and those it was last told of.
+    more_types: (usize, usize),
+    told_types: Vec<String>,
     selection: Option<wayland_client::protocol::wl_data_offer::WlDataOffer>,
     pasting: Option<std::io::PipeReader>,
     /// The same with no window: its device, its last source, what is copied,
@@ -572,6 +583,8 @@ struct State {
     /// Kept within the bounds at each `frame` (`toplevel ... within`), as a
     /// toolkit that shrinks its window into the room it is told it has.
     within: bool,
+    /// The smallest size it said it takes (`toplevel ... min=WxH`; 0: none).
+    min: (i32, i32),
     /// The order of the events that tell an app about a press and its
     /// window's activation (`order`): kenter, kleave, press, release,
     /// active, inactive (the toplevel's activated state changing). At most
@@ -809,6 +822,13 @@ fn main() {
                 let mut wn = Win { surface, xdg, toplevel, w, h, rgb, decoration: None, shape: None, kde: None, child: None, many: Vec::new(), draw, fractional };
                 cx.state.use_bounds = flags.contains(&"bounds");
                 cx.state.within = flags.contains(&"within");
+                cx.state.min = flags
+                    .iter()
+                    .find_map(|f| f.strip_prefix("min=")?.split_once('x'))
+                    .map_or((0, 0), |(w, h)| (w.parse().unwrap(), h.parse().unwrap()));
+                if cx.state.min != (0, 0) {
+                    wn.toplevel.set_min_size(cx.state.min.0, cx.state.min.1);
+                }
                 cx.state.bounds = None;
                 // A server frame asked for before the first commit.
                 if flags.contains(&"server") {
@@ -1536,7 +1556,7 @@ fn main() {
             }
             ["shape", rest @ ..] => {
                 let wn = win.as_mut().unwrap();
-                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=2, ()).expect("shape manager");
+                let mgr: RougeWindowShapeManagerV1 = cx.globals.bind(&cx.qh, 1..=3, ()).expect("shape manager");
                 if wn.shape.is_none() && !matches!(rest, ["commit"] | ["destroy"] | ["destroy-toplevel"]) {
                     wn.shape = Some(mgr.get_window_shape(&wn.toplevel, &cx.qh, ()));
                 }
@@ -1588,6 +1608,7 @@ fn main() {
                         };
                         let _ = sh.send_request(request);
                     }
+                    ["disable", n] => sh.unwrap().set_disabled_controls(n.parse().unwrap()),
                     ["commit"] => wn.surface.commit(),
                     ["second"] => {
                         mgr.get_window_shape(&wn.toplevel, &cx.qh, ());
@@ -1991,7 +2012,7 @@ fn main() {
                 let to = if cw > 0 && ch > 0 {
                     Some((cw, ch))
                 } else if cx.state.within {
-                    cx.state.bounds.filter(|(w, h)| *w > 0 && *h > 0).map(|(bw, bh)| (wn.w.min(bw), wn.h.min(bh)))
+                    cx.state.bounds.filter(|(w, h)| *w > 0 && *h > 0).map(|(bw, bh)| (wn.w.min(bw).max(cx.state.min.0), wn.h.min(bh).max(cx.state.min.1)))
                 } else {
                     None
                 };
@@ -2684,6 +2705,7 @@ fn main() {
                 let m: WlDataDeviceManager = cx.globals.bind(&cx.qh, 1..=3, ()).expect("data device manager");
                 let source: WlDataSource = m.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
+                cx.more_types(|t| source.offer(t));
                 let dev: WlDataDevice = m.get_data_device(cx.state.seat.as_ref().unwrap(), &cx.qh, ());
                 dev.start_drag(Some(&source), &win.as_ref().unwrap().surface, None, cx.state.input_serial);
                 cx.roundtrip();
@@ -2700,6 +2722,7 @@ fn main() {
                 let (mgr, dev) = cx.clipboard();
                 let source: WlDataSource = mgr.create_data_source(&cx.qh, ());
                 source.offer("text/plain".into());
+                cx.more_types(|t| source.offer(t));
                 cx.state.copied = words.join(" ");
                 if *what == "copy-named" {
                     source.offer(format!("x/{}", cx.state.copied));
@@ -2713,6 +2736,22 @@ fn main() {
                 cx.state.copied_source.take().expect("a copy").destroy();
                 cx.roundtrip();
                 "ok".into()
+            }
+            ["types", n, len] => {
+                cx.state.more_types = (n.parse().unwrap(), len.parse().unwrap());
+                "ok".into()
+            }
+            ["told-types"] => {
+                cx.roundtrip();
+                let t = &cx.state.told_types;
+                let mut r = format!("{} types {} bytes", t.len(), t.iter().map(String::len).sum::<usize>());
+                if let Some(first) = t.first() {
+                    r += &format!(" first {first}");
+                }
+                if let [_, .., last] = &t[..] {
+                    r += &format!(" last {}", last.trim_end_matches('-'));
+                }
+                r
             }
             // Asks for what is copied; `pasted` reads it, once its owner had
             // the time to send it.
@@ -2747,6 +2786,7 @@ fn main() {
                 let source = mgr.create_data_source(&cx.qh, text.clone());
                 source.offer("text/plain".into());
                 source.offer(format!("x/{text}"));
+                cx.more_types(|t| source.offer(t));
                 if *what == "control-copy" { dev.set_selection(Some(&source)) } else { dev.set_primary_selection(Some(&source)) }
                 cx.state.control_source = Some(source);
                 cx.roundtrip();
@@ -2998,6 +3038,14 @@ impl Ctx {
         self.state.control.clone().unwrap()
     }
 
+    /// The types `types` asked for: `x/0---`, `x/1---`, each of that length.
+    fn more_types(&mut self, offer: impl Fn(String)) {
+        let (n, len) = std::mem::take(&mut self.state.more_types);
+        for i in 0..n {
+            offer(format!("{:-<len$}", format!("x/{i}")));
+        }
+    }
+
     fn roundtrip(&mut self) {
         self.queue.roundtrip(&mut self.state).expect("roundtrip");
     }
@@ -3230,7 +3278,8 @@ impl Ctx {
             && let Some((bw, bh)) = self.state.bounds.filter(|(w, h)| *w > 0 && *h > 0)
         {
             // As a toolkit does: its own size, within the bounds.
-            (wn.w, wn.h) = (wn.w.min(bw), wn.h.min(bh));
+            let min = self.state.min;
+            (wn.w, wn.h) = (wn.w.min(bw).max(min.0), wn.h.min(bh).max(min.1));
         }
         self.draw(wn);
         self.asked_for(&wn.surface);
@@ -3321,12 +3370,22 @@ impl Dispatch<WlBuffer, ()> for State {
 }
 delegate_noop!(State: XdgPositioner);
 delegate_noop!(State: wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager);
-delegate_noop!(State: ignore wayland_client::protocol::wl_data_offer::WlDataOffer);
+
+impl Dispatch<wayland_client::protocol::wl_data_offer::WlDataOffer, ()> for State {
+    fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_offer::WlDataOffer, ev: wayland_client::protocol::wl_data_offer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let wayland_client::protocol::wl_data_offer::Event::Offer { mime_type } = ev {
+            st.told_types.push(mime_type);
+        }
+    }
+}
 
 impl Dispatch<wayland_client::protocol::wl_data_device::WlDataDevice, ()> for State {
     fn event(st: &mut Self, _: &wayland_client::protocol::wl_data_device::WlDataDevice, ev: wayland_client::protocol::wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-        if let wayland_client::protocol::wl_data_device::Event::Selection { id } = ev {
-            st.selection = id;
+        match ev {
+            // A new list begins.
+            wayland_client::protocol::wl_data_device::Event::DataOffer { .. } => st.told_types.clear(),
+            wayland_client::protocol::wl_data_device::Event::Selection { id } => st.selection = id,
+            _ => {}
         }
     }
 
@@ -3348,13 +3407,17 @@ impl Dispatch<wayland_client::protocol::wl_data_source::WlDataSource, ()> for St
 }
 delegate_noop!(State: ExtDataControlManagerV1);
 
-/// What an offer is named: its copy's `x/TEXT`.
+/// What an offer is named: its copy's `x/TEXT`, the first such type.
 impl Dispatch<ExtDataControlOfferV1, Mutex<String>> for State {
-    fn event(_: &mut Self, _: &ExtDataControlOfferV1, ev: ext_data_control_offer_v1::Event, name: &Mutex<String>, _: &Connection, _: &QueueHandle<Self>) {
-        if let ext_data_control_offer_v1::Event::Offer { mime_type } = ev
-            && let Some(text) = mime_type.strip_prefix("x/")
-        {
-            *name.lock().unwrap() = text.into();
+    fn event(st: &mut Self, _: &ExtDataControlOfferV1, ev: ext_data_control_offer_v1::Event, name: &Mutex<String>, _: &Connection, _: &QueueHandle<Self>) {
+        if let ext_data_control_offer_v1::Event::Offer { mime_type } = ev {
+            let mut name = name.lock().unwrap();
+            if let Some(text) = mime_type.strip_prefix("x/")
+                && name.is_empty()
+            {
+                *name = text.into();
+            }
+            st.told_types.push(mime_type);
         }
     }
 }
@@ -3362,6 +3425,8 @@ impl Dispatch<ExtDataControlOfferV1, Mutex<String>> for State {
 impl Dispatch<ExtDataControlDeviceV1, ()> for State {
     fn event(st: &mut Self, _: &ExtDataControlDeviceV1, ev: ext_data_control_device_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match ev {
+            // A new list begins.
+            ext_data_control_device_v1::Event::DataOffer { .. } => st.told_types.clear(),
             ext_data_control_device_v1::Event::Selection { id } => {
                 let named = |offer: &ExtDataControlOfferV1| offer.data::<Mutex<String>>().unwrap().lock().unwrap().clone();
                 st.control_told.push(id.as_ref().map_or("nothing".into(), named));

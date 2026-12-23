@@ -522,6 +522,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
         // Collapsed is reported as such; an element that does not expand reports neither.
         e = e.expanded(x)
     }
+    if let Some(key) = &p.active_descendant {
+        e = e.active_descendant(key.as_str())
+    }
     if p.invalid {
         e = e.invalid(true)
     }
@@ -837,10 +840,13 @@ fn content(h: &Host, mut parent: El, env: Env) -> El {
 
 pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Before the time of the view is counted: the app may answer here (docs/threads.md).
-    crate::display_scale::seen(cx.env().scale);
+    crate::display_scale::seen(h.root, cx.env().scale);
     let t0 = Instant::now();
     h.built.set(0);
     let (width, height) = cx.window_size();
+    if !crate::shell::active() {
+        crate::resized::seen(cx, (width, height));
+    }
     let mut env = Env {
         dark: h.program.dark_override.get().unwrap_or_else(|| cx.system_dark()),
         inactive: h.window_inactive,
@@ -857,9 +863,10 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     // Read here, so the view runs again when it changes (rare: a client connects or leaves).
     crate::ASSISTIVE.store(cx.a11y_active(), std::sync::atomic::Ordering::Relaxed);
     h.env.set(Some(env));
+    h.program.last_env.set(Some(env));
     crate::window::before_build(cx);
     #[cfg(feature = "overlay-surfaces")]
-    crate::popups::before_build();
+    crate::popups::before_build(h);
     // The window's background lands at once when the appearance changes (motion.rs).
     let mut root = if crate::shell::active() {
         // A shell surface: transparent, and as large as the surface's element on the axes the
@@ -908,6 +915,8 @@ pub fn view(h: &Host, cx: &mut Cx<Host>) -> El {
     s.built += h.built.get();
     s.last_view_us = us;
     s.last_built = h.built.get();
+    drop(s);
+    crate::rows::note_view(h.root, us, h.built.get());
     root
 }
 

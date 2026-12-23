@@ -1,12 +1,11 @@
 ---
 id: T968
 title: Files — Start an installed app from the shared desktop list
-status: in-progress
+status: done
 owner: Files apps agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:37Z
-blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
+updated: 2026-12-23T20:40Z
 parent: T771
 ---
 
@@ -20,7 +19,7 @@ Keep T771’s design, icons on the screen, real launches, retained data, removal
 
 - [x] Use one visible row per listed canonical ID. Distinguish missing, empty, changing and unavailable lists. Cover aliases, identical labels, rename, disappearance, late responses and a built-in app.
 - [x] Exercise activation, start, refusal, missing app, cancellation, failure and unknown delivery with a controlled host. An uncertain launch must never repeat by itself. A stale action must never start another item.
-- [ ] Review controller and tests on both Linux targets and check the landing. Keep the installed check in T771.
+- [x] Review controller and tests on both Linux targets and check the landing. Keep the installed check in T771.
 
 ## Log
 
@@ -39,3 +38,14 @@ Keep T771’s design, icons on the screen, real launches, retained data, removal
 - 2026-12-23T19:05Z Confirmed 1e7f0da11 is in Kit 3818613bc with identical changes. Kit will include it in the fourth run and we will check both Linux results before closing.
 - 2026-12-23T19:37Z Verified the Files and Store sources in Kit 87ea5bb0b. The Files tree matches 3818613bc and the Store matches 756657790. Kit run 51420238207 is in progress. Check arm64 by 20:12 UTC and both targets by 20:44 UTC.
 - 2026-12-23T19:37Z blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
+- 2026-12-23T20:07Z Verified all five installed-app controller checks in the arm64 log of 51420238207 at 87ea5bb0b. Files passed 373 with one unrelated missing-helper skip. Still awaiting x86_64 and landing.
+- 2026-12-23T20:09Z Verified that the Files and Store sources on main at 8297f3d5e match 87ea5bb0b in run 51420238207. The arm64 unit log is checked. Waiting for the x86_64 log before closing.
+- 2026-12-23T20:40Z unblocked: Rechecked the Apps trees on main at 8297f3d5e against 87ea5bb0b and both Linux unit logs. The affected app checks passed on both targets.
+- 2026-12-23T20:40Z On 51420238207 the x86_64 unit job 158915020437 matched arm64 job 158892355876. All 13 navigation, five installed-app controller and 22 Store checks passed on each target. Each ran 436 Apps tests with two additional missing-helper cases skipped because a helper was present.
+  - The full workflow failed. Kit owns the macOS PIL import and a separate x86_64 test of starting a second copy of a packaged app. Sent the JSON read error from job 158915020575 to Kit. This is not an installed-app result.
+- 2026-12-23T20:40Z checked: Review controller and tests on both Linux targets and check the landing. Keep the installed check in T771.
+- 2026-12-23T20:40Z done
+
+## Result
+
+Files can request a launch by the current desktop ID. The controller on main rejects stale actions and never repeats an uncertain launch. Both Linux suites passed with a controlled host. T771 retains the installed check.

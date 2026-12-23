@@ -68,8 +68,8 @@ use smithay::{
                 WlrLayerShellState,
             },
             xdg::{
-                PopupSurface, PositionerState, ShellClient, ToplevelSurface, XDG_POPUP_ROLE, XdgPopupSurfaceData, XdgShellHandler,
-                XdgShellState, XdgToplevelSurfaceData,
+                PopupSurface, PositionerState, ShellClient, SurfaceCachedState as XdgSurfaceCachedState, ToplevelSurface,
+                XDG_POPUP_ROLE, XdgPopupSurfaceData, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData,
                 decoration::{XdgDecorationHandler, XdgDecorationState},
             },
         },
@@ -208,6 +208,8 @@ pub struct Comp {
     pub data_device_state: DataDeviceState,
     /// The clipboard with no window, for programs in no sandbox (T1008).
     pub data_control_state: DataControlState,
+    /// How much of each copy's list of types is kept (copied.rs).
+    pub copied: crate::copied::Lists,
     pub fractional_scale_state: FractionalScaleManagerState,
     pub viewporter_state: ViewporterState,
     pub presentation_state: PresentationState,
@@ -499,6 +501,7 @@ impl Comp {
             seat_state,
             data_device_state,
             data_control_state,
+            copied: Default::default(),
             fractional_scale_state,
             viewporter_state,
             presentation_state,
@@ -824,7 +827,7 @@ impl Comp {
 
     /// Where new windows go: the usable area, or the output when the
     /// usable area is shorter than a bar and a point (N8 C).
-    fn place_area(&self) -> Rectangle<i32, Logical> {
+    pub(crate) fn place_area(&self) -> Rectangle<i32, Logical> {
         let u = self.usable_rect();
         if u.size.w < 1 || u.size.h < crate::decorations::BAR + 1 { self.output_rect() } else { u }
     }
@@ -843,22 +846,38 @@ impl Comp {
     /// The size a new window too big for the place area is asked to take
     /// (T299), None when it fits: each side on its own, a side that fits
     /// kept, one that does not the area's less `FIT_MARGIN` at each end
-    /// (the bar counted in the height).
+    /// (the bar counted in the height), but never less than the smallest
+    /// size its client said it takes.
     fn first_fit(&self, window: &Window) -> Option<Size<i32, Logical>> {
-        self.fit_size(crate::shape::geometry(window).size, Self::bar_of(window))
+        self.fit_size(window, crate::shape::geometry(window).size)
     }
 
-    /// The size a window of `size` with a bar of `bar` points is fitted to
-    /// in the place area (`first_fit`'s rule), None when it fits.
-    pub(crate) fn fit_size(&self, size: Size<i32, Logical>, bar: i32) -> Option<Size<i32, Logical>> {
+    /// The smallest size a window's client said it takes
+    /// (xdg_toplevel.set_min_size); 0 on a side it said nothing of. The
+    /// client's numbers, bounded as its geometry is (`shape::sane_rect`).
+    pub(crate) fn smallest_of(window: &Window) -> Size<i32, Logical> {
+        let said = window.toplevel().map_or_else(Size::default, |t| {
+            with_states(t.wl_surface(), |s| s.cached_state.get::<XdgSurfaceCachedState>().current().min_size)
+        });
+        crate::shape::sane_rect(Rectangle::new(Point::default(), said)).size
+    }
+
+    /// The size `window`, were it of `size`, is fitted to in the place area
+    /// (`first_fit`'s rule), None when it fits. Asked for less than its
+    /// smallest size, an app may take that once and go back to its smallest
+    /// at its next choice, below the screen (T956); so it is not asked, and
+    /// what of it does not fit is past the area's far edge.
+    pub(crate) fn fit_size(&self, window: &Window, size: Size<i32, Logical>) -> Option<Size<i32, Logical>> {
+        let (bar, min) = (Self::bar_of(window), Self::smallest_of(window));
         let out = self.place_area();
         let fits_w = size.w <= out.size.w;
         let fits_h = size.h.saturating_add(bar) <= out.size.h;
         if fits_w && fits_h {
             return None;
         }
-        let w = if fits_w { size.w } else { out.size.w.saturating_sub(2 * FIT_MARGIN).max(1) };
-        let h = if fits_h { size.h } else { out.size.h.saturating_sub(2 * FIT_MARGIN).saturating_sub(bar).max(1) };
+        // Never larger than it is.
+        let w = if fits_w { size.w } else { out.size.w.saturating_sub(2 * FIT_MARGIN).max(min.w).min(size.w).max(1) };
+        let h = if fits_h { size.h } else { out.size.h.saturating_sub(2 * FIT_MARGIN).saturating_sub(bar).max(min.h).min(size.h).max(1) };
         Some((w, h).into())
     }
 
@@ -931,7 +950,7 @@ impl Comp {
     fn place_at_sized(&mut self, window: &Window, step: Option<i32>, size: Size<i32, Logical>) -> Point<i32, Logical> {
         let out = self.place_area();
         let bar = Self::bar_of(window);
-        let fit = self.fit_size(size, bar);
+        let fit = self.fit_size(window, size);
         if let Some(d) = window.user_data().get::<RefCell<WinData>>() {
             d.borrow_mut().placed_size = Some(fit.unwrap_or(size));
         }
@@ -964,6 +983,17 @@ impl Comp {
         let bar = if crate::decorations::frame_asked(tl) { crate::decorations::BAR } else { 0 };
         let within = |side: i32| side.saturating_sub(2 * FIT_MARGIN);
         (within(out.w).max(1), within(out.h).saturating_sub(bar).max(1)).into()
+    }
+
+    /// A window told its room anew, with its next configure. Never less than
+    /// `size`, the one a change of scale leaves it with, which may reach the
+    /// area's edges: told less, an app that keeps within its bounds would
+    /// shrink at the next configure that asks for no size (T956).
+    pub(crate) fn tell_room(&self, window: &Window, size: Size<i32, Logical>) {
+        if let Some(tl) = window.toplevel() {
+            let room = self.room_told(tl);
+            tl.with_pending_state(|s| s.bounds = Some((room.w.max(size.w), room.h.max(size.h)).into()));
+        }
     }
 
     /// A popup's parents are walked by the compositor, at most
@@ -3025,11 +3055,17 @@ impl OutputHandler for Comp {}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Comp {}
 
 // As Smithay's `delegate_dispatch2!` writes them, with `after_request`.
-impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp {
+impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp
+where
+    I::Request: 'static,
+{
     fn request(
         state: &mut Self, client: &Client, resource: &I, request: I::Request, data: &U, dh: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
+        if crate::copied::announces(&request).is_some_and(|bytes| !state.copied.add(resource.id(), bytes)) {
+            return;
+        }
         data.request(state, client, resource, request, dh, init);
         if crate::clients::leaves_descriptors(I::interface().name) {
             crate::clients::after_request(state);
@@ -3037,6 +3073,9 @@ impl<I: Resource, U: Dispatch2<I, Comp>> Dispatch<I, U> for Comp {
     }
 
     fn destroyed(state: &mut Self, client: ClientId, resource: &I, data: &U) {
+        if crate::copied::counted(I::interface().name) {
+            state.copied.gone(&resource.id());
+        }
         data.destroyed(state, client, resource);
     }
 }

@@ -5,7 +5,7 @@ status: done
 owner: kit coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T19:34Z
+updated: 2026-12-23T20:00Z
 parent: T935
 ---
 
@@ -17,9 +17,9 @@ Kit already matches names and looks up MIME types for Open With. Apps T940 needs
 
 ## Done when
 
-- [ ] Agree how MIME aliases, subtypes, patterns, case and non-text names match. Keep unknown types distinct from a definite match. Test mixed patterns and kinds in the same filter.
-- [ ] Give Files a bounded batch operation that preserves row order and requires no file reads or grants. Measure a large folder and avoid holding up the UI when a person changes filters or navigates away.
-- [ ] Tell Apps T940 how to use the operation. Verify it on both Linux targets and document it with the Kit changes.
+- [x] Agree how MIME aliases, subtypes, patterns, case and non-text names match. Keep unknown types distinct from a definite match. Test mixed patterns and kinds in the same filter.
+- [x] Give Files a bounded batch operation that preserves row order and requires no file reads or grants. Measure a large folder and avoid holding up the UI when a person changes filters or navigates away.
+- [x] Tell Apps T940 how to use the operation. Verify it on both Linux targets and document it with the Kit changes.
 
 ## Log
 
@@ -43,6 +43,9 @@ Kit already matches names and looks up MIME types for Open With. Apps T940 needs
   - Not checked: x86_64 and the tree merged with main.
 - 2026-12-23T19:11Z arm64 read in the joint tree (run 51407557066, 3703f545c): the filters' checks pass, in the core, in the package and in Files' own dialogs. x86_64 is still running.
 - 2026-12-23T19:34Z done
+- 2026-12-23T20:00Z checked: Agree how MIME aliases, subtypes, patterns, case and non-text names match. Keep unknown types distinct from a definite match. Test mixed patterns and kinds in the same filter.
+- 2026-12-23T20:00Z checked: Give Files a bounded batch operation that preserves row order and requires no file reads or grants. Measure a large folder and avoid holding up the UI when a person changes filters or navigates away.
+- 2026-12-23T20:00Z checked: Tell Apps T940 how to use the operation. Verify it on both Linux targets and document it with the Kit changes.
 
 ## Result
 

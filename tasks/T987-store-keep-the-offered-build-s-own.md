@@ -1,12 +1,11 @@
 ---
 id: T987
 title: Store — Keep the offered build’s own listing when search shows another branch
-status: in-progress
+status: done
 owner: Store catalog agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T19:37Z
-blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
+updated: 2026-12-23T20:40Z
 parent: T508
 ---
 
@@ -20,7 +19,7 @@ Build the matching logic in the Store and check it with generated entries and th
 
 - [x] Match app ID, source, architecture and branch from the bundle. Check default, stable and byte order for search, a different branch for the offer, conflicting entries and absent details.
 - [x] Reproduce the T979 refresh and late answer cases. Verify an old catalog cannot supply details to a new inventory even if the path, time and offer are the same. Measure query cost with thousands of entries.
-- [ ] Review the nonvisual change and run the Store checks on both Linux architectures before landing. Record the remaining reader and installed checks separately.
+- [x] Review the nonvisual change and run the Store checks on both Linux architectures before landing. Record the remaining reader and installed checks separately.
 
 ## Log
 
@@ -42,3 +41,14 @@ Build the matching logic in the Store and check it with generated entries and th
 - 2026-12-23T19:21Z Kit confirmed inclusion in the joint D run with the Files changes. Read the Store checks on both Linux targets before closing.
 - 2026-12-23T19:37Z Verified the Files and Store sources in Kit 87ea5bb0b. The Files tree matches 3818613bc and the Store matches 756657790. Kit run 51420238207 is in progress. Check arm64 by 20:12 UTC and both targets by 20:44 UTC.
 - 2026-12-23T19:37Z blocked: Waiting for the joint Kit checks and landing. Verify both Linux unit logs before closing.
+- 2026-12-23T20:07Z Read arm64 job 158892355876 of 51420238207 at 87ea5bb0b. Store passed 22 of 22 including exact offered branch and conflicting matches. Awaiting x86_64 and landing.
+- 2026-12-23T20:09Z Verified that the Files and Store sources on main at 8297f3d5e match 87ea5bb0b in run 51420238207. The arm64 unit log is checked. Waiting for the x86_64 log before closing.
+- 2026-12-23T20:40Z unblocked: Rechecked the Apps trees on main at 8297f3d5e against 87ea5bb0b and both Linux unit logs. The affected app checks passed on both targets.
+- 2026-12-23T20:40Z On 51420238207 the x86_64 unit job 158915020437 matched arm64 job 158892355876. All 13 navigation, five installed-app controller and 22 Store checks passed on each target. Each ran 436 Apps tests with two additional missing-helper cases skipped because a helper was present.
+  - The full workflow failed. Kit owns the macOS PIL import and a separate x86_64 test of starting a second copy of a packaged app. Sent the JSON read error from job 158915020575 to Kit. This is not an installed-app result.
+- 2026-12-23T20:40Z checked: Review the nonvisual change and run the Store checks on both Linux architectures before landing. Record the remaining reader and installed checks separately.
+- 2026-12-23T20:40Z done
+
+## Result
+
+The Store now selects page details by source, app, architecture and offered branch on main. Refresh discards older results. Both Linux unit logs passed. The catalog reader, installed access and actual artwork remain separate.
