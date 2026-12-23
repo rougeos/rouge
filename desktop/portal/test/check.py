@@ -417,13 +417,13 @@ def flooded(bus):
         for thread in threads:
             thread.join()
     middle = statistics.median(times)
-    peak, resting = bus.status("VmHWM") / 1024, bus.status("VmRSS") / 1024
+    peak, first = bus.status("VmHWM") / 1024, bus.status("VmRSS") / 1024
+    # The last message is given back after its answer was sent, and 128 MB take the kernel a moment.
+    seconds = timed(lambda: until(lambda: bus.status("VmRSS") / 1024 < 30))
+    resting = bus.status("VmRSS") / 1024
     check("flooded: another caller is answered", max(times) < 3 and middle < 0.1, f"{sum(counts)} calls beside {len(times)}; median {middle * 1000:.1f} ms, longest {max(times) * 1000:.0f} ms")
     check("flooded: a change of the file is signaled", seen == {(APPEARANCE, "color-scheme"): 1}, seen)
-    # What is left is not the messages: it is as much after 4 calls as after 44. It is memory freed and
-    # kept by the C library, which gives a block back at once only above a size that grows with use.
-    # With that size fixed (MALLOC_MMAP_THRESHOLD_) 9 MB at most were left. So: less than one message.
-    check("flooded: its memory stays under four such messages, and none is kept", peak < 300 and resting < 64, f"peak {peak:.0f} MB, then {resting:.0f} MB")
+    check("flooded: its memory stays under three such messages, and is given back", peak < 300 and resting < 30, f"peak {peak:.0f} MB; {first:.0f} MB at the last answer, {resting:.0f} MB after {seconds * 1000:.0f} ms")
 
 
 def rests(bus):
