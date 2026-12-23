@@ -606,6 +606,12 @@ frame, the field's dots until the answer, and signing in and locking again in th
 entry) took 35 s in behaviour-3 (arm64) of run 51369085283, its three test apps built with it. It
 needs no compositor and is in shard 3. There is no GPU there, so it sees the gold's plain form.
 
+`window-parent` (T1070: a window over another program's, on both painters under our compositor: its
+first frame, a stuck app, an app or a window that goes, a desktop without the protocol, and a file
+dialog used with real keys) took 44 s with a session of its own on a hosted arm64 runner (job
+gh-51457878021). About 19 s of it are an app that answers nothing for 6 s, three times. It needs the
+compositor and is in shard 2.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from
