@@ -49,6 +49,12 @@ Each entry says what changed, and one of:
 - **Act, if your `<Window>` is inside an element. A `<Window>` is at the top of the app's tree** (T820):
   components and contexts may be around it, a `<Column>` or any other element may not. It is refused
   there, with a line in the log. No app on `main` does it.
+- **Note. The lock file has two more packages of ours**, `@rouge-kit/shell-feed` and
+  `@rouge-kit/shell-launcher` (T972): run `npm ci` after taking this. They are the desktop's own; no app
+  uses them. New for the desktop too ([shell-surfaces.md](shell-surfaces.md), "The launcher's panel"):
+  - `launcherSurface` in the declaration: the surface that the compositor shows at Command-Space.
+  - `comesBackOn` on `<Part>`: a part that failed comes back when something asks for it.
+
 - **Note. While an app opens, no window has the keyboard** (T455;
   [type-ahead.md](../../desktop/compositor/docs/proposals/type-ahead.md), "The rules, as built"). It is so
   from the press that starts an app in a part of the desktop (the launcher), until its window is there, for

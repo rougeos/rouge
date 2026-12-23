@@ -2,7 +2,7 @@
 // overlay's values, in one place. The design is the one settled with the owner in the Desktop
 // prototype (T194; the owner, 2026-12-22: "Ok that's much better. Ship it."; its values in
 // apps/prototypes/desktop/bar-center.ts, its rules in useBarCenter.ts there). It shows two
-// changes: Caps Lock, which the compositor's feed says (shellFeed.ts), and the sound output's
+// changes: Caps Lock, which the compositor's feed says (@rouge-kit/shell-feed), and the sound output's
 // volume and mute (step 2), from the system's values (@rouge-kit/system). The brightness, the
 // microphone and the output come later (kit/docs/proposals/bar-center-piece.md), and the
 // now-playing indicator after them.

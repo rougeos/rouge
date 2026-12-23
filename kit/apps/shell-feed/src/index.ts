@@ -1,10 +1,11 @@
-// The compositor's feed to the menu bar, read once for the process: what the bar's controllers
-// (useFocusedApp, useBarCenter) watch outside the tree (kit/docs/app-structure.md).
+// The compositor's feed to the desktop's one program (kit/apps/shell), read once for the process:
+// what the parts' controllers watch outside the tree (kit/docs/app-structure.md). The menu bar's are
+// useFocusedApp and useBarCenter.
 //
-// The compositor hands the pieces that ask for it (`readsShellFeed` in the bar's declaration,
+// The compositor hands the pieces that ask for it (`readsShellFeed` in the program's declaration,
 // `feed = yes` in its piece file) a descriptor of their own: the read end of a socket, with
-// nothing on disk, so that no other process can read it. The launcher takes it, makes it
-// close-on-exec and gives the bar its number through `shellFeed()` (kit/docs/shell-surfaces.md,
+// nothing on disk, so that no other process can read it. kit-react takes it, makes it
+// close-on-exec and gives the program its number through `shellFeed()` (kit/docs/shell-surfaces.md,
 // "The compositor's feed"). It carries JSON lines: `{"feed":1}` first (the feed's version), then
 // the current state at once and one line at each change:
 //
@@ -15,33 +16,46 @@
 // - For the piece that takes the system keys (`takesSystemKeys`, `keys = system`; T555), the
 //   state line also says `"capsLock"` (true while Caps Lock is on), and each system key pressed
 //   is a line of its own, `{"key":"volumeUp","repeat":false}`: an event, not a state, so every one
-//   comes, in order. A held level repeats (`"repeat":true`), from the compositor. This bar reads
+//   comes, in order. A held level repeats (`"repeat":true`), from the compositor. Read here are
 //   Caps Lock, and the volume's three keys (step 2); the other keys change nothing until their
 //   levels come (kit/docs/proposals/bar-center-piece.md).
+// - For the piece that has the launcher (`launcherSurface`, `launcher = …`; T972), the state line
+//   also says `"launcher":"closed"` or `"opened"`, from the first on: the compositor keeps its panel
+//   off the screen until its key. `"launcherOpenings":3` beside it is how often it was on the screen:
+//   one that came and went between two lines is told from that. `{"launcher":"wanted"}` is a line of
+//   its own, when the key found no panel ready. The program can say one thing back,
+//   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`.
 //
-// A field the bar does not know is ignored, never an error: later versions add to the lines.
+// A field not known here is ignored, never an error: later versions add to the lines.
 //
 // What the feed says of a window (its app id, its title) is that window's claim, set by its
 // client: shown, never trusted (focusedAppName.tsx). A window mapped again comes back with an
 // empty app id until its client sets it: that is no app, and nothing is shown.
 //
-// Without a feed (the canvas, macOS, a process the compositor did not start), the bar knows of
-// no focused window, no Caps Lock and no key. A feed of another version is said once and not
+// Without a feed (the canvas, macOS, a process the compositor did not start), there is no focused
+// window, no Caps Lock and no key. A feed of another version is said once and not
 // read.
 //
 // Threads: the descriptor is the process's, and the app's code runs in a worker thread
 // (packages/cli/node/launch.mjs), which shares the process's descriptors. It is opened once, at
 // its first use, as a socket on the worker's own event loop (non-blocking: no thread of Node's
 // pool waits on it), and kept for the life of the process. Nothing else is opened or closed.
+import { writeSync } from "node:fs";
 import { Socket } from "node:net";
-import { log, shellFeed } from "@rouge-kit/react";
+import { log, shellFeed } from "@rouge-kit/react/platform";
 
 //
 // Types.
 //
 
-/** A system key this bar acts on, by its name on the feed. */
+/** A system key the desktop acts on, by its name on the feed. */
 export type SystemKey = "volumeUp" | "volumeDown" | "mute";
+
+/** How the launcher's panel stands: on the screen or off it. */
+export type LauncherState = "opened" | "closed";
+
+/** What became of it, or that its key found none ready. */
+export type LauncherEvent = LauncherState | "wanted";
 
 export interface FocusedApp {
   /** The window's app id, as its client set it (ours are reverse-DNS: `com.rougeos.Tasks`). */
@@ -54,15 +68,14 @@ export interface FocusedApp {
 // Constants.
 //
 
-/** The version of the feed this bar reads. */
+/** The version of the feed that is read here. */
 const FEED_VERSION = 1;
 
-/** The keys this bar acts on; a key line naming another is skipped. */
+/** The keys the desktop acts on; a key line naming another is skipped. */
 const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute"]);
 
 /** More than this without a line end is not a line of the feed: it is dropped, and said once. */
 const MOST_PENDING = 64 * 1024;
-
 
 //
 // The feed, read once for the process.
@@ -71,8 +84,11 @@ const MOST_PENDING = 64 * 1024;
 const focusListeners = new Set<(app: FocusedApp | undefined) => void>();
 const capsLockListeners = new Set<(isOn: boolean | undefined) => void>();
 const keyListeners = new Set<(key: SystemKey, isRepeat: boolean) => void>();
+const launcherListeners = new Set<(event: LauncherEvent) => void>();
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
+let launcher: LauncherState | undefined;
+let launcherOpenings: number | undefined;
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -89,6 +105,14 @@ function publishCapsLock(isOn: boolean | undefined): void {
   }
   capsLock = isOn;
   capsLockListeners.forEach((listener) => listener(isOn));
+}
+
+function publishLauncher(state: LauncherState, openings: number | undefined): void {
+  const hasMissedOne = state === launcher && openings !== launcherOpenings;
+  const events: readonly LauncherState[] = hasMissedOne ? [state === "opened" ? "closed" : "opened", state] : state === launcher ? [] : [state];
+  launcher = state;
+  launcherOpenings = openings;
+  events.forEach((event) => launcherListeners.forEach((listener) => listener(event)));
 }
 
 /** The focus a line names, or undefined for a line that names none or is not understood. */
@@ -113,7 +137,7 @@ function openFeed(): void {
   try {
     socket = new Socket({ fd, readable: true, writable: false });
   } catch (e) {
-    log(`[menu-bar] the compositor's feed could not be opened: ${(e as Error).message}`);
+    log(`[shell-feed] the compositor's feed could not be opened: ${(e as Error).message}`);
     return;
   }
   let pending = "";
@@ -126,7 +150,7 @@ function openFeed(): void {
     } catch {
       if (!hasSaidBadLine) {
         hasSaidBadLine = true;
-        log(`[menu-bar] a line of the compositor's feed is not JSON, and lines like it are skipped: ${line.slice(0, 200)}`);
+        log(`[shell-feed] a line of the compositor's feed is not JSON, and lines like it are skipped: ${line.slice(0, 200)}`);
       }
       return;
     }
@@ -136,7 +160,7 @@ function openFeed(): void {
     if ("feed" in message) {
       version = typeof message.feed === "number" ? message.feed : undefined;
       if (version !== FEED_VERSION) {
-        log(`[menu-bar] the compositor's feed is version ${String(message.feed)}, this bar reads ${FEED_VERSION}: no app name is shown`);
+        log(`[shell-feed] the compositor's feed is version ${String(message.feed)}, this program reads ${FEED_VERSION}: nothing of it is shown`);
       }
     }
     if (version !== FEED_VERSION) {
@@ -153,20 +177,25 @@ function openFeed(): void {
       const isRepeat = message.repeat === true;
       keyListeners.forEach((listener) => listener(key, isRepeat));
     }
+    if (message.launcher === "wanted") {
+      launcherListeners.forEach((listener) => listener("wanted"));
+    } else if (message.launcher === "opened" || message.launcher === "closed") {
+      publishLauncher(message.launcher, typeof message.launcherOpenings === "number" ? message.launcherOpenings : undefined);
+    }
   };
   socket.setEncoding("utf8");
   socket.on("data", (chunk: string) => {
     const lines = (pending + chunk).split("\n");
     pending = lines.pop() ?? "";
     if (pending.length > MOST_PENDING) {
-      log(`[menu-bar] the compositor's feed sent ${pending.length} characters with no line end; dropped`);
+      log(`[shell-feed] the compositor's feed sent ${pending.length} characters with no line end; dropped`);
       pending = "";
     }
     lines.filter((line) => line.trim() !== "").forEach(read);
   });
-  socket.on("error", (e) => log(`[menu-bar] the compositor's feed failed: ${e.message}`));
+  socket.on("error", (e) => log(`[shell-feed] the compositor's feed failed: ${e.message}`));
   socket.on("close", () => {
-    log("[menu-bar] the compositor's feed ended: no app name is shown");
+    log("[shell-feed] the compositor's feed ended: nothing of it is shown");
     publishFocus(undefined);
     publishCapsLock(undefined);
   });
@@ -190,10 +219,40 @@ export function watchCapsLock(listener: (isOn: boolean | undefined) => void): { 
   return { now: capsLock, stop: () => capsLockListeners.delete(listener) };
 }
 
-/** Each system key the bar acts on, as it is pressed or repeats (an event, not a state); returns
+/** Each system key the desktop acts on, as it is pressed or repeats (an event, not a state); returns
  *  the way to stop. */
 export function watchSystemKeys(listener: (key: SystemKey, isRepeat: boolean) => void): () => void {
   openFeed();
   keyListeners.add(listener);
   return () => keyListeners.delete(listener);
+}
+
+/** How the launcher's panel stands (undefined: the compositor does not show one), and each thing that
+ *  becomes of it, in order; returns the way to stop. */
+export function watchLauncher(listener: (event: LauncherEvent) => void): { readonly now: LauncherState | undefined; readonly stop: () => void } {
+  openFeed();
+  launcherListeners.add(listener);
+  return { now: launcher, stop: () => launcherListeners.delete(listener) };
+}
+
+/** How often the panel was opened, this time included: which opening of it an app is started from. */
+export function launcherOpening(): number | undefined {
+  return launcherOpenings;
+}
+
+/** Asks for the launcher's panel back, as an app that was started from it, at that `opening`, did not
+ *  open. The compositor shows it only for the last app started, while nobody has the keyboard for it
+ *  and nothing was typed meanwhile; what became of it comes to `watchLauncher`. To be called once
+ *  that has said `closed`: before, it is refused. */
+export function askForLauncher(opening: number | undefined): void {
+  const fd = shellFeed();
+  if (fd === undefined || opening === undefined) {
+    return;
+  }
+  try {
+    // Beside the socket that reads: a compositor that hears nothing refuses it here, and the feed goes on.
+    writeSync(fd, `${JSON.stringify({ launcher: "open", opening })}\n`);
+  } catch (e) {
+    log(`[shell-feed] the launcher could not be asked for: ${(e as Error).message}`);
+  }
 }
