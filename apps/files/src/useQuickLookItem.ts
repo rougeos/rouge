@@ -1,12 +1,22 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { QuickLookItem } from "@rouge-kit/components";
-import { controller } from "@rouge-kit/react";
-import type { FolderCache, FolderEntry } from "./folderCache.ts";
+import type { PictureRequest, readPicture } from "@rouge-kit/pictures";
+import { controller, type DecodedImage } from "@rouge-kit/react";
+import type { FolderCache, FolderEntry, FolderSnapshot } from "./folderCache.ts";
 import { quickLookSource } from "./quickLookSource.ts";
+import { visiblePictures } from "./visiblePictures.ts";
 import type { WindowState } from "./windowState.ts";
+
+interface Thumbnails {
+  readonly snapshot: FolderSnapshot | undefined;
+  readonly size: PictureRequest["size"];
+  readonly read?: typeof readPicture;
+}
 
 export interface QuickLookItemController {
   readonly item: QuickLookItem | undefined;
+  readonly picture: (entry: FolderEntry) => DecodedImage | undefined;
+  readonly onRowsInView: (keys: readonly string[]) => void;
 }
 
 interface Showing {
@@ -16,17 +26,52 @@ interface Showing {
 }
 
 export const useQuickLookItem = controller(function useQuickLookItem(
-  cache: Pick<FolderCache, "openForQuickLook">,
-  thumbnails: Parameters<typeof quickLookSource>[1],
+  cache: Pick<FolderCache, "openForQuickLook" | "readThumbnail">,
+  thumbnails: Thumbnails,
   state: WindowState | undefined,
   byName: ReadonlyMap<string, FolderEntry>,
   kind: string,
   isShowing: boolean,
 ): QuickLookItemController {
-  // Pass the stable session cache and this view's thumbnail queue
-  // directly. Replacing either starts a new showing.
-  const source = useMemo(() => quickLookSource(cache, thumbnails), [cache, thumbnails]);
+  const { snapshot, size: { width, height }, read } = thumbnails;
   const path = state?.path ?? "";
+  const isOpen = state !== undefined;
+  const keys = useRef<readonly string[]>([]);
+  const update = useRef<(() => void) | undefined>(undefined);
+  const [version, refresh] = useReducer((value: number) => value + 1, 0);
+  const queue = useRef<ReturnType<typeof visiblePictures> | undefined>(undefined);
+
+  // Only committed views can borrow background slots. Dismissing the
+  // panel leaves its table alive. Finishing a dialog retires both.
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const current = visiblePictures(cache, { width, height }, refresh, read);
+    queue.current = current;
+    return () => {
+      queue.current = undefined;
+      current.close();
+    };
+  }, [isOpen, cache, width, height, read]);
+
+  // A scroll retires work immediately, even if a result is about to
+  // arrive. Use only the committed listing. Table can report before our
+  // layout effect, or keep the same keys through a replacement.
+  const onRowsInView = useCallback((visible: readonly string[]) => {
+    keys.current = visible;
+    update.current?.();
+  }, []);
+  useLayoutEffect(() => {
+    update.current = () => queue.current?.update(path, byName, keys.current, snapshot);
+    update.current();
+    return () => { update.current = undefined; };
+  }, [isOpen, cache, width, height, read, path, byName, snapshot]);
+
+  const picture = useCallback((row: FolderEntry) => queue.current?.picture(path, row), [path, version]);
+  const source = useMemo(() => quickLookSource(cache, {
+    picture: (folder, row) => queue.current?.picture(folder, row),
+  }), [cache]);
   const entry = isShowing && state?.selected.length === 1 ? byName.get(state.selected[0]) : undefined;
   const target = useMemo(() => entry?.kind === "file" ? { name: entry.label ?? entry.name, kind } : undefined,
     [source, path, entry, kind]);
@@ -66,5 +111,5 @@ export const useQuickLookItem = controller(function useQuickLookItem(
     }
   });
 
-  return { item };
+  return { item, picture, onRowsInView };
 });
