@@ -350,6 +350,7 @@ fn run_loop(w: WindowSpec) {
     let app = app
         .on_window(|window: &rune::WindowHandle| {
             if !popups::enabled() {
+                popups::built_in_but_off();
                 return;
             }
             let win = window.clone();

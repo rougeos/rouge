@@ -204,13 +204,17 @@ pub(crate) fn leave(o: Option<&Overlay>) {
     }
 }
 
+/// The window is made with the switch off: said only when traced, for the checks
+/// (test/overlay_surfaces.py), which need the trace this feature prints on either path.
+pub(crate) fn built_in_but_off() {
+    if tracing() {
+        eprintln!("kit: overlays in surfaces of their own: off (built in; KIT_OVERLAY_SURFACES=1 turns them on)");
+    }
+}
+
 /// The window is made: its popups hang from it.
 pub(crate) fn bind(window: &WindowHandle) {
     if !enabled() {
-        // Built in but off: said only when traced, for the checks (test/overlay_surfaces.py).
-        if tracing() {
-            eprintln!("kit: overlays in surfaces of their own: off (built in; KIT_OVERLAY_SURFACES=1 turns them on)");
-        }
         return;
     }
     let mut host = PopupHost::new();
