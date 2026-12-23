@@ -48,6 +48,10 @@ The second document and initial PDF window remain open in Q512. A restored windo
 
 T889 follows the source and app ID from the catalog to the app page. The same ID can appear in two sources. The system service supplies the catalog location and the details of a specific build. T516 plans read-only catalog access for the signed Store. The sandboxed launch still needs verification.
 
+In the offline trial on 2026-12-23, searching for “pictures PDF” found Preview by its packaged description among 5,407 listings. Browsing needed no calls for individual apps. After a refresh, reopening the catalog rather than relying on its path or timestamp caught a replacement at the same path within the same second. A late reply for the old selection could no longer replace the new page.
+
+Across 12 starts, results from both sources took a median 862 ms. The temporary reader accounted for most of the delay. Preparing search text once reduced the median query from 3.02 ms to 0.94 ms. All 612 comparisons returned the same entries in the same order. These timings cover generated listings mixed with package samples on a shared machine. They exclude rendering and network access. The production reader and catalog still need measurement.
+
 Two questions remain open. Should the Store keep a searchable index in its own cache between launches (Q522, T892)? When may it fetch screenshots from another server (Q523, T893)? The sample uses local artwork.
 
 ## Installing and updating apps
