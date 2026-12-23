@@ -116,16 +116,18 @@
 //!   state, nor once something sent has waited `TAKEN_WITHIN` for it to read,
 //!   until it has read all: what it shows is not what is.
 //! - **The launcher** (T972, launcher.rs): the piece whose file gives a
-//!   `launcher` is told `{"launcher":"closed"}` as it starts: this compositor
-//!   shows the panel at its key, and keeps it off the screen till then. After
-//!   that it is told what became of the panel, each once done:
-//!   `{"launcher":"opened"}`, `{"launcher":"closed"}`, and
-//!   `{"launcher":"wanted"}` when its key was pressed and no panel was ready.
-//!   They are events, sent at once and in order with the key lines, under the
-//!   same bound. No other piece is told. It can say one thing back, by the
-//!   rules above: `{"launcher":"open"}`, when an app that it was asked to start
-//!   did not open. The panel comes back only while nobody has the keyboard for
-//!   that app and nothing was typed (launcher.rs, opening.rs).
+//!   `launcher` has `"launcher":"closed"` or `"launcher":"opened"` in its state
+//!   line: whether its panel is on the screen. So it says from the first line
+//!   on that this compositor shows the panel at its key, and it is never lost.
+//!   `"launcherOpenings":3` is how often it was: a panel that came and went
+//!   between two lines is seen in that.
+//!   `{"launcher":"wanted"}` is a line of its own, when the key was pressed and
+//!   no panel was ready: an event, sent at once and in order with the key
+//!   lines, under the same bound. No other piece is told.
+//!   It can say one thing back, by the rules above: `{"launcher":"open"}`, when
+//!   an app that it was asked to start did not open. The panel comes back only
+//!   while nobody has the keyboard for that app and nothing was typed
+//!   (launcher.rs, opening.rs).
 //! - **Its limit**: a piece runs as the person's user, so another process of
 //!   the same user that can inspect it (ptrace, its descriptors under /proc)
 //!   could read the feed through it, as it could the piece's display
@@ -299,7 +301,15 @@ struct Conn {
     unread_since: Option<Instant>,
 }
 
+/// What a piece's state line holds beside the focus: Caps Lock (it has the
+/// keys), what keeps the screen on, and how the launcher's panel stands.
+type Kind = (bool, bool, bool);
+
 impl Conn {
+    fn kind(&self) -> Kind {
+        (self.keys, self.awake, self.launcher)
+    }
+
     /// What the piece said, a turn's at most. Err: it is not heard any more,
     /// and why; nothing is given if it is ending, as its end says that.
     fn hear(&mut self) -> Result<Vec<Said>, &'static str> {
@@ -594,16 +604,10 @@ impl Comp {
     /// now are its first lines. An earlier end of the same piece is closed.
     pub fn feed_attach(&mut self, i: usize, generation: u64, stream: UnixStream) {
         self.feed_detach(i);
-        let (keys, awake) = (self.shell[i].keys, self.shell[i].awake);
-        let launcher = self.shell[i].launcher.is_some();
-        let queue = Queue::new(self.feed_line(keys, awake));
+        let (keys, awake, launcher) = (self.shell[i].keys, self.shell[i].awake, self.shell[i].launcher.is_some());
+        let queue = Queue::new(self.feed_line((keys, awake, launcher)));
         let conn = Conn { stream, queue, watch: None, generation, keys, awake, launcher, is_heard: false, heard: Vec::new(), is_current: false, unread_since: None };
         self.feed.conns.insert(i, conn);
-        // Its panel is kept off the screen here, wherever another compositor
-        // would show it: said first, so that the piece makes it only then.
-        if launcher {
-            self.feed_launcher("closed");
-        }
         if awake || launcher {
             self.feed_listen(i);
         }
@@ -808,11 +812,19 @@ impl Comp {
         queued
     }
 
-    /// What became of the launcher's panel (launcher.rs): a line to the piece
-    /// that has it, at once and in order, as a key's.
-    pub fn feed_launcher(&mut self, what: &str) {
-        let line = serde_json::json!({"launcher": what}).to_string();
-        let ids: Vec<usize> = self.feed.conns.keys().copied().filter(|&i| self.shell[i].launcher.is_some()).collect();
+    /// The launcher's panel came or went (launcher.rs): the state of the piece
+    /// that has it.
+    pub fn feed_launcher(&mut self) {
+        if self.feed.conns.values().any(|c| c.launcher) {
+            self.feed_update();
+        }
+    }
+
+    /// The launcher's key found no panel ready: a line to that piece, at once
+    /// and in order, as a key's.
+    pub fn feed_launcher_wanted(&mut self) {
+        let line = serde_json::json!({"launcher": "wanted"}).to_string();
+        let ids: Vec<usize> = self.feed.conns.iter().filter(|(_, c)| c.launcher).map(|(&i, _)| i).collect();
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
             if c.queue.push_event(line.clone()) {
@@ -964,14 +976,14 @@ impl Comp {
         if self.feed.conns.is_empty() {
             return;
         }
-        let kinds: HashSet<(bool, bool)> = self.feed.conns.values().map(|c| (c.keys, c.awake)).collect();
-        let lines: HashMap<(bool, bool), String> = kinds.into_iter().map(|k| (k, self.feed_line(k.0, k.1))).collect();
+        let kinds: HashSet<Kind> = self.feed.conns.values().map(Conn::kind).collect();
+        let lines: HashMap<Kind, String> = kinds.into_iter().map(|k| (k, self.feed_line(k))).collect();
         self.feed.built += 1;
         self.feed.last_sent = Some(Instant::now());
         let ids: Vec<usize> = self.feed.conns.keys().copied().collect();
         for i in ids {
             let Some(c) = self.feed.conns.get_mut(&i) else { continue };
-            let Some(line) = lines.get(&(c.keys, c.awake)) else { continue };
+            let Some(line) = lines.get(&c.kind()) else { continue };
             c.queue.offer(line);
             if c.watch.is_none() {
                 self.feed_flush(i);
@@ -979,9 +991,8 @@ impl Comp {
         }
     }
 
-    /// The state line; `keys`: for a piece with the keys, Caps Lock too;
-    /// `awake`: for the piece told of it, what keeps the screen on.
-    fn feed_line(&self, keys: bool, awake: bool) -> String {
+    /// The state line of a piece of that kind.
+    fn feed_line(&self, (keys, awake, launcher): Kind) -> String {
         let mut v = match self.feed.focus.as_ref().filter(|s| self.feed_is_mapped(s)).map(claims) {
             Some((app_id, title)) => serde_json::json!({"focus": {"app_id": app_id, "title": title}}),
             None => serde_json::json!({"focus": null}),
@@ -994,6 +1005,10 @@ impl Comp {
         }
         if awake {
             v["awake"] = self.awake.list();
+        }
+        if launcher {
+            let (now, openings) = self.launcher.told();
+            (v["launcher"], v["launcherOpenings"]) = (now.into(), openings.into());
         }
         v.to_string()
     }

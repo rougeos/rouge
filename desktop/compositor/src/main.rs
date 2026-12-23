@@ -419,6 +419,7 @@ fn run(args: Args, start: Instant, notify: Option<String>) -> Result<(), Failure
         // How long the launcher's key waits for a panel (launcher.rs, PATIENCE), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_LAUNCHER_MS").ok().and_then(|v| v.parse().ok()) {
             state.launcher.patience = std::time::Duration::from_millis(ms);
+            state.launcher.given_up = std::time::Duration::from_millis(5 * ms);
         }
         // How long an app's window is waited for (opening.rs, OPENING), shorter for the check.
         if let Some(ms) = std::env::var("ROUGE_COMPOSITOR_TEST_OPENING_MS").ok().and_then(|v| v.parse().ok()) {

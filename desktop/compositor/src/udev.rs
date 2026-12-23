@@ -646,7 +646,7 @@ impl Comp {
                     if let Some(line) = u.flip.queued(Instant::now()) {
                         tracing::info!("{line}");
                     }
-                    self.launcher.queued();
+                    self.launcher.queued(&states);
                     // Armed now, not at the next frame asked for: on an idle
                     // screen there may be none, and a completion that never
                     // comes would leave the screen as it is, without a word.
@@ -690,14 +690,17 @@ impl Comp {
         let seq = meta.as_ref().map(|m| m.sequence).unwrap_or(0) as u64;
         let Backend::Udev(u) = &mut self.backend else { return };
         match on_screen!(&mut u.screen, |_m, o| o.frame_submitted().map_err(|e| format!("{e:?}"))) {
-            Ok(Some(Some(mut fb))) => fb.presented(time, Refresh::fixed(frame), seq, flags),
-            Ok(_) => {}
+            Ok(fb) => {
+                if let Some(Some(mut fb)) = fb {
+                    fb.presented(time, Refresh::fixed(frame), seq, flags);
+                }
+                self.launcher.on_screen(time.into());
+            }
             Err(e) => tracing::warn!("frame submitted: {e:?}"),
         }
         if let Some(line) = u.flip.completed(Instant::now()) {
             tracing::info!("{line}");
         }
-        self.launcher.on_screen(time.into());
         if let Some(t) = u.flip_watchdog.take() {
             self.handle.remove(t);
         }
