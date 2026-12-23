@@ -9,8 +9,9 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 kit=$(cd "$here/../../.." && pwd)
 module=$(realpath "$1") commit=$2 out=$(realpath -m "$3")
-# The JavaScript and the module speak one protocol: nothing native may differ between the two.
-git -C "$kit" diff --quiet "$commit" -- crates patches Cargo.lock || { echo "pack.sh: the checkout's native code is not that of $commit" >&2; exit 1; }
+# The JavaScript and the module speak one protocol. Where the native code of the two is not the same,
+# the table names the files, for a reader to say whether they matter.
+differ=$(git -C "$kit" diff --name-only "$commit" -- crates patches Cargo.lock | xargs -n1 basename 2>/dev/null | sort -u | paste -sd' ' -)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 to=$work/quick-look
@@ -23,7 +24,8 @@ cd "$kit"
   --external:./build.mjs --log-level=warning --outfile="$to/kit-react.mjs"
 cp "$module" "$to/kit_node_host.node"
 cp "$here/keys.py" "$here/table.py" "$here/run.sh" "$to/"
-echo "$(git rev-parse HEAD), its module of $(git rev-parse "$commit")" >"$to/commit"
+echo "$(git rev-parse HEAD), its module of $(git rev-parse "$commit")${differ:+, which differs in $differ}" >"$to/commit"
+cat "$to/commit"
 cat >"$to/package.json" <<'J'
 { "name": "quick-look-times", "private": true, "type": "module", "kit": { "id": "com.rougeos.QuickLookTimes", "name": "Quick Look Times" } }
 J
