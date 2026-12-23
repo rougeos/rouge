@@ -9,6 +9,7 @@ import type { NavigationController } from "./useNavigation.ts";
 type Request = Pick<ReturnType<typeof dialogRequest>, "get" | "subscribe" | "update" | "confirm">;
 
 export interface DialogLinksController {
+  readonly listing: ReturnType<typeof folderRows>;
   readonly isDisabled: (key: string) => boolean;
   readonly isOpenable: (key: string) => boolean;
   readonly show: (keys: readonly string[]) => void;
@@ -169,5 +170,5 @@ export const useDialogLinks = controller(function useDialogLinks(
     if (state === shown) return request.confirm(shown, replace);
   }
   const selectAll = () => select(rows.rows.map(row => row.name).filter(key => !isDisabled(key)));
-  return { isDisabled, isOpenable, show, select, selectAll, focusName, open, confirm };
+  return { listing: rows, isDisabled, isOpenable, show, select, selectAll, focusName, open, confirm };
 });
