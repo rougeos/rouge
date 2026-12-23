@@ -47,7 +47,7 @@ It is called from a controller, so that a canvas entry and a test put pictures o
     (measured on the lab's machine, idle, the files in memory). Leave it out where nothing waits for
     the size.
   - Those times are the helper's own, started directly. In an app installed as a Flatpak each start
-    goes through Flatpak's portal, which adds 20 to 50 ms: the size of a photo came after 58 ms there
+    goes through Flatpak's portal, which adds 20 to 70 ms: the size of a photo came after 56 to 83 ms there
     ([pictures.md](../../docs/proposals/pictures.md), section 5).
   - Its size is a hint for the window. It can be a second read of the file, so where the picture's own
     size differs, the picture's is right. A window that is already shown keeps its size.

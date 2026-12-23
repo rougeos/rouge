@@ -151,20 +151,26 @@ helper yet (T1017); until it does, the answer is `unsupported`.**
 - **No helper in the extension, or no portal on the system:** `unsupported`, and one line in the log
   for the whole run of the app. Nothing is decoded another way.
 - **A file from the document portal** is read as any other: only the open file is passed on.
-- **Canceled:** SIGTERM to `flatpak-spawn`, which hands it on. It does so also when the signal comes
-  while the portal is still starting the helper.
+- **Canceled:** the call closes its end of the helper's output, and the helper ends itself. `canceled` is
+  answered once it has gone, which is seen by the pipe of its errors, that it holds to its end.
+  - It takes no longer than the start of the sandbox: at most 57 ms on x86_64 and 79 on arm64, in 180
+    cancels each, spread over 60 ms from the start. So where an arrow key is held, two or three can overlap.
+  - A signal is not used. One sent through the portal did not end a helper that was decoding: it went on to its
+    end, up to 300 ms later. One of 60 left a process behind for good (SIGTERM, x86_64).
+  - `--watch-bus` is for an app that dies. In 400 tries, 200 on each architecture, nothing was left behind.
 - **The size first** (`onFacts`) takes two sandboxes. One that sent the size and then the picture would
-  save the picture 2 to 3 ms, and the size would come no sooner: nearly all of its time is the start.
+  save the picture 2 to 6 ms, and the size would come no sooner: nearly all of its time is the start.
 
-Times on a hosted x86_64 runner, on the stock platform (medians of 15):
+Times on hosted runners, on the stock platform (medians of 15, in ms; runs 51432170974 and 51432180528):
 
-| | ms |
-| --- | --- |
-| A new sandbox that does nothing | 48, of which `flatpak-spawn` itself is 2 |
-| A small PNG | 55 |
-| A JPEG of 12 megapixels at 1040 × 650 | 83 |
-| A JPEG of 24 megapixels at 1040 × 650 | 101 |
-| The size of any of them, with `onFacts` | 58 |
+| | x86_64 | arm64 |
+| --- | --- | --- |
+| A new sandbox that does nothing | 51 | 69 |
+| Of that, `flatpak-spawn` itself | 2 | 2 |
+| A small PNG | 57 | 78 |
+| A JPEG of 12 megapixels at 1040 × 650 | 80 | 102 |
+| A JPEG of 24 megapixels at 1040 × 650 | 100 | 117 |
+| The size of any of them, with `onFacts` | 56 to 60 | 78 to 83 |
 
 The two JPEGs were made for the test and are lighter files than a camera's.
 
