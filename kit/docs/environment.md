@@ -134,4 +134,5 @@ today: in the canvas package, the test library, the conformance suite and the de
 | `RUNE_CPU_FIRST` | `packages/canvas/node/snapshot.mjs`, `control/session.mjs`, `tests/lib/kitapp.py`, the canvas's tests and dev scripts, `packages/components/test/perf.sh` | `only`: paint on the CPU (headless runs and checks); `off`: the GPU; unset: the renderer's choice. |
 | `RUNE_GPU_BACKEND` | `apps/canvas/dev/guest-canvas.sh` | `gl`: OpenGL in the VM. |
 | `RUNE_OPEN_INACTIVE` | `apps/canvas/dev/open-mac`, `apps/tasks/dev/open-mac`, `tests/conformance/canvas_checks.py` | Open the window without taking focus. |
+| `RUNE_KEYBOARD_DISPATCH`, `RUNE_POINTER_DISPATCH` | `packages/components/test/input_at_once.py` | `batched`: keys, or presses and releases, go to the app with the window's next frame, for comparison (docs/threads.md, "Input at once"). Unset: when they arrive, on Linux. |
 | `RUNE_FRAME_LOG` | `tests/bench/switch.py`, `tests/conformance/canvas_checks.py` | Per-frame timings by stage, with a native module built with the `frame-profile` feature. |

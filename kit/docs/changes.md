@@ -101,6 +101,11 @@ Each entry says what changed, and one of:
 - **Note. A spring wins over a `transition` beside it** (T614; [motion.md](motion.md)). `transition
   motion-move` moves on Move, in 0.4 s; it moved in 0.15 s. A `duration-*` or an `ease-*` beside a
   spring is an error. On `main` only the notch's title pill wrote the pair, and it keeps its 0.15 s.
+- **Note. A key or a press reaches the app when it is made, not with the window's next frame**
+  (T908; [threads.md](threads.md), "Input at once"). Nothing to change in an app.
+  - While something in the window moves, the answer is on the screen sooner: after 25 ms where a key
+    took 40 and a click 55, measured with a spinner at 60 Hz.
+  - On Linux only for now.
 - **New. A file's name that does not fit can be cut in its middle, so that its end stays**
   (T861; [packages/style/README.md](../packages/style/README.md), "Middle truncation"). "North coast
   survey 2026 rev 2.pdf" is drawn as "North coast surv…rev 2.pdf", not "North coast survey 20…".
