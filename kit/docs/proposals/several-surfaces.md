@@ -231,8 +231,9 @@ Built, and what the first readings said (hosted runner, arm64, sway, the painter
   the disk** (gh-51434920010; the kept ones removed, then left in place, twice each). The launcher's first
   frame takes 674 ms without them and 100 with them. The bar's longest wait at the first key in the launcher
   is 438 and 425 ms without, 57 and 51 with; as the lock screen comes up, 227 and 170 without, 90 and 92 with.
-  They are in two folders under `XDG_CACHE_HOME`: `rune/pipeline-cache`, the renderer's (read in the code,
-  not yet seen there), and `mesa_shader_cache`, the driver's. On the image that is `~/config/cache`, and for an
+  They are in two folders under `XDG_CACHE_HOME`: `mesa_shader_cache`, the driver's, and
+  `rune/pipeline-cache`, the renderer's. With this software driver the first holds them all: 88 files and
+  2.4 MB after 37 parts of the checks, against 2 files and 224 bytes (gh-51439464478). On the image that is `~/config/cache`, and for an
   installed app its own `cache/` (R, not looked at on a machine). So a person meets the long wait in a new
   account's first session, and after an update that brings another driver or renderer. Compiling them ahead
   is T1046.
