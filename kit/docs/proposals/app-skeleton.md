@@ -669,7 +669,7 @@ for it. The template and Files do not need it, so the owner is asked with the fi
 **What the check refuses**, before the folder is handed over:
 
 - in the declaration: a missing or invalid id, a word that is not known, a missing name or
-  summary, an icon that is not there;
+  summary, an icon that is not there or not square;
 - an id that differs between `package.json`, `metadata`, the desktop entry and the metainfo file;
 - a path outside the layout, any link (the step writes none), anything that is not a plain file
   or a folder, and any mode but the two above, so a setuid, setgid or sticky bit too;
@@ -693,8 +693,16 @@ not run:
   click on an open app's icon does nothing. This is the framework's to fix before the first real
   app; the base system's test will run it.
 
-**To be confirmed from the built image:** that Flatpak's icon check there can read an SVG. If it
-cannot, the package needs PNG sizes too, and the step has no tool that draws them.
+**Seen with the image's own Flatpak (1.18.6, aarch64), by the base system's agent on 2026-12-23:**
+`flatpak build-export` takes the folder the command writes for an app made by `create`. Its icon
+check reads an SVG with no PNG beside it, and refuses one that is not square, so the step refuses
+that too. That the app starts from its package is not shown by this.
+
+**Missing for a store: the source's catalogue.** `flatpak build-update-repo` reads an app's name,
+description and icon from `files/share/app-info` (a compressed catalogue entry, and PNG icons at 64
+and 128), not from the metainfo file. Without it the app installs, and a store that reads the
+source's catalogue shows nothing for it. The step does not write it: it needs a date, a version
+and PNG icons. Who writes it, and when, is open between the two coordinators.
 
 ### What is verified and what is assumed about Flatpak
 

@@ -141,6 +141,8 @@ test("a declaration that cannot be packaged is refused, and nothing is written",
     [(p) => { p.kit.icon = "../icon.svg"; }, /kit\.icon must be the path/],
     [(p) => { p.kit.icon = "icon.png"; }, /kit\.icon must be the path/],
     [() => {}, /icon\.svg is not an SVG/, (dir) => writeFileSync(join(dir, "icon.svg"), "<html></html>")],
+    ...['width="128" height="64"', 'viewBox="0 0 128 64"', 'width="64" height="64" viewBox="0 0 128 64"', 'width="64"', ""].map((size) =>
+      [() => {}, /icon\.svg is not square/, (dir) => writeFileSync(join(dir, "icon.svg"), `<svg xmlns="http://www.w3.org/2000/svg" ${size}></svg>`)]),
     [() => {}, /outside the app's folder/, (dir) => { rmSync(join(dir, "icon.svg")); symlinkSync(join(TEMPLATE, "icon.svg"), join(dir, "icon.svg")); }],
     [() => {}, /locales\/french\.txt: its name/, locale("french.txt", "{}")],
     [() => {}, /locales\/fr\.json: it is not JSON/, locale("fr.json", "{")],

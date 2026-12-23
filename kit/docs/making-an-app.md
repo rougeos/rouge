@@ -135,14 +135,15 @@ Everything comes from the app's `package.json`. Beside what the app has already 
 | Field | What it is |
 | --- | --- |
 | `summary` | One line that says what the app does: `"Browse folders in Home"`. |
-| `icon` | The app's icon, one SVG drawing in its folder: `"icon.svg"`. |
+| `icon` | The app's icon, one square SVG drawing in its folder: `"icon.svg"`. |
 
 What the folder holds is in the proposal's
 [section 4](proposals/app-skeleton.md#what-the-packaging-step-hands-over-agreed-and-built-2026-12-23-t656).
 
 **What is refused**, each with one line that says why:
 
-- no id, name, summary, icon or license, or an icon that is not there or not an SVG;
+- no id, name, summary, icon or license, or an icon that is not there, not an SVG or
+  not square;
 - a field of `kit` that is not one, such as a misspelled word;
 - any permission. An app gets its window and the graphics card, and no word for more exists yet
   (D184). An app that needs the network or anything else says so in a task of area `kit`;
