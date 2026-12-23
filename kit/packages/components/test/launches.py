@@ -1251,6 +1251,8 @@ def from_bus(work):
     held = App(ID + "Held", "from-bus-held", EDGE_QUIET_MS, HOLD_MS, {"KIT_TRACE_WINDOW": "1"})
     panics = App(ID + "Panics", "from-bus-panics", extra={"KIT_TEST_PANIC_IN_CALL": "1"})
     kept = App(ID + "Kept", "from-bus-kept", QUIET_MS, is_kept=True)
+    # Its own, so that the checks of `quiet` below read only their own starts and statuses.
+    unseen = App(ID + "Unseen", "from-bus-unseen", QUIET_MS)
     app = App(ID, "from-bus")
     subprocess.run(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus",
                     "--method", "org.freedesktop.DBus.ReloadConfig"], capture_output=True, timeout=10)
@@ -1313,11 +1315,12 @@ def from_bus(work):
         # that is not kept opens nothing (T584): no window and no launch past the first wait
         # (FIRST_CALL_WITHIN, 250 ms), none of the app's code run; a launch that comes late, within
         # the quiet time, is still its first.
-        known = len(app.launches())
+        known, evaluated = len(app.launches()), len([e for e in app.events() if e.get("event") == "evaluated"])
         p = subprocess.Popen([app.script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         pid = wait_for(app.owner, 10, 0.02)
         time.sleep(1.0)
-        before_call = {"window": bool(pid and window_rect(pid)), "launches": app.launches()[known:], "app": [e for e in app.events() if e.get("event") == "evaluated"][-1:]}
+        before_call = {"window": bool(pid and window_rect(pid)), "launches": app.launches()[known:],
+                       "app": [e for e in app.events() if e.get("event") == "evaluated"][evaluated:]}
         code, said = app.call("Open", f"['file://{base}/folder']", "{}")
         window = wait_for(lambda: pid and window_rect(pid), 10, 0.02)
         wait_for(lambda: len(app.launches()) > known, 5, 0.02)
@@ -1340,50 +1343,50 @@ def from_bus(work):
         # answers without our handler. Each serves its name, runs none of the app's code, shows
         # nothing, and ends, status 0.
         no_launch = {
-            "by-hand": lambda: subprocess.Popen([quiet.script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
-            "ping": lambda: subprocess.run(["gdbus", "call", "--session", "--dest", quiet.id, "--object-path", "/", "--method",
+            "by-hand": lambda: subprocess.Popen([unseen.script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
+            "ping": lambda: subprocess.run(["gdbus", "call", "--session", "--dest", unseen.id, "--object-path", "/", "--method",
                                             "org.freedesktop.DBus.Peer.Ping"], capture_output=True, text=True, timeout=40),
-            "introspect": lambda: subprocess.run(["gdbus", "introspect", "--session", "--dest", quiet.id, "--object-path", quiet.path],
+            "introspect": lambda: subprocess.run(["gdbus", "introspect", "--session", "--dest", unseen.id, "--object-path", unseen.path],
                                                  capture_output=True, text=True, timeout=40),
-            "properties": lambda: subprocess.run(["gdbus", "call", "--session", "--dest", quiet.id, "--object-path", quiet.path, "--method",
+            "properties": lambda: subprocess.run(["gdbus", "call", "--session", "--dest", unseen.id, "--object-path", unseen.path, "--method",
                                                   "org.freedesktop.DBus.Properties.GetAll", "org.freedesktop.Application"], capture_output=True, text=True, timeout=40),
         }
         for label, send in no_launch.items():
-            starts, statuses, events = len(quiet.lines(quiet.starts)), len(quiet.lines(quiet.status)), len(quiet.events())
+            starts, statuses, events = len(unseen.lines(unseen.starts)), len(unseen.lines(unseen.status)), len(unseen.events())
             t = time.monotonic()
             sent = send()
-            pid = wait_for(quiet.owner, 10, 0.02)
+            pid = wait_for(unseen.owner, 10, 0.02)
             time.sleep(0.6)
             window = bool(pid and window_rect(pid))
-            ended = wait_for(lambda: len(quiet.lines(quiet.status)) > statuses, QUIET_MS / 1000 + 10, 0.02)
+            ended = wait_for(lambda: len(unseen.lines(unseen.status)) > statuses, QUIET_MS / 1000 + 10, 0.02)
             ms = round((time.monotonic() - t) * 1000)
-            fc = quiet.first_calls()[-1:]
-            check(f"launches.from-bus.no-launch.{label}", bool(pid) and not window and bool(ended) and quiet.lines(quiet.status)[statuses:] == ["0"]
-                  and len(quiet.lines(quiet.starts)) == starts + 1 and quiet.events()[events:] == [] and QUIET_MS <= ms <= QUIET_MS + 2500
+            fc = unseen.first_calls()[-1:]
+            check(f"launches.from-bus.no-launch.{label}", bool(pid) and not window and bool(ended) and unseen.lines(unseen.status)[statuses:] == ["0"]
+                  and len(unseen.lines(unseen.starts)) == starts + 1 and unseen.events()[events:] == [] and QUIET_MS <= ms <= QUIET_MS + 2500
                   and bool(fc) and fc[0].get("outcome") == "NoCall" and fc[0].get("refused") == 0,
-                  {"owner": pid, "window": window, "start_to_end_ms": ms, "status": quiet.lines(quiet.status)[statuses:], "app": quiet.events()[events:],
+                  {"owner": pid, "window": window, "start_to_end_ms": ms, "status": unseen.lines(unseen.status)[statuses:], "app": unseen.events()[events:],
                    "first_call": fc, "sent": getattr(sent, "returncode", "by hand")})
             if label == "by-hand":
                 try:
                     sent.wait(5)
                 except subprocess.TimeoutExpired:
                     sent.kill()
-            quiet.stop()
+            unseen.stop()
 
         # The quiet time is counted from the first refused call: a second, 1.2 s on, does not move
         # the end (T584: else one client could keep a start from ever ending).
-        statuses = len(quiet.lines(quiet.status))
-        code1, said1 = quiet.call("Open", f"['file://{note}']", "{}")
+        statuses = len(unseen.lines(unseen.status))
+        code1, said1 = unseen.call("Open", f"['file://{note}']", "{}")
         t = time.monotonic()
         time.sleep(1.2)
-        code2, said2 = quiet.call("Open", f"['file://{note}']", "{}")
-        ended = wait_for(lambda: len(quiet.lines(quiet.status)) > statuses, QUIET_MS / 1000 + 10, 0.01)
+        code2, said2 = unseen.call("Open", f"['file://{note}']", "{}")
+        ended = wait_for(lambda: len(unseen.lines(unseen.status)) > statuses, QUIET_MS / 1000 + 10, 0.01)
         ms = round((time.monotonic() - t) * 1000)
-        fc = quiet.first_calls()[-1:]
+        fc = unseen.first_calls()[-1:]
         check("launches.from-bus.quiet-from-first", code1 != 0 and code2 != 0 and "KindNotOpened" in said2 and bool(ended)
               and QUIET_MS - 200 <= ms <= QUIET_MS + 1000 and bool(fc) and fc[0].get("refused") == 2 and fc[0].get("outcome") == "Refused",
               {"calls": [[code1, said1[-120:]], [code2, said2[-120:]]], "first_to_end_ms": ms, "first_call": fc})
-        quiet.stop()
+        unseen.stop()
 
         # A kept app's start whose call was refused: at the end of its quiet time it goes on as a
         # start with none, windowless, its code run (T584). A start of it with no window from a
@@ -1524,7 +1527,7 @@ def from_bus(work):
               {"call": [code, said[-160:]], "status": panics.lines(panics.status), "call_to_end_ms": ms, "app": panics.events(),
                "first_call": fc[-1:], "stderr": None if fc else panics.lines(panics.err)[-5:]})
     finally:
-        for x in (app, quiet, edge, held, panics, kept):
+        for x in (app, quiet, edge, held, panics, kept, unseen):
             os.remove(x.service)
             x.stop()
 
