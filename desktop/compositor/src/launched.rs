@@ -43,6 +43,12 @@ impl Process {
     pub fn connected_now(pid: libc::pid_t) -> Self {
         Self { pid, connected: step_now() }
     }
+
+    /// Its number, if it has one here. It may have ended, and the number be
+    /// another's: for what does no harm if it is wrong (toolkit.rs).
+    pub fn pid(self) -> Option<libc::pid_t> {
+        (self.pid > 0).then_some(self.pid)
+    }
 }
 
 /// The machine's time, suspended or not: what a process's start is told in.

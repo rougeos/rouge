@@ -117,6 +117,8 @@
 //!   pointer                                      "enter E buttons B at X Y" seen so far (X Y: the last
 //!                                                enter or motion, surface-local)
 //!   leaves                                       "leaves L": pointer leaves seen so far
+//!   first-configure                              how many ms the last window mapped waited for its first
+//!                                                configure
 //!   scrolled                                     "axis H V stops S discrete DH DV sources A,B": the
 //!                                                scroll received since the start or the last
 //!                                                scrolled-reset (axis values summed; "-": no source)
@@ -399,6 +401,9 @@ struct State {
     /// Configure events of the toplevel's xdg_surface, and the last size.
     configures: u32,
     configured: bool,
+    /// How long the last window mapped waited for its first configure.
+    first_configure: Duration,
+    configured_at: Option<Instant>,
     size: (i32, i32),
     popup_configured: bool,
     popup_pending: bool,
@@ -661,6 +666,19 @@ struct Ctx {
     state: State,
 }
 
+/// Maps the files named in `PROBE_MAPS` (a colon between two) for as long as
+/// the probe lives, as a program has its toolkit's library (T755).
+fn map_files() {
+    use std::os::fd::AsRawFd;
+    let Ok(files) = std::env::var("PROBE_MAPS") else { return };
+    for name in files.split(':') {
+        let f = std::fs::File::open(name).expect(name);
+        // SAFETY: a new private mapping of a file, never read or unmapped.
+        let at = unsafe { libc::mmap(std::ptr::null_mut(), 4096, libc::PROT_READ, libc::MAP_PRIVATE, f.as_raw_fd(), 0) };
+        assert!(at != libc::MAP_FAILED, "{name}: {}", std::io::Error::last_os_error());
+    }
+}
+
 /// The clock of wp_presentation (CLOCK_MONOTONIC here), in ms.
 fn monotonic_ms() -> f64 {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -670,6 +688,7 @@ fn monotonic_ms() -> f64 {
 }
 
 fn main() {
+    map_files();
     let conn = Connection::connect_to_env().expect("connect to the compositor");
     let (globals, queue) = registry_queue_init::<State>(&conn).expect("registry");
     let qh = queue.handle();
@@ -1926,6 +1945,7 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("leaves {}", cx.state.leaves)
             }
+            ["first-configure"] => format!("{:.3}", cx.state.first_configure.as_secs_f64() * 1000.0),
             ["scrolled"] => {
                 cx.dispatch_for(Duration::from_millis(100));
                 let st = &cx.state;
@@ -3011,10 +3031,13 @@ impl Ctx {
     /// size (or the window's own).
     fn map(&mut self, wn: &mut Win, feedback: bool) {
         self.state.configured = false;
+        self.state.configured_at = None;
         wn.surface.commit();
+        let asked = Instant::now();
         while !self.state.configured {
             self.dispatch_for(Duration::from_millis(50));
         }
+        self.state.first_configure = self.state.configured_at.map_or(Duration::ZERO, |at| at.saturating_duration_since(asked));
         let (cw, ch) = self.state.size;
         if cw > 0 && ch > 0 {
             (wn.w, wn.h) = (cw, ch);
@@ -3329,6 +3352,7 @@ impl Dispatch<XdgSurface, ()> for State {
                 st.popup_configures += 1;
             } else {
                 st.configured = true;
+                st.configured_at.get_or_insert_with(Instant::now);
                 st.configures += 1;
                 st.events.push("configure");
             }

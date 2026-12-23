@@ -2237,11 +2237,14 @@ impl Comp {
     /// refresh (`render`).
     pub fn before_frame(&mut self) {
         self.pass_began = self.clock.now();
+        // (Its step before the callbacks: the app draws it in that frame.)
+        self.glide_frame();
         self.send_frame_callbacks();
     }
 
     /// After a frame, drawn or with nothing to draw.
     pub fn after_frame(&mut self, drawn: bool) {
+        self.glide_next(drawn);
         self.render_failures = 0;
         self.keep_awake_look();
         self.frames_shown();
