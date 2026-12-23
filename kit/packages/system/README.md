@@ -140,7 +140,7 @@ The picture of the song that `player.current` shows (`MediaArtwork`):
 
 ### `apps.names`
 
-The names of the apps installed (`AppLabels`), for showing which app a window is of:
+The names of the apps installed (`AppNames`), for showing which app a window is of:
 
 ```tsx
 const installed = useSystemValue(apps.names);
