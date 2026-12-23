@@ -390,13 +390,14 @@ def volume_checks(bar, ours, sound):
           {"muted": muted, "muted_write": muted_write, "then_down": unmuted, "writes": writes(sound)[-3:]})
 
     # A held key: a press and six repeats, 40 ms apart (a keyboard's 25 a second), from 94% (15
-    # steps): it ends at 8 steps, 50%. The words are read all along; they never go back up.
+    # steps): it ends at 8 steps, 50%. The words are read all along, until they say 50% or for 2 s
+    # (the pill goes 1.5 s after the last step); they never go back up.
     before = len(writes(sound))
     seen = []
     pressed = time.time()
 
     def read_words():
-        while time.time() - pressed < 3:
+        while time.time() - pressed < 2 and (not seen or seen[-1][1] != "Volume, 50%"):
             got = label(bar, "bar-overlay-change")
             if got and (not seen or seen[-1][1] != got):
                 seen.append((round(time.time() - pressed, 2), got))
@@ -406,8 +407,8 @@ def volume_checks(bar, ours, sound):
     for i in range(7):
         key(ours, "volumeDown", repeat=i > 0)
         time.sleep(0.04)
-    reader.join(4)
-    held = label_once(bar, "bar-overlay-change", "Volume, 50%", 2)
+    reader.join(3)
+    held = seen[-1][1] if seen else None
     percents = [int(w.split()[-1].rstrip("%")) for _, w in seen if w.endswith("%")]
     held_writes = writes(sound)[before:]
     check("menubar.volume-held-key",
