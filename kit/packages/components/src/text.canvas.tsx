@@ -30,8 +30,8 @@ const FAMILY = "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
 
 /** Two spellings of one text, for the check that a line never breaks inside a character: they are
  *  drawn the same only if no accent leaves its letter and no joined emoji comes apart. The accents
- *  are composed letters, then letters and marks. The emoji have a place
- *  to break between them, then none (a word joiner), so that only the break inside a word is left. */
+ *  are composed letters, then letters and marks. The emoji have a place to break between them,
+ *  then none (a word joiner), so that only the break inside a word is left. */
 const SPELLINGS = [
   { id: "accents", plain: "Cr\u00E8me_br\u00FBl\u00E9e_".repeat(8), other: "Cre\u0300me_bru\u0302le\u0301e_".repeat(8) },
   { id: "family", plain: Array(16).fill(FAMILY).join("\u200B"), other: Array(16).fill(FAMILY).join("\u2060") },
