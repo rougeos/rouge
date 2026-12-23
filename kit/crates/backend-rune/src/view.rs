@@ -313,6 +313,7 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     let boxed = (n.kind == Kind::Input && p.multiline).then(|| multiline_split(&st));
     match &boxed {
         Some((_, inner)) => e = paint::apply(e, inner, dark).w_full().no_focus_ring(),
+        None if n.kind == Kind::Image => e = crate::image::paint(e, &st, dark),
         None => e = paint::apply(e, &st, dark),
     }
     // A window's own bar (window.rs): what moves the window, and where its controls go.

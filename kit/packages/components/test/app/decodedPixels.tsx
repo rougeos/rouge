@@ -78,6 +78,12 @@ const PageBox = tiwi(Image)`
   bg-[#d8d8d8]
 `;
 
+const Edged = tiwi(Box)`
+  border-4
+  border-[#00a040]
+  rounded-[20px]
+`;
+
 const Hidden = tiwi.view`
   w-0
   h-0
@@ -124,6 +130,7 @@ const App: FC = () => {
       <Box testID="dp-cover" source={{ pixels: SHARED }} fit="cover" align="left" label="cover, left" />
       <Box testID="dp-none" source={{ pixels: SHARED }} fit="none" align="bottomRight" label="its own size" />
       <Box testID="dp-let-go" source={{ pixels: LET_GO }} fit="fill" label="released" onError={(e) => tell(`let-go ${e.kind}`)} />
+      <Edged testID="dp-edged" source={{ pixels: SHARED }} fit="fill" label="with a border" />
       {page ? <PageBox testID="dp-page" source={{ pixels: page }} label="a page" /> : undefined}
       <Act id="do-scribble" onPress={() => {
         HALVES.rgba.fill(0);

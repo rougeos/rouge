@@ -32,6 +32,7 @@ use std::time::{Duration, Instant};
 use kit_core::NodeId;
 use kit_core::image::{self as ki, FailKind, Fit, Found, Place, Source, State};
 use kit_core::protocol::{Event, listen};
+use kit_core::style::Style;
 use rune::image::{Image as Picture, ImageCache, ImageLimits};
 use rune::{Align, El, Pixels, SurfaceFit, Tx, el};
 
@@ -236,6 +237,29 @@ pub fn element(id: NodeId, key: &str, spec: Option<&ki::Image>, listens: u32, ro
         return e;
     }
     e.pixels_fit(&pixels, renderer_fit(spec.fit)).surface_anchor(h, v)
+}
+
+/// An image element's style. A picture covers what its element paints, so a border goes over the
+/// picture, along its edge, in an element of its own that takes no room and no input.
+pub fn paint(e: El, st: &Style, dark: bool) -> El {
+    if st.bw.is_none() && st.bws.is_none() {
+        return crate::paint::apply(e, st, dark);
+    }
+    let edge = Style {
+        bw: st.bw,
+        bws: st.bws,
+        bc: st.bc.clone(),
+        bstyle: st.bstyle,
+        radius: st.radius,
+        corners: st.corners,
+        curve: st.curve,
+        corner_smoothing: st.corner_smoothing,
+        ..Style::default()
+    };
+    // A ring beside a border draws nothing (`paint::apply_border`); it must not take its place.
+    let under = Style { bw: None, bws: None, ring: None, ..st.clone() };
+    let over = el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).motion(rune::Spring::NONE).inert();
+    crate::paint::apply(e, &under, dark).child(crate::paint::apply_border(over, &edge, dark, false))
 }
 
 /// The box of image node `id` was laid out: decode for it now if nothing is held, or once it has

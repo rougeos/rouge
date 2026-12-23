@@ -5,6 +5,7 @@
 - a picture of 40 by 20 (its left half red, its right half blue) in boxes of 140 by 140: whole and
   letterboxed (contain), cropped from the left (cover, left), at its own size in the bottom right
   corner (none), stretched (fill); onLoad gives its size; inspect says `shown`;
+- a border is drawn over the picture, along its rounded edge, and takes no room from it;
 - the array it was made of is written over: nothing changes;
 - released while it shows: still drawn; the app renders again: the box alone, `notFound` to onError
   once, and the app goes on (what a development build says is in decodedImage.test.mjs);
@@ -30,6 +31,7 @@ from kitapp import App, RUN  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "decodedPixels.mjs")
 RED, BLUE, GRAY = (224, 48, 48), (48, 80, 224), (216, 216, 216)
+GREEN, WHITE = (0, 160, 64), (255, 255, 255)
 PAGE = 24_000_000
 MIB = 1 << 20
 # The most copies of a page's pixels the process keeps while it shows one: the core's and the
@@ -95,6 +97,7 @@ def main():
         judge("cover-from-the-left", "dp-cover", (10, 10, RED), (130, 130, RED))
         judge("own-size-in-the-corner", "dp-none", (110, 130, RED), (130, 130, BLUE), (90, 130, GRAY), (120, 110, GRAY))
         judge("fill", "dp-let-go", (10, 5, RED), (130, 135, BLUE))
+        judge("border-over-it", "dp-edged", (70, 2, GREEN), (2, 70, GREEN), (10, 70, RED), (130, 70, BLUE), (1, 1, WHITE))
         states = {i: node(a, i).get("states") for i in ("dp-contain", "dp-cover", "dp-none", "dp-let-go")}
         check("decoded-pixels.says-shown", all("shown" in (s or []) for s in states.values()), states)
         check("decoded-pixels.onload", out(a, "told") == "contain 40 20", out(a, "told"))
