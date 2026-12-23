@@ -128,6 +128,7 @@ Numbers are given out in ranges, so that two coordinators never take the same on
 | Q523 | When may the Store fetch screenshots, and from which servers? | owner | [Browsing the Store](17-first-party-apps.md#browsing-the-store) (T893) | An image request can tell a publisher which app someone viewed. |
 | Q524 | What happens if the file chosen for Open is replaced before the app gets access? | owner | [Opening documents](16-files-app.md#opening-documents) (T929) | A different file can take the same name. A normal save can also replace the original. D239 covers access after the grant. |
 | Q525 | When should Files discard cached thumbnails after the original disappears? | owner | [Image thumbnails](16-files-app.md#image-thumbnails-on-the-roadmap) (T939) | D513 keeps the cache across sign-outs. Removing stale entries when Files learns of a deletion avoids leaving a small copy until space runs out. |
+| Q526 | Should Notes try a separate private recovery file after a failed database write? | owner | [Notes](apps-plan.md) (T977) | T974 protected ordinary Close in a trial. Forced exit can still lose a draft. A second file can help during a database lock but also holds private text and may fail on the same disk. |
 
 ## Resolved without a decision
 
