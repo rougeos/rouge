@@ -5,7 +5,7 @@ status: in-progress
 owner: Store inventory agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T17:47Z
+updated: 2026-12-23T18:14Z
 blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
 parent: T508
 ---
@@ -47,3 +47,5 @@ Build the nonvisual operation with generated sources. Do not contact a real cata
 - 2026-12-23T17:10Z blocked: Asked Kit to include 38b947b40 after T913 in the next shared check. Waiting for both Linux results.
 - 2026-12-23T17:16Z Kit accepted 38b947b40 for the second shared build, after the Store inventory change in the first.
 - 2026-12-23T17:47Z blocked: Verified the reviewed patch in Kit run 51398035679 at d6579deaa. Waiting for arm64 and x86_64 results by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. Only an explicit refresh started a request. Late replies could not end a newer refresh.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.

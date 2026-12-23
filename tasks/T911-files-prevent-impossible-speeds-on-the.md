@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfer agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T18:04Z
+updated: 2026-12-23T18:14Z
 blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
 parent: T814
 ---
@@ -46,3 +46,5 @@ Use a measured interval. Keep unknown speed distinct from a real stall. Leave di
 - 2026-12-23T18:04Z Verified 3cacf21a9 on main has the reviewed speed fix. Kit T847 at f8ba2233b now measures bytes that reached the disk on supported Linux volumes. The first full second matters because Kit saw 1.6 seconds between some updates on a slow disk.
   - The macOS and container paths still count writes. Keep the final wait separate. T914 will supply actual slow volume timing for replay.
 - 2026-12-23T18:04Z blocked: Landed in 171946f81. Checking arm64 run 51395703930 and x86_64 run 51398035679 before closure, by 18:52 UTC.
+- 2026-12-23T18:14Z Read arm64 job 158816070024 in run 51398035679 on d6579deaa. The first poll delivered zero and the new count together without creating an impossible speed.
+  - Store passed 18 tests and Files passed 327. The check for a missing image helper skipped because the helper was present. The x86_64 result is outstanding.
