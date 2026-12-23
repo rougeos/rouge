@@ -636,9 +636,10 @@ StartLimitIntervalSec=0
   (it was refused as refused until T558's second review, 2026-12-22: judging in the drain could
   take 10 s against its bound of 100 ms). A start of the unit that finds its name held by a process outside
   it (a development copy) says so in one line and ends with status 0: a failing status would have
-  the manager start it again and again while that copy lives. No session
-  bus, or a control group that cannot be read, stay failures: faults that repeat. A start through the unit asks the manager again while nobody holds the name, after 200 ms and
-  then after twice as long each time: six times in the 10 s it waits (T693).
+  the manager start it again and again while that copy lives. No session bus, or a control group
+  that cannot be read, stay failures: faults that repeat. A start through the unit asks the
+  manager again while nobody holds the name, after 200 ms and then after twice as long each time:
+  six times in the 10 s it waits (T693).
 - No unit has a start limit, `StartLimitIntervalSec=0` (T693, 2026-12-23). It was three starts in
   60 s for an app that runs without a window, and systemd's five in 10 s for the others. The
   manager counts every start, those after a clean end too, and does not tell the bus when it

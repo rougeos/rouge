@@ -209,8 +209,8 @@ launch to the app once its name is owned (step 2). A process started with `--fro
 Refused calls cannot lock the app out: no unit has a start limit they could spend (T693,
 [app-lifetime.md](app-lifetime.md), section 4). Until then `QUIET_FOR` was 60 s, to be no less than
 the limit's interval. Now it only bounds how often a client whose calls are refused can have an app
-that is not kept started: once in 10 s. Measured (remote run 20261223-084400-8882, the workflow's
-container, 32 starts by the bus, each with one refused open):
+that is not kept started: once in 10 s. Measured in the workflow's container, over 32 starts by the
+bus, each with one refused open:
 
 | | An app that is not kept | A kept app |
 | --- | --- | --- |
@@ -235,7 +235,7 @@ the machine loaded. The bound is that figure with its margin, written in the cod
 start by hand that waits about a quarter of a second before acting as `activate` is fine. Two
 seconds would be a slow app.
 
-Measured (remote run 20261222-204545-9b2e, the workflow's container): the latest call came 0.31 ms
+Measured in the workflow's container: the latest call came 0.31 ms
 after the name was owned over 100 starts by the bus at 2 CPUs, 0.62 ms over 100 at 4, and 6.99 ms
 over 50 at 2 CPUs with the machine loaded. Through the 20 ms polling of a unit's start it was
 26.6 ms over 50. The bound, `FIRST_CALL_WITHIN` in `crates/backend-rune/src/bus.rs`, is 250 ms:

@@ -770,8 +770,8 @@ pub fn check_owner(owner: Option<&Caller>, own_uid: u32, unit: Option<&str>) -> 
 /// Whether a refused handover is one that a start of the app's own unit ends with status 0
 /// ([`crate::backend::Claim::Yielded`]): the name held by a process outside the unit, another
 /// user's or a sandbox's included. Under its unit (Type=dbus) a failing status would have the
-/// manager start it again and again, for as long as that process lives. A start from a terminal fails as before; an owner that could not be read is a
-/// fault, and fails.
+/// manager start it again and again, for as long as that process lives. A start from a terminal
+/// fails as before; an owner that could not be read is a fault, and fails.
 pub fn is_held_elsewhere(route: Route, unit: Option<&str>, why: &OwnerRefusal) -> bool {
     route == Route::Claim && unit.is_some() && matches!(why, OwnerRefusal::OtherUser | OwnerRefusal::Sandboxed(_) | OwnerRefusal::NotTheUnit(_))
 }

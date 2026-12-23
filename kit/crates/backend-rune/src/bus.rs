@@ -74,8 +74,8 @@ const RELEASE_WITHIN: Duration = Duration::from_millis(50);
 /// before it takes itself to have none (a start of its unit by hand, or by the bus for a message
 /// that is no launch): a kept app then goes on windowless, and one that is not kept opens nothing
 /// and waits its quiet time (T584; [`first_call`]). Set from T558's measurement
-/// (docs/proposals/opens.md, "An app the bus starts"; remote run 20261222-204545-9b2e, the
-/// workflow's container), the latest a call came after the name was owned: 0.31 ms of 100 starts
+/// (docs/proposals/opens.md, "An app the bus starts"; measured in the workflow's container), the
+/// latest a call came after the name was owned: 0.31 ms of 100 starts
 /// by the bus on 2 processors, 0.62 ms of 100 on 4, 6.99 ms of 50 on 2 kept busy, and 26.6 ms of
 /// 50 through the 20 ms polling a unit's start goes through. About ten times the worst of them.
 /// Once a call has come, no timer decides while it is judged: only that call's outcome. The
@@ -90,8 +90,8 @@ const FIRST_CALL_WITHIN: Duration = Duration::from_millis(250);
 ///
 /// It is what bounds how often a client whose calls are refused can have an app that is not kept
 /// started, now that no unit has a start limit (T693, service-files.mjs): once in this time. It was
-/// 60 s, to be no less than the limit's interval. Measured (remote run 20261223-084400-8882, the
-/// workflow's container, 32 starts): such a start takes 10 to 30 ms of processor time (read in
+/// 60 s, to be no less than the limit's interval. Measured in the workflow's container, over 32
+/// starts: such a start takes 10 to 30 ms of processor time (read in
 /// steps of 10 ms) and none while it waits, and holds 28 MB of its own (a kept app's 17 MB). So at
 /// 10 s a client that never stops costs at most 0.3 % of one processor, and a single refused call
 /// holds the memory for 10 s. Longer gains little: a call that finds the start waiting is answered
