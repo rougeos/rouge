@@ -99,7 +99,9 @@ export interface AppIcon {
 }
 ```
 
-- **A folder and a name,** since that is what `openRegularFile` takes **(R)**.
+- **A folder and a name,** since that is what `openRegularFile` takes **(R)**. It follows no link, and
+  every icon that Flatpak exports is one **(D)**. So the reader follows the links and gives the file they
+  lead to.
 - **The stamp** is there because an update of an app changes the drawing and not its path.
 - **The bound.** A line is at most 1 MiB **(R)** and the names can take 645,000 characters of it. The
   icons get 256 KB, the image's first; an app past that has none. A folder is written once and named by

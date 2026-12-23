@@ -4,7 +4,7 @@ export { appFolders } from "./appFolders.ts";
 export type { AppFolders } from "./appFolders.ts";
 export { apps, folders, mediaPositionAt, player, power, sound } from "./sources.ts";
 export type {
-  Battery, BatteryState, HelperSource, InstalledApps, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, OwnSource,
+  Battery, BatteryState, HelperSource, InstalledApp, InstalledAppIcon, InstalledApps, MediaArtwork, MediaArtworkPixels, MediaPlayer, MediaPlayerAction, MediaPlayerState, MediaPlayerWrite, MediaPosition, OwnSource,
   SoundOutput, SoundOutputWrite, Source, SystemValue, WritableSource,
 } from "./sources.ts";
 export type { FolderPath, StandardFolders } from "./standardFolders.ts";

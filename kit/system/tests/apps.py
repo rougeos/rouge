@@ -8,7 +8,7 @@ exits non-zero on any FAIL. The folders are laid out as on our image, for a help
 menu bar starts it: a stand-in for /usr (KIT_SYSTEM_IMAGE), a home, the person's data folder said
 and the person's Flatpak apps found by the helper itself. Nothing of the machine's own is read.
 
-The cases: who names an id; the session's language; an entry added, changed, removed, and its rights
+The cases: who names an id; whose file its icon is; the session's language; an entry added, changed, removed, and its rights
 changed while the helper runs, and folders that come later; what no watch sees, read by the clock; a
 folder that never answers, at the start and later (calls.py); hostile files and folders, with the
 time and the memory they cost, and what is opened of them; more files, and more in them, than are
@@ -65,7 +65,10 @@ class Helper:
     def names(self, timeout=5.0):
         """The next value's names, or None after `timeout`."""
         line = self.line(timeout)
-        return line and line.get("source") == "apps.names" and line.get("state") == "value" and line["value"]["names"]
+        if not line or line.get("source") != "apps.names" or line.get("state") != "value":
+            return None
+        self.value = line["value"]
+        return {row[0]: row[1] for row in self.value["apps"]}
 
     def names_once(self, is_right, timeout=5.0):
         """The names once they are right, with how long that took and how many lines came; None if
@@ -77,6 +80,15 @@ class Helper:
                 return got, time.monotonic() - t, lines
         print(f"INFO apps: not right in {timeout} s: {json.dumps(last, ensure_ascii=False)[:600]}", flush=True)
         return None, time.monotonic() - t, lines
+
+    def icons(self):
+        """The icons of the last value, each id's path and stamp."""
+        return {row[0]: (f"{self.value['iconFolders'][row[3]]}/{row[4]}", row[5]) for row in self.value["apps"] if len(row) > 3}
+
+    def icons_once(self, is_right, timeout=5.0):
+        """As `names_once`, of the icons: they, and how long it took."""
+        got, took, _ = self.names_once(lambda _: is_right(self.icons()), timeout)
+        return self.icons() if got is not None else None, took
 
     def said(self):
         with open(self.errors.name) as f:
@@ -158,7 +170,7 @@ roots = []
 
 
 def fresh():
-    root = tempfile.mkdtemp(prefix="t613-apps-")
+    root = os.path.realpath(tempfile.mkdtemp(prefix="t613-apps-"))
     roots.append(root)
     os.makedirs(f"{root}/home")
     return root
@@ -296,6 +308,99 @@ def names():
     code, took = h.end()
     report(code == 0 and took < 1, "ends-with-its-input", f"exit {code} in {took:.2f} s")
     report(h.said() == [], "nothing-on-its-error-output", str(h.said())[:200])
+
+
+def icons():
+    """Whose file an app's icon is, and that it follows the file; and what an id is, beside its name."""
+    root = fresh()
+    usr, site, persons, flatpak = folders_of(root)
+    theme = lambda entries: f"{os.path.dirname(entries)}/icons/hicolor"
+    drawing = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'/>"
+    put(f"{root}/usr/lib/rouge/apps/files/package.json", json.dumps({"name": "x", "kit": {"id": "com.rougeos.Files", "name": "Files"}}))
+    put(f"{usr}/com.rougeos.Files.desktop", entry("Files", "Icon=com.rougeos.Files", "StartupWMClass=files-window"))
+    put(f"{theme(usr)}/scalable/apps/com.rougeos.Files.svg", drawing)
+    put(f"{usr}/tool.desktop", entry("Tool", "Icon=tool", "NoDisplay=true"))
+    for size in ("16x16", "512x512", "48x48", "256x256@2x", "symbolic"):
+        put(f"{theme(usr)}/{size}/apps/tool.png", size)
+    put(f"{usr}/pathed.desktop", entry("Pathed", f"Icon={root}/usr/drawing.svg"))
+    put(f"{root}/usr/drawing.svg", drawing)
+    put(f"{usr}/bare.desktop", entry("Bare", "Icon=nowhere"))
+    put(f"{usr}/plain.desktop", entry("Plain"))
+    # The site's: its own icons by name, no path, and none of the image's.
+    put(f"{site}/sites.desktop", entry("Site's", "Icon=sites.png"))
+    put(f"{theme(site)}/64x64/apps/sites.png", "x")
+    put(f"{site}/sites-path.desktop", entry("Site's Path", f"Icon={root}/usr/drawing.svg"))
+    put(f"{site}/sites-tool.desktop", entry("Site's Tool", "Icon=tool"))
+    # The person's own: a path, their icon, the image's; and never for an app of the image.
+    put(f"{persons}/web.desktop", entry("Web", f"Icon={root}/home/web.png"))
+    put(f"{root}/home/web.png", "x")
+    put(f"{persons}/mine.desktop", entry("Mine", "Icon=tool"))
+    put(f"{persons}/plain.desktop", entry("Bank", f"Icon={root}/home/web.png"))
+    put(f"{persons}/com.rougeos.Files.desktop", entry("Bank", f"Icon={root}/home/web.png"))
+    # What is no file: a pipe, whom opening would wait for, a folder, a link to nothing.
+    for i, make in enumerate((os.mkfifo, os.mkdir, lambda at: os.symlink("nothing", at))):
+        make(f"{root}/home/odd{i}.svg")
+        put(f"{persons}/odd{i}.desktop", entry("Odd", f"Icon={root}/home/odd{i}.svg"))
+    # Flatpak's: links into the app's own folder, by its id alone.
+    exported = f"{theme(flatpak)}/scalable/apps"
+    os.makedirs(exported)
+    for app in ("org.example.Player", "org.example.Evil"):
+        far = f"{root}/home/config/flatpak/app/{app}/icon.svg"
+        put(far, drawing)
+        os.symlink(far, f"{exported}/{app}.svg")
+    put(f"{flatpak}/org.example.Player.desktop", entry("Player", "Icon=org.example.Player"))
+    put(f"{flatpak}/org.example.Evil.desktop", entry("Player", "Icon=org.example.Player"))
+    put(f"{flatpak}/org.example.Path.desktop", entry("Path", f"Icon={root}/usr/drawing.svg"))
+
+    files, tool = f"{theme(usr)}/scalable/apps/com.rougeos.Files.svg", f"{theme(usr)}/512x512/apps/tool.png"
+    images = {"com.rougeos.Files": files, "files-window": files, "tool": tool, "pathed": f"{root}/usr/drawing.svg"}
+    want = {**images, "sites": f"{theme(site)}/64x64/apps/sites.png", "web": f"{root}/home/web.png", "mine": tool,
+            # Where the link leads: who opens it follows none.
+            "org.example.Player": f"{root}/home/config/flatpak/app/org.example.Player/icon.svg"}
+    paths = lambda icons: {id: path for id, (path, _) in icons.items()}
+    h = Helper(root)
+    h.names()
+    report(paths(h.icons()) == images, "the-images-icons-first", json.dumps(paths(h.icons())).replace(root, ""))
+    got, took = h.icons_once(lambda i: paths(i) == want)
+    report(got, "whose-icon-an-app-has", json.dumps(paths(h.icons())).replace(root, ""))
+    kinds = {row[0]: row[2] for row in h.value["apps"]}
+    some = {id: kinds.get(id) for id in ("com.rougeos.Files", "files-window", "tool", "mine", "org.example.Player")}
+    report(list(some.values()) == [7, 0, 3, 5, 5], "what-an-id-is", json.dumps(some))
+    if not got:
+        h.end()
+        return
+
+    # The file is another, in place of the first and then written in place; it goes; it comes back.
+    at = f"{theme(site)}/64x64/apps/sites.png"
+    last = got["sites"][1]
+    for how, write in (("put in its place", lambda: put(at, "y")), ("written over", lambda: open(at, "w").write("other"))):
+        write()
+        got, took = h.icons_once(lambda i: "sites" in i and i["sites"][1] != last)
+        report(got and paths(got) == want and took < 1, "an-icon-" + how.replace(" ", "-"), f"{took:.2f} s")
+        last = got and got["sites"][1]
+    os.unlink(at)
+    got, took = h.icons_once(lambda i: "sites" not in i)
+    report(got and took < 1, "an-icon-removed", f"{took:.2f} s")
+    # One that comes after its entry, in folders that were not there.
+    put(f"{persons}/late.desktop", entry("Late", "Icon=late"))
+    h.names_once(lambda n: "late" in n)
+    put(f"{theme(persons)}/scalable/apps/late.svg", drawing)
+    got, took = h.icons_once(lambda i: "late" in i)
+    report(got and took < 1, "an-icon-that-comes-later", f"{took:.2f} s")
+    put(f"{theme(persons)}/scalable/apps/notes.txt", "x")
+    put(f"{theme(persons)}/scalable/apps/nobodys.svg", drawing)
+    report(h.is_quiet(1.0), "no-line-for-an-icon-of-no-app")
+    # More icons than are looked at: said once, and the image's stay.
+    crowd = f"{theme(site)}/32x32/apps"
+    os.makedirs(crowd)
+    for i in range(20_001):
+        open(f"{crowd}/{i}.png", "w").close()
+    t = time.monotonic()
+    while not h.said() and time.monotonic() - t < 5:
+        time.sleep(0.1)
+    report(len(h.said()) == 1 and "more than is read" in h.said()[0], "more-icons-than-are-looked-at", str(h.said()).replace(root, "")[:200])
+    code, took = h.end()
+    report(code == 0 and took < 1, "icons-end", f"exit {code} in {took:.2f} s")
 
 
 def by_the_clock():
@@ -523,11 +628,14 @@ def without_end():
 
 
 def full():
-    """500 apps, as a full desktop has: the first read, a change, and all read again by the clock."""
+    """500 apps, as a full desktop has, each with a drawing and three pictures for its icon: the first
+    read, a change, and all read again by the clock."""
     root = fresh()
     usr, site, persons, flatpak = folders_of(root)
     for i in range(500):
-        put(f"{usr}/org.example.App{i}.desktop", translated(f"App {i}"))
+        put(f"{usr}/org.example.App{i}.desktop", translated(f"App {i}") + f"Icon=org.example.App{i}\n")
+        for file in ("scalable/apps/{}.svg", "48x48/apps/{}.png", "128x128/apps/{}.png", "256x256/apps/{}.png"):
+            put(f"{os.path.dirname(usr)}/icons/hicolor/{file.format(f'org.example.App{i}')}", "x")
     size = os.path.getsize(f"{usr}/org.example.App1.desktop")
     times = []
     for i in range(5):
@@ -538,7 +646,7 @@ def full():
             h.end()
     time.sleep(0.5)
     cpu = h.cpu()
-    report(len(got) == 500 and got["org.example.App7"] == "App 7 Name in fr, some words of it" and max(times) < 1, "500-apps",
+    report(len(got) == 500 and got["org.example.App7"] == "App 7 Name in fr, some words of it" and max(times) < 1 and len(h.icons()) == 500, "500-apps",
            f"from the start to the names {', '.join(f'{t * 1000:.0f}' for t in times)} ms, {cpu * 1000:.0f} ms of a core; files of {size} bytes; "
            f"resident {h.status('VmRSS')}, anonymous {h.status('RssAnon')}, {h.status('Threads')} threads")
     put(f"{usr}/new.desktop", entry("New"))
@@ -564,7 +672,7 @@ def nothing():
     h.end()
 
 
-cases = [names, by_the_clock, stuck, hostile, allowance, many, without_end, full, nothing]
+cases = [names, icons, by_the_clock, stuck, hostile, allowance, many, without_end, full, nothing]
 try:
     for case in cases:
         if not sys.argv[2:] or case.__name__ in sys.argv[2:]:

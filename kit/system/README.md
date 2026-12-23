@@ -197,9 +197,15 @@ bus and what it read of its song, and only while the source is watched (`helper/
 
 ### `apps`
 
-One source, `apps.names`: the name of every installed app by its id, `{"names":{"<id>":"<name>"}}`.
-The menu bar looks the focused window's id up in it. The design and the coordinator's rulings are
-in [docs/proposals/app-names.md](../docs/proposals/app-names.md).
+One source, `apps.names`: the name and the icon's file of every installed app, by its id. The menu bar
+looks the focused window's id up in it. The design and the coordinator's rulings are in
+[docs/proposals/app-names.md](../docs/proposals/app-names.md) and, for the icons,
+[docs/proposals/app-icons.md](../docs/proposals/app-icons.md).
+
+Its value is `{"apps":[<row>, …],"iconFolders":["<folder>", …]}`, a row for each id:
+`["<id>","<name>",<what it is>]`, and three more where it has an icon: the number of its folder in
+`iconFolders`, its file's name there, and a stamp. What an id is, added up: 1 for an app's own id, and
+not only one its windows have; 2 for an app of the image; 4 for one that a list of apps to start has.
 
 **What is read,** the first to name an id naming it:
 
@@ -217,7 +223,8 @@ in [docs/proposals/app-names.md](../docs/proposals/app-names.md).
   the person's folder, and by the specification's order that one would come first.
 - **An entry** is an app's (`Type=Application`) and has a name. Its id is its file's name, with a
   subfolder's before it (`kde/x.desktop` is `kde-x`). It also names its `StartupWMClass`, where no
-  file has that id. `NoDisplay` changes nothing: the window is there.
+  file has that id. `NoDisplay` takes it out of the lists of apps to start, and nothing else: the
+  window is there, and has its name.
 - **An entry stands for every later one of its id,** whose `StartupWMClass` counts for nothing
   either. One that says `Hidden=true` removes the app of that id from the folders after it, though
   never the image's.
@@ -226,14 +233,31 @@ in [docs/proposals/app-names.md](../docs/proposals/app-names.md).
   (packages/intl, stage 4).
 - **A name** is cleaned as a player's text is and cut at 64 characters. It is shown, never trusted.
 
+**The icon** is given by the entry that names the id. The helper finds its file and opens none: who
+draws it has it decoded in the base's sandbox.
+
+| The entry is in | A name (`Icon=org.example.App`) is looked for in | A path |
+| --- | --- | --- |
+| the image's folder | the image's icons | taken |
+| the person's folder | the person's icons, then the image's | taken |
+| Flatpak's folders | that folder's icons, and only a name that is the app's id or begins with it | not taken |
+| any other | that folder's icons | not taken |
+
+- **A folder's icons** are the theme `hicolor` beside its entries (`../icons/hicolor`), `apps` only: the
+  drawing (`scalable`), else the largest PNG of at most 1024 pixels.
+- **The file given is the one a link leads to,** since who opens an app's file follows no link and
+  every icon Flatpak exports is one.
+- **The stamp** is another when the file is: its number on the disk, its size and its time.
+- **An icon of the image's app is the image's,** or none: an entry of the person's changes neither.
+
 **When.** The first line holds the image's names, told before any other folder is touched. The
 others' come in the next, together, once all of them were read or 100 ms later.
 
 - **Each folder has a thread of its own,** the only one that touches it. A file system may never
   answer, and a link into one is enough to meet it. Such a folder stops itself alone and keeps the
   names last read of it. After 5 seconds the helper says so, once.
-- **Each is watched** (inotify), then read. A change in it reads it all again, 100 ms later at the
-  soonest. A folder that is not there is awaited at its nearest parent.
+- **Each is watched** (inotify), its icons' folders too, then read. A change in it reads it all again,
+  100 ms later at the soonest. A folder that is not there is awaited at its nearest parent.
 - **A Flatpak app's entry is a link,** whose far end an update changes. It is read again when the
   folder's `mimeinfo.cache` is written, which Flatpak does after an update, unless no app of the
   folder opens any kind of file.
@@ -249,7 +273,8 @@ others' come in the next, together, once all of them were read or 100 ms later.
 | Ids named, the image's first | 1,000 |
 | Read of a file | its first 256 KB, whole lines, and no further than its first group |
 | Files and folders of a folder, with its subfolders' | 2,000, and 16 MB read, whatever comes of it |
-| Names looked at in a folder | 20,000 |
+| Names looked at in a folder and in its icons' | 20,000 |
+| The icons, of the line | 256 KB, the image's first; an app past that has none |
 | Subfolders | 3 deep; a link to a folder is not followed |
 | Its time, whatever is written | a tenth of a core for all its threads together, each resting for what it did |
 
