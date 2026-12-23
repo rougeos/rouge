@@ -29,6 +29,248 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. An app with a private `/tmp` takes launches** (T661, T657). A program of the image whose unit
+  says `PrivateTmp=yes` refused every launch, because it could not read who called. It now tells a
+  caller by its user, its control group and its name. A sandboxed app's launch is still refused.
+
+- **Note. A window's chrome now does show the blur of what is behind it, on our compositor**
+  (T530). Since `translucent:` landed, the framework's own window background lay under the frame,
+  so the tint was over that background and the chrome was one flat color. The background is now
+  painted beside the window's material only. Nothing to change in an app.
+  - A window is translucent from the first frame that has its content. Before, its first frames
+    were the opaque form.
+
+- **Note. A wrapping text breaks a word longer than its line** (T687). A file's name with no space
+  ran on past its text's box and over the button beside it. It takes more lines now, in every text
+  with `whitespace-normal` or `line-clamp-*`.
+  - A line still breaks between words where it can. Only a word that does not fit a line by itself
+    breaks, between whole characters: an accent stays on its letter, a joined emoji in one piece.
+  - Give the text the whole string: nothing is cut or added, and a screen reader gets it whole.
+    A title on one line keeps `truncate`.
+  - The text needs a width to wrap at. Beside a button that is a `Column` with `flex-1`. The canvas
+    shows it under Components, Text, "Text: long names".
+
+- **New. A picture in the place of a table row's icon, and pictures from decoded pixels** (T642;
+  `table.tsx`, `decodedImage` in `@rouge-kit/react`; [images.md](images.md), "Decoded pixels").
+  - `const made = decodedImage({ width, height, rgba })` makes a picture of pixels decoded in another
+    process: RGBA, straight alpha, sRGB, the top row first. It answers `{ kind: "decoded", image }`, or
+    `corrupt` or `tooLarge` when the size and the bytes do not agree or are over the limits. The
+    pixels are copied once: let the array go. Nothing is decoded in the app's process.
+  - A table's first column takes `picture: (row) => thumbnails.get(row.path)` beside `icon`: a
+    `DecodedImage`, or `undefined` for the row's icon. It is fitted whole in the icon's 16 pt box, at
+    its own shape; no row is taller and no text moves. Ask the decoder for 32 pixels on the longer
+    side. `picture` is read for every row at each render, so it looks a picture up and makes none.
+  - When a picture arrives, put it in state and render: that row's record alone is sent. Keep one
+    object for a picture; a changed picture is a new object, and writing over the array of an old one
+    does nothing.
+  - `<Image source={{ pixels: image }} label="…" />` draws one at any size, for a preview.
+  - A border on any `Image` is now drawn over the picture, along its edge; an opaque picture hid it.
+  - Pictures go when nothing holds them. For large ones, call `image.release()` in the handler that
+    shows the next: what is on screen stays until that render.
+  - With `onRowsInView` (below) Files writes: ask for the pictures of those keys, put each in a map
+    as it comes, and drop the ones it no longer wants from the map.
+
+- **New. The person's Projects folder: `projects` in `folders.standard`** (T689, D407), beside
+  `documents` and `downloads` and under the same rules: a directory that is there now, strictly
+  inside Home, links followed, never guessed by its name.
+  - It is `undefined` for an account whose settings have no line for it (`XDG_PROJECTS_DIR`), as
+    those written before the line existed: the app decides what to do then.
+
+- **New. A window is first shown with its content, never blank; `<Window isLoading>` for an app that
+  reads its data first** (T590; [app-structure.md](app-structure.md#when-the-window-is-first-shown)).
+  - Every app has the first part with nothing to change: its window appears at its first render that
+    has something in it, not before. An app that never renders anything shows no window, however
+    long (the owner's choice), and its log says so after 1 s.
+  - An app that reads a database or a folder first passes its controller's state:
+    `<Window isLoading={folder.isLoading} onClose={…}>`. The window waits for it, 150 ms at most
+    from the first render, then shows the loading state.
+  - The loading state draws the window's frame and what is known, never an empty window: a new line
+    of the review checklist.
+  - A check that waits for an app's window now waits for its first content too.
+  - The renderer's pin moves to the commit that holds a window's first frame
+    (kit/patches/rune/README.md).
+
+- **Note. `kit-react package` refuses an id of ours that has not exactly three parts** (T656, T661):
+  `com.rougeos.<Name>`. Another installed app could take the bus name of a longer one. Starting such
+  an app is as before, and so is packaging another author's app.
+
+- **New. `kit-react package`: the folder an app's Flatpak is made from** (T656, D402, D406;
+  [making-an-app.md](making-an-app.md#packaging-it)). It builds the app, writes the folder from the
+  app's `package.json` and checks it. It installs and signs nothing.
+  - Three new fields of the declaration, needed only by a package: `kit.summary` (one line),
+    `kit.description` (a few sentences) and `kit.icon` (one square SVG drawing in the app's
+    folder). An app without them builds and starts as before.
+  - A new app gets all three from the template, with a placeholder icon. Files has them too, with the
+    same placeholder until its own drawing lands (T224).
+  - A production bundle (`kit-react build` too) no longer depends on the folder the sources are in.
+  - A package is refused when `kit` holds a field that is not one, or asks for a permission: there
+    is no word for one yet. **An app that will need one, the network included, says so in a task of
+    area `kit`**, and the owner is asked.
+
+- **Note. A picture shown twice stays when one of the two goes** (T102). Two `Image`s with the same
+  `bytes` array share them. When one that had rendered more than once was removed, the other lost
+  them too, and stayed empty from the next time it had to decode: a thumbnail shown right after
+  another panel with the same one, or a row's after the panel closed and the row changed size.
+
+- **Act. Every Sidebar has the scroll fade, and its `scrollFade` prop is gone** (T539;
+  `packages/components/src/sidebar.tsx`). The rows fade out toward the list's top and bottom
+  instead of meeting a hard edge, with nothing to ask for.
+  - Remove `scrollFade` from a `Sidebar` that has it. `ScrollFadeSizes` and `scrollFadeStyle` are no
+    longer exported; a scroller of your own asks for the fade with the class `scroll-fade`, its
+    sizes with `scroll-fade-*` (packages/style/README.md, "Scroll fade").
+  - Remove the padding a pane gives above its sidebar (a `pt-1`, usually). The list starts on the
+    content panel's top line, and its first section's title with it, so such a sidebar's rows move
+    up by that padding. Left in place, the padding puts the list, its fade and its scroll bar that
+    far below the panel's line.
+  - New: `topInset`, the room above the first row, inside the list. Only for a sidebar whose first
+    row is level with another list's (the Tasks app gives 7); without it, none.
+  - A selected first row with no title above it has the top 4 points of its highlight softened at
+    rest: the fade's 4 points at rest lie over it.
+  - In a unified window the list keeps 8 points under its last row at the end, so do not add them.
+  - The owner, 2026-12-22: "we should scrollfade in all sidebars"; and 2026-12-23, on the Tasks app
+    and the Files prototype: "Your defaults here look good. ship it."
+
+- **New. The person's Documents and Downloads: `folders.standard` in `@rouge-kit/system`** (T660,
+  D407). Read with `useSystemValue(folders.standard)` in a controller of the app's: each folder's
+  path from Home (`$HOME/user`) exactly as on disk, or `undefined` for none.
+  - A path is given only for a directory that exists strictly inside Home, links followed to the
+    real folder. A folder is never guessed by its name: an account whose settings name none has
+    none.
+  - The path is a string, or a `Uint8Array` where a name on it is not UTF-8.
+  - It is `unknown` until read, and follows changes while watched
+    ([packages/system/README.md](../packages/system/README.md), "`folders.standard`").
+
+- **New. A rename that never replaces another item: `@rouge-kit/fs`** (T641, D505;
+  [packages/fs/README.md](../packages/fs/README.md)).
+  `renameWithoutReplacing(directory, from, to)` renames an entry of an open directory only if the
+  new name is free, in one call of the system's, so a file another program creates meanwhile is
+  kept.
+  - `directory` is a `FileHandle` or a descriptor; each name is a string, or a `Uint8Array` for a
+    name that is not text.
+  - It gives a `kind`: `renamed`, `exists`, `missing`, `unsupported`, `invalidName` (with `name`,
+    `from` or `to`) or `failed` (with the system's `code`).
+  - An SMB share always answers `unsupported`, and so does NFS: neither can promise it.
+  - On `unsupported`, tell the person: never fall back to a check and `node:fs`'s `rename`.
+  - To use it: add `"@rouge-kit/fs": "*"` to the app's dependencies, run `npm install` at the root,
+    and build the native module again (an older one makes the call reject, and says so).
+  - A Rust app has the same operation as `kit_core::fs::rename_without_replacing`.
+
+- **Note. Autocorrect also corrects the common slips: "teh" becomes "the"** (T343; the owner's
+  choice; `crates/autocorrect/README.md`). On Linux, in a field that corrects (a `TextArea` as it
+  is, or `spelling="correct"`).
+  - A misspelling common in print, which the rule used to leave alone, is corrected when two
+    letters are swapped or one is doubled or left single by mistake: "teh", "untill", "adress".
+  - Any other word people use stays as typed, one letter from a common word or not: "wifi", "perf".
+  - Nothing to change in an app. A field whose text is not prose still says so: `spelling="off"`.
+
+- **Note. Another picture in the same place is drawn** (T672). An `Image` whose `source` changed
+  while its box kept its size went on showing the old picture; one replaced by a new `Image` with
+  the same `testID` and the same box stayed empty. Both now draw the new picture, from a file and
+  from bytes.
+  - An app that gave each picture a `testID` of its own to get around it may go back to one.
+  - An `Image` that mounts with a picture another one already shows now loads too (`onLoad`).
+
+- **Note. `enter-scale` and `exit-scale` are the standard's 4% now** (T291; [motion.md](motion.md)):
+  they start from 96% of the element's size and end there, where they drew 90%. No control uses
+  them. The point they turn about is `transformOrigin` in the element's `style`, the center unless
+  given.
+
+- **New. A text field that opens with part of its text selected: `initialSelection` on `TextInput`**
+  (T639). For a rename field: "Book list.txt" shows with "Book list" selected, so typing replaces
+  the name and keeps ".txt".
+  - The app chooses the range, in the string's own indexes:
+    `initialSelection={{ start: 0, end: name.lastIndexOf(".") }}`. For a name with
+    no dot (`lastIndexOf` gives -1) or one that starts with its only dot (0), that is a caret at
+    the start: give the whole name's length instead if the whole name should be selected.
+  - The ends are clamped to the text and widened to whole characters as a person sees them (an
+    emoji sequence, a letter with its accent). Equal ends place the caret there.
+  - It applies once, at the field's first focus: `shouldAutoFocus`, Tab and a focus by code show
+    it; a click places its own caret. After that the selection is the person's: a render, a new
+    object or a new `value` does not set it again. To have it again, mount the field again (a new
+    `key`).
+  - Without the prop nothing changes. The canvas shows it under Components, Text input, "Text
+    input: initial selection".
+
+- **New. A table tells its app which rows are in view: `Table`'s `onRowsInView`** (T642;
+  `table.tsx`). For work an app does only for the rows a person sees, such as a file's thumbnail.
+  - `onRowsInView={(keys) => …}` gives the rows' keys in the order shown: every row at least
+    partly in view, and at most two more just outside it. `[]` when the table has no rows.
+  - It is called when those keys change: the table opens, scrolls, changes height, is sorted, is
+    given other rows or another folder's. Never twice in a row with the same keys, and not at all
+    while nothing changes.
+  - During a fast scroll it is called as often as every frame. Bound the work in the app: keep only
+    the last call's keys waiting, run a few at a time, and drop what left the view.
+  - `TemplateList` has `onVisibleRange={(first, last) => …}`, the indexes alone, for a list of an
+    app's own.
+
+- **Note. An open on a slow disk no longer holds the app's other launches** (T584, step 3;
+  [proposals/opens.md](proposals/opens.md), "A running app"). An open whose paths are not read
+  within 20 ms is answered later, when they are (within 10 s as before), and the app takes other
+  launches meanwhile. One such open at a time: another open that comes while it is read is
+  answered `com.rougeos.Launch.Busy`, before anything of it is read, and `kit-react start` sends it
+  again every 250 ms, within its 12 s.
+  - An app's `onLaunch` may now see an activate or an action before an open that came earlier and
+    is still being read.
+  - An open being read when the app closes is answered `com.rougeos.Launch.Ending`, so the
+    launcher sends it to the app's next process.
+  - An open of more than 64 URIs, or of one over the length bound, is refused before any path is
+    read; an open of no URI is an activate. An open whose reading fails inside the app (a fault
+    of ours, not a slow disk) is answered `org.freedesktop.DBus.Error.Failed`, not `Stalled`.
+  - At most four reads for launches are under way at once, those in flight counted with those
+    stuck: with four, an open and a caller that must be looked under are refused `Stalled` at
+    once, as before.
+  - A start by the bus (`--from-bus`): a launch taken while its first call, a slow open, is read
+    is its first launch, whatever the order. A start with no call opens nothing, even if it
+    loses its bus connection at once. A call that comes once its quiet time is over is answered
+    `com.rougeos.Launch.Ending`: our launcher sends it again, another caller must.
+  - The renderer's pin moves to `c1ac1d45` (`pin-2026-12-23b`), for the bus library's deferred
+    reply (kit/patches/rune/README.md); it also holds `b6b84cf9`, which changes nothing unless a
+    host asks for it.
+  - Nothing in an app changes.
+
+- **Act, for an app's own checks. Test input goes through `kitapp.send_input(text)`** (T596). A
+  check that sends lines to the session's virtual pointer and keyboard calls it, or `pointer`,
+  instead of opening `$SESS_STATE/vinput` itself.
+  - A send that fails prints `FAIL session.input` and the script goes on to its end, then exits 1,
+    so the checks after it still print what they see. Before, a broken pipe there stopped the
+    script.
+  - With the tool gone, a send fails at once instead of waiting forever.
+  - The tool (`tests/tools/vinput`) holds its FIFO open for writing too, so a line sent at any
+    moment is read. Before, a line sent just as the tool reopened its FIFO could be refused
+    (`BrokenPipeError`) or taken and lost.
+
+- **New. `translucent:` and `isWindowMaterial`: the window's chrome over a blur of what is
+  behind it, on our compositor** (T530). An element marked `isWindowMaterial` is the window's
+  material. On our compositor the backend asks for a blur of what is behind the window, behind
+  that element; while the compositor draws it, the window is `translucent`, which the
+  `translucent:` variant reads (at the rank of `dark:` and `inactive:`).
+  - Paint the opaque form by default and the tint only under `translucent:`. The app window's
+    frame does it already: in the unified layout it is `bg-chrome translucent:bg-material`, marked
+    by `WindowFrame` itself. Nothing to change in an app that uses it.
+  - Never `backdrop-material` on such an element: the compositor blurs.
+  - An app that paints its own root or sidebar with `bg-chrome` can add `translucent:bg-material`
+    and mark that element, where nothing opaque of the window's lies under it. The blur is behind
+    the whole window, so a sidebar over an opaque frame shows the frame, not the blur.
+  - The compositor can turn its blur off for a while (its blurs failing): the window is told,
+    and `translucent:` styles stop applying until it is back.
+  - The inspect interface's `window` report gains `material` (what was told and the compositor's
+    answer; null where nothing is asked). A check that compares the whole report must expect it.
+  - Elsewhere (macOS, other compositors, the canvas) nothing changes.
+
+- **New. The standard motion: six purposes as classes, each a spring with no bounce** (T291,
+  D229; [motion.md](motion.md)). Something that moves names what it is doing and takes its class,
+  the same in TSX and in Rust's `tiwi!`:
+  - `motion-appear` (0.25 s) and `motion-appear-out` (0.2 s): a popover, menu, tooltip or banner
+    appearing and leaving in place.
+  - `motion-move` (0.4 s) and `motion-move-out` (0.3 s): a panel, sheet or column travelling.
+  - `motion-resize` (0.3 s): a change of size or place in a layout, and what it pushes.
+  - `motion-state` (0.2 s): a color, a check, a selection.
+  - `motion-follow` (0.3 s): a release from under the finger.
+  - `motion-dismiss` (0.4 s) and `motion-dismiss-out` (0.25 s): something cleared, and brought back.
+  - The values are tokens in `design/theme.css` (`--motion-*`). Nothing bounces; the switch keeps
+    its own motion. No control changes its motion yet: an app may start using the classes for its
+    own motion instead of a `spring-*` or `duration-*` class.
+
 - **New. The media player's track length and position** (T610, D228). `player.current`'s value
   gains `length` (seconds; `undefined` for a stream) and `position`, `{ seconds, rate, at }`:
   where the track was at `at`, the app's own `performance.now()` as the line came, moving at

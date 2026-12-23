@@ -1,11 +1,11 @@
 ---
 id: T584
 title: Launch serving: bounds against one misbehaving local client
-status: in-progress
+status: done
 owner: launch agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:51Z
+updated: 2026-12-23T08:35Z
 ---
 
 ## Goal
@@ -21,11 +21,11 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
 
 ## Done when
 
-- [ ] The caller's read is bounded off the serving thread; a caller that was allowed is remembered by its unique name and costs no question again; a check for each
-- [ ] A slow open does not hold an activate past its bound: the design chosen and written first (judging off the serving thread, or one open in flight with the rest refused at once)
-- [ ] A start with no window reaches a process that holds the name without the app's code, and is sent again when that process is ending: the call it uses named with its licence to exist, since it is a new thing a client can ask
-- [ ] A message that is no launch: decided with a measurement of what the bus library lets us see, either noted as a refusal for a start by the bus or written as a limit with its reason
-- [ ] Both outside readers on the serving file as landed, before merging
+- [x] The caller's read is bounded off the serving thread; a caller that was allowed is remembered by its unique name and costs no question again; a check for each
+- [x] A slow open does not hold an activate past its bound: the design chosen and written first (judging off the serving thread, or one open in flight with the rest refused at once)
+- [x] A start with no window reaches a process that holds the name without the app's code, and is sent again when that process is ending: the call it uses named with its licence to exist, since it is a new thing a client can ask
+- [x] A message that is no launch: decided with a measurement of what the bus library lets us see, either noted as a refusal for a start by the bus or written as a limit with its reason
+- [x] Both outside readers on the serving file as landed, before merging
 
 ## Log
 
@@ -174,3 +174,51 @@ Also from that look: a message that is no launch at all (a ping, an introspectio
   - To fix in one more commit set: a panic in our own delivery under the gate drops the reply with the gate held and poisons it (a caller cannot cause it); whether a deferred reply keeps the app's name owned after the serving thread panicked; four places where the text says more than the code does; two checks to make stricter.
   - Accepted by the coordinator as a limit, to be written plainly: a session process with a mount that never answers can fill the four reads for as long as the mount hangs, and opens of files in that app from elsewhere are then refused until it answers; the app, its windows and its plain launch go on. A sandboxed caller never reaches this path.
   - No further review round: the coordinator reads the last diff itself, then one hosted run.
+- 2026-12-23T05:01Z Step 3, the last review's items 1 to 6 written: ccc3aed9e on kit/t584-serving-bounds [skip ci], the changes.md entry kept local on top.
+  - A reply taken out before the gate's guard (take_and_give), and the three locks taken poisoned or not (held), with a unit case of a deliver that panics.
+  - The serving thread's guard closes the connection, and after a panic shuts the gate and answers the pending open Ending: the reply's clone of the connection (one socket behind an Arc in the bus library) no longer keeps the name.
+  - A kept app's call after its quiet time is decided under the same lock: an ordinary launch.
+  - The texts: opens.md, bus.rs, stuck.rs as the code does; the second way to fill the count written as accepted.
+  - Checks: no-reply-under-lock UNJUDGED without the watch; kept-gone-early, kept-gone-after-a-call, late-call-kept, serving.panic-while-deferred.
+  - The hosted run 51248683862 failed quiet-end at 1999 ms against 2000: its not-less is now counted from the call's send.
+  - Remote job 20261223-050124-2501 validates it.
+- 2026-12-23T05:02Z Hosted run 51248683862 on 3342dd72 failed on one line (arm64; the rest skipped after it): launches.from-bus.quiet-end, 1,999 ms seen against a quiet time of 2,000 ms.
+  - The coordinator's reading: the app ended as it should; the line compares two clocks of different origins at the edge. The agent confirms by evidence (what the line measured in earlier green runs) before the line is changed, and no bound is loosened without its argument written beside it.
+  - It joins the commit set that answers the fresh review; the next run is the one to land on.
+- 2026-12-23T05:15Z The coordinator read the last commit set itself (3342dd72 to a0cc4377: bus.rs whole diff, stuck.rs, the checks):
+  - a reply is now taken out and the launch given in one function whose order makes the gate free before the reply can be dropped, a panic included, with a unit case; a poisoned lock is taken all the same, with the reason written;
+  - the serving thread's end closes the connection on every way out, so a panic no longer leaves the name owned while a deferred open is pending (new check: answered Ending and the name let go within 1.5 s);
+  - a kept app's late call is an ordinary launch, decided under the same lock as the time (new check);
+  - quiet-end is judged on the app's own clock, and what a person waits has its own line with argued bounds; the lock watch says UNJUDGED when no build watched.
+  - Found sound. Hosted run started on a0cc4377 as overflow while the build machine's queue is five deep; it is the run to land on.
+- 2026-12-23T05:41Z Build machine job 20261223-050825-4925 on a0cc43775 passed: 10 PASS, 0 FAIL, 3 UNJUDGED (chroot lines, no root on the machine).
+- 2026-12-23T06:01Z Hosted run 51254391661 on a0cc43775 passed, every job green on arm64 and x86_64 (macos included).
+- 2026-12-23T06:01Z Step 3's hosted run read by the coordinator: kit run 51254391661 on a0cc4377, success on both architectures and macOS.
+  - 111 launches lines pass on each architecture; 0 FAIL, 0 tracebacks, no failed stage in any job.
+  - Unjudged, as expected: the three lines that need a caller with a root of its own (hosted runners let no process make one), and on x86_64 the parts under our compositor.
+  - Not landed yet: main has moved 110 commits since the branch last merged it, with five files in common (the backend's Cargo.toml, the patches' README, a CLI test, two docs). The branch is merged with main, and with the blur's app half since both move the renderer's pin, and that tree gets its own run before the landing.
+- 2026-12-23T06:03Z Merged main and the blur's head 04c6f4259 for the joint landing; pushed 013ffd6e1 [skip ci]: pin kept c1ac1d45 (every lock and manifest hunk differed only by the rev), changes.md keeps every entry, the final wording on top.
+- 2026-12-23T06:04Z Train merge for the joint run: pushed 723de628c [skip ci] with main b84653c30, t530 04c6f4259, t535 e95c9296f, t596 5aac5949c; one conflict, changes.md, entries kept in landing order; pin c1ac1d45.
+- 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.
+- 2026-12-23T08:35Z No work is left here on the agent's side: all of it is on main (074ec8af), which is why the task went quiet. It waits for the coordinator to go through the Done when items and close it.
+  - Where to read each: callers remembered, kit_core::launch::Verdicts; the slow open, opens.md, "A running app"; the start with no window and a message that is no launch, opens.md, "An app the bus starts: option C".
+- 2026-12-23T08:35Z checked: The caller's read is bounded off the serving thread; a caller that was allowed is remembered by its unique name and costs no question again; a check for each
+- 2026-12-23T08:35Z checked: A slow open does not hold an activate past its bound: the design chosen and written first (judging off the serving thread, or one open in flight with the rest refused at once)
+- 2026-12-23T08:35Z checked: A start with no window reaches a process that holds the name without the app's code, and is sent again when that process is ending: the call it uses named with its licence to exist, since it is a new thing a client can ask
+- 2026-12-23T08:35Z checked: A message that is no launch: decided with a measurement of what the bus library lets us see, either noted as a refusal for a start by the bus or written as a limit with its reason
+- 2026-12-23T08:35Z checked: Both outside readers on the serving file as landed, before merging
+- 2026-12-23T08:35Z done
+
+## Result
+
+One misbehaving program of the person's can no longer keep an app's launches from being served. Each way found has a bound, and a check.
+
+- A flood of calls from one connection costs that connection only.
+- A slow disk behind an Open no longer holds up an activate: answered in 2 to 10 ms meanwhile.
+- A start that meets a process not running the app's code goes on by itself. This needed no new call that any program could send.
+- A message that is no launch opens nothing.
+
+Both outside readers read the serving code before it landed, and their findings were fixed (run 51254391661, then 51262188453 on the landed tree).
+
+One accepted limit is written down: a caller that keeps sending slow Opens can hold the one slot for them, and others are told busy for up to 12 s.

@@ -1,0 +1,22 @@
+# The shared libraries that Node and the framework's native module link and
+# that the stock Freedesktop Platform provides (os/elements/delivery/
+# framework.bst checks the list at build time; os/docs/app-delivery.md). A
+# name that is not here is either carried by the extension (libcares) or
+# stops the build: before adding it, look for it in the Platform of the
+# branch the extension is built for.
+# The C and C++ runtime.
+libc.so.6
+libm.so.6
+libgcc_s.so.1
+libstdc++.so.6
+# Node's own: compression, TLS, HTTP/2, Unicode.
+libz.so.1
+libbrotlicommon.so.1
+libbrotlidec.so.1
+libbrotlienc.so.1
+libcrypto.so.3
+libssl.so.3
+libnghttp2.so.14
+libicudata.so.78
+libicui18n.so.78
+libicuuc.so.78

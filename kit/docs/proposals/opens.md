@@ -99,6 +99,9 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
 - `Stalled`: the open's paths were not judged within `JUDGE_WITHIN` (10 s), the message naming the
   path being read then; or earlier opens still wait on such paths (four of them), and this one was
   not begun.
+- `Busy` (T584): the open came while another open's paths are still being judged off the serving
+  thread. Nothing of it was read or taken; our launcher sends it again every 250 ms, within its
+  12 s.
 
 ## Where the check runs, and what has run before it
 
@@ -107,20 +110,45 @@ New names under `com.rougeos.Launch`, answered to the caller as the step 2 refus
 The check runs in `kit_core::opens`, beside `check_open`, before the launch is queued for
 `onLaunch`. Nothing of the app's code runs for a refused open.
 
-An open is judged on a thread of its own (`Judge`), and the bus thread waits for it at most
-`JUDGE_WITHIN`, 10 s (the kit coordinator, 2026-12-22). A folder on a disk that has spun down, or
-on a network mount that is slow and not dead, answers its first `stat` after seconds, and the
-person gets the folder. The bound is for the mount that never answers: refused then, `Stalled`.
-10 s is well under the bus's default call timeout (25 s), so the caller gets the app's answer and
-not the bus's; a second start that hands an open over waits 12 s for it.
+An open is judged on a thread of its own (`Judge`), within `JUDGE_WITHIN`, 10 s (the kit
+coordinator, 2026-12-22). A folder on a disk that has spun down, or on a network mount that is slow
+and not dead, answers its first `stat` after seconds, and the person gets the folder. The bound is
+for the mount that never answers: refused then, `Stalled`. 10 s is well under the bus's default
+call timeout (25 s), so the caller gets the app's answer and not the bus's; a second start that
+hands an open over waits 12 s for it.
 
-A `stat` on a dead mount cannot be stopped: its thread is left to it, and counted. The count is
-the app's one count of reads stuck in the kernel (`kit_core::stuck`, T584): the judging of opens
-and the looks under callers' roots together. At four still waiting, of either kind, an open is
-refused at once (`Stalled`, saying that earlier reads still wait). So a dead mount holds the bus
-thread 10 s a call for the first four opens, 40 s in all, and then not at all while they stay
-stuck; each that comes back frees one more wait. The command line's own `--open` is judged inline: it holds only that start,
-in the person's terminal.
+The serving thread waits for the verdict at most `JUDGE_INLINE`, 20 ms (T584): a `stat` from a
+disk that is awake answers well inside it. Past it, the call's reply is deferred (the bus
+library's `CallContext::defer`, a patch of ours, `kit/patches/rune/dbus-deferred-reply.patch`)
+and a thread of its own answers it when the judging ends, the launch given under the gate as on
+the serving thread. Meanwhile the serving thread takes other calls. One open is judged that way at
+a time: while it is, another open is answered `Busy` before anything of it is decoded, so no
+thread is begun for it. A judging begun for each `Busy` and let go would hold a place in the count
+of reads below, and a launcher sending its open again would soon fill it with its own retries.
+Before a judging's thread is begun, the open's count of URIs and each one's length are checked:
+a judging holds at most 64 URIs of at most 12,304 bytes (a path of 4 KiB with every byte escaped),
+however long it is stuck. An open of no URI is an activate, and begins none. The
+cost: while one open waits on a slow folder, another waits too, even one on a disk that answers,
+for up to 10 s. A written limit (the kit coordinator, 2026-12-23): a caller that keeps sending
+opens of a folder that answers in a few seconds (slow, not dead) can hold the one slot most of the
+time, so that other callers' opens are answered `Busy` until our launcher's 12 s run out. The
+per-caller rate does not stop it, since one open at a time is enough. It takes a process of the
+same person, which can do worse to them elsewhere; no fairness rule is built. At `closing`, the gate shuts and a pending open is answered `Ending` before
+the name goes. A reply that the thread holding it drops unsent (a panic, an early return) is
+answered `org.freedesktop.DBus.Error.Failed` by the bus library, never left to the caller's
+timeout.
+
+A `stat` on a dead mount cannot be stopped: its thread is left to it. Each such read holds a place
+in the app's one count of reads (`kit_core::stuck`, T584), the judging of opens and the looks
+under callers' roots together, from its beginning until its thread ends: in flight, past its
+bound, or let go before its verdict (one pending at `closing`). With four under way, of either
+kind, no read is begun: an open is refused at once (`Stalled`, saying that earlier reads still
+wait), and so is a caller that must be looked under (`Stalled`). A judging whose thread panics is
+answered `org.freedesktop.DBus.Error.Failed`, as a reply dropped unsent is: no disk was slow. So
+what one client on a slow mount of its own can hold is four threads of ours in the kernel, the
+deferred open's judging among them, and that open's answering thread, which waits for the
+verdict at most 10 s; the serving thread is held 20 ms an open at most. The command line's own
+`--open` is judged inline: it holds only that start, in the person's terminal.
 
 ### An app the bus starts: option C
 
@@ -203,11 +231,28 @@ about ten times the worst figure.
 
 #### Its limits
 
-- A held call later than 250 ms: under a load that delays it past the bound, the app starts
-  plainly, and the late call is judged as a call to a running app.
-- A start by hand turned into a quiet door: a fast invalid call within its 250 ms makes it wait
-  for a valid one, for 60 s after the last call, and then end. It goes on at the next valid call
-  (accepted, the kit coordinator, 2026-12-22).
+- A held call later than 250 ms: under a load that delays it past the bound, a kept app starts
+  windowless and the late call is judged as a call to a running app; an app that is not kept
+  opens nothing and waits its quiet time, and the late call, taken, is its first launch.
+- A start by hand is a quiet door. A kept app with no call within its 250 ms goes on windowless
+  at once, as at sign-in. An app that is not kept, with no call within its 250 ms, and any app
+  whose call was refused, waits for a valid one for 60 s from the end of that first wait or from
+  the first refused call (later refused calls do not move it); then a kept app goes on windowless
+  and one that is not kept ends. It goes on at the next valid call (accepted, the kit
+  coordinator, 2026-12-22). For an app that is not kept, a call that comes once those 60 s are
+  over is answered `Ending` and moves nothing, whether or not the start has yet woken to its end
+  (`launches.from-bus.late-call-ending`, the hook `KIT_TEST_LATE_CALL`). For a kept app, such a
+  call finds the start gone on, decided under the same lock as the time: it is an ordinary
+  launch of the running app (`launches.from-bus.late-call-kept`).
+- A launch taken while the start's first call, a slow open, is judged is the start's first
+  launch, whatever the order: taken before that open's refusal is noted or after it, and with its
+  own outcome noted before the end is decided or after it. The end is decided under the call
+  state's lock and then the gate's, and reads there whether a launch was given under the gate
+  (`launches.from-bus.taken-after-a-refusal`, `taken-after-the-quiet-end`, the hook
+  `KIT_TEST_TAKEN_AFTER`). A start whose serving thread is gone within its first wait, with no
+  call, opens nothing and ends (`launches.from-bus.gone-early-opens-nothing`); a kept app's goes on
+  windowless with no name served (`launches.from-bus.kept-gone-early`), and a kept app's gone after
+  a call ends as one that is not kept does (`launches.from-bus.kept-gone-after-a-call`).
 - A call routed to the ending start and still unread when it exits (past the drain's 100 ms, or
   sent in the last moment) is answered by the bus with `NoReply` within a few milliseconds (seen
   on the lab machine by the base system's trials, T579). Our launcher reports it as not known to
@@ -240,12 +285,30 @@ about ten times the worst figure.
   another after it: one process with none of the app's code run (Node, the launcher, the native
   module, two bus connections) at a time, and nothing else. It can no longer keep one start alive
   for good: the quiet time is counted from the first refused call.
-- One misbehaving client of the same user can delay others' launches, within bounds (T584):
+- One misbehaving client of the same user can delay others' launches, within bounds (T584), but
+  for two ways of filling the count of reads, both accepted (the kit coordinator, 2026-12-23).
+  The cap is there so that a stuck read costs threads of ours no more; the refusals are its
+  stated effect.
+  - A caller whose own root never answers (a file system daemon of its own that hangs) can, with
+    four calls in 0.8 s, fill the count, and from then on every open and every caller that must
+    be looked under is refused at once, for as long as those reads stay stuck: as long as that
+    daemon lives.
+  - A caller with a mount that never answers can send four opens of paths on it, one at a time.
+    Each is deferred, answered `Stalled` at its 10 s, and its judging thread stays in the kernel,
+    holding its place. After about 40 s the count is full, and every open from every caller is
+    refused `Stalled` at once, as is every caller whose root must be looked under, for as long as
+    the mount hangs; during those 40 s other callers' opens are answered `Busy` (the limit above).
+    A person sees opening a file in that app from elsewhere fail with the app's stalled error
+    until the mount answers or the app is restarted. The app itself, its windows and its
+    `Activate` go on.
+  - Why both are accepted: a thread stuck in the kernel cannot be taken back; the callers that
+    reach this path are the session's own processes (a sandboxed caller is refused before it,
+    and opens through the portal), and such a process can already end the app.
   - A caller in our mount namespace whose root is `/` (the launcher, a terminal, the shell) is
     read from `/proc` alone, and nothing of its file system is touched. Any other caller has its
     root looked under on a thread of its own, within 200 ms; past it, the caller is refused
     (`com.rougeos.Launch.Stalled`) and the look is left to the kernel, counted with the judging
-    of opens. At four stuck, such a caller, and an open, are refused at once. A caller that made
+    of opens. With four under way, such a caller, and an open, are refused at once. A caller that made
     itself not dumpable, whose links under `/proc` cannot be read, is refused `UnknownCaller`, as
     before.
   - What is checked of that, and where (`launches.serving.*`): a caller in a chroot, and one in a
@@ -265,13 +328,29 @@ about ten times the worst figure.
     callers share, and our launcher, a new connection each time, is then answered `TooFast`. It
     takes a process of the person's spending its own resources, and gives it no more than ending
     the app would: a written limit.
-  - Still open until T584's last step: the serving thread judges one call at a time, an open for
-    up to 10 s.
+  - The serving thread is held at most `JUDGE_INLINE`, 20 ms, by an open (T584, step 3); one open
+    at a time is judged off it, another answered `Busy` meanwhile, nothing of it read. What is checked
+    (`launches.serving.*`, the checks' hook `KIT_TEST_SLOW_STAT_MS`): an activate taken while a slow
+    open is judged (`slow-open-activate`), a second slow open answered `Busy` at once
+    (`second-slow-open-busy`), and an open answered `Busy` sent again by our launcher until it is taken
+    (`busy-sent-again`), a pending open answered `Ending` at `closing` (`deferred-at-closing`), and
+    a reply dropped unsent answered `Failed` at once, by a panic and by an early return
+    (`deferred-panic`, `deferred-early`, the hook `KIT_TEST_DEFERRED_ENDS`); nothing of an open
+    answered `Busy` decoded (`busy-reads-nothing`, its body's unread bytes in a trace line), an
+    open's bounds checked before its judging (`bounds-before-judging`), and a judging that panics
+    answered `Failed` (`judging-panics-failed`, a path named `kit-panic*`). No reply is sent or
+    dropped while a lock of the bus's is held: the checks' build writes a line when one is, and
+    `launches.no-reply-under-lock` reads every app's log for it.
 - A running app's closing shuts the gate from another thread, with no lock shared with a call
-  already past the gate's first reading: that call is still judged, an open for up to 10 s,
-  while the closing ends the process within its bound, and its caller gets `NoReply`, which our
-  launcher does not send again (T584, the open judged off the serving thread). A start by the bus
-  has no such window: its end is decided under the lock a call's first step takes.
+  already past the gate's first reading: that call is still read and judged within its bounds,
+  about 420 ms at most (the credentials question, 200 ms, a new second connection included; the
+  look under a root that is not ours, 200 ms; an open's inline judging, 20 ms), while the closing
+  ends the process within its bound, and is answered `Ending` at the gate if the process is still
+  there. An open already deferred is answered `Ending` by the closing itself. A start by the bus
+  has the same window: its end is decided under the lock a call's first step takes, so a call
+  that comes after it is answered `Ending` with nothing judged, but a call that came before it,
+  while another call was the start's first, is still read and judged within the same bounds and
+  then answered `Ending` at the gate. None is taken once the end is decided.
 - A link's kind is read from the name the person gave (above).
 - The path may be replaced between the check and the app's own open: the check is a gate, not a
   guarantee (above).

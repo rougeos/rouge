@@ -1,0 +1,97 @@
+---
+id: T644
+title: Files — Open a file once or choose the default app for its type
+status: in-progress
+owner: Files actions agent
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T09:10Z
+waiting: the owner
+parent: T572
+preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
+---
+
+## Goal
+
+Connect Files to the shared Kit entry point in T625. Let a person open one file in an app without changing the default, or explicitly choose the app to use for that type in future.
+
+Keep the current selection and folder on cancellation, failure or a missing app. Consult the declared handlers through Kit.
+
+## Thread
+
+- 2026-12-23T08:01Z agent, iteration 1: Both examples simulate opening a file and changing a default. They use invented files and apps. Nothing starts and no system preferences change.
+  - In Open With, use the toolbar to choose Photo Studio, then Open Once. Reopen the chooser and Preview is still the default.
+  - Select Photo Studio again and check “Always use this app for this file type”. Set Default and Open makes it the default for this example.
+  - In Default App Unavailable, double-click a picture. Even with one app left, you choose whether to use it.
+  - your turn: Is it clear when your choice applies just once and when it changes the default?
+- 2026-12-23T08:05Z agent, iteration 2: Two more examples show what happens when an app is unavailable. Both use simulated files and settings.
+  - In No Other App, double-click a picture. There’s no replacement for the unavailable default.
+  - In App Failed to Start, choose Photo Studio with Open Once, then with Set Default and Open. Both attempts fail, but only the second saves your choice in the sample.
+  - your turn: Does the message make clear what happened to your default?
+- 2026-12-23T09:08Z agent, iteration 3: Two new examples use simulated launches and preferences.
+  - In Only One Viewer, use Open With, check Always and choose Set Default and Open. Reopen the chooser to see Preview marked as your default.
+  - In Can’t Read Preferences, double-click a picture and choose an app. Open Once is available, and Always explains why saving is disabled.
+  - Is it clear when you can save a choice and when you can only open once?
+
+## Done when
+
+- [ ] Review the interaction with the owner. Verify one-time opening leaves preferences unchanged.
+- [ ] Verify explicit changes appear in Settings. When a saved app is gone, let the person choose again.
+- [ ] Open an actual file on the installed system with a declared handler.
+
+## Log
+
+- 2026-12-23T06:17Z Depends on the Kit T625 interface. The first example for Preview is opening a local image while keeping the default unchanged unless requested.
+- 2026-12-23T06:30Z Asked Kit how to pass exact Linux names through the chooser and distinguish cancellation, delivery, a missing handler and denied access. Two different byte names can look identical in Files (T526).
+- 2026-12-23T06:37Z Kit confirmed that T625 will accept exact filename bytes and distinguish delivery, cancellation, no app and refusal. The caller interface is still being written.
+- 2026-12-23T06:45Z For T576 the Apps coordinator requested Files as the image default for folders wherever it ships. Another installed handler alone should leave that default intact. The person’s explicit choice takes precedence.
+  - OS will check the system list. The entry must be absent in images without Files. The scope of folders Files accepts is unchanged.
+- 2026-12-23T06:56Z Reviewed the three proposed Kit calls. They cover plain Open, Open With and listing available apps. Check a missing saved app with no alternative and with just one. Keep access refusal distinct from a missing answer and avoid retrying an uncertain delivery.
+- 2026-12-23T07:11Z OS T576 tried the directory default with a stand-in desktop entry in a development image container. Files remained the default beside another handler and an explicit user choice took precedence. Our package declares inode/directory. The corresponding check in a real session remains outstanding.
+- 2026-12-23T07:41Z assigned: Files actions agent
+- 2026-12-23T07:41Z started
+- 2026-12-23T07:41Z Kit has written the caller interface on kit/t625-default-apps. Prepare the Files controller on generated inputs while Kit runs the corrected package. Keep the regular Files design and the other previews available.
+  - Start with one Open on an image. Preserve the exact file name and selection. A second press during delivery must not submit again. A missing answer is distinct from cancellation because another app might have received the file.
+- 2026-12-23T07:43Z The T625 candidate at 42b49418a provides default Open, one-time Open With and listing handlers. It offers no call to save a future default yet. Keeping that step separate.
+  - Preparing a controller on generated inputs. The selection stays with Files while a request is pending, cancelled or declined.
+- 2026-12-23T07:46Z Staged the controller against T625 at 42b49418a with the candidate packages isolated under build. Files typecheck passed. The hook accepts only file entries and hands Kit the selected key and every parent as exact bytes.
+  - Os-level choices are simulated in the upcoming checks. No app has been launched, no preferences changed, and there is no visual registration.
+- 2026-12-23T07:52Z Five focused nonvisual checks and the Files typecheck passed against T625’s candidate. They exercise byte names and lookalike text, explicit replacement after a saved handler disappears, one-time launch selection, same-turn duplicate requests, cancellation, an uncertain delivery, stale results and distinct refusal reasons.
+  - The controller cannot write preferences. The tests supply declared apps and responses, so actual preferences and delivery on the installed system remain unchecked.
+- 2026-12-23T07:53Z Reviewed the controller and five generated cases. Stage the one-time Open With interaction and a separate explicit change of default. Include the missing saved app case. Keep both actions simulated until Kit supplies the chooser and writer.
+- 2026-12-23T07:56Z Staged the isolated design with JPEG samples. Open With offers the declared apps and marks the current default. Remembering an app requires a separate choice. A missing saved app leads to an explicit selection, even with a single remaining app.
+  - The controller is still on generated responses. The sample retains its default only while the example is open. No matching module at c08219bbb, so the offscreen copy uses 1d35177c5, where the Files sources and dialog controls match.
+- 2026-12-23T07:56Z Files typecheck passed. Drew the starting selection, the one-time choice, the explicit change of default and the missing saved app in both appearances using the existing matching module. In the last example, Open Once stays disabled until the remaining app is chosen.
+  - The coordinator has the drawings for review. No preview was registered and no native build was added.
+- 2026-12-23T07:57Z Reviewed the initial toolbar, ordinary chooser, explicit change of default and missing saved app. Open Once is distinct from Set Default and Open. Even with only one replacement left, the user must pick it before opening. Cleared the two generated design entries for review.
+- 2026-12-23T08:01Z Kit’s chooser will provide the localized singular name of the type. Added a separate File type line and made the explicit choice “Always use this app for this file type”. Shared the wording and single-file scope with T625.
+  - The approved design branch kit/t644-files-chooser-design uses the existing 1d35177c5 module. No additional compilation. Typecheck passed with T625’s candidate type definitions. Both entries and the three dialog states drew offscreen in light and dark.
+- 2026-12-23T08:01Z preview: canvas kit/t644-files-chooser-design: Open With; Default App Unavailable
+- 2026-12-23T08:02Z Staged a separate status row for a missing default with no replacement. A failed app start says whether the new default was saved. A one-time launch failure makes no claim about preferences. The selection stays visible. Dismiss only clears the message.
+  - Typecheck passed and all three states drew in both appearances without registering any more entries. Kit T625 confirms that saving a default and opening will answer separately.
+- 2026-12-23T08:04Z At the minimum 680 × 360, messages wrapped and Dismiss remained visible for a long name containing spaces. A separate 240-character name without spaces overlapped Dismiss. Kit does not yet break long words. Reported this and will keep the variable name in a single truncating line above a wrapping explanation.
+- 2026-12-23T08:05Z preview: canvas kit/t644-files-chooser-design: Open With; Default App Unavailable; No Other App; App Failed to Start
+- 2026-12-23T08:05Z The status now puts a long name in a truncating title and wraps the explanation beside Dismiss. At 680 × 360, Dismiss remains clear for a long sentence and a 240-character uninterrupted name. The two failure examples joined the initial two in iteration 2. There was no open preview.
+  - A separate draw for an unanswered request says the app may still open the file. A case with no previous default makes no claim about a missing one. Neither state is a new preview entry.
+- 2026-12-23T08:05Z Confirmed the filename drew over Dismiss in a 680 × 360 pt window. Kit has T687 for the shared behavior of text with no spaces.
+  - The status distinguishes a failed launch after saving a default from a one-time failure. An unanswered launch can still succeed, so the message must not invite an automatic retry.
+- 2026-12-23T08:05Z Reviewed the corrected minimum-size samples. Dismiss is clear beside the 240-character filename and the saved default message. A launch with no reply says the file may still open.
+- 2026-12-23T08:59Z OS landed the image defaults in c972fac7a. Folders go to Files where it is installed. The user’s explicit choice comes first. The desktop’s refusal entry is internal and should never appear as an app in the chooser.
+  - The image supplies the list of script and text types handled as text. Check the Kit contract against it before integrating the chooser. The design uses sample names and no real defaults.
+- 2026-12-23T09:00Z Read-only comparison with OS c972fac7a and Kit eb73836c0. GIO’s text-first fallback for scripts and JSON differs from Kit’s deliberate exact-kind matching. T625 owns that policy. Files continues navigating folders internally.
+  - Kit can infer a default from a sole candidate. The sample disables saving the current effective default, which would prevent pinning it before a second app arrives. Kit’s unavailable result also includes unreadable preferences. Sent both differences for the shared chooser review. No design changes.
+- 2026-12-23T09:01Z Kit confirmed that Always can save the only available viewer. An unreadable preference file needs a different explanation from a missing saved app and must never be overwritten. The shared chooser will offer text editors for types on the OS list.
+  - Stage these states separately from the current design. Confirm the one-time open behavior with Kit before presenting a choice.
+- 2026-12-23T09:01Z Staging a separate design on the registered sample’s Kit revision. The sole viewer can become a saved choice. A preferences read failure must leave the original data untouched. Checking with Kit whether Open Once remains available.
+- 2026-12-23T09:01Z Kit confirmed that an unreadable preference file still allows opening once. Disable Always and explain why beside the control.
+- 2026-12-23T09:05Z Kit confirmed a one-time choice remains available when preferences cannot be read. Staged Only One Viewer and Can’t Read Preferences in an isolated copy. The latter disables saving, explains why and supplies no writer. Both missing and unreadable preferences use distinct text through Open and Open With.
+  - A sole viewer or system choice can be saved explicitly. Once saved, the viewer is marked as the default. The four earlier samples remain. Typechecking used a local copy of the announced interface pending the real package.
+  - The existing host drew both appearances including 680 × 360. For each preference problem, the two simulated entry routes drew identical dialogs. Live input, launches and preference writes remain unverified. The registered preview has not changed.
+- 2026-12-23T09:07Z Reviewed how Open With and double-click handle an unavailable app and unreadable preferences. Both paths produced identical pictures for each case in light and dark mode.
+  - The sample lets someone save the only viewer or the system suggestion as their own default. If settings cannot be read, choosing an app still allows Open Once.
+  - This was an offscreen review with simulated files and choices. Live input, launching and writing preferences remain to be checked.
+- 2026-12-23T09:08Z preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
+- 2026-12-23T09:08Z Iteration 3 registered six entries while the preview was inactive. The prior checkout remains available. No native build, preference writes or app launches.
+- 2026-12-23T09:09Z Kit published the updated default source and refusal reasons at 84a98052b. Checking an isolated copy of the registered chooser against those declarations.
+- 2026-12-23T09:10Z The six-entry Files design now also passes the focused typecheck against Kit 84a98052b. The separate source copy matches the registered Files source. The compiler read Kit’s actual apps and platform types, including ChoiceReason, DefaultFrom, appsForFile and openFileWith.
+  - No source change was needed. This checked type compatibility only. No launches, preferences or native build.

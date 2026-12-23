@@ -1,0 +1,17 @@
+{
+  "name": "@rouge-kit/fs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Changes to a person's files that Node's own calls cannot make safely: a rename that never replaces another item (D505)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@rouge-kit/react": "*"
+  }
+}

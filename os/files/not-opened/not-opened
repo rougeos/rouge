@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "a file was not opened: no app opens this kind by a click" >&2 || :

@@ -1,0 +1,42 @@
+---
+id: T739
+title: Files — What should stay selected when a file is replaced while Files is closed?
+status: in-progress
+owner: apps coordinator
+area: apps
+created: 2026-12-23
+updated: 2026-12-23T10:59Z
+blocked: waiting for the owner's answer
+waiting: the owner
+parent: T737
+---
+
+## Goal
+
+T737 restored a folder, its selected row and the sort order on the first listing. When the original was removed, nothing was selected. A different file at the same path became selected automatically on the next restore.
+
+Choose the rule for restoring selections. This concerns highlighting an item only. Restoring a window must never open a document, grant access or repeat a file operation.
+
+## Choice
+
+You restart with Report.pdf selected in Files. While Files was closed, another file took its place. Should the replacement be highlighted?
+
+I recommend restoring the selection only when Files can recognize the same item at that location. That avoids making a new item the target of your next action. Some editors replace a document when saving, so an ordinary save could also clear the selection. Checking identity may add work for large selections.
+
+The current behavior follows the name. In T737 even a folder called Report.pdf inherited the highlight. Nothing opened or changed automatically.
+
+1. Highlight only the same item at that location. Clear the highlight if unsure.
+2. Keep the highlight if the name and kind still match, even after replacement.
+3. Restore by name alone, as today.
+
+Lean: 1
+
+## Done when
+
+- [ ] Record the choice in the Files spec. Distinguish an unavailable folder, an edit and a replacement without assuming every filesystem offers a permanent identifier.
+- [ ] Give the implementation a check for large selections and restoring an older database, preserving unrelated work.
+
+## Log
+
+- 2026-12-23T10:59Z started
+- 2026-12-23T10:59Z asked: You restart with Report.pdf selected in Files. While Files was closed, another file took its place. Should the replacement be highlighted? I recommend restoring the selection only when Files can recognize the same item at that location. That avoids making a new item the target of your next action. Some editors replace a document when saving, so an ordinary save could also clear the selection. Checking identity may add work for large selections. The current behavior follows the name. In T737 even a folder called Report.pdf inherited the highlight. Nothing opened or changed automatically. (1: Highlight only the same item at that location. Clear the highlight if unsure.; 2: Keep the highlight if the name and kind still match, even after replacement.; 3: Restore by name alone, as today.)

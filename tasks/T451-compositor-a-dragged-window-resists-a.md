@@ -5,7 +5,8 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:52Z
+updated: 2026-12-23T09:59Z
+blocked: The owner's trial on the laptop: the feel of the resistance, with the values hold 32, pass speed 250, gap 1 to change while trying.
 ---
 
 ## Goal
@@ -60,8 +61,8 @@ Lean: 1
 ## Done when
 
 - [x] A written study: what macOS does, measured or cited, and what two or three other systems do; what we take and what we leave.
-- [ ] A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
-- [ ] Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
+- [x] A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
+- [x] Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
 - [ ] The owner has tried it on the laptop; their words recorded here. Checked by the coordinator and on main.
 
 ## Log
@@ -107,3 +108,75 @@ Lean: 1
   - The move and resize grabs call them; the scene is every other mapped window's frame (a maximized or fullscreen one only covers) and the output with its usable area.
   - The control socket has alignment and set_alignment (hold, pass_speed, gap; default true for the defaults).
   - The headless check's new step window_align is written; its first run on the build machine is started.
+- 2026-12-23T04:54Z Waiting on the build machine: my run is second in line for a slot (other agents' runs hold both).
+  - The run: clippy, the unit tests, and the new window_align step pinned at 2 and at 4 CPUs.
+  - Meanwhile the README (the rule, its limits, the settings) and the proposal (the owner's answers, the settled cases as coordinator-reviewed) are written.
+- 2026-12-23T04:56Z The gap's default is 1 point between two windows that meet, 0 at the screen's and the usable area's edges, as macOS was measured (the coordinator's reading of the owner's answer).
+  - Unit test, check lines, README and the proposal follow; head d0ed3a355.
+  - Its run on the build machine is queued.
+- 2026-12-23T05:00Z First run of window_align on the build machine (2 CPUs, head d0ed3a355): every line passed but one, the corner resize's expected end, which counted 70 steps instead of the first motion and 70 (the window was right, 461,349).
+  - Clippy clean; 157 unit tests pass.
+  - The step took 24 s.
+  - Fixed in d52e573c8; three rounds at 2 and at 4 CPUs and the whole headless check are running.
+- 2026-12-23T05:15Z The coordinator started the desktop workflow on d52e573c8 (run 51254381001) because the build machine's queue is five deep. My remote job stays queued.
+  - No push to the branch until the coordinator has read that run.
+- 2026-12-23T05:25Z Desktop run 51254381001 on d52e573c failed: six existing lines on both painters (window buttons, a window moved by the person over a zone, a window on a changed output, a window whose app does not answer), none in the new step. The coordinator's reading, to be confirmed by the agent line by line: older checks' drags now meet the resistance; and one line (a window 200 points from where it should be) may be a real fault, a move made by the compositor itself meeting the resistance. Not landed.
+- 2026-12-23T05:26Z Hosted run 51254381001 (d52e573c8): six checks failed, in scale_review, session_ready and server_frames on both renderers.
+  - Cause: their one-motion drags (test_drag) read as slow and were held 32 points; nothing the compositor moves itself passes through the rule.
+  - Fix in 08090e968: the press is the speed's first sample, so a jump at once after the press passes; no check changed.
+  - The whole check runs next on the build machine.
+- 2026-12-23T05:26Z The six failures are one cause, confirmed by the agent from the code and the logs: none is a move the compositor makes itself (only the two pointer grabs call the rule). The older checks drag with a press and one motion at the same instant; with no earlier sample the speed read as slow, so the window used its 32-point hold and ended 32 short, and later presses missed.
+  - The 200 points in one line are that step's own subject, not a hold.
+  - Fix accepted by the coordinator over turning the hold off in each check: the press is the speed's first sample, so a throw at once after the press passes and a press, a pause, then a slow approach is held. Conditions given: the zero interval, a small first motion not reading as fast, lines through real input for both sides.
+  - The agent's earlier 2-CPU job had run only the new step; the whole check runs before the next hosted run.
+- 2026-12-23T05:28Z The coordinator accepted the press as the speed's first sample, with conditions; met in 6e0539570.
+  - The speed's interval is at least 20 ms, so a careful start (2 points in 4 ms) reads as 100 points a second and holds.
+  - Three new window_align lines through real input: a jump at once after the press passes, a press then a pause then a slow approach holds, a careful start 8 points from a line holds.
+  - Proposal item 9 rewritten.
+  - On the old head d52e573c8, window_align passed 3 rounds at 2 CPUs and 3 at 4, 24 to 25 s each.
+- 2026-12-23T05:28Z The agent met the coordinator's conditions at 6e053957 (not yet run anywhere): the speed is read over the last 50 ms of the pointer's travel and never over less than 20 ms, so a careful start next to a line is held and a throw at once after the press passes. Three new lines through real input cover both sides. The coordinator read the speed's code: a fast mouse (many events in the 50 ms) is measured over the window, not event by event, so the 20 ms floor only matters in a drag's first instants.
+- 2026-12-23T05:45Z The whole check on the old head ran but printed nothing: my job script stopped at the check's failing exit before reading its log (set -e). My mistake.
+  - Restarted on 6e0539570 with that fixed (run 20261223-054456-1b63): clippy, unit tests, window_align 2 rounds at 2 and at 4 CPUs, then the whole check.
+- 2026-12-23T06:17Z The whole headless check passes on 6e0539570 on the build machine (run 20261223-054456-1b63), both renderers, 0 failed.
+  - Clippy clean; 159 unit tests pass.
+  - window_align passed 2 rounds pinned at 2 CPUs and 2 at 4 CPUs, 25 to 26 s.
+  - Told the coordinator the branch is ready for the hosted desktop run.
+- 2026-12-23T06:17Z checked: A proposal the owner has answered: which edges align (other windows, the usable area, the screen), how much travel is held, what speed or key lets a window pass freely, whether resizing does it too.
+- 2026-12-23T06:37Z Hosted desktop run 51265318314 on 6e0539570: green, read by the coordinator; window_align took 22.3 s.
+  - origin/main merged into the branch (bf8fe8528), no conflict; the joint state.rs and the check's step list read by eye.
+  - The step's measured time is in the check's table (d6d2871d4, the head).
+  - The joint tree has not been run yet; the coordinator starts the desktop run on it.
+- 2026-12-23T06:55Z Stage 2 is on main at d7a3c538, after run 51267649567 (2,769 passes, 0 failed, 0 unjudged). Its values are for the owner to try on the laptop.
+- 2026-12-23T08:35Z No agent work is open on this task: stage 2 is on main, and nothing of mine is running or unpushed.
+  - What is left is the owner's trial on the laptop: hold 32, then 16 and 48; pass_speed 250, then 400 and 0; gap 1, then 0 (set_alignment on the control socket).
+  - The "Built" item is left to the coordinator: the unit tests were written with the code, not each seen to fail first.
+- 2026-12-23T08:35Z blocked: The owner's trial on the laptop: the feel of the resistance, with the values hold 32, pass speed 250, gap 1 to change while trying.
+- 2026-12-23T08:37Z The coordinator asks for proof that the unit tests can fail: break the rule in one place at a time and list which test sees it; a break no test sees gets a test.
+  - Reading the tests for this, I expect some breaks to go unseen (a resize passed by speed or Alt, the gap on a left or top edge, a still pointer during a hold), so tests for them are being written first.
+- 2026-12-23T08:38Z 33 breaks of the rule, one place each, are queued on the build machine against 3af6e64f5 (run 20261223-083829-c115).
+  - Seven unit tests added first, for breaks I expected nothing to see; the run says for each break whether an older test sees it or only a new one.
+  - The check's careful-start line began 8 points from the line, where the speed is slow with or without the 20 ms floor, so it could not fail for the reason it names. Its first motion now lands on the line; the run proves both, with the floor taken out.
+  - No line of the rule itself is changed.
+- 2026-12-23T08:41Z The coordinator settled one case: a window that a fast drag leaves exactly on a line goes on freely (it is where the person put it); a pointer that arrives slowly, stops there and goes on is held.
+  - The rule already did this; it is now said beside it and pinned by a unit test (c540f4770).
+  - The break run is queued again on that head (20261223-084142-4796), at the end of the build machine's line.
+- 2026-12-23T08:58Z The unit tests are shown to fail (run 20261223-084142-4796, head c540f4770): the rule broken in 33 places, one at a time.
+  - Every break is seen by at least one test, and each of the 34 tests failed for at least one break.
+  - 7 of the 33 were seen by no test on main (among them: a resize ignoring speed and Alt, a resize without the gap, a still pointer letting go); each has a test now.
+  - The check's old careful-start line passes with the 20 ms floor taken out, the new one fails, as it should.
+  - Clippy clean, 167 unit tests pass, window_align passes. The rest of the headless check was not run on this head: the rule's code is main's.
+  - Waiting for the coordinator's hosted run and landing.
+- 2026-12-23T08:58Z Every test of the alignment rule is now seen to catch something, 2026-12-23.
+  - The rule was broken on purpose in 33 places, one at a time: all 33 are caught. Seven of them no test on main would have caught; each has a test now.
+  - The rule itself is unchanged. The desktop's full check of this branch has started (run 51292273551).
+- 2026-12-23T08:59Z The commands for the owner's trial are in the compositor's README, under "A dragged window resists where it lines up" (665108625, README only).
+  - They are being run as written against a headless compositor on the build machine (20261223-085853-ec32, queued).
+  - The coordinator's hosted run on the tests is 51292273551.
+- 2026-12-23T09:08Z The run of the README's trial commands moved into T683's remote job (20261223-090754-f5d1), so that one job waits in the line and not two. The earlier one (20261223-085853-ec32) was stopped before it started; the commands are still not run as written.
+- 2026-12-23T09:11Z The tests of every rule of the hold are on main (1ed94c20), 2026-12-23. Run 51292273551 read: all four parts pass, no failure.
+  - Left: the owner tunes the values on the laptop. The commands for it are being tried as written before they go in the README.
+- 2026-12-23T09:11Z checked: Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
+- 2026-12-23T09:11Z The last tests and wordings (c540f4770) are on main as 1ed94c20, by the coordinator.
+  - The README's trial commands are ready as a small commit of their own on the new main, not pushed: they go to the coordinator once remote job 20261223-090754-f5d1 has run them as written.
+- 2026-12-23T09:59Z The README's trial commands were run as written on the build machine (job 20261223-090754-f5d1), with bash and with sh: every one was accepted and the values read back as the README says, the defaults at the end.
+  - They are e5dd6efb3 on kit/t451-readme-trial, from main, the README only. Left: the owner's trial on the laptop.

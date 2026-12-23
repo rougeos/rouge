@@ -5,6 +5,7 @@
 // <text>, <input>, <scroll>, and <vlist> (a virtualised list; use <VirtualList> rather than this).
 // <image> draws a picture; use <Image> (image.tsx) rather than this.
 import type { Key, ReactNode, Ref } from "react";
+import type { DecodedImage } from "./decodedImage.ts";
 import type { HostNode } from "./reconciler.ts";
 
 /** Text a host prop takes: a string, or a message value (@rouge-kit/intl, D217), which the
@@ -209,6 +210,10 @@ export interface BaseProps {
   /** In a window opened without its title bar: the window's corners are this round, in points,
    *  where the platform rounds and shades the window for the app. Elsewhere it does nothing. */
   windowRadius?: number;
+  /** This element's background is the window's material: where the platform blurs what is
+   *  behind a window, it is asked to do so behind this element, and `translucent:` styles apply
+   *  (so a translucent tint is painted only where the blur is). Elsewhere it does nothing. */
+  isWindowMaterial?: boolean;
 }
 
 /** A range control asked to change its value (protocol event `adjust`): exactly one field is set. */
@@ -333,6 +338,12 @@ export interface InputProps extends BaseProps {
    *  correction is near certain (`correct`; until that rule exists it marks as `check` does). A
    *  secure field does nothing, whatever it is given. */
   spelling?: "off" | "check" | "correct";
+  /** A part of the text the field selects before it first takes the focus: offsets into the
+   *  string as JavaScript indexes it (UTF-16 code units, as `lastIndexOf` gives them), clamped to
+   *  the text and widened to whole characters as a person sees them. Spent at that first focus:
+   *  focus by code, Tab or `autoFocus` shows it, a click places its own caret, and nothing later
+   *  (a render, a new object, a new value) sets it again. */
+  initialSelection?: { readonly start: number; readonly end: number };
   onChangeText?: (text: string) => void;
   onChange?: (e: { target: { value: string } }) => void;
   onSubmit?: (text: string) => void;
@@ -433,7 +444,7 @@ export type ImageErrorKind = "notFound" | "unreadable" | "unsupported" | "corrup
 
 export interface ImageElementProps extends BaseProps {
   image: {
-    source: { path: string } | { bytes: Uint8Array };
+    source: { path: string } | { bytes: Uint8Array } | { pixels: DecodedImage };
     fit?: string;
     align?: string;
   };

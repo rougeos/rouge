@@ -15,14 +15,19 @@
 //! 1. The caller is known: its process was read through a process descriptor the bus gave
 //!    (`ProcessFD`), so a reused process number cannot pass. Else refused (`UnknownCaller`). The
 //!    descriptor names the process that connected, which may not be the one that sends now (a
-//!    child that was handed the socket), and its group is read at each call, as it is then.
+//!    child that was handed the socket). What is read of it is kept for its unique name
+//!    ([`Verdicts`], T584), its group with it: asking again at each call would read no more,
+//!    since the bus answers for the connection with the credentials of the process that made it,
+//!    whoever sends on it later. Only that same process moving to another group goes unseen: the
+//!    process judged is the same, and the rate keeps its first key.
 //! 2. The caller is the same user as the app. Else refused (`OtherUser`).
 //! 3. The caller is not a Flatpak's: no part of its control group starts with `app-flatpak-` or
-//!    `flatpak-`, and its root holds no `/.flatpak-info` (what the portal itself reads). Else
-//!    refused (`Sandboxed`). Only Flatpak is told: another kind of sandbox with access to the bus
-//!    is not. The group and the root are read, never the caller's executable: a sandboxed
-//!    caller's bus connection is its proxy's (where that proxy runs is checked on the image,
-//!    T519).
+//!    `flatpak-`, and its root holds no `/.flatpak-info` (what the portal itself reads). An app
+//!    that is itself in a user namespace of its own (the image's private `/tmp`, T657) may not
+//!    look under another process's root: there the caller must not be Flatpak's bus proxy, by its
+//!    name ([`is_bus_proxy`]). Else refused (`Sandboxed`). Only Flatpak is told: another kind of
+//!    sandbox with access to the bus is not. The executable is never read: a sandboxed caller's
+//!    bus connection is its proxy's (where that proxy runs is checked on the image, T519).
 //! 4. At most [`MAX_PER_SECOND`] calls in any second from one caller (its control group), and
 //!    [`MAX_PER_SECOND_ALL`] from all of them. Else refused (`TooFast`).
 //! 5. The call is within bounds: its body at most its method's bound before anything of it is
@@ -96,6 +101,14 @@ const MAX_PRINTED: usize = 256;
 /// The error a running app answers with once it has begun to end: the call did not reach it, and
 /// a start that sent it asks for the name again.
 pub const ENDING: &str = "com.rougeos.Launch.Ending";
+/// The error a running app answers an open with while another open's paths are still being judged
+/// off its serving thread (crate::opens::JUDGE_INLINE, T584): nothing of the call was read from the
+/// file system or taken, and a start that sent it sends it again, to the same app, every
+/// [`BUSY_AGAIN_EVERY`].
+pub const BUSY: &str = "com.rougeos.Launch.Busy";
+/// How often a start sends an open again that was answered [`BUSY`]: 4 a second, well under the
+/// rate one caller is held to ([`MAX_PER_SECOND`]), so that the retries are never `TooFast`.
+pub const BUSY_AGAIN_EVERY: Duration = Duration::from_millis(250);
 
 /// A launch the app is told of, once accepted: the `launch` event (docs/protocol.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -156,6 +169,13 @@ pub enum Refusal {
     /// [`ROOT_READ_WITHIN`] (a root of its own on a file system that does not answer), or earlier
     /// reads still wait (crate::stuck::MAX_STUCK) and this one was not begun. Never remembered.
     CallerStalled,
+    /// An open that came while another open's paths are still being judged off the serving thread
+    /// (crate::opens::JUDGE_INLINE): one at a time is judged that way. Nothing of it was read from
+    /// the file system, and nothing taken.
+    Busy,
+    /// An open whose judging ended with no verdict: its thread panicked, a fault of the app's and
+    /// not a slow disk. Answered with the bus's own `Failed`, as a reply dropped unsent is.
+    Failed,
 }
 
 impl Refusal {
@@ -177,6 +197,8 @@ impl Refusal {
             Refusal::KindNotOpened { .. } => "com.rougeos.Launch.KindNotOpened",
             Refusal::Unreadable { .. } => "com.rougeos.Launch.Unreadable",
             Refusal::Stalled { .. } | Refusal::CallerStalled => "com.rougeos.Launch.Stalled",
+            Refusal::Busy => BUSY,
+            Refusal::Failed => "org.freedesktop.DBus.Error.Failed",
         }
     }
 
@@ -231,6 +253,8 @@ impl Refusal {
                 ROOT_READ_WITHIN.as_millis(),
                 crate::stuck::MAX_STUCK
             ),
+            Refusal::Busy => "another open's paths are still being read (a disk or a network folder that is slow to answer): nothing was opened; ask again".into(),
+            Refusal::Failed => "the app's reading of the open's paths ended with no verdict (a fault of the app): nothing was opened".into(),
         }
     }
 }
@@ -243,7 +267,8 @@ pub struct Caller {
     pub uid: u32,
     /// Its control group's path, as `/proc/PID/cgroup`'s unified line gives it (`0::PATH`).
     pub cgroup: String,
-    /// Its root holds `/.flatpak-info` (`/proc/PID/root/.flatpak-info`): a sandbox's process.
+    /// Its root holds `/.flatpak-info` (`/proc/PID/root/.flatpak-info`), or, read from a user
+    /// namespace of our own, it is Flatpak's bus proxy ([`is_bus_proxy`]): a sandbox's process.
     pub has_flatpak_info: bool,
 }
 
@@ -306,6 +331,35 @@ pub fn is_remembered(read: &Read) -> bool {
 /// may also read as `/`), does not: its root is looked under.
 pub fn is_our_root(ns: &std::path::Path, root: &std::path::Path, ours: Option<&std::path::Path>) -> bool {
     ours == Some(ns) && root == std::path::Path::new("/")
+}
+
+/// Whether this process is in a user namespace of its own that maps its user alone, from the text
+/// of its `/proc/self/uid_map`: what systemd gives a person's program that has a private `/tmp`
+/// (`PrivateTmp=yes`, T657). From there the kernel refuses to say what any other process's root
+/// is, so a caller's is not looked under ([`is_bus_proxy`] is asked instead). About this process
+/// and read once, never concluded from a look that was refused: a caller whose root cannot be
+/// read is refused everywhere else. Any other map (the system's own, a container's) is not it.
+///
+/// `is_in_flatpak`: our own root holds `/.flatpak-info`, or could not be read. Then never: a
+/// Flatpak's sandbox has the same map, and a `/proc` of its own in which a caller's number would
+/// name another process, or none.
+pub fn is_in_own_user_namespace(uid_map: &str, own_uid: u32, is_in_flatpak: bool) -> bool {
+    let own = own_uid.to_string();
+    let mut lines = uid_map.lines();
+    let is_alone = lines.next().is_some_and(|l| l.split_whitespace().eq([own.as_str(), own.as_str(), "1"]));
+    !is_in_flatpak && is_alone && lines.next().is_none()
+}
+
+/// Whether a process is the proxy through which Flatpak lets a sandboxed app on the bus, from its
+/// name (the text of `/proc/PID/comm`), which a sandboxed app cannot change: the proxy is no
+/// process of its sandbox's. Asked where a caller's root may not be looked under. It tells a sandboxed
+/// app that has no scope of its own; one with a scope is told by its group. Not told there: such
+/// an app that was given the whole session bus and so has no proxy (it can start any program
+/// outside its sandbox: spec 03, section 5). Were the proxy's program ever renamed, any
+/// sandboxed app with no scope of its own would be taken: the image's test, with a real sandbox that
+/// has none, is what holds the name.
+pub fn is_bus_proxy(comm: &str) -> bool {
+    comm.trim_end_matches('\n') == "xdg-dbus-proxy"
 }
 
 /// Rules 1 to 3 for what reading a caller came to: [`check_caller`], and a read whose look under
@@ -445,6 +499,18 @@ pub fn check_open(uris: &[String]) -> Result<Launch, Refusal> {
     check_open_each(uris, |_| Ok(()))
 }
 
+/// An open's count of URIs and each one's length: checked before anything of it is judged, so
+/// that what a judging holds is at most [`MAX_URIS`] of [`MAX_URI_BYTES`].
+pub fn check_uri_bounds(uris: &[String]) -> Result<(), Refusal> {
+    if uris.len() > MAX_URIS {
+        return Err(Refusal::TooMany);
+    }
+    if uris.iter().any(|u| u.len() > MAX_URI_BYTES) {
+        return Err(Refusal::TooLong);
+    }
+    Ok(())
+}
+
 /// [`check_open`], with `each` judging each path once its name has passed, before the next URI is
 /// read: a request is judged path by path in the order given, each its name and then `each`
 /// (its kind, crate::opens), and the refusal is the first path's that fails. The bound on the
@@ -453,14 +519,9 @@ pub fn check_open_each(uris: &[String], mut each: impl FnMut(&str) -> Result<(),
     if uris.is_empty() {
         return Ok(Launch::Activate);
     }
-    if uris.len() > MAX_URIS {
-        return Err(Refusal::TooMany);
-    }
+    check_uri_bounds(uris)?;
     let mut paths = Vec::with_capacity(uris.len());
     for uri in uris {
-        if uri.len() > MAX_URI_BYTES {
-            return Err(Refusal::TooLong);
-        }
         let path = file_path(uri)?;
         each(&path)?;
         paths.push(path);
@@ -747,6 +808,9 @@ pub enum AfterCall {
     /// The call is known not to have reached the app (the name had gone, or the app was ending
     /// and said so): ask for the name again.
     Retry,
+    /// The app took nothing of the call while it judges another open ([`BUSY`]): send it again,
+    /// to the same app, after [`BUSY_AGAIN_EVERY`].
+    Again,
     /// The call may have reached the app (no answer, or the connection ended after it was sent):
     /// say so, and never send it again.
     Unknown,
@@ -758,6 +822,7 @@ pub enum AfterCall {
 pub fn after_call(error: Option<&str>) -> AfterCall {
     match error {
         Some("org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" | ENDING) => AfterCall::Retry,
+        Some(BUSY) => AfterCall::Again,
         None | Some("org.freedesktop.DBus.Error.NoReply" | "org.freedesktop.DBus.Error.Disconnected" | "org.freedesktop.DBus.Error.Timeout" | "org.freedesktop.DBus.Error.TimedOut") => AfterCall::Unknown,
         Some(_) => AfterCall::Refused,
     }
@@ -1227,6 +1292,26 @@ mod tests {
     }
 
     #[test]
+    fn a_user_namespace_of_our_own_maps_our_user_alone() {
+        // As systemd makes it for a person's program with a private /tmp.
+        assert!(is_in_own_user_namespace("       501        501          1\n", 501, false));
+        // The same map in a Flatpak's sandbox, or where our own root could not be read.
+        assert!(!is_in_own_user_namespace("       501        501          1\n", 501, true));
+        // The system's own, another user's, root's in a container, a range, two lines, nothing.
+        for other in ["         0          0 4294967295\n", "1000 1000 1\n", "0 501 1\n", "501 501 2\n", "501 501 1\n502 502 1\n", "0 0 1\n501 501 1\n", "501 501\n", ""] {
+            assert!(!is_in_own_user_namespace(other, 501, false), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn a_bus_proxy_is_told_by_its_whole_name() {
+        assert!(is_bus_proxy("xdg-dbus-proxy\n"));
+        for other in ["xdg-dbus-prox\n", "xdg-dbus-proxy2\n", " xdg-dbus-proxy\n", "bash\n", ""] {
+            assert!(!is_bus_proxy(other), "{other:?}");
+        }
+    }
+
+    #[test]
     fn being_full_forgets_the_oldest_and_never_turns_a_refusal_into_an_allowance() {
         let t = Instant::now();
         let mut v = Verdicts::default();
@@ -1278,6 +1363,10 @@ mod tests {
         for gone in ["org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.NameHasNoOwner", ENDING] {
             assert_eq!(after_call(Some(gone)), AfterCall::Retry, "{gone}");
         }
+        // Busy judging another open: sent again to the same app.
+        assert_eq!(after_call(Some(BUSY)), AfterCall::Again);
+        assert_eq!(Refusal::Busy.name(), BUSY);
+        assert!(BUSY_AGAIN_EVERY * MAX_PER_SECOND as u32 <= Duration::from_secs(3), "the retries stay well under the rate");
         // No answer: it may have been acted on.
         assert_eq!(after_call(None), AfterCall::Unknown);
         assert_eq!(after_call(Some("org.freedesktop.DBus.Error.NoReply")), AfterCall::Unknown);

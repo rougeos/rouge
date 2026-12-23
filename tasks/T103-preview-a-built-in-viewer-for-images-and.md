@@ -1,11 +1,11 @@
 ---
 id: T103
 title: Preview: a built-in viewer for images and PDFs (D168)
-status: queued
+status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-17
-updated: 2026-12-22T03:16Z
+updated: 2026-12-23T09:33Z
 ---
 
 ## Goal
@@ -22,9 +22,28 @@ It shares its rendering of each kind of file with Quick Look.
 
 Created by the OS coordinator from the owner's message; the apps coordinator owns it.
 
+## Choice
+
+How far should the first release of Preview go?
+
+I recommend opening images and PDFs with zoom, fit and page navigation first. This gets a viewer working in Files and gives Quick Look a shared rendering path.
+
+Editing adds decisions about undo, saving and preserving the original. We can design the viewer while you choose.
+
+1. Viewing first, choose editing features later
+2. Include basic image editing, such as crop and rotate
+3. Include PDF markup and forms
+4. Include both image editing and PDF markup
+
+Lean: 1
+
+## Answer
+
+- 2026-12-23T07:17Z option 1: Viewing first, choose editing features later
+
 ## Done when
 
-- [ ] The app's scope put to the owner: viewing only, or which editing
+- [x] The app's scope put to the owner: viewing only, or which editing
 - [ ] Images and PDFs open in it by default, on both architectures
 
 ## Log
@@ -34,3 +53,24 @@ Created by the OS coordinator from the owner's message; the apps coordinator own
 - 2026-12-18T22:46Z Held, not worked on: the owner, 2026-12-18, "Actual apps will also be a different coordinator."
   - This task waits for the apps coordinator; the kit coordinator only keeps the watch on the area until then.
 - 2026-12-22T03:16Z assigned: apps coordinator
+- 2026-12-23T06:16Z started
+- 2026-12-23T06:16Z The owner picked Preview after Files in T118. The first common work is displaying local images and PDFs. OS T640 is checking image decoding for Files, Quick Look and Preview.
+- 2026-12-23T06:16Z asked: How far should the first release of Preview go? I recommend opening images and PDFs with zoom, fit and page navigation first. This gets a viewer working in Files and gives Quick Look a shared rendering path. Editing adds decisions about undo, saving and preserving the original. We can design the viewer while you choose. (1: Viewing first, choose editing features later; 2: Include basic image editing, such as crop and rotate; 3: Include PDF markup and forms; 4: Include both image editing and PDF markup)
+- 2026-12-23T06:16Z checked: The app's scope put to the owner: viewing only, or which editing
+- 2026-12-23T06:32Z The owner put Quick Look ahead of the standalone viewer in T118. Keep the design available and give T650 and Kit T102 priority for shared image and PDF work. This leaves the editing choice open.
+- 2026-12-23T07:17Z answered: option 1 (Viewing first, choose editing features later)
+- 2026-12-23T07:18Z The owner, 2026-12-23 UTC
+  - “Viewing first, choose editing features later”
+  - The first release covers images and PDFs, including zoom, fit and page navigation. The sample and the shared decoder can proceed. Opening real files by default on both architectures is still outstanding.
+- 2026-12-23T07:21Z OS T675 proposes one confined helper for pictures and PDF pages. Requested original dimensions, page size and count with the first image to support a correctly sized window and navigation without a second decode.
+- 2026-12-23T07:54Z T675’s Flatpak trial leaves a decision for the owner. OS proposes keeping one restricted environment per running app and starting one decoder per file inside it. The alternative is a fresh environment per file or a host service.
+  - The stock runtime lacks the PDF commands. Asked OS and Kit to coordinate one owner question about that path. Preview’s viewing scope stays images and PDFs. This does not delay the Files design or the image path.
+- 2026-12-23T07:57Z OS has since measured one new Flatpak sandbox for each file at 100 ms for the trial image. That fits the existing package model and avoids keeping files in the same sandbox. The OS coordinator is taking this route under the existing permissions. The earlier proposal for a persistent environment is dropped.
+  - The common call is Kit T681. OS plans to carry the PDF command in the existing framework extension after the image helper, with size and speed still to check. If that requires new privileges, service or delivery choices, bring them to the owner before changing the design.
+- 2026-12-23T09:30Z Proposed Preview as the first real app to check against OS delivery stage 2 (T245, 45370f859). Its test id is com.rougeos.Preview. Files and Settings stay in the image.
+  - Asked OS whether the existing permissions cover reading the selected document on both cold and running launches and the confined decoder for images and PDFs. The viewer needs no network, access to all of Home or permission to edit the original.
+  - The OS trial installed and updated a test app. It used test keys and did not publish Preview.
+- 2026-12-23T09:31Z T701 tracks OS checks for the desktop entry and the actual document permissions. A stock Flatpak trial in Kit T661 found a second document remained readable by the running app after the second instance exited. The exported entry and the effective write grant on our image remain unverified. T625 is the existing owner question on Open dialogs.
+- 2026-12-23T09:33Z OS tried an exported entry on the lab machine with a test app (T701). The running copy could read a second document, and adjacent files were hidden. Normal forwarding also allowed writes to the selected file. A grant made explicitly for reading prevented changes.
+  - T625 now covers both the Open dialog and opening from Files. Preview only needs to read, but the current route can grant more. Leave that policy to the owner.
+  - For the image trial, OS will remove the test image’s broad Home override for Preview. The PDF command is still missing from the extension. T702 checks only the inputs to packaging.

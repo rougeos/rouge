@@ -7,11 +7,17 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# For the behaviour checks' build of the native module only (tests/ci/suite.sh): lets
-# KIT_TEST_MIME_DIR move the file-kind database (src/opens.rs). Never in the image's build, which
-# a test reads (packages/cli/test/test-hooks.test.mjs).
+# For the behaviour checks' build of the native module only (tests/ci/suite.sh), in src/opens.rs:
+# KIT_TEST_MIME_DIR moves the file-kind database, and KIT_TEST_SLOW_STAT_MS makes an open's paths
+# named kit-slow* slow to read (and one named kit-panic* makes its judging panic). Never in the
+# image's build, which a test reads
+# (packages/cli/test/test-hooks.test.mjs).
 test-hooks = []
 
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+# The rename that never replaces (src/fs.rs): renameat2 on Linux, renameatx_np on macOS.
+libc = "0.2"
+# A text input's initial selection snaps to whole graphemes (props.rs, T639).
+unicode-segmentation = "1.13"

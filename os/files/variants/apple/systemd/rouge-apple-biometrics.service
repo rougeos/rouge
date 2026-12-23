@@ -26,14 +26,14 @@ RestartSec=2s
 TimeoutStopSec=5s
 
 # Runs as dedicated non-root system user `rouge-apple-biometrics` (UID/GID 851)
-# with only CAP_SYS_ADMIN retained:
+# with zero Linux capabilities:
 # - udev sets root:rouge-apple-biometrics (0660 on /dev/sep-bio, 0440 on /dev/sep-bio-rearm)
-# - IOC_PREPARE_ENROL, IOC_ENROL_START, IOC_DELETE, and IOC_DELETE_ALL
-#   currently require CAP_SYS_ADMIN in the `/dev/sep-bio` kernel driver (follow-up T470).
+# - rouge-apple-7.4.0-rev2 (T470) relies on /dev/sep-bio device permissions for
+#   enroll/delete ioctls while keeping /dev/sep-bio-rearm and key ops CAP_SYS_ADMIN-only.
 User=rouge-apple-biometrics
 Group=rouge-apple-biometrics
-CapabilityBoundingSet=CAP_SYS_ADMIN
-AmbientCapabilities=CAP_SYS_ADMIN
+CapabilityBoundingSet=
+AmbientCapabilities=
 NoNewPrivileges=yes
 UMask=0077
 
@@ -48,8 +48,6 @@ DeviceAllow=/dev/sep-bio-rearm r
 # Filesystem & kernel sandboxing (modeled on os/docs/service.md).
 # Caller identity uses dbus-daemon's ProcessFD + PIDFD_GET_INFO + cgroupfs inode
 # walk with zero /proc/<pid> reads, so ProtectProc=invisible works cleanly.
-# Note: while CAP_SYS_ADMIN is retained for the first landing (T470), ioctl(2)
-# on openable paths remains reachable; see hardware/apple/biometrics/README.md.
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

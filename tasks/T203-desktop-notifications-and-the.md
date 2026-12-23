@@ -5,7 +5,7 @@ status: in-progress
 owner: overlays agent
 area: kit
 created: 2026-12-18
-updated: 2026-12-23T04:53Z
+updated: 2026-12-23T06:43Z
 waiting: the owner
 preview: canvas kit/t203-round3: Desktop: notifications and controls on black (compare); Desktop: Control Center, a menu open (compare)
 ---
@@ -104,6 +104,22 @@ Lean: 1
   - The clock is the time only, with no Control Center icon. A Clock switch brings the icon back to compare.
   - On the latest main: this needs a fresh build of the renderer on the Mac, which this round does not allow, so I have asked the coordinator. This iteration is still on the earlier base; the bar's new design is not in it yet.
   - Your turn: are the corners right, and does a group read better without its header?
+- 2026-12-23T05:06Z agent, iteration 6: Sixth iteration, in the same two entries, now on the latest main.
+  - The bar is the menu bar that was validated, matched side by side with its own canvas entry: the asterisk at the left, Wi-Fi as its fan, sound filled, the battery drawn to its level, the time 12 pt after the battery and 16 pt from the screen's edge. On top of it, this round's own: the app's menus, the clock that opens the column, and the Do Not Disturb glyph when it is on.
+  - Which parts are the real bar's: the shapes of its glyphs, copied from it, and its sizes and spacing. The rest is the prototype's own bar, made to match. The real bar's components could not be drawn here, because its clock is not a button yet; I have raised that with the coordinator.
+  - The standard springs: the Motion switch has a third choice, "The standard motion". The edge moves on Move (0.4 s in, 0.3 s back), the content's zoom and blur fade on Appear (0.25 s in, 0.2 s out), with no bounce. The current motion stays the default, with the fade now 40 ms behind the edge.
+  - I am still measuring how long each motion takes to come to rest. The numbers follow here.
+  - Your turn: does the bar now read as the one you validated, and which motion feels better, the current one or the standard?
+- 2026-12-23T05:11Z agent: Two small corrections to the sixth iteration, in the same entries:
+  - The Wi-Fi and Low Power tiles now use the bar's own Wi-Fi fan and battery, so the tiles and the bar show one family.
+  - The bar's ends now sit exactly where the validated menu bar puts them, 16 pt from the screen's edges; they had been 2 pt further in. The time now lines up with the column's right edge, and the clock's highlight when open reaches 8 pt around it, as every menu title's does.
+- 2026-12-23T05:47Z agent: The motion, measured frame by frame (remote machine, software rendering; each value is from two openings and two closings):
+  - Current motion, opening: the edge is 98% of its way at about 285 ms. The column's content is 98% zoomed and faded in by about 300 ms.
+  - Current motion, closing: the edge is 98% back at about 310 ms. The content is gone by about 310 ms.
+  - Standard motion, opening: the edge is 98% of its way at about 420 ms, and the content by about 315 ms.
+  - Standard motion, closing: the edge is 98% back at about 350 ms. The content is gone by about 300 ms.
+  - Both motions end softly. The edge's last steps are under a tenth of a point, with no visible stop.
+  - The fade's first frame came about 97 ms after the edge's first frame, not the 40 ms set. Starting the fade costs a frame or two on top of the delay here; on a real screen it may be shorter.
 
 ## Done when
 
@@ -306,3 +322,34 @@ Lean: 1
   - The round moves onto the latest main (a merge, then one native build on the Mac, as a design round allows).
   - "The rest of the menu bar" is read as: the bar in these entries is the validated one (T430, and the pill's place as T555 landed it), drawn from the real bar's own components where the packages allow, with this round's changes on top.
   - The standard springs are tried as a knob beside the current animation, with the values of the motion standard (T291, not on main yet), the same as that round's own notification column entry.
+- 2026-12-23T04:59Z Round 3, iteration 6 under way (the coordinator's rulings of 04:53Z):
+  - origin/main merged (b9136765, [skip ci]); one native build on the Mac, 3 min 30 s, no wait on the lock.
+  - The black bar matched to the menu bar of T430 by eye, side by side with its own canvas entry: the system menu's asterisk, Wi-Fi as the bar's fan, sound filled, the battery drawn to its level, the time 12 pt after the battery and 16 pt from the screen's end. The glyphs are copied into apps/prototypes/desktop/barGlyphs.ts: the bar's components cannot be imported (an app on an app, and the clock in the bar is not a control).
+  - The standard springs as a third Motion choice, with T291's own values (Move 0.4/0.3 s, Appear 0.25/0.2 s, no bounce); the proposed slide stays the default.
+  - Commit 1051aafb pushed to kit/t203-round3 with [skip ci]; the motion is being measured frame by frame on the remote machine (run 20261223-045920-3edf).
+- 2026-12-23T05:06Z Waiting on the remote machine: the motion measurement (run 20261223-045920-3edf) has been queued for a slot since 04:59Z (two kit jobs at once, both taken). Iteration 6 is posted without it; its numbers follow in the thread.
+- 2026-12-23T05:11Z Iteration 6, follow-up (d1387114, pushed with [skip ci]), on the coordinator's two points:
+  - The Wi-Fi and battery tiles take the bar's copied glyphs (a filledIcon prop on QuickTile).
+  - The clock's open highlight past the tiles: measured from the tree. The time's ink ended at 1446.1 against the tiles' 1448, because the prototype's black bar (T133) moves its ends in to clear the screen's corner, 17.9 pt in place of 16.
+  - In this entry the ends are now 16 pt, as the menu bar settled them (asterisk at 16, time ending at 1448.1, 12 pt after the battery). The highlight reaches 8 pt around the time, as every menu title's does: that is why it passes the tiles' edge.
+  - T133's corner clearance is left as it is for the other entries with the black bar (now playing, the bar's center).
+- 2026-12-23T05:47Z Motion measured on the remote machine (run 20261223-051644-84cb, at d1387114; two openings and two closings each; frame times from the inspect record, software rendering):
+  - Current (edge 0.25 s spring): edge 98% at 280-290 ms opening and 307-312 ms closing, sub-point steps until about 540 ms; zoom 98% at 299-325 ms; fade 98% at 274-278 ms opening, 307-312 ms closing.
+  - Standard (Move 0.4/0.3, Appear 0.25): edge 98% at 419-423 ms opening and 348-351 ms closing, sub-point steps until 812-828 and 628-637 ms; zoom 98% at 315-316 ms opening and 254-274 ms closing; fade 98% at 266-269 ms opening, 285-307 ms closing.
+  - The edge's last steps are 0.016 to 0.08 pt in both: it eases into rest.
+  - The fade's first frame is 95 to 98 ms after the edge's first frame, against a revealDelay of 40 ms: the timer, the commit and the first frame add about 55 ms here.
+- 2026-12-23T06:31Z The fade's delay (the coordinator, 06:30Z: the owner asked for 40 ms and gets about 97, so it is a fault; to be fixed when the branch is next touched). Read in the code, nothing changed:
+  - The renderer has an entrance delay on its own clock (enter_delay); the framework does not pass it on: no field in the core, no call in the backend, and delay-* is a build error in both style resolvers.
+  - The zoom is late for the same reason, and enter-scale cannot replace it: it starts from 85%, not the 96% chosen here.
+  - Asked the coordinator: an entrance delay in the framework (proposed), or the fade in the edge's own commit with no delay, which would be a question for the owner.
+  - To measure with the fix: press to the edge's first frame, and the edge's first frame to the fade's.
+- 2026-12-23T06:35Z The coordinator's ruling on the fade's delay (06:35Z): an entrance delay on the renderer's clock, as a framework task of its own, not in this round's branch.
+  - It is opened once the owner has chosen between the current motion and the standard one (iteration 6 asks), since that choice changes the timing the delay sits on.
+  - Until then it is a known fault of the preview: the fade starts about 97 ms after the edge, against the 40 ms asked.
+  - The framework task takes two points from here: the zoom as part of the entrance, and press to the edge's first frame measured before and after.
+  - Waiting on the owner's answer to iteration 6.
+- 2026-12-23T06:43Z From T291's round (06:43Z), on enter-scale, for the zoom as part of the column's entrance:
+  - enter-scale and exit-scale now start from and end at 96%, the value chosen here, at bb4fbdfe on kit/t291-enter-scale; not on main yet.
+  - A correction to this log's 06:3xZ entry, which said enter-scale starts from 85%: that is what the code asked for, but it drew 90%, since the renderer holds a transition's scale at 0.9 or more (measured by T291's round).
+  - The scale turns about the element's transformOrigin, so the column can keep growing from its top.
+  - This round takes it from main once it has landed, with a native build, not from that branch. Still waiting on the owner's answer to iteration 6.

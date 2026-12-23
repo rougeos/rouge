@@ -61,11 +61,28 @@
 // scroll under the header; it is the rows' padding, unbanded, and the scroll bar's track keeps its
 // ends (written, as the inset would move them otherwise). The keyboard's move to the first or the
 // last row shows the list's start or end, the inset with it, and End scrolls to the end with it.
+//
+// The rows in view (T642): `onRowsInView` gives the keys of the rows the list shows, for an app
+// that does work only for those (Files asks for the thumbnails of the image files in view). The
+// list's range of indexes comes from the core, which sends it only when it changes, at most once a
+// frame; the table reads it through its rows' order, so a sort or other rows under the same range
+// are reported too, and never reports the same keys twice in a row. The core works the range out
+// from the rows' height alone, without the inset above them (ROW_INSET): a row of which the last
+// 8 pt or less show at the top is before the range, so the table starts one row earlier.
+//
+// Pictures (T642): a column with `picture` shows a row's picture where its icon is, for the rows
+// that have one (Files: an image file's thumbnail). The picture is fitted whole in the icon's 16 pt
+// box at its own shape, centered where the icon was, so neither the row's height nor the text moves;
+// it takes no ink, and keeps its colors on a selected row. It comes as decoded pixels
+// (`decodedImage`), drawn by the frame that is given them: the icon stays until then, and there is
+// no frame with neither. Both are parts of the row's template, one shown by the record's `p0`, so a
+// picture that arrives sends its own row's record and no other. A corner or a hairline is the
+// owner's to choose (`pictureLook`, for the compare entry); the default has neither.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
-import { native, TemplateList, type AdjustEvent, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
+import { Image, native, TemplateList, when, type AdjustEvent, type DecodedImage, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
@@ -101,6 +118,15 @@ export interface TableColumn<T> {
    *  folder beside documents). Selected: on the accent the selection's ink, on the tint the
    *  primary ink, on a gray fill (no focus, or the fill look) its own tone. */
   readonly iconTone?: (row: T) => "primary" | "secondary" | "accent";
+  /** A picture in the place of a row's icon, for a row that has one (the first column only, and
+   *  beside `icon`, which every other row keeps). It is fitted whole in the icon's 16 pt box, so 32
+   *  pixels a side are enough for any display. Read for every row when the table renders: look the
+   *  picture up, make none here. To show one that has arrived, render the table again; the same
+   *  object for the same picture keeps the row as it is, and another object replaces it. */
+  readonly picture?: (row: T) => DecodedImage | undefined;
+  /** For the canvas's compare entry only, until the owner has chosen: how the picture's edge is
+   *  drawn. */
+  readonly pictureLook?: PictureLook;
   /** The separator at the column's end can be dragged to change its width (`onColumnResize`).
    *  Needs `width`, which the app then keeps: the table stores nothing. Not the last column,
    *  which has no separator at its end. */
@@ -110,6 +136,8 @@ export interface TableColumn<T> {
   /** The widest a drag makes it. Default: as wide as the table leaves room for. */
   readonly maxWidth?: number;
 }
+
+export type PictureLook = "plain" | "rounded" | "outlined";
 
 export type SortDirection = "ascending" | "descending";
 
@@ -142,6 +170,8 @@ interface Rec {
   /** The first column's icon, and its ink: its tone, or the selection's. */
   g0: IconData | null;
   gi: GlyphInk;
+  /** Its picture, which takes the icon's place. */
+  p0: DecodedImage | null;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
 }
 
@@ -246,6 +276,13 @@ export interface TableProps<T> {
    *  say the app used it (the shortcut modifier with an arrow: Finder's open and enclosing
    *  folder). */
   readonly onKeyDown?: (e: KeyDownEvent) => boolean | void;
+  /** The rows in view changed: their keys, in the order shown, for an app that does work only
+   *  for them (a thumbnail). Every row at least partly in view is there, and at most two more
+   *  just outside it; `[]` when the table has no rows. Called when the keys change (the table opens,
+   *  scrolls, changes height, is sorted, is given other rows), as often as every frame while it
+   *  scrolls, and never twice in a row with the same keys: keep only the last call's keys
+   *  waiting, and drop the work for the others. */
+  readonly onRowsInView?: (keys: readonly string[]) => void;
 }
 
 //
@@ -378,6 +415,26 @@ const HeaderEnd = tiwi.view`
     kind: {
       text: "w-[3px]",
       numeric: "w-[7px]",
+    },
+  }}
+`;
+
+// A row's picture in the icon's place. The box is the largest it may be: the core gives it each
+// picture's own shape (docs/lists.md), which the corner and the hairline follow.
+const Picture = tiwi(Image)`
+  w-4
+  h-4
+  shrink-0
+
+  ${{
+    look: {
+      plain: "",
+      rounded: "rounded-[3px]",
+      outlined: `
+        rounded-[3px]
+        border-hairline
+        border-line-2
+      `,
     },
   }}
 `;
@@ -643,7 +700,7 @@ export function Table<T>(props: TableProps<T>) {
     label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`,
     isFramed = false, shouldBounce = false, shouldAutoFocus, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
-    onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown,
+    onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
   const forced = useForced(forceState);
   // In the unified window's card, or framed, the list's bottom meets the rounded corners of a
@@ -672,6 +729,7 @@ export function Table<T>(props: TableProps<T>) {
   const toneOf = cols[0]?.iconTone;
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
+  const pictureOf = cols[0]?.picture;
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef(onOpen);
@@ -687,6 +745,33 @@ export function Table<T>(props: TableProps<T>) {
   // batch), so no frame shows the list elsewhere first.
   const shown = reveal !== undefined && order.includes(reveal) ? reveal : undefined;
   const sent = useRef<{ list: unknown; row: string | undefined; content: unknown }>({ list: undefined, row: shown, content: contentKey });
+  // The rows in view (`onRowsInView`): the list's range of indexes, read through the rows' order
+  // as it is now, so that a sort or other rows under the same range are reported too.
+  const inView = useRef(onRowsInView);
+  inView.current = onRowsInView;
+  const range = useRef<readonly [number, number] | undefined>(undefined);
+  const reported = useRef<readonly string[] | undefined>(undefined);
+  const orderNow = useRef(order);
+  orderNow.current = order;
+  const reportInView = useCallback(() => {
+    const o = orderNow.current, r = range.current;
+    // Rows whose range the list has not given yet are reported when it does.
+    if (!inView.current || (o.length > 0 && !r)) {
+      return;
+    }
+    // One row earlier than the range, which leaves out the inset above the rows.
+    const keys = r ? o.slice(Math.max(0, r[0] - 1), r[1]) : [];
+    const was = reported.current;
+    if (was && was.length === keys.length && was.every((k, i) => k === keys[i])) {
+      return;
+    }
+    reported.current = keys;
+    inView.current(keys);
+  }, []);
+  const onVisibleRange = useCallback((first: number, last: number) => {
+    range.current = [first, last];
+    reportInView();
+  }, [reportInView]);
   useLayoutEffect(() => {
     const list = s.listRef.current;
     const was = sent.current;
@@ -696,13 +781,29 @@ export function Table<T>(props: TableProps<T>) {
     }
     if (was.content !== contentKey) {
       native.show(list, shown !== undefined ? { row: shown } : "start");
+      // Where the list goes, as far as is known before it is laid out there: as many rows as it
+      // showed, from its start or around the row. The list's own range follows and corrects it
+      // (it sends none when its indexes do not change, at the start again).
+      const r = range.current;
+      if (r) {
+        const n = r[1] - r[0];
+        const at = shown !== undefined ? Math.max(0, order.indexOf(shown) - Math.floor(n / 2)) : 0;
+        range.current = [at, at + n];
+      }
     } else if (shown !== undefined && shown !== was.row) {
       native.show(list, { row: shown });
     }
   }, [shown, contentKey, rows.length === 0]);
+  // A table with no rows has no list: the next one's range is its own.
+  useLayoutEffect(() => {
+    if (order.length === 0) {
+      range.current = undefined;
+    }
+    reportInView();
+  }, [order, reportInView, !onRowsInView]);
 
-  // A record keeps its identity while its row and its selection are unchanged, so a change of
-  // selection sends only the records that changed.
+  // A record keeps its identity while its row, its picture and its selection are unchanged, so a
+  // change of selection, or a picture that arrives, sends only the records that changed.
   const cache = useRef(new Map<string, { row: T; sig: string; rec: Rec }>());
   const records = useMemo<Rec[]>(() => {
     const next = new Map<string, { row: T; sig: string; rec: Rec }>();
@@ -714,14 +815,16 @@ export function Table<T>(props: TableProps<T>) {
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
       const sig = `${sel}${band}${isCursor ? "c" : ""}`;
+      const picture = pictureOf?.(row as never) ?? null;
       const old = cache.current.get(key);
-      if (old && old.row === row && old.sig === sig) {
+      if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
         next.set(key, old);
         return old.rec;
       }
       const c = cols.map((col) => col.value(row));
       const rec: Rec = {
         key, isSelected: isOn, sel, isCursor, band, g0: iconOf ? iconOf(row as never) : null, gi: glyphInk(toneOf ? toneOf(row as never) : "secondary", isOn ? rowInk(family) : "none"),
+        p0: picture,
         c0: c[0] ?? "", c1: c[1] ?? "", c2: c[2] ?? "", c3: c[3] ?? "", c4: c[4] ?? "", c5: c[5] ?? "", c6: c[6] ?? "", c7: c[7] ?? "",
       };
       next.set(key, { row, sig, rec });
@@ -910,6 +1013,7 @@ export function Table<T>(props: TableProps<T>) {
             rowHeight={rowHeight}
             listRef={s.listRef}
             initialScroll={shown !== undefined ? { row: shown } : undefined}
+            onVisibleRange={onVisibleRange}
             $bar={isRounded ? "rounded" : "square"}
             $bounce={shouldBounce}
             testID={`${testID}-list`}
@@ -935,9 +1039,15 @@ export function Table<T>(props: TableProps<T>) {
                       <Cursor role="none" $cur={r.isCursor} />
                       {cols.map((c, i) => {
                         const T = c.isNumeric ? CellNumber : CellText;
+                        const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} />;
                         return (
                           <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
-                            {i === 0 && iconOf ? <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)}><Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} /></CellIcon> : undefined}
+                            {i === 0 && iconOf ? (
+                              <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)}>
+                                {pictureOf ? when(r.p0.not(), icon) : icon}
+                                {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0 }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                              </CellIcon>
+                            ) : undefined}
                             <T style={lower}>{(r as any)[CELLS[i]!]}</T>
                           </Cell>
                         );

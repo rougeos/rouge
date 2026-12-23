@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T04:51Z
+updated: 2026-12-23T09:44Z
 ---
 
 ## Goal
@@ -441,3 +441,84 @@ It meets blur behind windows (T530): outside its window a menu's material has on
   - Finding: the native module takes the backend with default-features = false, so the default goes in node-host's features too.
   - The image's element names its own features, so the image is untouched: that is the OS coordinator's call.
   - Measuring the module's size now: remote run 20261223-045126-44ec.
+- 2026-12-23T04:53Z The coordinator started the hosted run on kit/t535-built-in at 8de40def6 (#3635) and accepted the plan change. The feature goes in node-host's default too; the image stays out.
+  - Module size (remote run 20261223-045126-44ec, Linux arm64): 38,406,400 bytes before, 38,996,352 after (+589,952, +1.5%).
+  - Two commits held locally until the coordinator has read the run: 946232ebc (the design's section 16) and c056e5598 (the built-in default, with overlays.md's line on the image).
+- 2026-12-23T05:06Z Hosted run 51250785762, macOS job:
+  - os.window.outside passes for the right reason (the press clear of the buttons, consumed), and os.window.desktop passes.
+  - Then UNJUDGED: the desktop press revealed the desktop (macOS moved every window aside; ours to y -204, Finder in front).
+  - Fix 9c49004dd (local): the line records it, and the check brings the window back (a second press on the wallpaper, then the app activated) or stops UNJUDGED with what it saw.
+  - Reported the behavior finding: on macOS the press that dismisses our menu reaches the desktop.
+- 2026-12-23T05:10Z Pushed kit/t535-built-in at 9c49004dd with [skip ci], at the coordinator's word (#3652). The dismissing press that reaches the desktop on macOS becomes a task of its own; the desktop line records it on both paths.
+  - Waiting from now on remote run 20261223-051006-82d3, one batched job (the slots are contended):
+  - the CLI test;
+  - the module built as suite.sh now builds it (overlay-surfaces by default);
+  - the compositor's steps;
+  - the part at 2 and 4 CPUs.
+- 2026-12-23T05:13Z Run 20261223-051006-82d3 is waiting for a slot: 4th of 4 in the remote machine's line at 05:13Z (two kit jobs at once).
+- 2026-12-23T05:16Z The coordinator started hosted run ci all on 9c49004dd as overflow for the remote queue (#3667). The queued remote job stays; I read the hosted run with kit/tests/tools/ci.
+- 2026-12-23T05:30Z Hosted run 51254386181 on 9c49004dd, macOS: both paths judged on a hosted runner, the popup path for the first time.
+  - Window path: all PASS.
+  - Surface path: all PASS (it leaves the window at the bottom and at the right) but os.surface.closing.
+  - Why closing fails: Command-W with the popup menu open did not close the window. The renderer's macOS popup keyboard consumes every key but Command-Q/H/M/` and Command-Tab (rune-shell popup/mac_keyboard.rs).
+  - Both desktop lines show the dismissing press reached the desktop, as the renderer intends (popup/macos/input.rs).
+  - Asked the coordinator to rule on Command-W while a popup holds the keyboard. Proposed KNOWN for that line meanwhile.
+- 2026-12-23T05:30Z First hosted macOS run that judges the popup path (51254386181 on 9c49004d): every line passes on both paths but one. With a popup menu open, Command-W does not close the window (the renderer's macOS popup keyboard swallows every key but a few). Medians, view to first frame: 1.0 ms in the window, 11.6 ms in a surface of its own (20 each).
+  - Ruling by the coordinator: the two paths behave alike; fixed with the dismissing press in T621, on the fork. Here the line prints KNOWN naming T621.
+  - The press that dismisses a menu reaches the desktop on both paths; on the in-window path that cannot be closed.
+- 2026-12-23T05:33Z Ruled by the coordinator (#3696):
+  - Command-W with a popup open will reach the window, and the dismissing press will be consumed. Both are T621, with renderer patches; I take it after this.
+  - On this branch os.surface.closing prints KNOWN naming T621, and the desktop lines note the gap.
+  - Pushed e95c9296f with [skip ci] (also a merge of main); the coordinator starts ci all on it.
+- 2026-12-23T05:45Z Remote run 20261223-051006-82d3 on e95c9296f passed:
+  - packages/cli 41 of 41;
+  - the default module (test-hooks only) holds the popup path, 38,996,352 bytes;
+  - mac_flick type-checks;
+  - the part 44 PASS at 2 and 4 CPUs.
+- 2026-12-23T06:05Z The landing goes as a train of four, on one hosted run of the tree main will end at: kit/t584-serving-bounds at 723de628 holds main (b84653c3), the blur's app half (04c6f425), menus built in (e95c9296), the input tool's fix (5aac5949) and launch serving's step 3, with the renderer pinned at c1ac1d45 everywhere. The coordinator checked that it contains the four heads and main, and started the run at 06:08Z. When it is read green the four land as one squash each, in that order, and main's kit tree is compared with the run's.
+- 2026-12-23T06:12Z Hosted run 51257459806 on e95c9296f: the macOS job passed.
+  - 24 PASS, 0 FAIL, 0 UNJUDGED; the only KNOWN is os.surface.closing (T621).
+  - View to first frame, medians of 20: window 0.9 ms, surface 10.0 ms.
+  - The arm64 jobs and the first x86_64 jobs are green so far; the coordinator reads the whole run.
+- 2026-12-23T06:22Z Answered the coordinator about main's UNJUDGED os.mac.window line ('no point of behind clear of the window's buttons').
+  - It is the check's fault: on main the test app's Behind button still lies under the window's own buttons, and the landed guard refuses that press.
+  - The fix is 8de40def6 on kit/t535-built-in; hosted run 51257459806 on that branch judged both macOS paths whole.
+  - The section 16 doc commit is 946232ebc on kit/t535-built-in, not on a branch of its own, because its first sentence needs the built-in commit.
+- 2026-12-23T06:29Z The session restarted. Both listeners are running again (agentcom, and the board for T535 and T624).
+  - The coordinator took the answer on main's UNJUDGED os.mac.window line: the check's fault, gone when kit/t535-built-in lands with 8de40def6.
+  - The section 16 docs commit (946232ebc) stays on that branch.
+  - Waiting on the coordinator's word that the train has landed.
+- 2026-12-23T06:53Z The train is on main at 074ec8af (T535's built-in path as 436e26dc), read by the coordinator on both architectures and macOS (run 51262188453).
+  - One macOS group was unjudged there: the window did not come back after a press revealed the desktop, so the lines after it had no verdict.
+  - To fix on kit/t624-system-menus: the reveal gets its own app instance or goes last.
+- 2026-12-23T06:55Z On main, 2026-12-23, after run 51262188453, read by the coordinator on both architectures and macOS; main's code equals the tree it judged.
+- 2026-12-23T08:05Z Found by T642's agent, by reading: an overlay opened from inside a popup, replacing another in one commit against the same anchor and side, never learns where its anchor is. The second submenu would not open.
+  - Where: kit/crates/backend-rune/src/overlay.rs, attach(): its watch has no name of its own, so it takes the old one's place. A name from the overlay's own node would do.
+  - To be fixed, with a check that fails first, before this task's switch is turned on.
+- 2026-12-23T08:06Z Taken from the coordinator (#4401): the fault in attach() (kit/crates/backend-rune/src/overlay.rs), found by reading.
+  - Read there: the zero-size watch handed to popups::want is made with no key, unlike the stand-in for a point, which has one from the node's id.
+  - Order: first T624's remote run is read; then a check that opens a second submenu replacing the first in one commit and fails; then the name. The popups' switch stays off until it is in.
+- 2026-12-23T08:48Z The overlay that replaces another inside a popup (#4401): the check and the fix are pushed on kit/t535-overlay-watch, from main, [skip ci]; not verified yet.
+  - Our own menus can meet it: a submenu the pointer opened, handed to the keyboard with Right, is another list drawn in its place in one commit (menuList.tsx).
+  - c8ebca5ad: os.<path>.submenu-keys, judged by the popup itself, since the list takes keys whether or not its popup opened. 894eea443: the element that follows the anchor is named after its overlay's node.
+  - Remote run 20261223-084652-c8a3 is queued: the part with a module without the fix, then three times with it, then the other menu parts.
+  - Also kit/t535-mac-desktop, from main, 335c94a34: in the macOS check the press on the desktop comes last, each path's in an app of its own; what one part could not judge no longer stops the others; the sockets' paths stay short. It compiles; its proof is a hosted macOS run. T624's run 51289986829 in progress has the same arrangement.
+- 2026-12-23T08:54Z The coordinator put the macOS check's commit (335c94a34) in a joint tree, kit/joint-train-1223b at 49e70324d; its full run, on all three platforms, is also this commit's macOS run. Nothing is pushed to kit/t535-mac-desktop until the coordinator has read it.
+- 2026-12-23T09:11Z The reworked macOS check of a press on the desktop fails in two joint runs, 2026-12-23: with the menu drawn inside its window, the press leaves it open. In the popup mode it closes.
+  - The check does not land until it is known whether the menu or the check is at fault. Nothing else of those runs fails on macOS.
+- 2026-12-23T09:16Z The red macOS check, read from the logs, 2026-12-23: the likely cause is the check's own helper, which posts Command-W without letting Command go, so that the press after it is a Command-press.
+  - In 14 other macOS runs the same press brought Finder to the front each time.
+  - The helper is corrected and records what was held; one run proves or refutes it.
+- 2026-12-23T09:16Z The submenu that never opened (kit/t535-overlay-watch, 894eea443), remote run 20261223-084652-c8a3, exit 0.
+  - Without the fix os.surface.submenu-keys fails: the submenu that replaces another on Right never opens. With it: three rounds, 46 PASS each, and menus, menubar and focus-dismiss 72 PASS, 0 FAIL. Not checked on macOS.
+- 2026-12-23T09:16Z os.window.desktop, red on macOS in both joint runs (335c94a34): from the logs the window never lost the keyboard and our app stayed in front, so nothing told the menu to close.
+  - In 16 other runs another app came to the front, 29 lines of 29. Likely cause, not proven: the check's last key before that press is Command-W, whose Command was never let go, and a Command-press does not bring another app forward.
+  - Fix in the check's helper: Command goes down and up as a key, and a posted press carries no modifiers.
+- 2026-12-23T09:16Z A submenu opened by the pointer, then the Right key, opens again: the fix is read and accepted (894eea443), 2026-12-23.
+  - On the build machine the check fails without it and passes three times with it, 46 lines each. It lands with the next joint run, which compiles it on macOS as well.
+- 2026-12-23T09:18Z 7aa89bf9e on kit/t535-mac-desktop: the check's helper lets Command go after a posted chord, a posted press carries no modifiers, and the line of Command-W records what a press would have carried. The helper type-checks (the coordinator's word for that one file); it has not run.
+  - Its one macOS run starts when T624's run 51294537311 has ended.
+- 2026-12-23T09:35Z The one macOS run of kit/t535-mac-desktop (7aa89bf9e) is started: 51299339747. It should show what a press carried after Command-W, and whether os.window.desktop passes with Command let go.
+- 2026-12-23T09:44Z macOS job of run 51299339747 (7aa89bf9e): 24 PASS, 0 FAIL, 0 UNJUDGED in os.mac, 1 KNOWN (T621).
+  - Confirmed: after the posted Command-W a press would have carried Command (20100000), and no longer after its release (20000000). With it let go, os.window.desktop and os.surface.desktop pass and the other app comes to the front. The red line was the check's fault, not the menu's.
+  - Told the coordinator; the head is ready for the next joint run.
