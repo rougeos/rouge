@@ -503,6 +503,9 @@ four more starts by the bus, two of them waiting 1.5 s on such a path). It is in
 the same under ours. The session sets `KIT_NEW_INSTANCE=test` (tests/lib/session.sh), so that
 every other check's starts of one app are processes of their own; `launches` unsets it.
 
+`scroll-into-view` (T779: an element brought into view, and the focus given to the first thing in one)
+takes 2 s on the remote machine (20261223-120712-8acf), beside its app's bundle, and is in shard 1.
+
 `menubar` (T430: the menu bar as it ships, under sway, read from the display's pixels) took 14 s
 in behaviour-1 (arm64) of run 51116298447, and 4 s on the remote machine; it is in shard 1
 beside `shell` and `shell-feed`, for the same reason as `commands`. Since T555 it also checks the

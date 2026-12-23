@@ -96,20 +96,14 @@ def near(a, b=0.0):
 
 
 def run(a):
-    # A column added by the same update, from the strip's start.
-    frames = press(a, "add")
-    drawn = [f for f in frames if "pane-7" in f]
-    check("scroll-into-view.added", bool(drawn) and all(inside(f, "pane-7", "strip") for f in drawn),
-          {"frames": len(frames), "with_it": len(drawn), "edges": [left(f, "pane-7") for f in drawn[:3]]})
-
-    frames = press(a, "start")
-    moved = [f for f in frames if not near(left(f, "pane-7")[1])]
-    check("scroll-into-view.start", bool(moved) and all(near(left(f, "pane-0")[0]) for f in moved),
-          {"frames": len(frames), "first_column": [left(f, "pane-0") for f in frames[-3:]]})
     frames = press(a, "end")
     moved = [f for f in frames if not near(left(f, "pane-0")[0])]
-    check("scroll-into-view.end", bool(moved) and all(near(left(f, "pane-7")[1]) for f in moved),
-          {"frames": len(frames), "last_column": [left(f, "pane-7") for f in frames[-3:]]})
+    check("scroll-into-view.end", bool(moved) and all(near(left(f, "pane-6")[1]) for f in moved),
+          {"frames": len(frames), "last_column": [left(f, "pane-6") for f in frames[-3:]]})
+    frames = press(a, "start")
+    moved = [f for f in frames if not near(left(f, "pane-6")[1])]
+    check("scroll-into-view.start", bool(moved) and all(near(left(f, "pane-0")[0]) for f in moved),
+          {"frames": len(frames), "first_column": [left(f, "pane-0") for f in frames[-3:]]})
 
     # From the start: 0 and 1 in full view, 2 cut off at the right (300 to 450 of 400).
     press(a, "start")
@@ -125,6 +119,12 @@ def run(a):
     near_one = press(a, "cell-reveal-0")[-1]
     check("scroll-into-view.both-axes", inside(far, "cell-5", "inner", "tall") and inside(near_one, "cell-0", "inner", "tall"),
           {"cell-5": far["cell-5"]["rect"], "cell-0": near_one["cell-0"]["rect"], "inner": far["inner"]["rect"], "tall": far["tall"]["rect"]})
+
+    # A column added by the same update, from the strip's start.
+    frames = press(a, "add")
+    drawn = [f for f in frames if "pane-7" in f]
+    check("scroll-into-view.added", bool(drawn) and all(inside(f, "pane-7", "strip") for f in drawn),
+          {"frames": len(frames), "with_it": len(drawn), "edges": [left(f, "pane-7") for f in drawn[:3]]})
 
     # The first thing in a column takes the focus. Columns 8 and 9 are added, each with a box.
     for name, button, n in (("focus-new", "add-focus", 8), ("focus-new-first", "focus-add", 9)):
