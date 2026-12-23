@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **New. The person's Projects folder: `projects` in `folders.standard`** (T689, D407), beside
+  `documents` and `downloads` and under the same rules: a directory that is there now, strictly
+  inside Home, links followed, never guessed by its name.
+  - It is `undefined` for an account whose settings have no line for it (`XDG_PROJECTS_DIR`), as
+    those written before the line existed: the app decides what to do then.
+
 - **New. A window is first shown with its content, never blank; `<Window isLoading>` for an app that
   reads its data first** (T590; [app-structure.md](app-structure.md#when-the-window-is-first-shown)).
   - Every app has the first part with nothing to change: its window appears at its first render that
