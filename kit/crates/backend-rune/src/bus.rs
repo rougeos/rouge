@@ -1156,6 +1156,7 @@ impl Deliver for Apps {
         let why = match started {
             Ok(_) => return Handed::Taken,
             Err(NotStarted::NotAdopted(None)) => return Handed::NotHanded,
+            Err(NotStarted::Late) => return Handed::NoAnswer,
             Err(NotStarted::NotAdopted(Some(why))) => why,
             Err(NotStarted::Process(e)) => format!("no process for it: {e}"),
             Err(NotStarted::Program(e)) => format!("{}: {e}", launch::printable(&command.program.to_string_lossy())),

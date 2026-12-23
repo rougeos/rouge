@@ -39,7 +39,7 @@ impl Program {
     }
 }
 
-/// Why a program was not started. Nothing of it ran.
+/// Why a program was not started. Nothing of it ran, nor will, but for `Late`.
 #[derive(Debug)]
 pub enum NotStarted<E> {
     /// The system gave no process for it, or its folder could not be entered.
@@ -48,6 +48,8 @@ pub enum NotStarted<E> {
     NotAdopted(E),
     /// The system would not run the program (no such file, not allowed, not a program).
     Program(io::Error),
+    /// It was told to run and has not begun in time, its disk not answering: it may yet.
+    Late,
 }
 
 /// How long the held process may take to be there, and the system to begin the program (which it
@@ -82,7 +84,7 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
     // returns; every pointer it is given lives in this frame, which the child has a copy of.
     let first = unsafe { libc::fork() };
     if first == 0 {
-        unsafe { child(program.path.as_ptr(), args.as_ptr(), env.as_ptr(), program.dir.as_ptr(), theirs.as_raw_fd(), ours.as_raw_fd()) }
+        unsafe { child(program.path.as_ptr(), args.as_ptr(), env.as_ptr(), program.dir.as_ptr(), theirs.as_raw_fd()) }
     }
     let forked = if first < 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
     // SAFETY: puts this thread's own mask back.
@@ -108,7 +110,7 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
         // Closed as the program began.
         Ok(None) => Ok(pid),
         Ok(Some((_, errno))) => Err(NotStarted::Program(io::Error::from_raw_os_error(errno))),
-        Err(e) => Err(NotStarted::Program(e)),
+        Err(_) => Err(NotStarted::Late),
     }
 }
 
@@ -117,7 +119,7 @@ pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> 
 ///
 /// # Safety
 /// Called in a process just forked, with pointers that end in a null and descriptors of its own.
-unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *const c_char, dir: *const c_char, link: RawFd, parents: RawFd) -> ! {
+unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *const c_char, dir: *const c_char, link: RawFd) -> ! {
     unsafe {
         // A session of its own: no terminal of ours, none of its signals. The second process is
         // not its leader, so that it never takes a terminal by opening one.
@@ -130,8 +132,6 @@ unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *co
             }
             _ => libc::_exit(0),
         }
-        // Our copy of the other end: kept, the end of our parent would never be read.
-        libc::close(parents);
         // The system keeps ignored signals across the program's start (Node ignores SIGPIPE).
         // The two the C library keeps for itself refuse, which is fine.
         for signal in 1..=libc::SIGRTMAX() {
@@ -146,9 +146,12 @@ unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *co
             say(link, FAILED, *libc::__errno_location());
             libc::_exit(1);
         }
-        // Every descriptor but the three standard ones closes as the program begins, this link's
-        // included: one opened without that mark by a library of ours is not handed on.
-        libc::syscall(libc::SYS_close_range, 3 as libc::c_uint, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC);
+        // Every descriptor but the three standard ones and this link, which closes as the program
+        // begins. Closed now and not then: held here, a connection of ours would stay open, and a
+        // name owned with it, if our process ended meanwhile.
+        let link_number = link as libc::c_uint;
+        libc::syscall(libc::SYS_close_range, 3 as libc::c_uint, link_number - 1, 0 as libc::c_uint);
+        libc::syscall(libc::SYS_close_range, link_number + 1, libc::c_uint::MAX, 0 as libc::c_uint);
 
         say(link, HELD, libc::getpid());
         let mut word = 0u8;
