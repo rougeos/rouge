@@ -48,6 +48,14 @@ Besides these, state that belongs to one screen is kept once (R):
   arrow's picture.
 - 5 of `Udev`: the flip in flight, its watchdog, the connector, the mode's size, and the blur's and
   the shrunk picture's cache. The headless backend has the same.
+- 4 more, found when step 1 was begun (R). They hold what the last frame showed, whichever screen it
+  was for, so a second screen drawn in turn would overwrite them:
+  - how each window's corners were cut (`round_shown`): a frame of one screen would mark a new cut as
+    shown on the other, where the old corners would stay;
+  - the pieces wanted of the painter (`wanted`): a theme could switch when one screen's pieces are
+    ready and the other's are not;
+  - the popups shown (leaving.rs): these keep their screen now;
+  - the tints of the grips, a check's picture: they would be made again at every frame.
 
 What already takes several (R): the library's `Space` holds any number of outputs at places in one
 plane of points, and sends each surface its enter and leave. Layer surfaces are kept by output.
