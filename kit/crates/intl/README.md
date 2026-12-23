@@ -60,8 +60,10 @@ label.set(texts.text(&serde_json::from_str(received)?));
   a catalog for. A message that catalog lacks is looked for in the language's parents (`fr-CA`,
   then `fr`), then in English. It is never shown in the person's second language: one window does
   not mix two.
-- With no text at all, the person sees "This message cannot be shown.", and the domain and the id
-  go to the error output. That line can be translated too, in the domain `kit-intl`.
+- With no text at all, the person sees "This message cannot be shown." That line can be translated
+  too, in the domain `kit-intl`.
+- The domain and the id then go to the error output, each once. After a hundred lines one more says
+  that no more are told, so another program's messages cannot fill the journal.
 - When the languages change, make another `Texts`.
 
 ## Catalogs
@@ -122,9 +124,8 @@ file first, then both.
 
 `tests/conformance.sh` runs Unicode's own cases, by hand: it fetches them into `build/`, and no run
 of the checks does. On 2026-12-23, of the 133 messages that are not MF2 all were refused. Of the
-others we read, all gave the same but three kinds, in 18 cases:
+others we read, all gave the same but two kinds, in 15 cases:
 
 - two variants with the same keys are read, and the first is taken;
-- a number written in the message is shown as it is written, whatever its function (`{4.20 :integer}`
-  gives 4.20), and so is a text given for a number;
-- of a number's options only `select` is followed; `minimumFractionDigits` is read and changes nothing.
+- a value written in the message is shown as it is written, whatever its function (`{4.20 :integer}`
+  gives 4.20), and so is a text given for a number.
