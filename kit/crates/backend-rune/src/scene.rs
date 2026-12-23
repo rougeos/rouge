@@ -246,9 +246,9 @@ fn learn(f: &PaintFrame<'_>) {
 
 /// A scene's plain form, where scenes are not drawn: `dust`, a flat color near its own; `liquid`,
 /// nothing when the interface draws its pill (its shape), else its pill at rest while shown
-/// (scene/liquid.rs); `gold`, its ground's color under its veil, and its front layer (over a shape) nothing, so
-/// the shape (the clock) is as it always is; another, the flat color. A sign-in move has no plain
-/// form: what moves is the fade of the screen around it.
+/// (scene/liquid.rs); `gold`, its ground's color under its veil, and its front layer (over a shape)
+/// nothing, so the shape (the clock) is as it always is; another, the flat color. A sign-in move
+/// has no plain form: what moves is the fade of the screen around it.
 fn plain(scene: Option<&str>, params: Option<&std::collections::BTreeMap<String, f32>>, shape: Option<&str>) -> El {
     match scene {
         Some("liquid") => liquid::plain(params, shape.is_some_and(|k| !k.is_empty())),

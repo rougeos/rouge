@@ -42,6 +42,9 @@ Each entry says what changed, and one of:
   - What it costs: the drawing's memory while it moves, about 20 MB for a whole screen of 1440 by
     900 at scale 2. For a small thing (a menu, a popover) `enter-scale` is enough.
 
+- **New. A `CrossFade` can take 600 ms: `duration={600}`** (T310), beside 200, 250 and 300. It is for
+  a whole screen's background going into another. The default is still 250.
+
 - **Note. An app that closes a window and opens another no longer ends by itself, on our
   compositor** (T668, T766). An app that runs without a window could end as its window closed, or
   as it opened the next one, with the line "the toplevel is gone" or with none. It was a fault of

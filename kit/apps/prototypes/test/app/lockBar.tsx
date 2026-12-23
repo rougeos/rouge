@@ -1,4 +1,4 @@
-// The lock screen's layout D under test (test/behaviour.py, lock_bar_checks), as the owner settled
+// The lock screen's layout D under test (test/lock_screen.py, lock_bar_checks), as the owner settled
 // it (T310): one person in the middle, every control and the people in one bar at the top right,
 // over the gold in the chosen person's color, a laptop's bar, "Signed in" under the field, the
 // screen's corners rounded at 16 pt. Eight people, so that the bar's "+n" menu is there too; frozen

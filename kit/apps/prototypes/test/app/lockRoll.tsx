@@ -1,4 +1,4 @@
-// The lock screen's clock rolling to the next minute (test/behaviour.py, lock_roll_checks; T310):
+// The lock screen's clock rolling to the next minute (test/lock_screen.py, lock_roll_checks; T310):
 // the settled design, layout D over the gold with the time lit by the scene, at 10:29; a button
 // at the bottom left moves it on a minute, so that two digits roll (10:29 to 10:30). Over the gold
 // the scene draws the time from a mask of the time's box, and a digit outside the box would be cut

@@ -22,8 +22,6 @@ timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry notificationsOnB
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry appearance.tsx --css app.css --out dist/appearance.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry focusWithin.tsx --css app.css --out dist/focusWithin.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lock.tsx --css app.css --out dist/lock.mjs
-timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lockBar.tsx --css app.css --out dist/lockBar.mjs
-timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry lockRoll.tsx --css app.css --out dist/lockRoll.mjs
 timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry combined.tsx --css app.css --out dist/combined.mjs
 # The Files and Messages prototypes as windows of their own (T304), from their own folders.
 (cd "$kit/apps/prototypes/files" && timeout 120 node "$kit/packages/cli/node/cli.mjs" build --entry main.tsx --css ../app.css --out dist/app.mjs)
