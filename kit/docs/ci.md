@@ -344,6 +344,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
 | `min-prop` (the smallest size a window gives itself, T439) | 11 (hosted, arm64) | 4 |
 | `kept-size` (a window opens at the size the person left it, T565) | 21 (hosted, arm64) | 2 |
+| `list-ends` (a list keeps its end when its window's width and height change in one step, T307; needs the renderer patch) | 21 to 26 (hosted, arm64) | 1 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
 | `pinch` (a touchpad's pinch reaches `onZoom`, T1025) | not measured yet | 2 |
@@ -397,6 +398,7 @@ seconds either way; x86_64 gives the same order):
 | `field-caret` (where a field's caret is, told and asked, and a long text opened where it was; T791, added after the measure) | 10 | 3 |
 | `shorter-field` (a field that gets shorter keeps its caret's line in view, on both painters; T900, added after the measure) | 22 on a hosted runner | 3 |
 | `text-foot` (a press and a drag in the empty foot of a text area; T901, added after the measure) | 17 on a hosted runner | 3 |
+| `soft-hyphens` (a line that ends at a soft hyphen shows a hyphen; T958, added after the measure) | 8 on a hosted runner | 3 |
 | `menu-ring` (no focus ring around a menu or a web view's surface after a key press, by pictures; T697, added after the measure) | about 25, by its waits | 3 |
 | `live-query` (one click drawn whole in the next frame by every live query that reads it, T396, added after the measure) | 14 on the remote machine, the suite's builds of the test apps included | 3 |
 | `truncate-middle` (a name cut in its middle against every cut that could have been made, and the tooltip that shows it whole; T861, added after the measure) | 13 (run 51375305570) | 3 |
@@ -478,7 +480,9 @@ after two forced collections and the backend's release of free memory to the sys
 off (by the 20th close): what is in use grows within 2 MB from close 40 to 60, and the private
 memory at the 60th close is within 34 MB of the windowless start's. Ten runs sat 20.1 to 24.1 MB
 over the start; the reconciler keeping removed descendants (a leak at each close), 170 MB; the
-core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. `list-cycles`, a
+core's node map kept (a fault that is bounded, so no growth), 47.1 to 50.8 MB. That last figure is from
+before T581: the map's slots now hold a pointer and not the node, so a map kept empty is by its size
+about 0.1 MB, and this case no longer sees it. `list-cycles`, a
 list of 1,000 template rows opened and closed 30 times: what is in use at the 30th close within
 2 MB of the tenth.
 

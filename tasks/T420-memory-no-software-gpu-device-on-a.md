@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T20:38Z
+updated: 2026-12-23T21:03Z
 ---
 
 ## Goal
@@ -34,3 +34,6 @@ It matters where there is no GPU by design: the agents' own desktops, and every 
   - A new check, drawn-on.no-card. Nothing is compiled or measured yet: the job waits for T421's to end.
 - 2026-12-23T20:38Z The patch compiles, and its own test passes: nine machines made of files, with and without a card, a virtual machine with and without 3D, and one that cannot be read (gh-51431643297).
   - That job stopped there by a mistake in its script, before the drawing check and the memory figures. It runs again after T421's job.
+- 2026-12-23T21:03Z The first trial was right to fail (gh-51435736483): with the patch a window says "this machine has no graphics card", but the drivers were loaded all the same, and the memory was the same as before (demo 41.5 MB, Tasks 117).
+  - The new check found it. The renderer also looks for a GPU as the app starts, before any window. The patch now covers both places (67c0115ca on kit/t420-no-card), and is tried again.
+  - The check fails on today's module too, as it should.

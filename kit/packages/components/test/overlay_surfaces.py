@@ -46,11 +46,13 @@ What it reports, for each path:
   with a menu open, the pointer on the next title opens that one's in its place, with no press, and
   the keyboard is in it (Down, Return);
 - `os.<path>.reader`: the menu as an assistive client has it over the accessibility bus, in a session
-  of its own with the client there first: `items`, its rows in their order; `focus`, on the row Down
+  of its own with the client there first: `items`, its rows in their order; `menu`, each row held by
+  the menu itself, with no group between (VoiceOver's press needs it); `focus`, on the row Down
   moves to; `press`, a row pressed from the bus is picked; `gone`, the closed menu's rows answer
-  nothing; `submenu-focus`, on a submenu's row as Right opens it and Down moves in it, and on the
-  first menu's row again once Left has closed it; `submenu`, the submenu's rows, one of them pressed
-  from the bus.
+  nothing; `select`, a select's options held by the list box itself, where Down only moves and a
+  row pressed from the bus is chosen; `submenu-focus`, on a submenu's row as Right opens it and Down
+  moves in it, and on the first menu's row again once Left has closed it; `submenu`, the submenu's
+  rows, one of them pressed from the bus.
 
 Whether a popup's menu is open is read from the backend's trace (KIT_OVERLAY_TRACE: opened, then
 not closed or dismissed since), never from the inspect tree: read from the tree while a popup's items
@@ -828,6 +830,13 @@ def rows_focused(client, rows):
     return [n["name"] for n in rows if FOCUSED in client.node(n["path"])["states"]]
 
 
+def holders(client, rows):
+    """The role and the name of what holds each row directly, each once. Role 33 is a menu, 98 a list box."""
+    above = [re.findall(r"'(/[^']*)'", client.prop(n["path"], "Accessible", "Parent")) for n in rows]
+    held = [client.node(p[-1]) if p else {"role": "?", "name": ""} for p in above]
+    return sorted({(n["role"], n["name"]) for n in held})
+
+
 def press_row(client, row):
     """A row pressed from the bus; its answer, "" when the bus refuses the call (atspi.py)."""
     return client.call(row["path"], "org.a11y.atspi.Action.DoAction", "0")
@@ -847,6 +856,9 @@ def read(work, surfaces):
         open_menu(a, ctl, w)
         rows = rows_read(client, names)
         check(f"os.{path}.reader.items", [n["name"] for n in rows] == names, {"rows": [(n["role"], n["name"]) for n in rows], "open": is_open(a)})
+        # A group between a menu and its rows takes VoiceOver's own press from them (macOS).
+        held = holders(client, rows)
+        check(f"os.{path}.reader.menu", held == [("33", "Edge")], {"held by": held})
         moves = []
         for name in names[:2]:
             key(ctl, DOWN)
@@ -859,6 +871,26 @@ def read(work, surfaces):
         check(f"os.{path}.reader.press", bool(charlie) and readout(a, "out-picked") == "charlie" and shut, {"answered": answer, "picked": readout(a, "out-picked"), "closed": shut})
         answers = lambda: [n["name"] for n in rows if client.prop(n["path"], "Accessible", "Name")]
         check(f"os.{path}.reader.gone", bool(rows) and shut and bool(wait_for(lambda: not answers(), 3)), {"still answer": answers()})
+        close_all(a, ctl)
+
+        # A select's list: held by the list box itself, the arrows only move, a press chooses.
+        b = find(a.tree(), "edge-select")["bounds"]
+        click(ctl, w["x"] + b[0] + b[2] / 2, w["y"] + b[1] + b[3] / 2)
+        names = ["Small", "Medium", "Large", "Larger", "Largest"]
+        rows = rows_read(client, names)
+        held = holders(client, rows)
+        key(ctl, DOWN)
+        moved = bool(wait_for(lambda: rows_focused(client, rows) == ["Large"], 3))
+        settle(a)
+        # Choosing closes it. (The window's readouts are not in its tree while a list is open in it.)
+        still = is_open(a, "edge-select-list")
+        larger = next((n for n in rows if n["name"] == "Larger"), None)
+        answer = press_row(client, larger) if larger else None
+        shut = bool(wait_for(lambda: not is_open(a, "edge-select-list"), 3))
+        settle(a)
+        check(f"os.{path}.reader.select", [n["name"] for n in rows] == names and held == [("98", "Size")] and moved and still
+              and readout(a, "out-picked") == "larger" and shut,
+              {"rows": [(n["role"], n["name"]) for n in rows], "held by": held, "moved": moved, "open after Down": still, "picked": readout(a, "out-picked"), "answered": answer, "closed": shut})
         close_all(a, ctl)
 
         # A submenu, opened with the keys: Down to its item, the first, then Right.

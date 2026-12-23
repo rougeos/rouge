@@ -480,11 +480,50 @@ function withHost() {
   const work = [];
   let quits = 0;
   const controls = controlled({
-    setUnfinishedWork(value) { work.push(value); },
+    setUnfinishedWork(value) { work.push(value); return true; },
     quit() { quits++; },
   });
   return { ...controls, work, quits: () => quits, question: () => controls.queue.snapshot().quit };
 }
+
+test("uncovered work and conflicts take priority over results that can be dismissed", async () => {
+  const { queue, calls, start, row, work } = withHost();
+  const reason = (...visible) => queue.windowReason(new Set(visible));
+  const failed = start("one", "move");
+  await calls[0].finish({ kind: "otherVolume" });
+  assert.equal(reason(), "result");
+  assert.equal(work.at(-1), undefined);
+  const active = start("two");
+  assert.equal(reason(), "work");
+  assert.equal(reason(active), "result");
+  assert.equal(reason(active, failed), undefined);
+  await calls[1].finish({ kind: "exists" });
+  assert.equal(reason(), "work");
+  assert.equal(work.at(-1).summary, "Copying 1 item");
+  queue.cancel(row(active));
+  assert.equal(reason(), "result");
+  assert.equal(work.at(-1), undefined);
+  queue.dismiss(row(failed));
+  assert.equal(reason(), undefined);
+});
+
+test("an uncertain move is a result, never a retry or a reason to hold Quit", async () => {
+  for (const destinationStatus of ["confirmed", "changed", "unverified"]) {
+    const { queue, calls, start, row, work, question } = withHost();
+    const id = start("one", "move");
+    const ask = work.at(-1).onQuitRequest;
+    await calls[0].finish({ kind: "moved", destinationStatus });
+    assert.equal(queue.windowReason(new Set()), destinationStatus === "confirmed" ? undefined : "result");
+    assert.equal(queue.windowReason(new Set([id])), undefined);
+    assert.equal(work.at(-1), undefined);
+    ask();
+    assert.equal(question(), undefined);
+    queue.retry(row(id));
+    assert.equal(calls.length, 1);
+    queue.end();
+    assert.equal(queue.windowReason(new Set()), undefined);
+  }
+});
 
 test("Quit reuses one question and only publishes the operation and count", async () => {
   const { queue, calls, start, work, quits, question } = withHost();
@@ -628,31 +667,166 @@ test("a conflict alone blocks Finish, and an unanswered question expires when wo
   assert.equal(quits(), 1);
 });
 
-test("a failed host notification cannot prevent dispatch, settlement or the next transfer", async () => {
-  const lines = [];
-  const { queue, start, row, calls } = controlled({
+test("refusal before a batch starts none, later refusal retains the ids and a late commit", async () => {
+  const selection = ["a", "b", "c"].map(name => ({
+    request: { operation: "copy", source: "", destination: "To", name }, binding: binding(),
+  }));
+  for (const allow of [0, 1, 2]) {
+    let asks = 0;
+    const { queue, calls, row } = controlled({
+      setUnfinishedWork() { return ++asks <= allow; },
+      quit: assert.fail,
+    });
+    const ids = queue.enqueueAll(selection);
+    assert.equal(calls.length, allow);
+    if (!allow) {
+      assert.equal(ids, undefined);
+    } else {
+      assert.equal(ids.length, 3);
+      await calls[0].finish(copied(5));
+      assert.equal(row(ids[0]).phase, "completed");
+      if (allow === 2) await calls[1].finish({ kind: "canceled" });
+      assert.equal(row(ids[2]).phase, "canceled");
+    }
+    assert.equal(asks, allow + 1);
+    assert.equal(queue.windowReason(new Set()), undefined);
+    assert.equal(queue.snapshot().quit.phase, "ended");
+  }
+});
+
+test("a failed announcement leaves waiting jobs retryable without stopping an active job", async () => {
+  for (const hasActive of [false, true]) {
+    let broken = false;
+    const { queue, calls, start, row } = controlled({
+      setUnfinishedWork() {
+        if (broken) throw new Error("unavailable");
+        return true;
+      },
+      quit: assert.fail,
+    });
+    const active = hasActive && start("active");
+    broken = true;
+    const ids = queue.enqueueAll(["one", "two"].map(name => ({
+      request: { operation: "copy", source: "", destination: "To", name }, binding: binding(),
+    })));
+    assert.equal(calls.length, Number(hasActive));
+    assert.deepEqual(ids.map(id => row(id).phase), ["failed", "failed"]);
+    assert.equal(queue.windowReason(new Set()), hasActive ? "work" : "result");
+    broken = false;
+    queue.retry(row(ids[0]));
+    assert.equal(calls.at(-1).request.id, ids[0]);
+    assert.equal(calls.at(-1).request.attempt, 2);
+    if (active) {
+      assert.equal(calls[0].signal.aborted, false);
+      await calls[0].finish(copied(4));
+      assert.equal(row(active).phase, "completed");
+    }
+    await calls.at(-1).finish(copied(5));
+    assert.equal(row(ids[0]).phase, "completed");
+    assert.equal(row(ids[1]).phase, "failed");
+    assert.equal(queue.windowReason(new Set()), "result");
+    assert.equal(queue.windowReason(new Set([ids[1]])), undefined);
+  }
+});
+
+test("a failed summary or clear preserves commits and cannot swallow the next Quit", async () => {
+  for (const persistent of [false, true]) {
+    let ask, quits = 0, clears = 0, broken = false;
+    const { calls, start, row } = controlled({
+      setUnfinishedWork(work) {
+        if (!work) clears++;
+        if (broken && (work || persistent || clears === 1)) throw new Error("unavailable");
+        ask = work?.onQuitRequest;
+        return true;
+      },
+      quit() { quits++; },
+    });
+    const first = start("one");
+    const second = start("two");
+    broken = true;
+    await calls[0].finish(copied(5));
+    assert.equal(calls[1].signal.aborted, false);
+    await calls[1].finish(copied(4));
+    assert.equal(clears, 2);
+    if (persistent) ask();
+    else assert.equal(ask, undefined);
+    assert.equal(quits, Number(persistent));
+    assert.equal(row(first).phase, "completed");
+    assert.equal(row(second).phase, "completed");
+  }
+});
+
+test("each Keep Both and retry needs a fresh answer, even for the same count", async () => {
+  for (const kind of ["exists", "failed"]) {
+    const summaries = [];
+    const { queue, calls, start, row } = controlled({
+      setUnfinishedWork(work) {
+        if (!work) return true;
+        summaries.push(work.summary);
+        return summaries.length === 1;
+      },
+      quit: assert.fail,
+    });
+    const id = start("private");
+    await calls[0].finish({ kind });
+    if (kind === "exists") {
+      queue.propose(row(id).conflict, "other");
+      queue.keepBoth(row(id).conflict);
+    } else queue.retry(row(id));
+    assert.deepEqual(summaries, ["Copying 1 item", "Copying 1 item"]);
+    assert.equal(calls.length, 1);
+    assert.equal(row(id).phase, "canceled");
+  }
+});
+
+test("a job canceled inside its announcement cannot pass the answer to a replacement", async () => {
+  const summaries = [];
+  const { queue, calls, start, row } = controlled({
     setUnfinishedWork(work) {
-      lines.push(work?.summary);
-      throw new Error("host unavailable");
+      summaries.push(work?.summary);
+      if (summaries.length === 1) {
+        queue.cancel(queue.snapshot().transfers[0]);
+        start("replacement");
+      }
+      return true;
     },
     quit: assert.fail,
   });
-  const first = start("Confidential");
-  start("Secret");
-  const last = start("Private");
-  await calls[0].finish(copied(5));
-  assert.equal(row(first).phase, "completed");
-  assert.equal(calls[2].request.id, last);
-  await calls[1].finish(copied(4));
-  await calls[2].finish(copied(3));
-  assert.deepEqual(lines, ["Copying 1 item", "Copying 2 items", "Copying 3 items", "Copying 2 items", "Copying 1 item", undefined]);
-  assert.equal(queue.snapshot().quit, undefined);
+  const id = start("first");
+  assert.equal(row(id).phase, "canceled");
+  assert.deepEqual(summaries, ["Copying 1 item", "Copying 1 item"]);
+  assert.deepEqual(calls.map(call => call.request.name), ["replacement"]);
+  await calls[0].finish(copied(1));
+  assert.equal(summaries.at(-1), undefined);
+});
+
+test("a producer enqueueing another job cannot lend it its own answer", async () => {
+  const events = [];
+  const gate = Promise.withResolvers();
+  const start = name => queue.enqueue({ operation: "copy", source: "", destination: "To", name }, binding());
+  const queue = new TransferQueue(({ name }) => {
+    events.push(name);
+    if (name === "first") start("second");
+    return gate.promise;
+  }, () => 0, {
+    setUnfinishedWork(work) {
+      events.push(work.summary);
+      return events.length === 1;
+    },
+    quit: assert.fail,
+  });
+  const id = start("first");
+  assert.deepEqual(events, ["Copying 1 item", "first", "Copying 2 items"]);
+  gate.resolve(copied(1));
+  await gate.promise;
+  assert.equal(queue.snapshot().transfers[0].id, id);
+  assert.deepEqual(queue.snapshot().transfers.map(row => row.phase), ["completed", "canceled"]);
 });
 
 test("a failed Quit leaves the empty queue available without repeating a committed job", async () => {
   let ask;
   const { queue, start, calls, row } = controlled({
-    setUnfinishedWork(work) { ask = work?.onQuitRequest; },
+    setUnfinishedWork(work) { ask = work?.onQuitRequest; return true; },
     quit() { throw new Error("host unavailable"); },
   });
   const first = start("first");
@@ -685,7 +859,7 @@ test("the first notification can request Quit and cancel one job from a complete
   assert.deepEqual(snapshots[0].map(job => job.id), ids);
   assert.deepEqual(snapshots[0].map(job => job.isQueued), [false, false, true, true]);
   assert.equal(snapshots.at(-1)[2].result.kind, "canceled");
-  assert.deepEqual(work.map(entry => entry.summary), ["Copying 4 items", "Copying 3 items"]);
+  assert.deepEqual(work.map(entry => entry.summary), ["Copying 4 items", "Copying 4 items", "Copying 3 items"]);
   assert.equal(question().phase, "finish");
   assert.equal(queue.enqueueAll(selection), undefined);
   assert.equal(calls.length, 2);

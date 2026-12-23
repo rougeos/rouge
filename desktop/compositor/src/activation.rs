@@ -17,7 +17,6 @@
 //!   it with `{:?}`: neither it nor its data is ever formatted here.
 
 use std::{
-    collections::HashMap,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -27,7 +26,10 @@ use std::{
 
 use smithay::{
     desktop::Window,
-    input::Seat,
+    input::{
+        Seat,
+        keyboard::{ModifiersState, keysyms},
+    },
     reexports::{
         calloop::{LoopHandle, ping::make_ping},
         wayland_server::{Resource, backend::ClientId, protocol::wl_surface::WlSurface},
@@ -38,6 +40,7 @@ use smithay::{
 
 use crate::{
     clients::Key,
+    dialogs::parents,
     feed::Owner,
     launched::{Answer, Asked, Judge, Process, WAITING},
     state::{ClientState, Comp, WinData, client_id, win_id},
@@ -66,6 +69,34 @@ const SERIALS: usize = 16;
 /// Two plain keys this close are typing: no program that starts then was
 /// asked for (`Presses::launching`).
 const TYPING: Duration = Duration::from_secs(1);
+
+/// What a press is, as far as typing goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stroke {
+    /// It asks for something: Return, Escape (to go away), a key with Ctrl, Alt
+    /// or Super, a button.
+    Command,
+    Tab,
+    /// Right after a Tab it asks for something too: it presses the control
+    /// that the person went to.
+    Space,
+    /// Any other key.
+    Plain,
+}
+
+impl Stroke {
+    /// A press of the key that gives `sym`, with the modifiers that are `held`.
+    pub fn of(sym: u32, held: &ModifiersState) -> Self {
+        match sym {
+            _ if held.ctrl || held.alt || held.logo => Stroke::Command,
+            keysyms::KEY_Return | keysyms::KEY_KP_Enter | keysyms::KEY_Escape => Stroke::Command,
+            // (With Shift, it goes back.)
+            keysyms::KEY_Tab | keysyms::KEY_ISO_Left_Tab => Stroke::Tab,
+            keysyms::KEY_space => Stroke::Space,
+            _ => Stroke::Plain,
+        }
+    }
+}
 
 /// Why a token opens nothing. For the log and the tests, never told a client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,8 +143,9 @@ struct Press<C> {
 pub struct Presses<C> {
     last: Option<Press<C>>,
     count: u64,
-    /// When the last press was a plain key: its time, never which.
-    plain: Option<Instant>,
+    /// When the last press was a plain key: its time, and whether it was a
+    /// Tab; never which other.
+    plain: Option<(Instant, bool)>,
     closed: Option<Closed<C>>,
 }
 
@@ -137,12 +169,17 @@ impl<C> Default for Presses<C> {
 impl<C: PartialEq> Presses<C> {
     /// The person pressed a key or a button, sent to no client so far. Every
     /// token made before opens nothing from now on. `step`: now, in the
-    /// kernel's steps. `plain`: a key that may be typing, so neither Return
-    /// nor one with Ctrl, Alt or Super.
-    pub fn pressed(&mut self, now: Instant, step: u64, plain: bool) {
+    /// kernel's steps.
+    pub fn pressed(&mut self, now: Instant, step: u64, stroke: Stroke) {
         self.count += 1;
-        let typed = plain && self.plain.is_some_and(|t| now.saturating_duration_since(t) <= TYPING);
-        self.plain = plain.then_some(now);
+        let before = self.plain;
+        let is_plain = match stroke {
+            Stroke::Command => false,
+            Stroke::Space => before.is_none_or(|(_, was_tab)| !was_tab),
+            Stroke::Tab | Stroke::Plain => true,
+        };
+        let typed = is_plain && before.is_some_and(|(t, _)| now.saturating_duration_since(t) <= TYPING);
+        self.plain = is_plain.then_some((now, stroke == Stroke::Tab));
         self.last = Some(Press { number: self.count, to: None, serials: Vec::new(), at: now, step, used: false, typed });
     }
 
@@ -167,6 +204,11 @@ impl<C: PartialEq> Presses<C> {
         }
     }
 
+    /// The number of the last press.
+    pub fn number(&self) -> u64 {
+        self.count
+    }
+
     /// When that press was made, if it is the last one.
     pub fn made(&self, press: u64) -> Option<Instant> {
         self.last.as_ref().filter(|p| p.number == press).map(|p| p.at)
@@ -176,6 +218,14 @@ impl<C: PartialEq> Presses<C> {
     /// once there is a lock: no press counts, nor a window that went.
     pub fn forget(&mut self) {
         (self.last, self.closed) = (None, None);
+    }
+
+    /// A dialog of `client`'s over another app's window takes the keyboard by
+    /// itself: what was pressed elsewhere before has led to it, and leads to no
+    /// window after it; nor does one follow another client's that went.
+    pub fn led_to(&mut self, client: &C) {
+        self.last.take_if(|p| p.to.as_ref().is_some_and(|to| to != client));
+        self.closed.take_if(|c| c.client != *client);
     }
 
     /// A window of `client`'s goes that had the keyboard. However many go
@@ -201,6 +251,12 @@ impl<C: PartialEq> Presses<C> {
         if let Some(c) = &mut self.closed {
             c.used = true;
         }
+    }
+
+    /// Whether the person types: the last press was a plain key right after
+    /// another, and no longer ago than two of them are apart.
+    pub fn is_typing(&self, now: Instant) -> bool {
+        self.last.as_ref().is_some_and(|p| p.typed && now.saturating_duration_since(p.at) <= TYPING)
     }
 
     /// The press a program that connects now may have been started for: its
@@ -386,7 +442,7 @@ impl Activation {
     /// For the check: a press of nobody's in particular, and a good token
     /// for it, as the person's own start of an app gives one.
     pub fn press_token(&mut self) -> String {
-        self.presses.pressed(Instant::now(), crate::launched::step_now(), false);
+        self.presses.pressed(Instant::now(), crate::launched::step_now(), Stroke::Command);
         let press = self.presses.last.as_ref().map(|p| p.number);
         let (token, data) = self.state.create_external_token(None::<XdgActivationTokenData>);
         data.user_data.insert_if_missing_threadsafe(|| Grant { press, answer: None, maker: None, gone: Arc::default() });
@@ -526,7 +582,7 @@ impl Comp {
     /// waited for no longer (opening.rs). None: nobody has it, nor had it.
     /// `Err`: somebody had it and no window is left, or a layer surface has it
     /// that no window waits for, or that a window would take it from.
-    fn keyboard_window(&self) -> Result<Option<Window>, ()> {
+    pub(crate) fn keyboard_window(&self) -> Result<Option<Window>, ()> {
         let focus = self.seat.get_keyboard().and_then(|k| k.current_focus()).filter(|f| f.alive());
         let is_exclusive = self.exclusive_layer().is_some();
         if is_exclusive || (self.is_opening() && focus.is_none()) {
@@ -548,15 +604,25 @@ impl Comp {
     /// for it. A window that waits for a layer surface to let the keyboard go
     /// counts as having it, and the new one waits in its place
     /// (`focus_window`).
+    ///
+    /// A dialog goes by the window it belongs to: it takes the keyboard from
+    /// that window, whichever app each is of; from another app's not while the
+    /// person types there. So a dialog of another app's window never comes
+    /// forward because its own app has the keyboard somewhere else. And no
+    /// window takes it by itself from another app's dialog but a dialog of that
+    /// one: not one that only has the same parent, nor for a press or a window
+    /// of before (`Presses::led_to`) (T664; dialogs.rs, rule 1).
     pub fn opens_in_front(&self, window: &Window) -> Option<InFront> {
         let client = client_id(window);
         let Activation { presses, life, .. } = &self.activation;
+        let (now, is_others) = (Instant::now(), self.is_of_another_app(window));
         match self.keyboard_window() {
             Ok(None) => Some(InFront::Free),
             // The person waits for another app's (opening.rs).
             _ if self.is_opening() => None,
-            Ok(Some(w)) if client_id(&w) == client => Some(InFront::Free),
-            Ok(Some(_)) => client.filter(|c| presses.follows(c, Instant::now(), *life)).map(|_| InFront::Follows),
+            Ok(Some(w)) if client_id(&w) == client && !is_others => Some(InFront::Free),
+            Ok(Some(w)) if parents(window).any(|p| p == w) && (client_id(&w) == client || !presses.is_typing(now)) => Some(InFront::Free),
+            Ok(Some(_)) => client.filter(|c| !is_others && presses.follows(c, now, *life)).map(|_| InFront::Follows),
             Err(()) => None,
         }
     }
@@ -564,25 +630,12 @@ impl Comp {
     /// A new window that does not take the keyboard by itself, just shown: it
     /// goes directly under the window that has it, or under the window that
     /// one is a dialog of, so that it covers nothing the person is at; if it
-    /// is a dialog itself, directly over its parent. If the last press asked
-    /// for it, by a token, by starting its program or by going to its app, it
-    /// comes forward from there before it is drawn; else it asks for
-    /// attention.
+    /// is a dialog itself, directly over its parent (dialogs.rs, `stack`). If
+    /// the last press asked for it, by a token, by starting its program or by
+    /// going to its app, it comes forward from there before it is drawn; else it
+    /// asks for attention.
     pub fn open_unasked(&mut self, window: &Window) {
-        let others: Vec<Window> = self.space.elements().filter(|w| *w != window).cloned().collect();
-        let places: HashMap<_, _> = others.iter().enumerate().filter_map(|(i, w)| Some((w.toplevel()?.wl_surface().id(), i))).collect();
-        let parent = |w: &Window| places.get(&w.toplevel()?.parent()?.id()).copied();
-        let above = parent(window).map(|p| p + 1).unwrap_or_else(|| {
-            let has_it = self.keyboard_window().ok().flatten().filter(|h| h != window);
-            let mut at = others.iter().rposition(|w| has_it.as_ref().is_none_or(|h| h == w)).unwrap_or(0);
-            while let Some(p) = others.get(at).and_then(parent).filter(|p| *p < at) {
-                at = p;
-            }
-            at
-        });
-        for w in &others[above..] {
-            self.space.raise_element(w, false);
-        }
+        self.stack(window);
         if let Some(d) = window.user_data().get::<std::cell::RefCell<WinData>>() {
             d.borrow_mut().unasked = true;
         }
@@ -596,14 +649,17 @@ impl Comp {
         // program started for it. A press that was typing is neither
         // (`launching`): its app opens windows in front while it has the
         // keyboard, and not once the person's own click has brought another
-        // window forward.
+        // window forward. Nor is a press in a window of its own app, or one that
+        // its program was started for, one for a dialog of another app's window
+        // (T664): the person was in that one.
         let client = surface.client();
-        let its = a.presses.launching(Instant::now(), a.life).filter(|(_, to, _)| client.as_ref().is_some_and(|c| c.id() == **to)).map(|(n, ..)| n);
+        let is_others = self.is_of_another_app(window);
+        let its = a.presses.launching(Instant::now(), a.life).filter(|(_, to, _)| !is_others && client.as_ref().is_some_and(|c| c.id() == **to)).map(|(n, ..)| n);
         if its.is_some() {
             self.activation_use(its, surface);
             return;
         }
-        let asked = client.and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
+        let asked = client.filter(|_| !is_others).and_then(|c| self.dh.backend_handle().get_client_data(c.id()).ok()).and_then(|d| d.downcast_ref::<ClientState>()?.asked.clone());
         match asked.map(|a| (a.answer.get(), a)) {
             Some((Some(true), a)) => self.activation_use(Some(a.press), surface),
             Some((None, a)) if self.activation.wait_for(&surface, a.press, &a.answer) => {}
@@ -615,7 +671,7 @@ impl Comp {
     /// person did not ask for it. Nothing moves. Until it has the keyboard,
     /// or is no longer shown. Every refusal ends here, and it is one only when
     /// nothing is left that could still say that the person did ask.
-    fn ask_attention(&mut self, w: &Window, why: Refusal) {
+    pub(crate) fn ask_attention(&mut self, w: &Window, why: Refusal) {
         if w.toplevel().is_some_and(|t| self.activation.is_open(t.wl_surface())) {
             return;
         }
@@ -696,7 +752,7 @@ mod tests {
 
     /// A press sent to `to` with `serial`.
     fn press(p: &mut Presses<u32>, to: u32, serial: u32, now: Instant) {
-        p.pressed(now, STEP, false);
+        p.pressed(now, STEP, Stroke::Command);
         p.sent(to, serial);
     }
 
@@ -735,7 +791,7 @@ mod tests {
         assert!(p.follows(&MAIL, later(19), LIFE), "10 s from the last that went");
         assert!(!p.follows(&MAIL, later(20), LIFE), "and no more");
         goes(&mut p, 3);
-        p.pressed(t, STEP, true);
+        p.pressed(t, STEP, Stroke::Plain);
         assert!(!p.follows(&MAIL, t, LIFE), "after a key");
         goes(&mut p, 4);
         p.forget();
@@ -745,6 +801,69 @@ mod tests {
         assert!(p.follows(&MAIL, t, LIFE));
         p.forget();
         assert!(!p.follows(&MAIL, t, LIFE), "after the way out, with no press before it either");
+    }
+
+    #[test]
+    fn once_another_app_s_dialog_has_taken_the_keyboard_no_press_of_before_opens_a_window() {
+        const FILES: u32 = 90;
+        let (mut p, t) = (Presses::default(), Instant::now());
+        press(&mut p, MAIL, 7, t);
+        p.closes(MAIL, t);
+        p.led_to(&FILES);
+        assert!(p.launching(t, LIFE).is_none() && !p.follows(&MAIL, t, LIFE));
+        assert!(p.request(&MAIL, Some(7), None, true, t, LIFE).is_err() && p.spend(Some(1), t, LIFE).is_err());
+        // The dialog's app's own, and the press on it before it is sent, stay.
+        press(&mut p, FILES, 8, t);
+        p.closes(FILES, t);
+        p.led_to(&FILES);
+        assert!(p.launching(t, LIFE).is_some() && p.follows(&FILES, t, LIFE));
+        p.pressed(t, STEP, Stroke::Command);
+        p.led_to(&FILES);
+        p.sent(FILES, 9);
+        assert_eq!(p.request(&FILES, Some(9), None, true, t, LIFE), Ok(3));
+    }
+
+    #[test]
+    fn two_plain_keys_soon_after_each_other_are_typing_for_a_moment() {
+        let (mut p, t) = (Presses::<u32>::default(), Instant::now());
+        let at = |ms| t + Duration::from_millis(ms);
+        assert!(!p.is_typing(t), "no press at all");
+        p.pressed(at(0), STEP, Stroke::Plain);
+        assert!(!p.is_typing(at(0)), "one key");
+        p.pressed(at(200), STEP, Stroke::Plain);
+        assert!(p.is_typing(at(200)) && p.is_typing(at(1200)));
+        assert!(!p.is_typing(at(1201)), "a while after the last");
+        p.pressed(at(400), STEP, Stroke::Command);
+        assert!(!p.is_typing(at(400)), "Return, a shortcut or a button ends it");
+    }
+
+    #[test]
+    fn return_escape_and_a_shortcut_are_no_typing() {
+        let held = ModifiersState::default();
+        for sym in [keysyms::KEY_Return, keysyms::KEY_KP_Enter, keysyms::KEY_Escape] {
+            assert_eq!(Stroke::of(sym, &held), Stroke::Command, "{sym:#x}");
+        }
+        assert_eq!(Stroke::of(keysyms::KEY_a, &ModifiersState { ctrl: true, ..held }), Stroke::Command);
+        // Shift writes a capital.
+        assert_eq!(Stroke::of(keysyms::KEY_A, &ModifiersState { shift: true, ..held }), Stroke::Plain);
+        assert_eq!(Stroke::of(keysyms::KEY_BackSpace, &held), Stroke::Plain);
+    }
+
+    #[test]
+    fn a_space_after_a_tab_presses_a_control() {
+        use Stroke::{Command, Plain, Space, Tab};
+        let is_typing = |strokes: &[Stroke]| {
+            let (mut p, t) = (Presses::<u32>::default(), Instant::now());
+            strokes.iter().for_each(|s| p.pressed(t, STEP, *s));
+            p.is_typing(t)
+        };
+        assert!(!is_typing(&[Tab, Space]) && !is_typing(&[Plain, Plain, Tab, Tab, Space]));
+        assert!(!is_typing(&[Tab, Space, Plain]), "the count starts again");
+        assert!(is_typing(&[Tab, Space, Plain, Plain]));
+        // Where text is typed: a space after anything else.
+        assert!(is_typing(&[Plain, Space]) && is_typing(&[Tab, Plain, Space]) && is_typing(&[Space, Space]));
+        assert!(is_typing(&[Tab, Tab]) && is_typing(&[Plain, Tab]) && is_typing(&[Tab, Plain]));
+        assert!(!is_typing(&[Tab, Command]) && !is_typing(&[Tab, Command, Space]));
     }
 
     #[test]
@@ -794,7 +913,7 @@ mod tests {
         let before = p.request(&MAIL, Some(7), None, true, t, LIFE).ok();
         // On a frame, or the desktop: sent to nobody. Its release, or a
         // modifier's, may still reach a client.
-        p.pressed(t, STEP, false);
+        p.pressed(t, STEP, Stroke::Command);
         p.followed(&MAIL, 8);
         assert_eq!(p.request(&MAIL, Some(8), None, true, t, LIFE), Err(Refusal::NotItsPress));
         assert_eq!(p.request(&MAIL, Some(7), None, true, t, LIFE), Err(Refusal::NotItsPress));
@@ -896,7 +1015,7 @@ mod tests {
         assert_eq!(p.request(&MAIL, None, Some(1), true, t, LIFE), Err(Refusal::NoSerial));
         assert_eq!(p.request(&MAIL, Some(0), Some(1), true, t, LIFE), Err(Refusal::NotItsPress));
         // A press sent to nobody starts nothing.
-        p.pressed(t, STEP, false);
+        p.pressed(t, STEP, Stroke::Command);
         assert_eq!(p.launching(t, LIFE), None);
     }
 
@@ -905,7 +1024,7 @@ mod tests {
         let (mut p, t) = (Presses::default(), Instant::now());
         let at = |ms| t + Duration::from_millis(ms);
         let mut key = |ms, plain| {
-            p.pressed(at(ms), STEP, plain);
+            p.pressed(at(ms), STEP, if plain { Stroke::Plain } else { Stroke::Command });
             p.sent(STRIP, 1);
             p.launching(at(ms), LIFE).is_some()
         };

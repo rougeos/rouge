@@ -72,8 +72,11 @@ const BUTTON_Y: i32 = (BAR - BUTTON_SIDE) / 2;
 const TITLE_INSET: i32 = 72;
 /// The most a title piece may be, in pixels (its kind's bound).
 const TITLE_MAX_PX: f64 = 2048.0;
-/// Two presses on a bar within this time are a double press.
-const DOUBLE_PRESS: Duration = Duration::from_millis(500);
+/// Two presses on a bar within this time are a double press, unless the pointer
+/// went `DOUBLE_PRESS_MOVE` from the first (points, along both sides together).
+/// So are two on an app in the launcher (opening.rs).
+pub const DOUBLE_PRESS: Duration = Duration::from_millis(500);
+pub const DOUBLE_PRESS_MOVE: f64 = 4.0;
 
 /// The buttons, by their place from the left (and their number in the
 /// protocol's button state).
@@ -98,6 +101,9 @@ pub enum Part {
     /// The content or a popup of a window whose app is not answering
     /// (D202): the compositor's, as a bar is.
     Stuck,
+    /// The content or a popup of a window that a modal dialog holds
+    /// (dialogs.rs).
+    Held,
 }
 
 /// A window's outline, as the grips read it (`Comp::outline`).
@@ -339,6 +345,10 @@ impl Comp {
 
     /// What is under a point among the windows, front to back: a window's
     /// surfaces, or a frame (no client's).
+    ///
+    /// A window that a modal dialog holds (dialogs.rs) is hit as one whose app
+    /// does not answer: its content and popups are no client's, and its frame
+    /// comes before them. Its drag region stays the compositor's, as a bar is.
     pub fn window_hit(&self, pos: Point<f64, Logical>) -> WinHit {
         for w in self.space.elements().rev() {
             let Some(loc) = self.space.element_location(w) else { continue };
@@ -352,13 +362,14 @@ impl Comp {
             // are no client's (D202), and its frame (bar, buttons, edges) is
             // hit before any of them (S6: a popup it left over the bar does
             // not take the close button's press).
-            let stuck = !self.answering(w);
-            if stuck && let Some(part) = self.frame_part(w, pos) {
-                return WinHit::Frame(w.clone(), part);
-            }
+            let kept = || if !self.answering(w) { Some(Part::Stuck) } else { self.holder(w).map(|_| Part::Held) };
+            let part = self.frame_part(w, pos);
             // A popup of the window is above everything of it.
             if let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::POPUP) {
-                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
+                return match kept() {
+                    Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
+                    None => WinHit::Surface(s, p.to_f64() + render_loc),
+                };
             }
             // The compositor's buttons are hit before the client's surface
             // at their place, whatever the client draws there.
@@ -367,7 +378,6 @@ impl Comp {
             }
             // A grip is outside the outline the person sees, so before the
             // client's surface, which covers the corners' notches (grips.rs).
-            let part = self.frame_part(w, pos);
             if let Some(edges @ Part::Edges(_)) = part {
                 return WinHit::Frame(w.clone(), edges);
             }
@@ -377,7 +387,11 @@ impl Comp {
             if clip.is_none_or(|c| inside(c, pos))
                 && let Some((s, p)) = w.surface_under(pos - render_loc, WindowSurfaceType::ALL)
             {
-                return if stuck { WinHit::Frame(w.clone(), Part::Stuck) } else { WinHit::Surface(s, p.to_f64() + render_loc) };
+                return match kept() {
+                    Some(Part::Held) if self.in_drag_region(w, pos) => WinHit::Frame(w.clone(), Part::Bar),
+                    Some(content) => WinHit::Frame(w.clone(), part.unwrap_or(content)),
+                    None => WinHit::Surface(s, p.to_f64() + render_loc),
+                };
             }
             if let Some(part) = part {
                 return WinHit::Frame(w.clone(), part);
@@ -391,9 +405,10 @@ impl Comp {
 
     /// A press on a frame: the compositor's alone, the client sees none.
     pub fn frame_press(&mut self, w: &Window, part: Part, button: u32, time: smithay::backend::input::InputTime) {
-        self.focus_window(w);
-        self.ping_window(w);
+        self.press_on(w);
         match part {
+            // The dialog that holds it has come forward.
+            Part::Held => {}
             // The modifier drag works from the backdrop as from anywhere on
             // the window: it takes it out.
             Part::Backdrop => {
@@ -402,6 +417,9 @@ impl Comp {
                 }
             }
             Part::Edges(edges) => self.window_grab(w, button, time, edges),
+            // A held window's own bar (`window_hit`) moves it by the first button
+            // alone, as while it is not held (state.rs, `button_input`).
+            Part::Bar if button != 0x110 && !w.toplevel().is_some_and(decorated) => {}
             // A window whose app is not answering moves from anywhere in
             // it, by the bar's rule when maximized (taken out at the first
             // motion); fullscreen, nothing (D202).
@@ -423,6 +441,13 @@ impl Comp {
             }
             // Minimize is disabled (D202): its press does nothing.
             Part::Button(MINIMIZE) => {}
+            // The dialog that holds the window has come forward. Its app could
+            // not ask about unsaved work under that dialog, and the dialog would
+            // lose its window. The person can close the dialog. Nor does the
+            // release close it, if the hold ends before.
+            Part::Button(CLOSE) if self.holder(w).is_some() => {
+                tracing::info!("close: window {} is held by a dialog: not closed", win_id(w));
+            }
             Part::Button(i) => {
                 self.bar_held = Some(Held { window: win_id(w), part: i, button });
                 self.schedule_redraw();
@@ -444,6 +469,10 @@ impl Comp {
         match held.part {
             CLOSE if !self.answering(&w) => {
                 tracing::info!("close: window {} is not answering: not closed (Force Quit is to come)", held.window);
+            }
+            // Held since the press.
+            CLOSE if self.holder(&w).is_some() => {
+                tracing::info!("close: window {} is held by a dialog by now: not closed", held.window);
             }
             CLOSE => {
                 self.ping_window(&w);
@@ -473,6 +502,7 @@ impl Comp {
                 let at = self.place_again(&w);
                 if at != loc {
                     self.space.relocate_element(&w, at);
+                    self.dialogs_again(&w);
                 }
             } else if frame_asked(tl) && loc.y < self.usable_rect().loc.y + BAR {
                 let y = self.usable_rect().loc.y + BAR;

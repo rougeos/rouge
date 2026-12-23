@@ -55,6 +55,13 @@ export interface KindAnswer {
   readonly found: AppsAnswer;
 }
 
+/** What became of an app that was to be saved as a kind's default. */
+export interface SaveAnswer {
+  readonly kind: "saved" | "failed" | "unknownKind" | "appUnavailable" | "choicesUnreadable" | "sandboxed" | "timedOut";
+  /** Of the first two: the choices for other kinds changed meanwhile. */
+  readonly didOthersChange?: boolean;
+}
+
 /** One request to open files, or to start an app, to give it up: what became of each, in their order. */
 export interface NativeOpenRequest {
   giveUp(): AppsAnswer[];
@@ -136,6 +143,8 @@ export interface NativeHost {
   appsForFiles?(paths: Uint8Array[]): Promise<AppsAnswer[]>;
   /** One kind, or none when the system has no such kind; null, every kind that an app opens. */
   appsForKinds?(kind: string | null): Promise<KindsAnswer>;
+  /** Saves an installed app as the one that opens a kind: the person's choice. */
+  saveDefaultApp?(kind: string, appId: string): Promise<SaveAnswer>;
   /** Opens Settings with a link to one of its pages. One answer; the request is made for one. */
   openSettings?(link: string, request: NativeOpenRequest): Promise<AppsAnswer[]>;
   /** Starts an app, or has the one that runs come forward. One answer; the request is made for one. */

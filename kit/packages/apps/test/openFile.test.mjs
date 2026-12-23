@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadHost } from "@rouge-kit/react/platform";
-import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, startApp } from "../src/index.ts";
+import { MAX_FILES, appsForFile, appsForFiles, appsForKind, openFile, openFileWith, openFiles, openSettings, openableKinds, saveDefaultApp, startApp } from "../src/index.ts";
 
 const root = mkdtempSync(join(tmpdir(), "kit-apps-test-"));
 const at = (...parts) => join(root, ...parts);
@@ -606,6 +606,40 @@ test("a kind has the apps that a file of it has, the person's choice with them",
   assert.deepEqual((await appsForKind("x-kit/other")).apps, []);
   for (const text of ["", "x-kit/none", "x-scheme-handler/http", "x-scheme-handler/rouge-settings", "a".repeat(1_000_000)]) {
     assert.deepEqual(await appsForKind(text), { kind: "unknownKind" });
+  }
+});
+
+test("a choice is saved by the platform's own tool, and files go by it", options, async () => {
+  const choices = at("config/mimeapps.list");
+  const before = process.env.XDG_RUNTIME_DIR;
+  mkdirSync(at("run"), { recursive: true });
+  process.env.XDG_RUNTIME_DIR = at("run");
+  entry("org.example.One", "Exec=/bin/true %f", `${KIND};x-scheme-handler/http;x-scheme-handler/https`);
+  entry("org.example.Two", "Exec=/bin/true %f");
+  const chosen = async (kind) => {
+    const { defaultId, defaultFrom, reason } = await appsForKind(kind);
+    return [defaultId, defaultFrom, reason];
+  };
+  try {
+    assert.deepEqual(await chosen(KIND), [undefined, undefined, "noDefault"]);
+    for (const id of ["org.example.Two", "org.example.One"]) {
+      assert.deepEqual(await saveDefaultApp(KIND, id), { kind: "saved", didOthersChange: false });
+      assert.deepEqual(await chosen(KIND), [id, "person", undefined]);
+      assert.deepEqual(await openFile(file("saved.kit")), { kind: "delivered", app: { id, name: id } });
+    }
+    assert.deepEqual(await saveDefaultApp("x-scheme-handler/https", "org.example.One"), { kind: "saved", didOthersChange: false });
+    assert.match(readFileSync(choices, "utf8"), /^x-scheme-handler\/http=org\.example\.One\.desktop$/m);
+    // Nothing is written for a choice that cannot be made, or over a list with a line that the tool cannot read.
+    const damaged = `${readFileSync(choices, "utf8")}no known line\n`;
+    put(choices, damaged);
+    assert.deepEqual(await saveDefaultApp(KIND, "org.example.Two"), { kind: "choicesUnreadable" });
+    assert.deepEqual(await saveDefaultApp(KIND, "org.example.None"), { kind: "appUnavailable" });
+    assert.deepEqual(await saveDefaultApp("x-kit/none", "org.example.Two"), { kind: "unknownKind" });
+    assert.equal(readFileSync(choices, "utf8"), damaged);
+  } finally {
+    if (before === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = before;
+    rmSync(choices, { recursive: true, force: true });
   }
 });
 

@@ -143,6 +143,9 @@ The program is never ended then either.
 - **D175:** the keys act on the list that is on the screen. Once the person has moved the selection, an app
   that is installed waits, and one that is removed stays until the text changes or the panel closes.
 - **Return or a click** calls `startApp`, and the panel closes without waiting for the app.
+- **A double click** starts the app once. The panel has gone at the second press, which would fall on the
+  window behind. The compositor lets it reach nothing, by the rule of a bar's double press: within half a
+  second and less than 4 points away.
 - **An app that cannot start** has to say so after the panel is gone (ruled):
   - The panel comes back with one line under the field, while T455's hold stands: 5 s at most, and nothing
     pressed since. Nobody has the keyboard then, so it is taken from nobody.

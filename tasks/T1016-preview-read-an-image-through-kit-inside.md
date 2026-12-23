@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T20:35Z
+updated: 2026-12-23T21:05Z
 parent: T681
 ---
 
@@ -40,3 +40,16 @@ Use the confined route from T675 with the shared framework extension and one ope
   - Now a cancel sends no signal in a Flatpak. It closes the helper's output, and the helper ends itself then, as its page says. 63 package tests pass with a stand-in; the real trial runs on both architectures.
   - The same trial kills flatpak-spawn 200 times, to see whether --watch-bus can leave a process behind too.
   - arm64 (hosted run 51431179748, before this change): the real helper's 15 checks pass there too, and the public calls read the same kinds. A sandbox takes 79 ms on that runner, a JPEG of 24 megapixels 127.
+- 2026-12-23T20:49Z Two things said earlier were wrong, seen in the trials of 78671ab77 (hosted runs 51433208903, x86_64, and 51433218916, arm64).
+  - "Two or three canceled reads overlap": on a slower x86_64 runner ten did, and a cancel took up to 118 ms. The real helper's check failed there for it.
+  - "--watch-bus left nothing behind in 400 tries": in the next 400 it left one sandbox half made, for good (arm64).
+  - Changed:
+  - A new read waits while two canceled ones are leaving, and one canceled as it waits is never started. The new test fails without it.
+  - --watch-bus is out. Nothing sends the helper a signal: it ends itself when its output closes, also when the app dies.
+  - The trials of both architectures run again, with 400 apps that die as they read.
+- 2026-12-23T20:54Z Ready for the outside readers: kit/t1016-flatpak-pictures at c2c3bfb7e (the code is that of 1a98a3508, tried in a real Flatpak on both architectures: hosted runs 51434846204 and 51434856309).
+  - The real helper's 15 checks pass. Of twenty quick changes, at most two helpers ran at once.
+  - 180 cancels on each: at most 58 ms on x86_64, 86 on arm64. An earlier x86_64 runner, a slower one, took up to 118, nearly all of it the start of the sandbox.
+  - Nothing left behind after 400 readers killed as they read, nor after 41 whole apps.
+  - Not tried: AVIF, JPEG XL, PDF, and the helper in our real extension (T1017).
+- 2026-12-23T21:05Z The coordinator read it whole and found nothing. Both outside readers have it now.
