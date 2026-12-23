@@ -29,6 +29,17 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. An app with no window open ends when its JavaScript thread ends** (T809;
+  [threads.md](threads.md), "When the app's worker ends"). An error that nothing catches, in a timer
+  or a promise, ends that thread. A piece of the desktop then stayed on screen and answered nothing
+  until the session ended.
+  - Its process now ends with status 1 and is started again: a piece by the compositor, an app with
+    `kit.runsWithoutWindow` by its unit.
+  - An app with its window open is as before: the window is drawn busy. A kept app ends once the
+    person closes that window.
+  - The compositor no longer gives a piece up after three restarts in a minute. It waits longer each
+    time, 30 s at most ([shell-surfaces.md](shell-surfaces.md)).
+
 - **New. The apps that run, and the processor time and memory of each: `apps.running` in
   `@rouge-kit/system`** (T788). Read with `useSystemValue(apps.running)` in a controller of the app's: a list of
   `{ id, cpu, memory }`, read about once a second while it is watched
