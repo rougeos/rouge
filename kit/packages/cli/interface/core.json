@@ -1,15 +1,15 @@
 {
   "about": "Made from the code by kit/crates/core/tests/interface (KIT_INTERFACE=write); docs/interface-number.md. Never by hand.",
   "batches": [
-    {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
-    {"content_size":null,"min_size":null,"ops":[]},
+    {"animate":true,"answers":4,"content_size":{"height":480.0,"is_proportional":true,"width":640.0},"controls":{"closable":true,"minimizable":false},"first_size":{"height":600.0,"width":800.0},"input":{"committing":3.0,"handled":2.0,"n":3,"received":1.0,"sent":4.0},"loading":true,"min_size":{"height":240.0,"width":320.0},"notify":true,"ops":[["b"]],"seq":12,"tells_late_size":true,"trace":{"render":1.5}},
+    {"content_size":null,"first_size":null,"min_size":null,"ops":[]},
     {"ops":[["st",1,{"gap":8.0}],["gl",2,{"o":"M4 12h16","v":24}],["c",1,"view",{"id":"a","tws":1}],["c",2,"icon",{"gls":2}],["c",3,"raw",{"text":"hi"}],["c",4,"text",{}],["c",5,"input",{}],["c",6,"scroll",{}],["c",7,"vlist",{}],["c",8,"tlist",{}],["c",9,"surface",{}],["c",10,"scene",{}],["c",11,"shell_surface",{}],["c",12,"window",{}],["c",13,"image",{}]]},
     {"ops":[["u",1,{"label":"A","role":null}],["t",3,"there"],["v",5,"abc",3],["a",0,1,0],["a",1,3,2],["d",1,3],["f",5],["b"],["s",6,1.5,20.0],["sh",6,"end"],["it",5,"pasted"],["rv",4],["ff",1,7],["fp",1,8],["rd",8,0,2,[{"id":"r1"}]],["sv","width",120.5],["cm",{"menus":[]}]]}
   ],
   "counts": {
-    "events": 41,
+    "events": 42,
     "examples": 110,
-    "fields": 277,
+    "fields": 279,
     "kinds": 13,
     "listen": 20,
     "operations": 19,
@@ -49,7 +49,8 @@
       {"id":7,"t":"dismiss"}
     ],
     "displayscale": [
-      {"scale":1.5,"t":"displayscale"}
+      {"scale":1.5,"t":"displayscale"},
+      {"root":7,"scale":1.5,"t":"displayscale"}
     ],
     "dpress": [
       {"id":7,"t":"dpress"}
@@ -82,7 +83,8 @@
       {"id":7,"seq":3,"t":"input","v":"a"}
     ],
     "key": [
-      {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"shift":true,"t":"key"}
+      {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"shift":true,"t":"key"},
+      {"alt":true,"cmd":true,"ctrl":true,"key":"a","repeat":true,"root":7,"shift":true,"t":"key"}
     ],
     "keydown": [
       {"alt":true,"cmd":true,"ctrl":true,"id":7,"key":"Enter","repeat":true,"shift":true,"t":"keydown"}
@@ -164,6 +166,9 @@
       {"t":"windowclosed"},
       {"hold":"asked","t":"windowclosed"},
       {"hold":"over","t":"windowclosed"}
+    ],
+    "windowresized": [
+      {"height":480.5,"t":"windowresized","width":640.5}
     ],
     "zoom": [
       {"id":7,"phase":"begin","scale":1.5,"t":"zoom","wheel":true,"x":1.5,"y":2.5},
@@ -258,7 +263,8 @@
       "v": "u32"
     },
     "props::Props": {
-      "actions": "list of text",
+      "actions": "list of text or null",
+      "active_descendant": "text or null",
       "appearance": "props::Appearance or null",
       "autofocus": "bool",
       "bind": "list of props::Bind or null",
@@ -312,6 +318,7 @@
       "popup": "text or null",
       "press_selects": "bool",
       "range": "props::RangeValue or null",
+      "reader_focus": "bool",
       "return_submits": "bool",
       "reveal": "props::Reveal or null",
       "role": "as role::Role or null",
@@ -572,7 +579,7 @@
     {"launch":"native","op":"launch"}
   ],
   "templates": [
-    {"bind":{"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
+    {"bind":{"actionsDisabled":[{"f":"x"},null],"checked":{"f":"c"},"disabled":{"f":"d"},"expanded":{"f":"e"},"id":{"f":"id"},"label":{"f":"a.b"},"selected":{"f":"s"},"shown":{"not":{"f":"h"}}},"children":[{"bind":{"text":{"cat":[{"fmt":"bytes","of":{"f":"n"}},{"fmt":"date","of":{"f":"n"}},{"fmt":"time","of":{"f":"n"}},{"fmt":"datetime","of":{"f":"n"}},{"fmt":"number","of":{"f":"n"}},{"fmt":"relative","of":{"f":"n"}}]}},"kind":"text"},{"bind":{"text":{"one":"# file","other":"# files","plural":{"f":"n"}}},"kind":"text"},{"bind":{"filled":{"f":"s"},"glyph":{"case":{"f":"k"},"cases":{"folder":{"f":"g"}},"else":{"f":"o"}}},"kind":"icon"},{"bind":{"pixels":{"f":"p"}},"kind":"image"}],"kind":"view","on":{"actions":[5],"longPress":4,"press":3},"props":{"role":"listitem"},"styles":[{"by":{"eq":[{"f":"s"},{"lit":true}]},"cases":{"true":{"gap":8.0}}}]}
   ],
   "texts": {
     "props::Props.force": ["press","focus"],
