@@ -1,11 +1,11 @@
 ---
 id: T830
 title: Compositor: clients hear of a new display scale before the first picture at it is drawn
-status: queued
+status: in-progress
 owner: kit-coordinator
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T13:16Z
+updated: 2026-12-23T15:28Z
 ---
 
 ## Goal
@@ -29,3 +29,10 @@ The check that met this (`scale_ways`, which read the scale once after 50 ms) is
 
 - [ ] A client's preferred scale is on its way before the first frame at the new scale is drawn: a check reads the time of both and fails without the change
 - [ ] The switch's own checks (`scales`, `scale_ways`, `scale_follow`) pass on both renderers
+
+## Log
+
+- 2026-12-23T15:28Z started
+- 2026-12-23T15:28Z Written on kit/t830-scale-told, on top of T511's step 2 (it uses that branch's way to wait for a client's scale). Its first compile is the desktop run started now.
+  - What the clients were told is sent once every surface has been told, before the first picture: at a change of the scale, at a change of the way alone, and where the way changes by itself.
+  - The check in `scale_ways` holds the loop for 1.5 s where it goes on to that first picture. The client must have the new scale before the command is answered. Not yet seen to fail without the change.

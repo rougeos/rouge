@@ -5,7 +5,7 @@ status: in-progress
 owner: Files recovery design agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:55Z
+updated: 2026-12-23T15:32Z
 blocked: Awaiting review of the recovery design and shared Kit work on filename endings, contrast and keeping table headers and focus during recovery (T861, T862, T871).
 waiting: the owner
 parent: T854
@@ -55,3 +55,4 @@ Start with a fresh offscreen design. Keep the approved spacing and selection beh
 - 2026-12-23T14:55Z preview: canvas kit/t866-files-recovery: Apps/Files/Folder Access; Apps/Files/Empty Folder; Apps/Files/No Matches
 - 2026-12-23T14:55Z Registered three compact recovery states from 9ebcbf7b0 after checking the matching host and the retry guard. A second identical failure must clear the temporary progress indicator. The installed path and keyboard checks remain open after design review.
 - 2026-12-23T14:55Z blocked: Awaiting review of the recovery design and shared Kit work on filename endings, contrast and keeping table headers and focus during recovery (T861, T862, T871).
+- 2026-12-23T15:32Z Kit T871 at 187bca53c provides emptyContent. The table keeps its header while a Retry or Clear Search button is visible. Tab then Space activates the focused action. The merged version still needs its shared check.
