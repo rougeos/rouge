@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:25Z
+updated: 2026-12-23T14:29Z
 blocked: Waiting for the owner’s review of iteration 2.
 waiting: the owner
 parent: T498
@@ -90,3 +90,4 @@ Start with a storage overview and interactive drill-downs on generated data. Dis
   - No live data or owner windows. T813 is separate. Verification awaits design approval.
 - 2026-12-23T13:49Z blocked: Waiting for the owner’s review of iteration 2.
 - 2026-12-23T14:25Z The overview puts 512 GB disk next to a bar whose segments add up to 314 GB for this account, with another 72 GB of possible growth. Label what the bar represents and separate disk capacity. Preserve the distinctions between retained data, estimates, missing measurements and occupied bytes.
+- 2026-12-23T14:29Z Correction to the preceding entry. That drawing was from a superseded pass. The registered a8348a58c iteration already labels Your account · 314 GB and Disk capacity · 512 GB separately. Confirmed in storageCapacity and the current overview and partial render. Keep the distinction.

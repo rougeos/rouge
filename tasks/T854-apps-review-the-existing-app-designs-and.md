@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:28Z
+updated: 2026-12-23T14:33Z
 parent: T118
 ---
 
@@ -20,7 +20,7 @@ Review the existing Apps work, including early designs still on branches, agains
 ## Done when
 
 - [x] Account for each original Apps design and its current entry, including Files and Quick Look, Preview, Store, Settings, Task Manager, Notes and Onboarding. Identify any checks that lack a usable render or live environment.
-- [ ] Get an independent reading of existing screens, inspect the results and record concrete findings, affected views, severity and next steps. Tie changes to the original task and keep approved behavior.
+- [x] Get an independent reading of existing screens, inspect the results and record concrete findings, affected views, severity and next steps. Tie changes to the original task and keep approved behavior.
 - [ ] Correct confirmed issues that can be fixed in the design round. Review revised renders and send shared issues to Kit. Record outstanding work and evidence.
 
 ## Log
@@ -32,3 +32,7 @@ Review the existing Apps work, including early designs still on branches, agains
 - 2026-12-23T14:27Z Independent review of T508’s first Discover drafts in both themes. Distinct app icons and short purpose lines make the picks easy to compare. The three collection images have no visible labels at 1024 × 724. Increase contrast for See All in light.
   - At 640 × 360 only two complete picks fit. All eight categories sit behind a sidebar icon. Try a Browse label, less vertical space and room for a longer featured title. Check keyboard search and restoring the list after viewing an app separately.
 - 2026-12-23T14:28Z checked: Account for each original Apps design and its current entry, including Files and Quick Look, Preview, Store, Settings, Task Manager, Notes and Onboarding. Identify any checks that lack a usable render or live environment.
+- 2026-12-23T14:29Z Corrected the T802 reading after comparing the earlier pass with the registered source and drawings. The account and disk are already labeled separately. Kit accepted the T860–T862 cases. T865 covers first-frame size and resize for Preview.
+- 2026-12-23T14:30Z Third Store draft reviewed. Collection names fit, See All has stronger contrast and Browse is labeled in the compact window. The compact Star Atlas page keeps its name, publisher, Install and size clear. Permission requests appear below the fold there. Consider explicit sorting in All Apps and retaining the publisher alongside installed status in large results.
+- 2026-12-23T14:33Z The dated review covers all 16 original design tasks at 7f7917597, with separate notes on controller and provider work. The second Store review accepted Discover, the compact Browse label, labeled collections and the product hierarchy. The final draft sorts All Apps alphabetically. The offscreen audio results before and after visiting Orchid Radio were byte-identical.
+- 2026-12-23T14:33Z checked: Get an independent reading of existing screens, inspect the results and record concrete findings, affected views, severity and next steps. Tie changes to the original task and keep approved behavior.

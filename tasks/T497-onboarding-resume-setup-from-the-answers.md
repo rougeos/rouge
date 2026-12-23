@@ -5,7 +5,7 @@ status: in-progress
 owner: apps-t497
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:28Z
+updated: 2026-12-23T14:33Z
 parent: T118
 preview: canvas kit/t497-app: Choose apps
 ---
@@ -66,3 +66,5 @@ Follow D501 and T461. Coordinate with OS and Kit on which answers can be collect
   - “Is this supposed to be the OS onboarding or a single app's setup wizard? If it's the OS onboarding, I'm going to need something more comprehensive, and probably re-use the Sand background from the lock screen, in gold color.”
 - 2026-12-23T14:27Z The first drawing opened directly on Calendar and Mail. Rework it as a full OS welcome and setup sequence with gold Sand, a separate offline path and later personal choices. T864 asks about the proposed handoff. OS T863 confirms the boundary is still open.
 - 2026-12-23T14:28Z Staging a separate Welcome and first-run trial with the shared gold Sand background. Preserving the existing Choose apps and restart examples. All machine and personal steps are proposed samples while T864 is open.
+- 2026-12-23T14:29Z Rendered Welcome and network choices offscreen in both appearances at 1080 × 680. The draft imports a single still GoldBackground from the existing lock screen. A full-size offline choice is selected initially. Sent these two drawings for critique before building the other steps.
+- 2026-12-23T14:33Z Added the staged computer and personal setup flow. Preset names keep typing and passwords out of the trial. Back keeps earlier selections. The one-time example asks for confirmation before simulated sign-in. Accessibility can enlarge instructions and increase contrast. Drawing the full sequence at two stage sizes.

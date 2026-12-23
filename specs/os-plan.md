@@ -115,6 +115,10 @@ Decided by the owner on 2026-12-23 (T682): each app's folder holds `data`, `cach
 
 Next to it, since they change the same patch of Flatpak and its tests, in this order: what an app would really get here before it is installed, in one answer from the base (T782, for the App Store); and the trash kept from sandboxed apps, with a move to it that works (T783; decided by the owner on 2026-12-23, T723; tried in T724: nothing can be moved to a trash on our image today, and the account service can offer one inside a person's Home that is fast and closed to sandboxed apps).
 
+The Mac variant's Touch ID service is on `main` since 2026-12-23 (T477): only root can reach it, and nothing uses it yet. What a matching finger may unlock is the owner's decision and has not been asked.
+
+The first run of a new computer, before anybody has an account (T863), waits for the owner's answer on where setup ends and the signed-in desktop begins (T864). Today the image has none of it: accounts are made by a command, and a language, keyboard or time zone that is set is forgotten at the next start.
+
 Task Manager ships with the desktop, in the image (the owner, T787, 2026-12-23). It needs no service: it reads its own account's running apps from the kernel's groups. It goes in with the desktop's pin that first has the app (T853).
 
 Beside it, on a branch of its own: the one service through which the App Store sees and changes what is installed (T516's design, accepted by the coordinator on 2026-12-23; the owner's answer is D410). It runs for each person. It shows no question at an install, and checks that the request comes from our signed store. Apps update by themselves. In four steps: what is installed, what an app would be, and a source's catalogue (T807, in work); installing, updating and removing; the store itself as a sandboxed app, which needs T527 and the check of its signature; and the clean-up after a deleted app folder with the sign-in step (T770, T515).
