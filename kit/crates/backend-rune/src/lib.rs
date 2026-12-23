@@ -65,9 +65,12 @@ mod shell;
 #[cfg(target_os = "linux")]
 mod start;
 mod template;
+mod unfinished;
 mod view;
 mod view_size;
 mod window;
+#[cfg(target_os = "linux")]
+mod work_line;
 
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -170,11 +173,12 @@ pub(crate) fn emit(e: Event) {
 }
 
 /// With KIT_TRACE_WINDOW, a line on the app's log for each step of the window's state that the
-/// backend sees (docs/environment.md): what happened, when, and `fields` (JSON members).
+/// backend sees (docs/environment.md): what happened, when, and `fields` (JSON members, or none).
 pub(crate) fn trace_window(what: &str, fields: &str) {
     static ON: OnceLock<bool> = OnceLock::new();
     if *ON.get_or_init(|| std::env::var_os("KIT_TRACE_WINDOW").is_some()) {
-        eprintln!(r#"{{"event":"trace-window","side":"backend","what":"{what}","at":{:.1},{fields}}}"#, now_ms());
+        let comma = if fields.is_empty() { "" } else { "," };
+        eprintln!(r#"{{"event":"trace-window","side":"backend","what":"{what}","at":{:.1}{comma}{fields}}}"#, now_ms());
     }
 }
 
@@ -355,6 +359,7 @@ fn run_loop(w: WindowSpec) {
     // `closing` before its fast exit. Its own timeout is a margin past ours, which closing.rs keeps.
     let app = app
         .on_close_request(closing::close_requested)
+        .on_quit_request(unfinished::quit_requested)
         .on_quit_cleanup(closing::CLEANUP_WITHIN, closing::cleanup);
     // An app of shell surfaces opens no window: its tree waits in the app's state until the
     // first surface is mounted (shell.rs).
@@ -498,6 +503,8 @@ impl Backend for RuneBackend {
     fn set_sink(&self, sink: EventSink) {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
         display_scale::connected();
+        window::connected();
+        unfinished::set(None);
         busy::connected();
     }
 
@@ -658,6 +665,10 @@ impl Backend for RuneBackend {
                     return Err("only an app that declares kit.runsWithoutWindow opens and closes its window".into());
                 }
                 let h = HANDLE.get().ok_or("not running")?;
+                // The window a close was held for goes on, with what the app has put in it.
+                if closing::answers_held_close(open) && open {
+                    return Ok(json!(true));
+                }
                 // Behind the batches sent before it, on the drawing thread: the window's first
                 // frame draws them. The renderer applies the request after this handler.
                 let app = h.app.clone();
@@ -685,6 +696,28 @@ impl Backend for RuneBackend {
             }
             Request::CutText { req, id, at } => {
                 cut_text::ask(req, id, at);
+                json!(true)
+            }
+            Request::Unfinished { summary } => {
+                unfinished::set(summary);
+                json!(true)
+            }
+            Request::Quit { asks } => {
+                let h = HANDLE.get().ok_or("not running")?;
+                if asks { h.app.request_quit() } else { h.quit() }
+                json!(true)
+            }
+            Request::CloseWindow => {
+                let h = HANDLE.get().ok_or("not running")?;
+                let app = h.app.clone();
+                h.app.update_if(move |host, tx| {
+                    if closing::WINDOW_OPEN.load(std::sync::atomic::Ordering::Relaxed)
+                        && matches!(closing::close_requested(host, tx), rune::CloseResponse::Close)
+                    {
+                        app.close();
+                    }
+                    false
+                });
                 json!(true)
             }
             Request::ActivationToken { req } => {

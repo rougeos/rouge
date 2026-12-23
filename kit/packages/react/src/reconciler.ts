@@ -11,6 +11,7 @@ import { answerCutText, askCutText } from "./cutText.ts";
 import { answerLaunchEnvironment, dropWaitingShows, holdLaunches, releaseLaunches, runLaunch, waitingShows, type Launch } from "./launch.ts";
 import { runClosing } from "./closing.ts";
 import { goesOnAfterErrors } from "./errors.ts";
+import { runQuitRequest } from "./unfinishedWork.ts";
 import { PictureScale, setWindowScale } from "./displayScale.ts";
 import { cancelRelease, releaseSoon } from "./release.ts";
 import type { TNodeWire } from "./template.ts";
@@ -87,6 +88,10 @@ interface ThreadWindow {
    *  whether the backend has the window open. */
   windows: Set<WindowClaim>;
   windowShown: boolean;
+  /** What the backend was last told the person may do with the open window (controlsNow). */
+  controlsSent: number;
+  /** The `<Window>` whose close is held while the app answers it (windowClosedByPerson). */
+  heldClose?: WindowClaim;
   /** The person closed the window the process started with before any `<Window>` had it: the
    *  next one mounted is that window, closed (T569). */
   closedUnclaimed: boolean;
@@ -108,12 +113,15 @@ interface ThreadWindow {
   nextSystemMenu: number;
 }
 const statsInit = { commitPhaseMs: 0, lastCommitPhaseMs: 0, lastCommitAt: 0, commits: 0, ops: 0, bytes: 0, bridgeMs: 0, lastOps: 0, lastBytes: 0, lastBridgeMs: 0, events: 0, handlerMs: 0, lastHandlerMs: 0, merged: 0, hostFaults: 0, nodes: 0, releases: 0, releasesCancelled: 0, lastReleaseMs: 0, maxReleaseMs: 0, releaseArmedAt: 0, lastReleaseAt: 0 };
+/** What the person may do with the window, in bits. */
+const CLOSABLE = 1;
+const MINIMIZABLE = 2;
 const thread: ThreadWindow = ((globalThis as any).__kitWindow ??= {});
 // Filled field by field: a later version of this module may find the object an earlier one made.
 for (const [k, v] of Object.entries({
   nextId: 1, seq: 0, shared: {}, nextBytes: 1, notifyNext: false, presentedWaiters: new Map(), commitListeners: new Set(),
   stats: {}, windowClosed: false, connected: false, windows: new Set(), windowShown: process.env.KIT_WINDOWLESS !== "1",
-  closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
+  controlsSent: CLOSABLE | MINIMIZABLE, closedUnclaimed: false, closeHold: "none", hasCommitted: false, hasClaimed: false, afterCommit: [],
   systemMenus: new Map(), nextSystemMenu: 1,
 } satisfies Omit<ThreadWindow, "stats"> & { stats: object })) if (!(k in thread)) (thread as any)[k] = v;
 for (const [k, v] of Object.entries(statsInit)) if (!(k in thread.stats)) (thread.stats as any)[k] = v;
@@ -258,8 +266,9 @@ function flush(force = false) {
     }
   }
   const loading = isLoadingNow();
+  const controls = controlsNow();
   const contentSize = contentSizeNow();
-  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && contentSize === contentSizeSent) {
+  if (ops.length === 0 && !(force && answering !== undefined) && !answeredInput && loading === loadingSent && contentSize === contentSizeSent && controls === thread.controlsSent) {
     // Nothing to send: whether these commits were to land at once or move is moot, and must not
     // be kept for the next batch (an `instantly` commit that changed nothing made the next motion
     // jump, T291).
@@ -281,6 +290,10 @@ function flush(force = false) {
   if (traced && tracing) msg.trace = { ...traced, flushed: performance.timeOrigin + t0 };
   if (answeredInput) msg.input = { committing: 0, ...answeredInput, sent: clock() };
   if (loading !== loadingSent) msg.loading = loadingSent = loading;
+  if (controls !== thread.controlsSent) {
+    thread.controlsSent = controls;
+    msg.controls = { closable: (controls & CLOSABLE) !== 0, minimizable: (controls & MINIMIZABLE) !== 0 };
+  }
   if (contentSize !== contentSizeSent) {
     contentSizeSent = contentSize;
     msg.content_size = JSON.parse(contentSize);
@@ -336,20 +349,33 @@ function flush(force = false) {
 // renders its content.
 
 /** A mounted `<Window>`: open while the app shows it (`isShown`) and the person has not closed it
- *  (`isClosed`); `closed` tells it they did. */
+ *  (`isClosed`). */
 export interface WindowClaim {
   isOpen: boolean;
   isShown: boolean;
   isLoading: boolean;
+  isClosable: boolean;
+  isMinimizable: boolean;
   contentSize: ContentSize | undefined;
   isClosed: boolean;
-  readonly closed: () => void;
+  /** `onClose` has been called for the close under way. */
+  isTold: boolean;
+  /** The window is gone: the content is taken down. */
+  readonly gone: () => void;
+  /** The person closed it: the app's `onClose`. */
+  readonly told: () => void;
 }
 const keepsProcess = process.env.KIT_RUNS_WITHOUT_WINDOW === "1";
 /** What the backend was last told of the open window's loading state (`loading` on a batch): its
  *  first present waits a little more for content while it loads (docs/proposals/first-content.md). */
 let loadingSent = false;
 const isLoadingNow = () => [...thread.windows].some((c) => c.isOpen && c.isLoading);
+/** What the person may do with the open window (`controls` on a batch): both, with none open. In the
+ *  batch of the commit that says it, so that a window that stays does from its first frame. */
+const controlsNow = () => {
+  const open = [...thread.windows].find((c) => c.isOpen);
+  return (open?.isClosable === false ? 0 : CLOSABLE) | (open?.isMinimizable === false ? 0 : MINIMIZABLE);
+};
 
 /** A start's own `--size` (packages/cli/node/launch.mjs) wins over what the app gives. */
 const isSizeAsked = process.env.KIT_SIZE_ASKED === "1";
@@ -410,7 +436,7 @@ function endCloseHold(told: boolean) {
  * `wasClosed`: this `<Window>` was told of its close, and React runs its effects again (strict
  * mode's second mount). It stays closed: its new claim asks for no window and tells nothing (T731).
  */
-export function claimWindow(closed: () => void, isShown = true, isLoading = false, wasClosed = false, contentSize?: ContentSize): WindowClaim | undefined {
+export function claimWindow(gone: () => void, told: () => void, isShown = true, isLoading = false, wasClosed = false, contentSize?: ContentSize): WindowClaim | undefined {
   if (thread.windows.size > 0) {
     if (!saidSecond) log("[react] a second <Window> is not drawn: an app has one window for now (docs/app-structure.md)");
     saidSecond = true;
@@ -419,7 +445,7 @@ export function claimWindow(closed: () => void, isShown = true, isLoading = fals
   const isToTell = thread.closedUnclaimed && !wasClosed;
   const isClosed = isToTell || wasClosed;
   thread.hasClaimed = true;
-  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, contentSize, isClosed, closed };
+  const claim: WindowClaim = { isOpen: isShown && !isClosed, isShown, isLoading, isClosable: true, isMinimizable: true, contentSize, isClosed, isTold: isClosed, gone, told };
   thread.windows.add(claim);
   // A claim that opens nothing (closed, or not shown) holds no collection due.
   if (claim.isOpen) holdRelease();
@@ -431,7 +457,8 @@ export function claimWindow(closed: () => void, isShown = true, isLoading = fals
     queueMicrotask(() => {
       if (thread.teller !== claim) return;
       thread.closedUnclaimed = false;
-      closed();
+      gone();
+      told();
       thread.afterCommit.push(() => endCloseHold(true));
     });
   }
@@ -450,6 +477,13 @@ export function showWindow(claim: WindowClaim, isShown: boolean) {
 /** A `<Window>`'s `isLoading` changed: sent with the next batch. */
 export function loadWindow(claim: WindowClaim, isLoading: boolean) {
   claim.isLoading = isLoading;
+  scheduleFlush();
+}
+
+/** What the person may do with a `<Window>`'s window: sent with the next batch. */
+export function setWindowControls(claim: WindowClaim, isClosable: boolean, isMinimizable: boolean) {
+  claim.isClosable = isClosable;
+  claim.isMinimizable = isMinimizable;
   scheduleFlush();
 }
 
@@ -479,7 +513,12 @@ function syncWindow() {
   // close the person makes meanwhile, which that `<Window>` is told (T569).
   if (!thread.hasClaimed) return;
   const isWanted = [...thread.windows].some((c) => c.isOpen);
-  if (isWanted === thread.windowShown) return;
+  // A held close is answered once the `<Window>` it was for is gone or shows nothing: with another in
+  // its place the window goes on, and the backend is told so.
+  const held = thread.heldClose;
+  const isAnswer = held !== undefined && !(held.isOpen && thread.windows.has(held));
+  if (isAnswer) thread.heldClose = undefined;
+  if (isWanted === thread.windowShown && !isAnswer) return;
   thread.windowShown = isWanted;
   traceWindow("request", { open: isWanted });
   host.request(JSON.stringify({ op: "window", open: isWanted }));
@@ -487,10 +526,15 @@ function syncWindow() {
   else releaseDue = true;
 }
 
-/** The person closed the window (`windowclosed`): the window is gone, the process stays. */
-function windowClosedByPerson() {
+/** The person closed the window (`windowclosed`): the window is gone, the process stays. While the
+ *  app has work under way the close is held first (`asked`): the window is still there, with its
+ *  content, until the app has answered (syncWindow) or was too late (`over`). */
+function windowClosedByPerson(hold?: "asked" | "over") {
+  // Answered just as it was over: what was answered comes to the backend after this.
+  if (hold === "over" && !thread.heldClose) return;
+  thread.heldClose = undefined;
   const open = [...thread.windows].filter((c) => c.isOpen);
-  traceWindow("windowclosed", { claims: open.length, windowShown: thread.windowShown });
+  traceWindow("windowclosed", { claims: open.length, windowShown: thread.windowShown, hold });
   // The window shown, and no `<Window>` has it yet: the one the process started with, closed
   // before the app drew into it. The next `<Window>` mounted is told (claimWindow; the rule is
   // above endCloseHold).
@@ -510,13 +554,23 @@ function windowClosedByPerson() {
   // came before this close and was answered by the window just closed: the close stands over it.
   const dropped = dropWaitingShows();
   if (dropped) traceWindow("dropped", { launches: dropped });
+  if (hold === "asked" && open[0]) {
+    thread.heldClose = open[0];
+    open[0].isTold = true;
+    open[0].told();
+    return;
+  }
+  // Held for no `<Window>`: nothing answers it, so the window goes now.
+  if (hold === "asked") host.request(JSON.stringify({ op: "window", open: false }));
   thread.windowShown = false;
   // Before the content is taken down: the commit that releases its tree may come at once.
   releaseDue = true;
   for (const c of open) {
     c.isOpen = false;
     c.isClosed = true;
-    c.closed();
+    c.gone();
+    if (!c.isTold) c.told();
+    c.isTold = true;
   }
 }
 
@@ -858,7 +912,8 @@ function handle(m: any, traced = false) {
   // Every event sent before this one has been handled (docs/threads.md, "Busy state").
   if (m.t === "ping") return host.pong?.(m.seq);
   if (m.t === "closed") { thread.windowClosed = true; process.exit(0); }
-  if (m.t === "windowclosed") return windowClosedByPerson();
+  if (m.t === "windowclosed") return windowClosedByPerson(m.hold);
+  if (m.t === "quitrequest") return runQuitRequest();
   // Before the trace below: what it carries is never written to a log (launch.ts).
   if (m.t === "activationtoken") return answerLaunchEnvironment(m.req, m.token);
   if (m.t === "cuttext") return answerCutText(m.req, m.text === undefined ? undefined : { text: m.text, rect: m.rect });
