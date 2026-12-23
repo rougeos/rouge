@@ -1,57 +1,98 @@
-// The stage's zoom (canvas.tsx).
-import { useCallback, useEffect, useRef } from "react";
-import { instantly, native, type HostNode, type ZoomEvent } from "@rouge-kit/react";
+// The stage's zoom (use-stage.ts).
+import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { instantly, native, notifyOnNextCommit, type HostNode, type ZoomEvent } from "@rouge-kit/react";
 import type { Settings } from "./state.ts";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 8;
 const clampZoom = (s: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, s));
 
+/** What a zoom needs to know of the stage, read as each step of it is made. */
+export interface StageGeometry {
+  readonly stage: readonly [number, number];
+  /** The page's size at 100%. */
+  readonly page: readonly [number, number];
+  /** The stage's padding around the page. */
+  readonly pad: number;
+  /** The page is centered across the stage while it is narrower. */
+  readonly isCentered: boolean;
+}
+
+/** An offset of the stage's scroll. */
+interface Offset {
+  readonly x: number;
+  readonly y: number;
+}
+
+const isSame = (a: Offset, b: Offset) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1;
+
+/**
+ * Along one axis, the offset that keeps in place what is `at` points into a stage of `stage`
+ * points scrolled to `offset`, as a page of `page` points goes from scale `from` to `to`; held to
+ * the range the stage has at the new scale. `isCentered`: as in `StageGeometry`.
+ */
+function anchored(offset: number, at: number, stage: number, page: number, pad: number, isCentered: boolean, from: number, to: number): number {
+  const start = (s: number) => pad + (isCentered ? Math.max(0, (stage - page * s) / 2) : 0);
+  const point = (offset + at - start(from)) / from;
+  const end = Math.max(0, page * to + 2 * pad - stage);
+  return Math.min(end, Math.max(0, start(to) + point * to - at));
+}
+
 /**
  * The stage's zoom: pinches and Control with the wheel (`onZoom` on the stage), the zoom keys
- * and the Scale control. A zoom keeps the point under the pointer (or the stage's centre, for
- * keys) where it is, by scrolling the stage. Wheel steps and keys glide to their target over a
- * few frames; a pinch follows the fingers directly.
+ * and the Scale control. A zoom keeps the point under the pointer (or the stage's center, for
+ * keys) where it is, by scrolling the stage, as far as the page's edges allow. Wheel steps and
+ * keys glide to their target over a few frames; a pinch follows the fingers directly.
+ * `geometry` is called inside the zoom's own update, so what it sets is drawn with the new scale.
  */
-export function useStageZoom(scale: number, set: (p: Partial<Settings>) => void, pad: number) {
-  const stage = useRef<HostNode>(null); // the stage's scroll, both ways
-  const offset = useRef({ x: 0, y: 0 });
+export function useStageZoom(scale: number, set: (p: Partial<Settings>) => void, stage: RefObject<HostNode | null>, geometry: () => StageGeometry | null) {
   const shown = useRef(scale);
   shown.current = scale;
   const target = useRef(scale);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const at = useRef<[number, number]>([0, 0]);
-  // While a zoom's scroll is being applied, the stage's own scroll reports (clamped to the old
-  // size) are stale: the offset we asked for is the truth.
-  const anchoring = useRef(0);
+  // The offsets the zoom asked for since the last one known to be drawn, that one first. Until the
+  // latest is drawn, the stage's own offset is an earlier one's, so the next step starts from what
+  // was asked; once it is, from the stage's, wherever the person has scrolled it since.
+  const asked = useRef<Offset[]>([]);
+  const isDrawn = useRef(true);
 
-  // Show scale `s`, keeping the frame point under (px, py) in place.
+  // Show scale `s`, keeping the page's point under (px, py) in place.
   const apply = useCallback((s: number, px: number, py: number) => {
-    const s0 = shown.current;
-    if (s === s0) return;
-    const fx = (offset.current.x + px - pad) / s0;
-    const fy = (offset.current.y + py - pad) / s0;
-    const p = { x: Math.max(0, fx * s + pad - px), y: Math.max(0, fy * s + pad - py) };
-    offset.current = p;
+    const from = shown.current;
+    if (s === from) return;
+    if (isDrawn.current) {
+      const now = stage.current ? native.scroll(stage.current) : null;
+      asked.current = [{ x: now?.[0] ?? 0, y: now?.[1] ?? 0 }];
+    }
+    const offset = asked.current[asked.current.length - 1]!;
     shown.current = s;
+    const presented = notifyOnNextCommit();
+    let next = offset;
     // Each step of a zoom lands at once: the glide below and a pinch move the zoom frame by
     // frame themselves, and the entry's own transitions must not chase the magnification.
-    instantly(() => set({ scale: s }));
-    // A scroll asked for before the frame is laid out at its new size is clamped to the old
-    // one, so ask again on the next frames until it holds.
-    let tries = 0;
-    const mine = ++anchoring.current;
-    const scroll = () => {
-      if (shown.current !== s || anchoring.current !== mine) return;
-      const n = stage.current;
-      if (n) native.scrollTo(n, p.x, p.y);
-      const at = n ? native.scroll(n) : null;
-      const held = !at || (Math.abs(at[0] - p.x) < 1 && Math.abs(at[1] - p.y) < 1);
-      if (!held && ++tries < 60) setTimeout(scroll, 16);
-      else setTimeout(() => { if (anchoring.current === mine) anchoring.current = 0; }, 50);
-    };
-    setTimeout(scroll, 0);
-  }, [set, pad]);
+    instantly(() => {
+      const g = geometry();
+      if (g) {
+        next = {
+          x: anchored(offset.x, px, g.stage[0], g.page[0], g.pad, g.isCentered, from, s),
+          y: anchored(offset.y, py, g.stage[1], g.page[1], g.pad, false, from, s),
+        };
+      }
+      set({ scale: s });
+    });
+    // Sent in the same batch as the new scale, which the renderer lays out before it scrolls: one
+    // request, in the frame that shows the scale, and none after it to undo what the person does.
+    if (stage.current) native.scrollTo(stage.current, next.x, next.y);
+    asked.current.push(next);
+    isDrawn.current = false;
+    void presented.then(() => {
+      const i = asked.current.indexOf(next);
+      if (i < 0) return;
+      asked.current.splice(0, i);
+      isDrawn.current = asked.current.length === 1;
+    });
+  }, [set, stage, geometry]);
 
   const glide = useCallback(() => {
     if (timer.current) return;
@@ -80,7 +121,15 @@ export function useStageZoom(scale: number, set: (p: Partial<Settings>) => void,
   }, [glide]);
 
   const onZoom = useCallback((e: ZoomEvent) => zoomBy(e.scale, e.x, e.y, e.wheel), [zoomBy]);
-  const onScroll = useCallback((p: { x: number; y: number }) => { if (!anchoring.current) offset.current = { x: p.x, y: p.y }; }, []);
+  // An offset the zoom did not ask for is the person's: their scroll takes over from a zoom that
+  // is still gliding, whose rest lands at once, so that no later step moves the page back.
+  const onScroll = useCallback((p: Offset) => {
+    if (timer.current && !asked.current.some((a) => isSame(a, p))) {
+      clearTimeout(timer.current);
+      timer.current = null;
+      apply(target.current, at.current[0], at.current[1]);
+    }
+  }, [apply]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  return { stage, onZoom, onScroll, zoomBy, zoomTo };
+  return { onZoom, onScroll, zoomBy, zoomTo };
 }
