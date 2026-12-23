@@ -4713,14 +4713,23 @@ mod root {
         let _torn = Torn(base.clone());
         let size = dev_info(&emptied_in_part("mb").dir).unwrap().0;
         let tries = refuses_to_shrink(&base, "mb", size);
-        let (v, c) = super::sign_out("mb", Duration::from_secs(60), || Err("taken back".into()));
-        let n = lines(&tries);
-        eprintln!("the sign-out: {v}; {c:?}; {n} tries");
-        assert!(c.is_err() && mounts::is_mounted(&folder::home_of("mb")));
-        assert!(n > 0 && v["from"].as_u64() == Some(size) && v["to"].as_u64() == Some(size), "not refused: the test proves nothing");
-        assert_eq!(rewatch("mb", disk().image("mb").unwrap(), FOLDER_WAIT), Ok(()));
-        let done = rebalance();
-        assert_eq!((lines(&tries), &done), (n, &Vec::<String>::new()), "the pass had a plan of its own: the test proves nothing");
+        // The pass can have a plan of its own: while btrfs removes an empty
+        // chunk of the partition, its free space reads short by that chunk
+        // for a moment. Such a pass proves nothing, and all is done again.
+        let quiet = (1..=3).any(|attempt| {
+            let (size, before) = (dev_info(&opened("mb").dir).unwrap().0, lines(&tries));
+            let (v, c) = super::sign_out("mb", Duration::from_secs(60), || Err("taken back".into()));
+            let n = lines(&tries);
+            eprintln!("the sign-out: {v}; {c:?}; {} tries", n - before);
+            assert!(c.is_err() && mounts::is_mounted(&folder::home_of("mb")));
+            assert!(n > before && v["from"].as_u64() == Some(size) && v["to"].as_u64() == Some(size), "not refused: the test proves nothing");
+            assert_eq!(rewatch("mb", disk().image("mb").unwrap(), FOLDER_WAIT), Ok(()));
+            let done = rebalance();
+            let own = lines(&tries) - n;
+            eprintln!("taken back, attempt {attempt} of 3: the pass did {done:?}, with {own} shrinks asked of the folder");
+            done.is_empty() && own == 0
+        });
+        assert!(quiet, "each pass had a plan of its own: the test proves nothing");
         rule_holds("mb");
         all_of_its_room_can_be_written("mb");
         sign_out("mb");
