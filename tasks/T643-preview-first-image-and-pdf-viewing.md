@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:07Z
+updated: 2026-12-23T07:18Z
 waiting: the owner
 parent: T103
 preview: canvas kit/t643-preview-window: View an image; View a small image; Read a PDF; Compare title spacing
@@ -71,3 +71,6 @@ Keep the viewing path useful whatever the editing decision in T103. Reuse the im
 - 2026-12-23T07:07Z Kit T672 identified an image replacement problem while working on Quick Look. Each sample page now has its own image identity in both zoom and fit, as Kit advised.
   - The type check and four light and dark offscreen entries passed. These draws show the opening frames. They do not establish whether live page changes work.
 - 2026-12-23T07:07Z Reviewed both image sizes at 1× and the three spacing examples. The 864 × 540 image fills its content area and the 320 × 200 image is centered with space at the minimum size. T667 owns the shared change. T668 covers the installed app.
+- 2026-12-23T07:09Z A single open offscreen sample now drew Dawn, Noon, Dusk and Dawn again in order. Each picture matched the page indicator, both in Fit and at 100%.
+  - A timed change of page in a disposable copy drove the design. The app’s controls and keyboard were not exercised. No new native build was needed.
+- 2026-12-23T07:18Z T103 settles the first release as viewing only. Keep editing out of this design. The owner’s sizing and toolbar feedback remains in this thread.
