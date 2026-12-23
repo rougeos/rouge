@@ -283,6 +283,10 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
                 // A multi-line field: Return starts a new line; Command (Ctrl) + Return submits.
                 e = e.return_inserts_newline(true)
             }
+            // The renderer moves the focus itself on Control+Tab, by the order Tab goes in.
+            if p.inserts_tab {
+                e = e.tab_inserts(true)
+            }
             e = e.on_edit_opt(rune::edit_access_opt(move |h: &mut Host| h.editors.get_mut(&id))).on_input_change(move |h: &mut Host, _tx: &mut Tx| {
                 let Some(v) = h.editors.get(&id).map(|e| e.text.clone()) else { return };
                 if let Some(seq) = h.tree.input_edited(id, &v) {
@@ -469,6 +473,9 @@ fn build_inner(h: &Host, id: NodeId, inh: &Inherited, env: Env, flow: Option<Cur
     }
     if let Some(l) = &p.label {
         e = e.label(l.clone())
+    }
+    if let Some(d) = &p.description {
+        e = e.description(d.clone())
     }
     if p.mixed {
         e = e.checked_mixed()

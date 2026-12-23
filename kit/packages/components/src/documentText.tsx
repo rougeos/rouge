@@ -4,13 +4,16 @@
 // so the caret, the selection, undo and spelling are a field's; a TextArea is the control, for a
 // few lines in a form.
 //
+// Tab types a tab, as in every document. Control-Tab goes on to the next control and Shift-Tab back
+// to the title, which a screen reader says after the text's name.
+//
 // It draws no focus ring: the caret shows the focus, as in a text view on macOS. Its side space is
 // its own and is DocumentTitle's too, so the app puts it straight in the pane, in a column.
 //
 // A document of its own has a React `key` of its own: undo, a correction and an edit that arrives
 // late then never reach another document.
 import type { FC, Ref } from "react";
-import type { Text } from "@rouge-kit/intl";
+import { t, type Text } from "@rouge-kit/intl";
 import type { HostNode } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
 import { Column } from "./column.tsx";
@@ -84,8 +87,10 @@ export const DocumentText: FC<DocumentTextProps> = props => {
       <Body
         ref={ref}
         multiline
+        insertsTab
         role="textbox"
         aria-label={label}
+        aria-description={t`Press Control-Tab to leave the text.`}
         value={value}
         placeholder={placeholder}
         spelling={spelling}

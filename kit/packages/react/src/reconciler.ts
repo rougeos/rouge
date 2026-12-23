@@ -641,6 +641,7 @@ export function toWire(type: string, p: Props, share = false): Props {
   if (p.role) w.role = p.role;
   const label = p["aria-label"] ?? p.accessibilityLabel;
   if (label != null) w.label = String(label);
+  if (p["aria-description"] != null) w.description = String(p["aria-description"]);
   const checked = p["aria-checked"] ?? p.checked;
   if (checked === "mixed") { w.checked = true; w.mixed = true; }
   else if (checked != null) w.checked = !!checked;
@@ -689,6 +690,7 @@ export function toWire(type: string, p: Props, share = false): Props {
     if (p.secure) w.secure = true;
     if (p.multiline) w.multiline = true;
     if (p.returnSubmits) w.return_submits = true;
+    if (p.insertsTab) w.inserts_tab = true;
     if (p.spelling === "check" || p.spelling === "correct") w.spelling = p.spelling;
     if (p.initialSelection) w.initial_selection = [p.initialSelection.start, p.initialSelection.end];
   }

@@ -22,6 +22,9 @@ pub struct InspectNode {
     /// The accessible name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// The accessible description, what assistive technology says after the name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// A text field's text, or another value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
