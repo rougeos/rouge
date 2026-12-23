@@ -680,7 +680,8 @@ Another, `os.mac.present` (T843; `packages/components/test/present_mac.py`), ask
 stands still for one more frame (the inspect request `present`) again and again, with the painter
 the renderer chooses and with its software one, and holds a still window to drawing nothing. A
 request fails when no frame was drawn for it. The runner's display gives no frame a time on screen,
-so its answers say `discarded`, or `sent` after 3 s, and both count.
+so its answers say `discarded`, or `sent` after 3 s, and both count. The software painter answers
+itself, in milliseconds. About 80 s (81 in run 51398035679).
 
 A sixth, `window.min-prop` (T439; `packages/components/test/window_min_prop.py`), is the Linux
 part's own script (`min-prop`): the smallest size a window gives itself holds a drag of its corner,
