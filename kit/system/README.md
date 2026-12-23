@@ -112,17 +112,17 @@ such a read leaves out is not there, a song included; what a change leaves out i
   until one starts playing; the bar's is the one that matters.
 - **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
   player, never a bus name), `track` (a number it counts for each song: another when the title, the
-  artist or the player's `mpris:trackid` changes, past what is shown of them too), `name` (its `Identity`), `title` and `artist` (`xesam:title`, and
-  `xesam:artist` joined with ", "), `state` (`playing`, `paused`, `stopped`), and `canPlay`,
-  `canPause`, `canGoNext`, `canGoPrevious` (all false when its `CanControl` is); `length` and
-  `position` (below).
+  artist or the player's `mpris:trackid` changes, past what is shown of them too), `name` (its
+  `Identity`), `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
+  (`playing`, `paused`, `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` (all
+  false when its `CanControl` is); `length` and `position` (below).
 - **The length and the position.** `length` is the track's `mpris:length` in seconds (to the
   millisecond), `null` for a stream with none. `position` is `{"seconds","rate"}`: where the track
   is as the line is written, and how fast it moves from there, its `Rate` while it plays and 0
   otherwise; `null` where the player gives none or does not answer. The app advances it itself:
   the package stamps when the line came on the app's own clock, so no clock crosses a process.
   A player does not signal its position as it moves, and the helper never asks on a timer: it
-  reads `Position` with the player whole, again at a change of track (`mpris:trackid`, title or
+  reads `Position` with the player whole, again at a change of track (its id, title, artists or
   length), of state or of rate, and takes a `Seeked` signal's position with no read. One read at a
   time a player, bounded at 2 seconds: a change during one has it read once more after; a seek
   during one drops its answer, the seek being as new. A new track's line waits for its position
@@ -179,7 +179,12 @@ bus and what it read of its song, and only while the source is watched (`helper/
   the helper did. If the player then says another song or address, there is no picture and nothing is
   kept: the player's own word of the change is the next request. With none in a second (a player whose
   signals leave something out that its answers have, or that changes with no signal) the helper reads
-  it whole and asks once more, by what it said then. A second time is final for that song.
+  it whole and asks once more, by what it said then. A second time is final for that song. A signal
+  that says the same as the player's last one takes nothing from what was read since.
+- **What that does not cover:** a player that keeps one file and writes the next song's picture into
+  it. The program reads the player once more when the picture is decoded, and gives none if it has
+  gone on by then. A picture written long before the player says its song is still taken for the
+  song before.
 - **One run at a time.** A newer wish ends the run there is and waits for its end; the latest is
   the one served. An answer for another song or address than the one wanted is dropped.
 - **Limits:** for each player three starts at once and then one a second, ten for one song; for all
@@ -223,8 +228,9 @@ its first step: a picture inside the player's message (`data:`), and a file of a
   (`artwork/src/song.rs`, which the helper uses too). Never an address: it reads the player's own
   from the bus, with who the player is.
 - **The answer** is `picture` on a line and 65,536 bytes; `none` on a line; or `changed` on a line,
-  before anything is opened: the player now says something else than was asked for. It gives no
-  other reason and prints nothing: a reason would tell what a person listens to.
+  the player now says something else than was asked for, before anything is opened or, for a file,
+  once its picture is decoded. It gives no other reason and prints nothing: a reason would tell what
+  a person listens to.
 - **Who may name a file:** a player whose process, by the descriptor the bus gives, is in the scope
   of a running instance of a sandboxed app, whose facts say the same app and name another process
   of that scope. Every doubt is "no": such a player may send a picture inside its message, no more.

@@ -33,7 +33,7 @@
 //! the same. `{"track":N}` after a title makes its track the Nth, as when a song is played again.
 //! `{"atRead":{"title":"B",…,"announceAfter":MS}}` changes its song (title, track and address) as
 //! its metadata is next read, and answers that read with the new one; it says so on the bus MS
-//! later, or never with no `announceAfter`. `{"signalTrack":false}` leaves its track's id out of
+//! later, or never with no `announceAfter`; with `"isOnce":true` that one answer alone has it. `{"signalTrack":false}` leaves its track's id out of
 //! what it says on the bus, and only there; `{"newAtEachRead":true}` makes it another song at each
 //! read of its metadata, and says nothing of it.
 //! After `ready` it says `fake-player: is :1.42 PID`, its unique name and its process.
@@ -252,6 +252,11 @@ impl Player {
             s.title = Some(format!("read {}", s.track));
         }
         if let Some(change) = s.at_read.take() {
+            if change["isOnce"] == true {
+                let mut other = s.clone();
+                other.set_song(&change);
+                return other.metadata();
+            }
             s.set_song(&change);
             if let Some(ms) = change.get("announceAfter").and_then(|v| v.as_u64()) {
                 let say_so = self.1.clone();

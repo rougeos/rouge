@@ -156,6 +156,9 @@ impl Asker {
     /// What is shown now: its song and the address of its picture, or nothing.
     pub fn want(&mut self, shown: Option<(Song, Option<Address>)>, now: Instant) {
         let (song, address) = shown.unzip();
+        if song.as_ref().map(|s| s.player) != self.song.as_ref().map(|s| s.player) {
+            self.is_read = false;
+        }
         if song != self.song {
             self.song = song;
             self.address = None;
@@ -492,6 +495,11 @@ mod tests {
             a.ended(Answer::Changed, t + 60 * S);
             assert_eq!(a.next(t + 61 * S), Step::Read(":1.1".into()));
         }
+        // Read, and by that another player is the one shown: it has its own time.
+        let (mut a, t) = after_a_read((song(2, 2), file(2)));
+        assert_eq!(a.next(t), start(2, 2, 2));
+        a.ended(Answer::Changed, t);
+        assert_eq!(a.next(t + S), Step::Read(":1.2".into()));
         // Read, and now it names no picture.
         let (mut a, t) = after_a_read((song(1, 1), None));
         assert_eq!(a.next(t + 60 * S), IDLE);
@@ -517,16 +525,22 @@ mod tests {
         let listening = std::os::unix::net::UnixListener::bind(&path).unwrap();
         listening.set_nonblocking(true).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        let connects = |is_canceled: bool| {
+        // Whether it ended by itself (nothing answers here), and whether it connected.
+        let run = |is_canceled: bool| {
             let (end, cancel) = oneshot::channel();
             let end = (!is_canceled).then_some(end);
-            runtime.block_on(async {
-                let _ = tokio::time::timeout(Duration::from_millis(200), exchange(path.clone(), key(1, 1, 1), cancel)).await;
+            let has_ended = runtime.block_on(async {
+                tokio::time::timeout(Duration::from_millis(200), exchange(path.clone(), key(1, 1, 1), cancel)).await.is_ok()
             });
             drop(end);
-            listening.accept().is_ok()
+            let has_connected = match listening.accept() {
+                Ok(_) => true,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => false,
+                Err(e) => panic!("{e}"),
+            };
+            (has_ended, has_connected)
         };
-        assert_eq!((connects(false), connects(true)), (true, false));
+        assert_eq!((run(false), run(true)), ((false, true), (true, false)));
         std::fs::remove_file(&path).unwrap();
     }
 

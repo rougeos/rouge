@@ -131,18 +131,14 @@ pub async fn run() {
 
     let mut rx = rx;
     let mut model = Model::default();
-    // The players being read, and those of them that said something meanwhile: a read's answer and
-    // a change can reach this loop in another order than the player sent them, so such a player is
-    // read once more after, which no change can then be older than.
-    let mut reading: HashSet<String> = HashSet::new();
-    let mut stale: HashSet<String> = HashSet::new();
-    // The same for the reads of a position alone.
+    let mut reads = Reads::default();
+    // The players whose position alone is being read, and those of them to be asked once more after.
     let mut reading_position: HashSet<String> = HashSet::new();
     let mut stale_position: HashSet<String> = HashSet::new();
     // The players there at the start: the first line waits until each is read or its bound ends.
     let mut is_starting = true;
     for (name, owner) in players_now(&conn).await {
-        if model.name_owned(&name, &owner) && reading.insert(owner.clone()) {
+        if model.name_owned(&name, &owner) && reads.begin(&owner) {
             spawn_read(&conn, &tx, owner);
         }
     }
@@ -154,11 +150,9 @@ pub async fn run() {
     let mut asker = Asker::default();
     let mut cancel: Option<oneshot::Sender<()>> = None;
     let mut last_artwork = None;
-    // The player being read because it told the program another song than it had told here.
-    let mut read_for_artwork: Option<String> = None;
 
     loop {
-        if is_starting && reading.is_empty() {
+        if is_starting && reads.under_way.is_empty() {
             is_starting = false;
         }
         // The line held for a new track's position, until when.
@@ -191,10 +185,9 @@ pub async fn run() {
                 }
                 Step::Cancel => drop(cancel.take()),
                 Step::Read(owner) => {
-                    if reading.insert(owner.clone()) {
-                        spawn_read(&conn, &tx, owner.clone());
+                    if reads.begin_for_artwork(&owner) {
+                        spawn_read(&conn, &tx, owner);
                     }
-                    read_for_artwork = Some(owner);
                 }
                 Step::Wait(until) => break until,
             }
@@ -222,17 +215,14 @@ pub async fn run() {
             },
         };
         // Whether this is the answer of the read for the artwork, and if so whether there is one.
-        let was_read = match &event {
-            Event::Read(owner, props) if read_for_artwork.as_ref() == Some(owner) => Some(props.is_some()),
-            _ => None,
-        };
+        let mut was_read = None;
         match event {
             Event::InputEnded | Event::BusEnded => return,
             Event::Owner(name, old, new) => {
                 if !old.is_empty() {
                     model.name_lost(&name, &old);
                 }
-                if !new.is_empty() && model.name_owned(&name, &new) && reading.insert(new.clone()) {
+                if !new.is_empty() && model.name_owned(&name, &new) && reads.begin(&new) {
                     spawn_read(&conn, &tx, new);
                 }
             }
@@ -241,12 +231,12 @@ pub async fn run() {
                 // A player not read yet (it did not answer), or one that names what changed
                 // without its value: read whole again; and once more after a read in flight.
                 let needs_read = matches!(applied, Applied::ReadAgain) || (matches!(applied, Applied::Done | Applied::Moved) && !invalidated.is_empty());
-                if reading.contains(&owner) {
+                if reads.under_way.contains(&owner) {
                     if !matches!(applied, Applied::Ignored) {
-                        stale.insert(owner);
+                        reads.stale.insert(owner);
                     }
                 } else if needs_read {
-                    reading.insert(owner.clone());
+                    reads.begin(&owner);
                     spawn_read(&conn, &tx, owner);
                 } else if matches!(applied, Applied::Moved) {
                     if reading_position.contains(&owner) {
@@ -259,17 +249,18 @@ pub async fn run() {
             }
             Event::Seeked(owner, us, at) => {
                 let applied = model.seeked(&owner, us, at);
-                if reading.contains(&owner) {
+                if reads.under_way.contains(&owner) {
                     if !matches!(applied, Applied::Ignored) {
-                        stale.insert(owner);
+                        reads.stale.insert(owner);
                     }
                 } else if matches!(applied, Applied::ReadAgain) {
-                    reading.insert(owner.clone());
+                    reads.begin(&owner);
                     spawn_read(&conn, &tx, owner);
                 }
             }
             Event::Read(owner, props) => {
-                reading.remove(&owner);
+                let (is_for_artwork, is_stale) = reads.ended(&owner);
+                was_read = is_for_artwork.then_some(props.is_some());
                 match props {
                     Some((root, player, at)) => model.read(&owner, &root, &player, !is_starting, at),
                     None => {
@@ -277,8 +268,8 @@ pub async fn run() {
                         model.position_not_read(&owner);
                     }
                 }
-                if stale.remove(&owner) && model.is_kept(&owner) {
-                    reading.insert(owner.clone());
+                if is_stale && model.is_kept(&owner) {
+                    reads.begin(&owner);
                     spawn_read(&conn, &tx, owner);
                 }
             }
@@ -304,15 +295,54 @@ pub async fn run() {
             },
         }
         match was_read {
-            Some(is_answered) => {
-                read_for_artwork = None;
-                if is_answered {
-                    asker.was_read(Instant::now());
-                }
-            }
+            Some(true) => asker.was_read(Instant::now()),
             None if model.song() != song => asker.said_another(),
-            None => {}
+            _ => {}
         }
+    }
+}
+
+/// The reads of players whole that are under way, one at a time for each.
+#[derive(Default)]
+struct Reads {
+    under_way: HashSet<String>,
+    /// The players that said something during theirs. Its answer and a change can reach the loop in
+    /// another order than the player sent them, so such a player is read once more after, which no
+    /// change can then be older than.
+    stale: HashSet<String>,
+    /// The player to be read because it told the artwork program another song than it had told here;
+    /// and whether the read under way is that one: one begun before may hold the song before.
+    for_artwork: Option<(String, bool)>,
+}
+
+impl Reads {
+    /// Whether to send one now: not beside another of the same player.
+    fn begin(&mut self, owner: &str) -> bool {
+        self.under_way.insert(owner.to_string())
+    }
+
+    /// The same for the artwork. With one under way, the one after it is it.
+    fn begin_for_artwork(&mut self, owner: &str) -> bool {
+        let is_begun = self.begin(owner);
+        if !is_begun {
+            self.stale.insert(owner.to_string());
+        }
+        self.for_artwork = Some((owner.to_string(), is_begun));
+        is_begun
+    }
+
+    /// One ended: whether it was the artwork's, and whether the player is to be read once more.
+    fn ended(&mut self, owner: &str) -> (bool, bool) {
+        self.under_way.remove(owner);
+        let is_for_artwork = matches!(&self.for_artwork, Some((o, true)) if o.as_str() == owner);
+        if is_for_artwork {
+            self.for_artwork = None;
+        } else if let Some((o, is_begun)) = &mut self.for_artwork
+            && o.as_str() == owner
+        {
+            *is_begun = true;
+        }
+        (is_for_artwork, self.stale.remove(owner))
     }
 }
 
@@ -777,13 +807,13 @@ struct Player {
     can: [bool; 4],
     /// When it was last seen to start playing (a count, larger is later).
     started: Option<u64>,
-    /// Its track's `mpris:trackid`, to tell a new track from a change of the same one.
-    track: Option<String>,
     /// The number the app is given for its song, and what the song is (kit_artwork::song), once it
     /// is read.
     song: u64,
     song_identity: Option<Digest>,
     artwork: Option<Address>,
+    /// What its last change said of them.
+    said: Option<Said>,
     /// Microseconds, as believed.
     length: Option<i64>,
     /// As believed: 1 for any other.
@@ -791,6 +821,14 @@ struct Player {
     position: Position,
     /// The changes to its position, counted: a read sent before one is not taken after it.
     position_count: u64,
+}
+
+/// What a player says of its song in a change, to tell one said again from news.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Said {
+    song: Digest,
+    artwork: Option<Address>,
+    length: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -945,7 +983,7 @@ impl Model {
     /// state or rate.
     fn set_player(p: &mut Player, values: &HashMap<String, OwnedValue>, counts: &mut Counts, may_start: bool, read_at: Option<Instant>, now: Instant) -> bool {
         let (status_before, rate_before) = (p.status, p.moving_rate());
-        let track_before = (p.track.clone(), p.title.clone(), p.length);
+        let track_before = (p.song_identity, p.length);
         let is_said = |key: &str| read_at.is_some() || values.contains_key(key);
         if is_said("PlaybackStatus") {
             let status = match values.get("PlaybackStatus").and_then(string).as_deref() {
@@ -962,26 +1000,38 @@ impl Model {
         }
         if is_said("Metadata") {
             let metadata = values.get("Metadata").and_then(dict).unwrap_or_default();
-            p.title = text(&metadata, "xesam:title", MAX_TEXT);
-            p.artist = metadata.get("xesam:artist").and_then(|a| {
-                let names: Vec<String> = match strings(a) {
-                    Some(list) => list.iter().filter_map(|s| clean(s, MAX_TEXT)).collect(),
-                    None => string(a).and_then(|s| clean(&s, MAX_TEXT)).into_iter().collect(),
-                };
-                clean(&names.join(", "), MAX_TEXT)
-            });
-            p.track = metadata.get("mpris:trackid").and_then(|v| match &**v {
-                Value::ObjectPath(o) => Some(o.as_str().chars().take(MAX_TEXT).collect()),
-                Value::Str(s) => Some(s.as_str().chars().take(MAX_TEXT).collect()),
-                _ => None,
-            });
-            let identity = Some(song(&metadata));
-            if identity != p.song_identity {
-                counts.song += 1;
-                (p.song, p.song_identity) = (counts.song, identity);
+            let title = text(&metadata, "xesam:title", MAX_TEXT);
+            let said = Said {
+                song: song(&metadata),
+                artwork: Address::of(&metadata),
+                length: metadata.get("mpris:length").and_then(number).and_then(believed_length),
+            };
+            // A player can leave out of its changes what it answers when read. Then a change that
+            // says the same as its last one is no news, and takes nothing from what was read since.
+            // It is news if the title is another by now: the player went on with no word of it, and
+            // has come back.
+            let last = if read_at.is_some() { None } else { p.said.replace(said) };
+            let is_same = last.is_some_and(|last| last.song == said.song) && title == p.title;
+            if !is_same {
+                p.title = title;
+                p.artist = metadata.get("xesam:artist").and_then(|a| {
+                    let names: Vec<String> = match strings(a) {
+                        Some(list) => list.iter().filter_map(|s| clean(s, MAX_TEXT)).collect(),
+                        None => string(a).and_then(|s| clean(&s, MAX_TEXT)).into_iter().collect(),
+                    };
+                    clean(&names.join(", "), MAX_TEXT)
+                });
+                if p.song_identity != Some(said.song) {
+                    counts.song += 1;
+                    (p.song, p.song_identity) = (counts.song, Some(said.song));
+                }
             }
-            p.artwork = Address::of(&metadata);
-            p.length = metadata.get("mpris:length").and_then(number).and_then(believed_length);
+            if !is_same || last.is_none_or(|last| last.artwork != said.artwork) {
+                p.artwork = said.artwork;
+            }
+            if !is_same || last.is_none_or(|last| last.length != said.length) {
+                p.length = said.length;
+            }
         }
         if is_said("Rate") {
             p.rate = values.get("Rate").map_or(1.0, believed_rate);
@@ -1007,7 +1057,7 @@ impl Model {
             p.position_count += 1;
             return false;
         }
-        if (p.track.clone(), p.title.clone(), p.length) != track_before {
+        if (p.song_identity, p.length) != track_before {
             // Never the last track's: none until its own is read.
             if !matches!(p.position, Position::Reading(_)) {
                 p.position = Position::Reading(now);
@@ -1336,11 +1386,65 @@ mod tests {
             if i == 0 {
                 one(&mut m, song, Instant::now());
             } else {
-                m.apply(":1.a", PLAYER_INTERFACE, song, Instant::now());
+                // Another song's position is another too: never the last one's.
+                let applied = m.apply(":1.a", PLAYER_INTERFACE, song, Instant::now());
+                assert_eq!(matches!(applied, Applied::Moved), i < 4, "{i}");
             }
             tracks.push(m.song().unwrap().0.track);
         }
         assert_eq!(tracks, [1, 2, 3, 4, 4]);
+    }
+
+    #[test]
+    fn a_change_said_again_takes_nothing_from_what_was_read_since() {
+        // Long enough ago for no line to wait for a position.
+        let t0 = Instant::now() - Duration::from_secs(1);
+        let mut m = Model::default();
+        // Its changes have the title alone; read, it has the artists, the track's id and the length too.
+        let change = |title: &str| {
+            let metadata = HashMap::from([("xesam:title".to_string(), owned(Value::from(title.to_string())))]);
+            HashMap::from([("Metadata".to_string(), owned(Value::from(metadata)))])
+        };
+        let whole = |title: &str| track("Playing", title, Some(Value::from(200_000_000i64)), Some(Value::from(0i64)), None);
+        let shown = |m: &Model| {
+            let v = line(m)["value"].clone();
+            ["title", "artist", "length", "track"].map(|field| v[field].clone())
+        };
+        one(&mut m, &whole("x"), t0);
+        let read = shown(&m);
+        m.apply(":1.a", PLAYER_INTERFACE, &change("x"), t0);
+        let said = shown(&m);
+        assert_eq!((&said[0], &said[1], &said[2]), (&json!("x"), &Json::Null, &Json::Null), "news, the first time");
+        m.read(":1.a", &root("a"), &whole("x"), true, t0);
+        let again = shown(&m);
+        assert_eq!(again[..3], read[..3]);
+        assert!(matches!(m.apply(":1.a", PLAYER_INTERFACE, &change("x"), t0), Applied::Done));
+        assert_eq!(shown(&m), again, "said again: the same song, by its number too");
+        // Another is news, and so is the first after it.
+        for title in ["y", "x"] {
+            assert!(matches!(m.apply(":1.a", PLAYER_INTERFACE, &change(title), t0), Applied::Moved));
+            assert_eq!(shown(&m)[..2], [json!(title), Json::Null]);
+        }
+        // Read on another song it had not said, then back on the one it said last.
+        m.read(":1.a", &root("a"), &whole("other"), true, t0);
+        assert_eq!(shown(&m)[0], json!("other"));
+        m.apply(":1.a", PLAYER_INTERFACE, &change("x"), t0);
+        assert_eq!(shown(&m)[0], json!("x"));
+    }
+
+    #[test]
+    fn a_read_for_the_artwork_is_one_begun_after_it_was_wanted() {
+        let mut reads = Reads::default();
+        assert!(reads.begin_for_artwork("a"));
+        assert_eq!(reads.ended("a"), (true, false));
+        // One under way when it is wanted is not it; the next is, and another player's is not.
+        assert!(reads.begin("a") && reads.begin("b"));
+        assert!(!reads.begin_for_artwork("a"));
+        assert_eq!((reads.ended("b"), reads.ended("a")), ((false, false), (false, true)));
+        assert!(reads.begin("a"));
+        assert_eq!((reads.ended("a"), reads.under_way.len(), reads.stale.len()), ((true, false), 0, 0));
+        assert!(reads.begin("a"));
+        assert_eq!(reads.ended("a"), (false, false), "once");
     }
 
     #[test]

@@ -16,9 +16,9 @@ folders; every file that is refused (another app's, above the folder, through a 
 the middle and in the folder's own place, a pipe, a folder, a socket, one too large, an empty one)
 and, for each, that no decoder was started; every doubt about who the player is; the addresses not
 followed; what the decoder is given; its answers that are not whole, or whole from one that then
-failed; a request for another song or address than the player says now; the requests that are not
-one; the caller closing, and the decoder ending with it; a player that never answers; and that
-nothing is printed.
+failed; one file the player writes its next song's picture into; a request for another song or
+address than the player says now; the requests that are not one; the caller closing, and the decoder
+ending with it; a player that never answers; and that nothing is printed.
 
 Then `kit-system player` with that program behind its socket, a run a connection as the service
 manager starts them: a player that says one song and answers with another, or goes on between the
@@ -58,7 +58,7 @@ bus_pid = int(daemon.stdout.split()[1])
 
 # The stand-in decoder says what it was given, in a file, and answers what the picture's first word
 # asks for.
-decoder = os.path.join(state, "decoder")
+decoder, release = os.path.join(state, "decoder"), os.path.join(state, "release")
 with open(decoder, "w") as f:
     f.write(f"""#!/usr/bin/python3 -I
 import fcntl, json, os, select, sys, time
@@ -86,6 +86,9 @@ elif word == "hang":  # until the other end of its output goes, as the base's de
     gone.register(1, 0)
     gone.poll(60000)
     sys.exit(1)
+elif word == "hold":  # until the check lets it go on
+    while not os.path.exists({release!r}):
+        time.sleep(0.005)
 elif word == "killed":  # as the kernel ends it, over the unit's memory
     os.write(1, json.dumps(line).encode() + b"\\n" + pixels[:1000])
     os.kill(os.getpid(), 9)
@@ -359,6 +362,16 @@ def only_of_its_song(player):
     is_b = helper.shows("Other", "B", 3)
     report(is_still and seen == set() and is_b and len(service.starts) - n == 2, "bound.answers-another",
            f"with its song: {sorted(seen)}; then, read whole, B with B's own: {is_b}, {len(service.starts) - n} runs")
+    # And back on the song it said, in the same words: that one, with its own.
+    player.tell({"title": "Lies", "track": 900, "artUrl": a})
+    is_ = helper.shows("Lies", "A")
+    report(is_, "bound.back-on-what-it-said", f"{helper.took * 1000:.0f} ms")
+    helper.until(lambda: False, 2)
+    # A player that answers with B once, and is on its song all the while.
+    n = len(service.starts)
+    player.tell({"title": "Once", "track": 905, "artUrl": inside(b"ok O"), "atRead": {"title": "Not it", "track": 906, "artUrl": b, "isOnce": True}})
+    is_ = helper.shows("Once", "O", 3)
+    report(is_ and len(service.starts) - n == 2, "bound.answers-another-once", f"{helper.took * 1000:.0f} ms, {len(service.starts) - n} runs")
     # A player that has gone on to B, its word of it 0.4 s behind.
     n = len(service.starts)
     player.tell({"title": "A", "track": 910, "artUrl": a, "atRead": {"title": "B", "track": 911, "artUrl": b, "announceAfter": 400}})
@@ -377,6 +390,20 @@ def only_of_its_song(player):
     helper.until(lambda: False, 1.5)
     report(is_ and helper.picture() == "S" and len(service.starts) - n == 2, "bound.says-less-than-it-answers",
            f"{helper.took * 1000:.0f} ms, {len(service.starts) - n} runs")
+    # It says the same again, for a pause and a start: nothing is taken away, and nothing started.
+    n, k, number = len(service.starts), len(helper.lines), helper.current["track"]
+    player.tell({"status": "Paused"})
+    player.tell({"status": "Playing"})
+    helper.until(lambda: False, 1.5)
+    numbers = {value["track"] for source, value in helper.lines[k:] if source == "player.current"}
+    pictures_said = [value for source, value in helper.lines[k:] if source == "player.artwork"]
+    report(numbers == {number} and not pictures_said and helper.picture() == "S" and len(service.starts) == n, "bound.says-the-same-again",
+           f"{len(helper.lines) - k} lines, {len(pictures_said)} of the artwork, {len(service.starts) - n} runs")
+    # Its next song has the same time to say so as the first had.
+    n = len(service.starts)
+    player.tell({"title": "Short 2", "track": 921, "artUrl": inside(b"ok T")})
+    is_ = helper.shows("Short 2", "T", 3)
+    report(is_ and len(service.starts) - n == 2, "bound.says-less-the-next-song", f"{helper.took * 1000:.0f} ms, {len(service.starts) - n} runs")
     # A player that is another song each time it is asked: read whole once, asked twice, and left.
     n, k = len(service.starts), len(helper.lines)
     player.tell({"signalTrack": True, "title": "Never", "track": 930, "artUrl": a, "newAtEachRead": True})
@@ -548,6 +575,22 @@ try:
     make_known()
     is_ = ask(player, "file:///tmp/cover.png")
     report(is_ == ("A", 1), "known-again", str(is_))
+
+    # A player that keeps one file: the next song's picture is in it already, and that song is said
+    # while the picture is decoded for the one before.
+    write(os.path.join(own_tmp, "cover.png"), b"hold B")
+    player.tell({"title": "First", "artUrl": "file:///tmp/cover.png"})
+    before = len(starts())
+    run = Run(player.request())
+    while len(starts()) == before:
+        time.sleep(0.005)
+    player.tell({"title": "Second"})
+    open(release, "w").close()
+    got, status = run.answer()
+    printed.append(run.printed)
+    report((got, status) == (b"changed\n", 0), "one-file.the-next-song's", f"{got[:40]}, status {status}")
+    is_ = ask(player)
+    report(is_ == ("B", 1), "one-file.its-own", str(is_))
 
     # The decoder's answers that are not a whole one, and its end with them.
     for word in ["error", "wrong", "short", "long", "endless", "killed", "silent", "failed"]:

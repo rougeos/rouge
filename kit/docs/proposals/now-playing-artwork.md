@@ -120,7 +120,9 @@ cannot be used to fetch an address of the asker's choosing.
 **The digest ties the picture to its song.** The program reads the player later than the asker did,
 and by then it may have gone on, or answer another address than it announced. If the two digests are
 not those of what it says now, the answer is `changed`, before anything is opened: without this, one
-song's picture was shown and kept with another's. Both sides make it with one function, of a
+song's picture was shown and kept with another's. A file is held to it a second time, once its picture
+is decoded, since a player can keep one file and write each song's picture into it. One written long
+before the player says its song is not caught. Both sides make it with one function, of a
 published algorithm with no key, since they are two processes and may be of two builds.
 
 **A sandboxed app does not speak on the bus itself: a proxy process does** (seen on our image). So

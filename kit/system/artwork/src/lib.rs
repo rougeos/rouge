@@ -127,16 +127,26 @@ fn end_with_caller(connection: &UnixStream, end: Instant) {
 
 fn answer(unique: &str, wanted: Wanted, outside: &Outside) -> Answer {
     let Some(player) = player::read(unique) else { return Answer::None };
-    // Before anything is opened or decoded. The player was read once: the address followed is the
-    // one compared.
-    match song::address(&player.metadata).filter(|address| Wanted::of(&player.metadata, address) == wanted) {
-        Some(address) => picture(&player, address, outside).map_or(Answer::None, Answer::Picture),
-        None => Answer::Changed,
+    // Before anything is opened or decoded: the address followed is the one compared.
+    let Some(address) = address_if(&player, wanted) else { return Answer::Changed };
+    let Some(address) = address::parse(address) else { return Answer::None };
+    let is_file = matches!(address, Address::File(_));
+    let Some(pixels) = picture(&player, address, outside) else { return Answer::None };
+    // A player can keep one file, and write the next song's picture into it. So it is read again
+    // now: if it still says what was asked for, no other song had been said when the file was read.
+    if is_file && !player::read(unique).is_some_and(|now| address_if(&now, wanted).is_some()) {
+        return Answer::Changed;
     }
+    Answer::Picture(pixels)
 }
 
-fn picture(player: &player::Player, address: &str, outside: &Outside) -> Option<Vec<u8>> {
-    let file = match address::parse(address)? {
+/// The address the player names, if that and its song are what is wanted.
+fn address_if(player: &player::Player, wanted: Wanted) -> Option<&str> {
+    song::address(&player.metadata).filter(|address| Wanted::of(&player.metadata, address) == wanted)
+}
+
+fn picture(player: &player::Player, address: Address, outside: &Outside) -> Option<Vec<u8>> {
+    let file = match address {
         Address::Inside(bytes) => bytes::sealed(&bytes[..])?,
         Address::File(path) => {
             let app = player.sandboxed_app(outside.group_of)?;
@@ -148,15 +158,21 @@ fn picture(player: &player::Player, address: &str, outside: &Outside) -> Option<
 
 #[cfg(test)]
 mod tests {
-    use super::is_unique_name;
+    use super::*;
 
     #[test]
     fn only_a_unique_name_is_a_request() {
+        let wanted = "0123456789abcdef".repeat(4);
+        let name_asked = |name: &str| {
+            let (ours, mut theirs) = UnixStream::pair().unwrap();
+            theirs.write_all(format!("{name} {wanted}\n").as_bytes()).unwrap();
+            request(&ours).map(|(name, asked)| (name, asked.to_string() == wanted))
+        };
         for good in [":1.42", ":1.0", ":a_b-c.9.7"] {
-            assert!(is_unique_name(good), "{good}");
+            assert_eq!(name_asked(good), Some((good.to_string(), true)));
         }
         for bad in ["", ":", ":1", "1.42", ":1.", ":.1", ":1..2", "org.mpris.MediaPlayer2.a", ":1.4/2", ":1.4 2", ":1.42\0"] {
-            assert!(!is_unique_name(bad), "{bad:?}");
+            assert_eq!(name_asked(bad), None, "{bad:?}");
         }
     }
 }
