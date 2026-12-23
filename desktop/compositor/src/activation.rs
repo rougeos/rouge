@@ -294,6 +294,14 @@ struct Unanswered {
     answer: Arc<Answer>,
 }
 
+/// A judge whose answers wake this loop. They have nothing else to do there:
+/// each turn of ours ends with `activation_follow`.
+fn judge_for<D>(handle: &LoopHandle<'static, D>) -> Result<Judge, String> {
+    let (wake, answers) = make_ping().map_err(|e| format!("no way to wake the event loop: {e}"))?;
+    handle.insert_source(answers, |_, _, _| {}).map_err(|e| format!("the answers on who starts a program: {e}"))?;
+    Ok(Judge::new(move || wake.ping()))
+}
+
 /// The compositor's side of the protocol.
 pub struct Activation {
     state: XdgActivationState,
@@ -309,17 +317,13 @@ pub struct Activation {
 
 impl Activation {
     pub fn new(dh: &smithay::reexports::wayland_server::DisplayHandle, handle: &LoopHandle<'static, Comp>) -> Result<Self, String> {
-        // An answer only has to wake the loop: each turn ends with
-        // `activation_follow`.
-        let (wake, answers) = make_ping().map_err(|e| format!("no way to wake the event loop: {e}"))?;
-        handle.insert_source(answers, |_, _, _| {}).map_err(|e| format!("the answers on who starts a program: {e}"))?;
         Ok(Self {
             state: XdgActivationState::new::<Comp>(dh),
             presses: Presses::default(),
             consent: None,
             unanswered: Vec::new(),
             life: PRESS_LIFE,
-            judge: Judge::new(move || wake.ping()),
+            judge: judge_for(handle)?,
         })
     }
 
@@ -729,6 +733,21 @@ mod tests {
         };
         assert_eq!(g.worth(t, no_comes), (Opens::Unknown, true, t));
         assert_eq!(g.worth(t, |_| true), (Opens::No, false, t), "and from then on it opens nothing");
+    }
+
+    #[test]
+    fn an_answer_wakes_the_loop_with_nothing_else_going_on() {
+        let mut one = smithay::reexports::calloop::EventLoop::<()>::try_new().unwrap();
+        let judge = judge_for(&one.handle()).unwrap();
+        let me = Process::connected_now(std::process::id() as _);
+        let asked = judge.ask(me, me, 1, 0).unwrap();
+        // It sleeps first, whether or not the answer is there already.
+        let (start, long) = (Instant::now(), Duration::from_secs(20));
+        one.dispatch(Some(long), &mut ()).unwrap();
+        while asked.answer.get().is_none() && start.elapsed() < long {
+            one.dispatch(Some(long), &mut ()).unwrap();
+        }
+        assert!(asked.answer.get().is_some() && start.elapsed() < long, "it slept for {:?}", start.elapsed());
     }
 
     /// `n` tokens of one maker, the oldest first, named by their place; of

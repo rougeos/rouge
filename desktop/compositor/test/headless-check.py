@@ -11819,10 +11819,11 @@ def activation(renderer, target, work):
             else:
                 held(False)
             if comes:
-                # The answer wakes the loop by itself: nothing is asked of the
-                # compositor meanwhile, as that would.
+                # Seen by its client, with nothing asked of the compositor. That
+                # the answer itself wakes the loop is a unit test's: here a
+                # timer of its own would, a little later.
                 woke = wait_for(lambda: enters() > n, 5)
-                check(woke, f"{renderer}: the window has the keyboard once it is known who started the program, with nothing else going on (T511)")
+                check(woke, f"{renderer}: the window's client is told of the keyboard once it is known who started the program (T511)")
             wait_for(lambda: state()[0] == [ia] or byid(ia)["attention"], 5)
             now = state()
             check(meanwhile == before and not m and (now[0] == [ia]) == comes and byid(ia)["attention"] != comes,
