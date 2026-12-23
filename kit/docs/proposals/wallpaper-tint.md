@@ -292,6 +292,11 @@ outside and light inside, beside today's one (`edge-lines.ts`):
 - inside, 0.5 pt of white at 90%, in place of today's black one;
 - the same with and without focus.
 
+A dark gray (#666666 at 60%) was tried beside the black, at the owner's asking: firmer over a light
+window, and a thin gray line over a dark wallpaper where the black one vanishes. The owner kept the
+black (2026-12-23: "Let's go for the 22% option we already had."). It is also the closer to macOS,
+whose line in light adds about 16% to its shadow (kit/design/tokens.md).
+
 It shows both over Warm, over Gray and over another light window (the case of T622). On a near-white
 chrome the inside line hardly shows, since white has nowhere lighter to go; the outside line does the
 separating there. On a tinted chrome both show. In dark nothing changes.
@@ -324,7 +329,7 @@ what is behind a surface is ever sent to any client."
   bounds). The app has painted nothing there, so a fill left out would be a hole in the window. It is
   therefore an element of its own, outside the blur's bounds.
 - A new wallpaper, or a window moved to another display, changes the fill in the compositor alone, with
-  its cross-fade. No app is woken.
+  no fade, as the wallpaper itself changes (T810). No app is woken.
 - Any app can reach this protocol, so the change goes to both outside readers before it merges.
 
 **2. The framework.**
@@ -362,9 +367,8 @@ the tint on for our apps.
 
 ## 8. Open
 
-- The double line is chosen (the owner, 2026-12-23: "Yes, double line."). Its strengths, in light and in
-  dark, are the owner's, in T622, which builds it on the real windows.
-- When to ship the tint: the owner said "Let's go to ship the tint", then asked about the line first.
+- Settled since: the double line (the owner, 2026-12-23: "Yes, double line."), black at 22% in light
+  (section 6), built on the real windows by T622; and "Let's go to ship the tint".
 - Whether light and dark take the same share of the tint.
 - Whether a lightness that follows the wallpaper (macOS's way) is wanted on top.
 - Whether the switch to turn it off is a setting of its own, as on macOS since version 11.
