@@ -225,7 +225,7 @@ jobs:
         # GB writes no stress line either: it ran with CT, or was asked for.
         case ",$(echo '${{ inputs.parts }}' | tr -d '[]" ')," in *,GB,*) ct_ran=1 ;; esac
         if [ -n "$ct_ran" ]; then
-          for t in GB1 GB2 GB3 GB4 GB5 GB6; do
+          for t in GB1 GB2 GB3 GB4 GB5 GB6 GB7; do
             grep -q "^$t " out/all-results.txt || missing="$missing $t"
           done
         fi

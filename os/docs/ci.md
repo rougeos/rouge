@@ -92,7 +92,7 @@ After a base run's build, `accounts.yml` runs five jobs side by side, each booti
 | `CT` | CT, the containers (task T215) | the part alone: 414 s, two boots included (base run 50960151244, when it ran in short-1 and made that job 32.1 min) |
 | `CT` too | GB, giving back an emptied folder's space (task T617): four boots or more, one for each power cut | not measured yet |
 
-With `mode=full`, `O` also runs F4, SV, CT and GB. `parts=["CT"]` runs the containers and GB, `parts=["GB"]` GB alone. The verdict requires a result for each of CT1 to CT9 and GB1 to GB6 whenever their job ran, since neither writes a stress line.
+With `mode=full`, `O` also runs F4, SV, CT and GB. `parts=["CT"]` runs the containers and GB, `parts=["GB"]` GB alone. The verdict requires a result for each of CT1 to CT9 and GB1 to GB7 whenever their job ran, since neither writes a stress line.
 
 ## The integrity graphics job
 

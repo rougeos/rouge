@@ -1542,12 +1542,18 @@ def gb_signins_ok(rs, rst):
             and rst.get("restarted") is True and rst.get("open_after") is False and gb_back(rst.get("again") or {}))
 
 
+def gb_copies_ok(rs, killed):
+    return (len(rs) == 3 and any(r.get("running") for r in rs)
+            and all(r.get("copy_error", "?") is None and r.get("files_whole") is True for r in rs + [killed])
+            and killed.get("answers") is True and killed.get("open_after") is True and killed.get("rule") is True)
+
+
 def gb_after_ok(r):
     return gb_back(r.get("signin") or {}) and (r.get("scrub") or {}).get("code") == 0 and r.get("kernel") == []
 
 
 def part_gb():
-    """GB1 to GB5: what an emptied folder holds is given back in the
+    """GB1 to GB7: what an emptied folder holds is given back in the
     background, and whoever comes meanwhile does not wait for it (T617, D404;
     spec 31 section 5b). A machine of its own, its disk made 20 GiB so that a
     folder of 4 GiB can be emptied beside the reserve."""
@@ -1573,6 +1579,10 @@ def part_gb():
            f"three sign-ins of another account, one at least during a step: each works, under {GB_BOUNDS['signin']} s, the first person's files whole; "
            "a restart of the service closes the folder, which opens again with every file whole",
            gb_signins_ok(r["signins"], r["restart"]), json.dumps({k: r[k] for k in ("signins", "restart", "results")}, indent=1))
+    record("GB7", "Its person copies into the folder, or the service's process is killed, during a step",
+           "three copies of 3 GiB begun as a step runs, one at least during it: none is told that the disk is full, nor that the folder is "
+           "read-only; the service killed during a step comes back with the folder open, writable, every file whole",
+           gb_copies_ok(r["copies"], r["killed"]), json.dumps({k: r[k] for k in ("copies", "killed")}, indent=1))
     cuts, landed = [], 0
     while landed < 3 and len(cuts) < 7:
         c = {"ready": b.ag("gb-ready", "g1", timeout=900)["result"]}

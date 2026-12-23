@@ -2019,6 +2019,23 @@ def _in(user, ctx):
             **{k: reply.get(k) for k in ("seconds", "space_seconds", "fs_found", "fs_size", "already")}}
 
 
+def _copy(user, size):
+    """SIZE bytes written into USER's open folder as fast as it takes them,
+    made durable, then removed: the error that stopped it, or None."""
+    p, block, n, t0 = f"/home/{user}/user/ag-copy", os.urandom(8 << 20), 0, time.time()
+    err = None
+    try:
+        with open(p, "wb", buffering=0) as f:
+            while n < size:
+                n += f.write(block)
+            os.fsync(f.fileno())
+        os.unlink(p)
+        os.sync()
+    except OSError as e:
+        err = str(e)
+    return {"copied_mib": n >> 20, "copy_error": err, "copy_seconds": round(time.time() - t0, 2)}
+
+
 def cmd_gb_alone(user):
     """One account on the machine: nothing is moved for anyone."""
     res = {"grow": _grow_root_partition(), "ticks": _quick_ticks(), "created": new_space_user(user)}
@@ -2062,8 +2079,9 @@ def cmd_gb_steps(user, other):
 def cmd_gb_stop(user, other, rounds):
     """Someone comes while a step runs, at a random moment of it. A sign-out
     of the same person (ROUNDS times), who signs in again right after; the
-    sign-in of another person (three times); a restart of the service."""
-    res = {"signouts": [], "signins": []}
+    sign-in of another person (three times); a fast copy into the folder
+    (three times); the service's own process killed; a restart of it."""
+    res = {"signouts": [], "signins": [], "copies": []}
     if not is_open(user):
         _in(user, "GB-stop")
     for i in range(int(rounds)):
@@ -2085,6 +2103,23 @@ def cmd_gb_stop(user, other, rounds):
         r["files_whole"] = verify_files(user, f"GB-other-{i}")
         r["signout_ok"] = signout(other)[0]
         res["signins"].append(r)
+    for i in range(3):
+        r = {"step": _await_step(user)}
+        time.sleep(random.uniform(0, 0.1))
+        r["running"] = _shrinking(1 << 62)
+        r.update(_copy(user, 3 << 30))
+        r["files_whole"] = verify_files(user, f"GB-copy-{i}")
+        res["copies"].append(r)
+    r = {"step": _await_step(user), "running": _shrinking(1 << 62)}
+    t0 = time.time()
+    subprocess.run(["systemctl", "kill", "--kill-whom=main", "-s", "KILL", "rouge-accounts.service"], check=False)
+    time.sleep(0.1)
+    r["program_goes_on"] = _shrinking(1 << 62)
+    r["answers"] = any(fe("ping", timeout=30)[0] or time.sleep(0.2) for _ in range(150))
+    r["seconds"] = round(time.time() - t0, 2)
+    r.update(_copy(user, 64 << 20))
+    r["open_after"], r["files_whole"], r["rule"] = is_open(user), verify_files(user, "GB-killed"), rule_holds("GB-killed")
+    res["killed"] = r
     r = {"step": _await_step(user), "running": _shrinking(1 << 62)}
     t0 = time.time()
     r["restarted"] = _restart_service()
