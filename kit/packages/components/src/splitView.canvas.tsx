@@ -133,7 +133,7 @@ const Sample: FC<SampleProps> = props => {
 const group = "Components/Split View";
 const keywords = ["divider", "resizable panes", "splitter"];
 
-export const TwoPanes = entry("Split view: two panes", () => <Sample title="Documents" width={760} />, { group, keywords, size: [820, 540] });
-export const ThreePanes = entry("Split view: three panes", () => <Sample title="Inbox" width={960} hasMessages />, { group, keywords, size: [1020, 540] });
-export const Narrow = entry("Split view: a narrow window", () => <Sample title="Documents" width={500} />, { group, keywords, size: [560, 540] });
-export const Divided = entry("Split view: a line between the panes", () => <Sample title="Inbox" width={960} layout="divided" hasMessages />, { group, keywords, size: [1020, 540] });
+export const TwoPanes = entry("Split view: two panes", () => <Sample title="Documents" width={760} />, { group, keywords, padding: 24, size: [820, 540] });
+export const ThreePanes = entry("Split view: three panes", () => <Sample title="Inbox" width={960} hasMessages />, { group, keywords, padding: 24, size: [1020, 540] });
+export const Narrow = entry("Split view: a narrow window", () => <Sample title="Documents" width={500} />, { group, keywords, padding: 24, size: [560, 540] });
+export const Divided = entry("Split view: a line between the panes", () => <Sample title="Inbox" width={960} layout="divided" hasMessages />, { group, keywords, padding: 24, size: [1020, 540] });
