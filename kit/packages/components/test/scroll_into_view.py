@@ -37,7 +37,10 @@ NEAR = 0.6
 
 
 def main():
+    # On macOS the renderer chooses what draws, as in the other checks there: forced onto the
+    # software painter, the hosted runner's window reported no first frame (run 51341314209).
     a = App(bundle=os.path.join(HERE, "app", "dist", "scrollIntoView.mjs"), size="640x560",
+            painter="shipped" if sys.platform == "darwin" else "cpu",
             env={"KIT_WATCH_DRAWN": "strip,tall,inner,pane-*,cell-*,stop-*"})
     try:
         a.wait_first_frame()
