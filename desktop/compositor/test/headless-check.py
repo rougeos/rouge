@@ -9447,14 +9447,18 @@ def corners_any(renderer, target, work):
 
 
 def crowds(renderer, target, work):
-    """The lists an app's surfaces send are bounded together (damage.rs):
-    with many surfaces, of one window and of a hundred, the picture is the
-    same whether each sends as much damage and as large an opaque region as a
-    surface may, or one damage and no region."""
+    """The lists an app's surfaces send are bounded together (damage.rs), with
+    many surfaces, of one window and of a hundred, each sending as much damage
+    and as large an opaque region as a surface may, or one damage and no
+    region:
+    - the picture is the same;
+    - a frame with their lists takes no longer than twice one without, and
+      5 ms (not judged on a loaded machine)."""
     rt = os.path.join(work, renderer + "-crowds")
     os.mkdir(rt, 0o700)
     for what, windows, each in (("300 surfaces of a window", 1, 300), ("3 surfaces of each of 100 windows", 100, 3)):
-        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{windows}")
+        name = f"{renderer}: {what}"
+        comp, ctl, cenv, log = start(renderer, target, rt, f"{renderer}-crowd{windows}", {"ROUGE_COMPOSITOR_TEST_INPUT": "1"}, ("--no-shell-folders",))
         pr = Probe(target, cenv)
         try:
             pr("toplevel 760 560 3355aa")
@@ -9468,8 +9472,29 @@ def crowds(renderer, target, work):
                 pics.append(png_rgba(ask(ctl, {"cmd": "picture"}, timeout=60)["png"])[2])
             same = (pics[0] == pics[3], pics[1] == pics[2])
             check(made == f"ok {windows * each}" and all(v.startswith("ok") for v in said) and all(same) and pics[0] != pics[1],
-                  f"{renderer}: {what}: made {made}, drawn {said}: the picture is the same with their lists and without, in two colors: {same}, "
+                  f"{name}: made {made}, drawn {said}: the picture is the same with their lists and without, in two colors: {same}, "
                   f"and another in the other color: {pics[0] != pics[1]}")
+
+            def cost(damages, opaque):
+                """The longer of two medians, in ms: of the frames drawn as they draw, and of whole
+                ones while they are still. And the free cores and the time waited meanwhile."""
+                a = cpu_sample(comp.pid)
+                ok = pr(f"crowd-frame {damages} {opaque} 336699 12", timeout=60).startswith("ok")
+                drawn = sorted(f[1] / 1000 for f in ask(ctl, {"cmd": "frames"}, timeout=60)["frames"]["recent"][-10:])
+                whole = sorted(ask(ctl, {"cmd": "bench", "frames": 5}, timeout=60)["ms"])
+                b = cpu_sample(comp.pid)
+                span = b[0] - a[0]
+                load = (os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span, (b[3] - a[3]) / span)
+                return max(drawn[len(drawn) // 2], whole[len(whole) // 2]) if ok else math.inf, load
+
+            got = [cost(1, 0), cost(64, 64), cost(1, 0)]
+            without, listed = max(got[0][0], got[2][0]), got[1][0]
+            seen = (f"{name}: a frame takes {listed:.1f} ms with their lists, {got[0][0]:.1f} and {got[2][0]:.1f} without, before and after; "
+                    "free cores and time waited: " + ", ".join(f"{free:.1f} and {100 * waited:.0f}%" for _, (free, waited) in got))
+            if listed > 2 * without + 5 and any(free < 1.0 or waited > 0.1 for _, (free, waited) in got):
+                print(f"UNJUDGED {seen}: the machine is loaded", flush=True)
+            else:
+                check(listed <= 2 * without + 5 and without < math.inf, seen)
         finally:
             pr.close()
             stop(comp, log)
@@ -14573,7 +14598,7 @@ STEP_SECONDS = {
     # T377, T563: 12.0 s pixman, 12.7 s gles on the same run; the surface left
     # out of the scene and the third stack since, about 8 s (4.2 of them waits).
     "corners_review": (20, 21),
-    # Not yet measured on a runner.
+    # 8.9 s pixman, 9.5 s gles on run 51370631746, before it was timed too.
     "crowds": (12, 20),
     # T530, T563: 35.5 s pixman, 35.6 s gles on the same run; the lists'
     # bounds since, about 2 s.
