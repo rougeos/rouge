@@ -226,7 +226,14 @@ its first step: a picture inside the player's message (`data:`), and a file of a
 - **Its time** is 5 seconds in all, and a second for the request to come whole. The caller closing
   its side ends it at once.
 
-What its unit must hold is in the design, "One run for one picture". The unit is the base's.
+What its unit must hold is in the design, "One run for one picture". The unit is the base's. Two
+things about it are easy to undo by mistake:
+
+- **Four hardening lines are left out on purpose:** `RestrictNamespaces` and `SystemCallFilter`, since
+  the decoder makes namespaces for its own sandbox, and `PrivateTmp` and the `Protect` ones, since
+  they put the program in a user namespace from which it cannot read who the player is.
+- **`OOMPolicy=continue`:** the decoder counts against the unit's memory, and when the kernel ends it
+  for that, the program must live to answer `none`.
 
 `fake-artwork/` is the same program with a stand-in for the decoder and for the control groups,
 which a check can neither install nor choose. It is never shipped, and `kit-artwork` itself reads

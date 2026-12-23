@@ -77,6 +77,11 @@ elif word == "endless":
     pixels = pixels * 400
 elif word == "hang":
     time.sleep(60)
+elif word == "killed":  # as the kernel ends it, over the unit's memory
+    os.write(1, json.dumps(line).encode() + b"\\n" + pixels[:1000])
+    os.kill(os.getpid(), 9)
+elif word == "silent":
+    sys.exit(1)
 os.write(1, json.dumps(line).encode() + b"\\n")
 sys.stdout.buffer.write(pixels)
 """)
@@ -415,7 +420,7 @@ try:
     report(is_ == ("A", 1), "known-again", str(is_))
 
     # The decoder's answers that are not a whole one, and its end with them.
-    for word in ["error", "wrong", "short", "long", "endless"]:
+    for word in ["error", "wrong", "short", "long", "endless", "killed", "silent"]:
         is_ = ask(player, inside(f"{word} x".encode()))
         report(is_ == (None, 1) and ask.last.took < 2, f"decoder-{word}", f"{is_}, {ask.last.took * 1000:.0f} ms")
     is_ = ask(player, inside(b"ok I"), SHIPPED)
