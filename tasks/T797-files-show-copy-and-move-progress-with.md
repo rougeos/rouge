@@ -5,7 +5,7 @@ status: in-progress
 owner: Files transfers agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:16Z
+updated: 2026-12-23T14:25Z
 waiting: the owner
 parent: T117
 preview: canvas kit/t797-files-transfers-design: Apps/Files/Copy and move
@@ -65,3 +65,4 @@ Compare a compact summary, a window with all transfers and a separate window for
 - 2026-12-23T14:16Z Owner, 2026-12-23, T799
   - “We will not kill the Files app on last window close, it's a special app. So it keeps on running. But we need the transfers to be visible somehwhere. So I think if the user collapsed the transfer into the standard window, and the last window gets closed, it restored the dedicated, unclosable transfer window.”
   - Use the same queue across the handoff. An explicit Quit offers to finish before quitting or stop safely.
+- 2026-12-23T14:25Z With six example operations at 980 × 600, conflict actions go below the window. T856 must keep all choices reachable while the list scrolls.

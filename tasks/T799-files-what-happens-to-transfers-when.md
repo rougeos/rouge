@@ -1,7 +1,7 @@
 ---
 id: T799
 title: Files — What happens to transfers when Files quits?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
@@ -42,3 +42,8 @@ Lean: 1
 - 2026-12-23T14:15Z answered: option 1 (Keep transfers in Files. Offer to finish before quitting or stop safely.); We will not kill the Files app on last window close, it's a special app. So it keeps on running. But we need the transfers to be visible somehwhere. So I think if the user collapsed the transfer into the standard window, and the last window gets closed, it restored the dedicated, unclosable transfer window.
 - 2026-12-23T14:16Z Received the owner’s answer. Relayed the last-window and explicit Quit behavior to Kit and OS. The dedicated window must still expose questions that need an answer, including conflicts.
 - 2026-12-23T14:21Z checked: Record the ownership and interruption policy before committing to a production queue. Keep UI and rate calculations independent.
+- 2026-12-23T14:21Z done
+
+## Result
+
+D524 landed on main at 7f7917597. T856 and Kit T858 cover window behavior. OS T859 covers the sign-out handoff.

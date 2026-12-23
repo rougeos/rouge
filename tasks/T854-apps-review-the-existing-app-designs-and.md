@@ -5,7 +5,7 @@ status: in-progress
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:17Z
+updated: 2026-12-23T14:28Z
 parent: T118
 ---
 
@@ -19,7 +19,7 @@ Review the existing Apps work, including early designs still on branches, agains
 
 ## Done when
 
-- [ ] Account for each original Apps design and its current entry, including Files and Quick Look, Preview, Store, Settings, Task Manager, Notes and Onboarding. Identify any checks that lack a usable render or live environment.
+- [x] Account for each original Apps design and its current entry, including Files and Quick Look, Preview, Store, Settings, Task Manager, Notes and Onboarding. Identify any checks that lack a usable render or live environment.
 - [ ] Get an independent reading of existing screens, inspect the results and record concrete findings, affected views, severity and next steps. Tie changes to the original task and keep approved behavior.
 - [ ] Correct confirmed issues that can be fixed in the design round. Review revised renders and send shared issues to Kit. Record outstanding work and evidence.
 
@@ -27,3 +27,8 @@ Review the existing Apps work, including early designs still on branches, agains
 
 - 2026-12-23T14:17Z started: Matching task previews to rendered screens and checking the current branches and main. The first Store and Task Manager readings are in T508 and T506. T855 is an independent Files review.
 - 2026-12-23T14:17Z The existing Store sample dedicates 248 points to a three-item navigation list even at 640 points wide. Two independent readings found little room to discover other apps. The Task Manager sample separated two short notes by 342 pixels. Reviewed the centered replacement in both window sizes and posted T506 iteration 2.
+- 2026-12-23T14:24Z Confirmed the clipped Open With actions, identical shortened filenames and faint folder states in offscreen drawings. Sent T860, T861 and T862 to Kit. The Onboarding reply on T497 also confirms the sample starts too far into setup to explain the product.
+- 2026-12-23T14:25Z Reviewed six Onboarding screens, nine Storage states, Notes at full and minimum size and T849’s picture, PDF and damaged file. T864 asks about the first sign-in. T496 needs a writing surface that fills the window. T802 needs a clear account denominator. T862 includes Preview’s page and zoom text.
+- 2026-12-23T14:27Z Independent review of T508’s first Discover drafts in both themes. Distinct app icons and short purpose lines make the picks easy to compare. The three collection images have no visible labels at 1024 × 724. Increase contrast for See All in light.
+  - At 640 × 360 only two complete picks fit. All eight categories sit behind a sidebar icon. Try a Browse label, less vertical space and room for a longer featured title. Check keyboard search and restoring the list after viewing an app separately.
+- 2026-12-23T14:28Z checked: Account for each original Apps design and its current entry, including Files and Quick Look, Preview, Store, Settings, Task Manager, Notes and Onboarding. Identify any checks that lack a usable render or live environment.

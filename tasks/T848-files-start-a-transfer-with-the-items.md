@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:15Z
+updated: 2026-12-23T14:28Z
 blocked: Waiting on review and Linux availability. The native copy and move cases remain unverified on both architectures.
 parent: T814
 ---
@@ -37,3 +37,5 @@ Keep this work independent of the transfer windows, explicit Quit and cross-volu
 - 2026-12-23T14:15Z The bounded follow-up timed out after 105 s before its Linux slot started. The first 61 controlled Linux checks passed. The additional no-watch case and final Linux repeat remain outstanding, along with real native operations on both architectures. The untracked trial and replay steps are available to Apps.
 - 2026-12-23T14:15Z checked: A matching selection starts one job. A stale listing, replacement, changed parent or unavailable identity starts none. Preserve non-text names.
 - 2026-12-23T14:15Z blocked: Waiting on review and Linux availability. The native copy and move cases remain unverified on both architectures.
+- 2026-12-23T14:23Z Published signed b2ad3c10f for Kit’s next shared two-architecture check, including the added no-watch case. No separate run.
+- 2026-12-23T14:28Z Kit accepted the branch for a joint run on both Linux targets after 1223z. T800 and T834 have their own run in progress.

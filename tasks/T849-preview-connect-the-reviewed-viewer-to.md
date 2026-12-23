@@ -5,7 +5,7 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:15Z
+updated: 2026-12-23T14:28Z
 blocked: Ready for Apps review. Live launch needs the enforced read-only handoff and current viewport measurements. Linux and installed opening remain outstanding.
 parent: T643
 ---
@@ -32,3 +32,5 @@ Keep the sample preview available. A second document’s window policy, the firs
   - Strict types passed on the branch, and separately against T668 fd797299a and T762 joint 5f027db1a. The older standalone scale branch predates current component types. Kit confirmed D239 and OS confirmed the installed key. A disposable declaration preserved the MIME types but dropped opensReadOnly. Preview therefore declares none. No launch, persistence, second window policy or PDF window size.
 - 2026-12-23T14:15Z checked: Draw the shared viewer from the document controller. Verify image dimensions and zoom at 1× and 2×, small pictures, PDF page changes, unreadable files and late replies.
 - 2026-12-23T14:15Z blocked: Ready for Apps review. Live launch needs the enforced read-only handoff and current viewport measurements. Linux and installed opening remain outstanding.
+- 2026-12-23T14:23Z Reviewed one read-only document, byte paths, missing and damaged files, image sizes and PDF drawing. Published signed cbcdab702 for the next shared Kit check. Local results were 21 passes with the Linux byte name case skipped.
+- 2026-12-23T14:28Z Kit T865 will expose the content size on first draw and resize. Keep a fixed example until then. The shared check will follow 1223z.
