@@ -4,9 +4,7 @@
 // Forward are joined in one shape (files.tsx; the owner, 2026-12-18, T184: "Let's used joined
 // buttons in the file app for the back forward"), so the switch and the compare entry that put the
 // two forms side by side (T126) are gone.
-import { useState } from "react";
 import { entry } from "@rouge-kit/canvas";
-import { SegmentedControl } from "@rouge-kit/components";
 import { tiwi } from "@rouge-kit/style";
 import { Files } from "./files.tsx";
 import { CAMERA_ROLL, DROP_BOX, FIXTURE, NOW, PLACES } from "./fixture.ts";
@@ -73,11 +71,6 @@ const Apart = tiwi.view`
   ${{
     below: "pt-16",
   }}
-`;
-
-const SwitchRow = tiwi.view`
-  flex
-  flex-row
 `;
 
 const Labelled = tiwi.view`
@@ -151,23 +144,3 @@ export const Tones = entry("Files: unified tone (compare)", () => (
   </Page>
 ), { group: GROUP, size: [1904, 1000], padding: 24, background: "sunken", db: FIXTURE, now: NOW });
 
-
-// The design round of T539 (under trial): every sidebar with the scroll fade, the pane's 4 points
-// above the sidebar taken over by it (none: its rows start on the card's top line), against the
-// sidebar as it was.
-const FADE_TRIAL = [{ value: "fade", label: "Scroll fade" }, { value: "today", label: "Today" }];
-
-export const SidebarFade = entry("Files: the sidebar's scroll fade (compare)", () => {
-  const [look, setLook] = useState("fade");
-  return (
-    <Page>
-      <SwitchRow>
-        <SegmentedControl options={FADE_TRIAL} value={look} onChange={setLook} label="Sidebar" size="small" testID="files-fade-switch" />
-      </SwitchRow>
-      <Files start={PLACES.home} isSidebarFadeOff={look === "today"} testID="files-fade" />
-      <Caption>The same window, shorter, so that the sidebar scrolls</Caption>
-      <Files start={PLACES.home} isSidebarFadeOff={look === "today"} height={330} testID="files-fade-short" />
-      <Note $width="window">{`Scroll fade: the sidebar's list starts on the content card's top line, its rows fading toward its ends (4 pt at rest at an end, growing as it scrolls away), its first section's title on that line with no room above (the scroll fade's values, T298), so the fade at rest lies over the title's empty top and Home, selected, is clear of it; at the end, its last row rests 8 pt above the window's bottom, on the card's bottom line. Today: the pane's 4 pt above the list, no fade. ${FAKE}`}</Note>
-    </Page>
-  );
-}, { group: GROUP, size: [1028, 1120], padding: 24, background: "sunken", db: FIXTURE, now: NOW });

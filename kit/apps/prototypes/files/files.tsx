@@ -159,9 +159,6 @@ export interface FilesProps {
   readonly chromePreview?: WindowChromePreview;
   /** Where the window controls sit (WindowFrame). */
   readonly controls?: "start" | "end";
-  /** Previews only, for the compare with today's sidebar (T539, under trial): the sidebar
-   *  without its scroll fade, its pane giving it 4 points of room above as before. */
-  readonly isSidebarFadeOff?: boolean;
   /** A row of menus under the title bar (WindowFrame), when the menus are in the window. */
   readonly menuBar?: ReactNode;
   /** The window's commands, when the caller draws its menu bar (the desktop prototype); by
@@ -267,9 +264,8 @@ const Body = tiwi.view`
   min-h-0
 `;
 
-// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx). It
-// gives the sidebar no room above: the sidebar's rows start on the list's top edge, the content
-// card's top line (T539); without the fade (the compare), the 4 points of before.
+// Unified, the sidebar is on the window's own background, with no edge (windowFrame.tsx). No room
+// above the sidebar: it starts on the content card's top line, where its scroll fade begins (T539).
 const SidePane = tiwi.view`
   flex
   flex-col
@@ -278,7 +274,6 @@ const SidePane = tiwi.view`
   h-full
 
   ${{
-    padded: "pt-1",
     layout: {
       divided: `
         bg-surface-2
@@ -340,7 +335,7 @@ const Navigation: FC<NavigationProps> = props => {
 export const Files: FC<FilesProps> = props => {
   const {
     start = PLACES.documents, bars = "none", width = 980, height = 600, isActive = true, isAppWindow, initialSelection, initialSearch = "", layout = "unified",
-    chromePreview, controls, isSidebarFadeOff = false, menuBar, registry, testID = "files",
+    chromePreview, controls, menuBar, registry, testID = "files",
   } = props;
   const ownRegistry = useCommandRegistry(FILES_KEYMAP, FILES_MENUS);
   const db = useFakeDb();
@@ -481,14 +476,13 @@ export const Files: FC<FilesProps> = props => {
       />
       <WindowFrame title={title} isActive={isActive} isAppWindow={isAppWindow} width={width} height={height} toolbar={toolbar} layout={layout} chromePreview={chromePreview} controls={controls} menuBar={menuBar} testID={testID}>
         <Body role="none">
-          <SidePane role="none" $layout={layout} $padded={isSidebarFadeOff}>
+          <SidePane role="none" $layout={layout}>
             <CommandScope name="sidebar" isFocusScope className="grow">
               <Sidebar
                 label={strings.places}
                 sections={SECTIONS}
                 selected={place}
                 onSelect={(id) => { const to = SIDEBAR_PLACES[id as Place]; if (to != null) { go(to); } }}
-                scrollFade={!isSidebarFadeOff}
                 testID={`${testID}-sidebar`}
               />
             </CommandScope>
