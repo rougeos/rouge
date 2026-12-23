@@ -142,6 +142,8 @@ pub struct Batch {
     /// changes: the window's first present waits a little more for its content while it does
     /// (docs/proposals/first-content.md).
     pub loading: Option<bool>,
+    /// The decoded pixels its ops name, held until they are applied ([`crate::image::named_in`]).
+    pub pixels: Vec<std::sync::Arc<crate::image::Pixels>>,
 }
 
 /// The app's side of one pointer input's trip (a `track` event's `input` number), in wall-clock
@@ -289,7 +291,8 @@ pub fn decode_batch_with(styles: &mut StyleTable, s: &str) -> Result<Batch, Stri
             t => return Err(format!("unknown op {t}")),
         });
     }
-    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading })
+    let pixels = crate::image::named_in(&ops);
+    Ok(Batch { seq, notify, animate, ops, answers, trace, input, loading, pixels })
 }
 
 /// Encodes a batch in the wire format. The React renderer builds this JSON itself; the Rust

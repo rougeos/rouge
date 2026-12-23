@@ -5,7 +5,7 @@ status: in-progress
 owner: t298-bar-pictures
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:18Z
+updated: 2026-12-23T09:40Z
 ---
 
 ## Goal
@@ -40,3 +40,5 @@ By reading: the check asks for a strip of the window and for the offset in turn.
   - Read and left: shrinks-past-an-end and bounce.always need several pictures within about half a second, so a very slow machine could fail them; that is no lean.
   - The proof job goes in line when T691's has ended: one job at a time.
 - 2026-12-23T09:18Z A second reading for the record, 2026-12-23: the rerun of the failed job passed at 0.549 s, still far under the 0.7 s it asks for. It agrees with the cause found: the check times the bar after a spring-back, not after a glide.
+- 2026-12-23T09:40Z The proof is in line on the remote build machine, place 11 of 12: waiting on the machine.
+  - It runs the scroll bar's checks on all processors and on 2, the glide's verdict ten times on 2, the old flick timed for comparison, and two builds with a wrong hold (0.4 s and 1.0 s), which must fail.

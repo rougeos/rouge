@@ -921,6 +921,8 @@ function releaseBytes(b: Uint8Array | undefined) {
 
 function wireImage(image: Props): Props {
   const b = image.source?.bytes;
+  // Decoded pixels say their own number, 0 when they are released (decodedImage.ts).
+  if (typeof image.source?.pixels === "object") return { ...image, source: image.source.pixels.toJSON() ?? { pixels: 0 } };
   if (!(b instanceof Uint8Array)) return image;
   return { ...image, source: { bytes: bytesHeld.get(b)?.id ?? 0 } };
 }

@@ -34,6 +34,7 @@ pub fn export_wayland_display(socket: &str) -> Result<(), String> {
     let mut cmd = Command::new("systemctl");
     cmd.args(["--user", "set-environment", &format!("WAYLAND_DISPLAY={socket}")]);
     unblock_signals_in_child(&mut cmd);
+    crate::clients::limit_in_child(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| format!("systemctl: {e}"))?;
     let until = std::time::Instant::now() + SET_ENV_TIMEOUT;
     loop {

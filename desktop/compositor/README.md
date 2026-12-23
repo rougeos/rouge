@@ -713,6 +713,35 @@ shares no build with the renderer.
     | `pass_speed` | 250 points a second (0: speed never passes) | macOS always held at about 100 points a second, passed at 500; in between it varied |
     | `gap` | 1 point between two windows that meet (none at the screen's or the usable area's edges) | macOS 27.0.1, measured: 1 between windows, 0 at the screen's side |
 
+  - To try them, in a terminal of the session (the control socket must be on, as in the test
+    image's session). Each command answers with the values in force; each takes effect at once,
+    keeps the others, and lasts until the compositor stops:
+
+    ```sh
+    align() {
+      python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(sys.argv[2].encode()+b"\n"); print(s.makefile().readline())' \
+        "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.control" "$1"
+    }
+    align '{"cmd":"alignment"}'                          # the values now, and the defaults
+
+    # How much resistance: drag a window slowly across another's edge.
+    align '{"cmd":"set_alignment","hold":16}'            # lighter
+    align '{"cmd":"set_alignment","hold":48}'            # firmer
+    align '{"cmd":"set_alignment","hold":32}'            # the default
+
+    # Whether a quick drag passes: throw a window across the same edge.
+    align '{"cmd":"set_alignment","pass_speed":400}'     # only a faster drag passes
+    align '{"cmd":"set_alignment","pass_speed":0}'       # no speed passes, only Alt
+    align '{"cmd":"set_alignment","pass_speed":250}'     # the default
+
+    # The space between two windows that meet: rest one against the other.
+    align '{"cmd":"set_alignment","gap":0}'              # they touch
+    align '{"cmd":"set_alignment","gap":1}'              # the default
+
+    align '{"cmd":"set_alignment","hold":0}'             # no resistance at all, to compare
+    align '{"cmd":"set_alignment","default":true}'       # everything back
+    ```
+
 - **What is drawn and hit follows the decoration mode a client committed.** A server frame, the
   buttons, the drag region and the radius read the decoration mode the client acknowledged and
   committed (`decorations::decorated`), never the one only asked for: a client asked to change that
@@ -877,6 +906,16 @@ What a client can and cannot do today:
 - Every client that can open the Wayland socket gets every global. Nothing privileged is
   exposed: no screen capture (screencopy, image copy), no virtual keyboard or pointer, no input
   injection, no output management, no session lock.
+- **Connections and descriptors** (T609, `src/clients.rs`). At its start the compositor raises its
+  soft limit on open descriptors to its hard limit, 32,768 at most; what it starts gets the
+  limit it had itself. A process has at most 128 connections through the Wayland socket, and one
+  more is closed at once. No connection is taken once only 256 descriptors are left (a quarter of
+  a limit under 1,024): those are for what runs already and for the shell's pieces. Whoever
+  connects then waits in the socket's queue, which is looked at again each second.
+  A pool of shared memory and a plane of a buffer from the graphics card are descriptors of the
+  compositor's while a client keeps them. No number of them is refused in ordinary use; when only
+  the 256 are left, the process whose buffers hold the most is disconnected and told why, if they
+  hold 1,024 or more (or a sixteenth of the limit). The log names it.
 - **A touchpad's hold** (T449, pointer-gestures, offered to every client): a client that asks for
   a hold object learns, while the pointer's focus is one of its surfaces, that fingers rest on the
   touchpad without moving, whether one or two, and when they lift or start to move (the event
@@ -1419,6 +1458,18 @@ menu bar's space is held through the restarts (a window maximized in the gap goe
 nothing moves when the bar is back) and released when the process is left stopped; a shell
 process that exits 69 is not started again and its last line is in the log; and on the
 compositor's clean exit its shell process ends.
+
+Then the connections (task T609, step `connections`), with limits of 200 and 256 on the compositor's
+descriptors: the compositor raises its own limit and its shell piece has the first one; of 188
+connections of one process 128 are held and 60 closed, and another process's window opens beside
+them; with 300 connections asked by three processes the compositor stops at 192 descriptors, a window
+keeps its frames, a shell piece that ended is started again, and a client that connected meanwhile
+has its window once there is room; and the same with no descriptor to be had at all. And what
+clients' buffers hold (step `buffers_held`), with a limit of 4,096: a client that keeps 1,500 pools
+is let be; one that goes on past the ceiling, with pools or with buffers whose pool it destroyed, is
+disconnected and told so, while the other windows stay and a new one opens; and one that is quiet just
+under the ceiling is disconnected when a connection finds no room. Buffers from the graphics card are
+not offered headless, so their count is not checked.
 
 Then the session's `READY=1` (task T351, step `session_ready`), with `NOTIFY_SOCKET` a socket of
 the check's and `systemctl` a stand-in on `PATH` that writes down what it is asked: a shell process

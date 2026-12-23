@@ -1,11 +1,11 @@
 ---
 id: T683
 title: Compositor: an Electron app's menu logs a popup the library does not know
-status: in-progress
+status: done
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T09:08Z
+updated: 2026-12-23T10:00Z
 ---
 
 ## Goal
@@ -18,9 +18,9 @@ The menu was drawn and closed correctly, so nothing is seen by a person today. I
 
 ## Done when
 
-- [ ] The cause is known: the app, the library or our own popup code
-- [ ] A popup in that state is dismissed by a press outside and goes with its app, with a check; or a reason why it cannot be left behind
-- [ ] Fixed on our side, or a row in the desktop's upstream list
+- [x] The cause is known: the app, the library or our own popup code
+- [x] A popup in that state is dismissed by a press outside and goes with its app, with a check; or a reason why it cannot be left behind
+- [x] Fixed on our side, or a row in the desktop's upstream list
 
 ## Log
 
@@ -37,3 +37,21 @@ The menu was drawn and closed correctly, so nothing is seen by a person today. I
   - It also fails on any other error or warning in the log, and says when the library no longer writes this line, so the row can go.
   - No change to the compositor's own code: nothing was found to fix there.
   - Remote job 20261223-090754-f5d1 is waiting in the line. It also breaks the code once, to see the check fail.
+- 2026-12-23T09:59Z checked: The cause is known: the app, the library or our own popup code
+- 2026-12-23T09:59Z checked: A popup in that state is dismissed by a press outside and goes with its app, with a check; or a reason why it cannot be left behind
+- 2026-12-23T09:59Z Remote job 20261223-090754-f5d1 on 59a812ba4 passed, and it confirms the cause.
+  - The test client commits a hidden menu's bare surface 5 times in the check, and the library logged the line 5 times, with each renderer. Nothing else was logged as an error or a warning.
+  - The hidden menu left nothing: no picture, no grab, the keyboard back on the window. Shown again on the same surface, it was drawn, dismissed by a press outside, and gone with its app.
+  - popup_keyboard: 0 failed with pixman, with gles, and with pixman at 2 CPUs
+  - popup_grabs, focus_after_menu and desktop_press: 0 failed with both renderers; clippy clean
+  - seen to fail: with the grab's end at a popup's destroy taken out, the hidden menu's line fails (both grabs left set)
+  - Head f8eab2018 on kit/t683-unknown-popup adds only the step's measured time (20.3 s), set to 22 s in the table; that commit was not run.
+  - Not checked: the real Electron app, and the other steps of the headless check. The third item becomes true when the row lands.
+- 2026-12-23T10:00Z checked: Fixed on our side, or a row in the desktop's upstream list
+- 2026-12-23T10:00Z done
+
+## Result
+
+The log line at each hidden menu of an Electron app is a mistake in the Wayland library at our pin, not a fault of ours. Nothing is left behind: no picture, no hold on the keyboard or the pointer.
+
+A check holds that, on both renderers. The library fixed it on 2026-12-21; the line goes when our pin moves (the row is in the desktop's upstream list).

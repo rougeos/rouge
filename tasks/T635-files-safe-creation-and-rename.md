@@ -1,12 +1,11 @@
 ---
 id: T635
 title: Files — Safe creation and rename operations for local items
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:33Z
-blocked: Waiting for Kit’s joint workflow on 3f9f9dc01 and the Files results for arm64 and x86_64. The Kit rename dependency is on main. No separate run was started.
+updated: 2026-12-23T09:42Z
 parent: T117
 ---
 
@@ -110,3 +109,15 @@ Use generated fixtures only. Keep the visible interaction in its own design roun
 - 2026-12-23T09:32Z Read run 51287451091 on dd821c8694. All scheduled arm64 jobs passed, including the four behaviour groups, conformance, unit tests and pictures. The macOS job passed. The x86_64 build passed and its six test jobs were still running.
   - Kit retains the watch. Both native test logs and the complete job list are still required for landing.
 - 2026-12-23T09:33Z Kit confirmed that the six x86_64 jobs were still running at 09:33 UTC and will send both Linux test logs when they finish. There is no failure to retry.
+- 2026-12-23T09:41Z unblocked: Run 51287451091 on dd821c8694 passed all 18 executed jobs. Both Linux logs report 50 of 50 Files and 12 of 12 Kit filesystem tests passed, with zero skips. Reviewed all three native rename cases on each processor. Preparing the four files on current main.
+- 2026-12-23T09:42Z Landed the four Files and lockfile changes on main at 2eda27a39. The patch matches the one tested in 51287451091. The newer sidebar alignment, its window check and the packaging metadata stayed intact.
+  - The file operations have no new window or timing assumptions. T703 checks the actual first presentation with Kit T590. The visible controls remain in T634.
+- 2026-12-23T09:42Z done
+
+## Result
+
+Files can create a folder or rename a listed item on Linux without replacing an existing destination. The operations refresh the cache after success, including when no watch is available.
+
+Run 51287451091 passed all 50 Files checks on each Linux architecture with no skips. The three native cases covered exact filename bytes, late collisions and a competing exclusive create.
+
+The operations landed in 2eda27a39. The visible controls remain in design review in T634.
