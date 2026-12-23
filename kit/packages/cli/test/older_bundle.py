@@ -36,7 +36,7 @@ SPOILED = [
     ("press", 'case"press":', 'case"pressed":'),
     ("type", 'case"input":', 'case"typed":'),
     ("launch", '==="launch"', '==="launched"'),
-    ("quit", 'op:"quit"', 'op:"leave"'),
+    ("quit", '{op:"quit"}', '{op:"leave"}'),
 ]
 
 
@@ -96,7 +96,9 @@ def steps(a):
     far = wait_for(lambda: "Row 1" not in names() and len(names()) > 5 and names())
     yield "scroll", bool(far), {"rows": names()[:3]}
 
-    row = rows()[4]
+    # One in the middle of the list: the rows drawn go on past both its ends.
+    _, top, _, height = find(a.tree(), "rows")["bounds"]
+    row = min(rows(), key=lambda r: abs(r["bounds"][1] + r["bounds"][3] / 2 - top - height / 2))
     n = int(row["label"].split()[1])
     click(a, row["id"])
     clicked = says("chosen", f"Chosen: r{n}")
