@@ -2,7 +2,7 @@
 """A press under the last line of a text goes to the end of the text, wherever it is along the line
 (T901; kit/docs/caret.md, "A press under the text"), in test/app/textFoot.tsx:
 
-- in the empty foot of a text area, at its left, middle and right; with a line break at the end of
+- in the empty foot of a text area, at its left, under the last line's letters and at its right; with a line break at the end of
   the text, on the empty last line; right to left; and in the padding under a text that fills its area;
 - a drag from the foot up to the text's start, and one from the start down into the foot, take the
   whole text; a double click in the foot takes the last word;
@@ -66,7 +66,7 @@ def main():
             check(f"text-foot.{name}", got == want, {"text": got, "expect": want})
 
         two, end = FIRST["two"], FIRST["two"] + "x"
-        for where, along in (("left", 0), ("middle", 0.3), ("right", 1)):
+        for where, along in (("left", 0), ("inside", 0.12), ("right", 1)):
             case(f"press.{where}", "two", end, ("click", along, 4))
         case("press.just-under", "two", end, ("click", 0, 2))
         case("press.padding", "full", end, ("click", 0, "foot"))
