@@ -1546,6 +1546,12 @@ This is the renderer's part of the running list of patches that their own projec
   (`packages/components/test/present_mac.py`, the workflow's macOS job).
 - **Upstream**: a candidate.
 - **In the pin** since 2026-12-23: `34f1f335` (in `f809ec8b`, tag `pin-2026-12-23e`), on `432b3e09`.
+- **What it missed, and its follow-up** (`proposed/macos-cpu-after-presented-unchanged.patch`, on
+  `f809ec8b`): a frame in which nothing changed hands nothing to the layer, so its callbacks waited for
+  the next change, and the window never came to rest meanwhile. `present` asks for such a frame each
+  time. A shown frame that callbacks wait on is now sent whole when nothing in it changed, as the
+  Wayland CPU path does; a handover that failed is sent again by the same rule. Without it
+  `os.mac.present.cpu.after-idle` and `.confirmed` fail.
 
 ### Scrolling: a finger scroll in surface points, one for one
 
