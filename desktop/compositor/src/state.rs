@@ -2321,13 +2321,38 @@ impl XdgShellHandler for Comp {
                 return;
             }
         };
-        if let Some(keyboard) = seat.get_keyboard() {
-            keyboard.set_focus(self, grab.current_grab(), serial);
-            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
+        // The keyboard's grab and the pointer's, in three steps (T583).
+        // Smithay's `PopupPointerGrab::unset` (desktop/wayland/popup/grab.rs,
+        // at the pin in Cargo.toml) calls `PopupGrab::unset_keyboard_grab`,
+        // which ends the keyboard's grab and puts the keyboard on the root
+        // whenever that grab's serial is the old pointer grab's serial or the
+        // serial before it. A submenu grabbed with its menu's serial (opened
+        // by hovering: the last press's serial) would lose its new keyboard
+        // grab the moment its pointer grab replaces the menu's, since that
+        // replacement unsets the menu's pointer grab. So:
+        // 1. the keyboard's grab first under a serial no grab has, which the
+        //    old pointer grab's unset cannot match (the old keyboard grab's
+        //    own unset does nothing);
+        // 2. the pointer's grab, replacing the old one;
+        // 3. the keyboard's grab again under the grab's own serial, which the
+        //    new pointer grab's unset (a press outside: the whole chain
+        //    dismissed), `release_input` and `popup_gone` match.
+        // No step moves the keyboard's focus but the last's `set_focus`, so
+        // the app sees no leave and enter of its window. Pointer first and
+        // keyboard after would do that: the old pointer grab's unset puts the
+        // keyboard on the window before the new grab takes it to the popup.
+        // Check this again at each move of the pin.
+        let keyboard = seat.get_keyboard();
+        if let Some(keyboard) = &keyboard {
+            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), smithay::utils::SERIAL_COUNTER.next_serial());
         }
         if let Some(pointer) = seat.get_pointer() {
             self.cancel_hold();
             pointer.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+        }
+        if let Some(keyboard) = &keyboard {
+            keyboard.set_focus(self, grab.current_grab(), serial);
+            keyboard.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
         }
         if let Some(c) = surface.wl_surface().client() {
             self.client_grab = Some(ClientGrab { client: c.id(), serial, popup_root: Some(root), popup: Some(grab) });

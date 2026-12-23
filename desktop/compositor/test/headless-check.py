@@ -9666,16 +9666,25 @@ def popup_keyboard(renderer, target, work):
         pt = (wa["x"] + 250, wa["y"] + 150)
         on_menu = (wa["x"] + 60, wa["y"] + 40)
 
-        def opened(sub=False):
-            """A focused by a click, its menu open with a grab (and its
-            submenu); what A was told so far read and dropped."""
+        def opened(sub=None):
+            """A focused by a click, its menu open with a grab, and with
+            `sub` its submenu grabbing with the click's serial ("hover", as a
+            submenu opened by hovering has) or a key's ("key"); what A was
+            told so far read and dropped. With a submenu: the answers and the
+            keyboard's enters and leaves as the submenu opened."""
             ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
             r = a("popup 100 60 22aa22 grab last")
+            ev = None
             if sub:
+                if sub == "key":
+                    ask(ctl, {"cmd": "test_key", "code": 30})
+                a("kevents")
                 r = (r, a("submenu 30 30 00ff00 grab last"))
+                ev = a("kevents")
             a("order")
             a("keys-on")
-            return r
+            a("kevents")
+            return (r, ev) if sub else r
 
         # 1. The menu destroyed by its app, no input after it.
         r = opened()
@@ -9716,33 +9725,62 @@ def popup_keyboard(renderer, target, work):
               f"{renderer}: the pointer over a menu closed with Escape, then one right click where it stands: the window gets "
               f"{got} button events of 2 ({' '.join(n0)} -> {' '.join(n1)}), and after the menu went: {o} (T583)")
 
-        # 4. Nested: the submenu goes (Escape in it), the keyboard to the menu
-        # under it, the grab held; then the menu goes, the window.
-        log_at = os.path.getsize(log.name)
-        r = opened(sub=True)
-        kf0, g0 = a("kfocus"), grabs()
-        ask(ctl, {"cmd": "test_key", "code": 1})
-        a("submenu-destroy")
-        kf1, g1 = a("kfocus"), grabs()
-        ask(ctl, {"cmd": "test_key", "code": 30})
-        k = a("keys-on")
-        check(r == ("ok done 0", "ok done 0") and kf0 == "kfocus submenu" and kf1 == "kfocus popup" and g1 == {"pointer": True, "keyboard": True}
-              and k == "keys-on other,popup",
-              f"{renderer}: a submenu closed with Escape: the keyboard on the menu under it at once, the grab held "
-              f"({r}; {kf0}, grabs {g0}, then {kf1}, grabs {g1}); the next letter on the menu: {k} (T583)")
-        if kf0 != "kfocus submenu":
-            log.flush()
-            with open(log.name, errors="replace") as f:
-                f.seek(log_at)
-                print("    the compositor's log as the menu and its submenu opened:\n      " + "\n      ".join(f.read().splitlines()[-30:]), flush=True)
-        a("popup-destroy")
-        kf2, g2 = a("kfocus"), grabs()
-        ask(ctl, {"cmd": "test_key", "code": 30})
-        k = a("keys-on")
-        check(kf2 == "kfocus main" and g2 == free and k == "keys-on main",
-              f"{renderer}: then the menu closed: the keyboard on the window at once ({kf2}, grabs {g2}), the next letter there: {k} (T583)")
+        # 4. Nested, the submenu grabbing with its menu's serial (hover) and
+        # with a key's: the keyboard goes from the menu to the submenu with
+        # no leave or enter of the window, and the grab holds (a key reaches
+        # the submenu); Escape in the submenu, the keyboard on the menu at
+        # once; Escape in the menu, the window.
+        for sub in ("hover", "key"):
+            log_at = os.path.getsize(log.name)
+            r, ev = opened(sub)
+            kf0, g0 = a("kfocus"), grabs()
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k0 = a("keys-on")
+            check(r == ("ok done 0", "ok done 0") and ev == "kevents leave:popup,enter:submenu" and kf0 == "kfocus submenu"
+                  and g0 == {"pointer": True, "keyboard": True} and k0 == "keys-on submenu",
+                  f"{renderer}: a submenu grabbing with {'its menu' if sub == 'hover' else 'a key'}'s serial: the keyboard from the menu to it "
+                  f"with nothing told to the window ({r}; {ev}), {kf0}, grabs {g0}, a key on it: {k0} (T583)")
+            if kf0 != "kfocus submenu":
+                log.flush()
+                with open(log.name, errors="replace") as f:
+                    f.seek(log_at)
+                    print("    the compositor's log as the menu and its submenu opened:\n      " + "\n      ".join(f.read().splitlines()[-30:]), flush=True)
+            ask(ctl, {"cmd": "test_key", "code": 1})
+            a("submenu-destroy")
+            kf1, g1 = a("kfocus"), grabs()
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k1 = a("keys-on")
+            check(kf1 == "kfocus popup" and g1 == {"pointer": True, "keyboard": True} and k1 == "keys-on other,popup",
+                  f"{renderer}: ({sub}) Escape in the submenu, which its app closes: the keyboard on the menu at once ({kf1}), "
+                  f"the grab held ({g1}), the next letter on the menu: {k1} (T583)")
+            ask(ctl, {"cmd": "test_key", "code": 1})
+            a("popup-destroy")
+            kf2, g2 = a("kfocus"), grabs()
+            ask(ctl, {"cmd": "test_key", "code": 30})
+            k2 = a("keys-on")
+            check(kf2 == "kfocus main" and g2 == free and k2 == "keys-on other,main",
+                  f"{renderer}: ({sub}) then Escape in the menu: the keyboard on the window at once ({kf2}, grabs {g2}), "
+                  f"the next letter there: {k2} (T583)")
 
-        # 5. The app gone with its menu open (no destroy request: the
+        # 5. A press outside, on another app's window, while the submenu is
+        # open: the whole chain dismissed and the keyboard on its window in
+        # that same turn (before the release that brings the other forward).
+        inside = lambda w, x, y: w["x"] <= x < w["x"] + w["width"] and w["y"] <= y < w["y"] + w["height"]  # noqa: E731
+        wa, wb = next(w for w in mapped() if w["id"] == wa["id"]), next(w for w in mapped() if w["id"] == wb["id"])
+        on_b = next(((x, y) for y in range(wb["y"] + 5, wb["y"] + wb["height"], 10) for x in range(wb["x"] + 5, wb["x"] + wb["width"], 10)
+                     if not inside(wa, x, y)), None)
+        r, ev = opened("hover")
+        d0 = int(a("popup-done").split()[1])
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "press"})
+        g, kf, d1 = grabs(), a("kfocus"), int(a("popup-done").split()[1])
+        ask(ctl, {"cmd": "test_button", "x": on_b[0], "y": on_b[1], "state": "release"})
+        a("popup-destroy")
+        check(on_b is not None and r == ("ok done 0", "ok done 0") and g == free and kf == "kfocus main" and d1 - d0 == 2,
+              f"{renderer}: a press on another app's window with a submenu open: at the press, the grabs {g}, A's keyboard {kf}, "
+              f"popups dismissed {d1 - d0} of 2 (T583)")
+        ask(ctl, {"cmd": "test_click", "x": pt[0], "y": pt[1]})
+
+        # 6. The app gone with its menu open (no destroy request: the
         # connection closed): no input needed for the keyboard to leave its
         # dead surfaces for the window left on top.
         r = opened()

@@ -35,6 +35,8 @@
 //!   kfocus                                       where the keyboard is: "kfocus main|popup|submenu|other|none"
 //!   keys-on                                      where each key pressed since the last `keys-on` came:
 //!                                                "keys-on main,popup,..." (`kfocus`'s names; "-": none)
+//!   kevents                                      the keyboard's enters and leaves since the last `kevents`:
+//!                                                "kevents leave:popup,enter:submenu" (`kfocus`'s names)
 //!   decoration-toggle N                          N decoration set_mode requests, server and client in
 //!                                                turn, no commit: "configures C"
 //!   drag                                         wl_data_device.start_drag from the window with the
@@ -341,6 +343,9 @@ struct State {
     kb_on: Option<wayland_client::backend::ObjectId>,
     /// Where each key press came (`kb_on` then), until `keys-on` reads them.
     keys_on: Vec<Option<wayland_client::backend::ObjectId>>,
+    /// The keyboard's enters (true) and leaves, with their surfaces, until
+    /// `kevents` reads them.
+    kb_events: Vec<(bool, Option<wayland_client::backend::ObjectId>)>,
     /// The last layer surface configure's size.
     layer_size: Option<(u32, u32)>,
     /// The last wl_surface.preferred_buffer_scale and fractional scale
@@ -1652,7 +1657,7 @@ fn main() {
                 cx.roundtrip();
                 "ok".into()
             }
-            ["kfocus" | "keys-on"] => {
+            ["kfocus" | "keys-on" | "kevents"] => {
                 // Where the keyboard is (or each key came): the window, its
                 // popup, the popup's submenu, another surface, none.
                 cx.dispatch_for(Duration::from_millis(100));
@@ -1667,6 +1672,10 @@ fn main() {
                 };
                 if a[0] == "kfocus" {
                     format!("kfocus {}", name(&cx.state.kb_on))
+                } else if a[0] == "kevents" {
+                    let on: Vec<String> =
+                        std::mem::take(&mut cx.state.kb_events).iter().map(|(enter, s)| format!("{}:{}", if *enter { "enter" } else { "leave" }, name(s))).collect();
+                    format!("kevents {}", if on.is_empty() { "-".to_string() } else { on.join(",") })
                 } else {
                     let on: Vec<&str> = std::mem::take(&mut cx.state.keys_on).iter().map(name).collect();
                     format!("keys-on {}", if on.is_empty() { "-".to_string() } else { on.join(",") })
@@ -2201,8 +2210,10 @@ impl Dispatch<WlKeyboard, ()> for State {
                 st.enter_held = keys.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect();
                 st.note("kenter");
                 st.kb_on = Some(wayland_client::Proxy::id(&surface));
+                st.kb_events.push((true, st.kb_on.clone()));
             }
-            wl_keyboard::Event::Leave { .. } => {
+            wl_keyboard::Event::Leave { surface, .. } => {
+                st.kb_events.push((false, Some(wayland_client::Proxy::id(&surface))));
                 st.kb_on = None;
                 st.note("kleave");
             }

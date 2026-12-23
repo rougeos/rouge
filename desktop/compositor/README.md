@@ -942,7 +942,9 @@ What a client can and cannot do today:
   what is under it, the menu below it or its window, and once no grabbing popup is left the
   pointer's grab ends too. A key and a click right after a menu closes then reach the window.
   Smithay's popup grabs, at the pin in `Cargo.toml`, look only at their next key or pointer event,
-  so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`).
+  so `popup_gone` (state.rs) moves them at the popup's destruction (T583; `popup_keyboard`). A
+  submenu keeps the keyboard's grab whatever serial it grabs with, and the window is told no
+  leave or enter as it opens (the order of the grabs in the `grab` handler; docs/upstream.md).
 - The keyboard goes to the focused window only, and the pointer to the surface under it. A click
   focuses the window the hit surface belongs to. A client sees another's windows only through
   what the data device carries (the clipboard and drag and drop, which any client can read once
@@ -1170,6 +1172,11 @@ pairs, shared out by each step's measured time (`STEP_SECONDS` in the script; ev
 exactly one part). Each step prints its time, with its fixed sleeps, its polling pauses and the
 pictures it decoded, and the check ends with the steps sorted by time and the steps a failure came
 from.
+
+What the compositor works around in its libraries (Smithay's popup grabs, so far) is listed in
+[docs/upstream.md](docs/upstream.md), each row with the checks that say whether the workaround
+still holds: read it again at each move of a pin. Reporting any of it upstream is the owner's
+call each time.
 
 `checked` is the release profile with overflow checks on, so that arithmetic that would wrap in
 the product panics in the check instead.
