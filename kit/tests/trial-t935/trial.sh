@@ -2,9 +2,10 @@
 # T935's trial, never to land: what a person sees at Open and Save in store apps, in a real Flatpak,
 # with the portal files as they are installed today, and with the file dialogs named in them.
 #   trial.sh all      (as ci, in the job's container)
+#   trial.sh endings  what becomes of a file that gedit saves: a clean exit, and a forced stop
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../.." && pwd); arch=$(uname -m); W=/tmp/t935
-APPS="org.gnome.TextEditor org.gnome.gedit org.kde.kwrite"
+export APPS="${APPS:-org.gnome.TextEditor org.gnome.gedit org.kde.kwrite}"
 step() { echo; echo "== $* ($(date +%T))"; }
 
 prepare() {
@@ -33,11 +34,11 @@ files() {
 
 case "$1" in
 prepare) prepare ;;
-all)
+all|endings)
   sudo bash "$0" prepare
   sudo install -d -m 700 -o ci /run/user/"$(id -u)"; export XDG_RUNTIME_DIR=/run/user/$(id -u) XDG_CURRENT_DESKTOP=Rouge
   export XDG_DATA_DIRS=$HOME/.local/share/flatpak/exports/share:/usr/local/share:/usr/share
   dbus-run-session -- bash "$0" files
-  for mode in today named; do dbus-run-session -- python3 -B "$here/drive.py" $mode $APPS 2>&1 || echo "drive $mode: exit $?"; done ;;
+  for mode in today named; do dbus-run-session -- python3 -B "$here/drive.py" $mode $([ "$1" = endings ] && echo --endings) $APPS 2>&1 || echo "drive $mode: exit $?"; done ;;
 files) files ;;
 esac
