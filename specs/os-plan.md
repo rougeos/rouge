@@ -81,7 +81,7 @@ Asked by the apps side, each a task of area `os` naming the app it unblocks (own
 
 - **The standard folders of a person** (T493, for Files; D407): landed on `main` on 2026-12-23, green on every job of run 51282533741, with a temporary folder of its own for each app of the image (T657). A new account has Documents, Downloads and Projects; an older one is left as it is. Left: look at the three folders in Files and in a real file dialog on the lab PC. A private `/tmp` for the same apps comes after the desktop's T661.
 
-Decided and waiting for a first app of ours as a Flatpak: the core apps' read-only installation in the image and the step at sign-in that removes an account's older copy (D191, D403; T515). The store as a Flatpak is decided (T516, D410): it asks one service, which checks our signature on it, and the system shows no question. With the same delivery work: an id of ours cannot be taken by an app from another source, for its bus name and for the ceiling's grants (T527).
+Decided, and designed since 2026-12-23 with the test app in the place of a first real one: the core apps' read-only installation in the image and the step at sign-in that removes an account's older copy (D191, D403; T515). The store as a Flatpak is decided (T516, D410): it asks one service, which checks our signature on it, and the system shows no question. With the same delivery work: an id of ours cannot be taken by an app from another source, for its bus name and for the ceiling's grants (T527).
 
 Asked by the desktop, from the design for an app that outlives its last window (D225), and waiting for the framework's launch step: the session's part (Files started at sign-in with no window, the memory guard ending a windowless system app first; T518) and the image's part (an app's three launch files installed from its declaration, the list of system apps, the image test; T519). The unit's name is agreed (spec 32).
 
@@ -117,7 +117,11 @@ Next to it, since they change the same patch of Flatpak and its tests, in this o
 
 The Mac variant's Touch ID service is on `main` since 2026-12-23 (T477): only root can reach it, and nothing uses it yet. What a matching finger may unlock is the owner's decision and has not been asked.
 
-The first run of a new computer, before anybody has an account (T863), waits for the owner's answer on where setup ends and the signed-in desktop begins (T864). Today the image has none of it: accounts are made by a command, and a language, keyboard or time zone that is set is forgotten at the next start.
+The first run of a new computer, before anybody has an account (T863), waits for the owner's answer on where setup ends and the signed-in desktop begins (T864). Today the image has none of it: accounts are made by a command, and a language, keyboard or time zone that is set is forgotten at the next start. Its design is written meanwhile, so that it holds for either answer.
+
+The way out of a session (T878, since 2026-12-23): one call with which the desktop signs a person out, restarts or shuts down. Today only root can, so a menu with Sign Out in it has nothing to call. It is designed right after T863 and by the same agent, since both are about who may open and close a session.
+
+A stalled download no longer costs a run (T877, since 2026-12-23): on that day one stopped download cost a run on `main` its result after 100 minutes. It goes beside the bricks, because every landing waits on these downloads.
 
 Task Manager ships with the desktop, in the image (the owner, T787, 2026-12-23). It needs no service: it reads its own account's running apps from the kernel's groups. It goes in with the desktop's pin that first has the app (T853).
 

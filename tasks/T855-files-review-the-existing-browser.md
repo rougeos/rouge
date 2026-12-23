@@ -1,11 +1,11 @@
 ---
 id: T855
 title: Files — Review the existing browser, dialogs and Quick Look designs
-status: in-progress
+status: done
 owner: Files design reviewer
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:28Z
+updated: 2026-12-23T14:29Z
 parent: T117
 ---
 
@@ -36,3 +36,8 @@ Independently inspect rendered Files screens and activity, including the shipped
 - 2026-12-23T14:26Z checked: Cover each registered Files design, with real render paths in the private review notes and a public summary on the board. Include both themes and compact sizes where available.
 - 2026-12-23T14:26Z checked: Rank defects with evidence and name the source task or shared control. Identify what still requires an installed session.
 - 2026-12-23T14:28Z Coordinator matched all ten tasks to the independent review and confirmed examples on current Files and the design branches. T866 tracks the working browser, T856 covers transfers, and Kit took T860–T862. Existing tasks record the remaining design findings. The evidence covers offscreen drawings and source. Installed input remains outstanding.
+- 2026-12-23T14:29Z done
+
+## Result
+
+Independent review and follow-ups on main at 795a7497e. The review covered 85 offscreen drawings and frames for 17 entries. T860–T862, T866, T856 and the original design tasks track corrections and installed checks.

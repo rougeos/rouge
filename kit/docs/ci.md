@@ -534,6 +534,10 @@ once at what the kinds of page share). Most of it is real swipes and the waits f
 to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` is, already holds
 `lifetime` and `launches`.
 
+`desktop-look` (T810: our compositor with the wallpaper it draws, the menu bar, the windows' painter
+and an app's window, light and dark, at scale 1 and 2) leaves its four pictures in the job's logs,
+`desktop-look/<look>-<scale>.png`, to look at. It needs the compositor and is in shard 2.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from
@@ -609,6 +613,12 @@ the window comes last, each path's in an app of its own: macOS can take it as th
 reveals the desktop, and the window does not always come back. UNJUDGED (exit 2) is a warning
 with its reason, as for the flick; what one part could not judge does not stop the others. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
+
+A third, `os.mac.display-scale` (T762; `packages/components/test/display_scale_mac.py`), reads the
+scale a component is given (`useDisplayScale`) in an open window, then switches the runner's
+display to a mode of another scale (`macscale.swift`; the system puts the mode back as the check
+ends) and reads it again. UNJUDGED where the display offers one scale only. It refuses to run
+anywhere but in the workflow.
 
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when

@@ -1,11 +1,11 @@
 ---
 id: T477
 title: Pre-consumer hardening follow-ups for rouge-apple-biometrics (N1, N8, N10, N12, A1/2/6/7/8/9/10/12, shutdown wake-up)
-status: in-progress
+status: done
 owner: mac-coordinator
 area: mac
 created: 2026-12-22
-updated: 2026-12-23T14:30Z
+updated: 2026-12-23T14:31Z
 ---
 
 ## Goal
@@ -18,8 +18,8 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
 
 ## Done when
 
-- [ ] Close all listed items (N1, N8, N10, N12's six points, A1, A2, A6, A7, A8, A9, A10, A12, startup remark c, and proper shutdown wake-up) with regression tests
-- [ ] Pass os-coordinator and repeated outside security review before any consumer is wired to io.rouge.Biometrics
+- [x] Close all listed items (N1, N8, N10, N12's six points, A1, A2, A6, A7, A8, A9, A10, A12, startup remark c, and proper shutdown wake-up) with regression tests
+- [x] Pass os-coordinator and repeated outside security review before any consumer is wired to io.rouge.Biometrics
 
 ## Log
 
@@ -108,3 +108,7 @@ Mandatory follow-up task before wiring any sign-in, unlock, or approval consumer
   - kernel-check (16 KiB, 0 required missing), bootc container lint (17 passed, 1 skipped), and seal-variant (3,077 signed modules, 860/860 initramfs deps, UKI 112.1 MB) all PASS.
   - Handed to os-coordinator for merge into main.
 - 2026-12-23T14:30Z Coordinator: the last commit and the run are read, and the branch is merged into main. Nothing may use the service yet: what a finger unlocks is the owner's decision.
+- 2026-12-23T14:31Z Merged into main at f76b6b529 by os-coordinator (#6421) after green variant=apple CI run 51342352424. Branch mac/t477-biometrics-varlink retained until os-coordinator reads main's post-T839 variant run.
+- 2026-12-23T14:31Z checked: Close all listed items (N1, N8, N10, N12's six points, A1, A2, A6, A7, A8, A9, A10, A12, startup remark c, and proper shutdown wake-up) with regression tests
+- 2026-12-23T14:31Z checked: Pass os-coordinator and repeated outside security review before any consumer is wired to io.rouge.Biometrics
+- 2026-12-23T14:31Z done

@@ -5,8 +5,8 @@ status: in-progress
 owner: Files transfer progress agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T14:07Z
-blocked: Files-only copy producer signed for Apps review. Waiting for Kit native copy on Linux arm64 and x86_64 with a supported volume. Move integration and T799 remain separate.
+updated: 2026-12-23T15:04Z
+blocked: Waiting for T800 to keep publication and cleanup tied to the same partial file or refuse unsupported storage, and for T848 native results on both architectures. Do not enable live copies yet.
 parent: T797
 ---
 
@@ -95,3 +95,6 @@ Exercise the queue behind a controlled producer until Kit T800 is available. Res
 - 2026-12-23T13:59Z Separate local 221ad0c9f on kit/t846-files-move now requires identity and exclusive copy support in Linux CI per Kit. Local non-CI unsupported volumes still report their skip. Syntax and whitespace passed. The running branches are unchanged.
 - 2026-12-23T13:59Z Reviewed 221ad0c9f. Linux CI passes CI into its container. A missing identity or an unsupported exclusive copy now fails the native test there. The current 1223w run is unchanged.
 - 2026-12-23T14:07Z Verified inclusion in Kit run 51351437019 at 7660310d6. Check both Linux results by 15:16 UTC. This replaces the earlier deadline for this work.
+- 2026-12-23T15:03Z The queue and speed calculation landed in 201994363 from 51347768497. The native producer is separate. Reviewing its cancellation and identity checks with T846 and T848.
+- 2026-12-23T15:03Z blocked: Waiting for native T800 coverage on supported disks on both Linux targets. Check 51361676102 at a870cf48c with T848 before integrating the producer.
+- 2026-12-23T15:04Z blocked: Waiting for T800 to keep publication and cleanup tied to the same partial file or refuse unsupported storage, and for T848 native results on both architectures. Do not enable live copies yet.
