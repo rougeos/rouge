@@ -157,6 +157,14 @@ Each entry says what changed, and one of:
   or at the size it last had, until the window was resized. It is now drawn at the box's size. An app
   that gave each its own `testID` to get around it may go back to one.
 
+- **New. A move can be told which item is meant: `{ item }` of `moveWithoutReplacing`** (T834;
+  [packages/fs/README.md](../packages/fs/README.md)). Optional; without it nothing changes.
+  - `item` is the identity `identifyEntries` gave. If another item has taken the name since, the
+    answer is `otherItem` and nothing is moved: tell the person, and do not try again without `item`.
+  - An app that names every answer in a `switch` has one more to name.
+  - A Rust app gives `kit_core::fs::move_without_replacing` the item, or `None`, after the name.
+  - The native module must be built again: an older one refuses the call.
+
 - **New. A copy with a count and a cancel, never replacing anything: `copyWithoutReplacing` in
   `@rouge-kit/fs`** (T800; [packages/fs/README.md](../packages/fs/README.md)). For one regular file,
   between two folders the app has open.

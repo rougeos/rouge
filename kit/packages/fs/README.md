@@ -62,7 +62,7 @@ The promise gives one of these. Only `renamed` changed anything:
 - No result holds a path or a word to show: the words are the component's
   ([app-structure.md](../../docs/app-structure.md#what-goes-where)).
 
-## `moveWithoutReplacing(from, to)`
+## `moveWithoutReplacing(from, to, { item })`
 
 The same between two open folders: `Work/Notes.txt` goes to `Archive/Notes.txt` only if `Archive`
 has no `Notes.txt`, in one call of the system's. If another program creates it meanwhile, both files
@@ -78,6 +78,10 @@ const result = await moveWithoutReplacing(
 - **`from` and `to`** are each an `Entry`: an open `directory` and the `name` of one entry of it,
   both as for the rename. The two names can differ. Both directories may be closed as soon as the
   call has returned its promise.
+- **Given `item`**, the identity [`identifyEntries`](#identifyentriesdirectory-names) gave when the
+  person chose the item, another one that has come under its name since is not moved: the answer is
+  `otherItem`. They are compared just before the move. The system moves by name, so an item that
+  takes the name in the very short time between the two is still moved.
 - **It never copies and deletes.** What to offer where a move cannot be done is the app's.
 - **It gives no access.** The app needs to be allowed to write to both folders, and to a folder that
   is moved. Without that the answer is `failed`, with `EACCES` or `EPERM`.
@@ -90,6 +94,7 @@ Only `moved` changed anything:
 | `moved` | Done. |
 | `exists` | The destination has an item of that name, of any kind. Both are as they were. |
 | `missing` | The source has no entry of that name. |
+| `otherItem` | The item of that name is not `item`, or nothing proves that it is: leave `item` out on a volume without identities. |
 | `otherVolume` | The system does not move between these two folders. |
 | `intoItself` | The entry is a folder, and the destination is that folder or one inside it. |
 | `unsupported`, `invalidName` | As for the rename. |

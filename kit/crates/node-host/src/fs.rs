@@ -106,6 +106,7 @@ pub fn rename_without_replacing(directory: i32, from: Uint8Array, to: Uint8Array
 pub struct Move {
     from_directory: io::Result<OwnedFd>,
     from: Vec<u8>,
+    item: Option<Vec<u8>>,
     to_directory: io::Result<OwnedFd>,
     to: Vec<u8>,
 }
@@ -117,7 +118,9 @@ impl Task for Move {
     fn compute(&mut self) -> Result<Self::Output> {
         let (from, to) = (OsStr::from_bytes(&self.from), OsStr::from_bytes(&self.to));
         Ok(match (&self.from_directory, &self.to_directory) {
-            (Ok(source), Ok(destination)) => kit_core::fs::move_without_replacing(source.as_fd(), from, destination.as_fd(), to),
+            (Ok(source), Ok(destination)) => {
+                kit_core::fs::move_without_replacing(source.as_fd(), from, self.item.as_deref(), destination.as_fd(), to)
+            }
             (Err(e), _) | (_, Err(e)) => Err(MoveError::Other(again(e))),
         })
     }
@@ -127,6 +130,7 @@ impl Task for Move {
             Ok(()) => RenameAnswer::of("moved"),
             Err(MoveError::Exists) => RenameAnswer::of("exists"),
             Err(MoveError::Missing) => RenameAnswer::of("missing"),
+            Err(MoveError::OtherItem) => RenameAnswer::of("otherItem"),
             Err(MoveError::OtherVolume) => RenameAnswer::of("otherVolume"),
             Err(MoveError::IntoItself) => RenameAnswer::of("intoItself"),
             Err(MoveError::Unsupported) => RenameAnswer::of("unsupported"),
@@ -137,13 +141,20 @@ impl Task for Move {
 }
 
 /// JavaScript thread: moves the entry `from` of the open directory `from_directory` (a descriptor)
-/// to the open directory `to_directory`, as `to`, only if no entry is named `to` there
-/// (kit_core::fs).
+/// to the open directory `to_directory`, as `to`, only if no entry is named `to` there and, given
+/// `item`, only if it is the item of that identity (kit_core::fs).
 #[napi]
-pub fn move_without_replacing(from_directory: i32, from: Uint8Array, to_directory: i32, to: Uint8Array) -> AsyncTask<Move> {
+pub fn move_without_replacing(
+    from_directory: i32,
+    from: Uint8Array,
+    item: Option<Uint8Array>,
+    to_directory: i32,
+    to: Uint8Array,
+) -> AsyncTask<Move> {
     AsyncTask::new(Move {
         from_directory: duplicate(from_directory),
         from: from.to_vec(),
+        item: item.map(|i| i.to_vec()),
         to_directory: duplicate(to_directory),
         to: to.to_vec(),
     })

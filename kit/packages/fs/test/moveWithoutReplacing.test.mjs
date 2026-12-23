@@ -3,10 +3,10 @@
 // (folder.mjs), removed at the end. Run with Node's type stripping.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { moveWithoutReplacing } from "../src/index.ts";
+import { identifyEntries, moveWithoutReplacing } from "../src/index.ts";
 import { folder, hex } from "./folder.mjs";
 import { needsNative } from "./native.mjs";
 
@@ -134,9 +134,31 @@ test("one folder given twice answers as the rename does", { skip }, async (t) =>
   assert.deepEqual(work.names(), hex("b", "linked"));
 });
 
+test("only the item that is meant is moved", { skip }, async (t) => {
+  const [work, archive] = [await folder(t), await folder(t)];
+  const go = (item) => moveWithoutReplacing({ directory: work.handle, name: "a" }, { directory: archive.handle, name: "a" }, { item });
+  const identity = async () => (await identifyEntries(work.handle, ["a"])).entries[0].identity;
+  work.write("a", "seen");
+  assert.deepEqual(await go(Buffer.from("any")), { kind: "otherItem" });
+  const seen = await identity();
+  if (!seen) {
+    t.diagnostic("nothing proves an item in the temporary folder");
+    return;
+  }
+  // A save that replaces the file.
+  work.write("new", "saved since");
+  renameSync(join(work.path, "new"), join(work.path, "a"));
+  assert.deepEqual(await go(seen), { kind: "otherItem" });
+  assert.equal(work.read("a"), "saved since");
+  assert.deepEqual(archive.names(), []);
+  assert.deepEqual(await go(await identity()), { kind: "moved" });
+  assert.equal(archive.read("a"), "saved since");
+});
+
 test("a mistake in the caller's code rejects", { skip }, async (t) => {
   const work = await folder(t);
   const right = { directory: work.handle, name: "a" };
+  await assert.rejects(moveWithoutReplacing(right, right, { item: "a" }), TypeError);
   for (const wrong of [undefined, "a", { name: "a" }, { directory: work.path, name: "a" }, { directory: work.handle, name: 1 }]) {
     await assert.rejects(moveWithoutReplacing(wrong, right), TypeError);
     await assert.rejects(moveWithoutReplacing(right, wrong), TypeError);
