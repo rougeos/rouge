@@ -28,7 +28,7 @@
 import { useEffect, useMemo, useRef, useState, type FC, type RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
-import type { Icon as IconData } from "@rouge-kit/icons";
+import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import {
   accessibility as accessibilityIcon, batteryMedium, bluetooth as bluetoothIcon, circleDot, coffee, contrast, eye, gauge,
   headphones, keyboard, leaf, monitor, moon, mouse, plane, speaker, sunDim, sunset, volume2, wifi as wifiIcon, wifiHigh, wifiLow,
@@ -37,6 +37,7 @@ import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/c
 import { LevelBar, type LevelBarLook } from "./levelBar.tsx";
 import { QuickTile, type QuickTileShape, type QuickTileState } from "./quickTile.tsx";
 import { strings } from "./strings.ts";
+import { batteryGlyph, WIFI_FAN } from "./barGlyphs.ts";
 
 //
 // Types.
@@ -53,6 +54,8 @@ interface Tile {
   readonly label: string;
   readonly status: string;
   readonly icon: IconData;
+  /** The menu bar's own glyph, filled, in place of `icon` (Wi-Fi and the battery). */
+  readonly filledIcon?: FilledIcon;
   readonly state: QuickTileState;
   readonly detail?: QuickDetailKind;
   readonly onToggle: () => void;
@@ -303,7 +306,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
     [wifi, network, bluetooth, devices, aids, power, output],
   );
   const tiles: Record<QuickTileId, Tile> = {
-    wifi: { label: S.wifi, status: wifiStatus, icon: wifiIcon, state: wifiState, detail: "wifi", onToggle: () => turn(setWifi, wifi === "off") },
+    wifi: { label: S.wifi, status: wifiStatus, icon: wifiIcon, filledIcon: WIFI_FAN, state: wifiState, detail: "wifi", onToggle: () => turn(setWifi, wifi === "off") },
     bluetooth: { label: S.bluetooth, status: btStatus, icon: bluetoothIcon, state: btState, detail: "bluetooth", onToggle: () => turn(setBluetooth, bluetooth === "off") },
     focus: { label: S.doNotDisturb, status: onOff(isDoNotDisturb), icon: moon, state: isDoNotDisturb ? "on" : "off", onToggle: () => onDoNotDisturb(!isDoNotDisturb) },
     night: { label: S.nightLight, status: onOff(isNightLight, S.untilMorning), icon: sunset, state: isNightLight ? "on" : "off", onToggle: () => setIsNightLight(!isNightLight) },
@@ -316,7 +319,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
     recording: { label: S.recording, status: onOff(isRecording, S.recordingNow), icon: circleDot, state: isRecording ? "on" : "off", onToggle: () => setIsRecording(!isRecording) },
     awake: { label: S.keepAwake, status: onOff(isAwake, S.forAnHour), icon: coffee, state: isAwake ? "on" : "off", onToggle: () => setIsAwake(!isAwake) },
     battery: {
-      label: S.lowPower, status: S.battery, icon: power === "low" ? leaf : batteryMedium, state: power === "low" ? "on" : "off", detail: "battery",
+      label: S.lowPower, status: S.battery, icon: power === "low" ? leaf : batteryMedium, filledIcon: power === "low" ? undefined : batteryGlyph(82, false, 1.75), state: power === "low" ? "on" : "off", detail: "battery",
       onToggle: () => setPower(power === "low" ? "automatic" : "low"),
     },
   };
@@ -328,6 +331,7 @@ export const QuickControls: FC<QuickControlsProps> = props => {
         label={t.label}
         status={t.status}
         icon={t.icon}
+        filledIcon={t.filledIcon}
         shape={shape}
         state={forcedStates?.[id] ?? t.state}
         toggleRef={id === "wifi" ? tilesRef : undefined}

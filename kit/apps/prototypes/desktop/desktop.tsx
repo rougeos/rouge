@@ -362,11 +362,12 @@ const MenuTitleBox = tiwi(Pressable)`
         open:bg-white/12
       `,
     },
-    // The clock on the black bar: its box reaches 8 pt past the time on both sides, so that the
-    // time's ink sits where the menu bar's does (T430: 12 pt after the battery, 16 pt from the
-    // screen's end), and the box's highlight spreads around it.
+    // The clock on the black bar: its box reaches 8 pt before the time, into the gap after the
+    // battery, and to the status row's end, so that the time sits where the menu bar's does (T430:
+    // 12 pt after the battery, 16 pt from the screen's end, on the column's content edge), with
+    // the open highlight 8 pt around it as every menu title's.
     flush: `
-      -mx-2
+      -ms-2
     `,
   }}
 `;
@@ -447,6 +448,10 @@ const StatusRow = tiwi.view`
       plain: "text-primary",
       black: "text-white/90",
     },
+    // Ends in the clock's box, which brings its own 8 pt.
+    endsInClock: `
+      pe-0
+    `,
   }}
 `;
 
@@ -607,7 +612,7 @@ const Status: FC<StatusProps> = props => {
   const { clock, controlCenter, end, testID } = props;
   const isBlack = useContext(OnBlack);
   return (
-    <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"}>
+    <StatusRow role="group" aria-label={strings.status} $ink={isBlack ? "black" : "plain"} $endsInClock={isBlack && !!clock && !end}>
       {isBlack ? (
         // The black bar's icons are the menu bar's (T430): Wi-Fi as its fan, sound filled, the
         // battery drawn to its level (82%, the bar's own canvas's).

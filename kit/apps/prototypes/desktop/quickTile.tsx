@@ -23,7 +23,7 @@
 import type { FC, RefObject } from "react";
 import { tiwi } from "@rouge-kit/style";
 import type { HostNode } from "@rouge-kit/react";
-import type { Icon as IconData } from "@rouge-kit/icons";
+import type { FilledIcon, Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown } from "@rouge-kit/icons";
 import { Column, Icon, Menu, Pressable, Row, type MenuEntry } from "@rouge-kit/components";
 
@@ -44,6 +44,9 @@ interface QuickTileProps {
   /** The state line under the name (wide tiles); read with the name by assistive technology. */
   readonly status: string;
   readonly icon: IconData;
+  /** A filled glyph drawn in place of `icon`: the menu bar's own Wi-Fi and battery (T430), so that
+   *  the tiles and the bar show one family. */
+  readonly filledIcon?: FilledIcon;
   readonly shape: QuickTileShape;
   readonly state: QuickTileState;
   /** An action, not a setting (Screenshot): it has no on state. */
@@ -286,8 +289,9 @@ const Square = tiwi(Pressable)`
 //
 
 export const QuickTile: FC<QuickTileProps> = props => {
-  const { label, status, icon, shape, state, isAction, menuLabel, menu, isMenuInitiallyOpen, toggleRef, testID, onToggle, onMenu } = props;
+  const { label, status, icon, filledIcon, shape, state, isAction, menuLabel, menu, isMenuInitiallyOpen, toggleRef, testID, onToggle, onMenu } = props;
   const isOn = state === "on";
+  const glyph = (size: number) => (filledIcon ? <Icon icon={filledIcon} isFilled size={size} /> : <Icon icon={icon} size={size} stroke={1.75} />);
   const isDisabled = state === "unavailable";
   const name = `${label}, ${status}`;
   const isPressed = isAction ? undefined : isOn;
@@ -296,7 +300,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
     return (
       <RoundBox role="group" aria-label={label}>
         <Circle ref={toggleRef} label={name} isPressed={isPressed} isDisabled={isDisabled} testID={testID} $look={state} onPress={onToggle}>
-          <Icon icon={icon} size={20} stroke={1.75} />
+          {glyph(20)}
         </Circle>
         <Caption>{label}</Caption>
       </RoundBox>
@@ -305,7 +309,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
   if (shape === "square") {
     return (
       <Square ref={toggleRef} label={name} isPressed={isPressed} isDisabled={isDisabled} testID={testID} $look={state} onPress={onToggle}>
-        <Icon icon={icon} size={20} stroke={1.75} />
+        {glyph(20)}
       </Square>
     );
   }
@@ -313,7 +317,7 @@ export const QuickTile: FC<QuickTileProps> = props => {
     <Wide role="group" aria-label={label} $look={state}>
       <Toggle ref={toggleRef} label={name} isPressed={isPressed} isDisabled={isDisabled} testID={testID} $look={isOn ? "on" : "off"} onPress={onToggle}>
         <Disc role="none" $look={isOn ? "on" : "off"}>
-          <Icon icon={icon} size={16} stroke={1.75} />
+          {glyph(16)}
         </Disc>
         <Texts role="none">
           <Name>{label}</Name>

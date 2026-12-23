@@ -309,7 +309,9 @@ const Scene: FC<SceneProps> = props => {
     notices, openSources, isDoNotDisturb, clockRef, panelRef, tilesRef, testID,
     onToggle, onClose, onReveal, onOpenNotice, onClear, onClearGroup, onClearAll, onToggleGroup, onDoNotDisturb, onAction,
   } = props;
-  const frame = barFrame(CORNER, "black", bar(screenW))!;
+  // The bar's first and last ink 16 pt from the screen's ends, as the menu bar settled it (T430),
+  // not moved in to clear the screen's corner as the black bar of T133 does.
+  const frame = { ...barFrame(CORNER, "black", bar(screenW))!, ps: 16, pe: 16 };
   const r = cornerRadius(CORNER);
   const edgeRadius = edge === "same" ? r : edge === "larger" ? 2 * r : 0;
   const panel = (
