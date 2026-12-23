@@ -5,7 +5,7 @@ status: in-progress
 owner: t891-files-app-data
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T15:51Z
+updated: 2026-12-23T16:11Z
 parent: T117
 ---
 
@@ -37,3 +37,14 @@ Preserve generated fixture isolation. Verify what the image, packaging and devel
 - 2026-12-23T15:42Z Reviewed and verified local 3bc5c2fea. Filed Kit T894 for launches from a checkout. It is separate from package trials in T883 and image launches in T756.
 - 2026-12-23T15:48Z Kit T894 now has a development launcher on a72e067d6. A small app with the Files ID reopened its own data independently in a generated home. This leaves the actual Files development start and the image launcher in T756 to check.
 - 2026-12-23T15:51Z unblocked: Checking the actual Files data code with the T894 development launcher in isolation. The shipping change remains held for the OS T756 image launcher and both Linux targets.
+- 2026-12-23T15:52Z Read the actual Files entry point and the T894 launcher. Files intentionally refuses startup on macOS, and the dev launcher enters the native host and claims a display-capable instance. No GUI launch will be attempted.
+  - Using the actual declaration, developer folder preparation, appFolders, openFilesDb, FilesWindows and folder cache in fresh Node processes under an isolated generated Home.
+- 2026-12-23T15:54Z The isolated check opened two generated installed and trial sentinel databases and ran six fresh development processes. The first two shared the same private .Devel SQLite file and two saved windows. Neither an absent cache nor a blocked cache changed the database. A missing data folder was refused.
+  - A nested launch with HOST_XDG values still found the development database. FolderCache saw only the generated Home listing. Installed and trial SQLite bytes, inodes, modification and change times, directory contents and sentinels stayed unchanged.
+- 2026-12-23T15:54Z Repeated successfully with the Kit configuration. Replay with bash build/t891-dev-prep/repeat. Saved names, folder and sort order persisted in both windows. The real window store hid the unproven choice. With an explicit key and generated identity evidence, the matching entry was selected and a replacement was not.
+  - The current main entry passes neither a restore key nor the identity query. This fixture does not establish automatic visible restoration. It runs preparation and data code only, with no native host or service.
+- 2026-12-23T15:55Z blocked: Awaiting T756 image provisioning, Kit review and real development and installed launches on both Linux targets before shipping.
+- 2026-12-23T15:56Z Replayed the actual Files data modules and Kit development folder preparation in eight fresh processes. The generated installed and trial databases stayed unchanged. A matching selection reappeared only with an explicit key and injected identity evidence. The Mac trial does not establish automatic window restoration or a Linux native launch.
+- 2026-12-23T16:09Z unblocked: Resuming only the headless Linux development trial using Kit T894. Shipping remains on hold for OS T756 on all image launches.
+- 2026-12-23T16:11Z T894 a72e067d6 is already present in Kit joint head 1fb2b3752. Prepared an isolated branch with T903, the T891 storage change and the two new provisioned test opens.
+  - Kit can run the actual Files dev entry in its headless Linux session. Preparing two process starts with generated data, an independent session bus and installed and trial sentinels. No change to the shipping hold.

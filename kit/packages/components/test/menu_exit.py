@@ -9,7 +9,8 @@ KIT_WATCH_DRAWN, read through the inspect request `lists`).
   frames still draw it leaving, less and less opaque, shrinking toward 96%; then not drawn.
   Printed: how long after its first leaving frame it is at half strength, and gone.
 - `menu-exit.stays`: a select's list, closed by the choice of another row, is drawn where it was open
-  until it is gone, though the button's word and the row the next list lies by have changed.
+  until it is gone, though the button's word and the row the next list lies by have changed. The next
+  list is opened too, and has to lie elsewhere.
 - `menu-exit.joined`: a menu and its submenu that leave together overlap in every frame.
 - `menu-exit.press-behind`: a row over a button is pressed, then the same place again at once: the
   second press reaches the button, while the menu is still drawn.
@@ -182,14 +183,18 @@ def close(w, ids, act):
     return frames, any(w.has(i) for i in ids)
 
 
-def stays(id, opened, closed):
+def stays(id, opened, closed, again):
     """The middle of `id` is the same in every frame that draws it, open or leaving. The choice made
-    is another row, which the next list lies by."""
-    rows = [(n["rect"], n["exiting"]) for _, n in drawn(opened, id) + drawn(closed, id)]
-    middles = [(r[0] + r[2] / 2, r[1] + r[3] / 2) for r, _ in rows]
+    is another row, which the next list lies by (`again`): it lies elsewhere, or a list that followed
+    its row would not have been seen to."""
+    middle = lambda n: (n["rect"][0] + n["rect"][2] / 2, n["rect"][1] + n["rect"][3] / 2)  # noqa: E731
+    leaving = len([1 for _, n in drawn(closed, id) if n["exiting"]])
+    middles = [middle(n) for _, n in drawn(opened, id) + drawn(closed, id)]
     moved = max((abs(m[i] - middles[0][i]) for m in middles for i in (0, 1)), default=None)
-    print(f"MEASURE menu-exit.stays: {len([1 for _, is_leaving in rows if is_leaving])} leaving frames, moved by {moved} points at most", flush=True)
-    check("menu-exit.stays", any(is_leaving for _, is_leaving in rows) and moved <= 0.5, [[round(v, 2) for v in m] for m in middles])
+    apart = [abs(middle(n)[1] - middles[0][1]) for _, n in drawn(again, id)[-1:] if middles]
+    print(f"MEASURE menu-exit.stays: {leaving} leaving frames, moved by {moved} points at most; the next list lies {apart} points away", flush=True)
+    check("menu-exit.stays", leaving > 0 and moved <= 0.5 and bool(apart) and apart[0] > 5,
+          {"middles": [[round(v, 2) for v in m] for m in middles], "leaving frames": leaving, "the next list": apart})
 
 
 def fades(w):
@@ -198,7 +203,7 @@ def fades(w):
         ("choice", MENU, lambda: w.click("menu"), lambda: w.click(f"{MENU}-one")),
         ("escape", MENU, lambda: w.click("menu"), lambda: w.key("-k", "Escape")),
         ("press-outside", MENU, lambda: w.click("menu"), lambda: (w.move(700, 490), pointer("click"))),
-        ("select", "sel-list", lambda: w.click("sel"), lambda: w.click("sel-list-large")),
+        ("select", "sel-list", lambda: w.click("sel"), lambda: w.click("sel-list-small")),
         ("context", "ctx-menu", lambda: w.right_click(x + 20, y + 10), lambda: w.click("ctx-menu-two")),
     ]
     for name, id, open_, act in cases:
@@ -207,7 +212,12 @@ def fades(w):
         closed, in_tree = close(w, [id], act)
         judge(f"menu-exit.fades.{name}", [id], opened, closed, in_tree)
         if name == "select":
-            stays(id, opened, closed)
+            # Small, the row above: the next list lies a row lower.
+            w.settle()
+            again, _ = w.record(open_, 0.3)
+            w.key("-k", "Escape")
+            wait(lambda: not w.has(id))
+            stays(id, opened, closed, again)
 
     w.settle()
     opened, _ = w.record(lambda: w.click("menu"), 0.3)
