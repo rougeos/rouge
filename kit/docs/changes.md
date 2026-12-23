@@ -29,6 +29,12 @@ Each entry says what changed, and one of:
 
 ## 2026-12-23
 
+- **Note. Starting an installed app again reaches the one that is open** (T661;
+  [proposals/second-start.md](proposals/second-start.md)). A click on its icon arrives as an activate, a
+  file opened with it as an open, as for an app of the image. Before, the second start found the name
+  taken and ended. A launch from another app's sandbox is still refused.
+  - Nothing to change in an app. Still to be tried on the image.
+
 - **New. `Draggable`, the element that anything the user drags starts from** (T135, D233;
   [drags.md](drags.md)). It is at the pointer in the frame of each input, however busy the app is.
   - `const Knob = tiwi(Draggable)`, then `place`, `handle` (a ref to what is pressed; default: the
