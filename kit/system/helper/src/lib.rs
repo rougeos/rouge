@@ -21,6 +21,7 @@ mod power;
 mod reads;
 mod sound;
 
+use std::ffi::c_int;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -36,7 +37,18 @@ pub struct Outside {
     pub units: PathBuf,
 }
 
+unsafe extern "C" {
+    /// The C library's: how it keeps memory. It takes any two numbers, so it is safe to call.
+    safe fn mallopt(parameter: c_int, value: c_int) -> c_int;
+}
+
+/// mallopt's: a piece at least this large is given back to the system as soon as it is let go of.
+const M_MMAP_THRESHOLD: c_int = -3;
+
 pub fn run(outside: Outside) -> ExitCode {
+    // A program on the bus can send megabytes. The C library raises this by itself at the first such
+    // piece, and then keeps up to 64 MB for good.
+    mallopt(M_MMAP_THRESHOLD, 1 << 20);
     let family = std::env::args().nth(1).unwrap_or_default();
     if !["power", "sound", "player", "apps"].contains(&family.as_str()) {
         eprintln!("kit-system: usage: kit-system power|sound|player|apps");

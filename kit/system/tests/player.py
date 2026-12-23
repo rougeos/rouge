@@ -131,13 +131,19 @@ def between(path, word, act):
                 for end, other in ((its, bus), (bus, its)):
                     if end not in select.select([its, bus], [], [])[0]:
                         continue
-                    data, fds, _, _ = socket.recv_fds(end, 65536, 16)
+                    try:
+                        data, fds, _, _ = socket.recv_fds(end, 65536, 16)
+                    except ConnectionResetError:
+                        data, fds = b"", []
                     if end is its and word in data:
                         times += 1
                         is_over = act(times) is True
                     is_over = is_over or not data
                     if not is_over:
-                        socket.send_fds(other, [data], fds)
+                        try:
+                            socket.send_fds(other, [data], fds)
+                        except (BrokenPipeError, ConnectionResetError):
+                            is_over = True
                     for fd in fds:
                         os.close(fd)
                     if is_over:

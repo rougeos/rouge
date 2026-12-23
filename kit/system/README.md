@@ -164,7 +164,7 @@ nothing has to be put together from what a player said and what it answered.
     An answer counts as such a word only where the player has said nothing since it was asked.
   - A player that did not answer is not known, whatever it answered before. It is read again when it
     says anything.
-  - An answer or a signal of more than 8 MB is not opened. A player that answers so is as if it were not
+  - An answer or a signal of more than 8 MB is not opened, and its memory goes back to the system. A player that answers so is as if it were not
     there, and is not read again until it goes. The bound is far above the largest picture taken inside
     a message (1 MB), so that a player that sends a larger one loses its picture and not its place.
   - A read is of a player by its number: one that leaves and comes back on its connection is another
