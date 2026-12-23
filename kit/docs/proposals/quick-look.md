@@ -15,6 +15,13 @@ A component, like `Popover` and `Window`. Rendering it shows the panel, new prop
 removing it dismisses it. There is no `show()` to call in the wrong order.
 
 ```tsx
+/** An open file, by what is used of it: Node's `FileHandle` is one, and so is a file opened by
+ *  native code (T690). */
+export interface OpenFile {
+  readonly fd: number;
+  readonly close: () => Promise<void>;
+}
+
 export interface QuickLookItem {
   /** Names this content, not the file: give another id when the file's content changes, also when
    *  it is replaced under the same name. While the id stays the same, the file is not read again. */
@@ -26,7 +33,7 @@ export interface QuickLookItem {
   readonly thumbnail: QuickLookPicture | undefined;
   /** Opens the file, read only. Called at most once each time the item is shown; the framework
    *  closes the file, also when it comes after the item or the panel has gone. */
-  readonly open: () => Promise<FileHandle>;
+  readonly open: () => Promise<OpenFile>;
 }
 
 export interface QuickLookProps {

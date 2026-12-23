@@ -8,6 +8,8 @@
 // there (T675) and its pixels reach an `Image` (T642). Before that, the panel is not for files that
 // the person did not make.
 import { controller, type ImageErrorKind } from "@rouge-kit/react";
+import { fstat, readFile } from "node:fs";
+import { promisify } from "node:util";
 import { useEffect, useState } from "react";
 import type { QuickLookItem } from "./quickLook.tsx";
 
@@ -36,6 +38,8 @@ const WAITING: QuickLookPictureController = { picture: undefined, failure: undef
 
 /** The size over which `Image` refuses a file: nothing larger is read. */
 const MAX_BYTES = 256 * 1024 * 1024;
+
+const statOf = promisify(fstat);
 
 //
 // Controller.
@@ -75,15 +79,23 @@ async function readPicture(item: QuickLookItem, signal: AbortSignal): Promise<Qu
   const file = await item.open();
   try {
     signal.throwIfAborted();
-    const stat = await file.stat();
+    const stat = await statOf(file.fd);
     if (!stat.isFile()) {
       return { picture: undefined, failure: "unreadable" };
     }
     if (stat.size > MAX_BYTES) {
       return { picture: undefined, failure: "tooLarge" };
     }
-    return { picture: { bytes: await file.readFile({ signal }) }, failure: undefined };
+    return { picture: { bytes: await readAll(file.fd, signal) }, failure: undefined };
   } finally {
     await file.close();
   }
+}
+
+/** The whole of an open file. Node's `readFile` on a promise takes no descriptor. Once `signal`
+ *  has fired it reads no further, and it has ended when this rejects: the file can be closed. */
+function readAll(fd: number, signal: AbortSignal): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    readFile(fd, { signal }, (error, bytes) => error ? reject(error) : resolve(bytes));
+  });
 }

@@ -54,7 +54,8 @@ Each entry says what changed, and one of:
   [proposals/quick-look.md](proposals/quick-look.md)). Render it while shown, with the item, and
   `onStep`, `onOpen` and `onClose`; the app keeps the selection, and the list keeps the keys.
   - The app gives an open file, not a path (`open`), and a small picture it already holds. The panel
-    closes the file, also when it comes too late.
+    closes the file, also when it comes too late. The type is `OpenFile`, a descriptor and `close`:
+    Node's `FileHandle` is one.
   - Two standard commands: `ShowQuickLook` (Space), which the app handles in its list's scope, and
     `CloseQuickLook` (Escape), which the panel handles. Both go in the app's shortcut table.
   - A canvas entry gives its own pictures with `fake(useQuickLookPicture, …)`, and wraps the screen

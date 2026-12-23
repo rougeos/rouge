@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement as h } from "react";
@@ -43,9 +43,10 @@ const m = await import(pathToFileURL(join(dir, "quickLook.mjs")).href);
 
 const KEYMAP = m.defineShortcuts([m.CloseQuickLook], { "file.closeQuickLook": "Escape" });
 const THUMBNAIL = { bytes: new Uint8Array([0]) };
+let written = 0;
 
-/** Files that open when the test says so. `asked` has one entry for each `open`, in order;
- *  `held` counts the handles that are open and not closed. */
+/** Files that open when the test says so: real ones, given as an `OpenFile` alone. `asked` has one
+ *  entry for each `open`, in order; `held` counts the files that are open and not closed. */
 function files() {
   const all = { asked: [], held: 0 };
   /** An item whose content is `id`, under `name`. */
@@ -55,13 +56,20 @@ function files() {
       all.asked.push({
         id,
         fails: (code) => act(async () => { reject(Object.assign(new Error(code), { code })); }),
-        opens: (text, handle = {}) => act(async () => {
+        /** Returns once the panel has closed the file, or with `isLong` at once: a file that
+         *  takes long to read. `onUse` is told each time the descriptor is asked for. */
+        opens: (text, { isLong = false, isBroken = false, onUse = () => {} } = {}) => act(async () => {
+          const path = join(dir, `file-${++written}`);
+          writeFileSync(path, text);
+          if (isLong) truncateSync(path, 128 * 1024 * 1024);
+          const fd = openSync(path, "r");
           all.held++;
-          resolve({
-            stat: async () => ({ isFile: () => true, size: text.length }),
-            readFile: async () => new TextEncoder().encode(text),
-            close: async () => { all.held--; },
-            ...handle,
+          await new Promise((closed) => {
+            resolve({
+              get fd() { onUse(); return isBroken ? -1 : fd; },
+              close: async () => { closeSync(fd); all.held--; setImmediate(closed); },
+            });
+            if (isLong) setImmediate(closed);
           });
         }),
       });
@@ -189,14 +197,13 @@ test("a file that opens, or is being read, once nothing shows it is closed", asy
   const p = shown(f.item("a"));
   p.show(f.item("b"));
   // Being read when the panel goes: the reading ends with the showing.
-  await f.asked[1].opens("B", {
-    readFile: ({ signal }) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
-  });
+  await f.asked[1].opens("B", { isLong: true });
   assert.equal(f.held, 1);
-  await act(async () => p.show(undefined));
+  p.show(undefined);
+  for (let i = 0; f.held && i < 200; i++) await new Promise((done) => setTimeout(done, 5));
   assert.equal(f.held, 0);
   let isRead = false;
-  await f.asked[0].opens("A", { readFile: async () => { isRead = true; return new Uint8Array(); } });
+  await f.asked[0].opens("A", { onUse: () => { isRead = true; } });
   assert.equal(f.held, 0);
   assert.equal(isRead, false, "closed without being read");
   p.unmount();
@@ -226,7 +233,7 @@ test("rule 6: reading that fails, or never ends, leaves the panel and its caller
   p.press("next");
   p.show(f.item("b"));
   assert.ok(!p.has("failure"), "a failure is its item's own");
-  await f.asked[1].opens("B", { readFile: async () => { throw new Error("the reader is gone"); } });
+  await f.asked[1].opens("B", { isBroken: true });
   assert.ok(p.has("failure"));
   assert.equal(f.held, 0);
   p.show(f.item("c")); // never opens

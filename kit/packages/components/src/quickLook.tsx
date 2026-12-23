@@ -6,7 +6,6 @@
 import { CloseQuickLook, useCommandHandler } from "@rouge-kit/commands";
 import { t } from "@rouge-kit/intl";
 import { tiwi } from "@rouge-kit/style";
-import type { FileHandle } from "node:fs/promises";
 import { useState, type FC } from "react";
 import { OnMaterial } from "./material-context.ts";
 import { useInPreview } from "./preview.tsx";
@@ -16,6 +15,15 @@ import type { QuickLookPicture } from "./useQuickLookPicture.ts";
 //
 // Types.
 //
+
+/** An open file, by what is used of it. Node's `FileHandle` is one, and so is a file opened by native
+ *  code. Keep the object while its descriptor is in use, never the number alone: Node may close a
+ *  `FileHandle` that nobody holds any more. */
+export interface OpenFile {
+  /** The descriptor, valid until `close`. */
+  readonly fd: number;
+  readonly close: () => Promise<void>;
+}
 
 export interface QuickLookItem {
   /** Names this content, not the file: give another id when the file's content changes, also when
@@ -29,7 +37,7 @@ export interface QuickLookItem {
   readonly thumbnail: QuickLookPicture | undefined;
   /** Opens the file, read only. Called at most once each time the item is shown; the framework
    *  closes the file, also when it comes after the item or the panel has gone. */
-  readonly open: () => Promise<FileHandle>;
+  readonly open: () => Promise<OpenFile>;
 }
 
 //
