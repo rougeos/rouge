@@ -390,13 +390,13 @@ def png_width(a, fid, shots):
     return C.read_png(p)[0]
 
 
-def lines_check(a, fid, size, tall, tag, scale, shots):
+def lines_check(a, fid, size, tall, tag, scale, shots, unit=1):
     """A text area `tall` lines tall (a paragraph that wraps, a blank line, a last line) at `size`:
     the caret on each line against that line's box, and a selection of everything against the
     boxes: one run of highlighted rows from the first box's top to the last's bottom, no row
-    unpainted and none painted twice."""
+    unpainted and none painted twice. `unit` is one point of the display in the test pointer's units."""
     x, y = centre(a, fid)
-    pointer("move", int(x), int(y))
+    pointer("move", int(x * unit), int(y * unit))
     pointer("click")
     time.sleep(0.25)
     carets = [caret_rows(a, fid, ["ctrl+Home"], scale)]
@@ -461,7 +461,8 @@ def between():
                 a.inspect.idle(5)
                 time.sleep(0.3)
                 for fid, (size, tall) in AREAS.items():
-                    seen = lines_check(a, fid, size, tall, f"@{scale}", scale, shots)
+                    # The test pointer keeps the points of the scale the session was started at.
+                    seen = lines_check(a, fid, size, tall, f"@{scale}", scale, shots, unit=scale / display["scale"])
                     check(f"line-scale.{fid}@{scale}", abs(png_width(a, fid, shots) - find(a.tree(), fid)["bounds"][2] * scale) <= 1, {"lines": len(seen["lines"])})
             finally:
                 a.stop()
