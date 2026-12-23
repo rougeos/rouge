@@ -403,7 +403,8 @@ impl Comp {
     /// An app that asks through the portal is shown with any of its windows'.
     fn keepers_shown(&self) -> (bool, Vec<String>) {
         let (mut desktop, mut apps) = (false, Vec::new());
-        let is_seen = |s: &WlSurface, states: &SurfaceData| surface_primary_scanout_output(s, states).is_some_and(|o| o == self.output);
+        // On any of the screens.
+        let is_seen = |s: &WlSurface, states: &SurfaceData| surface_primary_scanout_output(s, states).is_some_and(|on| self.space.outputs().any(|o| *o == on));
         let mut look = |s: &WlSurface, states: &SurfaceData| match self.awake.keepers.get(&s.id()) {
             Some(who) if is_seen(s, states) => match who {
                 Who::Desktop => desktop = true,
@@ -414,8 +415,10 @@ impl Comp {
         for w in self.space.elements() {
             w.with_surfaces(&mut look);
         }
-        for l in layer_map_for_output(&self.output).layers() {
-            l.with_surfaces(&mut look);
+        for screen in self.space.outputs() {
+            for l in layer_map_for_output(screen).layers() {
+                l.with_surfaces(&mut look);
+            }
         }
         let asks: HashSet<&str> = self.awake.asks.values().map(|(_, app)| app.as_str()).collect();
         for w in self.space.elements().filter(|_| !asks.is_empty()) {
