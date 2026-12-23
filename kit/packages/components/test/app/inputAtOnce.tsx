@@ -1,12 +1,19 @@
 // Keys and clicks made while a ring turns in the window (test/input_at_once.py; T908). The ring is
 // turned by the renderer, so the window draws at every refresh and the app has nothing to do. Each
 // key and each press is noted on standard error with the time it reached the app (wall clock, ms),
-// for the check to set against when it made them.
+// for the check to set against when it made them. The area holds a long text that the app gives
+// back at every change, to type into fast.
 import { writeSync } from "node:fs";
 import { useState, type FC } from "react";
 import { render } from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { TextInput } from "../../src/index.ts";
+import { TextArea, TextInput } from "../../src/index.ts";
+
+//
+// Constants.
+//
+
+const LONG = Array.from({ length: 300 }, (_, n) => `Line ${n} of a long text, as long as a paragraph in a letter or a note.`).join("\n");
 
 //
 // Style.
@@ -44,6 +51,7 @@ const Turning = tiwi.view`
 
 const App: FC = () => {
   const [text, setText] = useState("");
+  const [long, setLong] = useState(LONG);
   const note = (kind: string) => writeSync(2, `${JSON.stringify({ atOnce: kind, at: Date.now() })}\n`);
   const onText = (value: string) => {
     note("key");
@@ -54,6 +62,7 @@ const App: FC = () => {
     <Page>
       <TextInput label="Field" value={text} onChange={onText} spelling="off" testID="once-field" />
       <Box testID="once-tap" role="button" aria-label="Tap" onPress={onTap} />
+      <TextArea label="Long" value={long} onChange={setLong} spelling="off" maxLines={8} testID="once-long" />
       <Turning />
     </Page>
   );

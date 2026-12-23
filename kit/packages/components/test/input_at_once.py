@@ -17,14 +17,27 @@ handler: what a slow runner adds is in both.
   `SOONER_MS` sooner. FAIL too when an input never came. UNJUDGED, not FAIL, on a runner the speed
   gauge finds slow (docs/ci.md, "Unjudged by speed"), and when the ring did not keep the window
   drawing (nothing was tested).
+
+Then, as shipped, the order of what is typed fast (a key each `BURST_GAP_S`, faster than anyone
+types) into a text of 300 lines that the app gives back at every change, the ring still turning:
+
+- `input-at-once.long-text`: letters, arrows, Return and Backspace; the text is what they make one
+  after the other, and nothing else in it has changed.
+- `input-at-once.held-key`: K held down for `HELD_S`, then Z at once: a run of k, more than one,
+  then the z, and no k after it.
+- `input-at-once.composing`: A, an input method's composition "e", its commit "é", B, in one write:
+  "aéb". UNJUDGED if the commit never reached the field. A key made while a composition shows is
+  `held-typing.ime-composition`'s.
+- `input-at-once.key-then-click`: three keys, a click in the other field, three keys, in one write:
+  each three in its own field.
 """
-import json, os, statistics, sys, time
+import json, os, re, statistics, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 sys.path.insert(0, os.path.join(KIT, "tests", "conformance"))
-from kitapp import App, centre, send_input  # noqa: E402
+from kitapp import App, centre, find, send_input  # noqa: E402
 from speed import runner_speed, too_slow  # noqa: E402
 
 COUNT = 34
@@ -36,8 +49,14 @@ GAP_S = (6 + 0.618) * REFRESH_S
 SOONER_MS = 4
 # Frames a second under which the ring did not keep the window drawing.
 MIN_FRAMES = 40
-# The key `a` (its evdev code).
-KEY = 30
+# Keys by what they type, or their name (evdev codes).
+CODES = {"a": 30, "b": 48, "c": 46, "d": 32, "e": 18, "f": 33, "k": 37, "z": 44, " ": 57,
+         "Return": 28, "Backspace": 14, "Left": 105, "Right": 106}
+BURST_GAP_S = 0.012
+HELD_S = 1.2
+# One turn of the burst, eight times over: 14 keys, 112 in all with their releases under the
+# hold's limit of inputs kept (256).
+BURST = ["a", "b", "c", "Left", "d", "Right", " ", "e", "Backspace", "f", "Return", "Left", "z", "Right"] * 8
 
 
 def noted(a, kind):
@@ -52,6 +71,88 @@ def noted(a, kind):
     return out
 
 
+def stroke(key):
+    return f"key {CODES[key]} down\nkey {CODES[key]} up\n"
+
+
+def made(keys):
+    """The text these keys make, one after the other."""
+    text, at = "", 0
+    for k in keys:
+        if k == "Left":
+            at -= 1
+        elif k == "Right":
+            at += 1
+        elif k == "Backspace":
+            text, at = text[:at - 1] + text[at:], at - 1
+        else:
+            text, at = text[:at] + ("\n" if k == "Return" else k) + text[at:], at + 1
+    return text
+
+
+def settled(a, id):
+    """A field's text once it has stopped changing (the ring never lets the window rest)."""
+    text, since, end = None, time.time(), time.time() + 20
+    while time.time() < end and time.time() - since < 0.6:
+        time.sleep(0.05)
+        now = (find(a.tree(), id) or {}).get("value")
+        if now != text:
+            text, since = now, time.time()
+    return text
+
+
+def added(before, after, want):
+    """What was typed into a text at one place; None when more than that has changed. `want` is a
+    pattern: where the typed text begins as what follows it does, it can be read at several places,
+    and the reading that matches is the one given."""
+    head, size = len(os.path.commonprefix([before, after])), len(after) - len(before)
+    read = [after[at:at + size] for at in range(head, max(-1, head - max(size, 0) - 1), -1) if size >= 0 and after[at + size:] == before[at:]]
+    return next((r for r in read if re.fullmatch(want, r)), read[0] if read else None)
+
+
+def typing(a, field, long):
+    """The lines about order, and how many failed."""
+    failed = 0
+
+    def say(name, verdict, **seen):
+        print(f"{verdict} input-at-once.{name}: {json.dumps(seen, ensure_ascii=False)}", flush=True)
+        return verdict == "FAIL"
+
+    # The input method before the field takes focus, so that the compositor activates it there.
+    send_input("ime-start\n")
+    time.sleep(0.3)
+    send_input(f"move {long[0]} {long[1]}\nclick\n")
+    time.sleep(0.5)
+
+    before, start = settled(a, "once-long"), time.time()
+    for i, key in enumerate(BURST):
+        time.sleep(max(0, start + i * BURST_GAP_S - time.time()))
+        send_input(stroke(key))
+    after = settled(a, "once-long")
+    want = made(BURST)
+    got = added(before, after, re.escape(want))
+    failed += say("long-text", "PASS" if got == want else "FAIL", keys=len(BURST), characters=len(before), **({} if got == want else {"text": got, "want": want}))
+
+    send_input(f"key {CODES['k']} down\n")
+    time.sleep(HELD_S)
+    send_input(f"key {CODES['k']} up\n" + stroke("z"))
+    held = settled(a, "once-long")
+    got = added(after, held, r"k{2,}z")
+    failed += say("held-key", "PASS" if re.fullmatch(r"k{2,}z", got or "") else "FAIL", text=got)
+
+    send_input(stroke("a") + "preedit e\nime é\n" + stroke("b"))
+    composed = settled(a, "once-long")
+    got = added(held, composed, "aéb|ab")
+    failed += say("composing", "PASS" if got == "aéb" else "UNJUDGED" if got == "ab" else "FAIL", text=got, want="aéb")
+
+    other = settled(a, "once-field")
+    send_input("".join(map(stroke, "abc")) + f"move {field[0]} {field[1]}\nclick\n" + "".join(map(stroke, "def")))
+    got = [added(composed, settled(a, "once-long"), "abc"), added(other, settled(a, "once-field"), "def")]
+    failed += say("key-then-click", "PASS" if got == ["abc", "def"] else "FAIL", texts=got)
+    send_input("ime-stop\n")
+    return failed
+
+
 def series(a, kind, text):
     """How long each of COUNT inputs took to reach the app, in ms; None when one never came."""
     before, sent, start = len(noted(a, kind)), [], time.time()
@@ -64,31 +165,32 @@ def series(a, kind, text):
     return [round(g - s, 1) for s, g in zip(sent, got)] if len(got) == COUNT else None
 
 
-def measure(n, env):
+def measure(n, env, is_typed):
     a = App(bundle=os.path.join(HERE, "app", "dist", "inputAtOnce.mjs"), size="600x420", n=n, env=env)
     try:
         a.wait_first_frame()
         a.wait_sockets()
         time.sleep(0.5)
         # vinput reads whole numbers only.
-        (fx, fy), (tx, ty) = ([int(v) for v in centre(a, id)] for id in ("once-field", "once-tap"))
+        (fx, fy), (tx, ty), long = ([int(v) for v in centre(a, id)] for id in ("once-field", "once-tap", "once-long"))
         send_input(f"move {fx} {fy}\nclick\n")
         time.sleep(0.5)
         f0, t0 = a.frame(), time.time()
-        keys = series(a, "key", f"key {KEY} down\nkey {KEY} up\n")
+        keys = series(a, "key", stroke("a"))
         send_input(f"move {tx} {ty}\n")
         time.sleep(0.3)
         clicks = series(a, "click", "click\n")
-        return {"keys": keys, "clicks": clicks, "frames_per_s": round((a.frame() - f0) / (time.time() - t0), 1)}
+        frames = round((a.frame() - f0) / (time.time() - t0), 1)
+        return {"keys": keys, "clicks": clicks, "frames_per_s": frames, "failed": typing(a, (fx, fy), long) if is_typed else 0}
     finally:
         a.stop()
 
 
 def main():
-    shipped = measure(0, {"RUNE_KEYBOARD_DISPATCH": None, "RUNE_POINTER_DISPATCH": None})
-    waiting = measure(1, {"RUNE_KEYBOARD_DISPATCH": "batched", "RUNE_POINTER_DISPATCH": "batched"})
+    shipped = measure(0, {"RUNE_KEYBOARD_DISPATCH": None, "RUNE_POINTER_DISPATCH": None}, True)
+    waiting = measure(1, {"RUNE_KEYBOARD_DISPATCH": "batched", "RUNE_POINTER_DISPATCH": "batched"}, False)
     frames = min(shipped["frames_per_s"], waiting["frames_per_s"])
-    failed = 0
+    failed = shipped["failed"]
     for kind in ("keys", "clicks"):
         now, then = shipped[kind], waiting[kind]
         line = {"count": COUNT, "sooner_bound_ms": SOONER_MS, "frames_per_s": frames}
