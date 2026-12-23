@@ -35,7 +35,8 @@ Each entry says what changed, and one of:
     `onSelectionChange`. It is `null` for a field in a popup drawn in a surface of its own.
   - `native.insertText(input, text)` inserts at the caret, or over the selection, as a paste does.
     The person can undo it in one step, and `onChangeText` tells of it. The field needs not have the
-    keyboard.
+    keyboard. While an input method composes in it, the text waits for the end. A secure field
+    ignores it, as it answers no `native.caret`.
 
 - **New. A field tells where its caret is, and a long text opens where it was left** (T791).
   - `onSelectionChange` on an input gives `{ start, end }` as the caret moves, however it moves; equal

@@ -51,6 +51,12 @@ pub(crate) fn drawn(rt: &rune::Runtime<Host>) {
     if h.editors.is_empty() {
         return;
     }
+    // A text the app inserts waits for the end of a composition, which this frame may have drawn.
+    if h.waiting_inserts.iter().any(|(id, _)| !h.editors.get(id).is_some_and(|e| e.is_composing()))
+        && let Some(handle) = crate::HANDLE.get()
+    {
+        handle.update_if(|h, _| h.insert_waiting());
+    }
     let rects: Vec<_> = h
         .editors
         .keys()

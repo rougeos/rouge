@@ -25,6 +25,8 @@ pub struct Host {
     pub initial_selections: HashSet<NodeId>,
     /// Each input's anchor, focus and edit count when its caret was last looked at (caret.rs).
     pub(crate) carets: RefCell<HashMap<NodeId, (usize, usize, u64)>>,
+    /// Texts the app inserts at an input's caret and that are not in it yet (`insert_waiting`).
+    pub(crate) waiting_inserts: Vec<(NodeId, String)>,
     pub(crate) built: Cell<u64>,
     /// Test stand-in for the desktop's colour-scheme signal (request `appearance`).
     pub dark_override: Option<bool>,
@@ -42,6 +44,40 @@ pub struct Host {
 }
 
 impl Host {
+    /// Puts the texts the app inserts at their inputs' carets, in order: each as a paste, one undo
+    /// step over the selection, told to the app as typing is (its caret after it, when the view
+    /// has run: caret.rs). True when one was put.
+    ///
+    /// An input where an input method is composing keeps its text waiting: a paste would throw
+    /// away what the person is composing, and the input method would go on with its own copy.
+    /// Tried again once a frame has drawn the composition's end (`caret::drawn`).
+    pub(crate) fn insert_waiting(&mut self) -> bool {
+        let mut is_changed = false;
+        for (id, text) in std::mem::take(&mut self.waiting_inserts) {
+            // It may have become disabled or secure while the text waited.
+            if !self.tree.takes_insert(id) {
+                continue;
+            }
+            let is_one_line = self.tree.nodes.get(&id).is_some_and(|n| !n.props.multiline);
+            let Some(e) = self.editors.get_mut(&id) else { continue };
+            if e.is_composing() {
+                self.waiting_inserts.push((id, text));
+                continue;
+            }
+            if is_one_line {
+                e.paste(&text.split(['\r', '\n']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
+            } else {
+                e.paste(&text);
+            }
+            is_changed = true;
+            let v = e.text.clone();
+            if let Some(seq) = self.tree.input_edited(id, &v) {
+                emit(Event::Input { id, v, seq })
+            }
+        }
+        is_changed
+    }
+
     /// An input's initial selection set on its editor, while it is not spent (T639): the range
     /// the app gave, as a byte range of the text the editor holds now (kit_core's
     /// `InitialSelection::byte_range`: clamped, whole graphemes).
@@ -195,20 +231,9 @@ impl Host {
                 tx.focus(key, ring)
             }
             Effect::Blur => tx.blur(),
-            // As a paste: one undo step over the selection, told to the app as typing is. Its
-            // caret is told after it, when the view has run (caret.rs).
             Effect::InsertText(id, text) => {
-                let is_one_line = self.tree.nodes.get(&id).is_some_and(|n| !n.props.multiline);
-                let Some(e) = self.editors.get_mut(&id) else { return };
-                if is_one_line {
-                    e.paste(&text.split(['\r', '\n']).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" "));
-                } else {
-                    e.paste(&text);
-                }
-                let v = e.text.clone();
-                if let Some(seq) = self.tree.input_edited(id, &v) {
-                    emit(Event::Input { id, v, seq })
-                }
+                self.waiting_inserts.push((id, text));
+                self.insert_waiting();
             }
             // A scroll asked for by the app jumps, as it did before batches could be animated
             // (`tx.scroll_to` glides in an animated commit).
@@ -258,6 +283,7 @@ impl Host {
             }
             Effect::InputRemoved(id) => {
                 self.initial_selections.remove(&id);
+                self.waiting_inserts.retain(|(i, _)| *i != id);
                 self.carets.get_mut().remove(&id);
                 let mut sh = shared();
                 sh.carets.remove(&id);

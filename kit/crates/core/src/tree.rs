@@ -356,11 +356,12 @@ impl Tree {
                 Ok(false)
             }
             Op::InsertText { id, text } => {
-                // A disabled input takes no typing, from the app either.
-                if self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled) {
+                // The editor's text changes, and the app may answer nothing: drawn again for it.
+                let takes = self.takes_insert(id);
+                if takes {
                     self.effects.push(Effect::InsertText(id, text))
                 }
-                Ok(false)
+                Ok(takes)
             }
             Op::Show { id, place } => {
                 if let Some(n) = self.nodes.get(&id) {
@@ -443,6 +444,12 @@ impl Tree {
         let seq = i.seq;
         self.bump(id);
         Some(seq)
+    }
+
+    /// Whether the app may insert text in this node: an input, not one that is disabled (it takes
+    /// no typing either), nor a secure one, which the app reads and writes as a whole only.
+    pub fn takes_insert(&self, id: NodeId) -> bool {
+        self.nodes.get(&id).is_some_and(|n| n.kind == Kind::Input && !n.props.disabled && !n.props.secure)
     }
 
     /// The child of virtual list `list` that renders row `index`, if the interface sent it.

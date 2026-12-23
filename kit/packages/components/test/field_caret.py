@@ -12,7 +12,8 @@ in test/app/fieldCaret.tsx, with the session's own keyboard and pointer:
 - the caret's place in the window: inside its field, at the end of a selection that moves, and of a
   line scrolled out of its box; none for a secure field (T873);
 - a text put at the caret by code: over the selection, told as typing is, undone in one step,
-  without the keyboard too, on one line in a one-line field, and not in a disabled one (T873).
+  without the keyboard too, on one line in a one-line field, and not in a disabled or a secure one;
+  while the session's input method composes, it waits and goes in after the composed text (T873).
 
 Linux, in the shard's session:
 
@@ -25,7 +26,7 @@ KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(KIT, "tests", "lib"))
 from behaviour import check, click, failures, key, node, out, typed, wait_for  # noqa: E402
-from kitapp import App, centre, pointer  # noqa: E402
+from kitapp import App, centre, pointer, send_input  # noqa: E402
 
 BUNDLE = os.path.join(HERE, "app", "dist", "fieldCaret.mjs")
 # The caret before "Line 21": twenty lines and their line breaks (test/app/fieldCaret.tsx).
@@ -190,6 +191,28 @@ def main():
         a.inspect.act("do-insert-off")
         time.sleep(0.3)
         check("field-caret.insert.not-in-a-disabled-field", value("off") == "Off", value("off"))
+        a.inspect.act("do-insert-secret")
+        time.sleep(0.3)
+        check("field-caret.insert.not-in-a-secure-field", out(a, "secret-length") == "4", {"typed": 4, "now": out(a, "secret-length")})
+
+        # The input method first, so that the compositor activates it as the field takes the focus.
+        send_input("ime-start\n")
+        time.sleep(0.3)
+        click(a, "secret")
+        click(a, "name")
+        key("ctrl+a")
+        typed("ab")
+        key("Left")
+        wait_for(lambda: value() == "ab")
+        a.inspect.act("do-insert-later")
+        send_input("preedit e\n")
+        waited = says(a, "inserted", "1")
+        time.sleep(0.3)
+        during = value()
+        send_input("ime \u00e9\n")
+        wait_for(lambda: value() == "a\u00e9\U0001F44Db")
+        check("field-caret.insert.waits-for-a-composition", waited == "1" and during == "ab" and value() == "a\u00e9\U0001F44Db", {"during": during, "after": value()})
+        send_input("ime-stop\n")
     finally:
         a.stop()
     print(f"{len(failures)} failures", flush=True)

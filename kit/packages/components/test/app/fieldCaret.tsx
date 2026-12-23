@@ -87,8 +87,10 @@ const App: FC = () => {
   const [told, setTold] = useState(0);
   const [order, setOrder] = useState("");
   const [secret, setSecret] = useState<TextSelection>();
+  const [secretLength, setSecretLength] = useState(0);
   const [asked, setAsked] = useState("none");
   const [rects, setRects] = useState("none");
+  const [inserted, setInserted] = useState(0);
   const [document, setDocument] = useState("a");
   const [places, setPlaces] = useState(START);
   const nameRef = useRef<HostNode>(null);
@@ -97,6 +99,8 @@ const App: FC = () => {
   const offRef = useRef<HostNode>(null);
   const place = places[document]!;
   const insert = (ref: typeof nameRef, text: string) => ref.current && native.insertText(ref.current, text);
+  /** Half a second after the press, when the check's input method has begun to compose. */
+  const insertLater = () => setTimeout(() => { insert(nameRef, "\u{1F44D}"); setInserted(n => n + 1); }, 500);
   const keep = (part: Partial<Place>) => setPlaces(all => ({ ...all, [document]: { ...all[document]!, ...part } }));
 
   return (
@@ -106,7 +110,7 @@ const App: FC = () => {
         onChangeText={() => setOrder(o => `${o}t`.slice(-6))}
         onSelectionChange={s => { setName(s); setTold(n => n + 1); setOrder(o => `${o}s`.slice(-6)); }}
       />
-      <Field ref={secretRef} testID="secret" role="textbox" aria-label="Secret" secure onSelectionChange={setSecret} />
+      <Field ref={secretRef} testID="secret" role="textbox" aria-label="Secret" secure onChangeText={v => setSecretLength(v.length)} onSelectionChange={setSecret} />
       <Body
         key={document} ref={bodyRef} testID="body" role="textbox" aria-label="Body" multiline spelling="off"
         defaultValue={TEXTS[document]} initialSelection={place.selection} initialScroll={{ offset: place.offset }}
@@ -124,13 +128,17 @@ const App: FC = () => {
         <Button testID="do-insert-lines" onPress={() => insert(nameRef, "a\r\nb")}>Insert lines</Button>
         <Button testID="do-insert-body" onPress={() => insert(bodyRef, "x\ny")}>Insert in the text</Button>
         <Button testID="do-insert-off" onPress={() => insert(offRef, "x")}>Insert in the disabled</Button>
+        <Button testID="do-insert-secret" onPress={() => insert(secretRef, "x")}>Insert in the secure</Button>
+        <Button testID="do-insert-later" onPress={insertLater}>Insert later</Button>
       </Row>
       <Field ref={offRef} testID="off" role="textbox" aria-label="Off" defaultValue="Off" disabled />
       <Out id="rects" value={rects} />
+      <Out id="inserted" value={`${inserted}`} />
       <Out id="name" value={shown(name)} />
       <Out id="told" value={`${told}`} />
       <Out id="order" value={order || "none"} />
       <Out id="secret" value={shown(secret)} />
+      <Out id="secret-length" value={`${secretLength}`} />
       <Out id="asked" value={asked} />
       <Out id="document" value={document} />
       <Out id="selection" value={shown(place.selection)} />

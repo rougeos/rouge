@@ -1435,8 +1435,9 @@ export const native = {
   caret: (n: HostNode) => request<TextCaret | null>({ op: "caret", id: n.id }),
   /** Inserts text at a field's caret, over its selection if it has one, with the keyboard or
    *  without, and leaves the caret after it. The person can undo it in one step. `onChangeText` and
-   *  then `onSelectionChange` tell of it, as of typing. A disabled field ignores it, and a one-line
-   *  field takes a line break as a space. */
+   *  then `onSelectionChange` tell of it, as of typing. A one-line field takes a line break as a
+   *  space. While an input method composes in the field, the text waits and goes in after what is
+   *  composed. A disabled field and a secure one ignore it. */
   insertText: (n: HostNode, text: string) => { ops.push(["it", n.id, text]); scheduleFlush(); },
   value: (name: string) => request<number | null>({ op: "value", name }),
   /** Sets a shared value, the source of `bind`s: what is bound to it follows in the frame that

@@ -172,10 +172,15 @@ fn errors_name_the_problem() {
 #[test]
 fn a_text_is_inserted_in_an_input_that_takes_typing() {
     let mut t = Tree::default();
-    apply(&mut t, r#"[["c",1,"input",{"id":"a"}],["c",2,"input",{"id":"b","disabled":true}],["c",3,"view"]]"#);
+    apply(&mut t, r#"[["c",1,"input",{"id":"a"}],["c",2,"input",{"id":"b","disabled":true}],["c",3,"view"],["c",4,"input",{"id":"d","secure":true}]]"#);
     t.take_effects();
-    apply(&mut t, r#"[["it",1,"x"],["it",2,"x"],["it",3,"x"],["it",9,"x"]]"#);
+    // Said to change the picture: an app that answers the edit with nothing still shows it.
+    assert_eq!(t.apply(Op::InsertText { id: 1, text: "x".into() }), Ok(true));
     assert_eq!(t.take_effects(), vec![Effect::InsertText(1, "x".into())]);
+    for id in [2, 3, 4, 9] {
+        assert_eq!(t.apply(Op::InsertText { id, text: "x".into() }), Ok(false));
+    }
+    assert_eq!(t.take_effects(), vec![]);
 }
 
 #[test]
