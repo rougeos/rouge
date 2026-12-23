@@ -5,7 +5,7 @@ status: in-progress
 owner: spacing agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:03Z
+updated: 2026-12-23T11:34Z
 waiting: the owner
 preview: canvas kit/t454-spacing: Spacing: one scale (compare)
 ---
@@ -140,3 +140,4 @@ Lean: 1
   - Answered: 16 in D, 20 in A (measured in the pictures). D has no 20, so the edge is 16 or 24; the entry had shown only 16.
   - Iteration 3 (e8a31f71a on kit/t454-spacing, [skip ci]): the switch has "D, edge 24" beside D. Pictures of it read, light and dark. The proposal shows both and now picks 24.
   - Nothing is settled yet: the scale and the edge wait for the owner.
+- 2026-12-23T11:34Z Took the canvas fix from main (T674: a zoomed page scrolls to its edges) into the branch, fb6d2b9b4, as the coordinator asked. The preview window was closed; the next Open Preview has it.

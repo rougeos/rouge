@@ -33,7 +33,7 @@ Linux:
     python3 packages/components/test/shape.py     # after building test/app/appWindow.tsx
 
 Each check prints PASS or FAIL with what it saw; the exit status is the number of failures."""
-import array, json, os, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import array, json, os, re, select, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -100,6 +100,38 @@ def open_app(n, rt, display, extra_env=None, size=APP_SIZE, cwd=KIT):
 def the_window(ctl):
     ws = [w for w in ask(ctl, {"cmd": "windows"}).get("windows", []) if w.get("mapped")]
     return ws[0] if len(ws) == 1 else None
+
+
+# A request as either of the libraries' own tracing writes it: `wl_surface#23.commit()`, `wl_surface@23.commit()`.
+REQUEST = re.compile(r"->\s+(\w+)[@#](\d+)\.(\w+)\s*\(([^\n]*)\)")
+OBJECT = re.compile(r"(\w+)[@#](\d+)")
+
+
+def outlived(log):
+    """What an app told our compositor for its windows, from its own requests (WAYLAND_DEBUG=client):
+    how many shape and material objects it made, those it still had as their window was destroyed,
+    and what it asked of a surface that was gone. The last two are empty in an app that is right."""
+    made, of, gone, kept, late = {"rouge_window_shape_v1": 0, "rouge_material_v1": 0}, {}, set(), [], []
+    for line in open(log, errors="replace"):
+        m = REQUEST.search(line)
+        if not m:
+            continue
+        kind, id_, what, args = m.groups()
+        named = OBJECT.findall(args)
+        if what in ("get_window_shape", "get_material") and len(named) == 2:
+            of[named[0]] = named[1]
+            made[named[0][0]] += 1
+        elif what == "create_surface" and named:
+            gone.discard(named[0])
+        elif (kind, id_) in gone:
+            late.append(f"{kind}.{what}")
+        elif what == "destroy":
+            of.pop((kind, id_), None)
+            kept += [o[0] for o, window in of.items() if window == (kind, id_)]
+            of = {o: window for o, window in of.items() if window != (kind, id_)}
+            if kind == "wl_surface":
+                gone.add((kind, id_))
+    return {"made": made, "kept": kept, "late": late}
 
 
 def cells(rects):

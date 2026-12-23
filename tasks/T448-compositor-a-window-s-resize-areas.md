@@ -5,7 +5,7 @@ status: in-progress
 owner: window edges agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T11:10Z
+updated: 2026-12-23T11:31Z
 waiting: the owner
 preview: canvas kit/t448-preview: Window resize areas: try and tune
 ---
@@ -207,3 +207,6 @@ To see exactly where a window resizes, ask the Mac coordinator to turn the tint 
   - It is the notch's tip: the rule takes the whole notch up to the rectangle's corner, 6.9 pt from the curve at radius 18, past the band's 4, so that a window in the screen's corner can be taken there.
   - The entry has a switch, Square Corner Tips, on as in the compositor; off, the corner's area ends 4 pt from the curve all round. The port of the rule is unchanged; node tests 59 of 59.
   - Nothing is settled yet; waiting on the owner.
+- 2026-12-23T11:31Z Preview branch: the canvas's panning fix taken from main (T674), head 25965f87.
+  - The type check is clean and the canvas's and prototypes' node tests pass.
+  - No preview window was open to reload; the next Open Preview starts with it.

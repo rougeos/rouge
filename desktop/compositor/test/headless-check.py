@@ -24,7 +24,9 @@ Usage (from desktop/compositor, after `cargo build --profile checked --bins --ex
 Exits 0 when every step passes; prints PASS or FAIL lines as it goes.
 """
 import argparse
+import contextlib
 import gc
+import io
 import select
 import json
 import math
@@ -668,7 +670,7 @@ sys.stdin.read()
 
 def connections(renderer, target, work):
     """T609: how many connections and descriptors there may be (clients.rs),
-    with limits of 200 (soft) and 256 (hard) on the compositor's descriptors:
+    with limits of 150 (soft) and 256 (hard) on the compositor's descriptors:
     a process has its share of connections and no more; with no descriptor to
     be had, or only the reserve left, the session goes on, a shell piece
     starts again, and who connects meanwhile is taken when there is room."""
@@ -680,7 +682,9 @@ def connections(renderer, target, work):
     listener.listen(4)
     probe = os.path.join(target, "examples", "probe-client")
     name = "wayland-connections"
-    SOFT, HARD, SHARE, CEILING = 200, 256, 128, 192
+    # The soft limit under the ceiling: a shell piece started again at the
+    # ceiling has its connection at a number past its own limit.
+    SOFT, HARD, SHARE, CEILING = 150, 256, 128, 192
     comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", f"{probe} --connect {sock}"),
                                  lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (SOFT, HARD)))
     probes, holders, mine = [], [], []
@@ -868,6 +872,13 @@ f = os.memfd_create("pool")
 os.ftruncate(f, 4096)
 anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [f]))]
 made, nid, late = 0, 5, b""
+if way == "shown":
+    raw = b"wl_compositor\\0\\0\\0"
+    s.sendall(msg(2, 0, struct.pack("<II", names["wl_compositor"], 14) + raw + struct.pack("<II", 4, 5)))
+    nid = 6
+if way == "one":
+    s.sendmsg([msg(4, 0, struct.pack("<II", 5, 4096))], anc)
+    nid = 6
 try:
     while made < many:
         if way == "planes":
@@ -875,6 +886,15 @@ try:
                 params, nid = nid, nid + 1
                 s.sendall(msg(4, 1, struct.pack("<I", params)))
             s.sendmsg([msg(params, 1, struct.pack("<IIIII", made % 4, 0, 256, 0, 0))], anc)
+        elif way == "one":
+            s.sendall(msg(5, 0, struct.pack("<IIIIII", nid, 0, 16, 16, 64, 0)))
+            nid += 1
+        elif way == "shown":
+            # A surface shows it, and the client has neither it nor its pool.
+            pool, buffer, surface, nid = nid, nid + 1, nid + 2, nid + 3
+            s.sendmsg([msg(4, 0, struct.pack("<II", pool, 4096))], anc)
+            s.sendall(msg(pool, 0, struct.pack("<IIIIII", buffer, 0, 16, 16, 64, 0)) + msg(5, 0, struct.pack("<I", surface))
+                      + msg(surface, 1, struct.pack("<III", buffer, 0, 0)) + msg(surface, 6) + msg(buffer, 0) + msg(pool, 1))
         else:
             pool, nid = nid, nid + 1
             s.sendmsg([msg(4, 0, struct.pack("<II", pool, 4096))], anc)
@@ -929,8 +949,8 @@ def buffers_held(renderer, target, work):
         except OSError:
             return -1
 
-    def keep(way, n):
-        p = subprocess.Popen([sys.executable, "-I", "-c", KEEPER, os.path.join(rt, name), way, str(n)],
+    def keep(way, n, path=os.path.join(rt, name)):
+        p = subprocess.Popen([sys.executable, "-I", "-c", KEEPER, path, way, str(n)],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         keepers.append(p)
         r, _, _ = select.select([p.stdout], [], [], 20)
@@ -950,7 +970,12 @@ def buffers_held(renderer, target, work):
         made, told = keep("pools", 1500)
         check((made, told) == (1500, "-") and held() >= base + 1490,
               f"{renderer}: a client with {made} pools is let be: told {told!r}, {held() - base} descriptors held (T609)")
-        for i, (way, n) in enumerate([("pools", 6000), ("buffers", 6000), ("planes", 6000)]):
+        # Many buffers of one pool are one descriptor: never the one that
+        # holds the most (seen at the end).
+        made, told = keep("one", 2500)
+        check((made, told) == (2500, "-") and held() <= base + 1510,
+              f"{renderer}: a client with {made} buffers of one pool: told {told!r}, {held() - base} descriptors held in all (T609)")
+        for i, (way, n) in enumerate([("pools", 6000), ("buffers", 6000), ("shown", 6000), ("planes", 6000)]):
             made, told = keep(way, n)
             if told == "not offered":
                 print(f"    NOTE {renderer}: buffers from the graphics card are not offered here: not checked", flush=True)
@@ -982,11 +1007,22 @@ def buffers_held(renderer, target, work):
         probes.append(last)
         last("toplevel 120 60 aa3355")
         check(bool(wait_for(lambda: 120 in widths(), 5)), f"{renderer}: and the next client has its window: {widths()} (T609)")
-        r = keepers[0].poll() is None and select.select([keepers[0].stdout], [], [], 0)[0] == []
+        # An app counts as one, whatever number of processes it has: three
+        # here, none of which holds a lot.
+        app = Sandbox(rt, "app", os.path.join(rt, name), engine="org.example.Sandbox", app="org.example.Keeper")
+        try:
+            each = [keep("pools", 850, app.path) for _ in range(3)]
+            back = wait_for(lambda: 0 <= held() < base + 1600, 5)
+            text = open(os.path.join(rt, name + ".log"), errors="replace").read()
+            check(all(m <= 850 for m, _ in each) and 'app "org.example.Keeper" of "org.example.Sandbox": its buffers hold' in text and bool(back),
+                  f"{renderer}: an app in a sandbox with three processes of up to 850 pools is disconnected as one: {each}; {held()} descriptors after (T609)")
+        finally:
+            app.close()
+        r = [k.pid for k in keepers[:2]]
         text = open(os.path.join(rt, name + ".log"), errors="replace").read()
         gone = re.findall(r"process (\d+): its buffers hold up to (\d+)", text)
-        check(r and str(keepers[0].pid) not in [p for p, _ in gone] and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and len(gone) >= 3,
-              f"{renderer}: the log names each, and not the client with 1,500: {gone} (T609)")
+        check(not {str(p) for p in r} & {p for p, _ in gone} and all(1024 <= int(n) <= CEILING + 8 for _, n in gone) and len(gone) >= 4,
+              f"{renderer}: the log names each, and neither the client with 1,500 pools nor the one with 2,500 buffers of one: {gone} (T609)")
     finally:
         for p in keepers:
             p.stdin.close()
@@ -995,6 +1031,363 @@ def buffers_held(renderer, target, work):
         for pr in probes:
             pr.close()
         stop(comp, log)
+
+
+class Wire:
+    """A client written on the wire: what the probe's library does not let one
+    do (bind a global by a number it was not told, a request twice)."""
+
+    def __init__(self, path):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.settimeout(5)
+        self.s.connect(path)
+        self.buf, self.next_id, self.error = b"", 3, None
+        # What it is offered: a global's name -> its number.
+        self.globals = {}
+        self.send(1, 1, struct.pack("<I", 2))
+        self.sync()
+
+    @staticmethod
+    def string(text):
+        raw = text.encode() + b"\0"
+        return struct.pack("<I", len(raw)) + raw + b"\0" * (-len(raw) % 4)
+
+    def new_id(self):
+        self.next_id += 1
+        return self.next_id - 1
+
+    def send(self, obj, op, body=b"", fds=()):
+        m = struct.pack("<IHH", obj, op, 8 + len(body)) + body
+        anc = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack(f"{len(fds)}i", *fds))] if fds else []
+        try:
+            self.s.sendmsg([m], anc)
+        except OSError:
+            pass  # disconnected: what it was told is read by the next sync
+
+    def sync(self):
+        """Whether everything sent so far was taken; an error is kept as (code, text)."""
+        done = self.new_id()
+        self.send(1, 0, struct.pack("<I", done))
+        while True:
+            while len(self.buf) >= 8:
+                obj, op, size = struct.unpack("<IHH", self.buf[:8])
+                if len(self.buf) < size:
+                    break
+                b, self.buf = self.buf[8:size], self.buf[size:]
+                if obj == 2 and op == 0:
+                    n = struct.unpack("<I", b[4:8])[0]
+                    self.globals[b[8:7 + n].decode()] = struct.unpack("<I", b[:4])[0]
+                elif obj == 1 and op == 0:
+                    n = struct.unpack("<I", b[8:12])[0]
+                    self.error = (struct.unpack("<I", b[4:8])[0], b[12:11 + n].decode())
+                elif obj == done:
+                    return True
+            try:
+                chunk = self.s.recv(1 << 16)
+            except OSError:
+                return False
+            if not chunk:
+                return False
+            self.buf += chunk
+
+    def bind(self, name, number=None):
+        obj = self.new_id()
+        number = self.globals.get(name) if number is None else number
+        self.send(2, 0, struct.pack("<I", number) + self.string(name) + struct.pack("<II", 1, obj))
+        return obj
+
+    def context(self, listen, close, engine=None, app=None, instance=None):
+        """A security context, not committed yet."""
+        manager = self.bind("wp_security_context_manager_v1")
+        ctx = self.new_id()
+        self.send(manager, 1, struct.pack("<I", ctx), (listen, close))
+        for op, text in ((1, engine), (2, app), (3, instance)):
+            if text is not None:
+                self.send(ctx, op, self.string(text))
+        return ctx
+
+    def close(self):
+        self.s.close()
+
+
+class Sandbox:
+    """A stand-in for a sandbox: a socket of its own that the compositor is
+    told of, and that is gone from it once `close` is called. Who told the
+    compositor is gone as soon as it has. `gives`: what the compositor gets
+    to know of its end by; Flatpak gives a pipe's writing end."""
+
+    def __init__(self, rt, name, path, gives="write", keep=False, **said):
+        self.path = os.path.join(rt, name)
+        listen = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listen.bind(self.path)
+        listen.listen(1024)
+        if gives == "socket":
+            theirs, self.end = (s.detach() for s in socket.socketpair())
+        else:
+            read, write = os.pipe()
+            theirs, self.end = (write, read) if gives == "write" else (read, write)
+        w = Wire(path)
+        w.send(w.context(listen.fileno(), theirs, **said), 4)
+        self.taken = w.sync()
+        w.close()
+        # (keep: who made the socket still has it.)
+        self.listen = listen if keep else listen.close()
+        os.close(theirs)
+
+    def close(self):
+        if self.end is not None:
+            os.close(self.end)
+            self.end = None
+        if self.listen:
+            self.listen.close()
+            self.listen = None
+
+
+# Who is offered what (globals.rs), written down a second time: a global that
+# is added, or that goes to someone else, changes here as well.
+EVERYONE = {
+    "wl_compositor", "wl_subcompositor", "wl_shm", "wl_seat", "xdg_wm_base", "rouge_material_manager_v1",
+    "xdg_activation_v1", "wl_data_device_manager", "zwp_primary_selection_device_manager_v1", "zwp_pointer_gestures_v1", "wp_presentation",
+    "wl_output", "zxdg_output_manager_v1", "wp_fractional_scale_manager_v1", "wp_viewporter", "wp_cursor_shape_manager_v1",
+    "zxdg_decoration_manager_v1", "org_kde_kwin_server_decoration_manager", "rouge_window_shape_manager_v1"}
+NOT_APPS = {"wp_security_context_manager_v1"}
+SHELLS = {"zwlr_layer_shell_v1", "rouge_painter_manager_v1"}
+
+
+def sandboxed(renderer, target, work):
+    """T609: a client that came through a sandbox's socket is known as that
+    app (sandbox.rs), and each kind of client is offered what the table says
+    (globals.rs), no more and no less."""
+    rt = os.path.join(work, renderer + "-sandboxed")
+    os.mkdir(rt, 0o700)
+    sock = os.path.join(rt, "probe.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.join(target, "examples", "probe-client")
+    name = "wayland-sandboxed"
+    path = os.path.join(rt, name)
+    comp, ctl, cenv, log = start(renderer, target, rt, name, None, ("--shell", f"{probe} --connect {sock}"))
+    probes, boxes, wires, sh = [], [], [], None
+
+    def box(n, **said):
+        b = Sandbox(rt, n, path, **said)
+        boxes.append(b)
+        return b
+
+    def inside(b):
+        pr = Probe(target, dict(cenv, WAYLAND_DISPLAY=b.path))
+        probes.append(pr)
+        return pr
+
+    def wire(p):
+        w = Wire(p)
+        wires.append(w)
+        return w
+
+    def told(width):
+        w = wait_for(lambda: next((w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"] and w["width"] == width), None), 5)
+        return (w["app_id"], w["sandbox"]) if w else None
+
+    def count(words):
+        return sum(words in l for l in open(os.path.join(rt, name + ".log"), errors="replace"))
+
+    try:
+        sh = ShellProbe(listener)
+        person = Probe(target, cenv)
+        probes.append(person)
+        person("toplevel 101 60 3355aa")
+        r = told(101)
+        check(r == ("org.rouge.CompositorProbe", None), f"{renderer}: a program of the person's is in no sandbox: {r} (T609)")
+
+        # Who told of the socket is gone before the app connects.
+        first = box("one", engine="org.example.Sandbox", app="org.example.App", instance="17")
+        app = inside(first)
+        app("toplevel 102 60 aa3355")
+        r = told(102)
+        want = {"engine": "org.example.Sandbox", "app": "org.example.App", "instance": "17"}
+        check(first.taken and r == ("org.rouge.CompositorProbe", want),
+              f"{renderer}: an app is known by what its sandbox says, whatever its window claims: {r} (T609)")
+
+        # What each is offered.
+        for who, pr, want in (("the shell's piece", sh, EVERYONE | NOT_APPS | SHELLS), ("a program of the person's", person, EVERYONE | NOT_APPS),
+                              ("an app", app, EVERYONE)):
+            got = set(pr("globals").split()) - {"zwp_linux_dmabuf_v1"}  # (on a graphics card only)
+            check(got == want, f"{renderer}: {who} is offered what the table says: {len(got)} globals, "
+                               f"besides {sorted(got - want)}, without {sorted(want - got)} (T609)")
+
+        # A global it was not told of, by its number.
+        numbers = wire(path).globals
+        for g in sorted(NOT_APPS | {"wl_shm"}):
+            w = wire(first.path)
+            w.bind(g, numbers[g])
+            ok = w.sync()
+            check(ok == (g == "wl_shm"), f"{renderer}: an app that binds {g} by its number is {'let' if ok else 'refused'}: {w.error} (T609)")
+
+        # The sandbox closes its end: nobody new, and who is there stays.
+        # Whatever it gave to know that by, and waiting for it costs nothing.
+        def refused(b):
+            try:
+                Wire(b.path).close()
+                return False
+            except OSError:
+                return True
+        ends = {gives: box(f"end-{gives}", gives=gives) for gives in ("write", "read", "socket")}
+        before = [refused(b) for b in ends.values()]
+        a = cpu_sample(comp.pid)
+        time.sleep(0.3)
+        busy = cpu_sample(comp.pid)[2] - a[2]
+        for b in (first, *ends.values()):
+            b.close()
+        gone = {gives: bool(wait_for(lambda: refused(b), 5)) for gives, b in {"first": first, **ends}.items()}
+        r = app("frame 1000")
+        check(before == [False] * 3 and all(gone.values()) and r == "done 1",
+              f"{renderer}: once the sandbox closes its end nobody new is taken: {gone} (before: {before}), and the app goes on ({r}) (T609)")
+        check(busy <= 0.05, f"{renderer}: waiting for their ends takes no time: {busy:.2f} s of 0.3 (T609)")
+
+        # Who made the socket has it still, and does as it likes with it.
+        kept = box("kept", keep=True)
+        for i in range(3):
+            kept.listen.setblocking(True)
+            inside(kept)(f"toplevel {130 + i} 60 553355")
+        r = [bool(told(130 + i)) for i in range(3)]
+        check(r == [True] * 3, f"{renderer}: a sandbox's socket that is made to block again: three apps come through it, and the session goes on: {r} (T609)")
+        kept.listen.shutdown(socket.SHUT_RDWR)
+        said = wait_for(lambda: count("not listened to any more"), 5)
+        a = cpu_sample(comp.pid)
+        time.sleep(0.3)
+        busy = cpu_sample(comp.pid)[2] - a[2]
+        check(said == 1 and busy <= 0.05 and person("frame 1000") == "done 1",
+              f"{renderer}: one that is shut down is let go: the log says so ({said}), and it takes no time ({busy:.2f} s of 0.3) (T609)")
+
+        # Said in no form that is one: an app all the same, with no id.
+        for i, (what, said) in enumerate((("nothing", {}), ("an id of 300 letters", {"app": "a" * 300}), ("control characters", {"app": "a\nINFO b\x1b[0m"}),
+                                          ("an empty one", {"app": "", "engine": ""}), ("a space", {"app": "org.example.App ", "instance": "1 2"}),
+                                          ("a letter that looks like another", {"app": "org.example.\u0410pp"}), ("text turned around", {"engine": "\u202egro"}))):
+            b = box(f"bad{i}", **said)
+            pr = inside(b)
+            pr(f"toplevel {110 + i} 60 33aa55")
+            r = told(110 + i)
+            hidden = pr("has wp_security_context_manager_v1")
+            check(b.taken and r is not None and r[1] == {"engine": None, "app": None, "instance": None} and hidden == "no",
+                  f"{renderer}: a sandbox that says {what}: an app with no id: {r and r[1]}, offered the manager: {hidden} (T609)")
+        text = open(os.path.join(rt, name + ".log"), errors="replace").read()
+        check("\nINFO b" not in text and "\x1b" not in text, f"{renderer}: none of it is in the log as it came (T609)")
+
+        # An app has one share for all its sandboxes; another app, and one
+        # with no id, has its own.
+        def closed(socks):
+            poll = select.poll()
+            for s in socks:
+                poll.register(s, select.POLLIN)
+            return len(poll.poll(0))
+        two = [box(f"two{i}", engine="org.example.Sandbox", app="org.example.Two", instance=str(i)) for i in range(2)]
+        for i in (0, 1):
+            inside(two[i])(f"toplevel {140 + i} 60 555533")
+        r = [told(140 + i) for i in (0, 1)]
+        check([x and x[1]["instance"] for x in r] == ["0", "1"], f"{renderer}: two instances of an app are each known as itself: {r} (T609)")
+        mine = []
+        try:
+            for i in range(510 + 30):
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                s.settimeout(5)
+                s.connect(two[i % 2].path)
+                mine.append(s)
+            wait_for(lambda: closed(mine) >= 30, 5)
+            for i, said in enumerate(({"engine": "org.example.Sandbox", "app": "org.example.Three"}, {})):
+                inside(box(f"other{i}", **said))(f"toplevel {120 + i} 60 335555")
+            r = [told(120), told(121)]
+            check(closed(mine) == 30 and all(r) and r[0][1]["app"] == "org.example.Three" and r[1][1]["app"] is None,
+                  f"{renderer}: of {len(mine)} connections of one app in two sandboxes {closed(mine)} are closed (want 30); another app's window opens, "
+                  f"and one's with no id: {[x and x[1]['app'] for x in r]} (T609)")
+        finally:
+            for s in mine:
+                s.close()
+
+        # How many sandboxes one app has: past them its socket is let go,
+        # and another app's is listened to.
+        many = [box(f"many{i}", app="org.example.Many") for i in range(256 + 2)]
+
+        def let_go(b):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                try:
+                    s.connect(b.path)
+                    return False
+                except ConnectionRefusedError:
+                    return True
+        r = [let_go(b) for b in (many[0], many[255], many[256], many[257], box("after", app="org.example.After"))]
+        many[0].close()
+        again = wait_for(lambda: not let_go(box(f"again{len(boxes)}", app="org.example.Many")), 5)
+        check(r == [False, False, True, True, False] and bool(again),
+              f"{renderer}: one app's sandboxes past 256 are not listened to: {r}; one more once one has closed: {bool(again)} (T609)")
+
+        # Those with no id have as many together: nine are here.
+        for b in many:
+            b.close()
+        nameless = [box(f"nameless{i}", engine=f"org.example.Sandbox{i}") for i in range(256 - 9 + 1)]
+        r = [let_go(b) for b in (nameless[0], nameless[-2], nameless[-1], box("named", app="org.example.Named"))]
+        check(r == [False, False, True, False], f"{renderer}: sandboxes with no app id are listened to up to 256 together: {r} (T609)")
+
+        # What the protocol calls an error.
+        tcp = socket.socket()
+        tcp.bind(("127.0.0.1", 0))
+        tcp.listen(1)
+        plain = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        ear = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        ear.bind(os.path.join(rt, "ear"))
+        ear.listen(1)
+        packets = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        packets.bind(os.path.join(rt, "packets"))
+        packets.listen(1)
+        end, hold = os.pipe()
+
+        def twice(w):
+            w.send(w.context(ear.fileno(), end, app="a"), 2, w.string("b"))
+
+        def after(w):
+            c = w.context(ear.fileno(), end, app="a")
+            w.send(c, 4)
+            w.send(c, 4)
+        for what, code, do in (
+            ("a socket that does not listen", 1, lambda w: w.context(plain.fileno(), end)),
+            ("one that listens to the network", 1, lambda w: w.context(tcp.fileno(), end)),
+            ("one that listens for packets", 1, lambda w: w.context(packets.fileno(), end)),
+            ("an app id given twice", 2, twice),
+            ("a context committed twice", 1, after),
+        ):
+            w = wire(path)
+            do(w)
+            ok = w.sync()
+            check(not ok and w.error is not None and w.error[0] == code, f"{renderer}: {what} is an error: {w.error} (want {code}) (T609)")
+        # An end that would never tell: not listened to, the log says so, and
+        # nothing else happens.
+        os.mkfifo(os.path.join(rt, "fifo"))
+        never = {"a file": os.open("/dev/null", os.O_RDONLY), "an event counter": os.eventfd(0), "the socket itself": os.dup(ear.fileno()),
+                 "a pipe opened both ways": os.open(os.path.join(rt, "fifo"), os.O_RDWR)}
+        said = {}
+        for what, f in never.items():
+            n = count("its end is neither")
+            w = wire(path)
+            w.send(w.context(ear.fileno(), f, app="a"), 4)
+            said[what] = w.sync() and count("its end is neither") - n
+            os.close(f)
+        for fd in (end, hold):
+            os.close(fd)
+        for s in (tcp, plain, ear, packets):
+            s.close()
+        r = person("frame 1000")
+        check(all(n == 1 for n in said.values()) and r == "done 1", f"{renderer}: an end that would never tell is refused, and the log says so: {said}; {r} (T609)")
+    finally:
+        for w in wires:
+            w.close()
+        for b in boxes:
+            b.close()
+        for pr in probes:
+            pr.close()
+        if sh:
+            sh.close()
+        stop(comp, log)
+        listener.close()
 
 
 def unreadable(renderer, target, work):
@@ -2389,6 +2782,75 @@ def cpu_sample(pid):
     return time.monotonic(), busy, own, wait
 
 
+def frame_verdict(ms, bound, free, waited, others_ms):
+    """PASS, FAIL or UNJUDGED for the frame times `ms` against `bound`, their
+    p95's (T586); with it the p95, and the excess: what must come off the
+    slowest frames for the p95 to be inside. `free` cores were left, the
+    compositor's main thread waited for a core `waited` of the time, and
+    other programs ran for `others_ms`.
+
+    Load only adds time to a frame, so inside the bound is a pass whatever
+    the load. Over it, the load can be the reason only if the machine was
+    loaded and other programs ran for at least the excess: whenever another
+    program holds a frame up, it is on a core. The main thread's wait alone
+    does not say so: with OpenGL ES in software it is mostly behind the
+    compositor's own drawing threads."""
+    kept = sorted(ms)[:int(len(ms) * 0.95)]
+    p95, excess = kept[-1], sum(m - bound for m in kept if m > bound)
+    if p95 <= bound:
+        return "PASS", p95, 0.0
+    loaded = free < 1.0 or waited > 0.1
+    return "UNJUDGED" if loaded and others_ms >= excess else "FAIL", p95, excess
+
+
+def judge_frames(who, bound, what, ms, a, b, tag="frame time"):
+    """The verdict on a bench's frame times, printed with all it was judged
+    on, and counted if it failed; `a` and `b`: `cpu_sample` before and
+    after."""
+    span = b[0] - a[0]
+    others = max(0.0, (b[1] - a[1]) - (b[2] - a[2]))
+    free, waited = os.cpu_count() - others / span, (b[3] - a[3]) / span
+    verdict, p95, excess = frame_verdict(ms, bound, free, waited, 1000 * others)
+    seen = (f"{what}, mean {sum(ms) / len(ms):.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time, "
+            f"other programs ran {1000 * others:.0f} ms in {1000 * span:.0f} ms")
+    if verdict != "PASS":
+        seen += f"; {excess:.0f} ms must come off the slowest frames for the p95 to be inside"
+    if verdict == "UNJUDGED":
+        print(f"UNJUDGED {who}: frame time not judged, the machine is loaded, enough to be the reason: {seen} ({tag})", flush=True)
+    else:
+        check(verdict == "PASS", f"{who}: frame time, {seen} ({tag})")
+
+
+def frame_rule(_target):
+    """T586: when a frame time is judged (`frame_verdict`), on made-up
+    figures; and an unjudged one says why, and is no failure."""
+    bound = 16.7
+    even, slow6 = [20.0] * 100, [3.0] * 94 + [40.0] * 6  # 313.5 ms and 23.3 ms over
+    for what, want, ms, free, waited, others in (
+            ("inside the bound, the machine idle", "PASS", [3.0] * 100, 4.0, 0.0, 0),
+            ("inside, the main thread waiting behind its own threads", "PASS", [3.0] * 100, 4.0, 0.2, 5),
+            ("inside, the machine loaded", "PASS", [16.0] * 100, 0.1, 0.5, 5000),
+            ("on the bound", "PASS", [bound] * 100, 4.0, 0.0, 0),
+            ("five frames of a hundred over", "PASS", [3.0] * 95 + [500.0] * 5, 4.0, 0.0, 0),
+            ("six frames of a hundred over, the machine idle", "FAIL", slow6, 4.0, 0.0, 0),
+            ("over, the main thread waiting behind its own threads", "FAIL", even, 4.0, 0.2, 40),
+            ("over, no core free, by more than other programs ran", "FAIL", even, 0.9, 0.2, 313),
+            ("over, no core free, by less than other programs ran", "UNJUDGED", even, 0.9, 0.0, 314),
+            ("over, waiting, by less than other programs ran", "UNJUDGED", slow6, 3.0, 0.2, 24),
+            ("over, other programs running but cores free and no wait", "FAIL", even, 1.0, 0.1, 5000)):
+        got = frame_verdict(ms, bound, free, waited, others)[0]
+        # In lower case: a search of a run's log for UNJUDGED finds none here.
+        check(got == want, f"a frame time {what}: {got.lower()}, wanted {want.lower()} (T586)")
+    # Two seconds, the compositor on a core for one of them, others for 0.4 s.
+    out, n = io.StringIO(), len(failures)
+    with contextlib.redirect_stdout(out):
+        judge_frames("example", bound, "a scene", even, (0.0, 0.0, 0.0, 0.0), (2.0, 1.4, 1.0, 0.3))
+    line = out.getvalue().strip()
+    check(line.startswith("UNJUDGED ") and len(failures) == n
+          and all(f in line for f in ("p95 20.00 ms (bound 16.7 ms)", "waited 15%", "ran 400 ms in 2000 ms", "314 ms must come off")),
+          f"an unjudged frame time says why, and is no failure: {line.lower()!r} (T586)")
+
+
 def window_frames(renderer, target, work):
     """T120 stage 2 (ii): shadows and corners from window geometry, from the
     test painter's pieces (a band all round: black reaching 24 points when
@@ -2467,7 +2929,7 @@ def window_frames(renderer, target, work):
         stop(comp, log)
 
     # The frame time with six framed windows, drawn in full, against a
-    # bound; not judged on a loaded machine.
+    # bound (`judge_frames`).
     comp, ctl, cenv, log = start(renderer, target, rt, "wayland-frames6", env, ("--no-shell-folders", "--shell", f"{tp} --set a"))
     probes = []
     try:
@@ -2483,18 +2945,8 @@ def window_frames(renderer, target, work):
         a = cpu_sample(comp.pid)
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp.pid)
-        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-        span = b[0] - a[0]
-        others = ((b[1] - a[1]) - (b[2] - a[2])) / span
-        free = os.cpu_count() - others
-        waited = (b[3] - a[3]) / span
-        bound = FRAME_P95_BOUND_MS[renderer]
-        seen = f"six windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
         check(len(ids) == 6 and framed, f"{renderer}: six framed windows for the timing: {len(ids)} (frame time)")
-        if free < 1.0 or waited > 0.1:
-            print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
-        else:
-            check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+        judge_frames(renderer, FRAME_P95_BOUND_MS[renderer], "six windows", ms, a, b)
     finally:
         for pr in probes:
             pr.close()
@@ -2819,17 +3271,8 @@ def server_frames(renderer, target, work):
         a = cpu_sample(comp.pid)
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp.pid)
-        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-        span = b[0] - a[0]
-        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
-        waited = (b[3] - a[3]) / span
-        bound = FRAME_P95_BOUND_MS[renderer]
-        seen = f"six server-framed windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
         check(len(ws) == 6 and all(w.get("decorated") for w in ws), f"{renderer}: six server-framed windows for the timing (frame time)")
-        if free < 1.0 or waited > 0.1:
-            print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
-        else:
-            check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+        judge_frames(renderer, FRAME_P95_BOUND_MS[renderer], "six server-framed windows", ms, a, b)
 
     run_one(renderer + "-timing", 1, timing)
 
@@ -3028,18 +3471,9 @@ def shapes(renderer, target, work):
         a = cpu_sample(comp.pid)
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp.pid)
-        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-        span = b[0] - a[0]
-        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
-        waited = (b[3] - a[3]) / span
-        bound = FRAME_P95_BOUND_MS[renderer]
-        seen = f"six shaped windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
         check(len(ws) == 6 and all((w.get("shape") or {}).get("radius") == 10 and w.get("framed") for w in ws),
               f"{renderer}: six shaped windows, rounded, for the timing (frame time)")
-        if free < 1.0 or waited > 0.1:
-            print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
-        else:
-            check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+        judge_frames(renderer, FRAME_P95_BOUND_MS[renderer], "six shaped windows", ms, a, b)
     finally:
         for pr in probes:
             pr.close()
@@ -5238,18 +5672,9 @@ def modes(renderer, target, work):
             a = cpu_sample(comp.pid)
             ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
             b = cpu_sample(comp.pid)
-            mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-            span = b[0] - a[0]
-            free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
-            waited = (b[3] - a[3]) / span
-            bound = FRAME_P95_BOUND_MS[renderer]
-            seen = f"six windows, one fullscreen, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
             check(len(ws) == 6 and sum(1 for w in ws if (w.get("mode") or {}).get("mode") == "fullscreen") == 1,
                   f"{renderer}: six windows, one of them fullscreen, for the timing (frame time)")
-            if free < 1.0 or waited > 0.1:
-                print(f"UNJUDGED {renderer}: frame time not judged, the machine is loaded: {seen} (frame time)", flush=True)
-            else:
-                check(p95 <= bound, f"{renderer}: frame time, {seen} (frame time)")
+            judge_frames(renderer, FRAME_P95_BOUND_MS[renderer], "six windows, one fullscreen", ms, a, b)
         finally:
             close_all()
     finally:
@@ -8495,9 +8920,10 @@ def corners_review(renderer, target, work):
         # the middle one was 4.23 to 4.32 ms over three runs, and the corner
         # one 17.34 before the bound and 5.50 after: the bound (twice, plus
         # 1 ms) sits well between. Judged only when neither measure ran on
-        # a loaded machine (as the frame time checks: fewer than one free
-        # core, or waiting for a processor more than a tenth of the time);
-        # otherwise UNJUDGED, which is not a pass.
+        # a loaded machine (fewer than one free core, or waiting for a
+        # processor more than a tenth of the time); otherwise UNJUDGED,
+        # which is not a pass. Not by `frame_verdict`: load on the first
+        # measure would make the second look good.
         N = 6000
         times, load = {}, []
         for where, (x, y) in (("in the middle", (146, 96)), ("over a corner", (0, 0))):
@@ -8833,17 +9259,7 @@ def stuck(renderer, target, work):
         a = cpu_sample(comp_pid[0])
         ms = sorted(ask(ctl, {"cmd": "bench", "frames": 100}, timeout=60)["ms"])
         b = cpu_sample(comp_pid[0])
-        mean, p95 = sum(ms) / len(ms), ms[int(len(ms) * 0.95) - 1]
-        span = b[0] - a[0]
-        free = os.cpu_count() - ((b[1] - a[1]) - (b[2] - a[2])) / span
-        waited = (b[3] - a[3]) / span
-        bound = FRAME_P95_BOUND_MS[renderer]
-        seen = f"two hundred stuck windows, mean {mean:.2f} ms, p95 {p95:.2f} ms (bound {bound} ms); free cores {free:.1f}, waited {100 * waited:.0f}% of the time"
-        print(f"MEASURE {name}: {seen} (D202 2, S4)", flush=True)
-        if free < 1.0 or waited > 0.1:
-            print(f"UNJUDGED {name}: frame time not judged, the machine is loaded: {seen} (D202 2, S4)", flush=True)
-        else:
-            check(p95 <= bound, f"{name}: frame time, {seen} (D202 2, S4)")
+        judge_frames(name, FRAME_P95_BOUND_MS[renderer], "two hundred stuck windows", ms, a, b, "D202 2, S4")
         p1("thaw")
         back = wait_for(lambda: all(w.get("answering") is not False for w in ask(ctl, {"cmd": "windows"})["windows"]), 3)
         check(back, f"{name}: and all two hundred unmarked at its pong (D202 2, S4)")
@@ -10583,6 +10999,411 @@ def desktop_press(renderer, target, work):
         stop(comp, log)
 
 
+def activation(renderer, target, work):
+    """T511: activation tokens (xdg-activation-v1; docs/activation.md). A
+    token stands for the person's last press, and is good while that press is
+    still the last one, once, for a while (3 s here). Used on an app's open
+    window it brings it forward with the keyboard; any other token moves
+    nothing and marks the window as asking for attention.
+
+    A (behind), D and B (in front, with the keyboard) are apps; the strip is a
+    piece of the shell along the top that never takes the keyboard."""
+    rt = os.path.join(work, renderer + "-activation")
+    os.mkdir(rt, 0o700)
+    folder = os.path.join(rt, "shell.d")
+    os.mkdir(folder)
+    sock = os.path.join(rt, "strip.sock")
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(sock)
+    listener.listen(4)
+    probe = os.path.abspath(os.path.join(target, "examples", "probe-client"))
+    with open(os.path.join(folder, "strip.shell"), "w") as f:
+        f.write(f"command = {probe} --connect {sock}\norder = 10\n")
+    comp, ctl, cenv, log = start(renderer, target, rt, "wayland-activation",
+                                 {"ROUGE_COMPOSITOR_TEST_INPUT": "1", "ROUGE_COMPOSITOR_TEST_PRESS_MS": "3000",
+                                  "ROUGE_COMPOSITOR_TEST_PING_MS": "400", "ROUGE_COMPOSITOR_LOG": "trace"},
+                                 ("--shell-folders", folder))
+    probes, given = [], []
+    SHIFT, CTRL, LOGO, KEY_A = 42, 29, 125, 30
+
+    def stack():
+        """The mapped windows, bottom to top."""
+        return [w for w in ask(ctl, {"cmd": "windows"})["windows"] if w["mapped"]]
+
+    def byid(i):
+        return next((w for w in stack() if w["id"] == i), {})
+
+    def marked(i):
+        """Whether the window has the mark, shown or not."""
+        return next(w["attention"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] == i)
+
+    def state():
+        """(the focused windows, the order, bottom to top)"""
+        s = stack()
+        return [w["id"] for w in s if w["focused"]], [w["id"] for w in s]
+
+    def key(code, state=None):
+        ask(ctl, dict({"cmd": "test_key", "code": code}, **({"state": state} if state else {})))
+
+    def click(at):
+        ask(ctl, {"cmd": "test_click", "x": at[0], "y": at[1]})
+
+    def button(at, what):
+        ask(ctl, {"cmd": "test_button", "x": at[0], "y": at[1], "state": what})
+
+    def token(p, which="last"):
+        p("pointer")  # what was sent to it is read first
+        t = p(f"token {which}").split()[-1]
+        given.append(t)
+        return t
+
+    def opened(size="300 200", flags="", rgb="3355aa"):
+        p = Probe(target, cenv)
+        probes.append(p)
+        before = {w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"]}
+        p(f"toplevel {size} {rgb} {flags}".strip())
+        return p, next(w["id"] for w in ask(ctl, {"cmd": "windows"})["windows"] if w["id"] not in before)
+
+    try:
+        try:
+            strip = ShellProbe(listener)
+        except OSError as e:
+            check(False, f"{renderer}: the strip started and connected: {e!r} (T511)")
+            return
+        strip("layer strip top 0 28 222222 anchor=tlr exclusive=28 keyboard=none")
+        (a, ia), (d, id_), (b, ib) = opened(), opened(rgb="55aa33"), opened(rgb="aa5533")
+        on_strip = (SIZE[0] // 2, 10)
+        # The cascade goes down and right: A's top left and B's bottom right
+        # are their own in any order; the screen's bottom left is bare.
+        wa, wb = byid(ia), byid(ib)
+        on_a = (wa["x"] + 8, wa["y"] + 8)
+        on_b = (wb["x"] + wb["width"] - 8, wb["y"] + wb["height"] - 8)
+        desk = (10, SIZE[1] - 10)
+        covers = lambda at: {w["id"] for w in stack() if w["x"] <= at[0] < w["x"] + w["width"] and w["y"] <= at[1] < w["y"] + w["height"]}
+        check(covers(on_a) == {ia} and covers(on_b) == {ib} and not covers(desk) and a("has xdg_activation_v1") == "yes",
+              f"{renderer}: three windows, a point of the first's and the last's own, a bare one, the protocol offered to an app (set-up) (T511)")
+
+        def reset():
+            """D, A, B from the back; B has the keyboard; no mark on A."""
+            click(on_a)
+            click(on_b)
+            if state() != ([ib], [id_, ia, ib]) or byid(ia)["attention"]:
+                check(False, f"{renderer}: the windows are back in their order: {state()} (set-up) (T511)")
+
+        def strip_token(which="last"):
+            click(on_strip)
+            return token(strip, which)
+
+        def works(what, t, p=a, i=ia):
+            p(f"activate {t}")
+            ok = wait_for(lambda: state()[0] == [i], 2)
+            s = state()
+            check(ok and s[1][-1] == i and not byid(i)["attention"], f"{renderer}: a good token, {what}: the window comes forward with the keyboard: {s} (T511)")
+
+        def refused(what, t, p=a, i=ia, mark=True):
+            before = state()
+            p(f"activate {t}")
+            time.sleep(0.1)
+            after, m = state(), byid(i)["attention"]
+            check(before == after and i not in before[0] and m == mark,
+                  f"{renderer}: a token that opens nothing, {what}: the keyboard and the order stay ({before}, then {after}), {'marked' if mark else 'not marked'} ({m}) (T511)")
+
+        # Tokens that work.
+        reset()
+        n = [int(x("keys").split()[1]) for x in (a, b)]
+        works("from a press on the strip", strip_token())
+        key(KEY_A)
+        m = [int(x("keys").split()[1]) for x in (a, b)]
+        check(m == [n[0] + 1, n[1]], f"{renderer}: the next key reaches the window brought forward, and only it: {n}, then {m} (T511)")
+        reset()
+        works("named by the press's release", strip_token("release"))
+        reset()
+        key(KEY_A)
+        works("from a key", token(b))
+        reset()
+        key(KEY_A, "press")
+        t = token(b)
+        key(KEY_A, "press")  # held already: no client is sent it
+        works("from a key pressed again while it is held", t)
+        key(KEY_A, "release")
+        reset()
+        click(on_b)
+        n = b("serial release").split()[-1]
+        for _ in range(12):
+            key(SHIFT)
+        works("named by the release, twelve modifiers later", token(b, n))
+        reset()
+        t = strip_token()
+        key(SHIFT)
+        ask(ctl, {"cmd": "test_motion", "x": on_b[0], "y": on_b[1]})
+        ask(ctl, {"cmd": "test_scroll", "source": "wheel", "dy": 15.0, "v120_y": 120.0})
+        works("after a modifier alone, a movement and a scroll", t)
+
+        # A window not yet shown.
+        reset()
+        t = strip_token()
+        c = Probe(target, cenv)
+        probes.append(c)
+        c("toplevel 100 80 888888 nobuffer")
+        c(f"activate {t}")
+        c("buffer 100 80")
+        s = state()
+        ic, alone = s[1][-1], len(s[1]) == 4
+        check(s[0] == [s[1][-1]] and s[0][0] not in (ia, ib, id_), f"{renderer}: a good token for a window not yet shown: it opens in front with the keyboard: {s} (T511)")
+        c.close()
+        probes.remove(c)
+        wait_for(lambda: len(stack()) == 3, 3)
+
+        # Shown while a menu has the input, it does not take the keyboard as
+        # a new window does: the token gives it, when the menu ends.
+        reset()
+        click(on_b)
+        t = token(b)
+        b("popup 60 40 22aa22 grab last")
+        c = Probe(target, cenv)
+        probes.append(c)
+        c("toplevel 100 80 888888 nobuffer")
+        c(f"activate {t}")
+        c("buffer 100 80")
+        time.sleep(0.1)
+        during = state()
+        b("popup-destroy")
+        ok = wait_for(lambda: state()[0] == [during[1][-1]], 2)
+        check(len(during[1]) == 4 and during[1][-1] not in during[0] and ok,
+              f"{renderer}: a good token for a window shown while a menu is open: without the keyboard ({during}), then with it: {state()} (T511)")
+
+        # A good token is for the window it named, not for the next one on
+        # the same surface.
+        click(on_b)
+        t = token(b)
+        b("popup 60 40 22aa22 grab last")
+        c(f"activate {t}")
+        c("retoplevel")
+        time.sleep(0.1)
+        b("popup-destroy")
+        time.sleep(0.1)
+        s = state()
+        check(len(s[1]) == 4 and s[0] == [ib], f"{renderer}: a window that goes while its token waits: the next one on its surface does not get the keyboard for it: {s} (T511)")
+        c.close()
+        probes.remove(c)
+        wait_for(lambda: len(stack()) == 3, 3)
+
+        # While a menu has the input: when it ends.
+        reset()
+        click(on_b)
+        t = token(b)
+        r = b("popup 60 40 22aa22 grab last")
+        a(f"activate {t}")
+        time.sleep(0.1)
+        during = state()[1]
+        b("popup-destroy")
+        ok = wait_for(lambda: state() == ([ia], [id_, ib, ia]), 2)
+        check(r == "ok done 0" and during == [id_, ia, ib] and ok, f"{renderer}: a good token used while a menu is open: nothing moves ({during}) until it ends, then {state()} (T511)")
+
+        # While a layer surface holds the keyboard (a launcher).
+        reset()
+        strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        key(KEY_A)
+        t = token(strip)
+        a(f"activate {t}")
+        time.sleep(0.1)
+        during = state()
+        strip("layer-destroy launcher")
+        ok = wait_for(lambda: state() == ([ia], [id_, ib, ia]), 2)
+        check(during == ([], [id_, ib, ia]) and ok, f"{renderer}: a good token used while the launcher holds the keyboard: raised ({during}), and the keyboard once the launcher is gone: {state()} (T511)")
+
+        # From a press on a window behind, still held: the window pressed
+        # comes forward at the release, the one it asked for over it.
+        reset()
+        button(on_a, "press")
+        t = token(a)
+        d(f"activate {t}")
+        time.sleep(0.1)
+        during = state()
+        button(on_a, "release")
+        ok = wait_for(lambda: state() == ([id_], [ib, ia, id_]), 2)
+        check(during == ([ib], [id_, ia, ib]) and ok, f"{renderer}: a good token from a press on a window behind: nothing while the button is held ({during}), then the asked one over the pressed one: {state()} (T511)")
+
+        # A held button counts also when nothing grabs the pointer any more:
+        # the launcher ends the menu under it.
+        reset()
+        button(on_b, "press")
+        r = b("popup 60 40 22aa22 grab last")
+        strip("layer launcher overlay 200 60 444444 keyboard=exclusive")
+        grabs = ask(ctl, {"cmd": "info"})["grabs"]
+        key(KEY_A)
+        a(f"activate {token(strip)}")
+        time.sleep(0.1)
+        during = state()[1]
+        button(on_b, "release")
+        ok = wait_for(lambda: state()[1] == [id_, ib, ia], 2)
+        strip("layer-destroy launcher")
+        check(r == "ok done 0" and not any(grabs.values()) and during == [id_, ia, ib] and ok,
+              f"{renderer}: a good token while a button is held and no menu is left ({r}, grabs {grabs}): nothing moves ({during}), then {state()[1]} (T511)")
+
+        # The one who asked may be gone when a good one is used.
+        reset()
+        e, _ = opened("100 80", rgb="999999")
+        key(KEY_A)
+        t = token(e)
+        e.close()
+        probes.remove(e)
+        wait_for(lambda: len(stack()) == 3, 3)
+        works("whose maker is gone", t)
+
+        # Tokens that must be refused.
+        reset()
+        click(on_strip)
+        none = token(strip, "none")
+        refused("asked with no serial", none)
+        reset()
+        click(on_strip)
+        refused("asked with a made-up serial", token(strip, "4000000000"))
+        reset()
+        key(KEY_A)
+        refused("asked with another client's serial", token(strip, b("serial").split()[-1]))
+        reset()
+        refused("asked with the serial of a pointer enter", token(b, "enter"))
+        reset()
+        key(CTRL, "press")
+        key(LOGO, "press")
+        click(desk)
+        key(LOGO, "release")
+        key(CTRL, "release")
+        refused("asked with a release after the way out", token(b, "release"))
+        reset()
+        t, u = strip_token(), token(strip)
+        works("the first of two from one press", t)
+        refused("the same one again", t, b, ib)
+        click(on_b)
+        reset()
+        t, u = strip_token(), token(strip)
+        works("the first of two from one press, again", t)
+        refused("the second of the same press", u, b, ib)
+        reset()
+        t = strip_token()
+        key(KEY_A)
+        refused("after a key in another window", t)
+        reset()
+        key(KEY_A)
+        t = token(b)
+        key(KEY_A)
+        refused("after another key in the window that asked", t)
+        reset()
+        t = strip_token()
+        click(on_b)
+        refused("after a press on another window", t)
+        reset()
+        t = strip_token()
+        click(desk)
+        refused("after a press on the desktop", t)
+        f, if_ = opened("200 100", "server", "777777")
+        reset_f = byid(if_)["frame"]
+        t = strip_token()
+        click((reset_f["x"] + reset_f["width"] // 2, reset_f["y"] + 10))
+        refused("after a press on a window's frame", t)
+        f.close()
+        probes.remove(f)
+        wait_for(lambda: len(stack()) == 3, 3)
+        reset()
+        t = strip_token()
+        time.sleep(3.2)
+        refused("3.2 s after the press, where a press counts for 3", t)
+        reset()
+        refused("a text the compositor never gave", "x" * 32, mark=False)
+        good = strip_token()
+        check(all(re.fullmatch("[A-Za-z0-9]{32}", x) for x in (good, none)) and good != none,
+              f"{renderer}: a good token and one that opens nothing have the same form (T511)")
+
+        # The mark ends with the keyboard, and with the window's picture.
+        reset()
+        refused("to see the mark end", token(strip, "none"))
+        click(on_a)
+        check(byid(ia)["focused"] and not byid(ia)["attention"], f"{renderer}: a window that gets the keyboard loses the mark (T511)")
+        reset()
+        refused("to see the mark end again", token(strip, "none"))
+        a("unmap")
+        gone = marked(ia)
+        a("remap")
+        check(not gone and not marked(ia), f"{renderer}: a window no longer shown has no mark, nor when it is shown again (T511)")
+
+        # Limits: 16 a client; another's good token stays.
+        click(on_b)
+        n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        t, other = strip_token(), token(strip, "none")
+        first, last = d("tokens 1000").split()[1:]
+        given.extend((first, last))
+        n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        works("with 1,000 asked by another client since", t)
+        click(on_b)
+        refused("the first of those 1,000, forgotten", first, d, id_, mark=False)
+        refused("the last of them", last, d, id_)
+        refused("another client's, from before them", other)
+        check(n1 <= n0 + 17, f"{renderer}: 1,000 tokens of one client: {n0} remembered before, {n1} after (T511)")
+        reset()
+        t = strip_token()
+        for _ in range(17):
+            none = token(strip, "none")
+        works("with 17 that open nothing asked by its own maker since", t)
+
+        # An app in a sandbox asks as any other, and is one maker with all
+        # its sandboxes (T609's key).
+        boxes = [Sandbox(rt, n, os.path.join(rt, "wayland-activation"), engine="org.example.Sandbox", app="org.example.App", instance=n)
+                 for n in ("one", "two")]
+        apps = [Probe(target, dict(cenv, WAYLAND_DISPLAY=x.path)) for x in boxes]
+        probes.extend(apps)
+        n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        firsts, lasts = zip(*(p("tokens 16").split()[1:] for p in apps))
+        given.extend(firsts + lasts)
+        n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        reset()
+        refused("of an app that asked for sixteen more in another sandbox", lasts[0], mark=False)
+        refused("the last of those", lasts[1])
+        check(all(x.taken for x in boxes) and n1 <= n0 + 16, f"{renderer}: two sandboxes of one app, 16 tokens each: {n0} remembered before, {n1} after (T511)")
+        apps[0]("toplevel 120 80 999999")
+        key(KEY_A)
+        works("from a key in an app in a sandbox", token(apps[0]))
+        for x in apps + boxes:
+            x.close()
+        for p in apps:
+            probes.remove(p)
+        wait_for(lambda: len(stack()) == 3, 3)
+
+        # A client that goes takes its own that open nothing with it.
+        e = Probe(target, cenv)
+        probes.append(e)
+        first, last = e("tokens 100").split()[1:]
+        given.extend((first, last))
+        n0 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        e.close()
+        probes.remove(e)
+        reset()
+        refused("whose maker is gone", last, mark=False)
+        token(strip, "none")
+        n1 = ask(ctl, {"cmd": "test_tokens"})["tokens"]
+        check(n1 <= n0 - 15, f"{renderer}: the tokens of a client that is gone: {n0} remembered before, {n1} after (T511)")
+
+        # A client that does not answer.
+        e, ie = opened("120 80", "", "999999")
+        e("nopong on")
+        key(KEY_A)
+        wait_for(lambda: not byid(ie)["answering"], 3)
+        t = token(e)
+        check(not byid(ie)["answering"], f"{renderer}: a client that does not answer (set-up) (T511)")
+        refused("asked by a client that does not answer", t)
+    finally:
+        for p in probes:
+            p.close()
+        listener.close()
+        stop(comp, log)
+    with open(os.path.join(rt, "wayland-activation.log")) as f:
+        text = f.read()
+    check(alone and text.count(f"window {ic}: comes forward") == 0 and "comes forward, asked for by" in text,
+          f"{renderer}: a window shown with the keyboard has used its token: it does not come forward a second time (T511)")
+    check("a token for the person's press" in text and len(given) > 20 and not [t for t in given if t in text],
+          f"{renderer}: the log at its most detailed ({len(text)} characters) says when a token is given, and holds none of the {len(given)} given (T511)")
+
+
 def focus_feed(renderer, target, work):
     """T431: the focused window, for the shell's pieces that ask for it only
     (feed.rs). A piece whose file says `feed = yes` gets an inherited
@@ -12204,7 +13025,7 @@ STEP_SECONDS = {
     "shape_review": (17, 17), "scale_cost": (18, 12), "pieces_review": (11, 12), "server_frames": (11, 12),
     "shell": (11, 11), "lesser": (11, 11), "run": (8, 9), "stage1": (10, 10), "shapes": (7, 8), "scales": (7, 7),
     "session_ready": (5, 6), "first_place": (5, 5), "layer_first": (2, 2), "first_click": (4, 4), "pieces": (4, 4),
-    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "window_frames": (2, 3),
+    "shadow_reach": (3, 3), "protocol": (2, 3), "cascade": (1, 1), "bad_options": (2, 2), "frame_rule": (0, 0), "window_frames": (2, 3),
     "popup_grabs": (2, 2), "control_file": (1, 2), "display_props": (1, 1), "faults": (1, 1), "scale_after": (6, 7),
     # T377: measured on the remote build machine (pixman 2.7 s, gles 5.6 s
     # with four scales), one and a half times that for a hosted runner and
@@ -12227,11 +13048,15 @@ STEP_SECONDS = {
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
-    # T609: not yet measured on a runner; 4.7 s and 1.7 s on an arm64 build machine.
+    # T609: not yet measured on a runner; 4.8 s, 3.8 s and 0.8 s on
+    # the remote build machine and an arm64 one.
     "connections": (7, 7),
-    "buffers_held": (3, 3),
+    "buffers_held": (8, 8),
+    "sandboxed": (3, 3),
     # T560: 2.1 s pixman, 2.1 s gles on run 51150798927.
     "desktop_press": (3, 3),
+    # T511: 15.1 s pixman, 15.2 s gles on an arm64 build machine (one wait of 3.2 s in it).
+    "activation": (15, 15),
     # T555: 14.6 s pixman, 14.7 s gles on the remote build machine with the
     # readings' checks (6.5 s of it fixed waits); not yet measured on a runner.
     "system_keys": (15, 15),
@@ -12341,13 +13166,13 @@ def main():
     ap.add_argument("--shard", help="K/N: run the K-th of N parts of the steps (the workflow's jobs)")
     ap.add_argument("--touchpad-target", help="where desktop/touchpad's tools are built (touchpad_replay)")
     a = ap.parse_args()
-    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held]
+    steps = [run, protocol, popup_grabs, shell, layer_first, cascade, session_ready, stage1, painter, window_frames, server_frames, shapes, corner_grips, window_align, grip_band, shape_review, modes, stuck, first_place, first_click, lesser, control_file, display_props, shadow_reach, corners_any, corners_review, cursors, cursor_pictures, scrolling, holds, touchpad, desktop_corners, focus_feed, desktop_press, activation, system_keys, focus_after_menu, popup_keyboard, pieces, pieces_review, faults, scales, scale_ways, scale_review, scale_follow, scale_follow_review, scale_after, scale_cost, materials, unreadable, connections, buffers_held, sandboxed]
     if a.touchpad_target:
         TOUCHPAD_TARGET[0] = a.touchpad_target
     if a.only:
         steps = [f for f in steps + ASKED if f.__name__ in a.only.split(",")]
     renderers = ["pixman", "gles"] if a.renderer == "all" else [a.renderer]
-    units = ([] if a.only else [(None, bad_options)]) + [(r, s) for r in renderers for s in steps]
+    units = ([] if a.only else [(None, bad_options), (None, frame_rule)]) + [(r, s) for r in renderers for s in steps]
     if a.shard:
         units = shard_of(units, a.shard)
     # Where each step's time goes (T365): its sleeps (fixed ones, and the

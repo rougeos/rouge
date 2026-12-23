@@ -7,7 +7,7 @@ of GitHub and nothing is compiled.
 
     python3 kit/tests/ci/unittest-lines.py ci.mac-module kit/tests/ci/mac_module_test.py
 """
-import hashlib, json, os, platform, re, shutil, subprocess, tempfile, unittest, zipfile
+import hashlib, json, os, platform, pwd, re, shutil, subprocess, tempfile, unittest, zipfile
 
 KIT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEV = os.path.join(KIT, "apps/canvas/dev")
@@ -17,6 +17,7 @@ NODE = "kit_node_host.node"
 GH = """#!/usr/bin/env bash
 # gh api repos/rougeos/rouge/PATH [...]: the file of that name in $ANSWERS, noted in $ANSWERS/asked
 p=${2#repos/rougeos/rouge/}; p=${p%%\\?*}; echo "$p" >> "$ANSWERS/asked"
+echo "$HOME" >> "$ANSWERS/homes"
 f=$ANSWERS/$(tr / _ <<<"$p"); [ -f "$f" ] || { echo "HTTP 404: $2" >&2; exit 1; }
 exec cat "$f"
 """
@@ -248,6 +249,15 @@ class Fetch(Case):
         self.git("push", "-q", os.path.join(self.dir, "origin.git"), "main")
         self.kept()
         self.assertEqual(self.fetch().returncode, 0)
+
+    def test_fetch_asks_from_the_persons_home(self):
+        # An app of ours gives what it starts another HOME, and `gh` has no sign-in there: a press on
+        # Open Preview in the Tasks app compiled for four minutes instead of fetching.
+        self.kept()
+        self.env["HOME"] = self.build
+        self.assertEqual(self.fetch().returncode, 0)
+        with open(os.path.join(self.answers, "homes")) as f:
+            self.assertEqual(set(f.read().split()), {pwd.getpwuid(os.getuid()).pw_dir})
 
     def test_fetch_none(self):
         json.dump({"total_count": 0, "artifacts": []}, open(os.path.join(self.answers, "actions_artifacts"), "w"))

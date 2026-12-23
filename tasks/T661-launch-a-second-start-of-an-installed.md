@@ -5,7 +5,8 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:57Z
+updated: 2026-12-23T12:37Z
+blocked: the next desktop pin in the image: then the second start is tried on the test PC
 ---
 
 ## Goal
@@ -128,3 +129,5 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - The core's unit tests pass on Linux arm64; seven breaks of the new rules each fail a test; the backend type-checks.
   - Not run yet: the behaviour checks, which are sharper now. The coordinator starts that run.
   - Three more checks for the image: 17 to 19 of the note.
+- 2026-12-23T12:37Z On main at 2310ebc42. What is left is the image: a second start of an installed app that is open, tried on an image that holds this commit.
+- 2026-12-23T12:37Z blocked: the next desktop pin in the image: then the second start is tried on the test PC

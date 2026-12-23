@@ -2,10 +2,11 @@
 //! while the app answers late (kit_core::drag).
 
 use kit_core::drag::{
-    Area, Axis, Constraint, Dragging, Length, Measure, Padding, Press, StopsOptions, axis, place, step, step_from, stops, stops_with, toward_end, within,
-    within_padded,
+    Area, Axis, Constraint, Draggable, Dragging, Drives, Grab, Length, Measure, Padding, Press, StopsOptions, axis, place, step, step_from,
+    stops, stops_with, toward_end, within, within_padded,
 };
-use kit_core::props::Grab;
+use kit_core::protocol::decode_batch;
+use kit_core::tree::{Effect, Tree};
 use serde_json::json;
 
 /// A 40 x 20 element at (100, 50) in a 400 x 300 parent, pressed at its middle: its room is
@@ -166,6 +167,47 @@ fn refuses_what_it_does_not_know() {
     ] {
         assert!(serde_json::from_value::<Constraint>(wrong.clone()).is_err(), "{wrong}");
     }
+}
+
+// What an element declares.
+
+#[test]
+fn a_press_above_or_below_an_element_that_only_moves_along_x_holds_it_where_it_was_taken() {
+    let c = [axis(Axis::X), within(Area::Parent)];
+    let above = Press { pointer: [130.0, 5.0], ..PRESS };
+    assert_eq!(place(&c, Grab::Center, &above, [0.0, 0.0]), [100.0, 50.0]);
+    // Beside it along x: its center goes to the pointer. Free on both axes: above is beside it.
+    let beside = Press { pointer: [300.0, 5.0], ..PRESS };
+    assert_eq!(place(&c, Grab::Center, &beside, [0.0, 0.0]), [280.0, 50.0]);
+    assert_eq!(place(&[], Grab::Center, &above, [0.0, 0.0]), [110.0, -5.0]);
+}
+
+#[test]
+fn what_it_drives_is_the_value_at_rest_and_the_distance_ahead() {
+    let drives = Some(Drives { name: "width".into(), at: 80.0 });
+    let along = |constraints| Draggable { constraints, drives: drives.clone(), ..Default::default() };
+    assert_eq!(along(vec![]).driven([5.0, 7.0]), Some(("width", 85.0)));
+    assert_eq!(along(vec![axis(Axis::Y)]).driven([5.0, 7.0]), Some(("width", 87.0)));
+    assert_eq!(Draggable::default().driven([5.0, 7.0]), None);
+}
+
+#[test]
+fn the_backend_is_told_when_a_declaration_is_given_changed_or_taken_away() {
+    let mut t = Tree::default();
+    let mut effects = |ops: &str| {
+        for op in decode_batch(&format!(r#"{{"ops": {ops}}}"#)).unwrap().ops {
+            t.apply(op).unwrap();
+        }
+        let told = t.take_effects().contains(&Effect::Draggable(1));
+        (told, t.nodes.get(&1).and_then(|n| n.props.draggable.clone()))
+    };
+    let slider = r#"{"grab":"center","constraints":[{"kind":"axis","axis":"x"}],"drives":{"name":"ahead","at":0}}"#;
+    let (told, declared) = effects(&format!(r#"[["c",1,"view",{{"draggable":{slider},"handle_of":1}}],["a",0,1,0]]"#));
+    let want = Draggable { grab: Grab::Center, constraints: vec![axis(Axis::X)], drives: Some(Drives { name: "ahead".into(), at: 0.0 }) };
+    assert_eq!((told, declared), (true, Some(want)));
+    assert!(!effects(r#"[["u",1,{"label":"Volume"}]]"#).0, "nothing of the drag changed");
+    assert_eq!(effects(r#"[["u",1,{"draggable":{}}]]"#), (true, Some(Draggable::default())));
+    assert_eq!(effects(r#"[["u",1,{"draggable":null}]]"#), (true, None));
 }
 
 // Right to left.

@@ -1,11 +1,11 @@
 ---
 id: T757
 title: App storage — Expose the platform directories to Kit apps
-status: in-progress
+status: done
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T11:23Z
+updated: 2026-12-23T12:47Z
 parent: T682
 ---
 
@@ -17,8 +17,8 @@ Please identify the supported Kit path for obtaining each directory. If the exis
 
 ## Done when
 
-- [ ] Show how an app and its helper obtain the same app-specific folders under the OS mapping. Preserve data used by installed apps.
-- [ ] Check two app IDs with generated homes. A missing cache location must not direct thumbnail writes to the general cache or the app database. Send the supported usage to Apps.
+- [x] Show how an app and its helper obtain the same app-specific folders under the OS mapping. Preserve data used by installed apps.
+- [x] Check two app IDs with generated homes. A missing cache location must not direct thumbnail writes to the general cache or the app database. Send the supported usage to Apps.
 
 ## Log
 
@@ -42,3 +42,14 @@ Please identify the supported Kit path for obtaining each directory. If the exis
   - An app opened from an app of the image is its child and would inherit its data and cache folders. TMPDIR is already left out.
   - Proposed: the base also gives the session's own two values under Flatpak's HOST_XDG_ names, and an opened app gets those back. The variables are not set for Files before that is in.
 - 2026-12-23T11:23Z started
+- 2026-12-23T11:24Z Written on its branch at 407e7c024, for the coordinator to read: appFolders() in the system package.
+  - Eight tests, on the Mac and on Linux: two app ids with generated homes, a helper, and every kind of cache that is not the app's own. Nothing is ever made on disk.
+  - Each rule broken on purpose fails a test. One break showed a gap (a link with a slash at its end), now closed.
+  - On the image both folders stay undefined until T756.
+- 2026-12-23T12:47Z checked: Show how an app and its helper obtain the same app-specific folders under the OS mapping. Preserve data used by installed apps.
+- 2026-12-23T12:47Z checked: Check two app IDs with generated homes. A missing cache location must not direct thumbnail writes to the general cache or the app database. Send the supported usage to Apps.
+- 2026-12-23T12:47Z done
+
+## Result
+
+On main as 61d5a66f7: appFolders() gives an app its data, cache and temporary folders from the base's mapping, and says when there is none. Two app ids with generated homes are checked on both architectures. The base's half is T756.

@@ -1,12 +1,11 @@
 ---
 id: T735
 title: Files — Finish pending Open and Save requests when the process ends
-status: in-progress
+status: done
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:19Z
-blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+updated: 2026-12-23T13:13Z
 parent: T707
 ---
 
@@ -20,7 +19,7 @@ Keep the dialog separate from browser windows. Let a session with no browser ser
 
 - [x] Check a dialog-only start and two concurrent requests sharing one cache. Closing the browser or losing one caller must leave the other request usable and its draft intact.
 - [x] End the session during preparation and confirmation. Fail each outstanding request once without returning a target. Preserve earlier cancellation or confirmation, release subscriptions and reject any later request.
-- [ ] Check generated folders on Linux, review the lifecycle against Kit and land after both architectures pass. Keep the designs and desktop connections separate.
+- [x] Check generated folders on Linux, review the lifecycle against Kit and land after both architectures pass. Keep the designs and desktop connections separate.
 
 ## Log
 
@@ -37,3 +36,10 @@ Keep the dialog separate from browser windows. Let a session with no browser ser
 - 2026-12-23T10:56Z Linux arm64 passed 69 checks, four native skips, including both new session cases. Shared queue and setup took 442s and Node checks 6.90s. The combined branch check remains with the Preview agent. No duplicate.
 - 2026-12-23T10:57Z blocked: Reviewed the Linux log. Both new session checks passed within 69 passes, with four native skips. The local queue took 442 seconds for 6.9 seconds of checks. Combined verification and Kit T102 remain before landing.
 - 2026-12-23T11:19Z blocked: Kit and Files are running together in 51318282845 on 7dd7e526d. The Files tree matches the reviewed branch. Awaiting the results for both Linux architectures and Kit T102 on main.
+- 2026-12-23T12:15Z blocked: Workflow 51318282845 at 7dd7e526d passed 92 Files cases on each Linux architecture. Waiting only for Kit T102 on main before landing the reviewed Files work.
+- 2026-12-23T13:12Z checked: Check generated folders on Linux, review the lifecycle against Kit and land after both architectures pass. Keep the designs and desktop connections separate.
+- 2026-12-23T13:13Z done
+
+## Result
+
+Landed request cleanup in 3a82ed5f3. When the process ends, it settles each pending Open and Save request once and releases its subscriptions. The generated requests passed on both Linux targets. Desktop integration remains separate.

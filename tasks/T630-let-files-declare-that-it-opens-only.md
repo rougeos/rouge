@@ -1,11 +1,11 @@
 ---
 id: T630
 title: Let Files declare that it opens only folders in Home and return refusals to callers
-status: in-progress
+status: done
 owner: t486-app-lifetime
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:44Z
+updated: 2026-12-23T11:45Z
 parent: T594
 ---
 
@@ -19,9 +19,9 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
 
 ## Done when
 
-- [ ] Tell Apps how to declare the scope and what error the caller receives. Avoid including private paths in errors.
+- [x] Tell Apps how to declare the scope and what error the caller receives. Avoid including private paths in errors.
 - [x] Check refusal outside Home with no window and with a window open. Keep valid opens of Home and its child folders working.
-- [ ] Land and tell OS and Apps which revision enables the image check.
+- [x] Land and tell OS and Apps which revision enables the image check.
 
 ## Log
 
@@ -82,3 +82,10 @@ Please design a scope check before Kit answers, as suggested in T594. Home for F
 - 2026-12-23T10:44Z The merged head d698c97a8 on the build machine: the cli's 53 tests and kit-core's 26 of opens pass; the whole launches part 143 PASS, 0 FAIL, 4 UNJUDGED (the container makes no other root).
   - With the rule taken out 27 launches checks and 2 unit cases fail; with the kind read before the place, 1 unit case.
   - Sent to the coordinator for the joint branch with Files (T632).
+- 2026-12-23T11:45Z done
+- 2026-12-23T11:45Z checked: Tell Apps how to declare the scope and what error the caller receives. Avoid including private paths in errors.
+- 2026-12-23T11:45Z checked: Land and tell OS and Apps which revision enables the image check.
+
+## Result
+
+On main at 91c3f27d (run 51313029983, green on both architectures). An app that declares opensWithin home is given only what is in Home; anything else is refused with com.rougeos.Launch.NotInHome.

@@ -59,6 +59,7 @@ export const Window: FC<WindowProps> = props => {
   const [isOpen, setOpen] = useState(true);
   const closeRef = useRef(onClose);
   const claimRef = useRef<WindowClaim | undefined>(undefined);
+  const isClosedRef = useRef(false);
   const isShownRef = useRef(isShown);
   const isLoadingRef = useRef(isLoading);
   const contentSizeRef = useRef(initialContentSize);
@@ -69,9 +70,10 @@ export const Window: FC<WindowProps> = props => {
 
   useLayoutEffect(() => {
     const claim = claimWindow(() => {
+      isClosedRef.current = true;
       setOpen(false);
       closeRef.current();
-    }, isShownRef.current, isLoadingRef.current, contentSizeRef.current);
+    }, isShownRef.current, isLoadingRef.current, isClosedRef.current, contentSizeRef.current);
     claimRef.current = claim;
     if (!claim) setOpen(false);
     return () => {

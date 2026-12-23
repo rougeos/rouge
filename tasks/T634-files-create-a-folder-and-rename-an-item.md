@@ -5,10 +5,10 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T11:14Z
+updated: 2026-12-23T13:04Z
 waiting: the owner
 parent: T117
-preview: canvas kit/t634-files-inline: New folder and rename
+preview: canvas kit/t634-files-cell: New folder and rename
 ---
 
 ## Goal
@@ -42,6 +42,15 @@ The design preview must work with sample items only. The actual operations are a
 - 2026-12-23T11:14Z agent, iteration 4: Try the shorter names in the list. Book list, Garden plan and Lake at dusk show their file type under Kind. Map.jpg and Map.pdf keep their extensions so you can tell them apart. Scripts and names with multiple extensions stay explicit too.
   - Press Return on Book list to see Book list.txt with the stem selected. Search still uses the full name. Rename still uses the dialog while the inline field is in progress. Changes affect only this sample.
   - your turn: Which default feels better here, hiding familiar extensions when the names stay distinct or always showing the full name?
+- 2026-12-23T11:42Z agent, iteration 5: Rename now happens in the file list. Select Book list and press Return or click the pencil. The full name Book list.txt appears with Book list selected. Try typing a new name, then Return to accept or Escape to cancel. Try Projects to see a duplicate name.
+  - New Folder still opens a dialog. Everything here uses sample data. Hiding familiar extensions when names stay distinct is a proposal.
+  - Does inline rename feel right, and would you keep the shorter names in the list?
+- 2026-12-23T13:01Z owner: That works. Though just FYI: when a rename changes the item order, moving the selection with up/down is buggy.
+- 2026-12-23T13:01Z agent, state: seen
+- 2026-12-23T13:01Z agent, state: I’ll check where Up and Down start after the renamed item moves in the list.
+- 2026-12-23T13:04Z agent, iteration 6: Up and Down now follow the renamed row to its new position. Before, the table kept looking for the old name and jumped to an end of the list.
+  - Try renaming Book list to Morning. It moves between Map.pdf and Recordings.zip. Up should select Map.pdf and Down from Morning should select Recordings.zip. Shift should extend the selection from Morning.
+  - I checked the selection logic and the sorted drawing offscreen. Does that fix what you saw with the keyboard?
 
 ## Done when
 
@@ -89,3 +98,20 @@ The design preview must work with sample items only. The actual operations are a
   - This is a generated display example. The registered canvas is unchanged while Kit T754 is pending.
 - 2026-12-23T11:14Z preview: canvas kit/t634-files-inline: New folder and rename
 - 2026-12-23T11:14Z Iteration 4 uses the reviewed extension sample on kit/t634-files-inline. The old preview process had closed and the earlier branch is retained. New Folder and Rename still use the same dialog during work on inline editing.
+- 2026-12-23T11:18Z Staged Files against the T754 proposed Table edit type, separately from iteration 4. Return supplies a full name and initial selection by row key. Invalid names retain the draft and produce a localized message below the table. New Folder keeps its dialog.
+  - The type-only trial passed with the proposed declaration. Kit’s control is pending, so there is no integrated render or claim about live focus yet.
+- 2026-12-23T11:33Z Applied the canvas panning fix T674 to this sample at 90a55eb0b and the prior one at a84c4dd00. The canvas sources match main and both typechecks passed. Files edits and the selected samples are unchanged. No gesture sent to the preview.
+- 2026-12-23T11:40Z Integrated the T754 Table editor from 4626b5c26 in a separate sample. The editor shows Book list.txt with Book list highlighted. The Projects collision keeps the field focused and marks it invalid, with a message below the rows even at 680 × 360. New Folder stays a dialog.
+  - Both light and dark preset drawings used an existing module. The interactive sample passed its focused typecheck, and canvas sources match main. No live key or pointer input tested. Iteration 4 remains available during review.
+- 2026-12-23T11:42Z preview: canvas kit/t634-files-cell: New folder and rename
+- 2026-12-23T11:42Z Iteration 5 uses the actual inline editor on kit/t634-files-cell. Canvas sources matched main before registration, with the old sample retained. No owner window was open or changed.
+  - For a real asynchronous rename, keeping the editor open while waiting would make a click on another row look refused. End the edit when the local check accepts it. If the operation reports a collision later, preserve the draft without taking focus or selection from subsequent work. The current sample edits generated data synchronously.
+- 2026-12-23T12:07Z Kit reports that the T754 cell now has three passing Linux runs of all 24 checks. The control is unchanged from the one in iteration 5. Any owner feedback on the field will be shared with Kit through this same design round.
+- 2026-12-23T13:01Z The owner, 2026-12-23 at 13:01 UTC
+  - “That works. Though just FYI: when a rename changes the item order, moving the selection with up/down is buggy.”
+- 2026-12-23T13:02Z Independent read of iteration 5. Files updates the selected key to the complete new name. Kit keeps the previous cursor key. Once that key disappears the cursor is cleared and the first Down or Up goes to an end of the listing. T763 supplies the change to follow an application-selected key. Checking this with generated rows in isolation.
+- 2026-12-23T13:03Z An isolated React hook exercise reproduced the exact jump. After Book list.txt became Notes.txt, both the original editor and the newer T754 branch selected Notes.txt but lost the cursor. Up went to Work.sample and Down to .archive. T763 moved the cursor to Notes.txt and chose the neighbors Map.pdf and Recordings.zip. The active preview lacks the newer passKey export, so the standalone T763 pair fits that version. No live interaction.
+- 2026-12-23T13:04Z Files already selected the new key. The Table kept its arrow cursor on the old one. Once the old key disappeared, the next arrow started from either end of the list.
+  - The registered sample now uses only the two T763 selection files from 0d88c9035. The original files sent Up to Work.sample and Down to .archive after renaming Book list.txt to Morning.txt. The revised selection logic sends Up to Map.pdf and Down to Recordings.zip, the two new neighbors.
+  - The shared selection functions handled 32 generated combinations of moving up or down or to either end, both sort directions, both arrows and Shift. The Files type check and offscreen drawings passed. This does not verify actual keyboard input.
+- 2026-12-23T13:04Z Generated hook comparison covered four destinations (up, down, first, last), four ways the new order and selection can arrive, both arrows and Shift. The T763 pair and the joined T102/T763 pair each kept the cursor, anchor and selected range correct in all 64 combinations. The original T754 editor lost the cursor. These checks used the selection functions without a native window or keyboard input.

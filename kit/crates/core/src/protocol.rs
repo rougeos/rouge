@@ -458,13 +458,13 @@ pub enum Event {
     /// typed (lower case when a command modifier is held), or a named key: `ArrowUp`,
     /// `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Enter`, `Escape`, `Tab`, `Backspace`, `Delete`,
     /// `Home`, `End`, `PageUp`, `PageDown`. `cmd` is the platform's shortcut modifier (Command
-    /// on macOS, Control elsewhere).
+    /// on macOS, Control elsewhere). `repeat`: the key was held down and came again by itself.
     #[serde(rename = "key")]
-    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    Key { key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
     /// A key named in a node's `keys` prop, pressed while that node or a descendant had focus.
     /// The key does nothing else (the node handles it). Names as for [`Event::Key`].
     #[serde(rename = "keydown")]
-    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool },
+    KeyDown { id: NodeId, key: String, shift: bool, cmd: bool, alt: bool, ctrl: bool, repeat: bool },
     /// The window closed.
     #[serde(rename = "closed")]
     Closed,
@@ -478,6 +478,14 @@ pub enum Event {
     /// `{"t":"launch","kind":"open","paths":[…]}`.
     #[serde(rename = "launch")]
     Launch(crate::launch::Launch),
+    /// The answer to [`Request::ActivationToken`], once for each: a token, or none where the
+    /// desktop gives none. A secret for a few seconds: never written to a log.
+    #[serde(rename = "activationtoken")]
+    ActivationToken {
+        req: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
     /// The app's process is about to end (docs/app-structure.md, "When the process ends"): the
     /// app's last moment to finish a write it holds. The process ends when the app answers
     /// ([`crate::backend::Backend::closing_done`]) or [`crate::backend::CLOSING_BOUND`] after
@@ -527,6 +535,13 @@ pub enum Event {
     /// makes after handling one names it back ([`Batch::input`]), for the delay measure.
     #[serde(rename = "track")]
     Track { id: NodeId, phase: &'static str, x: f32, y: f32, w: f32, h: f32, dx: f32, dy: f32, canceled: bool, input: u64 },
+    /// The user drags a `draggable` node, by itself or by its handle ([`crate::drag`]): `phase` is
+    /// `down`, `move` or `up`; `placed` is the place its constraints gave, its start edge and top
+    /// in its parent, which the client usually takes; `room` how far it can go in its parent (the
+    /// parent's size less its own); on `up`, `canceled` says the gesture was taken away, and
+    /// `placed` is then the place at the press. `input` as [`Event::Track`]'s.
+    #[serde(rename = "drag")]
+    Drag { id: NodeId, phase: &'static str, placed: [f32; 2], room: [f32; 2], canceled: bool, input: u64 },
     /// The pointer moved over a node listening for [`listen::POINTER`], to `x`, `y` in window
     /// points (a menu following the pointer toward its open submenu).
     #[serde(rename = "pointer")]
@@ -568,6 +583,10 @@ pub enum Request {
     /// batches sent before this request are applied, so that the window's first frame draws
     /// them: `{"op":"window","open":true}`. An error for any other app.
     Window { open: bool },
+    /// A token that lets a program the app starts now bring its window forward, for the person's
+    /// press the app is answering (T511): `{"op":"activationToken","req":1}`. Answered by one
+    /// [`Event::ActivationToken`] with the same number.
+    ActivationToken { req: u64 },
 }
 
 impl Request {
@@ -585,6 +604,9 @@ impl Request {
             "drags" => Request::Drags,
             "window" => Request::Window {
                 open: v.get("open").and_then(Value::as_bool).ok_or("window: `open` must be true or false")?,
+            },
+            "activationToken" => Request::ActivationToken {
+                req: v.get("req").and_then(Value::as_u64).ok_or("activationToken: `req` must be a number")?,
             },
             "launch" => {
                 let l = v.get("launch").and_then(Value::as_str).unwrap_or("");
