@@ -5,7 +5,7 @@ status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:46Z
+updated: 2026-12-23T12:57Z
 waiting: the owner
 ---
 
@@ -99,3 +99,4 @@ Lean: 1
 - 2026-12-23T12:46Z Two hosted runs of 264c26b05 were started by the coordinator: desktop 51335583236 and kit 51335577549 (with x86_64). T764 lands only after the four breaks have been seen to fail (message 5854); the coordinator is making room on the build machine.
   - The condition on the missing cap is written beside the rule in src/globals.rs (03c142b27, a comment only), not pushed until the runs have ended.
 - 2026-12-23T12:46Z The build machine has room again: job 20261223-124607-6061 is started on 264c26b05, the same commit as the hosted runs, with the whole check and the four breaks.
+- 2026-12-23T12:57Z Hosted desktop run 51335583236 on 264c26b05: every part green, no FAIL, 187 unit tests pass. nobody_there gave 0 failed with pixman and with OpenGL ES (16.9 s each, as its table says), the two new lines included, and the lines where a person's program and an app bind the shell's globals by number are there with both. Still to come: the kit run and the build machine's job with the four breaks.

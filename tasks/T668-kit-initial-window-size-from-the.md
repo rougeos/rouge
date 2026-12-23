@@ -5,7 +5,7 @@ status: in-progress
 owner: t258-painter
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
+updated: 2026-12-23T12:56Z
 parent: T643
 ---
 
@@ -86,3 +86,11 @@ Please advise on requesting a size for a newly opened document and keeping the w
   - Not from the first-size patch. In one kept trace the app also asked something of a surface already destroyed, through freed memory.
   - Fix: both objects go in the renderer's window-released hook, before the window does. A new check, content-size.released, reads that order from the app's requests. To be proved at 2 and 4 CPUs.
 - 2026-12-23T12:39Z The fix and its check are committed, not pushed yet: the job that proves them waits in the remote machine's queue, behind six others.
+- 2026-12-23T12:54Z The closed-window fault is fixed on a branch of its own, from main: `kit/t668-closed-window`, 69bfc7f27.
+  - What we told the compositor for a window (shape and material) goes as the window is released, and nothing is made for one on its way out.
+  - The check `lifetime.ours.closes` closes and opens a window 8 times in one process, and reads the order from the app's own requests.
+  - Not compiled and not run yet. Still to be seen: green with the fix, and failing without it.
+- 2026-12-23T12:55Z Waiting for the build machine: the proof job is fifth of 13 in the line, two at a time.
+  - The next job is written: the closed-window check with the fix, then with the fix taken out. It is sent when the first one ends, or in its place if the coordinator says so.
+- 2026-12-23T12:56Z The closed-window proof goes first, on the coordinator's word: 20261223-125629-07dc, next in the line, with the fix and then with it taken out. The hosted run is 51337509650.
+  - The first proof job of this task is stopped before it began; it is sent again on a head that has the fix from main.

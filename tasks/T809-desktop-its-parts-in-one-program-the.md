@@ -5,7 +5,7 @@ status: in-progress
 owner: t430-menubar
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:50Z
+updated: 2026-12-23T12:55Z
 ---
 
 ## Goal
@@ -41,3 +41,8 @@ It is one unit of the session. If it crashes, the session starts it again and wi
   - The same holds for an app kept without its window.
   - The compositor starts a piece again after 100 ms, then after twice as long each time, 30 s at most, and never gives it up.
   - Next: the build and the checks this touches, on the remote machine.
+- 2026-12-23T12:55Z The part's boundary is written, on kit/t809-desktop-program. Its types check; its tests have not run yet.
+  - A part that throws is mounted again in the same update, then after 1, 2 and 4 s, and is left out at the fifth failure in a minute.
+  - Its reserved space stays, empty, while it is away.
+  - In a program with parts, an error in a timer or a promise is logged and everything goes on.
+  - The compositor's change is in a workflow run (51336601307). The remote machine's queue is 13 jobs long, mine last.

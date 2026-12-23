@@ -1,6 +1,6 @@
 ---
 id: T816
-title: Compositor: the wallpaper's mean color, told to the windows that use the material
+title: Compositor: it paints a window's chrome, tinted by the wallpaper
 status: in-progress
 owner: t061-frost
 area: kit
@@ -11,24 +11,26 @@ parent: T612
 
 ## Goal
 
-The second half of T612's tint: the framework's part draws a tint it is given, and this gives it.
+The compositor's half of T612's tint (D238).
 
-The compositor takes the mean color of the whole wallpaper and tells it to each window that uses the material. This turns the tint on.
+An app tells the fill its chrome would have; the compositor paints it over the blur and under the app's picture, 30% of the way to the wallpaper's average in hue and strength of color, with the lightness and the opacity kept.
 
-It waits for the wallpaper as a picture drawn by the compositor (T810): the picture is then there to read. Reading it back from today's wallpaper program would be work thrown away.
+No app is told the wallpaper's color, so the protocol's sentence stays true: nothing of what is behind a surface is ever sent to a client.
 
-Any app can reach this protocol, and its text says today that nothing of what is behind a surface is ever sent to a client. That sentence has to change, so both outside readers read the change first.
+It is built with a color given by a check. The real one comes with T810, when the compositor draws the wallpaper itself.
 
-The plan is in `kit/docs/proposals/wallpaper-tint.md`, section 7, on T612's branch.
+Any app can reach this protocol, so both outside readers read it before it merges.
+
+The plan is section 7 of `kit/docs/proposals/wallpaper-tint.md`, on T612's branch.
 
 ## Done when
 
-- [ ] The mean of the wallpaper's picture, one per output, taken when the picture is made or changes and at no other time
-- [ ] rouge_material_v1 version 2: a tint event on the material object, sent when the object is made, when the color changes and when the window's output changes, whether the blur is drawn or not
-- [ ] The protocol's text says what an app learns: one color, the same wherever the window is on that output
-- [ ] Both outside readers have read it before it merges
-- [ ] Checked: the event on a change of wallpaper and of output, and none while a window moves; a version 1 client is unchanged
-- [ ] The owner sees tinted windows on the real desktop
+- [ ] rouge_material_v1 version 2: one request, set_fill, a color with its opacity; no event is added, and a version 1 client is unchanged
+- [ ] The fill is drawn whether the blur is or not: turned off, failed, past its limits, on the processor's painter, for a client that is stopped or dead. Never a hole
+- [ ] The tones in light and dark against the note's numbers
+- [ ] The average is taken once, when the wallpaper changes, one per display; a window that moves costs nothing
+- [ ] Both outside readers have read it, and what they found is settled, before it merges
+- [ ] Green in the desktop workflow, read by the coordinator
 
 ## Log
 

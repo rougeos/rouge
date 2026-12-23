@@ -5,7 +5,7 @@ status: in-progress
 owner: t061-frost
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:51Z
+updated: 2026-12-23T12:53Z
 preview: canvas kit/t612-wallpaper-tint: Window edge: light, today and the double line; Wallpaper tint: choose; Wallpaper tint: the tones
 ---
 
@@ -82,6 +82,14 @@ Clean room: public documentation and behavior observed from outside only; no cod
   - Your turn: the gray, or the black?
 - 2026-12-23T12:51Z owner: Let's go for the 22% option we already had.
 - 2026-12-23T12:51Z agent, state: seen
+- 2026-12-23T12:51Z owner: Time to go ahead and ship the tinted and double line.
+- 2026-12-23T12:52Z agent, state: seen
+- 2026-12-23T12:53Z agent, state: Settled: black at 22% in light, as it was. The gray is dropped. The edge lands first, then the tint; I am building the tint's part in the compositor now.
+- 2026-12-23T12:53Z agent: Going ahead with both.
+  - The double line comes first: it is built, and in its checks now.
+  - The tint comes after it, in two pieces. The compositor paints the tinted chrome itself, so no app is ever told your wallpaper's color. That part is written and in its first checks.
+  - It then needs the compositor to draw the wallpaper itself, which another agent has designed and not started yet. Until that is in, there is no wallpaper color to tint with, so you will see the double line on the real desktop before the tint.
+  - I post here when each one is on the real desktop. Nothing for you to do.
 
 ## Done when
 
@@ -162,3 +170,8 @@ Clean room: public documentation and behavior observed from outside only; no cod
 - 2026-12-23T12:49Z The owner, 2026-12-23T12:48Z: "What does macOS do in light mode?"
   - Answered from the measurements in kit/design/tokens.md (T142, T155): one faint see-through dark line outside, about 16% on top of the shadow; ours is 22%. Whether it has a light line inside in light was never measured, and the answer says so.
   - The choice, gray or black, is still open.
+- 2026-12-23T12:53Z The owner chose the light line, 2026-12-23T12:51Z: "Let's go for the 22% option we already had."
+  - Black at 22% outside in light; the white line inside and dark are unchanged. Passed to T622's agent, whose edge has that value already, and to the coordinator for the decision record.
+  - Nothing of the look is open now. What is left is T622's edge, T810, T816 and T815.
+- 2026-12-23T12:53Z The owner, 2026-12-23T12:51Z: "Time to go ahead and ship the tinted and double line."
+  - Told them the order: the double line first (T622, in its checks), then the tint, which waits for the compositor to draw the wallpaper itself (T810).

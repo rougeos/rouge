@@ -1,11 +1,11 @@
 ---
 id: T810
 title: Compositor: the wallpaper as a picture, with no program of its own
-status: queued
+status: in-progress
 owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T12:39Z
+updated: 2026-12-23T12:53Z
 ---
 
 ## Goal
@@ -47,3 +47,5 @@ The compositor shows the wallpaper as a picture instead, painted once by the pai
   - A second display: one ask and one kept picture for each, at its own pixels and scale; one mean color for each; a display that goes takes its picture with it. The compositor drives one display today, so its scene and its asks would first have to know which display they are for.
 - 2026-12-23T12:39Z The tint's agent answered who reads the wallpaper's mean color (message 5812): the compositor alone, which draws the tinted fill itself, so no app is told anything of the wallpaper.
   - What T810 keeps for it: one number for each display, the mean of the whole picture, averaged in linear light and held as sRGB, the same for light and dark; the gradient's too. Drawing with it is T816's.
+- 2026-12-23T12:53Z started
+- 2026-12-23T12:53Z Started, brought forward for the tint, which the owner wants shipped (T612). In two parts, each landing by itself: first the gradient drawn by the compositor, with its mean color, and the background program gone; then a chosen picture through the painter and the picture helper.
