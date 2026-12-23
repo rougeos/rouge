@@ -1,7 +1,7 @@
 ---
 id: T636
 title: Files — Where should image thumbnails be kept?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
@@ -49,3 +49,8 @@ Lean: 1
 - 2026-12-23T06:39Z checked: Send the cache scope to the thumbnail and Quick Look implementers.
 - 2026-12-23T06:41Z checked: Record the owner’s choice for storage and sharing in the Files design.
 - 2026-12-23T06:41Z D507 records the Files cache location. Its size, retention and reuse are still open. The backup proposal now distinguishes this cache from the general cache directory.
+- 2026-12-23T06:41Z done
+
+## Result
+
+D507 landed on main in 10c9f1170. Files keeps thumbnails inside its own app storage. Kit and the Files and Quick Look implementers received the choice. T524 covers the cache work. OS T657 covers temporary directories.
