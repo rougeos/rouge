@@ -10766,6 +10766,8 @@ def materials(renderer, target, work):
             ask(ctl, {"cmd": "set_material", "on": True, "fail": True, "retry_ms": 300})
             ask(ctl, {"cmd": "bench", "frames": 3, "reblur": True}, timeout=120)
             off = wait_for(lambda: not ask(ctl, {"cmd": "material"})["drawn"], 3)
+            # The frame the turning off asks for: nothing admitted in it.
+            wait_for(lambda: stats()["admitted"] == 0, 2)
             s1, t1 = stats(), told()
             # Still failing at the first try (0.3 s).
             failed_try = wait_for(lambda: tried() > r0, 3)
