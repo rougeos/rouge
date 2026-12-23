@@ -5,7 +5,7 @@ status: in-progress
 owner: t674-canvas-zoom
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:04Z
+updated: 2026-12-23T09:13Z
 ---
 
 ## Goal
@@ -39,3 +39,16 @@ With a page zoomed in, every edge of it can be scrolled into view, by trackpad a
   - That job's command was also quoted wrongly, so bash printed the container's variables into the job's log; the coordinator read the names and found nothing private. The new job passes its script as one piece.
   - main is merged and the check is shorter.
 - 2026-12-23T08:04Z The picture job stopped after 1 s: its base was read from origin/main, which had moved. Started again with the merged commit pinned.
+- 2026-12-23T08:15Z Head e491b6ff8645674fe4cd422509e2424b0325adb0, pushed, sent to the coordinator for the hosted run.
+  - The picture that differed at 100%: not the page but its scroll. After a zoomed page the old canvas opened Icon twins 180 points down, the fix opens it at its top; the four other pages are the same bytes. Icon twins at the same scroll on both sides was not compared.
+  - The check takes 120 s and is in shard 3; it passes on the merged code (20261223-080356-20c4).
+- 2026-12-23T08:19Z The fix is accepted and in a full run with macOS, together with two other branches (kit/joint-t674-t656).
+  - The one picture that differed at 100% (Icon twins) is a scroll position the old zoom left behind: the old canvas opened that page 180 points down, the fix opens it at its top. Its size and edges are the same.
+  - Next: read the run, land, and reopen the owner's canvas from main.
+- 2026-12-23T09:06Z On main as f2251284, 2026-12-23. The page at any zoom scrolls to each of its four edges.
+  - Run 51285102852 read job by job. The canvas checks (zoom.*) pass on arm64 and x86_64: at 200% and 400% each edge of the page meets the stage's edge.
+  - One job of that run failed on x86_64, on the time a scroll bar stays after a glide. Nothing of this change is in what it checks; it is rerun, and the check has a task of its own (T698).
+  - Next: the owner's canvas is built again from main and opened, and the coordinator looks at it before saying so.
+- 2026-12-23T09:13Z The owner's canvas is built from main and open, 2026-12-23.
+  - Not looked at yet on the Mac: its displays are asleep, and the canvas draws nothing while they are. The fix is proved on Linux, with real clicks, wheel and two-finger swipes.
+  - Left: a look on the Mac with a real pinch, by the coordinator or the owner.

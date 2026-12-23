@@ -5,7 +5,9 @@ status: in-progress
 owner: t625-default-apps
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:41Z
+updated: 2026-12-23T09:08Z
+blocked: waiting for the owner's answer
+waiting: the owner
 ---
 
 ## Goal
@@ -15,6 +17,25 @@ Build what kit/docs/proposals/default-apps.md designs: one entry point that open
 Why it moved up, read on the image by the OS coordinator on 2026-12-23: with no backend, a sandboxed app's request to open a link or a file in another app fails outright. So today a link pressed in any Flatpak (a browser, a mail app) opens nothing.
 
 Also read that day: an installed Flatpak can make itself GIO's default for programs through its own MIME package. Our entry point is safe only if it counts the kinds an entry declares and never asks GIO which apps are registered; that is a rule with a check here.
+
+## Choice
+
+When you pick a file in an Open dialog, may the app also save changes to that file?
+
+This is about apps in a sandbox: they see none of your files until you pick one. Our Files app will draw the Open dialog for all of them.
+
+- If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it.
+- If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this.
+
+What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick.
+
+My pick is the first. You chose that file for that app, and the file history we plan would let you go back.
+
+1. Yes, the app may read and save the file you picked (my pick)
+2. Yes, with a "read only" checkbox in the dialog, as the GTK one has
+3. No, reading only: the app has to ask again to save
+
+Lean: 1
 
 ## Done when
 
@@ -86,3 +107,30 @@ Also read that day: an installed Flatpak can make itself GIO's default for progr
   - Hostile files: a file at the size bound is read in under 4 ms, 8,192 entries in 24 ms, 500 ordinary entries in 2.3 ms.
   - The second reading of the text package's trial agrees with T576's: with an editor every text kind reaches it, a program stays refused; with none, all are refused.
   - A second job runs on the head, with the trial of the real portal.
+- 2026-12-23T08:12Z Step 1 passes on Linux at 42b49418a: the shared reader's tests, the hostile ones included, and all 12 package tests, with real programs and a real session bus. The branch is at dc486652a.
+  - The outside readers' prompt is with the coordinator, who starts them.
+  - Not run yet: a real user manager, a real Flatpak, Files' own unit as the caller, x86_64, and the kit workflow.
+  - The trial with the real portal gave no result: a fault in its stand-in for Files. It is corrected and waits in the build machine's line.
+- 2026-12-23T08:19Z First outside reader of step 1: it declined the security part and gave one finding, that entries marked NoDisplay are offered in Open With.
+  - By the Desktop Entry Specification that is right: the mark keeps an entry out of menus and is meant for entries that only open files. The note in the code says otherwise and will be corrected, with a test.
+  - Nothing is changed until the second reader has answered.
+- 2026-12-23T08:31Z Both outside readers have read step 1's code. The coordinator judged the second one's 15 findings against the code.
+  - 13 are fixed in one round, each with a check that fails without it where one can be written.
+  - 2 are written down as known limits.
+  - The fixed parts go back to that reader before a landing.
+- 2026-12-23T08:31Z The second outside reader of step 1 has answered, the security part included: 15 findings. The coordinator read each against the code: 13 to fix in one round, two written as known limits.
+  - Fixing them now, each with a check that fails without it where one can be written.
+- 2026-12-23T08:35Z The trial with a real portal has run and agrees with the file dialogs design
+  - A hung Files ends a request within the bound when the service is between, and never when Files answers the portal itself.
+  - One gap found and closed in the design: a Close that reaches Files before its dialog is up.
+  - The owner's two questions are with the kit coordinator.
+- 2026-12-23T08:36Z asked: When you pick a file in an Open dialog, may the app also save changes to that file? This is about apps in a sandbox: they see none of your files until you pick one. Our Files app will draw the Open dialog for all of them. - If the app may save, an editor works as you expect: you open a file, change it, save it. The cost: an app you only meant to show a file to could also change it. - If it may only read, no app changes a file you only wanted it to look at. The cost: an editor cannot save over the file you opened. We expect existing editors to show an error there, or to offer Save As, since most were not written for this. What others do: the GTK dialog, common on Linux, lets the app save unless you tick "Open files read-only". On a Mac, each app declares whether it reads or also saves the files you pick. My pick is the first. You chose that file for that app, and the file history we plan would let you go back. (1: Yes, the app may read and save the file you picked (my pick); 2: Yes, with a "read only" checkbox in the dialog, as the GTK one has; 3: No, reading only: the app has to ask again to save)
+- 2026-12-23T08:36Z The coordinator decided the other question of the trial: the desktop's one portal service (T340) answers for Open and Save, as already agreed there, and Files draws the dialogs (D509). A hung Files then ends only the requests that wait on it.
+- 2026-12-23T08:43Z The fix round of the second outside review is written and pushed, not yet compiled
+  - All 13 fixes are in, with checks for those that can have one; the two known limits are in open-file.md.
+  - Its one job (form, tests, module, package, and real desktop entries through the stricter reader) waits on the build machine.
+- 2026-12-23T08:59Z Found while reading what landed for T657: a program started from Files would have inherited Files' own temporary folder, which is removed when Files stops
+  - TMPDIR is now kept back, like the other folders a unit gives its app. It goes with the fixes of the job that is waiting.
+- 2026-12-23T09:08Z The fix round compiles and its checks pass: all core and hostile tests, and the package's 17 with real programs and a real bus (arm64)
+  - The stricter reader was run over 2,117 real desktop entries: of 449 that declare a kind, 7 are refused, none of them a loss for files.
+  - A second job, on the head with the coordinator's three rulings (whose choice the default is, choices that cannot be read, the text kinds), waits on the build machine.

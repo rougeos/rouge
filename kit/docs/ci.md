@@ -493,6 +493,12 @@ compositor and is in shard 2. The backend's `overlay-surfaces` feature is built 
 its switch off but for this part's popup path; a module built without it makes both paths
 UNJUDGED.
 
+`canvas-zoom` (T674: a zoomed page of each kind swiped to its four edges, and swiped while the zoom
+still glides) took 120 s on the remote machine (20261223-080356-20c4; 153 s before it looked only
+once at what the kinds of page share). Most of it is real swipes and the waits for the page to come
+to rest. It needs no compositor and is in shard 3: shard 2, where `canvas-pan` is, already holds
+`lifetime` and `launches`.
+
 Each shard also builds the test apps and starts its session, about 25 s, before its first part.
 
 What the fourth shard costs, measured on the shards of those runs: a job takes 19 to 21 s from
@@ -567,10 +573,15 @@ the window's own buttons, which lie over the content's top left. UNJUDGED (exit 
 with its reason, as for the flick. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
 
-What it does not: no other window, no test, no snapshot; the canvas's macOS scripts, the JavaScript
-workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
+What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
+scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer
 (`KIT_RUNE_PATCH` in `build-mac`) is a local matter and is not built here.
+
+Its last check, `macos.rename` (T641), runs the tests of `@rouge-kit/fs` with the module just built:
+a rename that never replaces another item, on a Mac's own file system. It opens no window and
+compiles nothing in Rust. Its line gives the counts, the two sides of the race, what a rename that
+changes only the case of a name answers there, and the time it took.
 
 It needs only the few seconds of `plan` (and on `main` not even that), so it runs beside the Linux builds and does not delay them. On a `kit/` branch it runs only when Rust or its build changed, or when asked ("What runs where"). Measured on
 2026-12-17: 9m17s cold (10m52s at the next pin, on 2026-12-18; the build 8m24s, the renderer's main crate included; packing the

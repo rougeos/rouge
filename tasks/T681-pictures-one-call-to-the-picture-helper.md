@@ -5,7 +5,7 @@ status: queued
 owner: t102-quick-look
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:01Z
+updated: 2026-12-23T08:42Z
 ---
 
 ## Goal
@@ -46,3 +46,24 @@ Asked by the apps side on 2026-12-23, after both sides read the helper's propose
 - 2026-12-23T08:01Z Asked by the apps side, to go in the proposal: a request for the facts alone (the picture's own size and page count), with no pixels.
   - Preview wants it when it opens a document, to size its window before the picture is ready.
   - Quick Look stays at one call: the facts come with its picture.
+- 2026-12-23T08:08Z Proposed for the open file that Quick Look and T681 take: a small type with the descriptor and close, which Node's FileHandle already satisfies.
+  - A file opened by native code (T690) then fits, with no path opened again. As far as known, Node has no public way to make a FileHandle from a descriptor.
+  - T681 never closes the file; whoever opened it does, once the call has settled. Quick Look closes what its caller's open gave it.
+  - Waiting for the kit coordinator's word on the type.
+- 2026-12-23T08:41Z Asked by the apps side: what if a file is changed in place while it is decoded, before the folder's watch has said so.
+  - Proposed: T681 does not recheck, since only its caller knows what the picture is for.
+  - Quick Look compares the open file before and after the decode, and decodes once more if it changed. It comes with the step that puts T681 behind the panel.
+  - A thumbnail store rechecks before it keeps a picture. Another file under the same name is told by a new id, from the app.
+  - Waiting for the kit coordinator's word.
+- 2026-12-23T08:41Z The Preview side proposed that a caller of Quick Look can say, after the decode, whether the file is still the current one.
+  - Answered against it: the panel could only wait for a new id, which the app can give at once with the same knowledge, and the look at the folder would cost time before each picture.
+  - The kit coordinator decides.
+- 2026-12-23T08:42Z The Preview side improved the proposal for a file that changes while Quick Look decodes it, and it is taken.
+  - At most two decodes. If the file changed during both, the panel shows the icon and says the file is still changing, until the next id.
+  - So nothing half-written is drawn. The words are for the design round. Waiting for the kit coordinator's word.
+- 2026-12-23T08:42Z Ruled by the kit coordinator: T681 rechecks nothing. Quick Look compares the open file around the decode and decodes once more if it changed, with no new prop.
+  - A caller does not recheck inside the panel: it gives a new id when dev, ino, size, mtimeNs or ctimeNs changes. A store rechecks before it keeps a picture.
+  - A folder without watch events shows what was read until it is opened again: accepted, to be said in the component's doc.
+  - Asked: whether a file that changed during the second decode too shows its result, as ruled, or the icon, as the apps side and the author agreed since.
+- 2026-12-23T08:42Z Ruled: a file that changed during both decodes shows the icon and the ordinary line for a file that cannot be shown, until a new id.
+  - Words of its own for it are for the design round. T681 gets a check that a second decode from the same open file works.

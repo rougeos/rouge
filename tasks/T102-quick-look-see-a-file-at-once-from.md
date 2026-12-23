@@ -5,7 +5,7 @@ status: in-progress
 owner: t102-quick-look
 area: kit
 created: 2026-12-17
-updated: 2026-12-23T08:04Z
+updated: 2026-12-23T09:12Z
 ---
 
 ## Goal
@@ -131,3 +131,31 @@ Created by the OS coordinator from the owner's message; the kit coordinator owns
   - They run as a patch on the pushed head: 20261223-080350-8bad, waiting for a slot.
 - 2026-12-23T08:04Z The kit coordinator lifted the hold on pushes. The checks for a picture shown again are pushed at 8fdf6f192.
   - They have not run yet. The full run stays held until the blank thumbnail is explained.
+- 2026-12-23T08:09Z An item now opens an OpenFile, a descriptor and close, as the kit coordinator ruled: 81fa46d25.
+  - Node's FileHandle still fits, so no caller changes. The panel reads through the descriptor and closes the file once.
+  - 119 component and command tests pass, the panel's on real files. Not run in a window yet.
+- 2026-12-23T08:14Z The blank thumbnail is explained and fixed: 85c87962c. The fault was in the JavaScript side of the framework, and is on main too.
+  - React reports a removed element twice when it rendered more than once, and each time its picture's bytes were given up.
+  - So a second element with the same bytes lost them, and stayed empty at its next decode.
+  - A new test of the reconciler fails before the fix and passes after; 159 tests pass.
+  - Not seen on screen yet: a Linux run waits for a slot, 20261223-081425-f912. The waiting run without the fix was stopped.
+- 2026-12-23T08:16Z The fix is confirmed on screen on macOS by the Files agent, with only the changed file taken from 85c87962c.
+  - The waiting entry shows its thumbnail in 121 ms, where it was blank and never idle. A second dialog on the same picture shows it too.
+  - The light pictures of both were looked at. The Linux run still waits for a slot.
+  - The head for the full run is given to the kit coordinator, with the question of when to merge main.
+- 2026-12-23T08:18Z Main is merged, with T672 in it, and pushed: 1f4d39503. It is the head for the full run, macOS included.
+  - The type check and 159 tests pass on the merge. Its native code has not been compiled yet.
+  - The fix for the shared picture goes to main ahead of the rest, by the kit coordinator. Nothing more is pushed until the run is read.
+- 2026-12-23T08:19Z The kit coordinator started the full run on 1f4d39503, macOS included. The targeted Linux run was stopped, since it would show the same.
+  - The fix for the shared picture runs ahead of the rest in a joint run and lands as its own commit.
+  - Waiting for the coordinator to read the run. Nothing is pushed until then.
+- 2026-12-23T08:44Z The full run on 1f4d39503 ended red on arm64. macOS and three of the behaviour jobs are green.
+  - To explain: two of the new reopen checks, a canceled press that still activated, the tree of tables, a label off center in the canvas entry, and four entries' first frame.
+  - Reading the logs now.
+- 2026-12-23T08:46Z The red run is explained, but for one part. None of it is the panel or the framework.
+  - The two reopen checks pressed End, which scrolls a list and selects nothing: the check was wrong and now steps with Down.
+  - A stored tree lacked a readout added for the Space check. A label in the canvas entry stood beside the panel. Three entries did not say that their picture loads after the first frame.
+  - The canceled press that activated looks like a runner that stood still for 0.7 s; 71 earlier runs pass. It is repeated nine times to see.
+  - Pushed: fe73340d3. The four parts wait for a slot: 20261223-084622-178f.
+- 2026-12-23T09:12Z Files T650 can be waiting for a folder refresh when the person steps to a different picture. Open High noon.jpg and rename another file alongside it during that open. Dismiss Quick Look before the refresh reaches Files.
+  - Could the panel pass its existing AbortSignal into item.open so Files can stop waiting? A file that still arrives belongs to the panel to close as today. Files is testing a bounded retry with the current interface.

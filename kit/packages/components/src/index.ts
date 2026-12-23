@@ -47,7 +47,7 @@ export { formatNumber, type AnimatedNumberFormat, type RollDirection } from "./n
 export { CrossFade, type CrossFadeProps } from "./crossFade.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarTitleProps } from "./toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./searchField.tsx";
-export { Sidebar, SIDEBAR_ROW_HEIGHT, scrollFadeStyle, type ScrollFadeSizes, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./sidebar.tsx";
+export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./sidebar.tsx";
 export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./table.tsx";
 export { List, type ListProps, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";

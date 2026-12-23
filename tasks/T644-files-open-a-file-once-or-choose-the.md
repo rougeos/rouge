@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T08:05Z
+updated: 2026-12-23T09:01Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-files-chooser-design: Open With; Default App Unavailable; No Other App; App Failed to Start
@@ -72,3 +72,11 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T08:05Z Confirmed the filename drew over Dismiss in a 680 × 360 pt window. Kit has T687 for the shared behavior of text with no spaces.
   - The status distinguishes a failed launch after saving a default from a one-time failure. An unanswered launch can still succeed, so the message must not invite an automatic retry.
 - 2026-12-23T08:05Z Reviewed the corrected minimum-size samples. Dismiss is clear beside the 240-character filename and the saved default message. A launch with no reply says the file may still open.
+- 2026-12-23T08:59Z OS landed the image defaults in c972fac7a. Folders go to Files where it is installed. The user’s explicit choice comes first. The desktop’s refusal entry is internal and should never appear as an app in the chooser.
+  - The image supplies the list of script and text types handled as text. Check the Kit contract against it before integrating the chooser. The design uses sample names and no real defaults.
+- 2026-12-23T09:00Z Read-only comparison with OS c972fac7a and Kit eb73836c0. GIO’s text-first fallback for scripts and JSON differs from Kit’s deliberate exact-kind matching. T625 owns that policy. Files continues navigating folders internally.
+  - Kit can infer a default from a sole candidate. The sample disables saving the current effective default, which would prevent pinning it before a second app arrives. Kit’s unavailable result also includes unreadable preferences. Sent both differences for the shared chooser review. No design changes.
+- 2026-12-23T09:01Z Kit confirmed that Always can save the only available viewer. An unreadable preference file needs a different explanation from a missing saved app and must never be overwritten. The shared chooser will offer text editors for types on the OS list.
+  - Stage these states separately from the current design. Confirm the one-time open behavior with Kit before presenting a choice.
+- 2026-12-23T09:01Z Staging a separate design on the registered sample’s Kit revision. The sole viewer can become a saved choice. A preferences read failure must leave the original data untouched. Checking with Kit whether Open Once remains available.
+- 2026-12-23T09:01Z Kit confirmed that an unreadable preference file still allows opening once. Disable Always and explain why beside the control.

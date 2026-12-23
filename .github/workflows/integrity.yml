@@ -156,7 +156,7 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        old=$(gh run list -R "$GITHUB_REPOSITORY" -w base.yml -b main -s success -L 1 --json databaseId -q '.[0].databaseId')
+        old=$(gh run list -R "$GITHUB_REPOSITORY" -w base.yml -b main -e push -s success -L 1 --json databaseId -q '.[0].databaseId')
         [ -n "$old" ] || { echo "no successful base run on main" >&2; exit 1; }
         echo "main's newest green base run: $old" | tee out/image-old.txt
         echo "OLD_RUN=$old" >> "$GITHUB_ENV"
