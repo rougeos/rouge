@@ -116,6 +116,8 @@ impl Host {
         if b.animate {
             tx.animated();
         }
+        // A cold start's first content, and the frame that shows it (KIT_TRACE_LAUNCH).
+        crate::launches::first_content(tx, !self.tree.nodes.is_empty());
         if b.notify {
             let seq = b.seq;
             // A shell app's tree has no window to present it until a surface shows it: then the
