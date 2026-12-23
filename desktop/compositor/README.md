@@ -1214,6 +1214,8 @@ What a client can and cannot do today:
   tokens are kept for a process, whatever its connections, or for an app in a sandbox with all its
   processes, and 1,024 in all, a minute at most;
   one that was made for no press goes with its client. No line of the log holds a token.
+- A surface's parents are walked by the compositor, at most 32 of them (`new_subsurface`, state.rs;
+  `surface_parents`).
 - A popup's parents are walked by the compositor, at most 32 of them, and none may repeat
   (`popup_refused`, state.rs; `popup_parents`).
 - A popup's grab (the keyboard and pointer for a menu) needs recent input: the serial of a key or
