@@ -47,7 +47,7 @@ therefore leaves an open window as it was, and opens none
 | `refused` | The folder leads out of Home, the caller is in a sandbox, another request is under way, or this Files does not know the request | Nothing | "Files can’t show this item here." |
 | `changed` | The folder or the item is gone, or is another one now | Nothing | "This file is no longer at that location. Refresh Storage to see the latest files." |
 | `unconfirmed`, `noProof` | The file system cannot prove an item, or the folder could not be read | Nothing | "Files didn’t confirm whether it showed this item." |
-| `unconfirmed`, `noAnswer` | Files did not start or answer in time, quit, or the visit was overtaken before its frame was presented | Not known: it may still show it | The same. Settings never asks again by itself |
+| `unconfirmed`, `noAnswer` | Files did not start or answer in time, quit, or no frame of that visit was presented (another visit came first) | Not known: it may still show it | The same. Settings never asks again by itself |
 
 - The words are proposed by the apps coordinator.
 - No answer, error or log line holds a path, a name or an identity.
@@ -66,9 +66,11 @@ therefore leaves an open window as it was, and opens none
 | Files | Folder and item are the measured ones, compared just before the visit. The selection is on screen |
 
 The match holds for that moment only: the file can be replaced just after. Nothing is opened or changed
-on the strength of it. Files saves the identity it matched in the same write as the selection. It does not look
-again after the visit: a second look can take a replacement of the same size for the item (T1042). Before it says
-`shown`, it checks that the visit and the listing in that frame are still the ones it matched. A new size is no `changed`: a file edited in place stays the same item.
+on the strength of it. A new size is no `changed`: a file edited in place stays the same item.
+
+**Files looks once** (T1042). It saves the identity it matched in the same write as the selection. A second look
+after the visit could take a replacement of the same size for the item. Before it says `shown`, it checks that
+the visit and the listing in that frame are still the ones it matched.
 
 **To build:** in Kit, the two calls above, one method on the bus and `comeForward`. In Files, the visit (tried in
 T1042). A reply sent later, a start without a window, the check of the caller, the rule for Home and the word
