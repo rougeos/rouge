@@ -605,6 +605,12 @@ reveals the desktop, and the window does not always come back. UNJUDGED (exit 2)
 with its reason, as for the flick; what one part could not judge does not stop the others. Its time, with the window's path alone (run 51227565212):
 34 s, of which `npm ci` 5 s and the bundle under 1 s.
 
+A third, `os.mac.display-scale` (T762; `packages/components/test/display_scale_mac.py`), reads the
+scale a component is given (`useDisplayScale`) in an open window, then switches the runner's
+display to a mode of another scale (`macscale.swift`; the system puts the mode back as the check
+ends) and reads it again. UNJUDGED where the display offers one scale only. It refuses to run
+anywhere but in the workflow.
+
 What it does not: no other window, no test but the one below, no snapshot; the canvas's macOS
 scripts, the JavaScript workspace and the fonts are not exercised; the Metal shaders are compiled by the renderer when
 it runs, so they are not checked; x86_64 Macs are not built for. A patched renderer

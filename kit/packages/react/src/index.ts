@@ -28,6 +28,7 @@ export { TemplateList } from "./templateList.tsx";
 export { when, plural, TemplateError, type FieldRef, type Field, type Fields } from "./template.ts";
 export { log, runtimeName, heapBytes, shellFeed, isWindowlessStart } from "./platform.ts";
 export { controller, fake, realOf, Fakes } from "./fakes.tsx";
+export { useDisplayScale } from "./displayScale.ts";
 export { onClosing } from "./closing.ts";
 export type { ClosingReason, ClosingHandler } from "./closing.ts";
 export { onLaunch } from "./launch.ts";
