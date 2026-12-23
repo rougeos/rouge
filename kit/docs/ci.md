@@ -407,6 +407,8 @@ need the compositor, in shard 2; `start-failures` (6 s) and `live-query` (3 s) i
 last line, and is in shard 3.
 `closing` (T432: what runs as an app's process ends, 14 short app starts) needs the compositor
 too and is in shard 2: about 2 s in run 50991951164.
+`see-through-start` (T766: a see-through window's first frame, 16 short app starts) needs the
+compositor too and is in shard 2; it takes 1 s on the remote machine.
 `image-fonts` (T371: the fallback for each script drawn against the image's own fonts) is in
 shard 2 since T436 (it was in 3), and the workflow's fonts step goes with it: the step reads the
 shard from the part's own file, `parts/225-image-fonts.sh`. It takes 16 s on the remote machine. Its job also fetches the fonts before the container starts

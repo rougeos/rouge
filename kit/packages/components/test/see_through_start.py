@@ -28,9 +28,9 @@ from painter import COMPOSITOR  # noqa: E402
 from shape import APP_SIZE, BUNDLE, start, stop  # noqa: E402
 
 ROUNDS = 7
-# Above what the two windows differ by (the material's own setup), and well under what a GPU's
-# making costs: a software one took hundreds of milliseconds.
-MARGIN_MS = 60
+# On the remote build machine the see-through window was 0 to 6 ms later than the opaque one, and
+# 65 ms later while the renderer opened it on the GPU, a software one (medians, 2026-12-23).
+MARGIN_MS = 30
 
 
 def median(xs):
