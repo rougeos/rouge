@@ -1,0 +1,30 @@
+---
+id: T897
+title: Networks: NetworkManager in the image, with its saved networks in the machine's area
+status: queued
+owner: os-coordinator
+area: os
+created: 2026-12-23
+updated: 2026-12-23T15:46Z
+parent: T197
+---
+
+## Goal
+
+NetworkManager takes the place of systemd-networkd, and its saved networks are in the machine's encrypted area (D35, D411; T197, step 2).
+
+It unblocks the whole network menu: until the next step, a developer joins with a network of their own.
+
+The lab machine and every dev image are reached over the network, so a start without one must not be possible to publish.
+
+## Done when
+
+- [ ] With two virtual radios in a VM: a network is joined, and after a restart it is joined again with nobody signed in
+- [ ] A cable works as today, from the first start, and SSH on the dev image with it
+- [ ] The image grows by no more than about 10 MB, and memory at rest is measured before and after
+- [ ] No bus or permission rule lets an account read a saved password
+
+## Log
+
+- 2026-12-23T15:46Z A correction by the coordinator: D411 in the goal is not a decision yet. The number is kept for the owner's answer to T197, which network software we ship.
+  - Until that answer, this is prepared on a work branch and does not land.
