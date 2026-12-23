@@ -20,6 +20,7 @@ opens in a surface of its own.
   keyboard, and the next one opens;
 - `shell-menus.opaque`: nothing shows through the menu's material, light and dark: a pixel of it is
   the same over the dark desktop as over the white window;
+- `shell-menus.height`: the first menu opened after a change of scale has the height of the second;
 - `shell-menus.hidden`: the bar taken away with a menu open: the menu goes with it, the window has the
   keyboard; brought back, its menu opens and picks. ROUNDS times;
 - `shell-menus.reader`: what an assistive client has of a bar's menu through the accessibility bus
@@ -280,7 +281,7 @@ def main():
         check("shell-menus.scale", p and shut and back and p2 and got == ["file-one"], {"place": p, "closed": shut, "keyboard": back, "then": p2, "picked": got})
 
         # At scale 2 the menu lies over the window, at 1 over the desktop: its material is one color.
-        tones = []
+        tones, heights = [], []
         for scale in (1, 2):
             ask(ctl, {"cmd": "set_scale", "scale": scale})
             time.sleep(1)  # the bar, made again at the new scale
@@ -292,6 +293,7 @@ def main():
                 p = opened()
                 time.sleep(0.6)  # the menu's fade
                 at = [round(v * scale) for v in (p[0] + p[2] - 10, p[1] + p[3] / 2)]
+                heights.append((scale, look, p[3]))
                 tones.append((look, scale, tuple(pixel(bare, *at)), tuple(pixel(picture(), *at))))
                 key(ESC)
                 closed()
@@ -301,6 +303,8 @@ def main():
         apart = lambda a, b: max(abs(x - y) for x, y in zip(a, b))
         pairs = [(a, b) for a in tones[:2] for b in tones[2:] if a[0] == b[0]]
         check("shell-menus.opaque", all(apart(a[2], b[2]) > 100 and a[3] == b[3] for a, b in pairs), {"look, scale, under it, the menu": tones})
+        # The first menu after a change of scale is as tall as the next (a hairline is one pixel).
+        check("shell-menus.height", all(a[2] == b[2] for a, b in zip(heights[::2], heights[1::2])), {"scale, look, height": heights})
 
         rounds = []
         for _ in range(ROUNDS):

@@ -437,6 +437,9 @@ accessibility adapter made without one, as every shell surface of ours does. A p
   window's state lent to it (P1), so a row pressed that way does what a click does.
 - A popup that closes while a reader's press is on its way answers that it is gone. The press is not
   run, on it or on anything else.
+- One gap is accepted (the coordinator, 2026-12-23). The bus answers a press when it arrives, not when
+  the app has run it. A press that arrives just before the popup closes may so be answered as done
+  and not be run. To close the gap, every answer would have to wait for the app.
 - It is told that it has the focus while the popup has the keyboard. Without that a reader hears no
   move from row to row.
 - When no reader is there it costs a check a frame, as a window's does.
