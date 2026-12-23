@@ -12612,8 +12612,8 @@ STEP_SECONDS = {
     # T588: not yet measured; a hundred rounds of a client each.
     "unreadable": (39, 21),
     "focus_feed": (8, 8),
-    # T609: not yet measured on a runner; 4.8 s, 3.8 s and 0.8 s on
-    # the remote build machine and an arm64 one.
+    # T609: not yet measured on a runner; 6 s, 9 s and 4 s on an
+    # arm64 build machine.
     "connections": (7, 7),
     "buffers_held": (8, 8),
     "sandboxed": (3, 3),
