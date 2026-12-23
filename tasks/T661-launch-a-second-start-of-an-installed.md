@@ -5,7 +5,7 @@ status: in-progress
 owner: t656-app-package
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T08:54Z
+updated: 2026-12-23T09:05Z
 ---
 
 ## Goal
@@ -83,3 +83,22 @@ It blocks the first real installed app (T245, T656). A program of the image with
   - Broken on purpose in two ways, the named checks fail each time, the new one for the owner included.
   - Not shown yet: a real user namespace, which is the image's to show.
   - Sent to the coordinator to read and land.
+- 2026-12-23T08:55Z Read whole by the coordinator, 2026-12-23: the code, its checks and the note. Accepted at 63774b21.
+  - It changes only an app that runs with a private /tmp; every other app judges its callers as before.
+  - The name of Flatpak's proxy is what tells a sandboxed app with no group of its own. An image test with a real one has to hold that name.
+  - A full run on the joint tree (kit/joint-train-1223c) has started. It lands after that.
+- 2026-12-23T08:55Z The private /tmp change is accepted at 63774b215 and is in today's joint run; its branch is frozen.
+  - Next: the rule for copies of a sandboxed app, a page of design first.
+- 2026-12-23T08:57Z The page of design for the code is in the note, and with the coordinator and the launch code's owner.
+  - In a sandbox nothing is asked of the bus about a caller: a look in the app's own folder answers.
+  - The workflow's container lets no process make a sandbox, so its checks use a stand-in folder; the image's checks hold the rest.
+  - Waiting for the coordinator's word before code.
+- 2026-12-23T08:57Z The code's design for an installed app's second start is read whole and accepted, 2026-12-23 (kit/docs/proposals/second-start.md, "The code").
+  - Three additions: the start must not get slower, with the figure; one line in the log when the app's folder cannot be used; the folder must be the person's own and closed to others.
+  - The checks on the image (11 to 15 in the page) are needed before this task is done.
+- 2026-12-23T08:58Z The page is accepted; the code of the rule for sandboxed copies is begun, on its own branch.
+  - Added by the coordinator: the start must not get slower (a figure is wanted), a folder that cannot be used is said in one line, and the folder is opened once and must be the person's own and closed to others.
+- 2026-12-23T09:04Z The code of the rule for sandboxed copies is written, at ea3bba04e; not compiled yet, a remote job is in line.
+  - The launch code's owner read the page first and found two faults in it, both corrected: one rate for all copies would have refused ordinary clicks, and a second start that becomes the app must keep its file.
+  - The job runs all launch checks, then breaks the rule in eleven ways and looks for the named checks to fail. It also gives the time a start's claim takes with the rule and without it.
+- 2026-12-23T09:05Z Correction: the job breaks the rule in eight ways, not eleven.

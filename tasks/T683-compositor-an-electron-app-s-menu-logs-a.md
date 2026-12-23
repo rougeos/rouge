@@ -1,11 +1,11 @@
 ---
 id: T683
 title: Compositor: an Electron app's menu logs a popup the library does not know
-status: queued
-owner: coordinator
+status: in-progress
+owner: t451-window-align
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T07:40Z
+updated: 2026-12-23T09:03Z
 ---
 
 ## Goal
@@ -21,3 +21,8 @@ The menu was drawn and closed correctly, so nothing is seen by a person today. I
 - [ ] The cause is known: the app, the library or our own popup code
 - [ ] A popup in that state is dismissed by a press outside and goes with its app, with a check; or a reason why it cannot be left behind
 - [ ] Fixed on our side, or a row in the desktop's upstream list
+
+## Log
+
+- 2026-12-23T09:03Z assigned: t451-window-align
+- 2026-12-23T09:03Z started

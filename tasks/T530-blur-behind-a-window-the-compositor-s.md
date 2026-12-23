@@ -5,7 +5,7 @@ status: in-progress
 owner: t530-blur
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T08:46Z
+updated: 2026-12-23T08:55Z
 ---
 
 ## Goal
@@ -446,3 +446,6 @@ This task is the compositor's part and the framework's request for it (Q96): how
 - 2026-12-23T08:46Z Coordinator's ruling on the pictures (agentcom #4588): the chrome is the blurred material on both painters, the content card solid, the corners round on the GPU painter.
   - The square corners on the software painter at scale 2 go to T563, not held here.
   - The head goes into the next joint tree once job 20261223-084603-2161 is green.
+- 2026-12-23T08:55Z Head 206a4655e is in the joint tree kit/joint-train-1223b (49e70324d); the coordinator reads its full run. Nothing is pushed to this branch until then.
+  - Job 20261223-084603-2161 stopped while queued, at the coordinator's word: the joint run covers the same merge. So the merged tree was not checked on its own.
+  - The square corners are written into T563.
