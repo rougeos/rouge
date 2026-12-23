@@ -198,6 +198,10 @@
 //!                                                with the last button serial: "ok"
 //!   paced N MS                                   N frames, each drawn when the last one's callback came, each
 //!                                                asking presentation feedback: "done D presented P ms T"
+//!   pace MS WORK                                 for MS, a frame at each callback, WORK ms in the drawing:
+//!                                                {"seen": the button events come before each was begun,
+//!                                                "shown": when each was presented (monotonic, ms), "held":
+//!                                                the buffers not yet released at each one's start}
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
 //!   quit
 
@@ -355,6 +359,8 @@ struct State {
     pings: u32,
     closes: u32,
     presented: u32,
+    /// When each presented frame was, in ms of the monotonic clock.
+    shown: Vec<f64>,
     discarded: u32,
     done: u32,
     /// Buffers the compositor released (wl_buffer.release).
@@ -1727,6 +1733,31 @@ fn main() {
                 cx.dispatch_for(Duration::from_millis(100));
                 format!("done {} presented {} ms {took}", cx.state.done - d0, cx.state.presented - p0)
             }
+            ["pace", ms, work] => {
+                let (ms, work): (u64, u64) = (ms.parse().unwrap(), work.parse().unwrap());
+                let p: WpPresentation = cx.globals.bind(&cx.qh, 1..=1, ()).expect("wp_presentation");
+                let (d0, b0, r0) = (cx.state.done, cx.state.buttons, cx.state.released);
+                cx.state.shown.clear();
+                let end = Instant::now() + Duration::from_millis(ms);
+                let (mut seen, mut held) = (Vec::new(), Vec::new());
+                while Instant::now() < end {
+                    let n = seen.len() as u32;
+                    if cx.state.done - d0 == n {
+                        // What came before it began to draw is in the frame.
+                        seen.push(cx.state.buttons - b0);
+                        held.push(i64::from(n) - i64::from(cx.state.released - r0));
+                        std::thread::sleep(Duration::from_millis(work));
+                        let wn = win.as_mut().unwrap();
+                        cx.draw(wn);
+                        wn.surface.frame(&cx.qh, ());
+                        p.feedback(&wn.surface, &cx.qh, ());
+                        wn.surface.commit();
+                    }
+                    cx.dispatch_until(end, |st| st.done - d0 > n);
+                }
+                cx.dispatch_for(Duration::from_millis(200));
+                serde_json::json!({"seen": seen, "shown": cx.state.shown, "held": held}).to_string()
+            }
             ["still", n] => {
                 let wn = win.as_ref().unwrap();
                 for _ in 0..n.parse::<u32>().unwrap() {
@@ -2152,12 +2183,15 @@ impl Ctx {
 
     /// Dispatch whatever arrives for a while.
     fn dispatch_for(&mut self, d: Duration) {
-        let end = Instant::now() + d;
+        self.dispatch_until(Instant::now() + d, |_| false);
+    }
+
+    fn dispatch_until(&mut self, end: Instant, enough: impl Fn(&State) -> bool) {
         loop {
             self.queue.dispatch_pending(&mut self.state).expect("dispatch");
             self.conn.flush().ok();
             let left = end.saturating_duration_since(Instant::now());
-            if left.is_zero() {
+            if left.is_zero() || enough(&self.state) {
                 return;
             }
             let Some(guard) = self.conn.prepare_read() else { continue };
@@ -2549,7 +2583,10 @@ impl Dispatch<WpPresentationFeedback, ()> for State {
     fn event(st: &mut Self, _: &WpPresentationFeedback, ev: wp_presentation_feedback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         st.feedback_at = Some(Instant::now());
         match ev {
-            wp_presentation_feedback::Event::Presented { .. } => st.presented += 1,
+            wp_presentation_feedback::Event::Presented { tv_sec_hi, tv_sec_lo, tv_nsec, .. } => {
+                st.presented += 1;
+                st.shown.push(((u64::from(tv_sec_hi) << 32) + u64::from(tv_sec_lo)) as f64 * 1000.0 + f64::from(tv_nsec) / 1e6);
+            }
             wp_presentation_feedback::Event::Discarded => st.discarded += 1,
             _ => {}
         }
