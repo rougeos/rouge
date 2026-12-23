@@ -31,7 +31,7 @@ serde_json.workspace = true
 # For the behaviour checks' build of the native module only (tests/ci/suite.sh), in src/bus.rs:
 # KIT_QUIET_FOR_MS sets how long a start by the bus whose calls were refused stays (QUIET_FOR),
 # KIT_HOLD_BEFORE_RELEASE_MS holds an ending between its gate and its name's release,
-# KIT_TEST_PANIC_IN_CALL makes a call of the application interface panic, KIT_TEST_DEFERRED_ENDS
+# KIT_TEST_PANIC_IN_CALL makes a call of the application interface panic (any, or one member's), KIT_TEST_DEFERRED_ENDS
 # ends the thread that answers a deferred open before it answers, KIT_TEST_SLOW_ROOT_MS and
 # KIT_TEST_FOREIGN_COMM make a caller's root slow to read, KIT_TEST_TAKEN_AFTER holds a call
 # between its launch given and its outcome noted, KIT_TEST_SERVING_ENDS ends the serving thread as

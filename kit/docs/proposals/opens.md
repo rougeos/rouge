@@ -234,20 +234,25 @@ about ten times the worst figure.
 - A held call later than 250 ms: under a load that delays it past the bound, a kept app starts
   windowless and the late call is judged as a call to a running app; an app that is not kept
   opens nothing and waits its quiet time, and the late call, taken, is its first launch.
-- A start by hand is a quiet door: with no call within its 250 ms, or with a call refused, it
-  waits for a valid one for 60 s from the end of that first wait or from the first refused call
-  (later refused calls do not move it), and then a kept app goes on windowless and one that is
-  not kept ends. It goes on at the next valid call (accepted, the kit coordinator, 2026-12-22). A
-  call that comes once those 60 s are over is answered `Ending` and moves nothing, whether or not
-  the start has yet woken to its end (`launches.from-bus.late-call-ending`, the hook
-  `KIT_TEST_LATE_CALL`).
+- A start by hand is a quiet door. A kept app with no call within its 250 ms goes on windowless
+  at once, as at sign-in. An app that is not kept, with no call within its 250 ms, and any app
+  whose call was refused, waits for a valid one for 60 s from the end of that first wait or from
+  the first refused call (later refused calls do not move it); then a kept app goes on windowless
+  and one that is not kept ends. It goes on at the next valid call (accepted, the kit
+  coordinator, 2026-12-22). For an app that is not kept, a call that comes once those 60 s are
+  over is answered `Ending` and moves nothing, whether or not the start has yet woken to its end
+  (`launches.from-bus.late-call-ending`, the hook `KIT_TEST_LATE_CALL`). For a kept app, such a
+  call finds the start gone on, decided under the same lock as the time: it is an ordinary
+  launch of the running app (`launches.from-bus.late-call-kept`).
 - A launch taken while the start's first call, a slow open, is judged is the start's first
   launch, whatever the order: taken before that open's refusal is noted or after it, and with its
   own outcome noted before the end is decided or after it. The end is decided under the call
   state's lock and then the gate's, and reads there whether a launch was given under the gate
   (`launches.from-bus.taken-after-a-refusal`, `taken-after-the-quiet-end`, the hook
   `KIT_TEST_TAKEN_AFTER`). A start whose serving thread is gone within its first wait, with no
-  call, opens nothing and ends (`launches.from-bus.gone-early-opens-nothing`).
+  call, opens nothing and ends (`launches.from-bus.gone-early-opens-nothing`); a kept app's goes on
+  windowless with no name served (`launches.from-bus.kept-gone-early`), and a kept app's gone after
+  a call ends as one that is not kept does (`launches.from-bus.kept-gone-after-a-call`).
 - A call routed to the ending start and still unread when it exits (past the drain's 100 ms, or
   sent in the last moment) is answered by the bus with `NoReply` within a few milliseconds (seen
   on the lab machine by the base system's trials, T579). Our launcher reports it as not known to
@@ -281,11 +286,24 @@ about ten times the worst figure.
   module, two bus connections) at a time, and nothing else. It can no longer keep one start alive
   for good: the quiet time is counted from the first refused call.
 - One misbehaving client of the same user can delay others' launches, within bounds (T584), but
-  for one: a caller whose own root never answers (a file system daemon of its own that hangs) can,
-  with four calls in 0.8 s, fill the count of reads, and from then on every open and every caller
-  that must be looked under is refused at once, for as long as those reads stay stuck: as long as
-  that daemon lives. The cap is there so that this costs threads of ours no more; the refusals
-  are its stated effect (accepted, the kit coordinator, 2026-12-23).
+  for two ways of filling the count of reads, both accepted (the kit coordinator, 2026-12-23).
+  The cap is there so that a stuck read costs threads of ours no more; the refusals are its
+  stated effect.
+  - A caller whose own root never answers (a file system daemon of its own that hangs) can, with
+    four calls in 0.8 s, fill the count, and from then on every open and every caller that must
+    be looked under is refused at once, for as long as those reads stay stuck: as long as that
+    daemon lives.
+  - A caller with a mount that never answers can send four opens of paths on it, one at a time.
+    Each is deferred, answered `Stalled` at its 10 s, and its judging thread stays in the kernel,
+    holding its place. After about 40 s the count is full, and every open from every caller is
+    refused `Stalled` at once, as is every caller whose root must be looked under, for as long as
+    the mount hangs; during those 40 s other callers' opens are answered `Busy` (the limit above).
+    A person sees opening a file in that app from elsewhere fail with the app's stalled error
+    until the mount answers or the app is restarted. The app itself, its windows and its
+    `Activate` go on.
+  - Why both are accepted: a thread stuck in the kernel cannot be taken back; the callers that
+    reach this path are the session's own processes (a sandboxed caller is refused before it,
+    and opens through the portal), and such a process can already end the app.
   - A caller in our mount namespace whose root is `/` (the launcher, a terminal, the shell) is
     read from `/proc` alone, and nothing of its file system is touched. Any other caller has its
     root looked under on a thread of its own, within 200 ms; past it, the caller is refused
@@ -329,7 +347,10 @@ about ten times the worst figure.
   look under a root that is not ours, 200 ms; an open's inline judging, 20 ms), while the closing
   ends the process within its bound, and is answered `Ending` at the gate if the process is still
   there. An open already deferred is answered `Ending` by the closing itself. A start by the bus
-  has no such window: its end is decided under the lock a call's first step takes.
+  has the same window: its end is decided under the lock a call's first step takes, so a call
+  that comes after it is answered `Ending` with nothing judged, but a call that came before it,
+  while another call was the start's first, is still read and judged within the same bounds and
+  then answered `Ending` at the gate. None is taken once the end is decided.
 - A link's kind is read from the name the person gave (above).
 - The path may be replaced between the check and the app's own open: the check is a gate, not a
   guarantee (above).

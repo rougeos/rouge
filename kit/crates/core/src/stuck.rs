@@ -5,7 +5,9 @@
 //! its own, waited for within a bound, and, past it, left to the kernel. All of an app's count is
 //! one, whatever kind of read: each read holds a place in it from its beginning until its thread
 //! ends, answered or not, and at [`MAX_STUCK`] no read is begun, every one refused at once. So
-//! there are never more than [`MAX_STUCK`] such threads, in flight or stuck; one local client on a
+//! there are never more than [`MAX_STUCK`] such threads counted, in flight or stuck; a thread that
+//! has given its place back, just before it sends its answer and ends, may for that instant be
+//! one more, waiting on nothing (its channel is unbounded). One local client on a
 //! mount of its own that never answers holds the thread that serves the app's launches for at
 //! most [`MAX_STUCK`] bounds in all, and then not at all while they stay stuck.
 
@@ -24,7 +26,10 @@ pub struct Stuck(Arc<AtomicUsize>);
 /// Why a read gave no answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Late {
-    /// It was not begun: [`MAX_STUCK`] are under way already, or no thread could be started.
+    /// It was not begun: [`MAX_STUCK`] are under way already, or no thread could be started. The
+    /// caller cannot tell the two apart, and reports both as a stall (the bus's `Stalled`, whose
+    /// message speaks of earlier reads that still wait; for a thread that would not start, that
+    /// says more than is known).
     Full,
     /// It went past its bound: its thread is left to it, holding its place until it ends.
     Past,
