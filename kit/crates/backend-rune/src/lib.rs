@@ -685,7 +685,7 @@ impl Backend for RuneBackend {
                         launches::first_content(tx, !host.tree.nodes.is_empty());
                         launches::show(&app);
                         // Held until it has content: what was applied before, if anything.
-                        first_content::applied(!host.tree.nodes.is_empty(), None, None, false);
+                        first_content::applied(!host.tree.nodes.is_empty(), None, None, None, false);
                     } else {
                         app.close()
                     }
