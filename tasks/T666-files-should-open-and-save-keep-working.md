@@ -1,11 +1,11 @@
 ---
 id: T666
 title: Files — Should Open and Save keep working if the file browser hangs?
-status: in-progress
+status: done
 owner: apps coordinator
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:07Z
+updated: 2026-12-23T07:08Z
 parent: T659
 ---
 
@@ -55,3 +55,10 @@ Lean: 1
   - Kit will propose how the desktop portal handles a stalled Files process. The time a person spends choosing a file should not be mistaken for a hang.
 - 2026-12-23T07:07Z checked: Record the owner’s choice and its trade-offs. Agree with Kit and OS on what needs to be measured and how to test a stalled file browser.
 - 2026-12-23T07:07Z checked: Identify a separate implementation check for cold and warm startup, memory, closing the caller and two simultaneous requests.
+- 2026-12-23T07:08Z done
+
+## Result
+
+The owner chose to run Open and Save in Files. D509 landed on main in ae6694c32. Revisit the process design if background work prevents the UI staying responsive.
+
+T659 covers the dialog designs and measurements. Kit and OS will agree on the portal connection separately. No dialog implementation shipped with this decision.

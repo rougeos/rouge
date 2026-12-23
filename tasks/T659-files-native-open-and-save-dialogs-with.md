@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T07:07Z
+updated: 2026-12-23T07:09Z
 parent: T651
 ---
 
@@ -49,3 +49,7 @@ A person should be able to attach a picture in another app, try several pictures
 - 2026-12-23T07:06Z OS confirmed in message 4010 that the existing Files unit can start on demand. Ask for a dialog while the test process is suspended and measure the caller response. After a crash a new request must start Files without a browser window. Kit and OS still need to agree on routing under T340 and T341.
 - 2026-12-23T07:07Z The Mail return view now uses the same 44-point toolbar as the chooser. The editable sample draft and last confirmed attachment stay with the caller across another request or cancellation.
   - Brought in the same Kit Space and cursor changes as T650 and the centered Quick Look panel. The T666 answer places dialogs in the Files browser process. This sample makes no process calls.
+- 2026-12-23T07:08Z Kit reports that the portal in the image can wait indefinitely on a nonresponsive backend. Kit will compare handling a hang in an existing desktop service with a small separate forwarder. The owner will review the choice before implementation.
+  - The dialog itself stays in the Files process under D509. A responsive window stays open as long as the person needs it.
+- 2026-12-23T07:09Z Prepared the Save sample with a name field, full folder collision lookup and explicit destructive confirmation, defaulting to Cancel. The original draft and destination stay with the caller on cancellation.
+  - The new worktree remains queued for its first native module. No second build was started.
