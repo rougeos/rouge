@@ -7,21 +7,23 @@ showed it: the canvas draws a menu that has no keyboard focus, and the checks th
 menu read the tree.
 
 On test/app/menus.tsx, in light and dark: the context menu, a menu, a select's list and a menu
-bar's menu are opened by the pointer and their first row hovered, then driven by Down and Up, back
-on that row. The two pictures, with room around the menu, are the same. Then the same keys in a
-surface (test/app/focusring.tsx, `fw`), which is what a web view is: no ring around it either.
+bar's menu are opened by the pointer and their first row hovered, then driven by Down, which moves
+the highlight, and Up, back on that row. The first and the last picture, with room around the menu,
+are the same. Then the same keys on a surface (test/app/surfaceRing.tsx), which is what a web view
+is drawn in: no ring around it either. The CPU painter draws no surface, so that window is on the
+GPU path (lavapipe here) and captured as the compositor shows it.
 
 The pictures go to $KIT_PICTURES_OUT when it is set. Each check prints PASS or FAIL with what it
 saw; the exit status is the number of failures.
 
-    python3 packages/components/test/menu_ring.py   # after behaviour.sh's builds of the test apps"""
+    behaviour.sh --only menu-ring   # it builds the test apps"""
 import os, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tests", "lib"))
 sys.path.insert(0, HERE)
 from PIL import Image  # noqa: E402
-from kitapp import App, centre, find, pointer  # noqa: E402
+from kitapp import App, centre, find, pointer, screenshot  # noqa: E402
 from behaviour import check, failures  # noqa: E402
 from focusring import differ  # noqa: E402
 import rings  # noqa: E402
@@ -51,17 +53,8 @@ def picture(a, id, path):
     return Image.open(path).convert("RGB")
 
 
-def same_after_keys(a, name, id, out):
-    """Down and Up change nothing in the picture, though the focus is the keyboard's from then on."""
-    before = picture(a, id, os.path.join(out, f"{name}-pointer.png"))
-    frames, _ = rings.recorded(a, lambda: (rings.key("Down"), rings.key("Up")), settle=0.4)
-    after = picture(a, id, os.path.join(out, f"{name}-keys.png"))
-    d = differ(before, after)
-    check(f"menu-ring.{name}", d == 0 and len(frames) > 0, {"pixels_differ": d, "frames": len(frames), "size": before.size})
-
-
-def app(bundle, size, act):
-    a = App(bundle=os.path.join(HERE, "app", "dist", bundle), size=size)
+def app(bundle, size, act, **kw):
+    a = App(bundle=os.path.join(HERE, "app", "dist", bundle), size=size, **kw)
     try:
         a.wait_first_frame()
         a.wait_sockets()
@@ -88,17 +81,31 @@ def main():
             x, y = centre(a, row)
             pointer("move", int(x), int(y))
             time.sleep(0.2)
-            same_after_keys(a, f"{name}.{mode}", menu, out)
+            path = os.path.join(out, f"{name}.{mode}")
+            hovered = picture(a, menu, f"{path}-pointer.png")
+            rings.key("Down")
+            moved = differ(hovered, picture(a, menu, f"{path}-down.png"))
+            rings.key("Up")
+            d = differ(hovered, picture(a, menu, f"{path}-keys.png"))
+            check(f"menu-ring.{name}.{mode}", d == 0 and moved > 20, {"pixels_differ": d, "with the highlight moved": moved, "size": hovered.size})
             rings.key("Escape")
 
     def surface(a, mode):
-        press(a, "fw", "click")
-        focused = "focused" in (find(a.tree(), "fw").get("states") or [])
-        check(f"menu-ring.surface.{mode}.has-the-focus", focused, find(a.tree(), "fw").get("states"))
-        same_after_keys(a, f"surface.{mode}", "fw", out)
+        def shot(how):
+            a.inspect.idle(3)
+            time.sleep(0.3)
+            path = os.path.join(out, f"surface.{mode}-{how}.png")
+            screenshot(a, path)
+            return Image.open(path).convert("RGB")
+        press(a, "surface", "click")
+        clicked = shot("pointer")
+        frames, _ = rings.recorded(a, lambda: (rings.key("Down"), rings.key("Up")), settle=0.4)
+        by_keys = any(e.get("id") == "surface" for f in frames[-3:] for e in (f.get("focusVisible") or []))
+        d = differ(clicked, shot("keys"))
+        check(f"menu-ring.surface.{mode}", by_keys and d == 0, {"keyboard_focus": by_keys, "pixels_differ": d, "size": clicked.size})
 
     app("menus.mjs", "720x520", menus)
-    app("focusring.mjs", "760x420", surface)
+    app("surfaceRing.mjs", "360x240", surface, painter="gpu", env={"KIT_WATCH_DRAWN": "surface"})
     print(f"\n{len(failures)} failures" + (f": {', '.join(failures)}" if failures else ""))
     sys.exit(len(failures))
 
