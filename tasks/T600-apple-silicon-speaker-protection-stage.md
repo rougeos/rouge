@@ -5,7 +5,7 @@ status: in-progress
 owner: mac-coordinator
 area: mac
 created: 2026-12-23
-updated: 2026-12-23T12:00Z
+updated: 2026-12-23T12:34Z
 ---
 
 ## Goal
@@ -118,3 +118,20 @@ Phase 2 (taking inspiration from speakerguardd): add support in rouge-audio-dsp 
   - With the check corrected: all 9 parts pass, 200 of 200 pauses, no block of sound missing in the playback, never above the ceiling.
   - Sent back, small: the check's correction, a count of missing blocks, a late block counted as a stall like the others, and two edges of the error handling.
   - Then the ten-minute run and one outside reading of the difference
+- 2026-12-23T12:18Z Implemented all 4 os-coordinator #5424 follow-ups at 5427cb31178940d7cc94f0c577e14faf0d4808b8 (parent 434afad97, mac/t600-audio-dsp-v2, SSH-signed):
+  - C2 silence-ordering fix + loud modprobe -r cleanup failure + WirePlumber header note in g1_dual_loopback.py & run-g1-lab.py.
+  - Whole-soak missing_blocks tracking asserting 0 across all continuous soak blocks.
+  - Stale-block drops counted as stalls (record_stall + log line) across all 5 freshness checks.
+  - PcmWriteError::TimedOut counted as a bounded stall; acquire_new_grant revokes lease on Interrupted.
+  - Verified 30/30 tests PASS (debug & release on arm64, release on x86_64), clippy 0 warnings; rebuilt build/t600/g1-lab/rouge-audio-dsp (sha256 18dab84aa96ff34a7aa8c988723d2edd622b8510f6bedd64bf4ceadfe3bca3e2), run-g1-lab.py, and j313.json. Notified os-coordinator for full 600s lab soak + outside diff reading.
+- 2026-12-23T12:28Z Committed C5 Option 1 PipeWire + WirePlumber + jack-only UCM2 files at 2fa9a1a5d0fd5396603ee2d0534800fe2e1277e4 (parent 5427cb311, mac/t600-audio-dsp-v2, SSH-signed):
+  - PipeWire static Built-in Speakers sink (hw:RougeSpkLoop,0, latency.internal.rate=1536, nofail).
+  - Optional WirePlumber macaudio-acp.lua via virtual wants loader (dedup against monitor.alsa, use-ucm=false probe, 3 s rescan, stable alsa_card.rouge_apple_<id>).
+  - Jack-only AppleJ313 UCM2 profile (Headphones + Headset on Primary D0p/D0c, zero Speakers route on D1p) + minimal Syntax 6 ucm.conf.
+  - Verified live on bare-metal M1 (zero audio played, zero speaker lease/unlock): F10 PASS, unplugged HiFi:no with Built-in Speakers default, volume 0.42 persisted across full systemd --user PipeWire+WirePlumber restart, MACAUDIO_COUNT=1, UCM_FATAL_COUNT=0, broken-Lua optional load kept WirePlumber active, and all 8 paths pass variant-check BOUND + allowed-paths.
+- 2026-12-23T12:33Z Coordinator: the sound protection's check on the test PC passed whole at full length (nine of nine: ten minutes without a gap, 200 random pauses, never above the limit).
+  - The second outside reading is done and ruled on: five small changes to the program, one to the sound routing. After them I read the difference and run a short check; then the owner is asked about the first sound on the real speaker
+- 2026-12-23T12:34Z Full 600s G1 lab soak PASSED 9/9 at 5427cb311 (0 underruns, 0 missing blocks, 0 stale renewals, 200/200 pauses, max sample = ceiling exactly; receipt in build/t600/g1-lab-r3/full.txt) and os-coordinator sent final combined list (#5745, no third outside reading):
+  - A: 5 small engine fixes + remove unused consume_block_for_renewal (each with fake-backend test).
+  - C: C5 (2fa9a1a5d) approved whole with all 6 new allowed paths; add 20-pass cap + 1 log line to 3 s rescan loop.
+  - Dispatched A to T600 engineer; will commit C on top and return both hashes for final short G1 (60s/50 pauses) and owner G3 approval.
