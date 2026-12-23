@@ -18,6 +18,7 @@ mod autocorrect;
 mod bus;
 mod busy;
 mod closing;
+mod display_scale;
 mod drags;
 mod first_content;
 mod follow;
@@ -452,6 +453,7 @@ impl Backend for RuneBackend {
 
     fn set_sink(&self, sink: EventSink) {
         launches::connected(|| *SINK.lock().unwrap() = Some(sink));
+        display_scale::connected();
         busy::connected();
     }
 
