@@ -234,8 +234,10 @@ unit as the caller.
 - **A program started by an app with a private `/tmp` stays in that app's namespaces.** An `Exec` line is
   run by a process forked from the caller. An app of the image whose unit says `PrivateTmp=yes` is in a
   user namespace of its own (T657), and what it starts would be too: it would see the caller's `/tmp`, and
-  `sudo` fails there. No app of the image has it today. Before Files gets it, such programs need another
-  way to start (next). An app reached on the bus is not concerned.
+  `sudo` fails there. A sandboxed app would start with no permission at all: root's files look like
+  nobody's from there, and our Flatpak then grants nothing (read on the image by the OS coordinator,
+  2026-12-23, T704). So no app of the image has a private `/tmp` until such programs are started another
+  way (next). An app reached on the bus is not concerned.
 - **The next step is to start such programs through the user manager,** as units of their own (the kit
   coordinator, 2026-12-23). They would begin with the session's own variables, with no list to keep here,
   and in none of the caller's namespaces. It is not in this step: a sandboxed app cannot ask for it, the
