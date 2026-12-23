@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { addonPath } from "@rouge-kit/react/addon";
 import { FolderCache } from "../src/folderCache.ts";
 
 async function fixture(t, renameWithoutReplacing) {
@@ -81,6 +82,15 @@ test("watches a folder through deletion and replacement", async t => {
   await rm(join(root, "a", "new"));
   await eventually(() => cache.get("a")?.entries.length === 0);
 });
+
+function disableWatches(t) {
+  t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+}
 
 // Delay the result after enumeration, keeping real directory watches active.
 function interceptReads(t, read) {
@@ -189,12 +199,7 @@ test("oversized folders remain complete while visible and leave the idle cache",
 
 test("a failed watch allows reading, then resubscribing revalidates", async t => {
   const { cache, root } = await fixture(t);
-  t.mock.method(native, "watch", () => { throw new Error("no watches available"); });
-  syncBuiltinESMExports();
-  t.after(() => {
-    t.mock.restoreAll();
-    syncBuiltinESMExports();
-  });
+  disableWatches(t);
   await cache.preload("");
   assert.deepEqual(cache.get("").entries, []);
   await writeFile(join(root, ".changed"), "");
@@ -429,12 +434,7 @@ test("creation refreshes a byte-named parent without a watch and preserves exact
   await mkdir(raw);
   await mkdir(join(root, "\\xFF"));
   await mkdir(join(root, "�"));
-  t.mock.method(native, "watch", () => { throw new Error("watch unavailable"); });
-  syncBuiltinESMExports();
-  t.after(() => {
-    t.mock.restoreAll();
-    syncBuiltinESMExports();
-  });
+  disableWatches(t);
   const seen = [];
   const key = "\0ff";
   cache.subscribe(key, () => seen.push(cache.get(key).entries));
@@ -501,28 +501,13 @@ test("a missing parent, a replacement and an intermediate link cannot receive a 
   assert.equal(cache.get(path), before);
 });
 
-test("rename is unavailable without a no-replace operation", async t => {
-  const { root, cache } = await fixture(t);
-  await writeFile(join(root, "source"), "keep");
-  await cache.preload("");
-  const before = cache.get("");
-  await assert.rejects(cache.rename("", "source", "target"), { code: "ENOTSUP" });
-  assert.equal(cache.get(""), before);
-  assert.deepEqual(await fs.readdir(root), ["source"]);
-});
-
 test("rename only sends a listed source and a literal target under the same parent", linux, async t => {
   const { root, cache } = await fixture(t, () => assert.fail("unexpected rename"));
   const path = "parent";
   await mkdir(join(root, path));
   await writeFile(join(root, path, "old"), "");
   await assert.rejects(cache.rename(path, "old", "new"), { code: "ESTALE" });
-  t.mock.method(native, "watch", () => { throw new Error("no watch"); });
-  syncBuiltinESMExports();
-  t.after(() => {
-    t.mock.restoreAll();
-    syncBuiltinESMExports();
-  });
+  disableWatches(t);
   await cache.preload(path);
   const before = cache.get(path);
   for (const name of ["", ".", "..", "nested/new", "\0ff", "bad\0name", "\ud800"]) {
@@ -621,4 +606,80 @@ test("a Kit success publishes the refreshed listing before returning, without a 
   assert.deepEqual(cache.get("").entries, [{ name: "new", kind: "directory" }]);
   await eventually(() => cache.get("old/nested")?.error === "ENOENT");
   await eventually(() => cache.get("new/nested")?.entries[0]?.name === "new.txt");
+});
+
+// A source-only checkout can exercise the cache without building Kit. On
+// Linux in CI a missing or old native module must fail the operation checks.
+let nativeRename = linux;
+if (!linux.skip && !process.env.CI) {
+  try {
+    addonPath();
+  } catch {
+    nativeRename = { skip: "needs the Kit native module" };
+  }
+}
+
+test("Kit renames the byte-named file and its folder, publishing each change without a watch", nativeRename, async t => {
+  const { root, cache } = await fixture(t);
+  disableWatches(t);
+  const old = join(root, "old");
+  await mkdir(old);
+  await writeFile(Buffer.concat([Buffer.from(old + "/"), Buffer.from([0xff])]), "original");
+  await writeFile(join(old, "\\xFF"), "literal");
+  await Promise.all([cache.preload(""), cache.preload("old"), cache.preload("new")]);
+  assert.equal(cache.get("new").error, "ENOENT");
+  await cache.rename("old", "\0ff", "é.txt");
+  assert.deepEqual(cache.get("old").entries.map(entry => entry.name).sort(), ["\\xFF", "é.txt"]);
+  await cache.rename("", "old", "new");
+  assert.deepEqual(cache.get("").entries, [{ name: "new", kind: "directory" }]);
+  await eventually(() => cache.get("old")?.error === "ENOENT");
+  await eventually(() => cache.get("new")?.entries.length === 2);
+  assert.equal(await fs.readFile(join(root, "new", "é.txt"), "utf8"), "original");
+  assert.equal(await fs.readFile(join(root, "new", "\\xFF"), "utf8"), "literal");
+});
+
+test("Kit preserves an empty folder and a file claimed after the listing", nativeRename, async t => {
+  const { root, cache } = await fixture(t);
+  disableWatches(t);
+  await mkdir(join(root, "directory"));
+  await writeFile(join(root, "directory", "inner"), "nested");
+  await writeFile(join(root, "mine"), "original");
+  await cache.preload("");
+  const before = cache.get("");
+  await mkdir(join(root, "empty"));
+  await writeFile(join(root, "theirs"), "late", { flag: "wx" });
+  await assert.rejects(cache.rename("", "directory", "empty"), { code: "EEXIST" });
+  await assert.rejects(cache.rename("", "mine", "theirs"), { code: "EEXIST" });
+  assert.equal(cache.get(""), before);
+  assert.deepEqual(await fs.readdir(join(root, "empty")), []);
+  assert.equal(await fs.readFile(join(root, "directory", "inner"), "utf8"), "nested");
+  assert.equal(await fs.readFile(join(root, "mine"), "utf8"), "original");
+  assert.equal(await fs.readFile(join(root, "theirs"), "utf8"), "late");
+});
+
+test("only one of a Kit rename and a competing exclusive create can claim a filename", nativeRename, async t => {
+  const { root, cache } = await fixture(t);
+  disableWatches(t);
+  const source = join(root, "source");
+  const target = join(root, "target");
+  await writeFile(source, "mine");
+  await cache.preload("");
+  const before = cache.get("");
+  const [move, create] = await Promise.allSettled([
+    cache.rename("", "source", "target"),
+    writeFile(target, "theirs", { flag: "wx" }),
+  ]);
+  if (move.status === "fulfilled") {
+    assert.equal(create.status, "rejected");
+    assert.equal(create.reason.code, "EEXIST");
+    assert.equal(await fs.readFile(target, "utf8"), "mine");
+    await assert.rejects(fs.stat(source), { code: "ENOENT" });
+    assert.deepEqual(cache.get("").entries, [{ name: "target", kind: "file" }]);
+  } else {
+    assert.equal(move.reason.code, "EEXIST");
+    assert.equal(create.status, "fulfilled");
+    assert.equal(await fs.readFile(source, "utf8"), "mine");
+    assert.equal(await fs.readFile(target, "utf8"), "theirs");
+    assert.equal(cache.get(""), before);
+  }
 });

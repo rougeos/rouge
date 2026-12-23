@@ -1,6 +1,7 @@
 import { constants, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { renameWithoutReplacing } from "@rouge-kit/fs";
 import { byteNames, nameBytes } from "./byteNames.ts";
 
 export interface FolderEntry {
@@ -13,13 +14,6 @@ export interface FolderSnapshot {
   readonly entries: readonly FolderEntry[];
   readonly error?: string;
 }
-
-// T641. Files takes an existing entry's key and a new name typed as text.
-// Only the operation supplied by Kit can determine whether that name is free.
-type RenameWithoutReplacing = (directory: FileHandle, from: string | Uint8Array, to: string) => Promise<
-  | { kind: "renamed" } | { kind: "exists" } | { kind: "missing" } | { kind: "unsupported" }
-  | { kind: "invalidName"; name: "from" | "to" } | { kind: "failed"; code: string }
->;
 
 // Budgets cover all hints and idle windows. A visible folder always gets a full listing.
 const MAX_FOLDERS = 16;
@@ -52,17 +46,17 @@ function isTextName(name: string): boolean {
 // Home-relative keys enter the cache. Never traverse a link for a navigation hint.
 export class FolderCache {
   private readonly home: string;
-  private readonly renameWithoutReplacing?: RenameWithoutReplacing;
+  private readonly renameEntry: typeof renameWithoutReplacing;
   private readonly folders = new Map<string, Folder>();
   private reads = 0;
   private closed = false;
 
-  constructor(home: string, renameWithoutReplacing?: RenameWithoutReplacing) {
+  constructor(home: string, renameEntry = renameWithoutReplacing) {
     if (!isAbsolute(home)) {
       throw new TypeError("Expected an absolute Home path");
     }
     this.home = resolve(home);
-    this.renameWithoutReplacing = renameWithoutReplacing;
+    this.renameEntry = renameEntry;
   }
 
   // A reader already displaying this folder may keep the last complete listing
@@ -105,15 +99,11 @@ export class FolderCache {
   }
 
   async rename(path: string, key: string, name: string): Promise<void> {
-    const renameWithoutReplacing = this.renameWithoutReplacing;
-    if (!renameWithoutReplacing) {
-      throw Object.assign(new Error(), { code: "ENOTSUP" });
-    }
     return this.editEntries(path, name, async handle => {
       // The key comes from a listed row. A display label can also be a
       // different file's literal name, so never decode or pass a label.
       const from = key.startsWith("\0") ? nameBytes(key) : key;
-      const result = await renameWithoutReplacing(handle, from, name);
+      const result = await this.renameEntry(handle, from, name);
       switch (result.kind) {
         case "renamed": return;
         case "exists": throw Object.assign(new Error(), { code: "EEXIST" });
