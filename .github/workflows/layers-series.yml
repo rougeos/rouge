@@ -148,7 +148,7 @@ jobs:
     - name: Prepare runner
       run: |
         MIN_FREE_GB=70 os/tools/ci-prepare
-        sudo apt-get install -y -q pigz zstd
+        os/tools/ci-apt-install pigz zstd
     - name: Tools
       run: |
         cd os/layerkeep && cargo build --release --locked && cd ../..

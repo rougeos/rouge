@@ -1,0 +1,53 @@
+---
+id: T770
+title: Apps: deleting an app's folder removes the app
+status: queued
+owner: coordinator
+area: os
+created: 2026-12-23
+updated: 2026-12-23T14:19Z
+---
+
+## Goal
+
+Deleting an app's folder, ~/apps/<app id>, removes everything of that app.
+
+The owner, 2026-12-23: "do we also store the flatpak inside the app folder? This way a single folder deletion really deletes everything about that app."
+
+What is decided (D32, specs/03 sections 4.2 and 9) and not built:
+- The folder holds the app's data and a small record that says the app is installed. The program itself is in the account's one Flatpak installation, ~/config/flatpak, where apps share their runtime.
+- When a folder goes, the system removes the rest: the program, runtimes no other app needs, the permissions given, the menu entry, the default-app choices.
+- When a folder comes back, from history or a backup, the app is installed again.
+
+Today nothing writes the record and nothing watches the folder: an app whose folder is deleted by hand stays installed.
+
+To settle in the design: which program does it (a small service of the account, or the store), an app that is running, an app of the image (its folder's deletion resets it, the app stays), and that no clean-up runs before a restored account's apps are back.
+
+## Done when
+
+- [ ] An app installed in an account has its record in its folder
+- [ ] The folder deleted while signed in: the program, its permissions and unused runtimes are gone within a minute, seen in the image test
+- [ ] The folder deleted while signed out: the same at the next sign-in
+- [ ] The folder put back from history: the app is installed again with its data
+- [ ] An app of the image: deleting its folder resets it and it still starts
+
+## Log
+
+- 2026-12-23T11:46Z Coordinator: the owner's next idea builds on this: Files shows the apps folder as a list of apps, and a double click starts one (T771, area apps). Deleting one there needs this clean-up
+- 2026-12-23T11:47Z Coordinator: the owner, 2026-12-23, on deleting an app but keeping its data: 'keep uninstalled app data as a sort of greyed out thing at the bottom' of Files' list of apps (T771). What it asks of this task:
+  - Three states and not two: installed; removed with its data kept; gone. The app's record says which, so that a folder with data alone is never taken for an app to install again.
+  - Removing an app and keeping its data: the program, its permissions, its menu entry, cache and tmp go; data, config and state stay. The record keeps the app's name, icon and source, which would go with the program.
+  - Installed again from the same source, it finds its data. From another source under the same id, it does not get the data without a question: ids can be claimed by someone else.
+  - Deleting the folder itself still removes everything
+- 2026-12-23T12:22Z Coordinator: the owner, 2026-12-23, relayed by Apps, on moving an app to the trash in Files: 'ask whether the user wants to delete app + data or just app.'
+  - So the person always chooses, and Cancel changes nothing. 'Just app' keeps data, config and state.
+  - Apps of the image are not removed this way.
+  - Built as the last stage of the apps service (T807, design in T516): removing always keeps the data, and deleting the folder removes the rest
+- 2026-12-23T12:42Z Coordinator: asked by Apps (T771): removing takes the app's id, its source and its place as the person saw them, and whether the data goes too. If the installed app is no longer that one, nothing is removed and the caller is told to ask again. An update from the same source in between does not count as a change
+- 2026-12-23T12:46Z Coordinator: the record of an installation also holds when it began; it stays through updates and is new after a reinstall. Removing compares it, so that an old confirmation never deletes the data of a newer installation (asked by Apps, T818)
+- 2026-12-23T12:47Z Coordinator: the record of an installation gets a random identifier of its own, kept through updates and new after a reinstall; removing compares that, the date is for display. An app with no record can be removed, and its data is then kept
+- 2026-12-23T14:19Z From the App Store's service (T516, T807), accepted by the coordinator: deleting an app's folder must end in the same state as removing the app and then erasing its data (EraseData). Three rules keep the two alike.
+  - The record in the app's folder says removed before the program goes. If the power goes in between, the removal is finished later, and the folder is never taken for an app to install again.
+  - A folder that is missing because of the service's own job is not a deletion by the person.
+  - Data that was kept, and whose folder is then deleted by hand, leaves the list of kept apps and is written down as erased.
+  - Also: deleting the folder runs the same code as Remove for the rest (the program, runtimes no other app needs, permissions, menu entry, default apps).

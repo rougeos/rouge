@@ -5,10 +5,11 @@ status: in-progress
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:40Z
+updated: 2026-12-23T14:58Z
+blocked: Waiting for owner feedback on the earlier and new Downloads locations.
 waiting: the owner
 parent: T493
-preview: canvas kit/t658-files-folders: Browse Home; Redirected Downloads
+preview: canvas kit/t658-files-folders: Browse Home; After changing the Downloads folder
 ---
 
 ## Goal
@@ -25,6 +26,14 @@ Start with the path and display model. Keep the active Quick Look and Files acti
   - In Redirected Downloads, try Downloads (Incoming) in Favorites, then open Downloads in Home. The first goes to Work/Incoming and the second opens the existing folder.
   - Both accounts use sample data. Existing folders, including Desktop, are left intact.
   - Your turn: do these favorites work for you, and is the destination clear when Downloads points elsewhere?
+- 2026-12-23T11:55Z owner: What's redirected downloads? What does any of this means?
+- 2026-12-23T11:55Z agent, state: seen
+- 2026-12-23T11:56Z agent: I gave the second example a confusing name. Imagine you normally save downloads in Downloads. Later you choose Work/Incoming for new downloads. Your old Downloads folder still contains your earlier files.
+  - In that example, clicking “Downloads (Incoming)” in the sidebar takes you to the new files. Opening “Downloads” in Home takes you to the old ones. Both are made up for the preview. Nothing has moved on your machine.
+  - The question is whether the sidebar should say “Downloads (Incoming)” or just “Incoming” when you change where downloads go. In the ordinary case, it just says “Downloads”.
+- 2026-12-23T14:56Z agent, iteration 2: Browse Home shows an ordinary Downloads folder. The second example shows what happens after you choose Work/Incoming for new downloads.
+  - Click Work/Incoming to find Trail map.pdf. Click Downloads under Earlier downloads to see City guide.pdf where you left it. Both locations use sample files.
+  - Does having both destinations in the sidebar make it clear where to look?
 
 ## Done when
 
@@ -82,3 +91,19 @@ Start with the path and display model. Keep the active Quick Look and Files acti
 - 2026-12-23T09:01Z Reviewed the Linux fixture source and result. Its account source is byte-for-byte the one in c972fac7a. The exact configuration and both older account cases gave the expected shortcuts and preload hints. The full installed account and localized sidebar checks remain open.
 - 2026-12-23T09:40Z Kit landed Projects in 62a80091b. Compared its entire system package with the T689 candidate used in the earlier Linux account tests and found no differences. The new and legacy account checks therefore used the same reader now on main.
   - This is a separate landing from T635. The current sample and the installed account checks remain open.
+- 2026-12-23T09:51Z The next OS image pin is 4b175fa05 (T704). It contains the Kit reader. Its Files sidebar still looks for Desktop, Documents and Downloads by name. Projects appears as an ordinary folder under Home when it exists. Told OS and Kit what to expect.
+- 2026-12-23T10:16Z OS reports that the installed image at c972fac7a supplied Documents, Downloads and Projects for a fresh account on the lab machine. The Files sidebar in that image still uses the older folder names. Its replacement remains in design review.
+- 2026-12-23T11:32Z Updated only canvas panning for T674 on the registered worktree. Typecheck passed at local 3de49db01. Both folder samples are unchanged.
+- 2026-12-23T11:56Z The owner asked on 2026-12-23, “What\x27s redirected downloads? What does any of this means?”
+  - Explained the two sample folders using old and new downloads. The remaining question is the sidebar label for a custom location.
+- 2026-12-23T11:56Z Correction to the apostrophe in my previous log entry. The owner’s question was “What's redirected downloads? What does any of this means?”
+- 2026-12-23T14:25Z The T855 review confirmed the example does not show where Incoming lives. Keep the normal Downloads setup in the first example. Make the old and new locations visible together when the example changes the downloads folder.
+- 2026-12-23T14:51Z Revising the second example after T854. Show where earlier downloads are and where new downloads will go. Keep the first example on the standard Downloads folder.
+- 2026-12-23T14:52Z Reviewing the ordinary account and the older Downloads folder beside Work/Incoming. Staging both drawings separately and keeping the registered titles stable.
+- 2026-12-23T14:54Z Browse Home still shows ordinary Downloads. The second example opens Work/Incoming under New downloads. Earlier downloads opens Downloads. This history comes from the generated account, never from guessing the purpose of a folder.
+  - The two localized labels and exact paths fit in both appearances. The focused type check passed. Sent both drafts for review with their existing titles.
+- 2026-12-23T14:55Z preview: canvas kit/t658-files-folders: Browse Home; After changing the Downloads folder
+- 2026-12-23T14:55Z Kept Browse Home first and renamed the second example After changing the Downloads folder. Verified its earlier folder shows City guide.pdf and its new folder shows Trail map.pdf.
+  - Signed original Files design 193f9fa32 and follow-up b33471051 locally on kit/t658-files-folders. Both themes match the staged drawings. Files TypeScript and whitespace checks passed. The previous Kit overlays and lockfile change remain separate. No account access, push or workflow.
+- 2026-12-23T14:58Z Reviewed the two rendered paths and posted iteration 2 under the clearer title. The old and new locations are known only for this sample. The ordinary first example is unchanged.
+- 2026-12-23T14:58Z blocked: Waiting for owner feedback on the earlier and new Downloads locations.

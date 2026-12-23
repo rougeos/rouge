@@ -5,7 +5,7 @@ status: in-progress
 owner: window snapping agent
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T09:11Z
+updated: 2026-12-23T09:59Z
 blocked: The owner's trial on the laptop: the feel of the resistance, with the values hold 32, pass speed 250, gap 1 to change while trying.
 ---
 
@@ -178,3 +178,5 @@ Lean: 1
 - 2026-12-23T09:11Z checked: Built in the compositor's move (and resize, if chosen), as a pure function with unit tests seen to fail first, and a check under the headless compositor with a real drag.
 - 2026-12-23T09:11Z The last tests and wordings (c540f4770) are on main as 1ed94c20, by the coordinator.
   - The README's trial commands are ready as a small commit of their own on the new main, not pushed: they go to the coordinator once remote job 20261223-090754-f5d1 has run them as written.
+- 2026-12-23T09:59Z The README's trial commands were run as written on the build machine (job 20261223-090754-f5d1), with bash and with sh: every one was accepted and the values read back as the README says, the defaults at the end.
+  - They are e5dd6efb3 on kit/t451-readme-trial, from main, the README only. Left: the owner's trial on the laptop.

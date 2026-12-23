@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-22
-updated: 2026-12-23T09:44Z
+updated: 2026-12-23T15:08Z
 ---
 
 ## Goal
@@ -522,3 +522,16 @@ It meets blur behind windows (T530): outside its window a menu's material has on
 - 2026-12-23T09:44Z macOS job of run 51299339747 (7aa89bf9e): 24 PASS, 0 FAIL, 0 UNJUDGED in os.mac, 1 KNOWN (T621).
   - Confirmed: after the posted Command-W a press would have carried Command (20100000), and no longer after its release (20000000). With it let go, os.window.desktop and os.surface.desktop pass and the other app comes to the front. The red line was the check's fault, not the menu's.
   - Told the coordinator; the head is ready for the next joint run.
+- 2026-12-23T10:58Z On main: the second overlay of one commit opens in its popup (14317ef0b), and the macOS menus' check that no longer loses lines to a revealed desktop (4a651175). Full run on both architectures and macOS, every line read.
+- 2026-12-23T11:23Z The two macOS runs of today that stopped UNJUDGED at the press on the desktop (51305900998, 51311902604) were built from commits without 4a6511757, which is on main now. There the press on the desktop comes last, in an app of its own, so closing is judged before it. No further change is needed for that.
+- 2026-12-23T13:03Z On main with its switch off; nothing is being built here now. What the switch waits for: T621 (macOS: Command-W, and the press on the desktop), T530's blur, screen readers, the safe triangle's checks, and one frame at 60 Hz on the laptop. T624's answer decides whether macOS needs our popups at all.
+- 2026-12-23T14:51Z On main with its switch off; nothing is being built on it now, since T624 comes first.
+  - The switch waits for T530's blur, screen readers, the safe triangle's checks and one frame at 60 Hz on the laptop. The second overlay of one commit, which it also waited for, is on main (14317ef0b).
+  - With T624 on macOS, menus there are the system's own, so T621 no longer holds the menus' switch back.
+  - Next here, after T624's head is sent: the safe triangle's checks, then screen readers. Neither waits on anyone.
+- 2026-12-23T14:59Z Correction to the entries of 13:03Z and today's later one: the safe triangle's checks are not open. os.<path>.triangle and triangle-out are on main and pass on both paths, drawn in the window and in a popup of its own (hosted run 51353066209, arm64).
+  - The switch waits for three things: screen readers (P2), T530's blur, and one frame at 60 Hz on the laptop.
+  - Next here: screen readers. The design's section 16 still lists the triangle as a condition; it is marked done there with that work.
+- 2026-12-23T15:08Z The coordinator's order, 2026-12-23 (#6611): menus out of a <ShellSurface> (section 11, the piece P5) become a task of their own and come before screen readers; the menu bar, Control Center and T868's sign wait for it. Started once T624's two tests are through.
+  - Read, not run: our compositor already accepts a popup's grab from a layer surface; the renderer's popup host binds to a window only, so a patch is needed.
+  - Asked the coordinator: may menus in a shell surface always open in a surface of their own, whatever the switch for windows says, before screen readers and blur are there.

@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T09:10Z
+updated: 2026-12-23T14:27Z
 waiting: the owner
 parent: T572
 preview: canvas kit/t644-files-default-source: Open With; Default App Unavailable; No Other App; App Failed to Start; Only One Viewer; Can’t Read Preferences
@@ -95,3 +95,8 @@ Keep the current selection and folder on cancellation, failure or a missing app.
 - 2026-12-23T09:09Z Kit published the updated default source and refusal reasons at 84a98052b. Checking an isolated copy of the registered chooser against those declarations.
 - 2026-12-23T09:10Z The six-entry Files design now also passes the focused typecheck against Kit 84a98052b. The separate source copy matches the registered Files source. The compiler read Kit’s actual apps and platform types, including ChoiceReason, DefaultFrom, appsForFile and openFileWith.
   - No source change was needed. This checked type compatibility only. No launches, preferences or native build.
+- 2026-12-23T11:33Z Applied the T674 panning fix to the active preview at 31e6cde12. The canvas sources match main and Files edits are unchanged. Typecheck passed with the existing T625 sample declarations. Without that mapping this older branch cannot find the proposed apps package. No gesture sent to the preview.
+- 2026-12-23T13:38Z Kit T625 will refuse handoff of a temporary file because the receiving app has its own temporary folder. Proposed localized explanation for that outcome, with no app named and no retry.
+  - “Copy this file out of the temporary folder before opening it in another app.”
+- 2026-12-23T14:24Z T854 and T855 reproduced clipping at 680 × 360. Six viewer choices partly hide both buttons. With nine the actions are gone. Kit T860 tracks the constraint. Keep the controls available while the choices scroll.
+- 2026-12-23T14:27Z Kit accepted the T860 case. Its proposal keeps the title and buttons visible and lets the description and choices scroll in a limited height. Verify focus tracking in the shared overlay.

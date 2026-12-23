@@ -38,9 +38,14 @@
 // before, and a drag stops where every flexible column keeps its minimum: our table does not
 // scroll sideways, so the columns never run past its edge. The rows follow without being
 // rendered again: every cell of a resizable column binds its width to a shared value of the
-// table's (`bind`), which the table sets in the commit that carries the new width
-// (`native.setValue`); the core lays the built rows out again in that frame, header and rows
-// together.
+// table's (`bind`), and the core lays the built rows out again in the frame that value changes,
+// header and rows together.
+//
+// What drives that value is a Draggable that draws nothing (WidthMark; docs/drags.md): its place
+// along the header is the column's width, and its handle is the separator's grab zone. So the
+// columns are at the pointer in the frame of each move, before the app has answered. It is not the
+// separator itself that is dragged: the separator stands where the layout puts it, after columns
+// whose widths the table may not know (a flexible one), and the column that grows already moves it.
 //
 // Filled icons (owner, 2026-12-22, T484: "Let's try with filled icons in the full content list
 // maybe?"; T521): a column with `isIconFilled` draws its icons as their filled twins, in the 16 pt
@@ -78,11 +83,23 @@
 // no frame with neither. Both are parts of the row's template, one shown by the record's `p0`, so a
 // picture that arrives sends its own row's record and no other. A corner or a hairline is the
 // owner's to choose (`pictureLook`, for the compare entry); the default has neither.
+//
+// Editing (T754; owner, 2026-12-23, on renaming in Files: "Could we do inline rename rather than a
+// dialog?"): a column's cell becomes a text field while the app gives `edit`, one at a time
+// (cellField.tsx). A template row cannot hold a field, so React draws that one row
+// (`TemplateList`'s `reactRow`) with the function the template is made from, so the two cannot
+// drift apart. The edit is a row's key and a column's id, never an index: a sort or a new row
+// moves the field, and no other row takes it. The app has the last word on when it ends, so a
+// refused name costs nothing: the field keeps its draft, its caret and the focus.
 import type { Icon as IconData } from "@rouge-kit/icons";
 import { chevronDown, chevronUp } from "@rouge-kit/icons";
-import { Image, native, TemplateList, when, type AdjustEvent, type DecodedImage, type HostNode, type KeyDownEvent, type TrackEvent } from "@rouge-kit/react";
+import {
+  axis, Image, native, step, TemplateList, when, within, type AdjustEvent, type DecodedImage, type DragEvent, type HostNode, type KeyDownEvent,
+} from "@rouge-kit/react";
 import { tiwi } from "@rouge-kit/style";
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { createRef, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { CellField } from "./cellField.tsx";
+import { Draggable } from "./draggable.tsx";
 import type { FocusRingPlacement } from "./focus.ts";
 import { useForced, type ForcedState } from "./preview.tsx";
 import { type ControlSize, DEFAULT_SIZE, labelStyle, useMetrics } from "./scale.ts";
@@ -146,6 +163,29 @@ export interface TableSort {
   readonly direction: SortDirection;
 }
 
+/** One cell being edited in its row, for as long as the app gives it (`TableProps.edit`). */
+export interface TableEdit {
+  /** The row's key and the column's id. The edit belongs to that row: it moves with it when the rows
+   *  are sorted, and no other row ever takes it. A row that is not among `rows` has no field. */
+  readonly row: string;
+  readonly column: string;
+  /** The field's accessible name. */
+  readonly label: Text;
+  /** What the field opens with, whatever the cell shows (a file's full name). Read as the edit
+   *  starts, with `initialSelection`; the field keeps the draft from there. */
+  readonly text: string;
+  /** The part of the text selected as the field opens, as a text field's `initialSelection`. */
+  readonly initialSelection?: { readonly start: number; readonly end: number };
+  /** The draft cannot be used: the field's border says so. The words are the app's. */
+  readonly isInvalid?: boolean;
+  readonly onChange?: (text: string) => void;
+  /** Return, or the focus left the field (a press elsewhere, Tab). The app ends the edit by giving
+   *  none; while it gives it, the field keeps its draft, its caret and the focus. */
+  readonly onCommit: (text: string) => void;
+  /** Escape. */
+  readonly onCancel: () => void;
+}
+
 const CELLS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"] as const;
 // An icon's ink: its tone at rest and on the neutral selection, the accent's ink over its tone on
 // a selection in the accent, primary over it on the tint (its tone again in an inactive window).
@@ -173,6 +213,16 @@ interface Rec {
   /** Its picture, which takes the icon's place. */
   p0: DecodedImage | null;
   c0: string; c1: string; c2: string; c3: string; c4: string; c5: string; c6: string; c7: string;
+}
+
+// What a row draws: a record's own values (the row being edited, which React draws), or the
+// template's placeholders for them (every other row).
+interface RowValues {
+  readonly record: Rec;
+  readonly sel: Sel;
+  readonly band: Rec["band"];
+  readonly gi: GlyphInk;
+  readonly hasNoPicture: boolean;
 }
 
 //
@@ -215,7 +265,8 @@ export interface TableProps<T> {
   /** Rows that cannot be selected. */
   readonly isDisabled?: (row: T) => boolean;
   readonly selectionMode?: SelectionMode;
-  /** The selected rows' keys (controlled). */
+  /** The selected rows' keys (controlled). The arrows go on from the row last clicked or moved to
+   *  while it is selected, else from the last one here. */
   readonly selected?: readonly string[];
   readonly defaultSelected?: readonly string[];
   /** The column and direction the rows are sorted by; the header shows it. The app sorts. */
@@ -249,6 +300,10 @@ export interface TableProps<T> {
    *  panel a window starts in (docs/commands.md, "Focus scopes"). */
   readonly shouldAutoFocus?: boolean;
 
+  /** One cell edited in its row (a file's name), for as long as this is given. Until it is given no
+   *  more, the table takes no key and a press on a row selects nothing; then the table has the focus
+   *  again, if the field had it. */
+  readonly edit?: TableEdit;
   /** Keep this row in view: the table is built showing it (its first frame is already there),
    *  and is moved to it, in the same frame, whenever the value changes (a row the app just added
    *  or came back to). Centred unless it is already in view. */
@@ -381,6 +436,12 @@ const ResizeHandle = tiwi.view`
   bottom-0
   -start-1
   w-[7px]
+`;
+
+// What a drag of a resizable column's separator moves: its place is the column's width. A point in
+// size, since what has none is not drawn, and has no place.
+const WidthMark = tiwi(Draggable)`
+  size-px
 `;
 
 // The sort indicator's place: a chevron, up for ascending (measured), kept when unsorted so the
@@ -699,7 +760,7 @@ export function Table<T>(props: TableProps<T>) {
   const {
     label, rows, rowKey, columns, isDisabled, selectionMode = "multiple", selected, defaultSelected, sort,
     size = DEFAULT_SIZE, rowHeight: rowHeightGiven, isAlternating = false, look: ownLook = "fill", emptyText = t`No Items`,
-    isFramed = false, shouldBounce = false, shouldAutoFocus, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
+    isFramed = false, shouldBounce = false, shouldAutoFocus, edit, reveal, contentKey, focusRing = "row", forceState, className, testID = "table",
     onSelectionChange, onSort, onColumnResize, onOpen, onKeyDown, onRowsInView,
   } = props;
   const forced = useForced(forceState);
@@ -712,7 +773,7 @@ export function Table<T>(props: TableProps<T>) {
   const m = useMetrics(size);
   const headerLower = labelStyle(useMetrics("small"));
   const rowHeight = rowHeightGiven ?? ROW_HEIGHTS[size];
-  const cols = columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[];
+  const cols = useMemo(() => columns.slice(0, MAX_COLUMNS) as readonly TableColumn<unknown>[], [columns]);
   const order = useMemo(() => rows.map(rowKey), [rows, rowKey]);
   const disabled = useMemo(() => new Set(isDisabled ? rows.filter(isDisabled).map(rowKey) : []), [rows, rowKey, isDisabled]);
   const byKey = useMemo(() => new Map(rows.map((r) => [rowKey(r), r])), [rows, rowKey]);
@@ -722,7 +783,13 @@ export function Table<T>(props: TableProps<T>) {
     text: (k) => (first && byKey.has(k) ? first.value(byKey.get(k)) : ""),
   });
   const isPreview = useFocusPreview();
-  const isFocused = s.focused || !!forced.forceState?.includes("focus") || isPreview;
+  // An edit of a row and a column that are here. The table looks as focused while it lasts: the focus
+  // is in it, and the selection must not change color.
+  const editIndex = useMemo(() => (edit ? order.indexOf(edit.row) : -1), [order, edit?.row]);
+  const editing = editIndex >= 0 && cols.some((c) => c.id === edit!.column) ? edit : undefined;
+  const isEditing = useRef(false);
+  isEditing.current = !!editing;
+  const isFocused = s.focused || !!editing || !!forced.forceState?.includes("focus") || isPreview;
   const look = useSelectionLook(ownLook, "list");
   const family = selectionFamily(look, isFocused);
   const iconOf = cols[0]?.icon;
@@ -730,6 +797,14 @@ export function Table<T>(props: TableProps<T>) {
   // The same for every row: a constant of the template's icon, not a field of the records.
   const isIconFilled = !!cols[0]?.isIconFilled;
   const pictureOf = cols[0]?.picture;
+  // Read at each render, as `picture` promises: an app may keep its columns and look the pictures up
+  // in a map it changes. The same ones again are the same list, which prepares no row.
+  const read = pictureOf && rows.map((row) => pictureOf(row as never));
+  const kept = useRef(read);
+  if (read?.length !== kept.current?.length || read?.some((p, i) => p !== kept.current?.[i])) {
+    kept.current = read;
+  }
+  const pictures = kept.current;
 
   // The template's handlers are captured once: they reach the current props through this.
   const open = useRef(onOpen);
@@ -794,6 +869,12 @@ export function Table<T>(props: TableProps<T>) {
       native.show(list, { row: shown });
     }
   }, [shown, contentKey, rows.length === 0]);
+  // The row being edited is in view as its field opens.
+  useLayoutEffect(() => {
+    if (editing && s.listRef.current) {
+      native.show(s.listRef.current, { visible: editing.row });
+    }
+  }, [editing?.row, editing?.column]);
   // A table with no rows has no list: the next one's range is its own.
   useLayoutEffect(() => {
     if (order.length === 0) {
@@ -815,7 +896,7 @@ export function Table<T>(props: TableProps<T>) {
       // The cursor's row draws the ring, unless its selection already shows the focus.
       const isCursor = s.state.cursor === key && !(isOn && selectionShowsFocus(look));
       const sig = `${sel}${band}${isCursor ? "c" : ""}`;
-      const picture = pictureOf?.(row as never) ?? null;
+      const picture = pictures?.[i] ?? null;
       const old = cache.current.get(key);
       if (old && old.row === row && old.sig === sig && old.rec.p0 === picture) {
         next.set(key, old);
@@ -832,30 +913,24 @@ export function Table<T>(props: TableProps<T>) {
     });
     cache.current = next;
     return out;
-  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols]);
+  }, [rows, order, s.state.selected, s.state.cursor, disabled, family, look, isAlternating, cols, pictures]);
 
   // Resizable columns: the widths the template and the header cells were built with, and the
   // shared values (one per column, named for this table) that move them from there.
   const resizeName = useRef(`table-${++tableCount}`).current;
   const built = useRef<Map<string, number> | undefined>(undefined);
   built.current ??= new Map(cols.filter((c) => c.isResizable && c.width != null).map((c) => [c.id, c.width!]));
-  const sentWidths = useRef(new Map<string, number>());
   const widthBind = (c: TableColumn<unknown>, extra: number) => {
     const b = built.current!.get(c.id);
     return b == null ? undefined : [{ p: "w" as const, src: `${resizeName}:${c.id}`, i: [0, 1] as [number, number], o: [b + extra, b + extra + 1] as [number, number], extend: true }];
   };
-  useLayoutEffect(() => {
-    for (const c of cols) {
-      const b = built.current!.get(c.id);
-      if (b == null || c.width == null) {
-        continue;
-      }
-      if (sentWidths.current.get(c.id) !== c.width) {
-        sentWidths.current.set(c.id, c.width);
-        native.setValue(`${resizeName}:${c.id}`, c.width - b);
-      }
-    }
-  });
+  const grips = useRef(new Map<string, RefObject<HostNode | null>>());
+  // The grab zone of a column's separator, which only a column with another after it has.
+  const gripOf = (c: TableColumn<unknown>) => {
+    const grip = grips.current.get(c.id) ?? createRef<HostNode>();
+    grips.current.set(c.id, grip);
+    return grip;
+  };
   const titles = useRef(new Map<string, HostNode>());
   // A column's narrowest: its own, or its title (as drawn, untruncated) with its chrome.
   const minWidthOf = (c: TableColumn<unknown>) => {
@@ -874,39 +949,46 @@ export function Table<T>(props: TableProps<T>) {
     const room = body ? body[2] - 2 * EDGE - others : Infinity;
     return Math.min(c.maxWidth ?? Infinity, room);
   };
-  // The separator's value for assistive technology: the width between its limits, as known from
-  // the last frame drawn (the table's own width, the titles').
+  // The column being dragged, its width at the press and its limits, measured then.
+  const [resizing, setResizing] = useState<{ column: string; start: number; min: number; max: number } | undefined>(undefined);
+  // Between what a column's width may go, as known from the last frame drawn (the table's own
+  // width, the titles'). A width already past a limit (the app gave it) does not jump.
+  const limitsOf = (c: TableColumn<unknown>) => {
+    if (resizing?.column === c.id) {
+      return resizing;
+    }
+    const w = c.width ?? 0;
+    return { min: Math.min(minWidthOf(c), w), max: Math.max(maxWidthOf(c), w) };
+  };
+  // The separator's value for assistive technology.
   const rangeOf = (c: TableColumn<unknown>) => {
-    const w = c.width ?? 0, max = maxWidthOf(c);
-    return { v: w, min: Math.min(minWidthOf(c), w), max: Number.isFinite(max) ? Math.max(max, w) : w };
+    const w = c.width ?? 0, { min, max } = limitsOf(c);
+    return { v: w, min, max: Number.isFinite(max) ? max : w };
   };
-  const resizing = useRef<{ start: number; min: number; max: number } | undefined>(undefined);
   const resize = (c: TableColumn<unknown>, width: number) => {
-    if (width !== c.width) {
-      onColumnResize?.(c.id, width);
+    const { min, max } = limitsOf(c), next = Math.min(max, Math.max(min, Math.round(width)));
+    if (next !== c.width) {
+      onColumnResize?.(c.id, next);
     }
   };
-  const trackResize = (c: TableColumn<unknown>, e: TrackEvent) => {
+  // The limits the mark declares are those of the last render, which may be older than the last
+  // layout: they are measured at the press, and hold here until the mark has them.
+  const dragResize = (c: TableColumn<unknown>, e: DragEvent) => {
     if (e.phase === "down") {
-      const start = c.width ?? 0;
-      // A width already past a limit (the app gave it) does not jump at the first move.
-      resizing.current = { start, min: Math.min(minWidthOf(c), start), max: Math.max(maxWidthOf(c), start) };
+      setResizing({ column: c.id, start: c.width ?? 0, ...limitsOf(c) });
+    } else if (e.phase === "up") {
+      setResizing(undefined);
     }
-    const r = resizing.current;
-    if (!r) {
-      return;
+    if (e.isCanceled && resizing) {
+      onColumnResize?.(c.id, resizing.start);
+    } else {
+      resize(c, e.placed[0]);
     }
-    if (e.phase === "up") {
-      resizing.current = undefined;
-    }
-    resize(c, e.phase === "up" && e.canceled ? r.start : Math.min(r.max, Math.max(r.min, Math.round(r.start + e.dx))));
   };
   // Assistive technology's increment and decrement (1 pt), page steps (10) and limits.
   const adjustResize = (c: TableColumn<unknown>, e: AdjustEvent) => {
-    const w = c.width ?? 0;
-    const min = Math.min(minWidthOf(c), w), max = Math.max(maxWidthOf(c), w);
-    const next = e.limit === "min" ? min : e.limit === "max" ? max : e.value != null ? e.value : w + (e.step ?? 0);
-    resize(c, Math.min(max, Math.max(min, Math.round(next))));
+    const { min, max } = limitsOf(c);
+    resize(c, e.limit === "min" ? min : e.limit === "max" ? max : e.value != null ? e.value : (c.width ?? 0) + (e.step ?? 0));
   };
 
   const pressHeader = (c: TableColumn<unknown>) => {
@@ -923,6 +1005,85 @@ export function Table<T>(props: TableProps<T>) {
   // 12 pt text sits high in its line: lowered as the small controls' labels are (scale.ts `lower`).
   const lower = labelStyle(m);
 
+  // A row, written once for the template and for the one row React draws (`editing`).
+  const drawRow = (v: RowValues, field?: { readonly column: string; readonly content: ReactNode }) => {
+    const r = v.record;
+    return (
+      <RowFrame role="none" style={{ h: rowHeight }}>
+        <Outer role="none">
+          <Band role="none" $band={v.band}>
+            <Line
+              $sel={v.sel}
+              role="row"
+              testID={`${testID}-${r.key}`}
+              aria-selected={r.isSelected}
+              // A row is named by the texts in it; the one with a field keeps the name it had.
+              aria-label={field ? cols.map((_, i) => r[CELLS[i]!]).filter(Boolean).join(" ") : undefined}
+              focusable={false}
+              style={text}
+              onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
+                // The press that left the field, where the app kept the edit.
+                if (isEditing.current) {
+                  return;
+                }
+                s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
+                // The second press of a double press opens what the first selected.
+                if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
+                  open.current?.([String(r.key)]);
+                }
+              }}
+            >
+              {field ? undefined : <Cursor role="none" $cur={r.isCursor} />}
+              {cols.map((c, i) => {
+                const T = c.isNumeric ? CellNumber : CellText;
+                const icon = <Glyph glyph={r.g0!} filled={isIconFilled} stroke={1.75} />;
+                return (
+                  <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
+                    {i === 0 && iconOf ? (
+                      <CellIcon role="none" $ink={v.gi}>
+                        {pictureOf ? when(v.hasNoPicture, icon) : icon}
+                        {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0! }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
+                      </CellIcon>
+                    ) : undefined}
+                    {field?.column === c.id ? field.content : <T style={lower}>{r[CELLS[i]!]}</T>}
+                  </Cell>
+                );
+              })}
+            </Line>
+          </Band>
+        </Outer>
+      </RowFrame>
+    );
+  };
+  const edited = editing ? records[editIndex] : undefined;
+  const editedRow = editing && edited ? {
+    key: editing.row,
+    content: drawRow({ record: edited, sel: edited.sel, band: edited.band, gi: edited.gi, hasNoPicture: edited.p0 === null }, {
+      column: editing.column,
+      content: (
+        <CellField
+          key={editing.column}
+          label={editing.label}
+          text={editing.text}
+          initialSelection={editing.initialSelection}
+          isInvalid={editing.isInvalid}
+          isPreview={!!forced.forceState?.includes("focus")}
+          metrics={m}
+          height={rowHeight - 4}
+          testID={`${testID}-edit`}
+          onChange={editing.onChange}
+          onCommit={editing.onCommit}
+          onCancel={editing.onCancel}
+          onFocusLost={() => {
+            if (s.wrapRef.current) {
+              native.focus(s.wrapRef.current);
+            }
+          }}
+        />
+      ),
+    }),
+  } : undefined;
+
   return (
     <Rows
       ref={s.wrapRef}
@@ -938,7 +1099,8 @@ export function Table<T>(props: TableProps<T>) {
       focusable
       autoFocus={shouldAutoFocus}
       forceState={forced.forceState}
-      keys={SELECTABLE_KEYS}
+      // While a cell is edited its field has the keys: a letter typed there selects no row.
+      keys={editing ? undefined : SELECTABLE_KEYS}
       onKeyDown={onKey}
       onFocus={() => s.setFocused(true)}
       onBlur={() => s.setFocused(false)}
@@ -970,13 +1132,13 @@ export function Table<T>(props: TableProps<T>) {
             >
               {isResizing && before ? (
                 <ResizeHandle
+                  ref={gripOf(before)}
                   role="separator"
                   aria-label={t`${before.title} Width`}
                   testID={`${testID}-resize-${before.id}`}
                   cursor="col-resize"
                   focusable={false}
                   range={rangeOf(before)}
-                  onTrack={(e: TrackEvent) => trackResize(before, e)}
                   onAdjust={(e: AdjustEvent) => adjustResize(before, e)}
                 />
               ) : undefined}
@@ -1002,6 +1164,18 @@ export function Table<T>(props: TableProps<T>) {
             </HeaderCell>,
           ];
         })}
+        {cols.map((c) => {
+          const b = built.current!.get(c.id);
+          if (b == null || c.width == null) {
+            return undefined;
+          }
+          const { min, max } = onColumnResize ? limitsOf(c) : { min: c.width, max: c.width };
+          return (
+            <WidthMark key={`${c.id}-width`} role="none" place={[c.width, 0]} handle={gripOf(c)}
+              constraints={[axis("x"), step(1), within({ x: [min, Number.isFinite(max) ? max : undefined] })]}
+              drives={{ name: `${resizeName}:${c.id}`, at: c.width - b }} onDrag={(e) => dragResize(c, e)} />
+          );
+        })}
       </Header>
       <Body ref={s.bodyRef} measure role="none">
         {rows.length === 0 ? (
@@ -1017,46 +1191,10 @@ export function Table<T>(props: TableProps<T>) {
             $bar={isRounded ? "rounded" : "square"}
             $bounce={shouldBounce}
             testID={`${testID}-list`}
-            row={(r) => (
-              <RowFrame role="none" style={{ h: rowHeight }}>
-                <Outer role="none">
-                  <Band role="none" $band={r.band.is("even", "odd")}>
-                    <Line
-                      $sel={r.sel.is(...SELS)}
-                      role="row"
-                      testID={`${testID}-${r.key}`}
-                      aria-selected={r.isSelected}
-                      focusable={false}
-                      style={text}
-                      onPress={(e: { shift?: boolean; cmd?: boolean; alt?: boolean; count?: number }) => {
-                        s.live.current(String(r.key), { shift: !!e?.shift, cmd: !!e?.cmd, alt: !!e?.alt });
-                        // The second press of a double press opens what the first selected.
-                        if ((e?.count ?? 1) >= 2 && !e?.shift && !e?.cmd) {
-                          open.current?.([String(r.key)]);
-                        }
-                      }}
-                    >
-                      <Cursor role="none" $cur={r.isCursor} />
-                      {cols.map((c, i) => {
-                        const T = c.isNumeric ? CellNumber : CellText;
-                        const icon = <Glyph glyph={r.g0} filled={isIconFilled} stroke={1.75} />;
-                        return (
-                          <Cell key={c.id} role="gridcell" testID={built.current!.has(c.id) ? `${testID}-${r.key}-${c.id}` : undefined} style={widthStyle(c)} bind={widthBind(c, 0)}>
-                            {i === 0 && iconOf ? (
-                              <CellIcon role="none" $ink={r.gi.is(...GLYPH_INKS)}>
-                                {pictureOf ? when(r.p0.not(), icon) : icon}
-                                {pictureOf ? when(r.p0, <Picture source={{ pixels: r.p0 }} $look={c.pictureLook ?? "plain"} testID={`${testID}-${r.key}-picture`} isDecorative />) : undefined}
-                              </CellIcon>
-                            ) : undefined}
-                            <T style={lower}>{(r as any)[CELLS[i]!]}</T>
-                          </Cell>
-                        );
-                      })}
-                    </Line>
-                  </Band>
-                </Outer>
-              </RowFrame>
-            )}
+            reactRow={editedRow}
+            row={(r) => drawRow({
+              record: r as unknown as Rec, sel: r.sel.is(...SELS), band: r.band.is("even", "odd"), gi: r.gi.is(...GLYPH_INKS), hasNoPicture: r.p0.not(),
+            })}
           />
         )}
       </Body>

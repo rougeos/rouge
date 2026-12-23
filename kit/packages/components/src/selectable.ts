@@ -2,11 +2,14 @@
 // the keys, type-select, keeping the cursor's row in view, and the focus flag that picks the
 // selection's look. The rows are a template list's (the core builds them); this is the part
 // that runs on a press or a key, never per row while scrolling.
-import { native, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
+import { native, passKey, type HostNode, type KeyDownEvent, type ScrollPlace } from "@rouge-kit/react";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { EMPTY, key, press, prune, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
+import { EMPTY, hold, isSame, key, press, prune, take, tell, typeSelect, type Mods, type Rows, type SelectionMode, type SelectionState } from "./selection.ts";
 
 const TYPEAHEAD_MS = 1000;
+
+/** What type-select starts from, and goes back to when an arrow or a press moves the selection. */
+const NOTHING_TYPED = { text: "", at: 0 };
 
 export interface SelectableOptions {
   /** Every row's key in display order. */
@@ -25,8 +28,11 @@ export interface SelectableOptions {
   onSelectionChange?: (keys: string[]) => void;
 }
 
-/** The keys a list or a table takes while it has the focus. `Mod+a` is Select All (a chord is claimed only when named so: every other one goes on to the window's commands); `*` any character (type-select). */
-export const SELECTABLE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown", "Mod+a", "*"];
+/** The keys a list or a table takes while it has the focus. `Mod+a` is Select All (a chord is claimed only when named so: every other one goes on to the window's commands); `*` any character (type-select).
+ *  Space, which `*` leaves out, is named because the renderer drops one that the focused element does
+ *  not take: while a name is being typed it is a part of the name, else it is handed on to the
+ *  window's commands (Quick Look). */
+export const SELECTABLE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "PageUp", "PageDown", "Mod+a", "*", " "];
 
 /**
  * Keeps a row in view after the keyboard moved to it, in the frame that draws the move: `keep(k)`
@@ -53,13 +59,20 @@ export function useKeepInView(listRef: RefObject<HostNode | null>) {
 
 export function useSelectable(o: SelectableOptions) {
   const rows: Rows = useMemo(() => ({ order: o.order, disabled: o.disabled }), [o.order, o.disabled]);
-  const [own, setOwn] = useState<SelectionState>(() => {
-    const s = o.defaultSelected ?? [];
-    return { selected: new Set(s), anchor: s[0] ?? null, cursor: s[s.length - 1] ?? null };
-  });
-  // Controlled: the app's keys, with the anchor and cursor kept here.
-  const st0: SelectionState = o.selected ? { ...own, selected: new Set(o.selected) } : own;
-  const st = prune(st0, rows);
+  const [kept, setKept] = useState(() => hold(o.selected ?? o.defaultSelected ?? []));
+  // Controlled: the app's keys, with the anchor and cursor kept here. They follow a change that
+  // is the app's own, in the render that brings it (selection.ts, `take`).
+  const held = o.selected ? take(kept, o.selected) : kept;
+  if (held !== kept) setKept(held);
+  // The same keys in another array are the same selection, so that a render that changes nothing
+  // prepares no row again.
+  const given = useRef<Set<string> | undefined>(undefined);
+  if (o.selected?.length !== given.current?.size || !o.selected?.every((k) => given.current?.has(k))) {
+    given.current = o.selected && new Set(o.selected);
+  }
+  const keys = given.current;
+  const own = held.state;
+  const st: SelectionState = useMemo(() => prune(keys ? { ...own, selected: keys } : own, rows), [own, keys, rows]);
   const [focused, setFocused] = useState(false);
   const listRef = useRef<HostNode>(null);
   const bodyRef = useRef<HostNode>(null);
@@ -70,9 +83,12 @@ export function useSelectable(o: SelectableOptions) {
     keepRow(k, !o.inset ? undefined : k === o.order[0] ? "start" : k === o.order[o.order.length - 1] ? "end" : undefined);
 
   const commit = (next: SelectionState) => {
-    setOwn(next);
-    const same = next.selected.size === st.selected.size && [...next.selected].every((k) => st.selected.has(k));
-    if (!same) o.onSelectionChange?.(o.order.filter((k) => next.selected.has(k)));
+    const keys = o.order.filter((k) => next.selected.has(k));
+    // An app that answers late still shows the selection before: it hears of a move back to it.
+    const isKnown = isSame(keys, [...st.selected]) && isSame(keys, held.told.at(-1) ?? keys);
+    const told = isKnown ? undefined : keys;
+    setKept((h) => tell(h, next, o.selected ? told : undefined));
+    if (told) o.onSelectionChange?.(told);
   };
 
   /** The list's viewport: its height and how far it is scrolled. */
@@ -91,7 +107,7 @@ export function useSelectable(o: SelectableOptions) {
     native.scrollTo(v.list, 0, y);
   };
 
-  const typed = useRef({ text: "", at: 0 });
+  const typed = useRef(NOTHING_TYPED);
   const onKey = (e: KeyDownEvent) => {
     const mods: Mods = { shift: e.shift, cmd: e.cmd, alt: e.alt };
     switch (e.key) {
@@ -101,6 +117,7 @@ export function useSelectable(o: SelectableOptions) {
       case "PageDown": return void scroll("down");
       case "ArrowDown":
       case "ArrowUp": {
+        typed.current = NOTHING_TYPED;
         const next = key(st, rows, e.key, mods, o.mode);
         if (next) { commit(next); keep(next.cursor); }
         return;
@@ -113,15 +130,20 @@ export function useSelectable(o: SelectableOptions) {
     }
     if (e.key.length !== 1 || e.cmd || e.ctrl) return;
     const now = Date.now();
-    const ty = typed.current;
-    ty.text = now - ty.at < TYPEAHEAD_MS ? ty.text + e.key.toLowerCase() : e.key.toLowerCase();
-    ty.at = now;
-    const k = typeSelect(rows, o.text, st.cursor, ty.text);
+    const before = now - typed.current.at < TYPEAHEAD_MS ? typed.current.text : "";
+    if (e.key === " " && !before) {
+      passKey({ key: e.key, shift: e.shift, cmd: e.cmd, alt: e.alt, ctrl: e.ctrl, repeat: e.repeat });
+      return;
+    }
+    const text = before + e.key.toLowerCase();
+    typed.current = { text, at: now };
+    const k = typeSelect(rows, o.text, st.cursor, text);
     if (k != null) { commit({ selected: new Set([k]), anchor: k, cursor: k }); keep(k); }
   };
 
   // A press on a row (pointer: with its modifiers); the list takes the focus, as AppKit's does.
   const pressRow = (k: string, mods: Mods) => {
+    typed.current = NOTHING_TYPED;
     commit(press(st, rows, k, mods, o.mode));
     if (wrapRef.current) native.focus(wrapRef.current);
   };

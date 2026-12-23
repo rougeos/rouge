@@ -10,8 +10,8 @@
 //!   protocol error); a bind by another client replaces the painter, whose
 //!   open questions are dropped and whose requests are ignored from then on.
 //! - **A violation is a protocol error** (the codes in the XML): one log
-//!   line and the client is gone. The shell's restart rule (three in 60 s,
-//!   then left stopped) bounds a painter that keeps doing it. Not
+//!   line and the client is gone. The shell's restart rule (a longer wait
+//!   each time, up to 30 s) bounds a painter that keeps doing it. Not
 //!   violations: `failed`, and an answer to a question already closed
 //!   (dropped).
 //! - **Only pictures complete a set.** A coming set replaces the shown one
@@ -995,11 +995,6 @@ impl GlobalDispatch2<RougePainterManagerV1, Comp> for PainterGlobal {
     fn bind(&self, state: &mut Comp, _: &DisplayHandle, client: &Client, res: New<RougePainterManagerV1>, init: &mut DataInit<'_, Comp>) {
         let res = init.init(res, PainterData);
         state.painter_bind(client, res);
-    }
-
-    /// The shell's processes only.
-    fn can_view(&self, client: &Client) -> bool {
-        crate::shell::is_shell(client)
     }
 }
 

@@ -1,13 +1,11 @@
 ---
 id: T475
 title: Containers for sandboxed apps: an engine of its own for each app, tried
-status: in-progress
+status: done
 owner: coordinator
 area: os
 created: 2026-12-22
-updated: 2026-12-23T05:53Z
-blocked: waiting for the owner's answer
-waiting: the owner
+updated: 2026-12-23T13:05Z
 ---
 
 ## Goal
@@ -50,6 +48,10 @@ Not tried: aarch64, a graphics card inside, a second editor, an icon per pair, a
 2. The same, and try c) now too (programs inside an environment shown on the desktop)
 3. Only a): each app its own engine, no linking
 4. No: sandboxed apps do not get containers
+
+## Answer
+
+- 2026-12-23T12:55Z option 1: b) as the main way, a) beside it, c) later: design it with the apps coordinator, then build one helper (Recommended); I'm not sure I 100% understand B. How do we "hand that env's engine"?
 
 ## Done when
 
@@ -144,3 +146,17 @@ Not tried: aarch64, a graphics card inside, a second editor, an icon per pair, a
   - a nested engine in a container whose tools run as an ordinary user (the upstream podman image, user podman): fails with no flag (its storage needs /dev/fuse), works with the fuse device added: run 1.3 s, a build that installs a package and adds a user, https from inside;
   - the same with tools as root inside: 'mount proc: not permitted'; with the masks lifted, 'mount mqueue: not permitted', the system-call filter off as well: the same; works only with --privileged.
   - Not tried: these through an engine of an environment's own (the trial's helper), where the socket handed inside would be the environment's and not the account's; aarch64. The test images are left in the test account's store (850 MB)
+- 2026-12-23T12:55Z answered: option 1 (b) as the main way, a) beside it, c) later: design it with the apps coordinator, then build one helper (Recommended)); I'm not sure I 100% understand B. How do we "hand that env's engine"?
+- 2026-12-23T12:56Z Coordinator: the owner chose the way (b as the main one, a beside it, c later) and asked how an environment's engine is handed to an app. The answer given:
+  - An engine is Podman running and listening on one file, a socket. Whoever can open that file can give it orders; whoever cannot, cannot. Each environment has an engine of its own, so a socket of its own.
+  - Handing it over is putting that one file in the private folder that only this app sees, and starting the app with the setting that says which engine to use (DOCKER_HOST).
+  - In the trial: the socket of an environment 'work' placed in the editor's folder under the person's runtime folder; from inside the editor's sandbox the usual Docker client listed that environment's containers and entered them, and reached that environment's folders only
+  - Taking the link away is taking the file away
+  - To settle in the design: an app that is open already when its second icon is pressed is one running program with one setting, so two environments at once need a window each with its own engine, or the app's own way to choose
+- 2026-12-23T12:56Z Apps proposal for the design. Start in the environment with Link App, pick an installed app and show the app and environment names together before confirming. The launcher icon should keep that name, and the window and terminal should visibly identify their environment.
+  - Keep the pair attached to a stable environment ID through rename and restart. If another environment is already open, show a separate instance when supported. Otherwise explain the conflict. Never silently redirect an existing session or open on the host.
+  - Please distinguish preventing new launches from ending existing connections when removing a link.
+- 2026-12-23T13:05Z Coordinator: recorded as D409, with the way it works, what was tried and what stays open. The design is T826.
+  - Two corrections. The spec and my question to the owner said the trial ran on x86_64 and that aarch64 was not tried: it is the other way round (the engine per app and the lent environment ran in an aarch64 machine; Docker inside a container ran on the x86_64 lab PC).
+  - I had also deleted the trial's folder on 2026-12-23 while freeing disk space, although this log said that its scripts stay. The scripts are rebuilt from the agent's own record (56 steps, none failed, each file parses). The trial's logs are not; their results are above.
+- 2026-12-23T13:05Z done

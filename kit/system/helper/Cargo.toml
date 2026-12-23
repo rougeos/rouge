@@ -7,6 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# What a song is, and what a request for its picture says: one code for both sides.
+kit-artwork = { path = "../artwork" }
 zbus.workspace = true
 tokio.workspace = true
 futures-lite.workspace = true

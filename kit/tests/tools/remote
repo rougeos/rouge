@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""The framework's builds and checks on the remote build machine (kit/docs/remote.md), from a worktree.
+"""An agent's own jobs, from a worktree: on the remote build machine, or with --hosted on one of
+GitHub's hosted runners (kit/docs/remote.md, "Which place").
 
-    kit/tests/tools/remote run BRANCH -- COMMAND...    runs COMMAND in kit/ of BRANCH (as pushed to
+    kit/tests/tools/remote run BRANCH -- 'COMMAND'     runs COMMAND in kit/ of BRANCH (as pushed to
                                                        origin), in the workflow's Fedora container on
                                                        the machine; prints its output as it comes and
                                                        exits with its status
-    kit/tests/tools/remote start BRANCH -- COMMAND...  the same, but returns at once with a run id
+    kit/tests/tools/remote start BRANCH -- 'COMMAND'   the same, but returns at once with a run id
     kit/tests/tools/remote suite BRANCH JOB            runs what the workflow's job JOB runs (unit,
                                                        behaviour, pictures, conformance), after its
                                                        build job; waits like `run`
@@ -18,12 +19,29 @@
     kit/tests/tools/remote log ID                      its whole output so far
     kit/tests/tools/remote list                        the newest runs (a waiting one with its place in the
                                                        line), the free disk and kit's own use
+    kit/tests/tools/remote records [DAYS]              the facts of every run made in the last DAYS (2),
+                                                       between bars: id, branch, made, started and
+                                                       ended (seconds), exit, what its command holds,
+                                                       what its log says it compiled, memory (MB)
     --proof, after run, start or suite                 the run is a landing's proof: it goes before the
                                                        other waiting runs, never before a running one.
                                                        On the coordinator's word only.
     kit/tests/tools/remote stop ID                     stops a run
 
+A hosted runner instead of the machine: many at once, no line. The words above are the same, and the
+ID (gh-...) says where a run is; its output can be read once it has ended, and the files it wrote in
+$KIT_JOB_FILES come back with it, in build/hosted-jobs/ID/files.
+    --hosted, after run or start       PUBLIC: anyone can read the command, its output and its files.
+                                       A trial, not a check: nothing lands on it.
+        --rust                         the command compiles the framework (seen by itself when the
+                                       command names the build): the renderer's build is fetched too
+        --x86_64                       on x86_64 (arm64 without it)
+        --as NAME, --task ID           who and what for, in the run's name; without them, the task
+                                       in the branch's name and its owner on the board
+
 Waiting runs take a slot in the order they were started, a landing's proof first (T540).
+
+COMMAND is a bash command as one quoted string, with no `bash -c` in front; several words are refused.
 
 A started run lives on the machine: it goes on when this computer sleeps or this command is killed,
 and its output and status stay readable (`wait`, `log`) for 14 days.
@@ -35,12 +53,12 @@ of the main checkout), never in tracked files:
     KIT_REMOTE_SESSION=<the remote tool's session to run in>
 
 Exit status: the run's own status for run, suite, wait; 2 for a usage or configuration error; 3 when
-the machine cannot be reached (use the workflow instead, kit/docs/ci.md); 5 when the remote-access
+the machine or GitHub cannot be reached (for the machine use the workflow instead, kit/docs/ci.md); 5 when the remote-access
 tool kept refusing for three to five minutes (the machine is up: try again later); for
 status, 0 passed, 1 failed or lost, 4 queued or running. A call is asked again while the
 remote-access tool refuses it before it runs anything; a run's start is never given twice.
 """
-import json, os, re, secrets, shlex, subprocess, sys, time
+import base64, glob, gzip, json, os, re, secrets, shlex, shutil, subprocess, sys, tarfile, time
 
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
 COMMON = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -68,6 +86,7 @@ KR_JOBS=6           # cargo's parallel jobs per kit job
 KR_MEM=6656m        # memory one job's container may use: the slots' sum is what the host has free
 KR_MIN_FREE_GB=15   # no run starts with less free disk
 KR_TARGET_MAX_GB=8  # a slot's target folder is emptied before a run when it has grown past this
+KR_INCREMENTAL_MAX_MB=800 # ... and the compiler's incremental caches in it, each, past this
 KR_SCRATCH_DAYS=3   # what runs left in a slot (its build/, ...) is removed before a run after this many days unwritten
 KR_SCRATCH_MAX_GB=5 # ... and, oldest first, while it holds more than this
 KR_CARGO_MAX_GB=3   # cargo's home past this: its checkouts and unpacked sources go, before a run that is alone
@@ -161,7 +180,7 @@ run=/kr/runs/$KR_ID
 # started by an older tool runs the shared one in bin/ instead, when its turn comes: one that a
 # newer tool may have written. So a value a newer tool hands down has its default here, for a
 # container that was started without it (seen 2026-12-22: "KR_SCRATCH_DAYS: unbound variable").
-: "${KR_TARGET_MAX_GB:=8}" "${KR_SCRATCH_DAYS:=3}" "${KR_SCRATCH_MAX_GB:=5}" "${KR_CARGO_MAX_GB:=3}"
+: "${KR_TARGET_MAX_GB:=8}" "${KR_INCREMENTAL_MAX_MB:=800}" "${KR_SCRATCH_DAYS:=3}" "${KR_SCRATCH_MAX_GB:=5}" "${KR_CARGO_MAX_GB:=3}"
 finish() { echo "$1" >"$run/exit.new"; mv -f "$run/exit.new" "$run/exit"; date -u +%FT%TZ >"$run/ended"; exit "$1"; }
 trap 'echo "kit-remote: stopped"; finish 143' TERM INT
 got=$KR_GOT
@@ -176,6 +195,14 @@ if [ "${size:-0}" -gt $(( KR_TARGET_MAX_GB * 1024 * 1024 )) ]; then
   echo "kit-remote: the target folder holds $(( size / 1024 / 1024 )) GB, over $KR_TARGET_MAX_GB: emptied (a cold build)"
   rm -rf /src/kit/target
 fi
+# The compiler's own caches for the next build of the same crates: one set a branch and a set of
+# features, never emptied by cargo. Past KR_INCREMENTAL_MAX_MB they go (2.8 GB on 2026-12-23, when
+# the machine had no room for a run); the finished crates beside them stay, so no build is cold.
+for e in /src/kit/target/debug/incremental /src/desktop/compositor/target/debug/incremental; do
+  k=$(du -sk "$e" 2>/dev/null | cut -f1)
+  [ "${k:-0}" -gt $(( KR_INCREMENTAL_MAX_MB * 1024 )) ] || continue
+  rm -rf "$e"; echo "kit-remote: removed ${e#/src/} ($(( k / 1024 )) MB, over $KR_INCREMENTAL_MAX_MB)"
+done
 # What runs leave in the slot (T456): agents' commands write their own folders under build/
 # (cargo output folders, renderer checkouts, pictures), and the framework's build/, its test
 # results and the compositor's target stay too, since a slot keeps its ignored files. An entry
@@ -220,6 +247,8 @@ if [ "${c:-0}" -gt $(( KR_CARGO_MAX_GB * 1024 * 1024 )) ]; then
   fi
   for f in $fds; do eval "exec $f<&-"; done
 fi
+# The folder a hosted run hands back (kit-job.yml), here only so that the same command works.
+rm -rf /src/build/job-files; mkdir -p /src/build/job-files; export KIT_JOB_FILES=/src/build/job-files
 echo "kit-remote: $KR_BRANCH at ${KR_SHA:0:10}, slot $got, $(nproc) CPUs, $CARGO_BUILD_JOBS cargo jobs"
 t=$(date +%s)
 cd /src/kit && nice -n 10 bash -lc "set -o pipefail; cd /src/kit; $KR_CMD" </dev/null
@@ -371,7 +400,7 @@ start)
     "${mounts[@]}" -v "$gitdir:$gitdir" -v "$R/cargo:/cargo" -v "$R/npm:/home/ci/.npm" \
     -v "$R/locks:/kr/locks" -v "$R/runs:/kr/runs" -v "$R/bin:/kr/bin:ro" \
     -e KR_ID="$id" -e KR_SHA="$sha" -e KR_BRANCH="$branch" -e KR_CMD="$command" -e KR_SLOTS="$KR_SLOTS" \
-    -e KR_TARGET_MAX_GB="$KR_TARGET_MAX_GB" -e KR_SCRATCH_DAYS="$KR_SCRATCH_DAYS" -e KR_SCRATCH_MAX_GB="$KR_SCRATCH_MAX_GB" \
+    -e KR_TARGET_MAX_GB="$KR_TARGET_MAX_GB" -e KR_INCREMENTAL_MAX_MB="$KR_INCREMENTAL_MAX_MB" -e KR_SCRATCH_DAYS="$KR_SCRATCH_DAYS" -e KR_SCRATCH_MAX_GB="$KR_SCRATCH_MAX_GB" \
     -e KR_CARGO_MAX_GB="$KR_CARGO_MAX_GB" -e CARGO_BUILD_JOBS="$KR_JOBS" -e RUSTC_WRAPPER=/kr/bin/rustc-one-big \
     -e KIT_IN_BOX=1 -e KIT_CI_LOGS=/src/build/ci-logs \
     -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
@@ -416,6 +445,28 @@ list)
   img=$(docker image ls kit-remote-env --format '{{.Size}}' 2>/dev/null | head -n 1)
   echo "free disk: $(free_gb) GB (no run starts under $KR_MIN_FREE_GB)"
   echo "kit's use: $use, image ${img:-none}"
+  ;;
+records) # one line a run made in the last $1 days, its fields between bars, from the runs' own files; changes nothing
+  cut=$(date -u -v-"$1"d +%Y%m%d-%H%M%S)
+  sec() { [ -f "$1" ] && date -ju -f %Y-%m-%dT%H:%M:%SZ "$(cat "$1")" +%s 2>/dev/null || echo -; }
+  words() { # what the command and the scripts packed in it (base64, often gzipped) hold
+    cat "$1/command"
+    grep -oE '[A-Za-z0-9+/]{60,}={0,2}' "$1/command" | while read -r b; do
+      printf '%s' "$b" | base64 -D 2>/dev/null | gunzip -c 2>/dev/null || printf '%s' "$b" | base64 -D 2>/dev/null
+    done
+  }
+  for d in "$R"/runs/*/; do
+    d=${d%/}; id=${d##*/}
+    [[ "$id" < "$cut" ]] && continue
+    w=$(words "$d" | LC_ALL=C tr -d '\000')
+    has() { LC_ALL=C grep -qE -- "$2" <<<"$w" && printf '%s,' "$1"; }
+    ran() { LC_ALL=C grep -qE "$2" "$d/log" 2>/dev/null && printf '%s,' "$1"; }
+    printf '%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$id" "$(cat "$d/branch")" "$(sec "$d/created")" "$(sec "$d/started")" "$(sec "$d/ended")" \
+      "$(cat "$d/exit" 2>/dev/null || echo -)" \
+      "$(has addon 'build-addon|suite\.sh build|-p kit-(node-host|backend-rune)'; has cargo 'cargo (build|test|run|check|clippy)'; has compositor 'desktop/compositor'; has portal 'desktop/portal|desktop/[a-z-]+ '; has system 'cd system|kit/system|system/tests'; has pinned 'taskset|cpuset|sched_setaffinity|chrt'; has bench 'tests/bench|_ab\.py|perf stat'; has npm 'npm (ci|test|run)'; has session 'session\.sh|behaviour\.sh|snapshots\.sh|conformance')" \
+      "$(ran rune 'Compiling rune v'; ran kit 'Compiling kit-(node-host|backend-rune)'; ran compositor 'Compiling rouge-compositor'; ran any 'Compiling [a-z]')" \
+      "$(sed -n 's/.*memory peaked at \([0-9]*\) MB.*/\1/p' "$d/log" 2>/dev/null | tail -n 1)"
+  done
   ;;
 stop) check_id "$1"; docker stop -t 20 "kr-$1" >/dev/null 2>&1; echo "KR-END 0 $(state "$1")" ;;
 *) echo "KR-ERROR unknown command $cmd"; exit 2 ;;
@@ -623,6 +674,259 @@ def start(cfg, branch, command, proof=False):
     return rid
 
 
+# The hosted side: .github/workflows/kit-job.yml runs the command; `gh`, signed in, starts and reads
+# it. Every agent shares GitHub's 5,000 calls an hour, so a wait makes one call a pass.
+HOSTED = "kit-job.yml"
+API = "repos/{owner}/{repo}/actions"  # gh fills in the repository
+POLL = 120                # seconds between two passes of a wait, never fewer
+WAIT_END = 90 * 60        # a hosted job is stopped after 60 minutes; a wait ends after this
+COMMAND_MAX = 60000       # GitHub takes 65,535 characters for all inputs together
+PRIVATE = (("a path of someone's machine", r"/Users/\w|/home/(?!ci\b)\w"),
+           ("a private key", r"-----BEGIN [A-Z ]*PRIVATE KEY"),
+           ("a token", r"\b(gh[pousr]_|github_pat_|sk-|xox[abp]-)\w{16}|\bAKIA[0-9A-Z]{16}"))
+RUST = re.compile(r"build-addon|suite\.sh build|cargo [^\n;&|]*-p (kit-|vinput)")
+MACHINE = re.compile(r"\btaskset\b|\bcpuset|sched_setaffinity|\bchrt\b|tests/bench|_ab\.py")
+
+
+def gh(*args, data=None):
+    p = subprocess.run(["gh", *args], capture_output=True, text=True, cwd=ROOT or None, input=data)
+    return p.returncode, p.stdout, (p.stderr.strip().splitlines() or [""])[-1][:300]
+
+
+def words(command):
+    """The command with the scripts packed in it (base64, often gzipped) opened."""
+    out = [command]
+    for b in re.findall(r"[A-Za-z0-9+/]{60,}={0,2}", command):
+        try:
+            raw = base64.b64decode(b + "=" * (-len(b) % 4))
+            out.append((gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw).decode("utf-8", "replace"))
+        except (ValueError, OSError, EOFError):
+            pass
+    return "\n".join(out)
+
+
+def board_owner(task):
+    """The task's owner on the board, which is in the main checkout; None when it has none."""
+    for f in glob.glob(os.path.join(os.path.dirname(COMMON), "tasks", f"{task}-*.md")):
+        m = re.search(r"^owner: *(\S+)", open(f, encoding="utf-8").read(), re.M)
+        if m:
+            return m.group(1)
+    return None
+
+
+def git(*args):
+    p = subprocess.run(["git", *args], capture_output=True, text=True)
+    return p.stdout if p.returncode == 0 else None
+
+
+def built_modules(branch, ref, arch):
+    """Which kit run's modules the job will find, as kit-job.yml looks for them: the run's id, "" when
+    none was built from the same sources, None when GitHub gave no answer."""
+    m = re.search(r"sources=\(([^)]*)\)", git("show", f"{ref}:.github/workflows/{HOSTED}") or "")
+    if not m:
+        return None
+    def key(commit):
+        tree, suite = git("ls-tree", "-r", commit, "--", *m.group(1).split()), git("show", f"{commit}:kit/tests/ci/suite.sh")
+        if tree is None or suite is None:
+            return None
+        return [l for l in tree.splitlines() if not l.endswith(".md")], re.search(r"^build\).*?;;", suite, re.M | re.S)[0]
+    want, name = key(ref), "kit-bin-" + ("X64" if arch == "x86_64" else "ARM64")
+    runs = lambda b: (f"{API}/workflows/kit.yml/runs", "-f", f"branch={b}", "-F", "per_page=20", "--jq", '.workflow_runs[] | "\\(.id) \\(.head_sha)"')
+    others = (f"{API}/artifacts", "-f", f"name={name}", "-F", "per_page=100", "--jq", '.artifacts[].workflow_run | "\\(.id) \\(.head_sha)"')
+    for ask in (runs(branch), others, runs("main")):
+        code, out, _ = gh("api", "-X", "GET", *ask)
+        if code:
+            return None
+        for rid, sha in (l.split() for l in out.splitlines()):
+            if key(sha) == want:
+                code, names, _ = gh("api", f"{API}/runs/{rid}/artifacts?per_page=100", "--jq", ".artifacts[] | select(.expired == false) | .name")
+                if not code and name in names.split():
+                    return rid
+    return ""
+
+
+def hosted_start(branch, command, o):
+    task = o.get("task") or (re.search(r"/(t\d+)\b", branch) or [None, ""])[1].upper()
+    agent = o.get("as") or (board_owner(task) if task else None)
+    if not task or not agent:
+        print("remote: a hosted run's name says who and what for: add --task ID and --as NAME", file=sys.stderr); return None
+    if branch == "main":
+        print("remote: a trial never runs on main: push a branch made from it", file=sys.stderr); return None
+    text = words(command)
+    for what, pattern in PRIVATE:
+        if re.search(pattern, text):
+            print(f"remote: not started: the command holds {what}, and a hosted run is public", file=sys.stderr); return None
+    if len(command) > COMMAND_MAX:
+        print(f"remote: the command has {len(command)} characters, GitHub takes {COMMAND_MAX}: put it in a script on the branch", file=sys.stderr); return None
+    ref = f"refs/remotes/origin/{branch}"
+    f = subprocess.run(["git", "fetch", "-q", "origin", f"+refs/heads/{branch}:{ref}"], capture_output=True, text=True)
+    if f.returncode:
+        print(f"remote: {branch} cannot be fetched from origin: {f.stderr.strip()[:200]}", file=sys.stderr); return None
+    if subprocess.run(["git", "cat-file", "-e", f"{ref}:.github/workflows/{HOSTED}"], capture_output=True).returncode:
+        print(f"remote: {branch} has no {HOSTED} yet: merge main into it and push ([skip ci]), then start again", file=sys.stderr); return None
+    rust = bool(o.get("rust") or RUST.search(text))
+    built = built_modules(branch, ref, o.get("arch", "arm64"))
+    print("remote: built modules: " + (f"of kit run {built}, the same sources" if built else "not known (GitHub gave no answer); the job looks itself" if built is None
+          else "none, no kit run has built these sources: the command must build what it needs"
+          + ("" if rust else " (--rust fetches the renderer's build for it)")), file=sys.stderr)
+    mark = secrets.token_hex(4)
+    inputs = {"command": command, "agent": agent, "task": task, "arch": o.get("arch", "arm64"), "rust": "true" if rust else "false", "id": mark}
+    t = time.time()
+    code, out, err = gh("api", "-X", "POST", f"{API}/workflows/{HOSTED}/dispatches", "--input", "-",
+                        data=json.dumps({"ref": branch, "inputs": inputs, "return_run_details": True}))
+    if code and re.search(r"HTTP 4\d\d", err):
+        print(f"remote: GitHub refused the start: {err}", file=sys.stderr); return None
+    try:
+        rid = json.loads(out)["workflow_run_id"] if not code else None
+    except (ValueError, KeyError, TypeError):
+        rid = None
+    # The answer was lost or holds no run: look for its mark in the runs' names, never start it again.
+    for pause in (5, 10, 20) if not rid else ():
+        time.sleep(pause)
+        rid = next((x["id"] for x in hosted_runs(branch) or [] if mark in x["display_title"]), None)
+        if rid:
+            break
+    if not rid:
+        print("remote: not known whether the hosted run started (GitHub gave no answer): look at `remote list` before starting it again", file=sys.stderr)
+        sys.exit(UNREACHABLE)
+    print(f"remote: run gh-{rid} started for {branch} at {subprocess.run(['git', 'rev-parse', ref], capture_output=True, text=True).stdout[:10]} "
+          f"on a hosted {inputs['arch']} runner, as asked{' (with the renderer build, to compile the framework)' if rust else ''}", file=sys.stderr)
+    print("remote: PUBLIC: anyone can read its command, output and files; no secret, personal detail, local path or unfixed "
+          "security fault may be in them. A trial, not a check (agents/ci.md)", file=sys.stderr)
+    if MACHINE.search(text):
+        print("remote: it names pinned processors or a bench: figures from hosted runners are not compared with each other", file=sys.stderr)
+    return f"gh-{rid}"
+
+
+def hosted_runs(branch=None):
+    """The newest hosted runs, or None when GitHub gives no answer."""
+    code, out, _ = gh("api", "-X", "GET", f"{API}/workflows/{HOSTED}/runs", "-F", "per_page=20", *(["-f", f"branch={branch}"] if branch else []))
+    try:
+        return json.loads(out)["workflow_runs"] if not code else None
+    except (ValueError, KeyError):
+        return None
+
+
+def hosted_state(run):
+    if run["status"] != "completed":
+        return "running" if run["status"] == "in_progress" else "queued"
+    return {"success": "passed", "cancelled": "stopped"}.get(run["conclusion"], "failed")
+
+
+def hosted_run(rid):
+    """(state, the run as GitHub gives it); a call that fails is ("unknown", None), never an end."""
+    code, out, err = gh("api", f"{API}/runs/{rid[3:]}")
+    if code and "HTTP 404" in err:
+        sys.exit(f"remote: no run {rid}")
+    try:
+        run = json.loads(out) if not code else None
+        return (hosted_state(run), run) if run else ("unknown", None)
+    except (ValueError, KeyError):
+        return "unknown", None
+
+
+def hosted_answer(rid):
+    """What an ended run handed back: (its folder, its facts); kept in the worktree's build/, so it is
+    fetched once. (None, why) when it cannot be read."""
+    d = os.path.join(ROOT, "build", "hosted-jobs", rid)
+    if not os.path.isdir(d):  # made whole beside it first: a fetch that was cut short leaves none
+        new = f"{d}.new-{os.getpid()}"
+        os.makedirs(new)
+        code, _, err = gh("run", "download", rid[3:], "--name", "kit-job", "--dir", new)
+        if code:
+            shutil.rmtree(new)
+            return None, err
+        pack, left = os.path.join(new, "files.tar.gz"), []
+        def inside(member, to):  # only what stays in the folder: a link out of it is left, and named
+            try:
+                return tarfile.data_filter(member, to)
+            except tarfile.FilterError:
+                left.append(member.name)
+        if os.path.isfile(pack):
+            with tarfile.open(pack) as t:
+                t.extractall(os.path.join(new, "x"), filter=inside)
+            os.rename(os.path.join(new, "x", "job-files"), os.path.join(new, "files"))
+            os.rmdir(os.path.join(new, "x")); os.remove(pack)
+        if left:
+            print(f"remote: not unpacked, they lead out of the folder: {', '.join(left[:5])}", file=sys.stderr)
+        try:
+            os.rename(new, d)
+        except OSError:
+            shutil.rmtree(new)  # another call of the tool has fetched it meanwhile
+    facts = {}
+    if os.path.isfile(os.path.join(d, "about")):
+        facts = dict(l.rstrip("\n").split("=", 1) for l in open(os.path.join(d, "about")) if "=" in l)
+    return d, facts
+
+
+def hosted_show(rid, state, run):
+    """Prints an ended run's output and one line about it; returns the command's exit status."""
+    d, facts = hosted_answer(rid)
+    if d is None:
+        print(f"remote: run {rid} {state}; its output could not be read ({facts}): {run['html_url']}", file=sys.stderr)
+        return 0 if state == "passed" else 1
+    log = os.path.join(d, "output.log")
+    if os.path.isfile(log):
+        sys.stdout.write(open(log, encoding="utf-8", errors="replace").read()); sys.stdout.flush()
+    if "exit" not in facts:
+        print(f"remote: run {rid} {state} before its command had ended: {run['html_url']}", file=sys.stderr)
+        return 1
+    files = os.path.join(d, "files")
+    print(f"remote: run {rid} {state}" + (f" (exit {facts['exit']})" if facts["exit"] != "0" else "")
+          + f": prepared in {facts.get('prepared_s', '?')} s, the command {facts.get('command_s', '?')} s; built modules "
+          + ("none" if facts.get("modules") == "none" else f"of run {facts.get('modules')}")
+          + (f"; files in {os.path.relpath(files, ROOT)}" if os.path.isdir(files) else f"; files: {facts.get('files', 'none')}"), file=sys.stderr)
+    return int(facts["exit"])
+
+
+def hosted_follow(rid, just_started=False):
+    t = time.time()
+    if just_started:
+        time.sleep(POLL)
+    while True:
+        state, run = hosted_run(rid)
+        if state in ("passed", "failed", "stopped"):
+            return hosted_show(rid, state, run)
+        if time.time() - t > WAIT_END:
+            print(f"remote: run {rid} is {state} after {WAIT_END // 60} minutes of waiting: this wait ends", file=sys.stderr)
+            return 4
+        time.sleep(POLL)
+
+
+def hosted(cmd, rid):
+    """status, wait, log and stop of a hosted run, with the exit statuses they have on the machine."""
+    if cmd == "wait":
+        return hosted_follow(rid)
+    if cmd == "stop":
+        code, _, err = gh("api", "-X", "POST", f"{API}/runs/{rid[3:]}/cancel")
+        if code and "HTTP 409" not in err:  # 409: it has ended already
+            print(f"remote: not known whether {rid} was stopped: {err}", file=sys.stderr)
+            return UNREACHABLE
+        print(f"{rid}: asked to stop" if not code else f"{rid}: had ended already")
+        return 0
+    state, run = hosted_run(rid)
+    ended = state in ("passed", "failed", "stopped")
+    if cmd == "log":
+        if ended:
+            hosted_show(rid, state, run)
+            return 0
+        print(f"remote: run {rid} {state}: a hosted run's output can be read once it has ended", file=sys.stderr)
+        return 4
+    if run:
+        print(f"{run['display_title']}\nbranch {run['head_branch']} at {run['head_sha'][:10]}, created {run['created_at']}\n{run['html_url']}")
+    print(state)
+    return {"passed": 0, "failed": 1, "stopped": 1}.get(state, 4)
+
+
+def hosted_list():
+    runs = hosted_runs()
+    if runs is None:
+        print("hosted runs: not known (GitHub gave no answer)")
+        return
+    for x in runs:
+        print(f"{'gh-' + str(x['id']):<26} {hosted_state(x):<8} {x['head_branch']:<30} {x['display_title'].removeprefix('kit-job ')}")
+
+
 def suite_command(job):
     # The workflow's build job, then the test job, as kit/tests/ci/suite.sh runs them; inside the
     # one container (KIT_IN_BOX), with the logs in the worktree's build/ci-logs.
@@ -641,10 +945,36 @@ def main():
     proof = cmd in ("run", "start", "suite") and "--proof" in rest[: rest.index("--") if "--" in rest else len(rest)]
     if proof:
         rest.remove("--proof")
+    o = {}  # the hosted runner's options, which stand before `--`
+    while cmd in ("run", "start") and rest and rest[0].startswith("--") and rest[0] != "--":
+        k = rest.pop(0)[2:]
+        if k in ("as", "task") and rest:
+            o[k] = rest.pop(0)
+        elif k in ("hosted", "rust"):
+            o[k] = True
+        elif k == "x86_64":
+            o["arch"] = k
+        else:
+            rest = []
     if cmd in ("run", "start"):
-        if len(rest) < 3 or rest[1] != "--":
-            print(f"usage: remote {cmd} [--proof] BRANCH -- COMMAND...", file=sys.stderr); return 2
-        command = " ".join(rest[2:]) if len(rest) > 3 else rest[2]
+        if len(rest) < 3 or rest[1] != "--" or (o and not o.get("hosted")) or (proof and o):
+            print(f"usage: remote {cmd} [--proof | --hosted [--rust] [--x86_64] [--as NAME] [--task ID]] BRANCH -- 'COMMAND'", file=sys.stderr); return 2
+        # Several words would reach the shell without their quotes: `bash -c SCRIPT` ran only the script's
+        # first word (T886: a lone `set` printed the container's variables in a public log, 2026-12-23).
+        if len(rest) > 3:
+            print(f"remote: not started: {len(rest) - 2} words after `--`, whose quotes would be lost: give the command as one "
+                  "quoted string, with no `bash -c` in front", file=sys.stderr); return 2
+        command = rest[2]
+        if o:
+            rid = hosted_start(rest[0], command, o)
+            if not rid:
+                return 2
+            if cmd == "start":
+                print(rid); return 0
+            return hosted_follow(rid, just_started=True)
+        if not MACHINE.search(words(command)):
+            print("remote: on the build machine, two jobs at a time. Nothing in the command asks for that machine: with --hosted it "
+                  "starts on a hosted runner with no line, but in public (kit/docs/remote.md, \"Which place\")", file=sys.stderr)
         cfg = config()
         rid = start(cfg, rest[0], command, proof)
         if cmd == "start":
@@ -660,6 +990,8 @@ def main():
         if detach:
             print(rid); return 0
         return follow(cfg, rid)
+    if cmd in ("status", "wait", "log", "stop") and len(rest) == 1 and re.fullmatch(r"gh-\d+", rest[0]):
+        return hosted(cmd, rest[0])
     if cmd in ("status", "wait", "log", "stop") and len(rest) == 1:
         cfg = config()
         rid = rest[0]
@@ -674,7 +1006,11 @@ def main():
             return 0
         print(f"{st}" + (f" (exit {code})" if code not in ("-", "0") else ""))
         return {"passed": 0, "failed": 1, "lost": 1}.get(st, 4)  # queued, running, unknown: 4
+    if cmd == "records" and len(rest) <= 1 and (not rest or rest[0].isdigit()):
+        out, _ = call(config(), "records", rest[0] if rest else "2")
+        print(out.rstrip()); return 0
     if cmd == "list" and not rest:
+        hosted_list()
         cfg = config()
         out, _ = call(cfg, "list")
         print(out.rstrip())

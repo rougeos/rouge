@@ -6,6 +6,7 @@ export { Text } from "./text.tsx";
 export { Link } from "./link.tsx";
 export { Icon, IconContext, type IconProps, type IconMetrics } from "./icon.tsx";
 export { Pressable, type PressableProps } from "./pressable.tsx";
+export { Draggable, type DraggableProps } from "./draggable.tsx";
 export { usePressable, PressableContext, type PressableControlProps, type PressableInput, type PressableInjection, type PressableHost } from "./usePressable.ts";
 export { Button, type ButtonProps, type ButtonVariant } from "./button.tsx";
 export { IconButton, type IconButtonProps, type IconButtonVariant } from "./iconButton.tsx";
@@ -39,6 +40,8 @@ export { CommandContextMenu, type CommandContextMenuProps } from "./commandConte
 export { CommandMenuBar, type CommandMenuBarProps } from "./commandMenuBar.tsx";
 export { Popover, type PopoverProps } from "./popover.tsx";
 export { Dialog, type DialogProps } from "./dialog.tsx";
+export { QuickLook, type QuickLookProps, type QuickLookItem } from "./quickLook.tsx";
+export { useQuickLookPicture, type PictureSize, type QuickLookPicture, type QuickLookPictureController } from "./useQuickLookPicture.ts";
 export { Slider, type SliderProps } from "./slider.tsx";
 export { AnimatedNumber, type AnimatedNumberProps } from "./animatedNumber.tsx";
 export { formatNumber, type AnimatedNumberFormat, type RollDirection } from "./number-cells.ts";
@@ -46,7 +49,7 @@ export { CrossFade, type CrossFadeProps } from "./crossFade.tsx";
 export { Toolbar, ToolbarTitle, ToolbarSpace, type ToolbarProps, type ToolbarTitleProps } from "./toolbar.tsx";
 export { SearchField, type SearchFieldProps } from "./searchField.tsx";
 export { Sidebar, SIDEBAR_ROW_HEIGHT, type SidebarProps, type SidebarItem, type SidebarSection, type SidebarAction, type SidebarRowHeight } from "./sidebar.tsx";
-export { Table, type TableProps, type TableColumn, type TableSort, type SortDirection } from "./table.tsx";
+export { Table, type TableProps, type TableColumn, type TableEdit, type TableSort, type SortDirection } from "./table.tsx";
 export { List, type ListProps, type ListItem } from "./list.tsx";
 export { type SelectionMode } from "./selection.ts";
 // An app's own list (one the library's List cannot draw yet) draws its selection as the library's do.

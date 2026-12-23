@@ -72,7 +72,7 @@ cache_elements() {
   if [ "${accounts}" = homed ]; then echo rouge/accounts-homed.bst
   else printf '%s\n' rouge/accounts.bst test/accounts-test-hook.bst test/session.bst; fi
   printf '%s\n' rouge/machine-area.bst rouge/presets.bst rouge/system.bst rouge/initial-scripts.bst rouge/update.bst \
-    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst rouge/not-opened.bst \
+    rouge/initramfs.bst rouge/oci-tools.bst rouge/seal-tools.bst rouge/layerkeep.bst rouge/crash-logs.bst rouge/game-controllers.bst rouge/firmware.bst rouge/memory.bst rouge/fonts.bst rouge/not-opened.bst \
     rouge/flatpak.bst rouge/flatpak-config.bst rouge/xdg-desktop-portal.bst \
     test/autologin.bst test/dev.bst test/install.bst test/sleep-evidence.bst test/memory-tests.bst test/node-addon.bst
   # The service skeleton with its tests, and two test elements of the TEST
@@ -92,6 +92,8 @@ cache_elements() {
   # The framework's helper for system values (task T571): TEST/dev image
   # only; a small Rust build (58 crates), so in this entry.
   echo kit/system.bst
+  # The picture helper (task T675): TEST/dev image only; one crate.
+  echo rouge/picture-helper.bst
   # Our apps in the image (task T519, os/docs/apps.md): Files and the list
   # of system apps, TEST/dev image only for now; small, so in this entry.
   printf '%s\n' apps/files.bst apps/system-apps.bst

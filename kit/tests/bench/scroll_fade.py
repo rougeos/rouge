@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""What the scroll fade costs while a list scrolls (T149): the components' fade test app
+"""Its two scrollers are solid black, not sidebars: the difference it gives is not what a sidebar
+pays (T539 measured that apart: 0.3 ms a frame at most on the CPU painter, within the noise).
+
+What the scroll fade costs while a list scrolls (T149): the components' fade test app
 (packages/components/test/app/fade.tsx, built by behaviour.sh or by hand) has the same scroller with
 the fade (fd-tall) and without (fd-plain). (T149 measured a sidebar with and without; every sidebar
 has the fade since T539.) Each is glided from its top to 1,000 pt and back,

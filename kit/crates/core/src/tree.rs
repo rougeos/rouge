@@ -70,6 +70,8 @@ pub enum Effect {
     /// The nodes an `Op::Remove` deleted, the subtree's root and every descendant: a backend that
     /// keeps tables by node id removes them (T541).
     Deleted(Vec<NodeId>),
+    /// An element's `draggable` prop was given, changed or taken away.
+    Draggable(NodeId),
     /// The interface set a shared value (the `sv` op).
     Value(String, f32),
 }
@@ -212,6 +214,9 @@ impl Tree {
                 {
                     self.warnings.push(p);
                 }
+                if props.draggable.is_some() {
+                    self.effects.push(Effect::Draggable(id));
+                }
                 if kind == Kind::Image {
                     self.warnings.extend(crate::image::warnings(id, &props));
                 }
@@ -252,6 +257,9 @@ impl Tree {
                     i.multiline = props.multiline;
                     self.effects.push(Effect::InputConfigured(id));
                 }
+                if n.props.draggable != props.draggable {
+                    self.effects.push(Effect::Draggable(id));
+                }
                 n.props = props;
                 if n.kind == Kind::TList && template_changed {
                     let raw = n.raw.clone();
@@ -260,11 +268,11 @@ impl Tree {
                 self.bump(id);
                 Ok(true)
             }
-            Op::Records { id, start, delete, records } => {
+            Op::Records { id, start, delete, records, drawings } => {
                 if self.nodes.get(&id).is_none_or(|n| n.kind != Kind::TList) {
                     return Err(format!("records: not a template list {id}"));
                 }
-                self.lists.entry(id).or_default().splice(start, delete, records);
+                self.lists.entry(id).or_default().splice(start, delete, records, &drawings);
                 self.bump(id);
                 if let Some(n) = self.nodes.get(&id).filter(|n| n.props.follow_end) {
                     self.effects.push(Effect::Follow(n.key.clone(), id));

@@ -190,9 +190,11 @@ There is no build on push yet. A build is started by hand, on `main` or on a bra
 gh workflow run base.yml -R rougeos/rouge --ref <branch> -f variant=<name> -f variant-only=true
 ```
 
-With `variant-only=true` that run is the plan and one aarch64 job, `variant <name> (aarch64)`, nothing else (task T320; before it, the same run also built and linted both generic images, five more jobs, and with the tests' inputs left on, about twenty-five). Without it, the run builds the generic images as usual, with the variant job beside them. The variant job:
+With `variant-only=true` that run is the plan and one aarch64 job, `variant <name> (aarch64)`, nothing else (task T320; before it, the same run also built and linted both generic images, five more jobs, and with the tests' inputs left on, about twenty-five). Without it, the run builds the generic images as usual, with the variant job beside them. **After a merge that changes a variant's kernel, the OS coordinator starts this run once on `main`** (task T839). GitHub lets a branch restore only its own entries and `main`'s. So a kernel that `main` has saved is there for every branch, and one that only a branch has saved is built again on the next branch. Measured on the Apple variant: about 22 minutes with the kernel restored, 89 to 122 without. The run waits in a queue of its own, so it takes no place from `main`'s other runs. GitHub drops an entry that nothing has read for seven days.
 
-1. restores the caches (your kernel has an entry of its own in GitHub's cache, `own-aarch64-vkernel-<name>-...`, keyed on your folders and what your kernel shares with ours);
+The variant job:
+
+1. restores the caches (your kernel has an entry of its own in GitHub's cache, `own-aarch64-vkernel-<name>-...`, keyed on your `kernel.bst` and `relink-kit.bst`, the folders their `path:` lines name, and what your kernel shares with ours; your other files do not move it);
 2. builds the generic TEST image's owners map, then your TEST image, its owners map and the sealing tools;
 3. saves your kernel to the cache (the first build of a kernel takes about an hour);
 4. checks: `variant-check`, `kernel-check` on the kernel in your image, `bootc container lint`, and the initramfs guard (`os/tools/initramfs-check` with `os/files/bootc/initramfs-required-aarch64`);

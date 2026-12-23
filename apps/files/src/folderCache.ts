@@ -1,13 +1,42 @@
-import { constants, watch, type FSWatcher } from "node:fs";
+import { constants, fstat, watch, type FSWatcher } from "node:fs";
 import { lstat, mkdir, open, readdir, type FileHandle } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { renameWithoutReplacing } from "@rouge-kit/fs";
-import { byteNames, nameBytes } from "./byteNames.ts";
+import { promisify } from "node:util";
+import {
+  moveWithoutReplacing, openRegularFile, renameWithoutReplacing, type DirectoryIdentities, type FileFacts,
+  type identifyEntries, type MoveResult, type OpenFile, type OpenResult, type PutBackResult, type TrashResult,
+} from "@rouge-kit/fs";
+import { byteNames, isNameKey, isTextName, nameBytes, nameKey } from "./byteNames.ts";
+import { isPreviewName } from "./fileKinds.ts";
+import { folderIndex } from "./folderRows.ts";
+import { entryBytes, originalPath, readTrashItem, type HomeTrash, type TrashItem } from "./homeTrash.ts";
+import type { WindowState } from "./windowState.ts";
 
 export interface FolderEntry {
   readonly label?: string;
   readonly name: string;
   readonly kind: "directory" | "file" | "symlink" | "other";
+}
+
+export interface StaleListing {
+  readonly kind: "staleListing";
+  readonly sameListing?: Promise<boolean>;
+}
+
+type Opened = Extract<OpenResult, { kind: "opened" }>;
+const statFile = promisify(fstat);
+
+function sameFile(a: FileFacts, b: FileFacts) {
+  return a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+}
+
+function missingFolder(error: NodeJS.ErrnoException) {
+  if (error.code !== "ENOENT" && error.code !== "ENOTDIR" && error.code !== "ELOOP") throw error;
+  return undefined;
+}
+
+function staleEntry() {
+  return Object.assign(new Error(), { code: "ESTALE" });
 }
 
 export interface FolderSnapshot {
@@ -33,13 +62,7 @@ class Folder {
   dirty = false;
   isStale = false;
   hasWaitingReader = false;
-}
-
-// A typed name is one literal path component. Never interpret an internal
-// byte key here, or let UTF-8 conversion replace an unmatched surrogate.
-function isTextName(name: string): boolean {
-  return name.length > 0 && name !== "." && name !== ".."
-    && !name.includes("/") && !name.includes("\0") && !/[\ud800-\udfff]/u.test(name);
+  changedPreviews?: Set<string> | "all";
 }
 
 // One cache per Files process. Home is a trusted absolute directory. Only canonical
@@ -47,16 +70,22 @@ function isTextName(name: string): boolean {
 export class FolderCache {
   private readonly home: string;
   private readonly renameEntry: typeof renameWithoutReplacing;
+  private readonly moveEntry: typeof moveWithoutReplacing;
+  private readonly openFile: typeof openRegularFile;
   private readonly folders = new Map<string, Folder>();
   private reads = 0;
   private closed = false;
 
-  constructor(home: string, renameEntry = renameWithoutReplacing) {
+  constructor(
+    home: string, renameEntry = renameWithoutReplacing, openFile = openRegularFile, moveEntry = moveWithoutReplacing,
+  ) {
     if (!isAbsolute(home)) {
       throw new TypeError("Expected an absolute Home path");
     }
     this.home = resolve(home);
     this.renameEntry = renameEntry;
+    this.openFile = openFile;
+    this.moveEntry = moveEntry;
   }
 
   // A reader already displaying this folder may keep the last complete listing
@@ -94,6 +123,59 @@ export class FolderCache {
     return this.request(folder);
   }
 
+  // Never let a delayed watch turn the replacement at a selected name
+  // into the proof for the original. Check the accepted listing before
+  // the batch and reopen its path after it, including every ancestor.
+  async observeSelection(
+    { path, selected }: WindowState, signal: AbortSignal, identify: typeof identifyEntries,
+  ) {
+    const folder = this.folders.get(path);
+    const listing = folder?.snapshot;
+    const stamp = folder?.stamp;
+    if (!folder || !listing || !stamp || listing.error || !selected.length) return;
+    // Mounting the first view resubscribes after prepareForOpen. Without a
+    // watch that triggers another read, even for an unchanged directory.
+    // Wait at most once for that read. Never accept a new listing or stamp.
+    let waited = false;
+    const current = async () => {
+      if (!waited && !signal.aborted && !folder.watcher && folder.isStale && folder.pending) {
+        waited = true;
+        await folder.pending.promise;
+      }
+      return !signal.aborted && this.folders.get(path) === folder
+        && !folder.isStale && folder.snapshot === listing && folder.stamp === stamp;
+    };
+    if (!await current()) return;
+
+    const parent = await this.pinFolder(path);
+    let result: DirectoryIdentities;
+    let listed: ReturnType<typeof folderIndex>;
+    try {
+      const { dev, ino, mtimeNs, ctimeNs } = await parent.stat({ bigint: true });
+      if (stamp !== `${dev}:${ino}:${mtimeNs}:${ctimeNs}` || !await current()) return;
+      // Let the opening view prepare its index during the directory read.
+      listed = folderIndex(listing);
+      const names = selected.filter(name => listed.has(name));
+      if (!names.length) return;
+      result = await identify(parent, names.map(name => name.startsWith("\0") ? nameBytes(name) : name));
+      if (result.directory.kind !== "identified" || !result.directory.identity.length
+        || result.entries.length !== names.length) return;
+      if (!await current() || await this.currentStamp(path, parent) !== stamp) return;
+    } finally {
+      await parent.close();
+    }
+    if (!await current()) return;
+    let index = 0;
+    // Only requested names consume answers. Keep the original positions
+    // even if one name disappeared or another points to the same item.
+    const items = selected.map(name => {
+      if (!listed.has(name)) return;
+      const entry = result.entries[index++];
+      return entry?.kind === "identified" ? entry.identity : undefined;
+    });
+    return { parent: result.directory.identity, items };
+  }
+
   createFolder(path: string, name: string): Promise<void> {
     return this.editEntries(path, name, handle => mkdir(`/proc/self/fd/${handle.fd}/${name}`));
   }
@@ -114,6 +196,148 @@ export class FolderCache {
         default: throw Object.assign(new Error(), { code: "EIO" });
       }
     }, key);
+  }
+
+  // Keep the listed name byte-for-byte. Kit alone decides whether the
+  // destination is free, in the same operation that moves the entry.
+  async move(path: string, key: string, destination: string): Promise<MoveResult> {
+    if (process.platform !== "linux") {
+      return { kind: "unsupported" };
+    }
+    const source = this.folders.get(path);
+    const target = this.folders.get(destination);
+    const stamp = source?.stamp;
+    const identity = target?.identity;
+    if (!source || !target || !stamp || !identity || source.isStale || target.isStale) {
+      throw staleEntry();
+    }
+    if (!source.snapshot?.entries.some(entry => entry.name === key)) {
+      return { kind: "missing" };
+    }
+    const name = key.startsWith("\0") ? nameBytes(key) : key;
+    const from = await this.openDirectory(path);
+    let to: FileHandle | undefined;
+    let result: MoveResult;
+    try {
+      to = await this.openDirectory(destination);
+      const [origin, arrival] = await Promise.all([from.stat({ bigint: true }), to.stat({ bigint: true })]);
+      // The source name could have changed before its watch fired. A new
+      // sibling at the destination is harmless, but a new parent is not.
+      if (this.folders.get(path) !== source || source.isStale || source.stamp !== stamp
+        || stamp !== `${origin.dev}:${origin.ino}:${origin.mtimeNs}:${origin.ctimeNs}`
+        || this.folders.get(destination) !== target || target.isStale || target.identity !== identity
+        || identity !== `${arrival.dev}:${arrival.ino}`) {
+        throw staleEntry();
+      }
+      result = await this.moveEntry({ directory: from, name }, { directory: to, name });
+    } finally {
+      // A failure closing either read-only handle must not hide a committed
+      // move, prevent the other close or leave both listings unchanged.
+      await Promise.allSettled([from.close(), to?.close()]);
+    }
+    if (result.kind === "moved") {
+      await this.refreshEdit(path, key, destination, key);
+    }
+    return result;
+  }
+
+  // Pin the listed directory before asking Kit about this one item. A
+  // changed listing must not transfer a selection to its replacement.
+  async moveToTrash(trash: HomeTrash, path: string, listing: FolderSnapshot, name: string): Promise<
+    Exclude<TrashResult, { kind: "trashed" }> | { kind: "trashed"; undo: TrashItem }
+  > {
+    const original = originalPath(trash, path, name);
+    if (!original) return { kind: "invalidName" };
+    const folder = this.folders.get(path);
+    const stamp = folder?.stamp;
+    if (!folder || !stamp || folder.snapshot !== listing || folder.isStale
+      || !listing.entries.some(row => row.name === name)) throw staleEntry();
+
+    const parent = await this.pinFolder(path);
+    try {
+      const bytes = entryBytes(name);
+      const { directory, entries: [item] } = await trash.fs.identifyEntries(parent, [bytes]);
+      if (directory.kind === "failed") return directory;
+      if (item?.kind === "failed" || item?.kind === "missing" || item?.kind === "invalidName") return item;
+      if (directory.kind !== "identified" || !directory.identity.length
+        || item?.kind !== "identified" || !item.identity.length) return { kind: "unsupported" };
+
+      if (await this.currentStamp(path, parent) !== stamp || this.folders.get(path) !== folder
+        || folder.isStale || folder.snapshot !== listing) throw staleEntry();
+
+      // Kit compares this identity before the no-replace move. The
+      // comparison and the move are separate system calls in both directions.
+      const result = await trash.fs.moveToTrash(
+        { directory: parent, name: bytes }, trash.directory, { path: original, deletedAt: new Date() }, { item: item.identity },
+      );
+      if (result.kind !== "trashed") return result;
+      const key = nameKey(Buffer.from(result.name));
+      await this.refreshTrash(trash, path, name, key);
+      return { kind: "trashed", undo: { key, path, name, parent: directory.identity, item: item.identity } };
+    } finally {
+      await parent.close().catch(() => {});
+    }
+  }
+
+  // Undo and Put Back both re-read the record. Never let a new item in
+  // the Trash inherit the original destination of an older one.
+  async putBack(trash: HomeTrash, target: TrashItem): Promise<
+    PutBackResult | { kind: "otherParent" | "noRecord" }
+  > {
+    if (this.closed) throw staleEntry();
+    const { key, path, name, item, parent } = target;
+    const record = await readTrashItem(trash, key);
+    if (record.kind === "failed" || record.kind === "noTrash") return record;
+    if (record.kind !== "read") return { kind: "noRecord" };
+    if (!Buffer.from(record.target.item).equals(item)) return { kind: "otherItem" };
+    if (record.target.path !== path || record.target.name !== name
+      || !Buffer.from(record.target.parent).equals(parent)) return { kind: "otherParent" };
+
+    if (this.closed) throw staleEntry();
+    const destination = await this.pinFolder(path).catch(missingFolder);
+    if (!destination) return { kind: "otherParent" };
+    try {
+      const { directory } = await trash.fs.identifyEntries(destination, []);
+      if (this.closed) throw staleEntry();
+      if (directory.kind === "failed") return directory;
+      if (directory.kind !== "identified" || !Buffer.from(directory.identity).equals(parent)
+        || !await this.currentStamp(path, destination)) {
+        return { kind: "otherParent" };
+      }
+      if (this.closed) throw staleEntry();
+      const result = await trash.fs.putBack(
+        trash.directory, entryBytes(key), { directory: destination, name: entryBytes(name) }, { item },
+      );
+      if (result.kind === "restored") await this.refreshTrash(trash, path, name, key);
+      return result;
+    } finally {
+      await destination.close().catch(() => {});
+    }
+  }
+
+  private async pinFolder(path: string) {
+    const directory = await this.directory(path);
+    return directory.handle ?? open(directory.name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_DIRECTORY);
+  }
+
+  // A parent can move while Kit is reading identities. Check the path
+  // again, but keep handing the original open directory to the operation.
+  private async currentStamp(path: string, pinned: FileHandle) {
+    const current = await this.pinFolder(path).catch(missingFolder);
+    if (!current) return;
+    try {
+      const [original, now] = await Promise.all([pinned.stat({ bigint: true }), current.stat({ bigint: true })]);
+      if (original.dev === now.dev && original.ino === now.ino) {
+        return `${now.dev}:${now.ino}:${now.mtimeNs}:${now.ctimeNs}`;
+      }
+    } finally {
+      await current.close();
+    }
+  }
+
+  private async refreshTrash(trash: HomeTrash, path: string, name: string, key: string) {
+    const info = this.folders.get(trash.key + "/info");
+    await Promise.all([info && this.invalidate(info), this.refreshEdit(path, name, trash.key + "/files", key)]);
   }
 
   // Pin the directory observed by the current listing for one exclusive
@@ -146,12 +370,15 @@ export class FolderCache {
       await handle.close();
     }
 
+    await this.refreshEdit(path, source, path, name);
+  }
+
+  private async refreshEdit(path: string, source: string | undefined, destination: string, name: string) {
     // A rename can move an entire cached subtree. Recheck both sides, even
     // if an unwatched path at the new location held a missing-folder error.
     if (source !== undefined) {
-      const prefix = path ? path + "/" : "";
-      const previous = prefix + source;
-      const next = prefix + name;
+      const previous = path ? path + "/" + source : source;
+      const next = destination ? destination + "/" + name : name;
       this.folders.forEach((item, key) => {
         if (key === previous || key.startsWith(previous + "/") || key === next || key.startsWith(next + "/")) {
           void this.invalidate(item);
@@ -160,9 +387,155 @@ export class FolderCache {
     }
     // Supersede an in-flight read even when watches are unavailable.
     const current = this.folders.get(path);
-    if (current) {
-      await this.invalidate(current);
+    const target = destination !== path && this.folders.get(destination);
+    await Promise.all([current && this.invalidate(current), target && this.invalidate(target)]);
+  }
+
+  // Quick Look takes ownership on handoff, even when the panel has gone.
+  // It never waits for a thumbnail or a folder event.
+  async openForQuickLook(path: string, entry: FolderEntry, signal: AbortSignal): Promise<OpenFile> {
+    const source = await this.preview(path, entry, signal, "quickLook");
+    if ("kind" in source) {
+      throw staleEntry();
     }
+    let handedOff = false;
+    try {
+      if (await source.recheck()) {
+        throw staleEntry();
+      }
+      signal.throwIfAborted();
+      handedOff = true;
+      return source.file;
+    } finally {
+      if (!handedOff) {
+        await source.file.close();
+      }
+    }
+  }
+
+  // A thumbnail reader only borrows the file. Even after cancellation it
+  // keeps the file until it finishes. Never publish pixels for an old row.
+  async readThumbnail<T>(
+    path: string, entry: FolderEntry, signal: AbortSignal, read: (file: OpenFile) => Promise<T | undefined>,
+  ): Promise<T | StaleListing | undefined> {
+    const source = await this.preview(path, entry, signal, "thumbnail");
+    if ("kind" in source) {
+      return source;
+    }
+    try {
+      signal.throwIfAborted();
+      const picture = await read(source.file);
+      return picture === undefined ? undefined : await source.recheck() ?? picture;
+    } finally {
+      await source.file.close();
+    }
+  }
+
+  private async preview(path: string, entry: FolderEntry, signal: AbortSignal, purpose: "quickLook" | "thumbnail") {
+    const folder = this.folders.get(path);
+    const listing = folder?.snapshot;
+    const identity = folder?.identity;
+    const stamp = folder?.stamp;
+    if (!folder || !listing || !identity || !stamp || entry.kind !== "file" || !listing.entries.includes(entry)) {
+      throw staleEntry();
+    }
+    const key = entry.name;
+    const name = key.startsWith("\0") ? nameBytes(key) : key;
+    let needsCheck = purpose === "thumbnail";
+    const check = (stampChanged = false): StaleListing | undefined => {
+      signal.throwIfAborted();
+      if (this.folders.get(path) !== folder || folder.identity !== identity
+        || folder.changedPreviews === "all" || folder.changedPreviews?.has(key)
+        || (folder.snapshot !== listing && !folder.snapshot?.entries.includes(entry))) {
+        throw staleEntry();
+      }
+      if (!stampChanged && !folder.isStale && folder.snapshot === listing && folder.stamp === stamp) {
+        return;
+      }
+      // An unrelated rename can precede its event. Check the selected
+      // file twice in that case, without waiting or rescanning the folder.
+      if (purpose === "quickLook") {
+        needsCheck = true;
+        return;
+      }
+      // A thumbnail can yield its slot. A refresh already in flight may
+      // keep the same snapshot and therefore send no notification.
+      const sameListing = folder.isStale
+        ? folder.pending?.promise.then(() => !signal.aborted && this.folders.get(path) === folder
+          && !folder.isStale && folder.snapshot === listing)
+        : folder.snapshot === listing && folder.stamp !== stamp ? Promise.resolve(true) : undefined;
+      return { kind: "staleListing", sameListing };
+    };
+
+    const acquire = async (): Promise<Opened | StaleListing> => {
+      const stale = check();
+      if (stale) {
+        return stale;
+      }
+      const location = await this.directory(path);
+      const directory = location.handle ?? await open(location.name, constants.O_DIRECTORY | constants.O_NOFOLLOW | constants.O_RDONLY);
+      const checkParent = async () => {
+        const { dev, ino, mtimeNs, ctimeNs } = await directory.stat({ bigint: true });
+        if (`${dev}:${ino}` !== identity) {
+          throw staleEntry();
+        }
+        return check(stamp !== `${identity}:${mtimeNs}:${ctimeNs}`);
+      };
+      let opened: Opened | undefined;
+      try {
+        let changed: StaleListing | undefined;
+        try {
+          changed = await checkParent();
+          if (changed) {
+            return changed;
+          }
+          const result = await this.openFile(directory, name);
+          if (result.kind !== "opened") {
+            const code = result.kind === "missing" ? "ENOENT" : result.kind === "failed" ? result.code : "EINVAL";
+            throw Object.assign(new Error(), { code });
+          }
+          opened = result;
+          changed = await checkParent();
+        } finally {
+          await directory.close();
+        }
+        changed ??= check();
+        if (changed) {
+          return changed;
+        }
+        const source = opened;
+        opened = undefined;
+        return source;
+      } finally {
+        // Includes a failed parent close or cancellation during the open.
+        await opened?.file.close();
+      }
+    };
+
+    const source = await acquire();
+    if (source.kind !== "opened") {
+      return source;
+    }
+    const { file, facts } = source;
+    const recheck = async () => {
+      const stale = check();
+      if (stale || !needsCheck) {
+        return stale;
+      }
+      const current = await acquire();
+      if (current.kind === "staleListing") {
+        return current;
+      }
+      try {
+        if (!sameFile(facts, current.facts) || !sameFile(facts, await statFile(file.fd, { bigint: true }))) {
+          throw staleEntry();
+        }
+      } finally {
+        await current.file.close();
+      }
+      return check();
+    };
+    return { file, recheck };
   }
 
   // A window may open in the same turn as a rename, before the watch fires.
@@ -224,9 +597,7 @@ export class FolderCache {
       throw new Error("Folder cache closed");
     }
     for (const part of path ? path.split("/") : []) {
-      if (part.startsWith("\0")) {
-        nameBytes(part);
-      } else if (!isTextName(part)) {
+      if (!isNameKey(part)) {
         throw new TypeError("Expected a Home-relative path");
       }
     }
@@ -344,12 +715,24 @@ export class FolderCache {
       // A self-rename can arrive as "change" on macOS or name the watch
       // descriptor on Linux. In either case recheck the subtree.
       const self = !name || name.includes("\uFFFD") || name === watchedName || name === basename(path);
+      // Keep changes through superseded reads. If the watch can't identify a
+      // file or a burst outgrows the cache budget, reconsider every preview instead.
+      if (self) {
+        folder.changedPreviews = "all";
+      } else if (isPreviewName(name) && folder.changedPreviews !== "all" && folder.snapshot) {
+        folder.changedPreviews ??= new Set();
+        folder.changedPreviews.add(name);
+        if (folder.changedPreviews.size > MAX_ENTRIES) {
+          folder.changedPreviews = "all";
+        }
+      }
       if (self || event === "rename") {
         const prefix = path ? path + "/" : "";
         const child = prefix + name;
         this.folders.forEach((item, key) => {
           const affected = self ? key.startsWith(prefix) : key === child || key.startsWith(child + "/");
           if (key !== path && affected) {
+            item.changedPreviews = "all";
             void this.invalidate(item);
           }
         });
@@ -364,6 +747,7 @@ export class FolderCache {
     folder.dirty = false;
     let snapshot: FolderSnapshot;
     let identity: string | undefined;
+    let stamp: string | undefined;
     let handle: FileHandle | undefined;
     try {
       const directory = await this.directory(path);
@@ -378,7 +762,7 @@ export class FolderCache {
         return;
       }
       identity = `${dev}:${ino}`;
-      const stamp = `${identity}:${mtimeNs}:${ctimeNs}`;
+      stamp = `${identity}:${mtimeNs}:${ctimeNs}`;
       if (checkStamp && !folder.isStale && stamp === folder.stamp) {
         folder.pending?.resolve();
         folder.pending = undefined;
@@ -387,7 +771,10 @@ export class FolderCache {
         }
         return;
       }
-      folder.stamp = stamp;
+      // A window can reopen after a replacement but before the watch fires.
+      if (folder.stamp && folder.stamp !== stamp && (!folder.isStale || !folder.watcher)) {
+        folder.changedPreviews = "all";
+      }
       folder.isStale = true;
       // Reattach by path after a rename. Watch before enumerating so a change
       // during the read forces another pass before listeners see the result.
@@ -422,13 +809,21 @@ export class FolderCache {
       const items = raw ?? decoded;
       // Most changes keep the same names at the same indices. Only build
       // an index when an insertion, deletion or move shifts the later rows.
-      const previous = folder.snapshot;
+      const previous = folder.identity === identity ? folder.snapshot : undefined;
+      const changedPreviews = folder.changedPreviews;
       let byName: Map<string, FolderEntry> | undefined;
-      let isUnchanged = previous?.entries.length === items.length && !previous.error;
+      // A different file can take the same name between a Save prompt
+      // and Replace. Keep the rows but retire the old listing in that case.
+      let isUnchanged = stamp === folder.stamp && previous?.entries.length === items.length && !previous.error;
       const entries = items.map((item, index): FolderEntry => {
         const name = names ? names[index].name : decoded[index].name;
         const label = names && names[index].label !== name ? names[index].label : undefined;
         const kind = item.isDirectory() ? "directory" : item.isFile() ? "file" : item.isSymbolicLink() ? "symlink" : "other";
+        // A changed file needs a fresh row for Quick Look and any thumbnail.
+        if (changedPreviews && kind === "file" && (changedPreviews === "all" ? isPreviewName(name) : changedPreviews.has(name))) {
+          isUnchanged = false;
+          return label ? { name, kind, label } : { name, kind };
+        }
         const old = previous?.entries[index];
         if (old?.name === name && old.kind === kind && old.label === label) {
           return old;
@@ -457,7 +852,9 @@ export class FolderCache {
     const shouldNotify = folder.snapshot !== snapshot || folder.hasWaitingReader;
     folder.isStale = false;
     folder.hasWaitingReader = false;
+    folder.changedPreviews = undefined;
     folder.snapshot = snapshot;
+    folder.stamp = snapshot.error ? undefined : stamp;
     folder.identity = snapshot.error ? undefined : identity;
     folder.pending?.resolve();
     folder.pending = undefined;

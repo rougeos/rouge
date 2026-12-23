@@ -10,6 +10,10 @@ holds no privilege of its own: it reads the system bus and the session bus, and 
 server's tools, as the app's user. (So it is not a service for the outside-review rule of
 `agents/outside-reviews.md`; that changes if it ever gains a socket or a bus name.)
 
+Beside it is `kit-artwork`, which finds the picture of the song playing ("The artwork program",
+below). That one is behind a socket of the account's and reads what a player names, so a change to
+it goes to both outside readers.
+
 ## The protocol
 
 Lines of JSON on its standard output, one a message.
@@ -19,8 +23,8 @@ Lines of JSON on its standard output, one a message.
   standard error.
 - Then a line for a source each time what it holds changes:
   `{"source":"power.battery","state":"value","value":{…}}`, or `"state":"noService"` (no service
-  to ask: none running, or no system bus at all, as in a sandbox), or `"state":"unknown"` (it
-  could not read it for another reason, said on its standard error).
+  to ask: none running, or no system bus at all, as in a sandbox, or one that does not answer), or
+  `"state":"unknown"` (it could not read it for another reason, said on its standard error).
 - Its standard input is how it is ended: closed, the helper ends. A write comes as a line there,
   `{"write":"sound.output","id":7,"value":{"volume":0.4}}`, and its answer as a line out:
   `{"source":"sound.output","write":7,"result":"done"}`. The result is `done`, `refused` (with
@@ -29,14 +33,18 @@ Lines of JSON on its standard output, one a message.
   or `superseded` (a later write of the same kind replaced it before it ran, or, for the player,
   another player is shown). A write is a request: the value the app shows afterwards is the one
   read back.
+- A source that costs more than listening is served only while it is watched, and the package says
+  so: `{"watch":["player.artwork"]}`, the whole list each time it changes, `[]` for none. Until
+  then the helper serves none of them. `player.artwork` is the only one.
 - When it ends for any other reason (the bus went, it failed), every value of its family is
   unknown in the app, and the package starts it again after a pause: 1 second, doubled at each
   end to 30, and 1 again once one has run a minute.
 
-Nothing in the helper polls. Between two changes its threads sleep in a read: for power the
-runtime's on the bus and the input's; for sound the monitor's reader, the input's and the main
-loop's on its channel; for the player the runtime's (which holds its loop) and the input's. The
-checks below count their wakeups.
+Nothing in the helper polls, but for the tries at a bus or a server that is not there, a minute
+apart at most. Between two changes its threads sleep in a read: for power the runtime's on the bus
+and the input's; for sound the monitor's reader, the input's and the main loop's on its channel; for
+the player the runtime's (which holds its loop) and the input's. The checks below count their
+wakeups.
 
 ## The families
 
@@ -48,11 +56,16 @@ battery says. The helper subscribes to every signal under the service's objects 
 changes of owner, and reads the whole state again after each one; so the service going is a
 `noService` line, and its coming back (a restart, a reconnect) is read again.
 
+A connection or a subscription that fails, or has no answer in 3 seconds, is tried again by the
+helper itself, after 1 second and then twice as long each time, to 60. Meanwhile the source is
+`noService` (no bus, or a silent one) or `unknown` (the bus refused the subscription), said once.
+In a sandbox with no system bus that is a try a minute in the end; once subscribed no clock runs.
+
 The value: `isPresent` (false on a machine with no battery: the service runs, and says so, which
-is not the same as no service), `percentage` (0 to 100), `state` (`charging`, `discharging`,
-`empty`, `full`, `notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the
-battery's capacity now against its design, 0 to 100) and `chargeCycles`. Each is `null` where
-the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
+is not the same as no service; where the service does not say, the source is `unknown`, never "no
+battery"), `percentage` (0 to 100), `state` (`charging`, `discharging`, `empty`, `full`,
+`notCharging`), `timeToEmpty` and `timeToFull` (seconds), `health` (the battery's capacity now
+against its design, 0 to 100) and `chargeCycles`. Each is `null` where the service does not know it: the service says "not known" with 0 for a time, with -1 (and on
 some machines 0) for the cycles, and with 0 for the health. A null is never sent as 0.
 
 ### `sound`
@@ -90,29 +103,32 @@ nothing says which output is the default.
 
 ### `player`
 
-One source, `player.current`: the media player shown, among the players that announce themselves
+Two sources. `player.artwork` is the song's picture (below). `player.current` is the media player
+shown, among the players that announce themselves
 on the session bus by the media player interface (MPRIS, names under `org.mpris.MediaPlayer2.`).
 The helper subscribes to three things the bus filters for it, the namespace's names changing owner,
 the players' `PropertiesChanged` and their `Seeked`, so that the bus's other traffic never wakes it; it lists the
 players once at the start and reads each whole (`GetAll` of the root and the player interfaces), in
-a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody.
+a task of its own bounded at 2 seconds, so that a player that never answers holds up nobody. What
+such a read leaves out is not there, a song included; what a change leaves out is as it was.
 
 - **Which player.** The last to start playing; when it goes, the one that started before it. With
   none seen to start since the helper started, the first playing one, then the first paused one,
   then the first, in the order of their names. So two apps' helpers can show different players
   until one starts playing; the bar's is the one that matters.
 - **The value.** `isPresent` (false with no player), `player` (a number the helper counts for each
-  player, never a bus name), `name` (its `Identity`), `title` and `artist` (`xesam:title`, and
-  `xesam:artist` joined with ", "), `state` (`playing`, `paused`, `stopped`), and `canPlay`,
-  `canPause`, `canGoNext`, `canGoPrevious` (all false when its `CanControl` is); `length` and
-  `position` (below). No artwork.
+  player, never a bus name), `track` (a number it counts for each song: another when the title, the
+  artist or the player's `mpris:trackid` changes, past what is shown of them too), `name` (its
+  `Identity`), `title` and `artist` (`xesam:title`, and `xesam:artist` joined with ", "), `state`
+  (`playing`, `paused`, `stopped`), and `canPlay`, `canPause`, `canGoNext`, `canGoPrevious` (all
+  false when its `CanControl` is); `length` and `position` (below).
 - **The length and the position.** `length` is the track's `mpris:length` in seconds (to the
   millisecond), `null` for a stream with none. `position` is `{"seconds","rate"}`: where the track
   is as the line is written, and how fast it moves from there, its `Rate` while it plays and 0
   otherwise; `null` where the player gives none or does not answer. The app advances it itself:
   the package stamps when the line came on the app's own clock, so no clock crosses a process.
   A player does not signal its position as it moves, and the helper never asks on a timer: it
-  reads `Position` with the player whole, again at a change of track (`mpris:trackid`, title or
+  reads `Position` with the player whole, again at a change of track (its id, title, artists or
   length), of state or of rate, and takes a `Seeked` signal's position with no read. One read at a
   time a player, bounded at 2 seconds: a change during one has it read once more after; a seek
   during one drops its answer, the seek being as new. A new track's line waits for its position
@@ -153,6 +169,36 @@ a task of its own bounded at 2 seconds, so that a player that never answers hold
   (os/docs/flatpak-ceiling.md), so the value is its own player or none; with a `talk` grant on the
   namespace it sees them all, as it would on the bus by itself.
 
+#### `player.artwork`
+
+The picture of the song shown: `player` and `track` (the numbers of `player.current`), `side` (128)
+and `pixels`, that many rows of that many pixels of 4 bytes (red, green, blue, alpha, straight) in
+base64, or `null` for none. Its line comes after the song's own, never before, and an app shows it
+only with the song of its number.
+
+The helper opens no picture. It asks `kit-artwork` for the player shown, by its unique name on the
+bus and what it read of its song, and only while the source is watched (`helper/src/artwork.rs`):
+
+- **When:** at a new song, and at a new address for the same one. The address itself is kept as a
+  number, since it can be a megabyte of text; one longer than any that is followed is no address.
+- **A picture is that of the song it was asked for.** The program reads the player again, later than
+  the helper did. If the player then says another song or address, there is no picture and nothing is
+  kept: the player's own word of the change is the next request. With none in a second (a player whose
+  signals leave something out that its answers have, or that changes with no signal) the helper reads
+  it whole and asks once more, by what it said then. A second time is final for that song. A signal
+  that says the same as the player's last one takes nothing from what was read since.
+- **What that does not cover:** a player that keeps one file and writes the next song's picture into
+  it. The program reads the player once more when the picture is decoded, and gives none if it has
+  gone on by then. A picture written long before the player says its song is still taken for the
+  song before.
+- **One run at a time.** A newer wish ends the run there is and waits for its end; the latest is
+  the one served. An answer for another song or address than the one wanted is dropped.
+- **Limits:** for each player three starts at once and then one a second, ten for one song; for all
+  players together thirty in any minute.
+- **What is right stays:** while the song is the same its picture stays until another has come.
+- **A file named before it is written** is asked for twice more, a second and three seconds after.
+- **The last 8 pictures** are kept, in memory only.
+
 ### What a family costs at rest
 
 Measured on the remote build machine (aarch64), the helper alone, after 10 seconds with no
@@ -173,6 +219,55 @@ of `tests/player.py`'s cases, with more than thirty players come and gone, measu
 The sound helper's memory does not grow with the server: with the stand-ins, 400 clients of
 100 KB and 300 more nodes (40 MB of objects) left its anonymous memory at 3.5 MB, as before them.
 
+## The artwork program
+
+`kit-artwork` (`artwork/`) finds one picture for one request, has it decoded, and ends. The design
+and what it defends against are in
+[docs/proposals/now-playing-artwork.md](../docs/proposals/now-playing-artwork.md) (T677). This is
+its first step: a picture inside the player's message (`data:`), and a file of a sandboxed app's own
+(`file:`). It follows no web address and looks up no name.
+
+- **How it is started:** by a socket of the account's service manager,
+  `$XDG_RUNTIME_DIR/kit-artwork.sock`, one instance a connection, which is its standard input.
+- **The request** is a line: a player's unique name on the session bus, a space, and 64 hexadecimal
+  digits, a digest of the song (its id, title and artists, whole) and one of its picture's address
+  (`artwork/src/song.rs`, which the helper uses too). Never an address: it reads the player's own
+  from the bus, with who the player is.
+- **The answer** is `picture` on a line and 65,536 bytes; `none` on a line; or `changed` on a line,
+  the player now says something else than was asked for, before anything is opened or, for a file,
+  once its picture is decoded. It gives no other reason and prints nothing: a reason would tell what
+  a person listens to.
+- **Who may name a file:** a player whose process, by the descriptor the bus gives, is in the scope
+  of a running instance of a sandboxed app, whose facts say the same app and name another process
+  of that scope. Every doubt is "no": such a player may send a picture inside its message, no more.
+- **Which file:** in the app's own `/tmp`, its data folder or its runtime folder, found from the
+  folder above that the app cannot replace, with no link followed at any step.
+- **The bytes** are copied into a sealed memory file, 10 MB at most, and that is all the decoder is
+  given. The decoder is the base's picture helper (T675), with a sandbox of its own. Its answer
+  counts only if it is whole and the decoder then ends as a success.
+- **Its time** is 5 seconds in all, and a second for the request to come whole. The caller closing
+  its side ends it at once.
+
+**It is not in the image yet.** Its socket and its unit are the base's, and come once the base's
+decoder is there (T675). Until then nothing listens, and `player.artwork` is a song with no picture.
+
+What its unit must hold is in the design, "One run for one picture". Two things about it are easy to
+undo by mistake:
+
+- **Four hardening lines are left out on purpose:** `RestrictNamespaces` and `SystemCallFilter`, since
+  the decoder makes namespaces for its own sandbox, and `PrivateTmp` and the `Protect` ones, since
+  they put the program in a user namespace from which it cannot read who the player is.
+- **`OOMPolicy=continue`:** the decoder counts against the unit's memory, and when the kernel ends it
+  for that, the program must live to answer `none`.
+
+`fake-artwork/` is the same program with a stand-in for the decoder and for the control groups,
+which a check can neither install nor choose. It is never shipped, and `kit-artwork` itself reads
+no setting that changes them. `tests/artwork.py` checks it (its first lines list the cases), then
+the helper's asking of it.
+
+**Not checked there:** a real sandboxed player, the real decoder, and the unit's limits. They need
+the image.
+
 ## How it is built and checked
 
 A Cargo workspace of its own, with its own `Cargo.lock`: none of its crates enters kit's
@@ -186,14 +281,16 @@ cargo test --release --locked               # the value's rules (helper/src/powe
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
                                             # (and an app's side: needs `npm ci` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
+python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
 python3 tests/licences.py --metadata        # the crates against the list below
 ```
 
 - `fake-power/` is a stand-in for the power service, for the checks only; it is never shipped.
   `tests/power.py` starts a private bus, the stand-in and the helper, and checks each case: no
-  service, a value, a change, what is not known as null, the battery device gone, no battery, the
-  service going and coming back, the bus going, no bus at all, the input closed; and at rest no
-  line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
+  service, a value, a change, what is not known as null, the battery device gone, no battery, a
+  battery the service does not speak of, the service going and coming back, the bus going, no bus
+  at all, a bus that comes, answers or takes the subscription only later, the input closed; and at
+  rest no line and not one wakeup of any of the helper's threads in 10 seconds. Then an app's side
   (`tests/app.mjs`: Node with the package, after `npm ci` at the repository's root): the app
   starts its helper, sees a change, and neither wakes in 10 seconds at rest; the app's end ends
   its helper; and an app that imports the package and watches nothing starts no process and does
@@ -244,7 +341,10 @@ What is asked for, and nothing more:
 
 - `zbus` 5 with its default features off and `tokio` on: the bus, on Tokio rather than its default
   executor, whose pool thread wakes twice a second for ever (measured in the study, section 7).
-- `tokio` 1 with its default features off and `rt`, `sync`, `time`: a runtime of one thread.
+- `tokio` 1 with its default features off and `rt`, `sync`, `time`: a runtime of one thread; and
+  `net` and `io-util`, for the helper's connection to the artwork program.
+- `rustix` 1 (already one of zbus's) with `event`, `fs` and `process`, for `kit-artwork` alone: its
+  walk to a file, its memory file and its waits, with no unsafe code of ours.
 - `futures-lite` 2 (already one of zbus's): to merge two streams of messages.
 - `serde_json` 1: the lines.
 

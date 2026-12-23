@@ -1,13 +1,19 @@
 import { randomUUID } from "node:crypto";
 import type { LiveDb } from "@rouge-kit/live-query";
 import type { ClosingReason } from "@rouge-kit/react";
-import { nameBytes } from "./byteNames.ts";
+import { isNameKey } from "./byteNames.ts";
+import type { FolderCache } from "./folderCache.ts";
+import { confirmedSelection, selectionProof, type ObserveSelection } from "./selectionProof.ts";
 
 export interface WindowState {
   readonly path: string;
   readonly selected: readonly string[];
   readonly direction: "ascending" | "descending";
 }
+
+type FileEdit =
+  | { readonly kind: "createFolder"; readonly name: string }
+  | { readonly kind: "rename"; readonly key: string; readonly name: string };
 
 interface WindowRow {
   readonly path: string;
@@ -18,22 +24,13 @@ interface WindowRow {
 const TABLES = ["open_windows"];
 const READ = "SELECT path, selected, direction FROM open_windows WHERE window_key = ?";
 
-function validName(value: unknown): value is string {
-  if (typeof value === "string" && value.startsWith("\0")) {
-    nameBytes(value);
-    return true;
-  }
-  return typeof value === "string" && value.length > 0 && value !== "." && value !== ".."
-    && !value.includes("/") && !value.includes("\0");
-}
-
 function storedPath(path: string) {
   return path.includes("\0") ? "/" + JSON.stringify(path) : path;
 }
 
 function validate(path: string, selected: unknown, direction: string): WindowState {
-  if ((path !== "" && !path.split("/").every(validName)) ||
-      !Array.isArray(selected) || !selected.every(validName) ||
+  if ((path !== "" && !path.split("/").every(isNameKey)) ||
+      !Array.isArray(selected) || !selected.every(isNameKey) ||
       (direction !== "ascending" && direction !== "descending")) {
     throw new Error("Invalid Files window state");
   }
@@ -64,48 +61,199 @@ export class FilesWindows {
             selected TEXT NOT NULL,
             direction TEXT NOT NULL CHECK (direction IN ('ascending', 'descending'))
           ) STRICT;
-          PRAGMA user_version = 1;
         `);
-      } else if (version !== 1) {
+      }
+      if (version === 0 || version === 1) {
+        db.raw.exec(`
+          ALTER TABLE open_windows ADD COLUMN selection_proof TEXT;
+          -- An already open v1 connection can still update these columns.
+          -- It cannot invalidate a proof or pending marker on its own.
+          CREATE TRIGGER forget_selection AFTER UPDATE OF path, selected ON open_windows
+          WHEN OLD.selection_proof IS NOT NULL AND NEW.selection_proof IS OLD.selection_proof
+            AND (NEW.path <> OLD.path OR NEW.selected <> OLD.selected)
+          BEGIN
+            UPDATE open_windows SET selection_proof = NULL WHERE window_key = NEW.window_key;
+          END;
+          PRAGMA user_version = 2;
+        `);
+      } else if (version !== 2) {
         throw new Error("Unsupported Files database version");
       }
     });
   }
 
+  // Check while holding the write transaction. Another process may
+  // have upgraded this database since this connection opened it.
+  private write(sql: string, values: (string | null)[]) {
+    return this.db.transaction(() => {
+      if (this.db.get<{ user_version: number }>("PRAGMA user_version")?.user_version !== 2) {
+        throw new Error("Unsupported Files database version");
+      }
+      return this.db.run(sql, values, TABLES);
+    });
+  }
+
   // Bind once at startup, outside a write transaction. Only an explicit key
   // restores an existing window. A fresh launch never borrows another key.
-  open(key = this.create()) {
+  open(key = this.create(), observe?: ObserveSelection) {
     const entry = this.db.entry(READ, [key], TABLES);
-    const get = () => {
+    const saved = () => {
       const row = this.db.current(entry)[0];
       if (!row) {
         throw new Error("Unknown Files window");
       }
       return this.decode(key, row);
     };
-    get();
+    // Keep the original names on disk if the folder is offline. They
+    // must never reach the view until each item has been confirmed.
+    const initial = saved();
+    // Sorting changes the snapshot, but not which names the proof covers.
+    const sameSelection = (state: WindowState) => state.path === initial.path
+      && state.selected.length === initial.selected.length
+      && state.selected.every((name, index) => initial.selected[index] === name);
+    let visible: readonly string[] | undefined = initial.selected.length ? [] : undefined;
+    let shown: WindowState | undefined;
+    let last: WindowState | undefined;
+    const get = () => {
+      const current = saved();
+      if (!visible) return current;
+      if (!shown || last !== current) {
+        last = current;
+        shown = Object.freeze({ ...current, selected: Object.freeze(sameSelection(current) ? visible : []) });
+      }
+      return shown;
+    };
     // Keep the entry live through async preload, before React subscribes.
     const listeners = new Set<() => void>();
-    const stop = this.db.subscribe(entry, () => listeners.forEach(notify => notify()));
+    // A visit away and back can leave identical values in SQLite. Observe
+    // each committed change while following the result of a file operation.
+    let following: { readonly row: WindowRow } | undefined;
+    const stop = this.db.subscribe(entry, () => {
+      if (following) {
+        const row = this.db.current(entry)[0];
+        if (row?.path !== following.row.path || row.selected !== following.row.selected) {
+          following = undefined;
+        }
+      }
+      listeners.forEach(notify => notify());
+    });
     let finished = false;
+    let pending = new AbortController();
+    const restore = async (signal: AbortSignal) => {
+      if (!visible || !observe) return;
+      const row = this.db.get<{ selection_proof: string | null }>(
+        "SELECT selection_proof FROM open_windows WHERE window_key = ?", [key],
+      );
+      const proof = row?.selection_proof;
+      if (!proof) return;
+      const confirmed = await confirmedSelection(initial, proof, observe, signal);
+      if (signal.aborted || !confirmed.length || !sameSelection(saved()) || !this.db.get(
+        "SELECT 1 FROM open_windows WHERE window_key = ? AND selection_proof = ?", [key, proof],
+      )) return;
+      visible = confirmed;
+      shown = undefined;
+      listeners.forEach(notify => notify());
+    };
+    const update = (change: Partial<WindowState>) => {
+      if (finished) {
+        throw new Error("Files window no longer open");
+      }
+      if (change.path === undefined && change.selected === undefined) {
+        if (change.direction) {
+          this.write("UPDATE open_windows SET direction = ? WHERE window_key = ?", [change.direction, key]);
+        }
+        return;
+      }
+      following = undefined;
+      const original = saved();
+      const before = get();
+      const next = { ...before, ...change };
+      if (next.path !== before.path && !change.selected) next.selected = [];
+      // A marker cannot restore anything. Only this capture can replace
+      // it, even if an old process switches A → B → A while we wait.
+      const marker = observe && next.selected.length ? randomUUID() : null;
+      const masked = visible;
+      visible = undefined;
+      const prior = pending;
+      pending = new AbortController();
+      const capture = pending.signal;
+      try {
+        this.persist(key, next, marker);
+      } catch (error) {
+        visible = masked;
+        pending = prior;
+        throw error;
+      }
+      prior.abort();
+      // Saving the same names while they were hidden changes only
+      // the view. No live query change will publish that choice.
+      if (masked && original === saved()) listeners.forEach(notify => notify());
+      if (capture.aborted || !observe || !marker) return;
+      const remember = async () => {
+        const current = saved();
+        const result = await observe(current, capture);
+        if (capture.aborted) return;
+        const proof = result && selectionProof(current, result);
+        this.write("UPDATE open_windows SET selection_proof = ? WHERE window_key = ? AND selection_proof = ?",
+          [proof ?? null, key, marker]);
+      };
+      void remember().catch(() => { /* Keeping the marker cannot restore a selection. */ });
+    };
     return {
+      restored: restore(pending.signal).catch(() => { /* Keep unconfirmed names hidden. */ }),
       key,
       get,
+      cancelRestore() {
+        if (visible) pending.abort();
+      },
       subscribe(notify: () => void) {
         listeners.add(notify);
         return () => { listeners.delete(notify); };
       },
-      update: (change: Partial<WindowState>) => {
+      update,
+      // Keep file errors intact. Once the change succeeds, a
+      // selection write failure must never invite repeating the operation.
+      edit: async (
+        cache: Pick<FolderCache, "createFolder" | "rename">, change: FileEdit,
+      ): Promise<"selected" | "superseded" | "notSaved"> => {
         if (finished) {
           throw new Error("Files window no longer open");
         }
-        this.save(key, { ...get(), ...change });
+        const { path, selected } = get();
+        if (change.kind === "rename" && (selected.length !== 1 || selected[0] !== change.key)) {
+          throw Object.assign(new Error("Selection changed"), { code: "ESTALE" });
+        }
+        const { name } = change;
+        const operation = { row: this.db.current(entry)[0] };
+        following = operation;
+        try {
+          if (change.kind === "rename") {
+            await cache.rename(path, change.key, name);
+          } else {
+            await cache.createFolder(path, name);
+          }
+          if (following !== operation) {
+            return "superseded";
+          }
+          try {
+            update({ selected: [name] });
+            return "selected";
+          } catch {
+            return "notSaved";
+          }
+        } finally {
+          if (following === operation) {
+            following = undefined;
+          }
+        }
       },
       finish: (reason: ClosingReason) => {
         if (finished) {
           return;
         }
         finished = true;
+        following = undefined;
+        pending.abort();
         stop();
         listeners.clear();
         if (reason === "closed") {
@@ -123,7 +271,8 @@ export class FilesWindows {
   create(path = ""): string {
     validate(path, [], "ascending");
     const key = randomUUID();
-    this.db.run("INSERT INTO open_windows VALUES (?, ?, '[]', 'ascending')", [key, storedPath(path)], TABLES);
+    this.write("INSERT INTO open_windows (window_key, path, selected, direction) VALUES (?, ?, '[]', 'ascending')",
+      [key, storedPath(path)]);
     return key;
   }
 
@@ -160,10 +309,14 @@ export class FilesWindows {
   }
 
   save(key: string, state: WindowState): void {
+    this.persist(key, state, null);
+  }
+
+  private persist(key: string, state: WindowState, marker: string | null) {
     const { path, selected, direction } = validate(state.path, state.selected, state.direction);
-    const result = this.db.run(
-      "UPDATE open_windows SET path = ?, selected = ?, direction = ? WHERE window_key = ?",
-      [storedPath(path), JSON.stringify(selected), direction, key], TABLES,
+    const result = this.write(
+      "UPDATE open_windows SET path = ?, selected = ?, direction = ?, selection_proof = ? WHERE window_key = ?",
+      [storedPath(path), JSON.stringify(selected), direction, marker, key],
     );
     if (!result.changes) {
       throw new Error("Files window no longer open");
@@ -171,7 +324,7 @@ export class FilesWindows {
   }
 
   retire(key: string): void {
-    this.db.run("DELETE FROM open_windows WHERE window_key = ?", [key], TABLES);
+    this.write("DELETE FROM open_windows WHERE window_key = ?", [key]);
     this.decoded.delete(key);
   }
 }

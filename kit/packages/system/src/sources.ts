@@ -2,6 +2,7 @@
 // the helper's family that serves it and turns the helper's JSON into its type, or, where the
 // value is in files alone, reads it in the app's own process; the list grows by need, and is never
 // a general binding to the bus.
+import { observeRunningApps, type RunningApp } from "./runningApps.ts";
 import { observeStandardFolders, type StandardFolders } from "./standardFolders.ts";
 
 /** What a source holds: not known yet (or the helper is away), no service to ask, or a value. */
@@ -18,8 +19,9 @@ export interface OwnSource<T> {
   readonly family: string;
   readonly name: string;
   /** Calls `onValue` with the value once it is read, never at once, and with each new one, until
-   *  the returned function is called. */
-  readonly observe: (onValue: (value: T) => void) => () => void;
+   *  the returned function is called; `onNoService` where what it reads is not there, until a next
+   *  `onValue`. */
+  readonly observe: (onValue: (value: T) => void, onNoService: () => void) => () => void;
 }
 
 export interface HelperSource<T> {
@@ -30,6 +32,9 @@ export interface HelperSource<T> {
   /** The value from the helper's JSON. `at` is when its line came, on this process's
    *  `performance.now()`: stamped once, as the line is read, and kept with the value. */
   readonly read: (json: unknown, at: number) => T;
+  /** Served only while it is watched, which the helper is told: serving it costs more than
+   *  listening does. */
+  readonly isOnDemand?: boolean;
 }
 
 /** A source that takes writes of `W`: a request, whose answer is the value read back. */
@@ -126,6 +131,9 @@ export interface MediaPlayer {
   /** A number the helper gives the player shown; a write names it, so that a press lands on the
    *  player it was made on, or on none. */
   readonly player: number | undefined;
+  /** A number the helper gives the song: another when its title, its artist or the player's own id
+   *  for it changes. `player.artwork` names its song by it. */
+  readonly track: number | undefined;
   /** The player's own name ("Music"). */
   readonly name: string | undefined;
   readonly title: string | undefined;
@@ -187,6 +195,7 @@ function readMediaPlayer(json: unknown, at: number): MediaPlayer {
   return {
     isPresent,
     player: isPresent ? numberOf(o.player) : undefined,
+    track: isPresent ? numberOf(o.track) : undefined,
     name: text(o.name),
     title: text(o.title),
     artist: text(o.artist),
@@ -207,10 +216,51 @@ const current: WritableSource<MediaPlayer, MediaPlayerWrite> = {
   write: (value) => ({ action: value.action, player: value.player }),
 };
 
-/** The player family: the media player shown. */
-export const player = { current } as const;
+/** The picture of the song shown. It comes after the song: until its `track` is that of
+ *  `player.current`, it is another song's. */
+export interface MediaArtwork {
+  /** The player and the song it is of, by their numbers in `player.current`; undefined with none. */
+  readonly player: number | undefined;
+  readonly track: number | undefined;
+  /** Undefined while there is none: not come yet, or none to come, which nothing tells apart. */
+  readonly pixels: MediaArtworkPixels | undefined;
+}
+
+/** A square picture's pixels, as the renderer's `decodedImage` takes them: red, green, blue and
+ *  alpha, a byte each, the alpha straight, the top row first. */
+export interface MediaArtworkPixels {
+  readonly width: number;
+  readonly height: number;
+  readonly rgba: Uint8Array;
+}
+
+/** The longest side taken from the helper, in pixels. */
+const MAX_ARTWORK_SIDE = 512;
+
+function readMediaArtworkPixels(side: unknown, base64: unknown): MediaArtworkPixels | undefined {
+  if (typeof base64 !== "string" || typeof side !== "number" || !Number.isInteger(side) || side < 1 || side > MAX_ARTWORK_SIDE) {
+    return undefined;
+  }
+  const rgba = Buffer.from(base64, "base64");
+  return rgba.length === side * side * 4 ? { width: side, height: side, rgba } : undefined;
+}
+
+function readMediaArtwork(json: unknown): MediaArtwork {
+  const o = (typeof json === "object" && json !== null ? json : {}) as Record<string, unknown>;
+  return { player: numberOf(o.player), track: numberOf(o.track), pixels: readMediaArtworkPixels(o.side, o.pixels) };
+}
+
+const artwork: HelperSource<MediaArtwork> = { family: "player", name: "player.artwork", read: readMediaArtwork, isOnDemand: true };
+
+/** The player family: the media player shown, and its song's picture. */
+export const player = { current, artwork } as const;
 
 const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders.standard", observe: observeStandardFolders };
 
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
+
+const running: OwnSource<readonly RunningApp[]> = { family: "apps", name: "apps.running", observe: observeRunningApps };
+
+/** The apps family: the apps that run in the person's session, and what each uses. */
+export const apps = { running } as const;
