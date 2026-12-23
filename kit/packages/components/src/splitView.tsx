@@ -28,7 +28,7 @@ import { Column } from "./column.tsx";
 import { Draggable } from "./draggable.tsx";
 import { Row } from "./row.tsx";
 import { widthLimits } from "./split-widths.ts";
-import { WindowAloneContext } from "./window-context.ts";
+import { useInWindowCard, useWindowLayout, WindowAloneContext } from "./window-context.ts";
 
 //
 // Types.
@@ -118,13 +118,28 @@ const Content = tiwi(Column)`
   shrink-0
 `;
 
-// The divider of the pane before, 7 pt centered on the line between the two.
+// The divider of the pane before, 7 pt centered on the line between the two. The focus's ring is
+// inside it: beside a card there is no more room.
 const Divider = tiwi.view`
   absolute
   top-0
   bottom-0
   -start-1
   w-[7px]
+  rounded-full
+  focus-visible:ring-2
+  ring-focus-ring
+  ring-inset
+`;
+
+// Over the last point of the pane before. Two cards have a gap between them, and no line.
+const Line = tiwi.view`
+  absolute
+  top-0
+  bottom-0
+  start-[3px]
+  w-px
+  bg-line-0
 `;
 
 // A point in size, since what has none is not drawn, and has no place.
@@ -138,6 +153,9 @@ const WidthMark = tiwi(Draggable)`
 
 export const SplitView: FC<SplitViewProps> = props => {
   const { panes, testID, onResize, onCollapsedChange } = props;
+  const windowLayout = useWindowLayout();
+  const isInCard = useInWindowCard();
+  const hasLines = windowLayout === "divided" || isInCard;
   const name = useRef(`split-${++splitCount}`).current;
   const [held, setHeld] = useState<Held | undefined>(undefined);
   // The window may have another size since the last render: the divider that takes the focus says its
@@ -258,7 +276,9 @@ export const SplitView: FC<SplitViewProps> = props => {
         }}
         onBlur={() => { focusedDivider.current = undefined; }}
         testID={testID && `${testID}-divider-${pane.id}`}
-      />
+      >
+        {hasLines ? <Line role="none" /> : undefined}
+      </Divider>
     );
   };
 
