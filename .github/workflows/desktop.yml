@@ -44,6 +44,11 @@ on:
       - kit/packages/components/src/scale.ts
       - .github/workflows/desktop.yml
   workflow_dispatch:
+    inputs:
+      x86_64:
+        description: Run the compositor's four parts on x86_64 too (main always does, after a landing)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -136,6 +141,8 @@ jobs:
     if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.plan.outputs.run == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
+    env:
+      ARCH: arm64
     strategy:
       fail-fast: false
       matrix:
@@ -143,7 +150,7 @@ jobs:
     defaults:
       run:
         working-directory: desktop/compositor
-    steps:
+    steps: &compositor-steps
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
@@ -193,12 +200,30 @@ jobs:
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: desktop-headless-check-arm64-part${{ matrix.part }}
+        name: desktop-headless-check-${{ env.ARCH }}-part${{ matrix.part }}
         path: |
           build/headless-check.log
           build/desktop-pictures
         retention-days: 14
         if-no-files-found: ignore
+
+  # The same four parts on x86_64 (T990).
+  compositor-x86_64:
+    name: compositor (x86_64, part ${{ matrix.part }})
+    needs: plan
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || inputs.x86_64) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ARCH: x86_64
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: desktop/compositor
+    steps: *compositor-steps
 
   # The portal backend (T340; desktop/portal/README.md).
   portal-arm64:
