@@ -8,7 +8,7 @@ import { mkdirSync, renameSync, statSync, symlinkSync, utimesSync, writeFileSync
 import { open, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { copyWithoutReplacing, identifyEntries } from "../src/index.ts";
-import { folder, hex } from "./folder.mjs";
+import { folder, hex, provingPlace } from "./folder.mjs";
 import { needsNative } from "./native.mjs";
 
 const { reason, skip } = needsNative("copyWithoutReplacing");
@@ -17,9 +17,9 @@ const MIB = 1 << 20;
 const content = (size) => Buffer.alloc(size, Buffer.from(Array.from({ length: 251 }, (_, i) => i)));
 
 /** The folders Work and Archive of a person, made up. */
-async function folders(t) {
-  const work = await folder(t);
-  const archive = await folder(t);
+async function folders(t, place) {
+  const work = await folder(t, place);
+  const archive = await folder(t, place);
   const copy = (from, to, options) => copyWithoutReplacing({ directory: work.handle, name: from }, { directory: archive.handle, name: to }, options);
   return { work, archive, copy };
 }
@@ -87,14 +87,10 @@ test("a refusal says why and leaves both sides as they were", { skip }, async (t
 });
 
 test("only the file that is meant is copied", { skip }, async (t) => {
-  const { work, archive, copy } = await folders(t);
+  const { work, archive, copy } = await folders(t, await provingPlace());
   work.write("a", "seen");
   const { entries: [seen] } = await identifyEntries(work.handle, ["a"]);
   assert.deepEqual(await copy("a", "b", { item: Buffer.from("any") }), { kind: "otherItem" });
-  if (seen.kind !== "identified") {
-    t.diagnostic("nothing proves an item in the temporary folder");
-    return;
-  }
   assert.equal((await copy("a", "b", { item: seen.identity })).kind, "copied");
   // A save that replaces the file.
   work.write("new", "saved since");
