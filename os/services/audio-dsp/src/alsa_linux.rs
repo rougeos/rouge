@@ -281,7 +281,6 @@ pub struct AlsaControlGuard<B: CtlBackend = OsCtlFd> {
     unlock_id: SndCtlElemId,
     unlock_type: i32,
     unlock_magic: i64,
-    unlock_accepts_zero: bool,
     activity_ctl: Option<ActivityCtl>,
     volume_controls: Vec<VolumeControl>,
     volume_numids: Vec<u32>,
@@ -322,6 +321,12 @@ impl<B: CtlBackend> AlsaControlGuard<B> {
         used.insert(unlock_id.numid);
         let uinfo = Self::query_scalar(&backend, unlock_id, &kg.unlock_control)?;
         let (u_min, u_max, _) = uinfo.integer_range().ok_or("unlock control non-integer")?;
+        if !(u_min <= 0 && 0 <= u_max) {
+            return Err(format!(
+                "unlock control '{}' range {u_min}..={u_max} does not accept revoking write 0",
+                kg.unlock_control
+            ));
+        }
         let unlock_magic = unlock_magic_for_range(kg.unlock_magic, u_min, u_max)?;
 
         let activity_ctl = match kg.activity_control.as_deref() {
@@ -348,7 +353,7 @@ impl<B: CtlBackend> AlsaControlGuard<B> {
         let volume_controls: Vec<VolumeControl> = driver_ids.iter().copied().map(VolumeControl::placeholder).collect();
         let mut g = Self {
             backend, unlock_name: kg.unlock_control.clone(), unlock_id, unlock_type: uinfo.elem_type,
-            unlock_magic, unlock_accepts_zero: u_min <= 0 && 0 <= u_max, activity_ctl,
+            unlock_magic, activity_ctl,
             volume_controls, volume_numids, locked_ids: Vec::new(),
             safe_cdb: profile.safe_gain_cdb, max_cdb: profile.max_gain_cdb,
             step_cdb: profile.amp_step_cdb, lease_timeout_ms: kg.lease_timeout_ms,
@@ -485,7 +490,6 @@ impl<B: CtlBackend> AlsaControlGuard<B> {
     }
 
     pub fn revoke_unlock(&mut self) -> Result<bool, LeaseError> {
-        if !self.unlock_accepts_zero { return Ok(false); }
         let mut rev = SndCtlElemValue { id: self.unlock_id, ..SndCtlElemValue::default() };
         rev.set_int_slot(self.unlock_type, 0, 0);
         self.backend.elem_write(&mut rev)

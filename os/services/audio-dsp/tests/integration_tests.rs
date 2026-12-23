@@ -2507,37 +2507,32 @@ mod linux_backend_tests {
         );
         let _ = g_a.safe_shutdown();
 
-        // Case B (F3): Unrevocable unlock (unlock_min = 1 => !unlock_accepts_zero) ->
-        // revoke_unlock returns Ok(false), so lease_active MUST remain true with last_grant_mono_ns = None,
-        // and safe_shutdown BEFORE any ping_unlock MUST hold ELEM_LOCK for full lease_timeout_ms + margin (300 ms)!
+        // Case B: Non-revocable unlock control (unlock_min = 1 => 0 outside range) MUST be refused
+        // cleanly at open_with BEFORE locking any controls.
         let st_b = FakeCtlState::new(1);
-        let mut g_b = AlsaControlGuard::open_with(
+        let err_b = AlsaControlGuard::open_with(
             FakeCtlBackend(st_b.clone()),
             0,
             "/dev/snd/controlC0",
             &profile,
         )
-        .unwrap();
-        assert!(g_b.lease_active(), "F3: unconfirmed revoke must leave lease_active=true");
-        assert_eq!(g_b.last_grant_mono_ns(), None);
-        st_b.borrow_mut().ops.clear();
-        g_b.safe_shutdown().unwrap();
-        assert_eq!(
-            st_b.borrow().ops,
-            vec![
-                "write:10=153",
-                "write:11=153",
-                "wait_monotonic_ns:300000000",
-                "unlock:11",
-                "unlock:10",
-                "unlock:1",
-            ]
+        .err()
+        .expect("unlock control that does not accept revoking write 0 must be refused at open");
+        assert!(
+            err_b.contains("does not accept revoking write 0"),
+            "plain refusal message required, got: {err_b}"
+        );
+        assert!(
+            !st_b.borrow().ops.iter().any(|o| o.starts_with("lock:")),
+            "non-revocable device must be refused before locking controls: {:?}",
+            st_b.borrow().ops
         );
 
-        // Case C (F3): open_with fails AFTER locking controls (startup clamp readback fails) when
-        // revoke cannot confirm Ok(true) -> Drop runs safe_shutdown and MUST hold full 300 ms BEFORE unlock!
-        let st_c = FakeCtlState::new(1);
+        // Case C (F3): open_with fails AFTER locking controls (startup clamp readback fails) and
+        // revoke_unlock fails (EIO) -> Drop runs safe_shutdown and MUST hold full 300 ms BEFORE unlock!
+        let st_c = FakeCtlState::new(0);
         st_c.borrow_mut().readback_override = Some((10, 200)); // fail open()'s verified clamp!
+        st_c.borrow_mut().fail_revoke_eio = true; // revoke fails -> unconfirmed predecessor lease!
         let res_c = AlsaControlGuard::open_with(
             FakeCtlBackend(st_c.clone()),
             0,
@@ -2549,7 +2544,7 @@ mod linux_backend_tests {
         let wait_idx = ops_c
             .iter()
             .position(|o| o == "wait_monotonic_ns:300000000")
-            .expect("F3: Drop after open() failure must hold full lease_timeout_ms + margin");
+            .expect("F3: Drop after open() failure with unconfirmed revoke must hold full lease_timeout_ms + margin");
         let first_unlock_idx = ops_c
             .iter()
             .position(|o| o.starts_with("unlock:"))
@@ -2591,10 +2586,14 @@ mod linux_backend_tests {
             ]
         );
         assert_eq!(g_a.locked_count(), 0);
+        // Idempotent second call does nothing.
+        st_a.borrow_mut().ops.clear();
+        g_a.safe_shutdown().unwrap();
+        assert!(st_a.borrow().ops.is_empty());
 
-        // Subcase B (F4): Active unrevocable lease -> monotonic clock advances 70 ms after ping_unlock
-        // -> exact order: clamp(10), clamp(11), wait_monotonic_ns(230 ms = 180 + 50 margin), unlock(11..1)!
-        let st_b = FakeCtlState::new(1);
+        // Subcase B: Active lease where revoke fails (EIO) after 70 ms ->
+        // exact order: clamp(10), clamp(11), revoke_fail, wait_monotonic_ns(230 ms = 180 + 50 margin), unlock(11..1), returns Err!
+        let st_b = FakeCtlState::new(0);
         let mut g_b = AlsaControlGuard::open_with(
             FakeCtlBackend(st_b.clone()),
             0,
@@ -2605,25 +2604,30 @@ mod linux_backend_tests {
         g_b.ping_unlock().unwrap();
         assert_eq!(g_b.last_grant_mono_ns(), Some(5_000_000_000));
         st_b.borrow_mut().mono_ns = 5_070_000_000; // 70 ms elapsed => 230 ms remaining (incl. 50 ms margin)
+        st_b.borrow_mut().fail_revoke_eio = true;
         st_b.borrow_mut().ops.clear();
-        g_b.safe_shutdown().unwrap();
+        let err_b = g_b
+            .safe_shutdown()
+            .expect_err("failed revoke during active lease must return Err");
+        assert!(err_b.contains("revoke failed during active lease"));
         assert_eq!(
             st_b.borrow().ops,
             vec![
                 "write:10=153",
                 "write:11=153",
+                "revoke_fail",
                 "wait_monotonic_ns:230000000",
                 "unlock:11",
                 "unlock:10",
                 "unlock:1",
             ]
         );
-        // Idempotent second call does nothing.
+        // Idempotent second call returns the same cached Err without repeating ioctls.
         st_b.borrow_mut().ops.clear();
-        g_b.safe_shutdown().unwrap();
+        assert!(g_b.safe_shutdown().is_err());
         assert!(st_b.borrow().ops.is_empty());
 
-        // Subcase C: Active revocable lease where revoke returns EIO ->
+        // Subcase C: Active revocable lease where revoke returns EIO after 100 ms ->
         // exact order: clamp(10), clamp(11), revoke_fail, wait_monotonic_ns(200 ms), unlock(11..1), returns Err!
         let st_c = FakeCtlState::new(0);
         let mut g_c = AlsaControlGuard::open_with(
@@ -2792,8 +2796,8 @@ mod linux_backend_tests {
     #[test]
     fn test_f1_guard_shutdown_hold_sub_ms_and_margin() {
         let profile = sample_two_driver_profile(false);
-        let st = FakeCtlState::new(1);
-        // Grant at 5000.9 ms; shutdown at 5250.1 ms => 249.2 ms elapsed (< 250 ms, PLUS 50 ms margin = 50.8 ms remaining!).
+        let st = FakeCtlState::new(0);
+        // Grant at 5000.9 ms; revoke fails (EIO) at 5250.1 ms => 249.2 ms elapsed (< 250 ms, PLUS 50 ms margin = 50.8 ms remaining!).
         st.borrow_mut().mono_ns = 5_000_900_000;
         let mut g = AlsaControlGuard::open_with(
             FakeCtlBackend(st.clone()),
@@ -2804,8 +2808,12 @@ mod linux_backend_tests {
         .unwrap();
         g.ping_unlock().unwrap();
         st.borrow_mut().mono_ns = 5_250_100_000;
+        st.borrow_mut().fail_revoke_eio = true;
         st.borrow_mut().ops.clear();
-        g.safe_shutdown().unwrap();
+        let err = g
+            .safe_shutdown()
+            .expect_err("failed revoke during active lease must return Err");
+        assert!(err.contains("revoke failed during active lease"));
         assert_eq!(
             st.borrow().held_monotonic_ns,
             vec![50_800_000],
@@ -3365,5 +3373,148 @@ fn test_f7_event_wakeup_burst_is_rate_bounded_and_unit_drops_nice() {
     assert!(
         !unit.lines().any(|l| l.trim().starts_with("Nice=")),
         "F7 (N:S4): unit must not elevate priority with Nice="
+    );
+}
+
+// ============================================================================
+// Removal-test coverage for handle_err/stop, check_lapse/Fatal, loop-top stop,
+// and ControlInfoChanged post-refresh lapse
+// ============================================================================
+
+#[test]
+fn test_handle_err_failed_rollback_at_stop_returns_err() {
+    let profile = sample_two_driver_profile(false);
+
+    // Both Transient and Fatal rollback failures when stop_requested() is true inside handle_err
+    // MUST return Err (never Ok(LeaseExit::Stop)).
+    for rb_err in [
+        LeaseError::Transient("clamp EBUSY on stop".to_string()),
+        LeaseError::Fatal("clamp EIO on stop".to_string()),
+    ] {
+        let mut ops = FakeLeaseOps::new(false);
+        ops.steps.push_back(ScriptStep {
+            advance_ms: 20,
+            event: LeaseEvent::TransientFault("poll transient".to_string()),
+            set_activity: None,
+            set_stop: true,
+        });
+        ops.fail_clamp_queue.push_back(Some(rb_err.clone()));
+        let err = run_lease_loop(&profile, &mut ops).expect_err(
+            "failed rollback during handle_err when stop_requested must NEVER return Ok(Stop)",
+        );
+        assert!(
+            err.contains(&rb_err.into_message()),
+            "expected rollback error detail, got: {err}"
+        );
+    }
+}
+
+#[test]
+fn test_check_lapse_fatal_rollback_failure_returns_err_immediately() {
+    let profile = sample_two_driver_profile(false);
+    let mut ops = FakeLeaseOps::new(false);
+    // Advance across lapse_ms (225 ms) so top-of-Unlocked check_lapse triggers rollback.
+    ops.push(240, LeaseEvent::Timeout);
+    // First rollback fails Fatal; subsequent retries WOULD succeed if Fatal were swallowed into Lapsed!
+    ops.fail_clamp_queue
+        .push_back(Some(LeaseError::Fatal("clamp EIO on lapse".to_string())));
+    ops.fail_clamp_queue.push_back(None);
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+
+    let err = run_lease_loop(&profile, &mut ops)
+        .expect_err("Fatal rollback error inside check_lapse must NEVER be swallowed into Lapsed");
+    assert!(err.contains("clamp EIO on lapse"), "err={err}");
+}
+
+#[test]
+fn test_loop_top_stop_while_unlocked_rolls_back_before_exit() {
+    let profile = sample_two_driver_profile(false);
+
+    // Case 1: Stop arrives during steady renewal's ping_unlock -> next iteration starts at loop top
+    // while still Unlocked -> MUST clamp and revoke before returning Ok(Stop)!
+    {
+        let mut ops = FakeLeaseOps::new(false);
+        ops.push(90, LeaseEvent::Timeout); // >= ping_ms (80), < lapse_ms (225) -> steady renewal
+        ops.stop_on_ping_call = Some(2); // stop set during renewal ping #2 -> loop top sees stop while Unlocked!
+
+        let exit = run_lease_loop(&profile, &mut ops)
+            .expect("clean stop at loop top after renewal must succeed");
+        assert_eq!(exit, LeaseExit::Stop);
+        assert!(
+            !ops.kernel_unlocked,
+            "loop-top stop while Unlocked MUST revoke lease before returning Stop"
+        );
+        assert_eq!(
+            ops.ops.iter().rev().take(2).cloned().collect::<Vec<_>>(),
+            vec!["revoke_unlock".to_string(), "clamp_safe".to_string()],
+            "loop-top stop while Unlocked MUST end with clamp_safe + revoke_unlock: {:?}",
+            ops.ops
+        );
+    }
+
+    // Case 2: Same loop-top stop while Unlocked, but rollback fails -> MUST return Err (never Ok(Stop))!
+    {
+        let mut ops = FakeLeaseOps::new(false);
+        ops.push(90, LeaseEvent::Timeout);
+        ops.stop_on_ping_call = Some(2);
+        ops.fail_clamp_queue
+            .push_back(Some(LeaseError::Fatal("clamp EIO at loop-top stop".to_string())));
+
+        let err = run_lease_loop(&profile, &mut ops)
+            .expect_err("loop-top stop while Unlocked with failing rollback must return Err");
+        assert!(err.contains("clamp EIO at loop-top stop"), "err={err}");
+    }
+}
+
+#[test]
+fn test_control_info_changed_post_refresh_lapse_aborts_ceiling_write() {
+    let profile = sample_two_driver_profile(false);
+    let mut ops = FakeLeaseOps::new(false);
+    // 1st refresh_unlocked (inside first unlock): 0 ms.
+    ops.advance_ms_on_refresh_unlocked.push_back(0);
+    // 2nd refresh_unlocked (inside ControlInfoChanged): stalls 240 ms (20 + 240 = 260 >= lapse 225 & lease 250!).
+    ops.advance_ms_on_refresh_unlocked.push_back(240);
+    ops.push(20, LeaseEvent::ControlInfoChanged);
+    ops.steps.push_back(ScriptStep {
+        advance_ms: 10,
+        event: LeaseEvent::StopRequested,
+        set_activity: None,
+        set_stop: true,
+    });
+
+    let exit = run_lease_loop(&profile, &mut ops)
+        .expect("ControlInfoChanged post-refresh lapse must roll back cleanly and re-run I4");
+    assert_eq!(exit, LeaseExit::Stop);
+    assert_eq!(
+        ops.ops,
+        vec![
+            "refresh_locked",
+            "clamp_verify",
+            "revoke_unlock",
+            // First unlock
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            // ControlInfoChanged: refresh_unlocked stalls past lapse -> rollback, NO write_ceiling!
+            "refresh_unlocked",
+            "refresh_locked",
+            "clamp_safe",
+            "revoke_unlock",
+            // Clean full I4 recovery + stop
+            "refresh_locked",
+            "clamp_verify",
+            "ping_unlock",
+            "refresh_unlocked",
+            "write_ceiling",
+            "clamp_safe",
+            "revoke_unlock",
+        ]
     );
 }
