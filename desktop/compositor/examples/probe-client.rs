@@ -246,6 +246,7 @@
 //!                                                (With PROBE_CONTROL, a compositor's control socket, each
 //!                                                window opens as one the person asked for: with a token of
 //!                                                its `test_token`. What `start` starts does not have it.)
+//!   extra-gone                                   the last of them goes; answers "extras N"
 //!   asked off|on                                 its windows from now on open without that token, or with it
 //!   activate TEXT                                xdg_activation_v1.activate on the window's surface: "ok"
 //!   still N                                      N commits with nothing new (no buffer, no damage): "ok"
@@ -2136,6 +2137,15 @@ fn main() {
                 cx.roundtrip();
                 let all = std::mem::take(&mut cx.state.tokens);
                 format!("tokens {} {}", all.first().unwrap(), all.last().unwrap())
+            }
+            ["extra-gone"] => {
+                if let Some(wn) = extras.pop() {
+                    wn.toplevel.destroy();
+                    wn.xdg.destroy();
+                    wn.surface.destroy();
+                    cx.roundtrip();
+                }
+                format!("extras {}", extras.len())
             }
             ["asked", how] => {
                 UNASKED.store(*how == "off", std::sync::atomic::Ordering::Relaxed);

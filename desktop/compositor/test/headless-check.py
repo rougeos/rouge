@@ -12415,6 +12415,28 @@ def activation(renderer, target, work):
                   f"and then {'in front' if comes else 'marked'}: {s} (T511)")
             gone(p)
 
+        # The person is in a dialog: the new window goes under the dialog's
+        # own window too, and does not get the keyboard when the dialog goes,
+        # nor when that window goes.
+        reset()
+        b("extra 1 100 60 448822 child")
+        dialog = newest()
+        p, i = opened("120 80", env=cenv)
+        during = state()
+        b("extra-gone")
+        after = state()
+        b("unmap")
+        last = state()
+        check(during == ([dialog], [id_, ia, i, ib, dialog]) and after == ([ib], [id_, ia, i, ib]) and last == ([ia], [id_, i, ia]) and byid(i)["attention"],
+              f"{renderer}: a new window that nobody asked for, while a dialog has the keyboard: under the dialog's window too: {during}; "
+              f"the dialog goes: {after}; that window goes: {last}; still marked: {byid(i)['attention']} (T511)")
+        a("unmap")
+        d("unmap")
+        check(state() == ([i], [i]) and not byid(i)["attention"], f"{renderer}: it gets the keyboard when there is no other window: {state()} (T511)")
+        for x in (a, d, b):  # as they were opened: each has its place again
+            x("remap")
+        gone(p)
+
         # An app pressed in a window behind opens one: after the button's
         # release, which brings that window forward first.
         reset()

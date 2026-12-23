@@ -521,23 +521,31 @@ impl Comp {
     }
 
     /// A new window that does not take the keyboard by itself, just shown: it
-    /// goes directly under the window that has it, so that it covers nothing
-    /// the person is at; a dialog, directly over its parent. If the last
+    /// goes directly under the window that has it, or under the window that
+    /// one is a dialog of, so that it covers nothing the person is at; if it
+    /// is a dialog itself, directly over its parent. If the last
     /// press asked for it, by a token, by starting its program or by going to
     /// its app, it comes forward from there before it is drawn; else it asks
     /// for attention.
     pub fn open_unasked(&mut self, window: &Window) {
-        let others = || self.space.elements().filter(move |w| *w != window);
-        let parent = window.toplevel().and_then(|t| t.parent()).and_then(|p| others().find(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == p)));
-        let above: Vec<Window> = match parent {
-            Some(p) => others().skip_while(|w| *w != p).skip(1).cloned().collect(),
-            None => {
-                let top = self.keyboard_window().ok().flatten().or_else(|| others().next_back().cloned());
-                others().skip_while(|w| Some(*w) != top.as_ref()).cloned().collect()
-            }
+        let others: Vec<Window> = self.space.elements().filter(|w| *w != window).cloned().collect();
+        let parent = |w: &Window| {
+            let p = w.toplevel()?.parent()?;
+            others.iter().position(|w| w.toplevel().is_some_and(|t| *t.wl_surface() == p))
         };
-        for w in &above {
+        let above = parent(window).map(|p| p + 1).unwrap_or_else(|| {
+            let has_it = self.keyboard_window().ok().flatten();
+            let mut at = others.iter().rposition(|w| has_it.as_ref().is_none_or(|h| h == w)).unwrap_or(0);
+            while let Some(p) = others.get(at).and_then(parent).filter(|p| *p < at) {
+                at = p;
+            }
+            at
+        });
+        for w in &others[above..] {
             self.space.raise_element(w, false);
+        }
+        if let Some(d) = window.user_data().get::<std::cell::RefCell<WinData>>() {
+            d.borrow_mut().unasked = true;
         }
         let Some(surface) = window.toplevel().map(|t| t.wl_surface().clone()) else { return };
         let a = &self.activation;

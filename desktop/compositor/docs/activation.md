@@ -80,8 +80,13 @@ that is over, or has already brought a window forward, counts as none here.
 
 ## What a window without one does
 
-It opens at its usual place, **directly under the window that has the keyboard**, and asks for attention. A dialog
-opens directly over its parent instead.
+It opens at its usual place, **directly under the window that has the keyboard**, and asks for attention. If the
+person is in a dialog, it opens under the window that the dialog belongs to. A dialog that nobody asked for opens
+directly over its own parent.
+
+**It does not get the keyboard when another window goes,** as long as there is one that the person did ask for or has
+been in: the keyboard goes to the topmost of those. Otherwise a window that opened while the person was in a dialog
+would take it as the dialog closes.
 
 The window that has the keyboard is also the one that gets it back when a menu or the launcher lets it go. A panel
 with a field, or a launcher that no window waits for, keeps the keyboard too, and the new window opens under the
@@ -406,7 +411,8 @@ socket (`test_token`, headless only) and uses it. The cases below open theirs wi
     A program's first window with no token: started since Return; by a shell that has ended; by another app; before
     the press; followed by another key; and before it is known who started it, both ways. An app pressed in a window
     behind that opens two: the first in front, after the button's release, and the second marked; both marked after a
-    key. A window that follows one that went with the keyboard, and not after a key, nor when it went without the
+    key. Under a dialog's window, not only under the dialog; and no keyboard for it as the dialog goes, nor that window,
+    until no other is left. A window that follows one that went with the keyboard, and not after a key, nor when it went without the
     keyboard, nor another app's, nor one more after it.
 23. Typing: one key, two keys, a shortcut, Return, Return and then one letter, a modifier, and the second gone by.
 24. The mark ends with the keyboard, and with the window. The feed says both.
