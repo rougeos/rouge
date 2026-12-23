@@ -344,6 +344,7 @@ Measured on 2026-12-17 (arm64; the unsplit job of runs on `main` before the spli
 | `fade` (the scroll fade's length and edges, from T149 and T167) | not measured yet | 2 |
 | `min-prop` (the smallest size a window gives itself, T439) | 11 (hosted, arm64) | 4 |
 | `kept-size` (a window opens at the size the person left it, T565) | 21 (hosted, arm64) | 2 |
+| `list-ends` (a list keeps its end when its window's width and height change in one step, T307; needs the renderer patch) | 21 to 26 (hosted, arm64) | 1 |
 | `canvas-pan` (a content-sized entry pans, from T159) | not measured yet | 2 |
 | `blur` | 24 to 28 s | 2 |
 | `dialogs` (a dialog's control sizes and its one-line title, T286) | not measured yet | 2 |
