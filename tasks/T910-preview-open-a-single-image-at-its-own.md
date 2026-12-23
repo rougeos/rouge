@@ -5,7 +5,8 @@ status: in-progress
 owner: t643-preview-window
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T16:48Z
+updated: 2026-12-23T16:58Z
+blocked: Awaiting the combined T865 fitted first layout, T668 and T912 for actual frame and cancellation timing at both scales and on both Linux targets. Installed launch still depends on the grant, decoder and read-only declaration.
 parent: T643
 ---
 
@@ -57,3 +58,10 @@ Keep document registration out until D239 is enforced. T685 covers a second docu
   - No layout, presentation, Flatpak startup or arm64 measurement. The 48 MP progressive file needs a stable loading state beyond the 150 ms budget.
 - 2026-12-23T16:48Z Generated host on 5498b114d published the first measurement target and initialContentSize in the same batch. The fitted request waited for both the earlier cancellation and the measured viewport in either order. Simulated 2× peak was 13.5 MiB registered RGBA. Full small and immediate full pictures kept one request.
   - Kit’s stand-in also reproduced a redundant read. When the facts helper returns no data and the first completed picture supplies the hint, an abort in that callback discards its pixels. An identical measured box then repeats the same decode. The callback cannot tell which helper answered. No matching case was seen on the lab machine.
+- 2026-12-23T16:50Z Conservative comparison passed in scratch. Keep the opening request until a measured box needs more pixels. The same failed facts fixture now decodes once. A smaller box, a full cached result, or no measurement also keeps one read. Missing facts with no picture ends in an error.
+  - For a larger target, the first request retires before the fitted one starts. The 2× case held 13.5 MiB of registered pixels. A completed smaller picture is released during an upgrade, so loading may reappear. The direct lab timing excludes the additional layout wait.
+  - Reusing one viewer across opens could apply an old 1152 × 768 box instead of a fresh 800 × 600 box. T849’s fresh viewer per open discarded stale layout, close and replacement results in the generated host.
+- 2026-12-23T16:50Z blocked: Awaiting the combined T865 fitted first layout, T668 and T912 for actual frame and cancellation timing at both scales and on both Linux targets. Installed launch still depends on the grant, decoder and read-only declaration.
+- 2026-12-23T16:50Z Reviewed the second sequence. In the failed dimensions case it kept the already finished picture and avoided repeating the same decode. A hidden or unmeasured window also completed. Fresh views per open prevent using a previous document’s size.
+  - The real window still needs checks for the wait before layout and a possible return to the loading state when replacing a smaller picture.
+- 2026-12-23T16:58Z Kit T865 reports 14 first-frame checks passing on arm64 Linux with a proposed renderer patch, including display scales 1.5 and 2. Fitted size arrived after about 7 ms instead of 160 ms. The viewer’s facts-first ordering is being checked separately. This patch is outside the current Kit integration.
