@@ -207,7 +207,7 @@ def no_display_check():
     env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "ROUGE_SHELL_FEED")}
     starts = []
     for _ in range(5):
-        p = subprocess.run([NODE, CLI, "start", "--app", BAR, "--bundle", BUNDLE], env=env, capture_output=True, text=True, timeout=60)
+        p = subprocess.run([NODE, CLI, "start", "--app", PROGRAM, "--bundle", BUNDLE], env=env, capture_output=True, text=True, timeout=60)
         starts.append([p.returncode, p.stdout, [l for l in p.stderr.splitlines() if l.strip()]])
     check("menubar.no-display",
           all(code == 69 and out == "" and len(said) == 1 and said[0].startswith("kit: no shell surface: ") for code, out, said in starts),
