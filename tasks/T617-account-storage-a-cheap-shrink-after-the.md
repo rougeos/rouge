@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T10:47Z
+updated: 2026-12-23T11:42Z
 ---
 
 ## Goal
@@ -202,3 +202,14 @@ To settle in the design before any code, and to bring back to the coordinator: w
   - What the limit costs the person beside a shrink: nothing I can tell from the shrink itself. The SHRINK costs them: a save of 4 MiB with its sync takes 0.02 to 0.05 s (worst 0.13) alone, 0.12 to 1.1 s (worst 2.4 to 4.4) while a shrink runs on such a disk
 - 2026-12-23T10:46Z OS coordinator: base/full-mark read whole at ca9ded2a6. Right but for one fault: a folder that refuses is asked again every 5 s, and each refusal would leave it 1 MiB larger (some 17 GiB a day, from the shared partition). Back to the agent, with the test that must show it; the outside readings follow on the corrected commit
 - 2026-12-23T10:47Z Coordinator's reading of base/full-mark taken: right, a folder that refuses at every pass would grow by 1 MiB at every pass. Being corrected first, with the 20-pass test; the slow-disk experiment only finishes its rounds in the meantime
+- 2026-12-23T11:31Z The correction for base/full-mark is written and its test does what was asked: 20 refused passes on ca9ded2a6 leave the folder 20 MiB larger with 20 lines; now 1 MiB larger, 1 MiB more on the partition, 0 lines, and the person writes to the last MiB (5,344)
+  - Rule taken: the last act is always a growth. First refusal: one piece on, remembered. Later refusals: that same empty piece off and on again. Not 'on, then off': the person who was refused may take the new piece first, and moving their chunk away can be refused, which sets the mark again
+  - Kernel's code (7.2, 7.4): a shrink over an empty end moves nothing and allocates no data or metadata chunk; the mark is only set where one is looked for
+  - Whole suites running before the push; one test failed there before any code of mine ran (its stand-in program ended at once), to be repeated alone
+  - Waiting on the build machine: load 71 from other jobs, the suite takes over 25 minutes instead of 12
+- 2026-12-23T11:37Z base/full-mark pushed again: 35d51740b, the correction alone, run with [accounts] (run 51309100750 on the first version had ended green). READY for your reading and both outside ones
+  - Local on this code: unit 120/120, space 31 of 32. The one that failed (an_unreaped_program_holds_the_close_until_it_ends) stopped before any code of this change: its stand-in dd on a suspended device ended at once. Passed on ca9ded2a6; being repeated alone. The folder suite is still running, on a machine at load 50
+  - The longest under the space lock, now in the comment: four resizes of 10 s (the growth had 60 s by its own budget, now 10) and once the 20 s wait for a killed program. Usually some hundredths of a second
+  - Known and left: each restart of the service with a folder open may add one piece once (it forgets the lent one)
+- 2026-12-23T11:42Z The failed test alone: passed 3 of 3; the folder suite: 8 of 8. So base/full-mark is through locally. Run 51322698602 going
+  - Now the slow-disk experiment again, with every stop falling into a shrink that moves data

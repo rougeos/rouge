@@ -5,7 +5,7 @@ status: in-progress
 owner: coordinator
 area: os
 created: 2026-12-23
-updated: 2026-12-23T11:26Z
+updated: 2026-12-23T11:41Z
 ---
 
 ## Goal
@@ -128,3 +128,7 @@ The shape (T640's answer):
   - The question on /usr/share: by its source, the library reads the folder in GLYCIN_DATA_DIR alone when that is set. A trial follows.
 - 2026-12-23T11:23Z Coordinator: Kit writes the framework's checks of the helper as one script (T681); the base's image test runs it from the source at the pin, with the first pin that holds it after this lands
 - 2026-12-23T11:26Z The large AVIF of the measurements is made of 42 tiles, which the library decodes four at a time. One made of a single picture depends on the decoder's own threads, so I make one and time both.
+- 2026-12-23T11:30Z Noted for the next lab bundle: the framework's own checks of the real helper run as its last step, and a failure there does not stop the others. I try them in my container first.
+- 2026-12-23T11:34Z The fixes of both lists are written in the source and wait to be built: the shared machine's lock has a queue (about ten minutes so far). Meanwhile I write the image test's new checks.
+- 2026-12-23T11:41Z The framework's check script for the lab bundle is taken from the newer commit; its whole output goes into the bundle's results. The new unit tests fail on the old source, as they should: ten checks in seven tests.
+- 2026-12-23T11:41Z Correction to the entry before this one: seven new or changed unit tests fail on the old source; there is no count of ten.
