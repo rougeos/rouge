@@ -255,6 +255,6 @@ step 1. Two conditions, set by the coordinator:
     stated here as numbers once measured: very long lines, a file with no newline, NULs, invalid
     UTF-8, a million keys, a symlink loop in a folder, a FIFO named `x.desktop`, and a file that
     grows while it is read.
-- **inotify.** The crate and its licence are named here before it is added, or the calls are
+- **inotify.** The crate and its license are named here before it is added, or the calls are
   bound by hand. The first scan is measured on the build machine with 500 entries, and the time
   written here.
