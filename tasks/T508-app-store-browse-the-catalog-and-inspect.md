@@ -5,7 +5,8 @@ status: in-progress
 owner: apps-t508
 area: apps
 created: 2026-12-22
-updated: 2026-12-23T14:31Z
+updated: 2026-12-23T15:17Z
+waiting: the owner
 parent: T118
 preview: canvas kit/t508-app: App catalog
 ---
@@ -24,6 +25,10 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T14:14Z agent, state: I’ll redesign this around finding an app in a catalog of thousands. I’m working on discovery, category browsing, search results and a full app page, with permissions in context. I’ll use generated entries so you can try browsing and searching at that scale.
 - 2026-12-23T14:14Z owner: Also, even the most principles of design are not followed here. Please find skills if you need to, or get reviews from other agents, but this is not acceptable.
 - 2026-12-23T14:14Z agent, state: I’ll have a second agent review the actual screens before I post another iteration. We’ll check hierarchy, spacing, alignment and contrast, including how they hold up in a narrower window.
+- 2026-12-23T14:34Z agent, iteration 2: The Store now opens on Discover. Browse eight categories, themed collections or all 4,901 sample listings in alphabetical order.
+  - Try searching for audio, opening a result and going Back. Star Atlas shows the app page, screenshots, publisher, size and permission requests.
+  - Library and Updates show installed and staged versions. Install and Remove only change this sample. Some generated listings share artwork.
+  - A second reviewer checked the layout at both widths. Does this feel like a store you could browse, and where does it still fall short?
 
 ## Done when
 
@@ -143,3 +148,9 @@ Start with a real catalog entry and its permissions. Work with OS on installatio
 - 2026-12-23T14:28Z Reviewed ten revised drawings including 640 × 360. Discovery now shows labeled collections and an identifiable featured app. The search for audio returns 612 examples but repeats the same purpose and publisher pattern down the page. Vary them and give the empty and waiting states a purpose.
 - 2026-12-23T14:31Z The scratch catalog now has 4,901 listings and preserves the three local examples. Search by app, publisher, category or purpose. Compact Browse and All Apps lead to alternatives without a search term.
   - In one offscreen draw, the audio query scrolled to Orchid Radio, opened its full permission details and returned to the same rows and query. The local fixture supplied the scroll and called the in-app selection and back handlers. No keyboard or live service check.
+- 2026-12-23T14:34Z Signed locally on kit/t508-app at 9f16f65c1. The original snapshot is preserved at 27119db70. The focused App catalog entry and preview loader are unchanged in name and location.
+  - The registered Store typechecked and drew 14 entries in both themes, including 640 × 360. All Apps sorts by display name. The 4,901-entry trial uses generated names, repeating illustrations by category and three original local examples. No service, keyboard verification, workflow or push.
+- 2026-12-23T14:34Z Iteration 2 is registered on the original App catalog entry, signed locally at 9f16f65c1. I checked the registered large and compact renders and the final search with 613 matches. The earlier trial had 612 before the examples changed. Generated products now omit unrelated descriptions.
+- 2026-12-23T15:15Z OS T782 landed in fef56bfad. Its generated examples distinguish the access an app would receive on installation, a refused request and the current rights of an installed app. A command error means no answer. The page will read the corresponding T807 Look through T817. No new prompt is implied.
+- 2026-12-23T15:16Z OS and Kit confirmed that Look will distinguish granted and refused access, retain unknown kinds and separate the installation offer from current access. Asked to check the source and version in the examples before implementing the page.
+- 2026-12-23T15:17Z Kit confirmed that Look already includes source and commit. Requested the same on Access for the installed copy and optional offered version text for the app page. Omit the version label if unknown. Compare commits even when two builds show the same version.

@@ -1,11 +1,11 @@
 ---
 id: T197
 title: What the menu bar's status items need from the base system: network, Bluetooth, location, power mode, input methods, brightness
-status: queued
+status: in-progress
 owner: os coordinator
 area: os
 created: 2026-12-18
-updated: 2026-12-18T21:02Z
+updated: 2026-12-23T15:12Z
 ---
 
 ## Goal
@@ -32,3 +32,8 @@ It lists what each panel would need from the base system, with four findings rea
   - The key events' delivery to the shell while a full-screen app has the focus, the caps lock state, and the shell layer above every window with an empty input region are the compositor's, not the base system's
 - 2026-12-18T21:02Z For the shell, from T113: the who service's Holder keeps its shape (subject, how, pids) and 'how' gains one value, 'unexamined': a program that could not be examined (over its work budget, or holding something whose place cannot be established) and may hold the thing.
   - The shell shows it as such ('could not check X'), not as a holder for certain
+- 2026-12-23T15:10Z started
+- 2026-12-23T15:12Z The image has no NetworkManager, on main or on any branch: no element of ours names it, and the file list of an image built today holds none of its files. Wired runs on systemd-networkd, Wi-Fi has only wpa_supplicant.
+  - The first finding of 2026-12-18 still stands.
+- 2026-12-23T15:12Z BlueZ is in the image and its service is enabled. It comes in through PipeWire's daemon, so it is not in the list of system.bst.
+  - The second finding of 2026-12-18 was wrong about Bluetooth. It is right about location: only geoclue's library is there, not its service.

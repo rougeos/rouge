@@ -13,11 +13,13 @@
 //! focused window's feed the same way, as `ROUGE_SHELL_FEED` (feed.rs); a
 //! `--shell` command never is.
 //!
-//! A shell process that exits or is killed is started again, at most
-//! `RESTARTS` times in `WINDOW`; after that it is left stopped, with one log
-//! line. Exit status 69 (`EX_UNAVAILABLE`) means "do not start me again"
-//! (a kit app that asked for a shell surface where none can be had): it is
-//! left stopped at once, with its last line of standard error in our log.
+//! A shell process that exits, is killed or cannot be started is started
+//! again, always: after `FIRST_WAIT`, then after twice as long at each end
+//! in a row, `LONGEST_WAIT` at most, and from the start again once it has run
+//! for `STEADY` (T809). One log line at each end says why, with its last line
+//! of standard error, and how long the wait is. Exit status 69
+//! (`EX_UNAVAILABLE`) means "do not start me again" (a kit app that asked
+//! for a shell surface where none can be had): it is left stopped at once.
 //! The compositor, the windows and the other shell processes go on at every
 //! step. On the compositor's clean exit, shell processes get SIGTERM, then
 //! SIGKILL after `GRACE`.
@@ -28,13 +30,12 @@
 //! namespace comes back, or when the process is left stopped.
 
 use std::{
-    collections::VecDeque,
     io::Read,
     os::{
         fd::{AsFd, AsRawFd, FromRawFd, OwnedFd},
         unix::{net::UnixStream, process::CommandExt},
     },
-    process::{Child, Command, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -52,9 +53,13 @@ use smithay::wayland::shell::wlr_layer::ExclusiveZone;
 
 use crate::state::{ClientState, Comp};
 
-const RESTARTS: usize = 3;
-const WINDOW: Duration = Duration::from_secs(60);
-const RESTART_DELAY: Duration = Duration::from_millis(100);
+/// How long after its first end a shell process is started again: a menu bar
+/// killed once is back in under a second.
+const FIRST_WAIT: Duration = Duration::from_millis(100);
+/// The longest it waits, as an app's unit does (T693).
+const LONGEST_WAIT: Duration = Duration::from_secs(30);
+/// A process that ran this long was well: its next end counts as a first.
+const STEADY: Duration = Duration::from_secs(60);
 const GRACE: Duration = Duration::from_millis(1500);
 /// The exit status that asks not to be started again (as ours for "the
 /// seat cannot be taken").
@@ -153,9 +158,12 @@ pub struct ShellProc {
     /// What came after the last newline, and the last whole line.
     partial: Vec<u8>,
     last_line: String,
-    /// When it ended, within the last `WINDOW`.
-    deaths: VecDeque<Instant>,
-    /// Left stopped (it ended too often, or asked to be).
+    /// When it was started; none while it does not run.
+    started: Option<Instant>,
+    /// Its ends in a row, a start that failed included, with no run of
+    /// `STEADY` between.
+    ends: u32,
+    /// Left stopped (it asked to be, or its restart could not be scheduled).
     pub stopped: bool,
     /// It is handed the focused window's feed (`feed = yes` in its piece
     /// file; a `--shell` command never is): feed.rs.
@@ -212,7 +220,8 @@ impl ShellProc {
             stderr: None,
             partial: Vec::new(),
             last_line: String::new(),
-            deaths: VecDeque::new(),
+            started: None,
+            ends: 0,
             stopped: false,
         }
     }
@@ -227,9 +236,9 @@ pub fn start_all(state: &mut Comp) {
 
 fn spawn(state: &mut Comp, i: usize) {
     if let Err(e) = try_spawn(state, i) {
-        tracing::warn!("shell process `{}`: {e}", state.shell[i].name);
-        // Counted as an end, so a command that cannot start is given up on.
-        died(state, i, None);
+        // Counted as an end, so a command that cannot start is tried more
+        // and more slowly.
+        died(state, i, Err(e));
     }
 }
 
@@ -316,9 +325,11 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
         Some(pidfd) => state
             .handle
             .insert_source(Generic::new(pidfd, Interest::READ, Mode::Level), move |_, _, state| {
-                if state.shell[i].generation == generation {
-                    let status = state.shell[i].child.take().and_then(|mut c| c.wait().ok());
-                    died(state, i, status);
+                if state.shell[i].generation == generation
+                    && let Some(mut c) = state.shell[i].child.take()
+                {
+                    let end = c.wait();
+                    died(state, i, end);
                 }
                 Ok(PostAction::Remove)
             })
@@ -356,6 +367,7 @@ fn try_spawn(state: &mut Comp, i: usize) -> std::io::Result<()> {
     }
     let p = &mut state.shell[i];
     p.child = Some(child);
+    p.started = Some(Instant::now());
     p.watch = Some(watch);
     p.stderr_source = err_source;
     p.stderr = err_fd;
@@ -433,9 +445,22 @@ fn read_stderr(state: &mut Comp, i: usize) -> bool {
     }
 }
 
-/// The child ended (or could not start): start it again, unless it asked
-/// not to be or has ended too often.
-fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
+/// Which end in a row this is, after `before` others: the first again when
+/// the process had run for `STEADY`. `ran` is none for a start that failed.
+fn ends_in_a_row(before: u32, ran: Option<Duration>) -> u32 {
+    if ran.is_some_and(|r| r >= STEADY) { 1 } else { before.saturating_add(1) }
+}
+
+/// How long after its `ends`th end in a row (from 1) a process is started
+/// again.
+fn wait_after(ends: u32) -> Duration {
+    // 2^16 times the first wait is far past the longest.
+    (FIRST_WAIT * (1 << ends.saturating_sub(1).min(16))).min(LONGEST_WAIT)
+}
+
+/// The child ended, or could not be started (`end` says why): start it
+/// again, unless it asked not to be.
+fn died(state: &mut Comp, i: usize, end: std::io::Result<ExitStatus>) {
     state.feed_detach(i);
     // The rest of its standard error first: its last line says why.
     read_stderr(state, i);
@@ -451,8 +476,12 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
     }
     let p = &mut state.shell[i];
     p.stderr = None;
-    let how = status.map_or("did not start".into(), |s| s.to_string());
-    if status.and_then(|s| s.code()) == Some(EXIT_DO_NOT_RESTART) {
+    let ran = p.started.take().map(|t| t.elapsed());
+    let how = match &end {
+        Ok(s) => s.to_string(),
+        Err(e) => format!("did not start: {e}"),
+    };
+    if end.is_ok_and(|s| s.code() == Some(EXIT_DO_NOT_RESTART)) {
         p.stopped = true;
         tracing::warn!("shell process `{}` ended ({how}), asking not to be started again: {}", p.name, p.last_line);
         keys_given_back(state, i);
@@ -460,32 +489,21 @@ fn died(state: &mut Comp, i: usize, status: Option<std::process::ExitStatus>) {
         ready_in(state, i, "it is left stopped");
         return;
     }
-    let now = Instant::now();
-    p.deaths.push_back(now);
-    while p.deaths.front().is_some_and(|t| now.duration_since(*t) > WINDOW) {
-        p.deaths.pop_front();
-    }
-    if p.deaths.len() > RESTARTS {
-        p.stopped = true;
-        tracing::warn!(
-            "shell process `{}` ended ({how}) {} times in {} s: left stopped (last line: {})",
-            p.name,
-            p.deaths.len(),
-            WINDOW.as_secs(),
-            p.last_line
-        );
-        keys_given_back(state, i);
-        state.release_held_zones(i);
-        ready_in(state, i, "it is left stopped");
-        return;
-    }
-    tracing::info!("shell process `{}` ended ({how}); starting it again", p.name);
+    p.ends = ends_in_a_row(p.ends, ran);
+    let wait = wait_after(p.ends);
+    tracing::warn!(
+        "shell process `{}` ended ({how}), {} in a row; starting it again in {} ms (last line: {})",
+        p.name,
+        p.ends,
+        wait.as_millis(),
+        p.last_line
+    );
     let timer = if fault(state, "timer") {
         Err("test fault".to_string())
     } else {
         state
             .handle
-            .insert_source(Timer::from_duration(RESTART_DELAY), move |_, _, state| {
+            .insert_source(Timer::from_duration(wait), move |_, _, state| {
                 if !state.shell[i].stopped && state.shell[i].child.is_none() {
                     spawn(state, i);
                 }
@@ -690,6 +708,21 @@ fn send_ready(state: &mut Comp, why: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T809: a process that keeps ending is started again more and more
+    /// slowly and never given up; one that had run a minute starts over.
+    #[test]
+    fn a_restart_waits_longer_each_time_and_starts_over_after_a_steady_run() {
+        let ms: Vec<u128> = (1..=12).map(|n| wait_after(n).as_millis()).collect();
+        assert_eq!(ms, [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 30000, 30000, 30000]);
+        assert_eq!(wait_after(u32::MAX), LONGEST_WAIT);
+
+        assert_eq!(ends_in_a_row(0, Some(Duration::from_secs(5))), 1);
+        assert_eq!(ends_in_a_row(4, Some(Duration::from_secs(59))), 5);
+        assert_eq!(ends_in_a_row(4, Some(STEADY)), 1);
+        assert_eq!(ends_in_a_row(4, None), 5, "a start that failed is no steady run");
+        assert_eq!(ends_in_a_row(u32::MAX, None), u32::MAX);
+    }
 
     /// B9: with descriptor 0 closed, a socket pair's end lands on 0; it is
     /// moved above 2. Run in a forked child, so the test's own descriptors
