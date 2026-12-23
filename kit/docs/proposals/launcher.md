@@ -159,8 +159,10 @@ The program is never ended then either.
    of the feed in a small package of its own, `kit/apps/shell-feed`, since two parts now use it.
 3. **The part,** `kit/apps/shell-launcher`: the prototype's field, grid and results, its logic in controller
    hooks, with canvas entries over fakes. The program then has two surfaces, so it stands on T808's step 2.
-   Until step 4, an app that could not start is said at the next opening only.
+   With this step alone, an app that could not start is said at the next opening only.
 4. **T455's first landing,** and with it the panel that comes back for such an app, which needs its hold.
+   The shell asks with `{"launcher":"open"}` on the feed, the one thing it can say there. The panel comes
+   with its next picture, so that the line is in it.
 
 ## The checks
 

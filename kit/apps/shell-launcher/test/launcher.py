@@ -10,7 +10,8 @@ is its own check's (desktop/compositor/test/headless-check.py, `launcher`); here
 - the arrows and Return start the app that was selected, also when one that was installed meanwhile
   comes before it, and the app gets a token that brings its window in front; an app installed or
   removed while the panel is away is right at the next opening;
-- an app that cannot start is said at the next opening, once;
+- an app that cannot start: the panel comes back to say so, once; if something was typed meanwhile it
+  stays away, and says so at the next opening;
 - at another scale the panel is right in its first picture;
 - with a launcher that throws each time (test/app/faults.tsx of apps/shell), the key has it tried
   again; the program is ended once for it, not again, and the menu bar stays.
@@ -49,7 +50,7 @@ BAR = (200, 14)
 class Desktop:
     """Our compositor with the desktop's program as its one piece, and a folder of apps."""
 
-    def __init__(self, bundle, env=None):
+    def __init__(self, bundle, env=None, renderer="pixman", prepare=lambda desktop: None):
         self.work = tempfile.mkdtemp(prefix="kit-launcher-", dir="/tmp")
         self.at = lambda *p: os.path.join(self.work, *p)
         self.apps = self.at("data", "applications")
@@ -57,6 +58,9 @@ class Desktop:
         os.makedirs(self.at("home"))
         for id, name in (("org.example.Files", "Files"), ("org.example.Settings", "Settings"), ("org.example.TaskManager", "Task Manager")):
             self.install(id, name, image=True)
+        # The graphics driver's own files are looked for in the data folders, which are these here.
+        os.symlink("/usr/share/vulkan", self.at("image", "share", "vulkan"))
+        prepare(self)
         os.mkdir(self.at("shell.d"), 0o700)
         written = subprocess.run([NODE, CLI, "shell-piece", "--name", "desktop", "--installed", "/usr/lib/desktop", "--order", "20", "--reserves"],
                                  cwd=SHELL, capture_output=True, text=True, check=True).stdout
@@ -73,7 +77,7 @@ class Desktop:
         env = dict(os.environ, XDG_RUNTIME_DIR=self.work, ROUGE_COMPOSITOR_TEST_INPUT="1")
         for name in ("WAYLAND_DISPLAY", "NOTIFY_SOCKET"):
             env.pop(name, None)
-        self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", "%dx%d" % SCREEN, "--scale", "1", "--renderer", "pixman", "--socket", "desktop",
+        self.p = subprocess.Popen([COMPOSITOR, "--headless", "--size", "%dx%d" % SCREEN, "--scale", "1", "--renderer", renderer, "--socket", "desktop",
                                    "--control", "--shell-folders", self.at("shell.d"), "--wallpaper", "none"], cwd=KIT, env=env, stdout=self.log, stderr=subprocess.STDOUT)
         self.ctl = self.at("desktop.control")
         self.app = Inspect(self.at("inspect"))
@@ -82,12 +86,12 @@ class Desktop:
         if not wait_for(lambda: os.path.exists(self.ctl), 15):
             raise RuntimeError(f"no compositor: {self.text()[-1500:]}")
 
-    def install(self, id, name, command="/bin/true", image=False):
+    def install(self, id, name, command="/bin/true", image=False, icon=None):
         """A desktop entry, put in place whole, as an installer does."""
         folder = self.at("image", "share", "applications") if image else self.apps
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, ".new"), "w") as f:
-            f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\n")
+            f.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\n" + (f"Icon={icon}\n" if icon else ""))
         os.rename(os.path.join(folder, ".new"), os.path.join(folder, id + ".desktop"))
 
     def marks(self, id):
@@ -276,15 +280,27 @@ def as_it_ships():
         d.type("broken")
         d.shows(["org.example.Broken"])
         d.key(ENTER)
-        closed = d.is_closed()
         notice = lambda: (d.node("launcher-notice") or {}).get("label")
         said = wait_for(notice, 10)
+        back = wait_for(lambda: d.now()["open"], 3, 0.01)
+        d.chord()
+        gone = d.is_closed() and wait_for(lambda: d.node("launcher-notice") is None, 3, 0.02)
+        check("launcher.comes-back-for-an-app-that-does-not-open", "Broken" in str(said) and bool(back and gone), {"said": said, "back": bool(back), "gone": bool(gone)})
+        d.is_ready()
+        d.chord()
+        d.type("broken")
+        d.shows(["org.example.Broken"])
+        d.key(ENTER)
+        d.type("ls")
+        said = wait_for(notice, 10)
+        time.sleep(0.5)
+        away = not d.now()["open"]
         d.is_ready()
         d.chord()
         still = notice()
         d.chord()
-        gone = d.is_closed() and wait_for(lambda: d.node("launcher-notice") is None, 3, 0.02)
-        check("launcher.an-app-that-does-not-open-is-said-once", closed and "Broken" in str(said) and still == said and bool(gone), {"said": said, "at_the_opening": still, "gone": bool(gone)})
+        d.is_closed()
+        check("launcher.not-over-what-is-typed", "Broken" in str(said) and away and still == said, {"said": said, "away": away, "at_the_opening": still})
 
         # Another scale, whole in its first picture. The keyboard's marks are the bar's and the window's.
         ask(d.ctl, {"cmd": "set_scale", "scale": 1.25})

@@ -296,6 +296,9 @@ surface's `name`; its piece file then says `launcher = <the app's id>.<name>`.
   the last one.
 - Under another compositor nothing says `"closed"`, and nothing keeps the panel off the screen. So
   the app mounts it only once `now` is there, or a first event comes.
+- `askForLauncher` asks for the panel back, to say that an app started from it did not open. The
+  compositor shows it only while nobody has the keyboard for that app and nothing was typed meanwhile
+  (desktop/compositor/README.md, "Nobody has the keyboard while an app opens").
 - A launcher that fails is a `<Part>` that comes back when it is asked for:
   `comesBackOn={comeBack => …}` is called as the program starts, and `comeBack` mounts the part at
   once if it is away or left out (`apps/shell/src/onLauncherWanted.ts`).

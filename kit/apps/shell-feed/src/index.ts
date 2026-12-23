@@ -22,7 +22,8 @@
 // - For the piece that has the launcher (`launcherSurface`, `launcher = …`; T972),
 //   `{"launcher":"closed"}` at the start: the compositor keeps its panel off the screen until its
 //   key. Then what became of it, each once done: `{"launcher":"opened"}`, `{"launcher":"closed"}`,
-//   and `{"launcher":"wanted"}` when the key found no panel ready.
+//   and `{"launcher":"wanted"}` when the key found no panel ready. The program can say one thing
+//   back, `{"launcher":"open"}` (`askForLauncher`).
 //
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
@@ -38,6 +39,7 @@
 // (packages/cli/node/launch.mjs), which shares the process's descriptors. It is opened once, at
 // its first use, as a socket on the worker's own event loop (non-blocking: no thread of Node's
 // pool waits on it), and kept for the life of the process. Nothing else is opened or closed.
+import { writeSync } from "node:fs";
 import { Socket } from "node:net";
 import { log, shellFeed } from "@rouge-kit/react/platform";
 
@@ -220,4 +222,20 @@ export function watchLauncher(listener: (event: LauncherEvent) => void): { reado
   openFeed();
   launcherListeners.add(listener);
   return { now: launcher, stop: () => launcherListeners.delete(listener) };
+}
+
+/** Asks for the launcher's panel back, as an app that was started from it did not open. The
+ *  compositor shows it only while nobody has the keyboard for that app and nothing was typed
+ *  meanwhile; what became of it comes to `watchLauncher`. */
+export function askForLauncher(): void {
+  const fd = shellFeed();
+  if (fd === undefined) {
+    return;
+  }
+  try {
+    // Beside the socket that reads: a compositor that hears nothing refuses it here, and the feed goes on.
+    writeSync(fd, `${JSON.stringify({ launcher: "open" })}\n`);
+  } catch (e) {
+    log(`[shell-feed] the launcher could not be asked for: ${(e as Error).message}`);
+  }
 }

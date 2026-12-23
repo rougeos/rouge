@@ -1,13 +1,14 @@
 // The apps that the launcher lists, in its order, and starting one: the launcher's controller of the
 // apps (kit/docs/app-structure.md).
 //
-// The panel does not wait for the app it starts. One that does not start is `failed`, for the panel
-// to say the next time it is on the screen, and no longer after that.
+// The panel does not wait for the app it starts. One that does not start is `failed`, and the panel is
+// asked for again, to say so. The compositor has it back only if the person did nothing else since; if
+// not, it says so the next time it is on the screen. Then no longer.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { startApp, type StartResult } from "@rouge-kit/apps";
 import { useLocale } from "@rouge-kit/intl";
 import { controller, log } from "@rouge-kit/react";
-import { watchLauncher } from "@rouge-kit/shell-feed";
+import { askForLauncher, watchLauncher } from "@rouge-kit/shell-feed";
 import { apps as installedApps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
 
 //
@@ -58,19 +59,26 @@ export const useLauncherApps = controller(function useLauncherApps(): LauncherAp
       .sort((a, b) => Number(b.isSystem) - Number(a.isSystem) || compare(a.name, b.name) || (a.id < b.id ? -1 : 1));
   }, [installed, language]);
 
-  // Said once: it is gone with the panel that showed it.
+  // Said once: it is gone with the panel that showed it. The panel is asked for once it is away: an app
+  // can fail before that.
   useEffect(() => {
     if (!failed) {
       return;
     }
     let isSeen = false;
-    return watchLauncher(event => {
+    const { now, stop } = watchLauncher(event => {
       if (event === "opened") {
         isSeen = true;
       } else if (event === "closed" && isSeen) {
         setFailed(undefined);
+      } else if (event === "closed") {
+        askForLauncher();
       }
-    }).stop;
+    });
+    if (now === "closed") {
+      askForLauncher();
+    }
+    return stop;
   }, [failed]);
 
   const start = useCallback((app: LauncherApp) => {
