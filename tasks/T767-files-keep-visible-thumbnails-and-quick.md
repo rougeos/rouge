@@ -1,12 +1,11 @@
 ---
 id: T767
 title: Files — Keep visible thumbnails and Quick Look in sync in each view
-status: in-progress
+status: done
 owner: Preview window agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T12:59Z
-blocked: The reviewed 7fee972a2 branch is with Kit for both Linux checks. Waiting on T711 and Kit’s picture interfaces.
+updated: 2026-12-23T13:13Z
 parent: T650
 ---
 
@@ -20,7 +19,7 @@ Use generated content with the combined Kit reader. Keep the live design samples
 
 - [x] Connect the actual visible queue and selected item in a nonvisual controller. Exercise the browser, Open and Save with two shared background slots. Show the same selection can receive a late thumbnail without reopening the file or losing its identity.
 - [x] Verify scrolling, dismissal, a replacement at the same name, a closed request and a failed background read. No stale picture, duplicate open, loop or lost Save draft. Account for handle and picture ownership.
-- [ ] Review and land the nonvisual change after its dependencies and both Linux checks. Keep owner-facing verification in T650 and T524.
+- [x] Review and land the nonvisual change after its dependencies and both Linux checks. Keep owner-facing verification in T650 and T524.
 
 ## Log
 
@@ -50,3 +49,13 @@ Use generated content with the combined Kit reader. Keep the live design samples
 - 2026-12-23T12:55Z Rehearsed applying only the two Files changes to current main with the pending T709 and T730 work. The entire apps/files tree then matches 03dfe1068. Adding T789 next matches ac1406b53, including the T632 package changes.
 - 2026-12-23T12:58Z At the 12:57 UTC deadline the six x86_64 jobs in 51329096242 were still running. Asked Kit once for the handoff. The follow-up run containing T789 has also started its x86_64 build. No rerun.
 - 2026-12-23T12:59Z Kit confirmed it is watching 51329096242 through the last job. Two of the six x86_64 jobs had passed by 12:58 UTC. Waiting for its T102 commit before the Files merge.
+- 2026-12-23T13:04Z Read 51329096242 on 03dfe1068 to completion. All 19 executed jobs passed and 7 were skipped. Both Linux architectures passed 134 Files checks with a single configuration skip each. Waiting for the shared Quick Look and selection interfaces on main.
+- 2026-12-23T13:06Z blocked: Both Linux suites passed in 51329096242. The Files changes are reviewed. Waiting for Kit to land the T102 and T763 interfaces on main. The design round continues independently in T650.
+- 2026-12-23T13:13Z checked: Review and land the nonvisual change after its dependencies and both Linux checks. Keep owner-facing verification in T650 and T524.
+- 2026-12-23T13:13Z done
+
+## Result
+
+Landed d472bfa40 after Kit e62ff6e85 and 64e689b6d. The browser and dialogs share two background slots. Scrolling does not cause Quick Look to open the selected file again. The Files tree matches 03dfe1068 from workflow 51329096242. On each Linux target 134 Files checks passed with one configuration skip.
+
+T524 and T650 still cover the visible controls.

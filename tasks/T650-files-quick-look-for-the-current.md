@@ -5,7 +5,7 @@ status: in-progress
 owner: Files actions agent
 area: apps
 created: 2026-12-23
-updated: 2026-12-23T13:02Z
+updated: 2026-12-23T13:13Z
 waiting: the owner
 parent: T102
 preview: canvas kit/t650-shared-panel: Quick Look
@@ -216,3 +216,4 @@ Try Space to show and dismiss, Escape to dismiss, and arrow keys to move through
 - 2026-12-23T13:00Z Reviewed frames 06 and 11 of the offscreen sample. Both show the full picture during motion. This trial starts at 75% and closes to 85%, with 200 ms springs. Kit on main currently closes to 96%. Carry the agreed values explicitly when the design settles.
 - 2026-12-23T13:02Z Iteration 7 uses the same Quick Look entry on kit/t650-shared-panel. Canvas source matches main. The two 200 ms springs are motion-state for the entrance from 75% and motion-appear-out for the outer view’s exit to 85% on this host. Main uses 96% for exit-scale.
   - A separate delayed first picture with no thumbnail showed a compact Loading… status, then the complete picture. Offscreen frames during both transitions retain the picture. The actual overlay and rapid live input remain unverified.
+- 2026-12-23T13:13Z The shared Kit component is on main in e62ff6e85. Files controllers landed in 3a82ed5f3 and d472bfa40. Use the standard shortcut for Space so holding it does not toggle the panel repeatedly. The visual trial in iteration 7 remains separate from these changes.
