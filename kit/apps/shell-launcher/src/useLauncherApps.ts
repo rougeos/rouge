@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { startApp, type StartResult } from "@rouge-kit/apps";
 import { useLocale } from "@rouge-kit/intl";
 import { controller, log } from "@rouge-kit/react";
-import { askForLauncher, watchLauncher } from "@rouge-kit/shell-feed";
+import { askForLauncher, launcherOpening, watchLauncher } from "@rouge-kit/shell-feed";
 import { apps as installedApps, useSystemValue, type AppIconFile } from "@rouge-kit/system";
 
 //
@@ -20,6 +20,12 @@ export interface LauncherApp {
   /** In the session's language, where the app has a name in it. */
   readonly name: string;
   readonly icon: AppIconFile | undefined;
+}
+
+interface Failure {
+  readonly app: LauncherApp;
+  /** The opening of the panel that it was started from. */
+  readonly opening: number | undefined;
 }
 
 export interface LauncherAppsController {
@@ -44,7 +50,7 @@ const FAILURES: ReadonlySet<StartResult["kind"]> = new Set(["appMissing", "refus
 export const useLauncherApps = controller(function useLauncherApps(): LauncherAppsController {
   const installed = useSystemValue(installedApps.names);
   const { language } = useLocale();
-  const [failed, setFailed] = useState<LauncherApp | undefined>(undefined);
+  const [failed, setFailed] = useState<Failure | undefined>(undefined);
   const started = useRef(0);
 
   const apps = useMemo(() => {
@@ -72,11 +78,11 @@ export const useLauncherApps = controller(function useLauncherApps(): LauncherAp
       } else if (event === "closed" && isSeen) {
         setFailed(undefined);
       } else if (event === "closed") {
-        askForLauncher();
+        askForLauncher(failed.opening);
       }
     });
     if (now === "closed") {
-      askForLauncher();
+      askForLauncher(failed.opening);
     }
     return stop;
   }, [failed]);
@@ -84,21 +90,22 @@ export const useLauncherApps = controller(function useLauncherApps(): LauncherAp
   const start = useCallback((app: LauncherApp) => {
     started.current += 1;
     const attempt = started.current;
+    const opening = launcherOpening();
     setFailed(undefined);
     startApp(app.id).then(
       result => {
         if (attempt === started.current && FAILURES.has(result.kind)) {
-          setFailed(app);
+          setFailed({ app, opening });
         }
       },
       (e: unknown) => {
         log(`[launcher] an app could not be asked to start: ${String(e)}`);
         if (attempt === started.current) {
-          setFailed(app);
+          setFailed({ app, opening });
         }
       },
     );
   }, []);
 
-  return { apps, failed, start };
+  return { apps, failed: failed?.app, start };
 });

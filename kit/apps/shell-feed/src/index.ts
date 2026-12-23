@@ -24,7 +24,7 @@
 //   off the screen until its key. `"launcherOpenings":3` beside it is how often it was on the screen:
 //   one that came and went between two lines is told from that. `{"launcher":"wanted"}` is a line of
 //   its own, when the key found no panel ready. The program can say one thing back,
-//   `{"launcher":"open"}` (`askForLauncher`).
+//   `{"launcher":"open","opening":3}` (`askForLauncher`), and only once it has read `"closed"`.
 //
 // A field not known here is ignored, never an error: later versions add to the lines.
 //
@@ -74,7 +74,6 @@ const FEED_VERSION = 1;
 /** The keys the desktop acts on; a key line naming another is skipped. */
 const SYSTEM_KEYS: ReadonlySet<string> = new Set<SystemKey>(["volumeUp", "volumeDown", "mute"]);
 
-
 /** More than this without a line end is not a line of the feed: it is dropped, and said once. */
 const MOST_PENDING = 64 * 1024;
 
@@ -89,7 +88,7 @@ const launcherListeners = new Set<(event: LauncherEvent) => void>();
 let focus: FocusedApp | undefined;
 let capsLock: boolean | undefined;
 let launcher: LauncherState | undefined;
-let launcherOpenings: unknown;
+let launcherOpenings: number | undefined;
 let isOpened = false;
 
 function publishFocus(app: FocusedApp | undefined): void {
@@ -108,7 +107,7 @@ function publishCapsLock(isOn: boolean | undefined): void {
   capsLockListeners.forEach((listener) => listener(isOn));
 }
 
-function publishLauncher(state: LauncherState, openings: unknown): void {
+function publishLauncher(state: LauncherState, openings: number | undefined): void {
   const hasMissedOne = state === launcher && openings !== launcherOpenings;
   const events: readonly LauncherState[] = hasMissedOne ? [state === "opened" ? "closed" : "opened", state] : state === launcher ? [] : [state];
   launcher = state;
@@ -181,7 +180,7 @@ function openFeed(): void {
     if (message.launcher === "wanted") {
       launcherListeners.forEach((listener) => listener("wanted"));
     } else if (message.launcher === "opened" || message.launcher === "closed") {
-      publishLauncher(message.launcher, message.launcherOpenings);
+      publishLauncher(message.launcher, typeof message.launcherOpenings === "number" ? message.launcherOpenings : undefined);
     }
   };
   socket.setEncoding("utf8");
@@ -236,17 +235,23 @@ export function watchLauncher(listener: (event: LauncherEvent) => void): { reado
   return { now: launcher, stop: () => launcherListeners.delete(listener) };
 }
 
-/** Asks for the launcher's panel back, as an app that was started from it did not open. The
- *  compositor shows it only while nobody has the keyboard for that app and nothing was typed
- *  meanwhile; what became of it comes to `watchLauncher`. */
-export function askForLauncher(): void {
+/** How often the panel was opened, this time included: which opening of it an app is started from. */
+export function launcherOpening(): number | undefined {
+  return launcherOpenings;
+}
+
+/** Asks for the launcher's panel back, as an app that was started from it, at that `opening`, did not
+ *  open. The compositor shows it only for the last app started, while nobody has the keyboard for it
+ *  and nothing was typed meanwhile; what became of it comes to `watchLauncher`. To be called once
+ *  that has said `closed`: before, it is refused. */
+export function askForLauncher(opening: number | undefined): void {
   const fd = shellFeed();
-  if (fd === undefined) {
+  if (fd === undefined || opening === undefined) {
     return;
   }
   try {
     // Beside the socket that reads: a compositor that hears nothing refuses it here, and the feed goes on.
-    writeSync(fd, `${JSON.stringify({ launcher: "open" })}\n`);
+    writeSync(fd, `${JSON.stringify({ launcher: "open", opening })}\n`);
   } catch (e) {
     log(`[shell-feed] the launcher could not be asked for: ${(e as Error).message}`);
   }

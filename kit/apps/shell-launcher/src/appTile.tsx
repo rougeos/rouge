@@ -31,7 +31,7 @@ const Cell = tiwi(Pressable)`
   w-24
   h-[88px]
   gap-1.5
-  px-1.5
+  px-0.5
   rounded-2xl
   corner-continuous
   text-secondary

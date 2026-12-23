@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 if (process.argv[2] === "program") {
   globalThis.__kitShellFeed = 3;
-  const { watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
+  const { askForLauncher, launcherOpening, watchCapsLock, watchFocus, watchLauncher, watchSystemKeys } = await import("../src/index.ts");
   const say = (...what) => process.stdout.write(`SAW ${JSON.stringify(what)}\n`);
   watchFocus((app) => say("focus", app ?? null));
   watchCapsLock((isOn) => say("capsLock", isOn ?? null));
@@ -19,16 +19,19 @@ if (process.argv[2] === "program") {
     if (event === "closed" && ++closings === 3) {
       stop();
       say("last", watchLauncher(() => {}).now);
+      askForLauncher(launcherOpening());
     }
   });
   say("at first", now ?? null);
 } else {
-  /** What the program saw of `writes`, each written on its own. */
+  /** What the program saw of `writes`, each written on its own, and what it said back. */
   const seen = async (writes) => {
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "program"], { stdio: ["ignore", "pipe", "inherit", "pipe"], timeout: 20_000 });
     const closed = once(child, "close");
     let out = "";
+    let back = "";
     child.stdout.setEncoding("utf8").on("data", (chunk) => (out += chunk));
+    child.stdio[3].setEncoding("utf8").on("data", (chunk) => (back += chunk));
     child.stdio[3].on("error", () => {}); // a program that ended early is said by its exit
     for (const text of writes) {
       child.stdio[3].write(text);
@@ -36,7 +39,8 @@ if (process.argv[2] === "program") {
     }
     child.stdio[3].end();
     assert.deepEqual(await closed, [0, null], "the program ends by itself once the feed does");
-    return out.split("\n").filter((l) => l.startsWith("SAW ")).map((l) => JSON.parse(l.slice(4)));
+    const saw = out.split("\n").filter((l) => l.startsWith("SAW ")).map((l) => JSON.parse(l.slice(4)));
+    return { saw, back };
   };
 
   test("the state, the keys and the launcher's panel come in order; what is not known is skipped", async () => {
@@ -55,7 +59,9 @@ if (process.argv[2] === "program") {
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "closed", launcherOpenings: 2 },
       { focus: { app_id: "com.example.Notes", title: "Notes" }, capsLock: true, launcher: "opened", launcherOpenings: 3 },
     ].map((l) => `${JSON.stringify(l)}\n`).join("");
-    assert.deepEqual(await seen([lines.slice(0, 40), lines.slice(40, 131), "", lines.slice(131)]), [
+    const { saw, back } = await seen([lines.slice(0, 40), lines.slice(40, 131), "", lines.slice(131)]);
+    assert.equal(back, '{"launcher":"open","opening":2}\n', "the panel is asked for by the number of its opening until then");
+    assert.deepEqual(saw, [
       ["at first", null],
       ["focus", { appId: "com.example.Notes", title: "Notes" }],
       ["capsLock", false],
@@ -75,6 +81,6 @@ if (process.argv[2] === "program") {
   });
 
   test("a feed of another version is not read", async () => {
-    assert.deepEqual(await seen(['{"feed":2}\n{"launcher":"opened"}\n']), [["at first", null]]);
+    assert.deepEqual(await seen(['{"feed":2}\n{"launcher":"opened"}\n']), { saw: [["at first", null]], back: "" });
   });
 }
