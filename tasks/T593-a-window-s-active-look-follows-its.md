@@ -5,7 +5,7 @@ status: in-progress
 owner: t535-overlay-surfaces
 area: kit
 created: 2026-12-23
-updated: 2026-12-23T10:45Z
+updated: 2026-12-23T10:54Z
 ---
 
 ## Goal
@@ -31,3 +31,8 @@ The cure is a patch to our renderer fork: the Wayland window reports a change of
 - 2026-12-23T10:45Z Read at main's pin of the renderer. The Wayland window already parses the activated state from each configure and drops it: only 'suspended' and the size become events.
   - Proposed to the coordinator: WindowEvent::Activated(bool), sent when the state changes, and App::on_activated for the app. A window not activated in its first configure sends nothing, so that no window opens with an inactive frame.
   - The patch is being written; the backend part waits for the coordinator's word.
+- 2026-12-23T10:54Z The patch and the backend's part are written and pushed on kit/t593-activated-look; nothing is compiled yet.
+  - The patch (kit/patches/rune/proposed/window-activated.patch, on the pin 0a1cf38f6) applies before and after T668's, checked both ways.
+  - A window that opens behind hears 'false' at its first frame's callback from the display server, so once it has been shown; one that opens in front hears 'true' before that.
+  - The backend's rule is in one new file, activation.rs. A new part, active-look, checks both openings and the menu whose keyboard is taken, on sway and under our compositor.
+  - To do: compile, see the check fail without the patch, time the part.
