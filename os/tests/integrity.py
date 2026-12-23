@@ -3389,7 +3389,7 @@ def t_play():
             "user asking 980x1400 on the 1280x800 screen is listed within 60 s shorter than 1400, its top at or below "
             "0 and its bottom at or above the strip's top line (read from G7-play.png); with it open, the 8 by 20 pixels "
             "just right of its edge at 40% of its height are darker by at least 4% (mean of RGB, at most 0.96 of its value in G7-before-tall.png, "
-            "dumped with Tasks closed just before the window opened: the same pixels without it), and "
+            "dumped with Tasks and the demo closed just before the window opened: the same pixels without it), and "
             "ours' journal has no 'could not paint' line. The strip's colour is light (mean of RGB at least 150) and "
             "within 40 of Tasks' sidebar (the same chrome tone) in G7-play.png. Messages started as the user with its "
             "inspect interface and 'the wrnog word' typed on the VM's keyboard, with no press or focus given first (its field "
@@ -4021,16 +4021,22 @@ def t_play():
             sum(strip_bg) / 3 >= 150 and chrome is not None and max(abs(a - b) for a, b in zip(strip_bg, chrome)) <= 40)
         ev.append(f"--- the strip's colour {strip_bg}; Tasks' sidebar {chrome} (window {tasks_w})")
 
-        # Tasks is closed before the tall window opens, and the screen dumped
+        # Tasks and the session's demo are closed before the tall window
+        # opens: started here, by nobody's press, a window opens under the one
+        # that has the keyboard and does not take it from it (T511, D225), and
+        # the tall window is to be the active one, as Messages is to have the
+        # keyboard in the spelling step after it. Nothing needs the session's
+        # demo from here on: the Japanese step opens one of its own, which
+        # stays for the steps after. Then the screen is dumped
         # (G7-before-tall): the shadow's reading compares the same pixels
         # with the window and without it. Read against G7-play, the spot lay
         # inside Tasks' own shadow, which moved with Tasks' place (0.943 and
         # 0.950 in runs 50973786937 and 50980325407, the reading with the
         # window being 90.8 in both).
-        for row in unit_of("com.rougeos.Tasks"):
+        for row in unit_of("com.rougeos.Tasks") + unit_of("com.rougeos.Demo"):
             v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
         end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "com.rougeos.Tasks" for w in windows()):
+        while time.time() < end and any(w.get("app_id") in ("com.rougeos.Tasks", "com.rougeos.Demo") for w in windows()):
             time.sleep(2)
         time.sleep(2)
         bw, bh, bpx = screendump(qsock, "G7-before-tall")
@@ -4187,22 +4193,17 @@ def t_play():
 
         # Japanese words (T042): the renderer finds their boundaries through
         # the system's ICU (libicuuc, loaded by name); without it each
-        # ideograph is a word. A second demo window, with its inspect
+        # ideograph is a word. A demo window of its own, with its inspect
         # interface, opens on its text screen, whose field ja-field holds
         # 東京 five times with no space: a click gives it the focus, a
         # double-click on its third character selects a word, and x typed
         # over it is read back from the tree. One 東京 replaced by x passes;
-        # one ideograph replaced would be the fallback. The session's demo is
-        # closed first, and this one, framed by ours like it (a title bar,
-        # no --title-bar hidden), stays open for the steps after: with
+        # one ideograph replaced would be the fallback. The session's demo was
+        # closed before the tall window; this one, framed by ours like it (a
+        # title bar, no --title-bar hidden), stays open for the steps after: with
         # nothing under its lower corners but the desktop, they are read
         # below (T450). Opened with --title-bar hidden, a window has no
         # frame of ours, and square corners (run 51017273529).
-        for row in unit_of("com.rougeos.Demo"):
-            v.run(f"{mgr} systemctl --user stop {row[0]}", timeout=60)
-        end = time.time() + 30
-        while time.time() < end and any(w.get("app_id") == "com.rougeos.Demo" for w in windows()):
-            time.sleep(2)
         ja_sock = f"/run/user/{uid}/g7-ja.sock"
         ja_unit = "app-com.rougeos.Demo@7a9a1.service"
         before = {w.get("id") for w in windows() if w.get("app_id") == "com.rougeos.Demo"}
