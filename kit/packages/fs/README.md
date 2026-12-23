@@ -129,6 +129,11 @@ const result = await copyWithoutReplacing(
 - **If the app ends in the middle**, nothing is left over on btrfs, ext4 or XFS: the unfinished file
   has no name, and the system gives its room back. On FAT, exFAT and macOS it is a hidden file,
   `.copy-….part`, and stays.
+- **If another program removes or replaces that hidden file** while the copy runs, the answer is
+  `failed` with `ENOENT` and the `side` `to`: nothing is given the copy's name, and what has the hidden
+  name then is left alone. It is looked at right before the end, in another call than the one that
+  gives the name, so a change in the very short time between the two is not noticed. Where an
+  unfinished file has no name, none of this can happen.
 - **Two files of one volume can share their data** (btrfs, XFS, APFS). The copy is then made at once:
   `isShared` is true, `completedBytes` is 0 and `onProgress` is not called. Show no speed.
 - **Each copy has a thread of its own**, so a long one does not hold up the app's other file work. How

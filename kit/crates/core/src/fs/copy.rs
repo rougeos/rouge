@@ -11,7 +11,10 @@
 //! - Where there are none (FAT, exFAT, macOS): a hidden file beside the destination, named at the
 //!   end with the rename that never replaces (`fs.rs`). It is removed on every refusal; only a
 //!   process that ends in between leaves it. That the file system keeps the rename's promise is
-//!   tried on the empty file, before any data is copied.
+//!   tried on the empty file, before any data is copied. The system names and removes by name, so
+//!   the hidden name is first compared with the file that is open: another program's item that has
+//!   come under it is neither given the copy's name nor removed. One that comes between that look
+//!   and the call is not noticed.
 //! - On one volume that can, the two files share their data (`FICLONE`; `fclonefileat` on macOS,
 //!   which gives the name in the same call): nothing is written, and there is nothing to count.
 //!
@@ -30,7 +33,7 @@ use std::fs::{File, FileTimes, Metadata, Permissions};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
 use super::{OpenError, RenameError, Which, entry_name, identify_open, open_regular_file, rename_without_replacing, stat_at};
@@ -315,13 +318,23 @@ impl<'a> Unfinished<'a> {
         Ok(unfinished)
     }
 
+    /// The hidden name while it still leads to the file that is open, whose number no other item can
+    /// have meanwhile. Another program can have removed that file, or put its own in its place: what
+    /// has the name then is neither given the copy's name nor removed.
+    fn own_name(&self) -> Option<&CStr> {
+        let hidden = self.hidden.as_deref()?;
+        let there = stat_at(self.directory.as_raw_fd(), hidden).ok()?;
+        let file = self.file.metadata().ok()?;
+        ((there.st_dev as u64, there.st_ino) == (file.dev(), file.ino())).then_some(hidden)
+    }
+
     fn rename(&self, to: &OsStr) -> Result<(), CopyError> {
-        let hidden = self.hidden.as_ref().map(|n| OsStr::from_bytes(n.as_bytes())).unwrap_or_default();
-        rename_without_replacing(self.directory, hidden, to).map_err(|e| match e {
+        let gone = || refused(io::Error::from_raw_os_error(libc::ENOENT));
+        let hidden = self.own_name().ok_or_else(gone)?;
+        rename_without_replacing(self.directory, OsStr::from_bytes(hidden.to_bytes()), to).map_err(|e| match e {
             RenameError::Exists => CopyError::Exists(None),
             RenameError::Unsupported => CopyError::Unsupported,
-            // Another program removed the hidden file.
-            RenameError::Missing => refused(io::Error::from_raw_os_error(libc::ENOENT)),
+            RenameError::Missing => gone(),
             RenameError::InvalidName(which) => CopyError::InvalidName(which),
             RenameError::Other(e) => refused(e),
         })
@@ -339,7 +352,7 @@ impl<'a> Unfinished<'a> {
 
 impl Drop for Unfinished<'_> {
     fn drop(&mut self) {
-        if let Some(hidden) = &self.hidden {
+        if let Some(hidden) = self.own_name() {
             // SAFETY: the name is NUL-terminated and lives through the call, and the directory is
             // borrowed.
             unsafe { libc::unlinkat(self.directory.as_raw_fd(), hidden.as_ptr(), 0) };
@@ -828,6 +841,55 @@ mod tests {
             fs::remove_dir(archive.path(b"d")).unwrap();
             let result = copy(any(&work.dir(), OsStr::new("a")), d.as_fd(), OsStr::new("a"), &CopyControl::new(), way, |_| ());
             assert!(matches!(&result, Err(CopyError::Other(Side::Destination, e)) if e.raw_os_error() == Some(libc::ENOENT)), "{result:?}");
+        }
+    }
+
+    /// In the temporary folder, and on the sticks a runner mounts (tests/ci/fs-volumes.sh).
+    #[test]
+    fn a_hidden_file_that_another_program_changed_is_neither_named_nor_removed() {
+        let sticks = std::env::var_os("KIT_FS_STICKS").unwrap_or_default();
+        let sticks = std::env::split_paths(&sticks).filter(|p| !p.as_os_str().is_empty());
+        for place in std::iter::once(std::env::temp_dir()).chain(sticks) {
+            for is_canceled in [false, true] {
+                for change in ["replaced", "removed", "renamed"] {
+                    let (work, archive) = (Scratch::new("changed-work"), Scratch::within(&place, "changed"));
+                    fs::write(work.path(b"a"), content()).unwrap();
+                    archive.write(b"theirs", "theirs");
+                    let control = CopyControl::new();
+                    let mut hidden = None;
+                    let result = go_with(&work, b"a", &archive, b"b", WAYS[2], &control, |_| {
+                        if hidden.is_some() {
+                            return;
+                        }
+                        let name = archive.names().into_iter().find(|n| n.starts_with(b".copy-")).expect("a hidden file");
+                        match change {
+                            "replaced" => fs::rename(archive.path(b"theirs"), archive.path(&name)),
+                            "removed" => fs::remove_file(archive.path(&name)),
+                            _ => fs::rename(archive.path(&name), archive.path(b"kept")),
+                        }
+                        .unwrap();
+                        hidden = Some(name);
+                        if is_canceled {
+                            control.cancel();
+                        }
+                    });
+                    let case = format!("{}, {change}, canceled: {is_canceled}", place.display());
+                    let is_told = match &result {
+                        Err(CopyError::Canceled) => is_canceled,
+                        Err(CopyError::Other(Side::Destination, e)) => !is_canceled && e.raw_os_error() == Some(libc::ENOENT),
+                        _ => false,
+                    };
+                    assert!(is_told, "{case}: {result:?}");
+                    let hidden = hidden.expect("the change was made");
+                    let (left, theirs): (Vec<Vec<u8>>, &[u8]) = match change {
+                        "replaced" => (vec![hidden.clone()], hidden.as_slice()),
+                        "removed" => (vec![b"theirs".to_vec()], &b"theirs"[..]),
+                        _ => (vec![b"kept".to_vec(), b"theirs".to_vec()], &b"theirs"[..]),
+                    };
+                    assert_eq!(archive.names(), left, "{case}");
+                    assert_eq!(archive.read(theirs).as_deref(), Some("theirs"), "{case}");
+                }
+            }
         }
     }
 
