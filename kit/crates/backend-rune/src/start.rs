@@ -1,0 +1,208 @@
+//! Starting an app that is not reached on the bus: its entry's `Exec` line, already made into
+//! arguments (docs/proposals/open-file.md, "How an app is started"). Linux.
+//!
+//! The program is started as nobody's part: not this process's child for longer than its start,
+//! in a session of its own, with none of this process's open files, signal handlers or ignored
+//! signals. It is held before it runs, and let go only once the caller's `adopt` has put it where
+//! it belongs (a scope of its own, crate::bus): an app started from Files would otherwise sit in
+//! Files' unit, and end when Files does. Whatever it starts, it starts from there.
+//!
+//! Its arguments are bytes, passed as they are: a file's name need not be text.
+
+use std::ffi::{CString, c_char, c_int};
+use std::io;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::ptr;
+use std::time::{Duration, Instant};
+
+/// What is run: a program by its path (never looked for in PATH here, never a shell), its
+/// arguments with its own name first, its whole environment and its working folder.
+pub struct Program {
+    pub path: CString,
+    pub args: Vec<CString>,
+    pub env: Vec<CString>,
+    pub dir: CString,
+}
+
+/// Why a program was not started. Nothing of it ran.
+#[derive(Debug)]
+pub enum NotStarted<E> {
+    /// The system gave no process for it, or its folder could not be entered.
+    Process(io::Error),
+    /// `adopt` refused: the held process ended without running the program.
+    NotAdopted(E),
+    /// The system would not run the program (no such file, not allowed, not a program).
+    Program(io::Error),
+}
+
+/// How long the held process may take to be there, and the system to begin the program (which it
+/// reads from a disk that may have to wake).
+const HELD_WITHIN: Duration = Duration::from_secs(5);
+const BEGUN_WITHIN: Duration = Duration::from_secs(10);
+
+/// What the held process says: its number, or the step that failed with the system's error.
+const HELD: u8 = b'h';
+const FAILED: u8 = b'f';
+/// What it is told: run the program. Its end closing instead means end without running it.
+const RUN: u8 = b'r';
+
+/// Starts `program`, held until `adopt` has answered for its process number. Ok once the system
+/// has begun it, which is all that is known: it may still end at once.
+pub fn start<E>(program: &Program, adopt: impl FnOnce(u32) -> Result<(), E>) -> Result<u32, NotStarted<E>> {
+    // Everything the new process needs is made before the fork: after it, in a process that had
+    // other threads, only calls that are safe in a signal handler may be made.
+    let args = pointers(&program.args);
+    let env = pointers(&program.env);
+    let (ours, theirs) = pair().map_err(NotStarted::Process)?;
+
+    // No signal is handled between the fork and the reset of the handlers in the new process.
+    let mut all = unsafe { std::mem::zeroed::<libc::sigset_t>() };
+    let mut before = unsafe { std::mem::zeroed::<libc::sigset_t>() };
+    // SAFETY: both sets are ours and live through the calls.
+    unsafe {
+        libc::sigfillset(&mut all);
+        libc::pthread_sigmask(libc::SIG_SETMASK, &all, &mut before);
+    }
+    // SAFETY: the child calls `child` alone, which keeps to calls that are safe there and never
+    // returns; every pointer it is given lives in this frame, which the child has a copy of.
+    let first = unsafe { libc::fork() };
+    if first == 0 {
+        unsafe { child(program.path.as_ptr(), args.as_ptr(), env.as_ptr(), program.dir.as_ptr(), theirs.as_raw_fd(), ours.as_raw_fd()) }
+    }
+    let forked = if first < 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
+    // SAFETY: puts this thread's own mask back.
+    unsafe { libc::pthread_sigmask(libc::SIG_SETMASK, &before, ptr::null_mut()) };
+    forked.map_err(NotStarted::Process)?;
+    drop(theirs);
+    reap(first);
+
+    let pid = match hear(ours.as_raw_fd(), HELD_WITHIN) {
+        Ok(Some((HELD, pid))) => pid as u32,
+        Ok(Some((_, errno))) => return Err(NotStarted::Process(io::Error::from_raw_os_error(errno))),
+        Ok(None) => return Err(NotStarted::Process(io::Error::other("the new process ended before it was ready"))),
+        Err(e) => return Err(NotStarted::Process(e)),
+    };
+    // A refusal drops `ours`: the held process reads the end and ends.
+    adopt(pid).map_err(NotStarted::NotAdopted)?;
+    // SAFETY: one byte of ours, on a socket we own; no signal if the other end has gone.
+    let told = unsafe { libc::send(ours.as_raw_fd(), [RUN].as_ptr().cast(), 1, libc::MSG_NOSIGNAL) };
+    if told != 1 {
+        return Err(NotStarted::Program(io::Error::last_os_error()));
+    }
+    match hear(ours.as_raw_fd(), BEGUN_WITHIN) {
+        // Closed as the program began.
+        Ok(None) => Ok(pid),
+        Ok(Some((_, errno))) => Err(NotStarted::Program(io::Error::from_raw_os_error(errno))),
+        Err(e) => Err(NotStarted::Program(e)),
+    }
+}
+
+/// The new process, up to the program: forks once more and ends, so that the program is not our
+/// child and nothing of ours has to wait for its end.
+///
+/// # Safety
+/// Called in a process just forked, with pointers that end in a null and descriptors of its own.
+unsafe fn child(path: *const c_char, args: *const *const c_char, env: *const *const c_char, dir: *const c_char, link: RawFd, parents: RawFd) -> ! {
+    unsafe {
+        // A session of its own: no terminal of ours, none of its signals. The second process is
+        // not its leader, so that it never takes a terminal by opening one.
+        libc::setsid();
+        match libc::fork() {
+            0 => {}
+            -1 => {
+                say(link, FAILED, *libc::__errno_location());
+                libc::_exit(1)
+            }
+            _ => libc::_exit(0),
+        }
+        // Our copy of the other end: kept, the end of our parent would never be read.
+        libc::close(parents);
+        // The system keeps ignored signals across the program's start (Node ignores SIGPIPE).
+        // The two the C library keeps for itself refuse, which is fine.
+        for signal in 1..=libc::SIGRTMAX() {
+            libc::signal(signal, libc::SIG_DFL);
+        }
+        let mut none = std::mem::zeroed::<libc::sigset_t>();
+        libc::sigemptyset(&mut none);
+        libc::sigprocmask(libc::SIG_SETMASK, &none, ptr::null_mut());
+
+        let nothing = libc::open(c"/dev/null".as_ptr(), libc::O_RDONLY);
+        if nothing < 0 || libc::dup2(nothing, 0) < 0 || libc::chdir(dir) < 0 {
+            say(link, FAILED, *libc::__errno_location());
+            libc::_exit(1);
+        }
+        // Every descriptor but the three standard ones closes as the program begins, this link's
+        // included: one opened without that mark by a library of ours is not handed on.
+        libc::syscall(libc::SYS_close_range, 3 as libc::c_uint, libc::c_uint::MAX, libc::CLOSE_RANGE_CLOEXEC);
+
+        say(link, HELD, libc::getpid());
+        let mut word = 0u8;
+        loop {
+            match libc::read(link, (&raw mut word).cast(), 1) {
+                1 if word == RUN => break,
+                -1 if *libc::__errno_location() == libc::EINTR => {}
+                _ => libc::_exit(0),
+            }
+        }
+        libc::execve(path, args, env);
+        say(link, FAILED, *libc::__errno_location());
+        libc::_exit(127)
+    }
+}
+
+/// One message to the caller, from the new process.
+///
+/// # Safety
+/// As [`child`]: it makes one system call and allocates nothing.
+unsafe fn say(link: RawFd, what: u8, number: c_int) {
+    let n = number.to_ne_bytes();
+    let message = [what, n[0], n[1], n[2], n[3]];
+    unsafe { libc::send(link, message.as_ptr().cast(), message.len(), libc::MSG_NOSIGNAL) };
+}
+
+/// The new process's next message: what it is and its number; None once it has closed its end.
+fn hear(link: RawFd, within: Duration) -> io::Result<Option<(u8, c_int)>> {
+    let deadline = Instant::now() + within;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let mut poll = libc::pollfd { fd: link, events: libc::POLLIN, revents: 0 };
+        // SAFETY: one descriptor of ours, and a structure that lives through the call.
+        match unsafe { libc::poll(&mut poll, 1, left.as_millis().min(c_int::MAX as u128) as c_int) } {
+            0 => return Err(io::ErrorKind::TimedOut.into()),
+            -1 if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted => continue,
+            -1 => return Err(io::Error::last_os_error()),
+            _ => {}
+        }
+        let mut message = [0u8; 5];
+        // SAFETY: the buffer is ours, of the length given.
+        return match unsafe { libc::recv(link, message.as_mut_ptr().cast(), message.len(), 0) } {
+            0 => Ok(None),
+            5 => Ok(Some((message[0], c_int::from_ne_bytes([message[1], message[2], message[3], message[4]])))),
+            -1 if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted => continue,
+            -1 => Err(io::Error::last_os_error()),
+            _ => Err(io::ErrorKind::InvalidData.into()),
+        };
+    }
+}
+
+/// Two ends of one link that keeps messages apart, neither passed on to a program.
+fn pair() -> io::Result<(OwnedFd, OwnedFd)> {
+    let mut ends = [0; 2];
+    // SAFETY: the array holds two descriptors, as the call asks.
+    if unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_SEQPACKET | libc::SOCK_CLOEXEC, 0, ends.as_mut_ptr()) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: both were just made, and nothing else holds them.
+    Ok(unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) })
+}
+
+/// Waits for the first process, which ends as soon as it has made the second.
+fn reap(first: libc::pid_t) {
+    // SAFETY: a child of ours that nothing else waits for (Node waits for its own by number).
+    while unsafe { libc::waitpid(first, ptr::null_mut(), 0) } < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {}
+}
+
+/// The strings' addresses, ended by a null, as the system's call takes them.
+fn pointers(strings: &[CString]) -> Vec<*const c_char> {
+    strings.iter().map(|s| s.as_ptr()).chain([ptr::null()]).collect()
+}
