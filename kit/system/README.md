@@ -41,10 +41,11 @@ Lines of JSON on its standard output, one a message.
   end to 30, and 1 again once one has run a minute.
 
 Nothing in the helper polls, but for the tries at a bus or a server that is not there, a minute
-apart at most. Between two changes its threads sleep in a read: for power the runtime's on the bus
-and the input's; for sound the monitor's reader, the input's and the main loop's on its channel; for
-the player the runtime's (which holds its loop) and the input's. The checks below count their
-wakeups.
+apart at most, and the apps' folders, read again every five minutes. Between two changes its threads
+sleep in a read: for power the runtime's on the bus and the input's; for sound the monitor's reader,
+the input's and the main loop's on its channel; for the player the runtime's (which holds its loop)
+and the input's; for the apps one a folder on its watches, the one that writes their names, and the
+input's. The checks below count their wakeups.
 
 ## The families
 
@@ -229,16 +230,94 @@ bus and what it read of its song, and only while the source is watched (`helper/
 - **A file named before it is written** is asked for twice more, a second and three seconds after.
 - **The last 8 pictures** are kept, in memory only.
 
+### `apps`
+
+One source, `apps.names`: the name of every installed app by its id, `{"names":{"<id>":"<name>"}}`.
+The menu bar looks the focused window's id up in it. The design and the coordinator's rulings are
+in [docs/proposals/app-names.md](../docs/proposals/app-names.md).
+
+**What is read,** the first to name an id naming it:
+
+1. our apps' declarations, `/usr/lib/rouge/apps/*/package.json` (`kit.id`, `kit.name`);
+2. the image's desktop entries, `/usr/share/applications`;
+3. the entries of the other folders, in this order: the person's (`$XDG_DATA_HOME`), those of
+   `$XDG_DATA_DIRS`, the person's Flatpak apps (`$FLATPAK_USER_DIR`; else both `~/config/flatpak`,
+   where our sessions put them, and Flatpak's own place), then the system's Flatpak apps
+   (`$FLATPAK_SYSTEM_DIR`, else `/var/lib/flatpak`).
+
+- **Flatpak's folders are looked for by the helper itself.** A program of the session has them in
+  `XDG_DATA_DIRS`, but the compositor starts the shell's pieces without that variable, and the menu
+  bar is one.
+- **An id the image names keeps the image's name.** Any process of the person can write an entry in
+  the person's folder, and by the specification's order that one would come first.
+- **An entry** is an app's (`Type=Application`) and has a name. Its id is its file's name, with a
+  subfolder's before it (`kde/x.desktop` is `kde-x`). It also names its `StartupWMClass`, where no
+  file has that id. `NoDisplay` changes nothing: the window is there.
+- **An entry stands for every later one of its id,** whose `StartupWMClass` counts for nothing
+  either. One that says `Hidden=true` removes the app of that id from the folders after it, though
+  never the image's.
+- **The language** is the session's, `LC_ALL`, `LC_MESSAGES` or `LANG`, as the specification matches
+  it. Our own names are the declaration's in every language, until apps have catalogs
+  (packages/intl, stage 4).
+- **A name** is cleaned as a player's text is and cut at 64 characters. It is shown, never trusted.
+
+**When.** The first line holds the image's names, told before any other folder is touched. The
+others' come in the next, together, once all of them were read or 100 ms later.
+
+- **Each folder has a thread of its own,** the only one that touches it. A file system may never
+  answer, and a link into one is enough to meet it. Such a folder stops itself alone and keeps the
+  names last read of it. After 5 seconds the helper says so, once.
+- **Each is watched** (inotify), then read. A change in it reads it all again, 100 ms later at the
+  soonest. A folder that is not there is awaited at its nearest parent.
+- **A Flatpak app's entry is a link,** whose far end an update changes. It is read again when the
+  folder's `mimeinfo.cache` is written, which Flatpak does after an update, unless no app of the
+  folder opens any kind of file.
+- **Every five minutes each is read again,** whatever happened, all in the same moment. That is for
+  what no watch sees: that update, a folder above one of them replaced, a link to a folder turned, a
+  link's far end written again. It is every minute for a folder that could not be watched or read
+  whole.
+
+**The bounds,** since any process of the person can write these files:
+
+| What | At most |
+| --- | --- |
+| Ids named, the image's first | 1,000 |
+| Read of a file | its first 256 KB, whole lines, and no further than its first group |
+| Files and folders of a folder, with its subfolders' | 2,000, and 16 MB read, whatever comes of it |
+| Names looked at in a folder | 20,000 |
+| Subfolders | 3 deep; a link to a folder is not followed |
+| Its time, whatever is written | a tenth of a core for all its threads together, each resting for what it did |
+
+A pipe, a device or a folder with an entry's name is never opened. A bound that is met is said once
+on the helper's error output.
+
+**What it does not do:**
+
+- The 1,000 ids are taken in the order of the folders, so a person's folder with that many entries
+  leaves none for the site's and Flatpak's.
+- A file that begins with a byte-order mark names no app.
+- An entry with a name in the session's language alone has that name, though the specification asks
+  for a plain one too.
+- A link to a file of `/proc` or `/sys` is read as any other, with the person's own rights and the
+  same bounds.
+
+For the checks, `KIT_SYSTEM_IMAGE` stands for `/usr` and `KIT_SYSTEM_AGAIN` for the five minutes, in
+seconds.
+
 ### What a family costs at rest
 
-Measured on the remote build machine (aarch64), the helper alone, after 10 seconds with no
-wakeup:
+Measured on the remote build machine (aarch64), and `apps` in the workflow's arm64 unit job, the
+helper alone, after 10 seconds with no wakeup:
 
 | Family | Threads | Resident | Anonymous | Beside it |
 | --- | --- | --- | --- | --- |
 | `power` | 2 | 5.4 MB | 2.4 MB | nothing |
 | `sound`, a server of 122 objects (17 outputs and inputs) | 3 | 9.1 MB | 6.4 MB | its monitor, `pw-dump`: 6.9 MB, 2.6 MB anonymous |
 | `player`, two players on the bus (stand-ins) | 2 | 4.5 to 7.6 MB | 0.3 to 4.4 MB | nothing |
+| `apps`, five folders of entries beside the image's | 8 | 5.3 MB | 2.5 MB | nothing |
+
+The apps family has a thread a folder, asleep on its watch. Its folders are read again every five
+minutes: with 500 apps, 8.4 ms of a core each time.
 
 The player's figures are a helper started with two players there, one second after its first
 line: 5.6 MB and 2.4 MB on the remote build machine (aarch64), 7.6 MB and 4.4 MB in the workflow's
@@ -311,6 +390,7 @@ cargo test --release --locked               # the value's rules (helper/src/powe
 python3 tests/power.py target/release       # the family against the stand-in, on a private bus
                                             # (and an app's side: needs `npm ci` at the root)
 python3 tests/sound.py target/release       # the sound family against stand-ins of its tools
+python3 tests/apps.py target/release        # the apps family, on folders made for it
 python3 tests/artwork.py target/release     # the artwork program, and the helper asking it
 python3 tests/licences.py --metadata        # the crates against the list below
 ```
@@ -360,6 +440,16 @@ python3 tests/licences.py --metadata        # the crates against the list below
 - `tests/sound-real.sh SCRATCH` is the same family against the real server, run by hand on the
   remote build machine (the workflow's container has none): PipeWire and WirePlumber fetched into
   SCRATCH from the container's distribution, nothing installed.
+- `tests/apps.py` runs the helper's apps family on folders made for it, laid out as on our image
+  (`KIT_SYSTEM_IMAGE` stands for `/usr`). The cases: who names an id; the session's language; a
+  folder that comes, an entry added, changed and removed, its rights taken and given back, a Flatpak
+  app by its link, a folder removed and there again; 200 entries at once in a few lines; at rest,
+  10 s with no wakeup; what no watch sees, read by the clock; folders that never answer; folders
+  written to without end, with news and with none (the share of a core); hostile files and folders,
+  with the time and the memory they cost and what is opened of them; more files, and more in them,
+  than are read; 500 apps, timed. `tests/calls.py` sees each call the helper makes about a file
+  before the kernel does it, and can leave one unanswered. The reading of one entry has its own tests
+  (`helper/src/entry.rs`), 200,000 entries made of hostile pieces among them.
 - `tests/licences.py` holds the crates to the list below. Without `--metadata` it reads only the
   lock and this file, with no network (the unit job); with it, it also compares each licence with
   the one cargo reads from the crate itself.
@@ -377,8 +467,10 @@ What is asked for, and nothing more:
   executor, whose pool thread wakes twice a second for ever (measured in the study, section 7).
 - `tokio` 1 with its default features off and `rt`, `sync`, `time`: a runtime of one thread; and
   `net` and `io-util`, for the helper's connection to the artwork program.
-- `rustix` 1 (already one of zbus's) with `event`, `fs` and `process`, for `kit-artwork` alone: its
-  walk to a file, its memory file and its waits, with no unsafe code of ours.
+- `rustix` 1 (already one of zbus's) with `event`, `fs`, `process` and `time`, with no unsafe code of
+  ours: for `kit-artwork`, its walk to a file, its memory file and its waits; for the `apps` family,
+  the watches of its folders (inotify), which so need no crate of their own, and the clock of what a
+  thread used of the processor.
 - `futures-lite` 2 (already one of zbus's): to merge two streams of messages.
 - `serde_json` 1: the lines.
 

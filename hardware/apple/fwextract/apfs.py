@@ -13,7 +13,8 @@ All on-disk metadata and file data are treated as untrusted input:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import contextlib
+from dataclasses import dataclass, field
 import os
 import stat
 import hashlib
@@ -125,7 +126,7 @@ DEFAULT_MAX_NODE_VISITS = 8192
 DEFAULT_MAX_BYTES_READ = 64 * 1024 * 1024
 DEFAULT_MAX_BYTES_INFLATED = 32 * 1024 * 1024
 DEFAULT_MAX_STAGED_FILES = 64
-DEFAULT_MAX_BLOCK_CACHE_BYTES = 16 * 1024 * 1024
+DEFAULT_MAX_BLOCK_CACHE_BYTES = 4 * 1024 * 1024
 MAX_CANDIDATE_VOLUMES = 16
 
 
@@ -142,6 +143,13 @@ class APFSRefusal(APFSError):
         self.detail = detail
 
 
+class APFSFormatError(APFSRefusal):
+    """Malformed or unordered APFS on-disk structure."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__("malformed", detail)
+
+
 @dataclass
 class RunBudget:
     """Shared run-level resource budget enforced across an entire extraction run."""
@@ -155,42 +163,105 @@ class RunBudget:
     bytes_read: int = 0
     bytes_inflated: int = 0
     staged_files: int = 0
+    parent: Optional["RunBudget"] = field(default=None, repr=False, compare=False)
+
+    def create_sub_budget(
+        self,
+        *,
+        max_node_visits: Optional[int] = None,
+        max_bytes_read: Optional[int] = None,
+        max_bytes_inflated: Optional[int] = None,
+        max_staged_files: Optional[int] = None,
+    ) -> "RunBudget":
+        """Create a per-subsystem sub-budget capped independently and linked to self."""
+        return RunBudget(
+            max_node_visits=self.max_node_visits if max_node_visits is None else min(max_node_visits, self.max_node_visits),
+            max_bytes_read=self.max_bytes_read if max_bytes_read is None else min(max_bytes_read, self.max_bytes_read),
+            max_bytes_inflated=self.max_bytes_inflated if max_bytes_inflated is None else min(max_bytes_inflated, self.max_bytes_inflated),
+            max_staged_files=self.max_staged_files if max_staged_files is None else min(max_staged_files, self.max_staged_files),
+            max_block_cache_bytes=self.max_block_cache_bytes,
+            parent=self,
+        )
+
+    def _check_node_visit(self, count: int) -> None:
+        if count < 0:
+            raise APFSRefusal("malformed", "negative node visit charge")
+        if self.node_visits + count > self.max_node_visits:
+            raise APFSRefusal(
+                "budget_exceeded",
+                f"B-tree node visit budget exceeded ({self.node_visits + count} > {self.max_node_visits})",
+            )
+        if self.parent is not None:
+            self.parent._check_node_visit(count)
+
+    def _commit_node_visit(self, count: int) -> None:
+        self.node_visits += count
+        if self.parent is not None:
+            self.parent._commit_node_visit(count)
 
     def charge_node_visit(self, count: int = 1) -> None:
-        self.node_visits += count
-        if self.node_visits > self.max_node_visits:
-            raise APFSRefusal(
-                "budget_exceeded",
-                f"B-tree node visit budget exceeded ({self.node_visits} > {self.max_node_visits})",
-            )
+        self._check_node_visit(count)
+        self._commit_node_visit(count)
 
-    def charge_bytes_read(self, nbytes: int) -> None:
+    def _check_bytes_read(self, nbytes: int) -> None:
         if nbytes < 0:
             raise APFSRefusal("malformed", "negative read charge")
-        self.bytes_read += nbytes
-        if self.bytes_read > self.max_bytes_read:
+        if self.bytes_read + nbytes > self.max_bytes_read:
             raise APFSRefusal(
                 "budget_exceeded",
-                f"media read budget exceeded ({self.bytes_read} > {self.max_bytes_read} bytes)",
+                f"media read budget exceeded ({self.bytes_read + nbytes} > {self.max_bytes_read} bytes)",
             )
+        if self.parent is not None:
+            self.parent._check_bytes_read(nbytes)
 
-    def charge_bytes_inflated(self, nbytes: int) -> None:
+    def _commit_bytes_read(self, nbytes: int) -> None:
+        self.bytes_read += nbytes
+        if self.parent is not None:
+            self.parent._commit_bytes_read(nbytes)
+
+    def charge_bytes_read(self, nbytes: int) -> None:
+        self._check_bytes_read(nbytes)
+        self._commit_bytes_read(nbytes)
+
+    def _check_bytes_inflated(self, nbytes: int) -> None:
         if nbytes < 0:
             raise APFSRefusal("malformed", "negative payload charge")
-        self.bytes_inflated += nbytes
-        if self.bytes_inflated > self.max_bytes_inflated:
+        if self.bytes_inflated + nbytes > self.max_bytes_inflated:
             raise APFSRefusal(
                 "budget_exceeded",
-                f"inflated payload budget exceeded ({self.bytes_inflated} > {self.max_bytes_inflated} bytes)",
+                f"inflated payload budget exceeded ({self.bytes_inflated + nbytes} > {self.max_bytes_inflated} bytes)",
             )
+        if self.parent is not None:
+            self.parent._check_bytes_inflated(nbytes)
+
+    def _commit_bytes_inflated(self, nbytes: int) -> None:
+        self.bytes_inflated += nbytes
+        if self.parent is not None:
+            self.parent._commit_bytes_inflated(nbytes)
+
+    def charge_bytes_inflated(self, nbytes: int) -> None:
+        self._check_bytes_inflated(nbytes)
+        self._commit_bytes_inflated(nbytes)
+
+    def _check_staged_file(self, count: int) -> None:
+        if count < 0:
+            raise APFSRefusal("malformed", "negative staged file charge")
+        if self.staged_files + count > self.max_staged_files:
+            raise APFSRefusal(
+                "budget_exceeded",
+                f"staged file count budget exceeded ({self.staged_files + count} > {self.max_staged_files})",
+            )
+        if self.parent is not None:
+            self.parent._check_staged_file(count)
+
+    def _commit_staged_file(self, count: int) -> None:
+        self.staged_files += count
+        if self.parent is not None:
+            self.parent._commit_staged_file(count)
 
     def charge_staged_file(self, count: int = 1) -> None:
-        self.staged_files += count
-        if self.staged_files > self.max_staged_files:
-            raise APFSRefusal(
-                "budget_exceeded",
-                f"staged file count budget exceeded ({self.staged_files} > {self.max_staged_files})",
-            )
+        self._check_staged_file(count)
+        self._commit_staged_file(count)
 
 
 def _case_fold_ascii(s: str) -> str:
@@ -233,12 +304,25 @@ def fletcher64_sign(block: bytearray) -> bytes:
     return bytes(block)
 
 
-def lzvn_decode(src: bytes | bytearray | memoryview, max_out: int) -> bytes:
+def _lzvn_copy_match(out: bytearray, dist: int, match: int) -> None:
+    """Append `match` bytes from `dist` bytes back, handling overlap via slice repetition."""
+    if match <= dist:
+        start = len(out) - dist
+        out.extend(out[start : start + match])
+        return
+    chunk = out[-dist:]
+    full, rem = divmod(match, dist)
+    out.extend(chunk * full)
+    if rem:
+        out.extend(chunk[:rem])
+
+
+def lzvn_decode(src: bytes | bytearray | memoryview, max_out: int) -> bytearray:
     """Decode an LZVN stream with strict input, backreference, and output bounds."""
     if max_out < 0:
         raise APFSRefusal("malformed", "negative LZVN output bound")
     if len(src) == 0:
-        return b""
+        return bytearray()
     out = bytearray()
     i = 0
     n = len(src)
@@ -278,12 +362,7 @@ def lzvn_decode(src: bytes | bytearray | memoryview, max_out: int) -> bytes:
                 raise APFSRefusal("malformed", "LZVN match distance out of range")
             if len(out) + match > max_out:
                 raise APFSRefusal("too_large", "LZVN match exceeds output bound")
-            if match <= dist:
-                start = len(out) - dist
-                out.extend(out[start : start + match])
-            else:
-                for _ in range(match):
-                    out.append(out[-dist])
+            _lzvn_copy_match(out, dist, match)
             continue
 
         if op == 0x06:
@@ -331,14 +410,9 @@ def lzvn_decode(src: bytes | bytearray | memoryview, max_out: int) -> bytes:
             i += lit
         if dist <= 0 or dist > len(out):
             raise APFSRefusal("malformed", "LZVN match distance out of range")
-        if match <= dist:
-            start = len(out) - dist
-            out.extend(out[start : start + match])
-        else:
-            for _ in range(match):
-                out.append(out[-dist])
+        _lzvn_copy_match(out, dist, match)
 
-    return bytes(out)
+    return out
 
 
 def _zlib_decompress_bounded(src: bytes | bytearray | memoryview, max_out: int) -> bytes:
@@ -364,11 +438,11 @@ def _zlib_decompress_bounded(src: bytes | bytearray | memoryview, max_out: int) 
 
 
 def decompress_decmpfs(
-    decmpfs_xattr: bytes,
-    rsrc_loader: Optional[Callable[[int], bytes]],
+    decmpfs_xattr: bytes | bytearray,
+    rsrc_loader: Optional[Callable[[int], bytes | bytearray]],
     max_bytes: int,
     budget: Optional[RunBudget] = None,
-) -> bytes:
+) -> bytes | bytearray:
     """Decompress a com.apple.decmpfs-encoded file."""
     if len(decmpfs_xattr) < 16:
         raise APFSRefusal("malformed", "truncated com.apple.decmpfs xattr")
@@ -424,7 +498,8 @@ def decompress_decmpfs(
             raise APFSRefusal("too_large", f"LZVN chunk count {n_chunks} out of range")
         offsets = struct.unpack_from(f"<{n_chunks + 1}I", rsrc, 0)
         rsrc_view = memoryview(rsrc)
-        out = bytearray()
+        out = bytearray(usize)
+        written = 0
         for idx in range(n_chunks):
             start = offsets[idx]
             end = offsets[idx + 1]
@@ -432,7 +507,7 @@ def decompress_decmpfs(
                 raise APFSRefusal("malformed", "LZVN chunk offsets out of bounds")
             if end - start > MAX_COMPRESSED_CHUNK_BYTES:
                 raise APFSRefusal("too_large", "LZVN compressed chunk exceeds bound")
-            rem = usize - len(out)
+            rem = usize - written
             if rem <= 0:
                 raise APFSRefusal("malformed", "extra LZVN chunks beyond declared size")
             chunk = rsrc_view[start:end]
@@ -443,10 +518,16 @@ def decompress_decmpfs(
                     raise APFSRefusal("too_large", "raw LZVN chunk exceeds chunk bound")
             else:
                 dec = lzvn_decode(chunk, chunk_cap)
-            out.extend(dec)
-        if len(out) != usize:
+            dec_len = len(dec)
+            if dec_len > rem:
+                raise APFSRefusal("malformed", "LZVN decompressed chunk exceeds declared size")
+            out[written : written + dec_len] = dec
+            written += dec_len
+        rsrc_view.release()
+        del rsrc
+        if written != usize:
             raise APFSRefusal("malformed", "LZVN resource fork size mismatch")
-        return bytes(out)
+        return out
 
     if ctype == DECMPFS_TYPE_ZLIB_RSRC:
         if rsrc_loader is None:
@@ -470,7 +551,8 @@ def decompress_decmpfs(
             raise APFSRefusal("malformed", "zlib chunk table extends past data section")
         rsrc_view = memoryview(rsrc)
         prev_end = entries_end
-        out = bytearray()
+        out = bytearray(usize)
+        written = 0
         for idx in range(n_chunks):
             rel_off, csize = struct.unpack_from("<II", rsrc, table_base + 4 + idx * 8)
             start = table_base + rel_off
@@ -480,7 +562,7 @@ def decompress_decmpfs(
             if csize > MAX_COMPRESSED_CHUNK_BYTES:
                 raise APFSRefusal("too_large", "zlib compressed chunk exceeds bound")
             prev_end = end
-            rem = usize - len(out)
+            rem = usize - written
             if rem <= 0:
                 raise APFSRefusal("malformed", "extra zlib chunks beyond declared size")
             chunk = rsrc_view[start:end]
@@ -491,10 +573,16 @@ def decompress_decmpfs(
                     raise APFSRefusal("too_large", "raw zlib chunk exceeds chunk bound")
             else:
                 dec = _zlib_decompress_bounded(chunk, chunk_cap)
-            out.extend(dec)
-        if len(out) != usize:
+            dec_len = len(dec)
+            if dec_len > rem:
+                raise APFSRefusal("malformed", "zlib decompressed chunk exceeds declared size")
+            out[written : written + dec_len] = dec
+            written += dec_len
+        rsrc_view.release()
+        del rsrc
+        if written != usize:
             raise APFSRefusal("malformed", "zlib resource fork size mismatch")
-        return bytes(out)
+        return out
 
     raise APFSRefusal("unsupported", f"unsupported decmpfs compression type {ctype}")
 
@@ -723,6 +811,16 @@ class APFSContainer:
         self._block_cache_bytes = 0
         self._omap_cache: dict[tuple[int, int, int], tuple[int, int]] = {}
 
+    @contextlib.contextmanager
+    def use_budget(self, budget: RunBudget) -> Iterator[None]:
+        """Temporarily bind container operations to a per-subsystem RunBudget."""
+        prev = self.budget
+        self.budget = budget
+        try:
+            yield
+        finally:
+            self.budget = prev
+
     def _read_raw(self, offset: int, length: int) -> bytes:
         if length < 0 or length > MAX_READ_BYTES:
             raise APFSRefusal("too_large", f"raw read length {length} exceeds bound")
@@ -738,7 +836,12 @@ class APFSContainer:
         if verify:
             if not fletcher64_verify(data):
                 raise APFSRefusal("malformed", f"Fletcher-64 mismatch at block {paddr}")
-            if self._block_cache_bytes + len(data) <= self.budget.max_block_cache_bytes:
+            cap = self.budget.max_block_cache_bytes
+            if len(data) <= cap:
+                while self._block_cache and self._block_cache_bytes + len(data) > cap:
+                    oldest_key = next(iter(self._block_cache))
+                    evicted = self._block_cache.pop(oldest_key)
+                    self._block_cache_bytes -= len(evicted)
                 self._block_cache[paddr] = data
                 self._block_cache_bytes += len(data)
         return data
@@ -850,7 +953,10 @@ class APFSContainer:
                 raise APFSRefusal("absent", f"OID {target_oid} not in OMAP")
 
             vlen = 16 if node.level == 0 else 8
-            # Binary search for rightmost key <= (target_oid, max_xid).
+            # Binary search for rightmost key <= (target_oid, max_xid). Returns
+            # the same result as a linear walk on ordered trees; on unordered
+            # trees it may find nothing or refuse, and never returns another
+            # object's record.
             lo = 0
             hi = node.nkeys - 1
             best_idx = -1
@@ -877,6 +983,18 @@ class APFSContainer:
                 continue
 
             k_oid, k_xid = struct.unpack_from("<QQ", k, 0)
+            if best_idx > 0:
+                prev_k, _ = node.entry(best_idx - 1, fixed_klen=16, fixed_vlen=vlen)
+                if len(prev_k) < 16:
+                    raise APFSRefusal("malformed", "short OMAP key")
+                if struct.unpack_from("<QQ", prev_k, 0) > (k_oid, k_xid):
+                    raise APFSFormatError("unordered OMAP B-tree leaf node")
+            if best_idx + 1 < node.nkeys:
+                next_k, _ = node.entry(best_idx + 1, fixed_klen=16, fixed_vlen=vlen)
+                if len(next_k) < 16:
+                    raise APFSRefusal("malformed", "short OMAP key")
+                if struct.unpack_from("<QQ", next_k, 0) < (k_oid, k_xid):
+                    raise APFSFormatError("unordered OMAP B-tree leaf node")
             if k_oid != target_oid or k_xid > max_xid:
                 raise APFSRefusal("absent", f"OID {target_oid} absent at xid <= {max_xid}")
             if len(v) < 16:
@@ -1122,41 +1240,62 @@ class APFSContainer:
                 return
 
             if node.level == 0:
-                # Binary search to first entry with obj_id >= target_obj_id.
+                target_lo = (target_obj_id, 0 if target_rec_type is None else target_rec_type)
+                target_hi = (target_obj_id, 15 if target_rec_type is None else target_rec_type)
+                # Binary search to first entry with (obj_id, rec_type) >= target_lo.
                 lo = 0
                 hi = node.nkeys
                 while lo < hi:
                     mid = (lo + hi) // 2
                     k, _ = node.entry(mid)
-                    k_obj, k_type = key_tag(k)
-                    if k_obj < target_obj_id or (
-                        target_rec_type is not None and k_obj == target_obj_id and k_type < target_rec_type
-                    ):
+                    if key_tag(k) < target_lo:
                         lo = mid + 1
                     else:
                         hi = mid
+                prev_tag: Optional[tuple[int, int]] = None
+                if lo > 0:
+                    prev_k, _ = node.entry(lo - 1)
+                    prev_tag = key_tag(prev_k)
                 for idx in range(lo, node.nkeys):
                     k, v = node.entry(idx)
-                    k_obj, k_type = key_tag(k)
-                    if k_obj > target_obj_id:
+                    kt = key_tag(k)
+                    if prev_tag is not None and kt < prev_tag:
+                        raise APFSFormatError("unordered FS B-tree leaf node")
+                    prev_tag = kt
+                    if kt < target_lo:
+                        raise APFSFormatError("FS B-tree leaf key smaller than wanted key")
+                    if kt > target_hi:
                         break
-                    if target_rec_type is not None:
-                        if k_type > target_rec_type:
-                            break
-                        if k_type != target_rec_type:
-                            continue
                     yield k, v
                 return
 
-            # Internal node: extract separator (obj_id, rec_type, child_id, expected_hash) tags once.
+            # Internal node: binary-search TOC entries in O(log N) without linearly
+            # unpacking every separator key. Returns the same result as a linear
+            # walk on ordered trees; on unordered trees it may find nothing or
+            # refuse, and never returns another object's record.
             node_hashed = bool(node.flags & BTNODE_HASHED)
             sealed_hashed = node_hashed and noheader
-            seps: list[tuple[int, int, int, Optional[bytes]]] = []
-            for idx in range(node.nkeys):
+            target_lo = (target_obj_id, 0 if target_rec_type is None else target_rec_type)
+            target_hi = (target_obj_id, 15 if target_rec_type is None else target_rec_type)
+
+            lo = 0
+            hi = node.nkeys
+            while lo < hi:
+                mid = (lo + hi) // 2
+                k, _ = node.entry(mid)
+                if key_tag(k) < target_lo:
+                    lo = mid + 1
+                else:
+                    hi = mid
+
+            start_idx = max(0, lo - 1)
+            for idx in range(start_idx, node.nkeys):
                 k, v = node.entry(idx)
                 if len(v) < 8:
                     raise APFSRefusal("malformed", "short FS internal node child pointer")
                 k_obj, k_type = key_tag(k)
+                if (k_obj, k_type) > target_hi:
+                    break
                 child_id = struct.unpack_from("<Q", v, 0)[0]
                 if sealed_hashed:
                     if len(v) < 40:
@@ -1164,18 +1303,6 @@ class APFSContainer:
                     child_hash: Optional[bytes] = v[8:40]
                 else:
                     child_hash = None
-                seps.append((k_obj, k_type, child_id, child_hash))
-
-            target_lo = (target_obj_id, 0 if target_rec_type is None else target_rec_type)
-            target_hi = (target_obj_id, 15 if target_rec_type is None else target_rec_type)
-
-            for idx, (k_obj, k_type, child_id, child_hash) in enumerate(seps):
-                if (k_obj, k_type) > target_hi:
-                    break
-                if idx + 1 < len(seps):
-                    nxt_obj, nxt_type, _, _ = seps[idx + 1]
-                    if (nxt_obj, nxt_type) < target_lo:
-                        continue
                 if vol.root_is_physical:
                     child_paddr, child_noheader = child_id, False
                 else:
@@ -1319,43 +1446,67 @@ class APFSContainer:
                         lo = mid + 1
                     else:
                         hi = mid
+                prev_key: Optional[tuple[int, int]] = None
+                if lo > 0:
+                    prev_k, _ = node.entry(lo - 1, fixed_klen=16, fixed_vlen=16)
+                    if len(prev_k) < 16:
+                        raise APFSRefusal("malformed", "short fext_tree leaf key")
+                    prev_key = struct.unpack_from("<QQ", prev_k, 0)
                 for idx in range(lo, node.nkeys):
                     k, v = node.entry(idx, fixed_klen=16, fixed_vlen=16)
                     if len(k) < 16 or len(v) < 16:
                         raise APFSRefusal("malformed", "short fext_tree leaf entry")
                     pid, logical = struct.unpack_from("<QQ", k, 0)
+                    cur_key = (pid, logical)
+                    if prev_key is not None and cur_key < prev_key:
+                        raise APFSFormatError("unordered fext_tree leaf node")
+                    prev_key = cur_key
+                    if pid < stream_id:
+                        raise APFSFormatError("fext_tree leaf key smaller than wanted stream")
                     if pid > stream_id:
                         break
                     len_and_flags, phys_block = struct.unpack_from("<QQ", v, 0)
                     yield logical, len_and_flags, phys_block
                 return
 
-            seps: list[tuple[int, int, int]] = []
-            for idx in range(node.nkeys):
+            # Internal node: binary-search fext_tree TOC entries in O(log N).
+            # Returns the same result as a linear walk on ordered trees; on
+            # unordered trees it may find nothing or refuse, and never returns
+            # another stream's extents.
+            lo, hi = 0, node.nkeys
+            while lo < hi:
+                mid = (lo + hi) // 2
+                k, _ = node.entry(mid, fixed_klen=16, fixed_vlen=8)
+                if len(k) < 16:
+                    raise APFSRefusal("malformed", "short fext_tree internal entry")
+                pid = struct.unpack_from("<Q", k, 0)[0]
+                if pid < stream_id:
+                    lo = mid + 1
+                else:
+                    hi = mid
+
+            start_idx = max(0, lo - 1)
+            for idx in range(start_idx, node.nkeys):
                 k, v = node.entry(idx, fixed_klen=16, fixed_vlen=8)
                 if len(k) < 16 or len(v) < 8:
                     raise APFSRefusal("malformed", "short fext_tree internal entry")
-                pid, logical = struct.unpack_from("<QQ", k, 0)
-                child_paddr = struct.unpack_from("<Q", v, 0)[0]
-                seps.append((pid, logical, child_paddr))
-
-            for idx, (pid, _logical, child_paddr) in enumerate(seps):
+                pid = struct.unpack_from("<Q", k, 0)[0]
                 if pid > stream_id:
                     break
-                if idx + 1 < len(seps) and seps[idx + 1][0] < stream_id:
-                    continue
+                child_paddr = struct.unpack_from("<Q", v, 0)[0]
                 yield from walk(child_paddr, False, node.level - 1, depth + 1)
 
         yield from walk(vol.fext_tree_oid, True, None)
 
-    def _read_extents(self, vol: VolumeInfo, stream_id: int, size: int, max_bytes: int) -> bytes:
+    def _read_extents(self, vol: VolumeInfo, stream_id: int, size: int, max_bytes: int) -> bytearray:
         if size < 0 or size > max_bytes:
             raise APFSRefusal("too_large", f"stream size {size} exceeds limit {max_bytes}")
         if size == 0:
-            return b""
+            return bytearray()
         out = bytearray(size)
         covered = 0
         count = 0
+        read_chunk = 1024 * 1024
 
         def consume(logical: int, len_and_flags: int, phys_block: int, crypto_id: int) -> None:
             nonlocal covered, count
@@ -1375,7 +1526,15 @@ class APFSContainer:
                 raise APFSRefusal("malformed", "extent points outside APFS container")
             if covered < size:
                 take = min(ext_len, size - covered)
-                out[covered : covered + take] = self._read_raw(phys_block * self.block_size, take)
+                src_off = phys_block * self.block_size
+                dst_off = covered
+                rem = take
+                while rem > 0:
+                    step = min(rem, read_chunk)
+                    out[dst_off : dst_off + step] = self._read_raw(src_off, step)
+                    src_off += step
+                    dst_off += step
+                    rem -= step
             covered += ext_len
 
         for k, v in self.iter_obj_records(vol, stream_id, APFS_TYPE_FILE_EXTENT):
@@ -1391,9 +1550,9 @@ class APFSContainer:
 
         if covered < size:
             raise APFSRefusal("malformed", "file extents shorter than declared size")
-        return bytes(out)
+        return out
 
-    def read_xattr(self, vol: VolumeInfo, ino: int, name: str, max_bytes: int) -> Optional[bytes]:
+    def read_xattr(self, vol: VolumeInfo, ino: int, name: str, max_bytes: int) -> Optional[bytes | bytearray]:
         target_bytes = name.encode("utf-8")
         for k, v in self.iter_obj_records(vol, ino, APFS_TYPE_XATTR):
             if len(k) < 11:
@@ -1445,7 +1604,7 @@ class APFSContainer:
         ino: int,
         max_bytes: int,
         allow_compressed: bool = True,
-    ) -> bytes:
+    ) -> bytes | bytearray:
         private_id, mode, bsd_flags, internal_flags, dstream_size = self._read_inode(vol, ino)
         if (mode & S_IFMT) != S_IFREG:
             raise APFSRefusal("malformed", f"inode {ino} is not a regular file")
@@ -1459,7 +1618,7 @@ class APFSContainer:
             if decmpfs is None:
                 raise APFSRefusal("malformed", f"UF_COMPRESSED inode {ino} missing com.apple.decmpfs")
 
-            def load_rsrc(limit: int) -> bytes:
+            def load_rsrc(limit: int) -> bytes | bytearray:
                 rf = self.read_xattr(vol, ino, "com.apple.ResourceFork", limit)
                 if rf is None:
                     raise APFSRefusal("malformed", f"inode {ino} missing com.apple.ResourceFork")
@@ -1540,7 +1699,7 @@ class APFSContainer:
         entry: DirEntry,
         max_bytes: int,
         allow_compressed: bool = True,
-    ) -> bytes:
+    ) -> bytes | bytearray:
         """Read a regular file or same-directory relative symlink safely."""
         target = self.resolve_dir_entry(vol, dir_entries, entry)
         return self.read_file(vol, target.inode, max_bytes, allow_compressed=allow_compressed)

@@ -120,6 +120,23 @@ const output: WritableSource<SoundOutput, SoundOutputWrite> = {
 /** The sound family: the default output. */
 export const sound = { output } as const;
 
+/** The names of the apps installed: ours by their declarations, every other by its desktop entry. */
+export interface AppNames {
+  /** Each app's name by its id, as a window gives it, in the session's language where the app has
+   *  one. At most 64 characters. A name is what an app says of itself, and a window's id is the
+   *  window's claim: to be shown, never trusted. */
+  readonly names: ReadonlyMap<string, string>;
+}
+
+function readAppNames(json: unknown): AppNames {
+  const names = typeof json === "object" && json !== null ? (json as Record<string, unknown>).names : undefined;
+  // A map and not an object: an id may be any word, `constructor` too.
+  const all = typeof names === "object" && names !== null ? Object.entries(names) : [];
+  return { names: new Map(all.filter((n): n is [string, string] => typeof n[1] === "string")) };
+}
+
+const names: HelperSource<AppNames> = { family: "apps", name: "apps.names", read: readAppNames };
+
 export type MediaPlayerState = "playing" | "paused" | "stopped";
 
 /** The media player shown: the last to start playing among those on the session bus. Its text is
@@ -262,7 +279,8 @@ const standard: OwnSource<StandardFolders> = { family: "folders", name: "folders
 /** The folders family: the person's Documents, Downloads and Projects. */
 export const folders = { standard } as const;
 
-const running: OwnSource<readonly RunningApp[]> = { family: "apps", name: "apps.running", observe: observeRunningApps };
+const running: OwnSource<readonly RunningApp[]> = { family: "running", name: "apps.running", observe: observeRunningApps };
 
-/** The apps family: the apps that run in the person's session, and what each uses. */
-export const apps = { running } as const;
+/** The names of the apps installed, by a helper; and the apps that run in the person's session, with
+ *  what each uses, read in the app's own process. */
+export const apps = { names, running } as const;
